@@ -74,12 +74,19 @@ def canonicalize(value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
-        return _format_number(float(value))
+        try:
+            as_float = float(value)
+        except OverflowError as exc:
+            raise ValueError("JCS numbers must be finite") from exc
+        return _format_number(as_float)
     if isinstance(value, str):
         return _dump_string(value)
     if isinstance(value, (list, tuple)):
         return "[" + ",".join(canonicalize(item) for item in value) + "]"
     if isinstance(value, dict):
+        for key in value.keys():
+            if not isinstance(key, str):
+                raise ValueError("JCS object keys must be strings")
         keys = sorted(value.keys(), key=lambda k: k.encode("utf-16-be", "surrogatepass"))
         parts = []
         for key in keys:
@@ -156,5 +163,10 @@ def proof_sha256(proof_without_sha: dict) -> str:
 
 
 def verify_proof_integrity(proof: dict) -> bool:
+    if not isinstance(proof, dict) or not isinstance(proof.get("proof_sha256"), str):
+        return False
     rest = {k: v for k, v in proof.items() if k != "proof_sha256"}
-    return proof_sha256(rest) == proof["proof_sha256"]
+    try:
+        return proof_sha256(rest) == proof["proof_sha256"]
+    except (ValueError, TypeError):
+        return False

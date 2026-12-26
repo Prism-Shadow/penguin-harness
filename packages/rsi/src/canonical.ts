@@ -22,7 +22,9 @@ export function canonicalize(value: unknown): string {
     case "string":
       return JSON.stringify(value);
     case "object": {
-      if (Array.isArray(value)) return `[${value.map((item) => canonicalize(item)).join(",")}]`;
+      if (Array.isArray(value)) {
+        return `[${Array.from(value, (item) => canonicalize(item)).join(",")}]`;
+      }
       const record = value as Record<string, unknown>;
       const parts = Object.keys(record)
         .sort()
@@ -122,6 +124,18 @@ export async function proofSha256(proof: Omit<VerificationProof, "proof_sha256">
 
 /** Recomputes a proof's integrity hash and compares — PRFC-0028's gate step 2. */
 export async function verifyProofIntegrity(proof: VerificationProof): Promise<boolean> {
+  if (
+    typeof proof !== "object" ||
+    proof === null ||
+    Array.isArray(proof) ||
+    typeof proof.proof_sha256 !== "string"
+  ) {
+    return false;
+  }
   const { proof_sha256, ...rest } = proof;
-  return (await proofSha256(rest)) === proof_sha256;
+  try {
+    return (await proofSha256(rest)) === proof_sha256;
+  } catch {
+    return false;
+  }
 }

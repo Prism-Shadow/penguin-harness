@@ -27,5 +27,19 @@
   ["runs_per_case", "runs_asymmetry", null],
   ["per_case.0.mean", "inconsistent_evidence", true],
   ["per_case.0.scores.0", "invalid_score", null],
-  ["metrics.tokens.input", "incomplete_matrix", false]
+  ["metrics.tokens.input", "incomplete_matrix", false],
+  ["metrics.cost_usd", "incomplete_matrix", null],
+  ["metrics.duration_ms", "incomplete_matrix", null],
+  ["metrics.tokens.input", "incomplete_matrix", null],
+  ["metrics.tokens.output", "incomplete_matrix", null],
+  ["metrics.cost_usd", "incomplete_matrix", true],
+  ["metrics.cost_usd", "invalid_usage", -0.01],
+  ["metrics.duration_ms", "invalid_usage", -1],
+  ["metrics.tokens.input", "invalid_usage", -1],
+  ["metrics.tokens.output", "invalid_usage", -1],
+  ["metrics.tokens.input", "invalid_usage", 1.5],
+  ["metrics.tokens.output", "invalid_usage", 0.5],
+  ["per_case.0.min", "inconsistent_evidence", -999],
+  ["per_case.0.max", "inconsistent_evidence", 9999],
+  ["per_case.0.stddev", "inconsistent_evidence", -1]
 ]

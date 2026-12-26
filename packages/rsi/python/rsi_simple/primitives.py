@@ -9,15 +9,99 @@ import math
 from copy import deepcopy
 
 from .canonical import benchmark_content_sha256, evaluation_id, proof_sha256, state_sha256
-from .copy import copy_metrics
+from .copy import copy_files, copy_metrics
 from .rng import mulberry32
 
 DEFAULT_CONCURRENCY = 4
 MAX_CONCURRENCY = 8
 
+_FAILURE_CODES = ("invalid_request", "benchmark_invalid", "version_changed", "evaluation_failed")
+
+
+def _finite(value) -> bool:
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def _is_integer(value) -> bool:
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return True
+    return isinstance(value, float) and math.isfinite(value) and value.is_integer()
+
+
+def _is_positive_int(value) -> bool:
+    return _is_integer(value) and value >= 1
+
+
+def _is_non_negative_int(value) -> bool:
+    return _is_integer(value) and value >= 0
+
+
+def _is_non_negative_finite(value) -> bool:
+    return _finite(value) and value >= 0
+
+
+def _normalize_zero(value):
+    return 0 if value == 0 else value
+
+
+def _validate_rollout_result(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("invalid rollout result: must be an object")
+    output = raw.get("output")
+    if not isinstance(output, str):
+        raise ValueError("invalid rollout output: must be a string")
+    cost_usd = raw.get("cost_usd")
+    if not _is_non_negative_finite(cost_usd):
+        raise ValueError("invalid rollout usage: cost_usd must be a non-negative finite number")
+    duration_ms = raw.get("duration_ms")
+    if not _is_non_negative_finite(duration_ms):
+        raise ValueError("invalid rollout usage: duration_ms must be a non-negative finite number")
+    tokens = raw.get("tokens")
+    if not isinstance(tokens, dict):
+        raise ValueError("invalid rollout usage: tokens must be an object")
+    input_tokens = tokens.get("input")
+    if not _is_non_negative_int(input_tokens):
+        raise ValueError("invalid rollout usage: tokens.input must be a non-negative integer")
+    output_tokens = tokens.get("output")
+    if not _is_non_negative_int(output_tokens):
+        raise ValueError("invalid rollout usage: tokens.output must be a non-negative integer")
+    return output, {
+        "cost_usd": _normalize_zero(cost_usd),
+        "duration_ms": _normalize_zero(duration_ms),
+        "tokens": {
+            "input": int(input_tokens),
+            "output": int(output_tokens),
+        },
+    }
+
+
+def _valid_metrics_usage(metrics: dict) -> bool:
+    tokens = metrics["tokens"]
+    return (
+        metrics["cost_usd"] >= 0
+        and metrics["duration_ms"] >= 0
+        and _is_non_negative_int(tokens["input"])
+        and _is_non_negative_int(tokens["output"])
+    )
+
+
+def _valid_failed_run(item) -> bool:
+    return (
+        isinstance(item, dict)
+        and isinstance(item.get("case_id"), str)
+        and bool(item["case_id"])
+        and _is_non_negative_int(item.get("run_index"))
+        and item.get("failure_code") in _FAILURE_CODES
+        and isinstance(item.get("reason"), str)
+    )
+
 
 async def run_pool(tasks, concurrency: int = DEFAULT_CONCURRENCY) -> list:
-    cap = max(1, min(MAX_CONCURRENCY, int(concurrency)))
+    if not _is_positive_int(concurrency):
+        raise ValueError("concurrency must be a positive integer")
+    cap = min(MAX_CONCURRENCY, int(concurrency))
     results = [None] * len(tasks)
     semaphore = asyncio.Semaphore(cap)
 
@@ -40,8 +124,17 @@ async def sample(
     concurrency: int = DEFAULT_CONCURRENCY,
     history=None,
 ) -> list:
-    parent = tree.get(parent_version if parent_version is not None else tree.current()["version"])
-    count = max(1, int(count))
+    if not _is_positive_int(count):
+        raise ValueError("count must be a positive integer")
+    if not _is_positive_int(concurrency):
+        raise ValueError("concurrency must be a positive integer")
+    if not _is_non_negative_int(round):
+        raise ValueError("round must be a non-negative integer")
+    if parent_version is not None and not _is_positive_int(parent_version):
+        raise ValueError("parent_version must be a positive integer")
+    count = int(count)
+    round_num = int(round)
+    parent = tree.get(int(parent_version) if parent_version is not None else tree.current()["version"])
     rng = mulberry32(seed)
     seeds = [int(rng() * 4294967296) for _ in range(count)]
     lessons = bank.list()
@@ -60,20 +153,20 @@ async def sample(
                 "parent": {
                     "agent_state_version": parent["agent_state_version"],
                     # A copy, so an in-place edit by the mutation port cannot corrupt the parent.
-                    "files": dict(parent["files"]),
+                    "files": copy_files(parent["files"]),
                 },
                 # Copies per proposal, so an in-place edit — even one followed by a throw —
                 # cannot rewrite the bank's entries for later proposals or readers.
                 "lessons": [dict(entry) for entry in lessons],
                 "history": deepcopy(history),
                 "seed": draw,
-                "round": round,
+                "round": round_num,
             }
         )
-        return dict(files)
+        return copy_files(files)
 
     proposals = await run_pool([lambda d=d: propose(d) for d in seeds], concurrency)
-    return [tree.commit(parent["version"], files, "round %d" % round) for files in proposals]
+    return [tree.commit(parent["version"], files, "round %d" % round_num) for files in proposals]
 
 
 def _sum(values):
@@ -105,17 +198,22 @@ async def evaluate(
     # Capture the candidate once at entry: every cell evaluates this same snapshot, so a
     # caller editing its candidate after the first run cannot mix scoring or seal a stale hash.
     agent_state_version = candidate["agent_state_version"]
-    files = dict(candidate["files"])
+    files = copy_files(candidate["files"])
     # Capture the benchmark once at entry, before any callback or digest: the id and an ordered
     # copy of every case (id, prompt and any other field the digest hashes) are detached from the
     # caller, so a mid-run edit to a prompt, a case id or the array cannot mix scoring under the
     # digest sealed here. Every later read uses this snapshot, never the caller.
+    raw_benchmark = benchmark
+    raw_cases = raw_benchmark.get("cases") if isinstance(raw_benchmark, dict) else None
     benchmark = {
-        "id": benchmark["id"],
-        "status": benchmark["status"],
-        "cases": [dict(c) for c in benchmark["cases"]],
+        "id": raw_benchmark.get("id") if isinstance(raw_benchmark, dict) else "",
+        "status": raw_benchmark.get("status") if isinstance(raw_benchmark, dict) else "draft",
+        "cases": [deepcopy(c) for c in raw_cases] if isinstance(raw_cases, list) else [],
     }
-    benchmark_sha = benchmark_content_sha256(benchmark)
+    try:
+        benchmark_sha = benchmark_content_sha256(benchmark)
+    except (ValueError, TypeError):
+        benchmark_sha = ""
     base = {
         "evaluation_id": None,
         "benchmark_id": benchmark["id"],
@@ -129,19 +227,30 @@ async def evaluate(
         "per_case": [],
         "failed_runs": [],
     }
-    ids = [c["id"] for c in benchmark["cases"]]
+    ids = [c.get("id") if isinstance(c, dict) else None for c in benchmark["cases"]]
     if (
-        not benchmark["cases"]
+        not isinstance(raw_benchmark, dict)
+        or not isinstance(benchmark["id"], str)
+        or not benchmark["id"]
+        or not isinstance(raw_cases, list)
+        or not benchmark["cases"]
         or len(set(ids)) != len(ids)
-        or any(not c["id"] or not c["prompt"] for c in benchmark["cases"])
+        or any(
+            not isinstance(c, dict)
+            or not isinstance(c.get("id"), str)
+            or not c["id"]
+            or not isinstance(c.get("prompt"), str)
+            or not c["prompt"]
+            for c in benchmark["cases"]
+        )
+        or not benchmark_sha
     ):
         return {**base, "failure_code": "benchmark_invalid"}
     if (
-        isinstance(runs, bool)
-        or not isinstance(runs, (int, float))
-        or not math.isfinite(runs)
-        or int(runs) != runs
-        or runs < 1
+        not _is_positive_int(runs)
+        or not _is_positive_int(concurrency)
+        or not isinstance(bundle_sha256, str)
+        or not bundle_sha256
     ):
         return {**base, "failure_code": "invalid_request"}
 
@@ -153,7 +262,7 @@ async def evaluate(
                 {
                     # A copy per cell, so an in-place edit by the rollout port — even one
                     # that throws — cannot change the candidate snapshot the tree holds.
-                    "files": dict(files),
+                    "files": copy_files(files),
                     "agent_state_version": agent_state_version,
                     # Only id and prompt cross the boundary: extra fields a caller
                     # attached to a case (a rubric, say) never reach the rollout port.
@@ -161,13 +270,9 @@ async def evaluate(
                     "run_index": run_index,
                 }
             )
-            # The port may reuse both dictionaries as soon as this cell starts review.
-            output = result["output"]
-            usage = {
-                "cost_usd": result["cost_usd"],
-                "duration_ms": result["duration_ms"],
-                "tokens": {"input": result["tokens"]["input"], "output": result["tokens"]["output"]},
-            }
+            # Snapshot and validate usage immediately on rollout return, before grading,
+            # so negative values cannot cancel out and None/unknown cost is never treated as 0.
+            output, usage = _validate_rollout_result(result)
             judged = await evaluator.judge(
                 {
                     "case_id": case["id"],
@@ -176,13 +281,21 @@ async def evaluate(
                     "run_index": run_index,
                 }
             )
-            score = judged["score"]
+            if not isinstance(judged, dict):
+                raise ValueError("judge result must be an object")
+            score = judged.get("score")
             # bool is an int subclass, so reject it before math.isfinite (True would pass).
             if isinstance(score, bool):
                 raise ValueError("judge score out of range: %s" % ("true" if score else "false"))
-            if not math.isfinite(score) or score < 0 or score > 100:
+            if not _finite(score) or score < 0 or score > 100:
                 raise ValueError("judge score out of range: %s" % score)
-            return {"kind": "scored", "case_id": case["id"], "run_index": run_index, "score": score, "rollout": usage}
+            return {
+                "kind": "scored",
+                "case_id": case["id"],
+                "run_index": run_index,
+                "score": _normalize_zero(score),
+                "rollout": usage,
+            }
         except Exception as error:  # noqa: BLE001 - a failed cell voids the matrix, never raises
             return {
                 "kind": "failed",
@@ -228,6 +341,19 @@ async def evaluate(
             "output": _sum(o["rollout"]["tokens"]["output"] for o in scored),
         },
     }
+    if not _complete_metrics(metrics) or not _valid_metrics_usage(metrics):
+        return {
+            **base,
+            "failure_code": "evaluation_failed",
+            "failed_runs": [
+                {
+                    "case_id": benchmark["cases"][0]["id"],
+                    "run_index": 0,
+                    "failure_code": "evaluation_failed",
+                    "reason": "aggregated rollout usage overflowed finite bounds",
+                }
+            ],
+        }
     record_id = evaluation_id(benchmark_sha, bundle_sha256, agent_state_version, runs, metrics)
     return {**base, "evaluation_id": record_id, "metrics": metrics, "per_case": per_case, "failure_code": None}
 
@@ -250,10 +376,6 @@ def _record_version(agent_state_version):
     if not digits or digits.startswith("0") or not digits.isascii() or not digits.isdigit():
         return None
     return int(digits)
-
-
-def _finite(value):
-    return type(value) in (float, int) and math.isfinite(value)
 
 
 def _complete_metrics(metrics):
@@ -285,18 +407,20 @@ async def update(
     if (
         gate_policy not in ("score_strict", "pareto")
         or not isinstance(runtime, dict)
-        or not all(isinstance(runtime.get(k), str) for k in ("provider", "model_id"))
+        or not all(isinstance(runtime.get(k), str) and runtime[k] for k in ("provider", "model_id"))
     ):
         return invalid("invalid_request")
     if (
         not isinstance(benchmark, dict)
         or not isinstance(benchmark.get("id"), str)
+        or not benchmark["id"]
         or not isinstance(benchmark.get("cases"), list)
         or not benchmark["cases"]
         or not all(
             isinstance(c, dict) and all(isinstance(c.get(k), str) and c[k] for k in ("id", "prompt"))
             for c in benchmark["cases"]
         )
+        or len({c["id"] for c in benchmark["cases"]}) != len(benchmark["cases"])
     ):
         return invalid("benchmark_mismatch")
 
@@ -335,15 +459,18 @@ async def update(
             if (
                 record.get("metrics", False) is not None
                 or record.get("evaluation_id", False) is not None
-                or record["failure_code"] not in ("invalid_request", "benchmark_invalid", "version_changed", "evaluation_failed")
+                or record["failure_code"] not in _FAILURE_CODES
                 or record.get("per_case") != []
                 or not isinstance(record.get("bundle_sha256"), str)
+                or not all(_valid_failed_run(item) for item in record["failed_runs"])
             ):
                 return invalid("incomplete_matrix")
             failed = True
             continue
         if not _complete_metrics(record.get("metrics")):
             return invalid("incomplete_matrix")
+        if not _valid_metrics_usage(record["metrics"]):
+            return invalid("invalid_usage")
         if not isinstance(record.get("bundle_sha256"), str) or not isinstance(record.get("evaluation_id"), str):
             return invalid("evaluation_id_mismatch")
     if benchmark_content_sha256(benchmark) != baseline.get("benchmark_content_sha256"):
@@ -403,26 +530,34 @@ async def update(
             ):
                 return invalid("invalid_score")
 
-    # Nor may the evidence contradict the metrics: every per-case mean and the overall
+    # Nor may the evidence contradict the metrics: every per-case mean, spread and the overall
     # score are recomputed from the individual runs, in benchmark order, left to right.
     for record in (baseline, challenger):
         by_id = {entry["case_id"]: entry for entry in record["per_case"]}
         for entry in record["per_case"]:
             mean = _sum(entry["scores"]) / len(entry["scores"])
-            if not _finite(entry.get("mean")) or mean != entry["mean"]:
+            if (
+                not _finite(entry.get("mean"))
+                or mean != entry["mean"]
+                or min(entry["scores"]) != entry["min"]
+                or max(entry["scores"]) != entry["max"]
+                or _stddev(entry["scores"], mean) != entry["stddev"]
+            ):
                 return invalid("inconsistent_evidence")
         score = _sum(by_id[case_id]["mean"] for case_id in expected_ids) / len(expected_ids)
         if score != record["metrics"]["score"]:
             return invalid("inconsistent_evidence")
 
+    baseline_cases = {entry["case_id"]: entry for entry in baseline["per_case"]}
     challenger_cases = {entry["case_id"]: entry for entry in challenger["per_case"]}
     regressions = []
-    for entry in baseline["per_case"]:
-        other = challenger_cases.get(entry["case_id"])
-        if other is not None and other["mean"] < entry["mean"]:
+    for case_id in expected_ids:
+        entry = baseline_cases[case_id]
+        other = challenger_cases[case_id]
+        if other["mean"] < entry["mean"]:
             regressions.append(
                 {
-                    "case_id": entry["case_id"],
+                    "case_id": case_id,
                     "baseline_score": entry["mean"],
                     "candidate_score": other["mean"],
                 }

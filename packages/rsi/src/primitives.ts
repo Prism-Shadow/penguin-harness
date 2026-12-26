@@ -6,7 +6,7 @@
  */
 import { benchmarkContentSha256, evaluationId, proofSha256, stateSha256 } from "./canonical.js";
 import { promoteApproved, type CandidateTree } from "./candidate-tree.js";
-import { copyMetrics } from "./copy.js";
+import { copyFiles, copyMetrics } from "./copy.js";
 import type { ExperienceBank } from "./experience-bank.js";
 import type { EvaluatorPort, MutationPort, RolloutPort } from "./ports.js";
 import { mulberry32 } from "./rng.js";
@@ -16,6 +16,7 @@ import type {
   CaseResult,
   EvaluationRecord,
   FailedRun,
+  FailureCode,
   GateOverride,
   GatePolicy,
   Metrics,
@@ -29,12 +30,109 @@ import type {
 export const DEFAULT_CONCURRENCY = 4;
 export const MAX_CONCURRENCY = 8;
 
+const FAILURE_CODES: ReadonlySet<string> = new Set<FailureCode>([
+  "invalid_request",
+  "benchmark_invalid",
+  "version_changed",
+  "evaluation_failed",
+]);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function isNonNegativeFinite(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function normalizeZero(value: number): number {
+  return value === 0 ? 0 : value;
+}
+
+function validateRolloutResult(raw: unknown): {
+  output: string;
+  usage: {
+    cost_usd: number;
+    duration_ms: number;
+    tokens: { input: number; output: number };
+  };
+} {
+  if (!isPlainObject(raw)) {
+    throw new Error("invalid rollout result: must be an object");
+  }
+  const { output, cost_usd, duration_ms, tokens } = raw;
+  if (typeof output !== "string") {
+    throw new Error("invalid rollout output: must be a string");
+  }
+  if (!isNonNegativeFinite(cost_usd)) {
+    throw new Error(`invalid rollout usage: cost_usd must be a non-negative finite number`);
+  }
+  if (!isNonNegativeFinite(duration_ms)) {
+    throw new Error(`invalid rollout usage: duration_ms must be a non-negative finite number`);
+  }
+  if (!isPlainObject(tokens)) {
+    throw new Error("invalid rollout usage: tokens must be an object");
+  }
+  const { input, output: outputTokens } = tokens;
+  if (!isNonNegativeInteger(input)) {
+    throw new Error("invalid rollout usage: tokens.input must be a non-negative integer");
+  }
+  if (!isNonNegativeInteger(outputTokens)) {
+    throw new Error("invalid rollout usage: tokens.output must be a non-negative integer");
+  }
+  return {
+    output,
+    usage: {
+      cost_usd: normalizeZero(cost_usd),
+      duration_ms: normalizeZero(duration_ms),
+      tokens: {
+        input: normalizeZero(input),
+        output: normalizeZero(outputTokens),
+      },
+    },
+  };
+}
+
+function validMetricsUsage(m: Metrics): boolean {
+  return (
+    m.cost_usd >= 0 &&
+    m.duration_ms >= 0 &&
+    Number.isInteger(m.tokens.input) &&
+    m.tokens.input >= 0 &&
+    Number.isInteger(m.tokens.output) &&
+    m.tokens.output >= 0
+  );
+}
+
+function validFailedRun(item: unknown): item is FailedRun {
+  return (
+    isPlainObject(item) &&
+    typeof item.case_id === "string" &&
+    item.case_id.length > 0 &&
+    isNonNegativeInteger(item.run_index) &&
+    typeof item.failure_code === "string" &&
+    FAILURE_CODES.has(item.failure_code) &&
+    typeof item.reason === "string"
+  );
+}
+
 /** Runs tasks with at most `concurrency` in flight, results in task order. */
 export async function runPool<T>(
   tasks: ReadonlyArray<() => Promise<T>>,
   concurrency: number = DEFAULT_CONCURRENCY,
 ): Promise<T[]> {
-  const cap = Math.max(1, Math.min(MAX_CONCURRENCY, Math.floor(concurrency)));
+  if (!isPositiveInteger(concurrency)) {
+    throw new Error("concurrency must be a positive integer");
+  }
+  const cap = Math.min(MAX_CONCURRENCY, concurrency);
   const results = new Array<T>(tasks.length);
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -65,8 +163,14 @@ export interface SampleOptions {
  */
 export async function sample(options: SampleOptions): Promise<Candidate[]> {
   const { tree, mutation, round } = options;
+  const { count = 1, concurrency = DEFAULT_CONCURRENCY } = options;
+  if (!isPositiveInteger(count)) throw new Error("count must be a positive integer");
+  if (!isPositiveInteger(concurrency)) throw new Error("concurrency must be a positive integer");
+  if (!isNonNegativeInteger(round)) throw new Error("round must be a non-negative integer");
+  if (options.parent_version !== undefined && !isPositiveInteger(options.parent_version)) {
+    throw new Error("parent_version must be a positive integer");
+  }
   const parent = tree.get(options.parent_version ?? tree.current().version);
-  const count = Math.max(1, Math.floor(options.count ?? 1));
   const rng = mulberry32(options.seed);
   const seeds = Array.from({ length: count }, () => Math.floor(rng() * 4294967296));
   const lessons = options.bank.list();
@@ -79,7 +183,10 @@ export async function sample(options: SampleOptions): Promise<Candidate[]> {
     seeds.map((seed) => async () => {
       const files = await mutation.propose({
         // A copy, so an in-place edit by the mutation port cannot corrupt the parent.
-        parent: { agent_state_version: parent.agent_state_version, files: { ...parent.files } },
+        parent: {
+          agent_state_version: parent.agent_state_version,
+          files: copyFiles(parent.files),
+        },
         // Copies per proposal, so an in-place edit — even one followed by a throw —
         // cannot rewrite the bank's entries for later proposals or readers.
         lessons: lessons.map((entry) => ({ ...entry })),
@@ -87,9 +194,9 @@ export async function sample(options: SampleOptions): Promise<Candidate[]> {
         seed,
         round,
       });
-      return { ...files };
+      return copyFiles(files);
     }),
-    options.concurrency,
+    concurrency,
   );
   return proposals.map((files) => tree.commit(parent.version, files, `round ${round}`));
 }
@@ -110,25 +217,41 @@ function stddev(values: readonly number[], mean: number): number {
 
 /**
  * Runs every case `runs_per_case` times and grades each output. Any missing cell — a rollout
- * or judge error, an out-of-range score — voids the whole matrix: metrics and evaluation_id
- * come back null with a failure_code, never a partial average (PRFC-0019).
+ * or judge error, invalid rollout usage, an out-of-range score — voids the whole matrix:
+ * metrics and evaluation_id come back null with a failure_code, never a partial average (PRFC-0019).
  */
 export async function evaluate(options: EvaluateOptions): Promise<EvaluationRecord> {
-  const { runs_per_case: runs = 2, rollout, evaluator, concurrency, bundle_sha256 } = options;
+  const {
+    runs_per_case: runs = 2,
+    rollout,
+    evaluator,
+    concurrency = DEFAULT_CONCURRENCY,
+    bundle_sha256 = "absent",
+  } = options;
   // Capture the candidate once at entry: every cell evaluates this same snapshot, so a
   // caller editing its candidate after the first run cannot mix scoring or seal a stale hash.
   const agentStateVersion = options.candidate.agent_state_version;
-  const files = { ...options.candidate.files };
+  const files = copyFiles(options.candidate.files);
   // Capture the benchmark once at entry, before any async yield, callback or digest: the id
   // and an ordered copy of every case (id, prompt and any other field the digest hashes) are
   // detached from the caller, so a mid-run edit to a prompt, a case id or the array cannot mix
   // scoring under the digest sealed here. Every later read uses this snapshot, never the caller.
+  const rawCases = isPlainObject(options.benchmark) ? options.benchmark.cases : undefined;
   const benchmark: Benchmark = {
-    id: options.benchmark.id,
-    status: options.benchmark.status,
-    cases: options.benchmark.cases.map((c) => ({ ...c })),
+    id: isPlainObject(options.benchmark) ? (options.benchmark.id as string) : ("" as string),
+    status: isPlainObject(options.benchmark)
+      ? (options.benchmark.status as Benchmark["status"])
+      : "draft",
+    cases: Array.isArray(rawCases)
+      ? Array.from(rawCases, (c) => structuredClone(c))
+      : ([] as Benchmark["cases"]),
   };
-  const benchmarkSha = await benchmarkContentSha256(benchmark);
+  let benchmarkSha = "";
+  try {
+    benchmarkSha = await benchmarkContentSha256(benchmark);
+  } catch {
+    benchmarkSha = "";
+  }
   // Sealed before any cell runs: the record names the snapshot it was asked to evaluate.
   const stateSha = await stateSha256(files);
   const base = {
@@ -137,21 +260,40 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
     benchmark_content_sha256: benchmarkSha,
     agent_state_version: agentStateVersion,
     agent_state_sha256: stateSha,
-    bundle_sha256: bundle_sha256 ?? "absent",
+    bundle_sha256,
     runs_per_case: runs,
     metrics: null,
     per_case: [],
     failed_runs: [],
   };
-  const ids = benchmark.cases.map((c) => c.id);
+  const ids = benchmark.cases.map((c) => (isPlainObject(c) ? c.id : undefined));
   if (
+    !isPlainObject(options.benchmark) ||
+    typeof benchmark.id !== "string" ||
+    !benchmark.id ||
+    !Array.isArray(rawCases) ||
     benchmark.cases.length === 0 ||
     new Set(ids).size !== ids.length ||
-    benchmark.cases.some((c) => !c.id || !c.prompt)
+    benchmark.cases.some(
+      (c) =>
+        !isPlainObject(c) ||
+        typeof c.id !== "string" ||
+        !c.id ||
+        typeof c.prompt !== "string" ||
+        !c.prompt,
+    ) ||
+    !benchmarkSha
   ) {
     return { ...base, failure_code: "benchmark_invalid" };
   }
-  if (!Number.isInteger(runs) || runs < 1) return { ...base, failure_code: "invalid_request" };
+  if (
+    !isPositiveInteger(runs) ||
+    !isPositiveInteger(concurrency) ||
+    typeof bundle_sha256 !== "string" ||
+    !bundle_sha256
+  ) {
+    return { ...base, failure_code: "invalid_request" };
+  }
 
   const cells = benchmark.cases.flatMap((case_) =>
     Array.from({ length: runs }, (_, run_index) => ({ case_, run_index })),
@@ -172,36 +314,38 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
   const outcomes = await runPool<Outcome>(
     cells.map(({ case_, run_index }) => async () => {
       try {
-        const {
-          output,
-          cost_usd,
-          duration_ms,
-          tokens: { input, output: outputTokens },
-        } = await rollout.run({
+        const raw = await rollout.run({
           // A copy per cell, so an in-place edit by the rollout port — even one that
           // throws — cannot change the candidate snapshot the tree holds.
-          files: { ...files },
+          files: copyFiles(files),
           agent_state_version: agentStateVersion,
           // Only id and prompt cross the boundary: extra fields a caller attached
           // to a case (a rubric, say) must never reach the rollout port.
           case: { id: case_.id, prompt: case_.prompt },
           run_index,
         });
-        const { score } = await evaluator.judge({
+        // Snapshot and validate usage immediately on rollout return, before grading,
+        // so negative values cannot cancel out and null/unknown cost is never treated as 0.
+        const { output, usage } = validateRolloutResult(raw);
+        const judged = await evaluator.judge({
           case_id: case_.id,
           prompt: case_.prompt,
           output,
           run_index,
         });
-        if (!Number.isFinite(score) || score < 0 || score > 100) {
+        if (!isPlainObject(judged)) {
+          throw new Error("judge result must be an object");
+        }
+        const { score } = judged;
+        if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 100) {
           throw new Error(`judge score out of range: ${score}`);
         }
         return {
           kind: "scored",
           case_id: case_.id,
           run_index,
-          score,
-          rollout: { cost_usd, duration_ms, tokens: { input, output: outputTokens } },
+          score: normalizeZero(score),
+          rollout: usage,
         };
       } catch (error) {
         const failed: FailedRun = {
@@ -245,6 +389,29 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
       output: scored.reduce((sum, o) => sum + o.rollout.tokens.output, 0),
     },
   };
+  if (
+    ![
+      metrics.score,
+      metrics.cost_usd,
+      metrics.duration_ms,
+      metrics.tokens.input,
+      metrics.tokens.output,
+    ].every(Number.isFinite) ||
+    !validMetricsUsage(metrics)
+  ) {
+    return {
+      ...base,
+      failure_code: "evaluation_failed",
+      failed_runs: [
+        {
+          case_id: benchmark.cases[0]!.id,
+          run_index: 0,
+          failure_code: "evaluation_failed",
+          reason: "aggregated rollout usage overflowed finite bounds",
+        },
+      ],
+    };
+  }
   const id = await evaluationId({
     benchmark_content_sha256: benchmarkSha,
     bundle_sha256: base.bundle_sha256,
@@ -267,7 +434,7 @@ export interface UpdateOptions {
 
 function completeOverride(override: GateOverride | null | undefined): override is GateOverride {
   return (
-    !!override &&
+    isPlainObject(override) &&
     [override.approved_by, override.approved_at, override.reason].every(
       (value) => typeof value === "string" && value.length > 0,
     ) &&
@@ -300,7 +467,9 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   const runtime = structuredClone(options.runtime);
   const override = structuredClone(options.override);
   const { gate_policy: policy = "score_strict" } = options;
-  const challengerVersion = recordVersion(challenger?.agent_state_version);
+  const challengerVersion = isPlainObject(challenger)
+    ? recordVersion(challenger.agent_state_version)
+    : null;
   const invalid = (reason: string): UpdateResult => ({
     approved: false,
     proof: null,
@@ -312,23 +481,36 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
 
   if (
     (policy !== "score_strict" && policy !== "pareto") ||
-    typeof runtime?.provider !== "string" ||
-    typeof runtime?.model_id !== "string"
+    !isPlainObject(runtime) ||
+    typeof runtime.provider !== "string" ||
+    !runtime.provider ||
+    typeof runtime.model_id !== "string" ||
+    !runtime.model_id
   )
     return invalid("invalid_request");
   if (
-    typeof benchmark?.id !== "string" ||
+    !isPlainObject(benchmark) ||
+    typeof benchmark.id !== "string" ||
+    !benchmark.id ||
     !Array.isArray(benchmark.cases) ||
     !benchmark.cases.length ||
     Array.from(benchmark.cases).some(
-      (c) => typeof c?.id !== "string" || !c.id || typeof c.prompt !== "string" || !c.prompt,
-    )
+      (c) =>
+        !isPlainObject(c) ||
+        typeof c.id !== "string" ||
+        !c.id ||
+        typeof c.prompt !== "string" ||
+        !c.prompt,
+    ) ||
+    new Set(benchmark.cases.map((c) => c.id)).size !== benchmark.cases.length
   )
     return invalid("benchmark_mismatch");
 
   // Resolve both versions before yielding. An unrelated commit must not turn an
   // unknown version into a match halfway through validation.
-  const baselineVersion = recordVersion(baseline?.agent_state_version);
+  const baselineVersion = isPlainObject(baseline)
+    ? recordVersion(baseline.agent_state_version)
+    : null;
   if (baselineVersion === null || !tree.has(baselineVersion)) return invalid("candidate_mismatch");
   const [baseHash, candidateHash] = await Promise.all([
     stateSha256(tree.get(baselineVersion).files),
@@ -366,12 +548,11 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
       if (
         record.metrics !== null ||
         record.evaluation_id !== null ||
-        !["invalid_request", "benchmark_invalid", "version_changed", "evaluation_failed"].includes(
-          record.failure_code ?? "",
-        ) ||
+        !FAILURE_CODES.has(record.failure_code ?? "") ||
         !Array.isArray(record.per_case) ||
         record.per_case.length !== 0 ||
-        typeof record.bundle_sha256 !== "string"
+        typeof record.bundle_sha256 !== "string" ||
+        !Array.from(record.failed_runs).every(validFailedRun)
       )
         return invalid("incomplete_matrix");
       failed = true;
@@ -379,12 +560,12 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     }
     const m = record.metrics;
     if (
-      !m ||
-      ![m.score, m.cost_usd, m.duration_ms, m.tokens?.input, m.tokens?.output].every(
-        Number.isFinite,
-      )
+      !isPlainObject(m) ||
+      !isPlainObject(m.tokens) ||
+      ![m.score, m.cost_usd, m.duration_ms, m.tokens.input, m.tokens.output].every(Number.isFinite)
     )
       return invalid("incomplete_matrix");
+    if (!validMetricsUsage(m)) return invalid("invalid_usage");
     if (typeof record.bundle_sha256 !== "string" || typeof record.evaluation_id !== "string")
       return invalid("evaluation_id_mismatch");
   }
@@ -411,13 +592,16 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   const expectedIds = benchmark.cases.map((c) => c.id);
   for (const record of [baseline, challenger]) {
     if (!Array.isArray(record.per_case)) return invalid("incomplete_evidence");
-    const ids = Array.from(record.per_case, (entry) => entry?.case_id);
+    const ids = Array.from(record.per_case, (entry) =>
+      isPlainObject(entry) && typeof entry.case_id === "string" ? entry.case_id : undefined,
+    );
     if (
       ids.length !== expectedIds.length ||
       new Set(ids).size !== ids.length ||
       expectedIds.some((id) => !ids.includes(id)) ||
       record.per_case.some(
         (entry) =>
+          !isPlainObject(entry) ||
           !Array.isArray(entry.scores) ||
           entry.scores.length !== record.runs_per_case ||
           ![entry.min, entry.max, entry.stddev].every(Number.isFinite),
@@ -438,23 +622,32 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     }
   }
 
-  // Nor may the evidence contradict the metrics: every per-case mean and the overall
+  // Nor may the evidence contradict the metrics: every per-case mean, spread and the overall
   // score are recomputed from the individual runs, in benchmark order, left to right.
   for (const record of [baseline, challenger]) {
     const byId = new Map(record.per_case.map((entry) => [entry.case_id, entry]));
     for (const entry of record.per_case) {
       const mean = entry.scores.reduce((sum, s) => sum + s, 0) / entry.scores.length;
-      if (mean !== entry.mean) return invalid("inconsistent_evidence");
+      if (
+        mean !== entry.mean ||
+        Math.min(...entry.scores) !== entry.min ||
+        Math.max(...entry.scores) !== entry.max ||
+        stddev(entry.scores, mean) !== entry.stddev
+      ) {
+        return invalid("inconsistent_evidence");
+      }
     }
     const score = expectedIds.reduce((sum, id) => sum + byId.get(id)!.mean, 0) / expectedIds.length;
     if (score !== record.metrics!.score) return invalid("inconsistent_evidence");
   }
 
+  const baselineCases = new Map(baseline.per_case.map((entry) => [entry.case_id, entry]));
   const challengerCases = new Map(challenger.per_case.map((entry) => [entry.case_id, entry]));
-  const regressions: Regression[] = baseline.per_case.flatMap((entry) => {
-    const other = challengerCases.get(entry.case_id);
-    return other && other.mean < entry.mean
-      ? [{ case_id: entry.case_id, baseline_score: entry.mean, candidate_score: other.mean }]
+  const regressions: Regression[] = expectedIds.flatMap((caseId) => {
+    const entry = baselineCases.get(caseId)!;
+    const other = challengerCases.get(caseId)!;
+    return other.mean < entry.mean
+      ? [{ case_id: caseId, baseline_score: entry.mean, candidate_score: other.mean }]
       : [];
   });
   const delta = {

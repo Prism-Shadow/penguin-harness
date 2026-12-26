@@ -6,12 +6,33 @@
  */
 import type { Candidate, EvaluationRecord, Metrics } from "./types.js";
 
+/** Copies a plain string-to-string file map without prototype pollution. */
+export function copyFiles(files: Record<string, string>): Record<string, string> {
+  if (typeof files !== "object" || files === null || Array.isArray(files)) {
+    throw new TypeError("files must be an object mapping string paths to string contents");
+  }
+  const out: Record<string, string> = {};
+  for (const key of Object.keys(files)) {
+    const value = files[key];
+    if (typeof value !== "string") {
+      throw new TypeError(`file content for ${JSON.stringify(key)} must be a string`);
+    }
+    Object.defineProperty(out, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return out;
+}
+
 export function copyMetrics(metrics: Metrics): Metrics {
   return { ...metrics, tokens: { ...metrics.tokens } };
 }
 
 export function copyCandidate(candidate: Candidate): Candidate {
-  return { ...candidate, files: { ...candidate.files } };
+  return { ...candidate, files: copyFiles(candidate.files) };
 }
 
 export function copyRecord(record: EvaluationRecord): EvaluationRecord {

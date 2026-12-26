@@ -3,7 +3,7 @@
  * are never reused (PRFC-0019's learning-slot rule), with parent links for lineage, a
  * current pointer for rollback, and the latest evaluation attached to each version.
  */
-import { copyCandidate, copyRecord } from "./copy.js";
+import { copyCandidate, copyFiles, copyRecord } from "./copy.js";
 import type { Candidate, EvaluationRecord } from "./types.js";
 
 export interface CandidateTreeJson {
@@ -12,6 +12,30 @@ export interface CandidateTreeJson {
   effective_versions: number[];
   candidates: Candidate[];
   evaluations: Record<string, EvaluationRecord>;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+
+function validateRecordForAttach(record: unknown): asserts record is EvaluationRecord {
+  if (!isPlainObject(record)) throw new TypeError("evaluation record must be an object");
+  if (!Number.isInteger(record.runs_per_case)) {
+    throw new Error("runs_per_case must be an integer");
+  }
+  if (!Array.isArray(record.per_case) || !Array.isArray(record.failed_runs)) {
+    throw new TypeError("evaluation record per_case and failed_runs must be arrays");
+  }
+  if (
+    record.metrics !== null &&
+    (!isPlainObject(record.metrics) || !isPlainObject(record.metrics.tokens))
+  ) {
+    throw new TypeError("evaluation record metrics must be null or an object with tokens");
+  }
 }
 
 // The gate's promotion path lives outside the class so no public method can advance the
@@ -33,13 +57,15 @@ export class CandidateTree {
   private currentVersion: number;
 
   constructor(rootFiles: Record<string, string>, note = "root") {
+    if (typeof note !== "string") throw new TypeError("note must be a string");
+    const files = copyFiles(rootFiles);
     this.nextVersion = 2;
     this.currentVersion = 1;
     this.candidates.set(1, {
       version: 1,
       parent_version: null,
       agent_state_version: "v1",
-      files: { ...rootFiles },
+      files,
       status: "committed",
       note,
       reject_reason: null,
@@ -52,13 +78,15 @@ export class CandidateTree {
 
   /** Adds a child of `parentVersion` as the next version and returns it. */
   commit(parentVersion: number, files: Record<string, string>, note = ""): Candidate {
+    if (typeof note !== "string") throw new TypeError("note must be a string");
+    const copiedFiles = copyFiles(files);
     this.live(parentVersion);
     const version = this.nextVersion++;
     const candidate: Candidate = {
       version,
       parent_version: parentVersion,
       agent_state_version: `v${version}`,
-      files: { ...files },
+      files: copiedFiles,
       status: "committed",
       note,
       reject_reason: null,
@@ -69,6 +97,7 @@ export class CandidateTree {
 
   /** Marks a version rejected; it stays in the tree and its version is never handed out again. */
   reject(version: number, reason: string): void {
+    if (typeof reason !== "string") throw new TypeError("reason must be a string");
     const candidate = this.live(version);
     // The root is the fallback every retreat depends on, so it is never rejected —
     // whether or not it is still current.
@@ -112,6 +141,7 @@ export class CandidateTree {
 
   /** The internal live candidate, for mutation and traversal only — never returned publicly. */
   private live(version: number): Candidate {
+    if (!isPositiveInteger(version)) throw new Error(`unknown version v${version}`);
     const candidate = this.candidates.get(version);
     if (!candidate) throw new Error(`unknown version v${version}`);
     return candidate;
@@ -122,7 +152,7 @@ export class CandidateTree {
   }
 
   has(version: number): boolean {
-    return this.candidates.has(version);
+    return isPositiveInteger(version) && this.candidates.has(version);
   }
 
   current(): Candidate {
@@ -141,14 +171,13 @@ export class CandidateTree {
   }
 
   attachEvaluation(record: EvaluationRecord): void {
+    validateRecordForAttach(record);
     this.versionOf(record.agent_state_version);
-    if (!Number.isInteger(record.runs_per_case)) {
-      throw new Error("runs_per_case must be an integer");
-    }
     this.evaluations.set(record.agent_state_version, copyRecord(record));
   }
 
   evaluationOf(version: number): EvaluationRecord | null {
+    if (!isPositiveInteger(version)) return null;
     const record = this.evaluations.get(`v${version}`);
     return record ? copyRecord(record) : null;
   }
@@ -164,8 +193,18 @@ export class CandidateTree {
     for (const version of [...this.candidates.keys()].sort((a, b) => a - b)) {
       const candidate = this.candidates.get(version)!;
       if (candidate.status !== "committed") continue;
-      const metrics = this.evaluations.get(candidate.agent_state_version)?.metrics;
-      if (!metrics) continue;
+      const record = this.evaluations.get(candidate.agent_state_version);
+      const metrics = record?.metrics;
+      if (
+        !record ||
+        record.failure_code !== null ||
+        record.evaluation_id === null ||
+        !metrics ||
+        typeof metrics.score !== "number" ||
+        !Number.isFinite(metrics.score)
+      ) {
+        continue;
+      }
       if (metrics.score > bestScore) {
         best = candidate;
         bestScore = metrics.score;
@@ -187,40 +226,90 @@ export class CandidateTree {
   }
 
   static fromJSON(json: CandidateTreeJson): CandidateTree {
+    if (
+      !isPlainObject(json) ||
+      !Array.isArray(json.candidates) ||
+      !Array.isArray(json.effective_versions) ||
+      !isPlainObject(json.evaluations)
+    ) {
+      throw new TypeError("invalid candidate tree JSON");
+    }
     const tree = new CandidateTree({});
     tree.candidates.clear();
     let maxVersion = 0;
     for (const candidate of json.candidates) {
-      if (!Number.isInteger(candidate.version) || candidate.version < 1) {
+      if (!isPlainObject(candidate)) throw new TypeError("candidate must be an object");
+      if (!isPositiveInteger(candidate.version)) {
         throw new Error(`not a candidate version: ${candidate.version}`);
+      }
+      if (tree.candidates.has(candidate.version)) {
+        throw new Error(`duplicate candidate version v${candidate.version}`);
       }
       if (candidate.agent_state_version !== `v${candidate.version}`) {
         throw new Error(`v${candidate.version} names ${candidate.agent_state_version}`);
       }
-      tree.candidates.set(candidate.version, { ...candidate, files: { ...candidate.files } });
+      if (candidate.status !== "committed" && candidate.status !== "rejected") {
+        throw new Error(`invalid status for v${candidate.version}: ${String(candidate.status)}`);
+      }
+      if (typeof candidate.note !== "string") {
+        throw new TypeError(`note for v${candidate.version} must be a string`);
+      }
+      if (candidate.reject_reason !== null && typeof candidate.reject_reason !== "string") {
+        throw new TypeError(`reject_reason for v${candidate.version} must be a string or null`);
+      }
+      const files = copyFiles(candidate.files as Record<string, string>);
+      tree.candidates.set(candidate.version, {
+        version: candidate.version,
+        parent_version: candidate.parent_version as number | null,
+        agent_state_version: candidate.agent_state_version,
+        files,
+        status: candidate.status,
+        note: candidate.note,
+        reject_reason: candidate.reject_reason,
+      });
       maxVersion = Math.max(maxVersion, candidate.version);
     }
-    if (!tree.candidates.has(1)) throw new Error("a tree must carry its root v1");
+    const root = tree.candidates.get(1);
+    if (!root) throw new Error("a tree must carry its root v1");
+    if (root.status === "rejected") throw new Error("the root cannot be rejected");
     for (const candidate of tree.candidates.values()) {
       if (candidate.version === 1) {
         if (candidate.parent_version !== null) throw new Error("the root has no parent");
       } else if (
-        candidate.parent_version === null ||
+        !isPositiveInteger(candidate.parent_version) ||
         !tree.candidates.has(candidate.parent_version)
       ) {
         throw new Error(`v${candidate.version} has no parent in the tree`);
       }
     }
+    // Verify parent links form a rooted tree (no self-loops or cycles).
+    for (const candidate of tree.candidates.values()) {
+      const seen = new Set<number>([candidate.version]);
+      let parent = candidate.parent_version;
+      while (parent !== null) {
+        if (seen.has(parent)) {
+          throw new Error(`cycle detected in candidate lineage at v${parent}`);
+        }
+        seen.add(parent);
+        parent = tree.candidates.get(parent)!.parent_version;
+      }
+    }
     // A persisted next_version below the highest born version would reuse a version.
+    if (typeof json.next_version !== "number" || !Number.isInteger(json.next_version)) {
+      throw new Error("next_version must be an integer");
+    }
     tree.nextVersion = Math.max(json.next_version, maxVersion + 1);
     tree.effective.clear();
     for (const version of json.effective_versions) {
-      if (!tree.candidates.has(version)) {
+      if (!isPositiveInteger(version) || !tree.candidates.has(version)) {
         throw new Error(`approved version v${version} is not in the tree`);
       }
       tree.effective.add(version);
     }
     if (!tree.effective.has(1)) throw new Error("the root is always approved");
+    if (!isPositiveInteger(json.current_version)) {
+      throw new Error(`unknown version v${json.current_version}`);
+    }
     tree.currentVersion = json.current_version;
     if (tree.get(tree.currentVersion).status === "rejected") {
       throw new Error("the current version is rejected");
@@ -230,8 +319,9 @@ export class CandidateTree {
     }
     for (const [key, record] of Object.entries(json.evaluations)) {
       tree.versionOf(key);
-      if (!Number.isInteger(record.runs_per_case)) {
-        throw new Error("runs_per_case must be an integer");
+      validateRecordForAttach(record);
+      if (record.agent_state_version !== key) {
+        throw new Error(`evaluation key ${key} does not match ${record.agent_state_version}`);
       }
       tree.evaluations.set(key, copyRecord(record));
     }
@@ -239,7 +329,10 @@ export class CandidateTree {
   }
 
   private versionOf(agentStateVersion: string): number {
-    const match = /^v(\d+)$/.exec(agentStateVersion);
+    if (typeof agentStateVersion !== "string") {
+      throw new Error(`not an agent_state_version: ${String(agentStateVersion)}`);
+    }
+    const match = /^v([1-9]\d*)$/.exec(agentStateVersion);
     if (!match) throw new Error(`not an agent_state_version: ${agentStateVersion}`);
     const version = Number(match[1]);
     this.live(version);

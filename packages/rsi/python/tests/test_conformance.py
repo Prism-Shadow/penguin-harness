@@ -579,6 +579,118 @@ class TestFrozenBehavior(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["reasons"], s["expected_reasons"])
             self.assertEqual(result["approved"], s["expected_approved"])
 
+    async def test_negative_usage_cancellation_voids_before_pareto(self):
+        s = self.b["negative_usage_cancellation"]
+        one_case = {**VECTORS["benchmark"], "cases": VECTORS["benchmark"]["cases"][:1]}
+        tree = CandidateTree(s["files"])
+
+        def run_with(input_tokens):
+            class UsageRollout:
+                async def run(self, inp):
+                    return {
+                        "output": "ok",
+                        "cost_usd": s["cost_usd"],
+                        "duration_ms": s["duration_ms"],
+                        "tokens": {"input": input_tokens[inp["run_index"]], "output": s["output_tokens"]},
+                    }
+
+            return UsageRollout()
+
+        class FixedJudge:
+            async def judge(self, inp):
+                return {"score": s["score"]}
+
+        baseline = await evaluate(
+            one_case, tree.get(1), run_with(s["baseline_input_tokens"]), FixedJudge(),
+            runs_per_case=s["runs_per_case"], concurrency=1,
+        )
+        v2 = tree.commit(1, s["files"])
+        challenger = await evaluate(
+            one_case, v2, run_with(s["challenger_input_tokens"]), FixedJudge(),
+            runs_per_case=s["runs_per_case"], concurrency=1,
+        )
+        self.assertEqual(challenger["failure_code"], s["expected_failure_code"])
+        self.assertIsNone(challenger["metrics"])
+        self.assertIsNone(challenger["evaluation_id"])
+        self.assertEqual([f["run_index"] for f in challenger["failed_runs"]], s["expected_failed_run_indices"])
+
+        gated = await update(tree, one_case, baseline, challenger, self.runtime, gate_policy="pareto")
+        self.assertFalse(gated["approved"])
+        self.assertEqual(gated["reasons"], s["expected_update_reasons"])
+        self.assertEqual(tree.current()["version"], s["expected_current_version"])
+
+        v3 = tree.commit(1, s["files"])
+        control = await evaluate(
+            one_case, v3, run_with(s["control_input_tokens"]), FixedJudge(),
+            runs_per_case=s["runs_per_case"], concurrency=1,
+        )
+        self.assertIsNone(control["failure_code"])
+        control_gated = await update(tree, one_case, baseline, control, self.runtime, gate_policy="pareto")
+        self.assertFalse(control_gated["approved"])
+        self.assertEqual(control_gated["reasons"], s["expected_control_reasons"])
+        self.assertEqual(tree.current()["version"], s["expected_current_version"])
+
+    async def test_null_cost_usage_voids_without_type_error_or_judge(self):
+        s = self.b["null_cost_usage"]
+        one_case = {**VECTORS["benchmark"], "cases": VECTORS["benchmark"]["cases"][:1]}
+        tree = CandidateTree(s["files"])
+        judge_calls = 0
+
+        class NullCostRollout:
+            async def run(self, inp):
+                return {
+                    "output": "ok",
+                    "cost_usd": s["cost_usd"],
+                    "duration_ms": s["duration_ms"],
+                    "tokens": dict(s["tokens"]),
+                }
+
+        class CountingJudge:
+            async def judge(self, inp):
+                nonlocal judge_calls
+                judge_calls += 1
+                return {"score": s["score"]}
+
+        record = await evaluate(
+            one_case, tree.get(1), NullCostRollout(), CountingJudge(),
+            runs_per_case=s["runs_per_case"], concurrency=1,
+        )
+        self.assertEqual(record["failure_code"], s["expected_failure_code"])
+        self.assertIsNone(record["metrics"])
+        self.assertIsNone(record["evaluation_id"])
+        self.assertEqual(len(record["failed_runs"]), s["expected_failed_runs"])
+        self.assertEqual(judge_calls, s["expected_judge_calls"])
+
+    async def test_tampered_negative_usage_resealed_refuses_atomically(self):
+        s = self.b["tampered_negative_usage_resealed"]
+        for mut in s["mutations"]:
+            field, value = mut["field"], mut["value"]
+            with self.subTest(field=field, value=value):
+                tree = CandidateTree({"AGENTS.md": ""})
+                base = await eval_content(tree, s["baseline_content"])
+                challenger = await eval_content(tree, s["challenger_content"])
+                before = tree.to_json()
+                tampered = json.loads(json.dumps(challenger))
+                if field == "tokens.input":
+                    tampered["metrics"]["tokens"]["input"] = value
+                elif field == "tokens.output":
+                    tampered["metrics"]["tokens"]["output"] = value
+                else:
+                    tampered["metrics"][field] = value
+                tampered["evaluation_id"] = evaluation_id(
+                    tampered["benchmark_content_sha256"],
+                    tampered["bundle_sha256"],
+                    tampered["agent_state_version"],
+                    tampered["runs_per_case"],
+                    tampered["metrics"],
+                )
+                result = await update(
+                    tree, VECTORS["benchmark"], base, tampered, self.runtime, gate_policy="pareto",
+                )
+                self.assertEqual(result["approved"], s["expected_approved"])
+                self.assertEqual(result["reasons"], s["expected_reasons"])
+                self.assertEqual(tree.to_json(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

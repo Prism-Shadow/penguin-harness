@@ -219,6 +219,40 @@ interface Vectors {
       expected_update_reasons: string[];
       expected_update_approved: boolean;
     };
+    negative_usage_cancellation: {
+      files: Record<string, string>;
+      runs_per_case: number;
+      score: number;
+      baseline_input_tokens: number[];
+      challenger_input_tokens: number[];
+      control_input_tokens: number[];
+      cost_usd: number;
+      duration_ms: number;
+      output_tokens: number;
+      expected_failure_code: string;
+      expected_failed_run_indices: number[];
+      expected_update_reasons: string[];
+      expected_control_reasons: string[];
+      expected_current_version: number;
+    };
+    null_cost_usage: {
+      files: Record<string, string>;
+      runs_per_case: number;
+      score: number;
+      cost_usd: null;
+      duration_ms: number;
+      tokens: { input: number; output: number };
+      expected_failure_code: string;
+      expected_failed_runs: number;
+      expected_judge_calls: number;
+    };
+    tampered_negative_usage_resealed: {
+      baseline_content: string;
+      challenger_content: string;
+      mutations: Array<{ field: string; value: number }>;
+      expected_reasons: string[];
+      expected_approved: boolean;
+    };
   };
 }
 
@@ -852,6 +886,155 @@ describe("frozen gate behavior", () => {
       });
       expect(result.reasons).toEqual(s.expected_reasons);
       expect(result.approved).toBe(s.expected_approved);
+    }
+  });
+
+  it("voids per-rollout negative usage before aggregation so Pareto cannot promote cancellation", async () => {
+    const s = b.negative_usage_cancellation;
+    const oneCase: Benchmark = {
+      ...vectors.benchmark,
+      cases: vectors.benchmark.cases.slice(0, 1),
+    };
+    const tree = new CandidateTree(s.files);
+    const runWith = (inputTokens: number[]) => ({
+      async run({ run_index }: { run_index: number }) {
+        return {
+          output: "ok",
+          cost_usd: s.cost_usd,
+          duration_ms: s.duration_ms,
+          tokens: { input: inputTokens[run_index]!, output: s.output_tokens },
+        };
+      },
+    });
+    const fixedJudge = {
+      async judge() {
+        return { score: s.score };
+      },
+    };
+    const baseline = await evaluate({
+      benchmark: oneCase,
+      candidate: tree.get(1),
+      rollout: runWith(s.baseline_input_tokens),
+      evaluator: fixedJudge,
+      runs_per_case: s.runs_per_case,
+      concurrency: 1,
+    });
+    const v2 = tree.commit(1, s.files);
+    const challenger = await evaluate({
+      benchmark: oneCase,
+      candidate: v2,
+      rollout: runWith(s.challenger_input_tokens),
+      evaluator: fixedJudge,
+      runs_per_case: s.runs_per_case,
+      concurrency: 1,
+    });
+    expect(challenger.failure_code).toBe(s.expected_failure_code);
+    expect(challenger.metrics).toBeNull();
+    expect(challenger.evaluation_id).toBeNull();
+    expect(challenger.failed_runs.map((f) => f.run_index)).toEqual(s.expected_failed_run_indices);
+
+    const gated = await update({
+      tree,
+      benchmark: oneCase,
+      baseline,
+      challenger,
+      runtime,
+      gate_policy: "pareto",
+    });
+    expect(gated.approved).toBe(false);
+    expect(gated.reasons).toEqual(s.expected_update_reasons);
+    expect(tree.current().version).toBe(s.expected_current_version);
+
+    const v3 = tree.commit(1, s.files);
+    const control = await evaluate({
+      benchmark: oneCase,
+      candidate: v3,
+      rollout: runWith(s.control_input_tokens),
+      evaluator: fixedJudge,
+      runs_per_case: s.runs_per_case,
+      concurrency: 1,
+    });
+    expect(control.failure_code).toBeNull();
+    const controlGated = await update({
+      tree,
+      benchmark: oneCase,
+      baseline,
+      challenger: control,
+      runtime,
+      gate_policy: "pareto",
+    });
+    expect(controlGated.approved).toBe(false);
+    expect(controlGated.reasons).toEqual(s.expected_control_reasons);
+    expect(tree.current().version).toBe(s.expected_current_version);
+  });
+
+  it("voids null cost_usd per rollout without coercing to 0 or calling the judge", async () => {
+    const s = b.null_cost_usage;
+    const oneCase: Benchmark = {
+      ...vectors.benchmark,
+      cases: vectors.benchmark.cases.slice(0, 1),
+    };
+    const tree = new CandidateTree(s.files);
+    let judgeCalls = 0;
+    const record = await evaluate({
+      benchmark: oneCase,
+      candidate: tree.get(1),
+      rollout: {
+        async run() {
+          return {
+            output: "ok",
+            cost_usd: s.cost_usd as unknown as number,
+            duration_ms: s.duration_ms,
+            tokens: { ...s.tokens },
+          };
+        },
+      },
+      evaluator: {
+        async judge() {
+          judgeCalls += 1;
+          return { score: s.score };
+        },
+      },
+      runs_per_case: s.runs_per_case,
+      concurrency: 1,
+    });
+    expect(record.failure_code).toBe(s.expected_failure_code);
+    expect(record.metrics).toBeNull();
+    expect(record.evaluation_id).toBeNull();
+    expect(record.failed_runs).toHaveLength(s.expected_failed_runs);
+    expect(judgeCalls).toBe(s.expected_judge_calls);
+  });
+
+  it("refuses resealed records with negative or fractional usage without mutating the tree", async () => {
+    const s = b.tampered_negative_usage_resealed;
+    for (const { field, value } of s.mutations) {
+      const tree = new CandidateTree({ "AGENTS.md": "" });
+      const base = await evalContent(tree, s.baseline_content);
+      const challenger = await evalContent(tree, s.challenger_content);
+      const before = tree.toJSON();
+      const tampered = structuredClone(challenger);
+      if (field === "tokens.input") tampered.metrics!.tokens.input = value;
+      else if (field === "tokens.output") tampered.metrics!.tokens.output = value;
+      else if (field === "cost_usd") tampered.metrics!.cost_usd = value;
+      else if (field === "duration_ms") tampered.metrics!.duration_ms = value;
+      tampered.evaluation_id = await evaluationId({
+        benchmark_content_sha256: tampered.benchmark_content_sha256,
+        bundle_sha256: tampered.bundle_sha256,
+        agent_state_version: tampered.agent_state_version,
+        runs_per_case: tampered.runs_per_case,
+        metrics: tampered.metrics!,
+      });
+      const result = await update({
+        tree,
+        benchmark: vectors.benchmark,
+        baseline: base,
+        challenger: tampered,
+        runtime,
+        gate_policy: "pareto",
+      });
+      expect(result.approved).toBe(s.expected_approved);
+      expect(result.reasons).toEqual(s.expected_reasons);
+      expect(tree.toJSON()).toEqual(before);
     }
   });
 });

@@ -1161,6 +1161,47 @@
       ],
       "expected_update_reasons": ["invalid_score"],
       "expected_update_approved": false
+    },
+    "negative_usage_cancellation": {
+      "files": { "AGENTS.md": "same" },
+      "runs_per_case": 2,
+      "score": 80,
+      "baseline_input_tokens": [1, 1],
+      "challenger_input_tokens": [-1, 2],
+      "control_input_tokens": [1, 1],
+      "cost_usd": 0.01,
+      "duration_ms": 10,
+      "output_tokens": 5,
+      "expected_failure_code": "evaluation_failed",
+      "expected_failed_run_indices": [0],
+      "expected_update_reasons": ["incomplete_matrix"],
+      "expected_control_reasons": ["not_pareto_improved"],
+      "expected_current_version": 1
+    },
+    "null_cost_usage": {
+      "files": { "AGENTS.md": "same" },
+      "runs_per_case": 2,
+      "score": 80,
+      "cost_usd": null,
+      "duration_ms": 10,
+      "tokens": { "input": 1, "output": 1 },
+      "expected_failure_code": "evaluation_failed",
+      "expected_failed_runs": 2,
+      "expected_judge_calls": 0
+    },
+    "tampered_negative_usage_resealed": {
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "mutations": [
+        { "field": "cost_usd", "value": -0.01 },
+        { "field": "duration_ms", "value": -1 },
+        { "field": "tokens.input", "value": -1 },
+        { "field": "tokens.output", "value": -1 },
+        { "field": "tokens.input", "value": 1.5 },
+        { "field": "tokens.output", "value": 0.5 }
+      ],
+      "expected_reasons": ["invalid_usage"],
+      "expected_approved": false
     }
   },
   "evaluation_id_runs_float": {
