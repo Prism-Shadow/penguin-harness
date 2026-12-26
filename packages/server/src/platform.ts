@@ -394,19 +394,20 @@ export class Startup {
 })
 export class RuntimeModule {}
 
-/** User identity, password hashing, auth sessions, and admin/me/auth/remote routes. */
+/** User identity, password hashing, auth sessions, live streams, and admin/me/auth/remote routes. */
 @Module({
   children: [
     UsersRepo,
     AuthSessionsRepo,
     ScryptHasher,
+    LiveStreamRegistry,
     AuthServiceProvider,
     AdminService,
     AdminRoutes,
     MeRoutes,
     AuthRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher],
+  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams],
 })
 export class IdentityModule {}
 
@@ -559,13 +560,10 @@ export class AgentStateHistorySettingsModule {}
 })
 export class ObservabilityModule {}
 
-/**
- * Session trace indexing, trace history read services, and live SSE stream tracking.
- * Exports `LiveStreams` (moved from `IdentityModule`); whole-group replacements must supply it.
- */
+/** Session trace indexing and trace history read services. */
 @Module({
-  children: [TraceIndexRepo, TraceIndexServiceProvider, TraceServiceProvider, LiveStreamRegistry],
-  exports: [TraceIndexStore, TraceIndex, Traces, LiveStreams],
+  children: [TraceIndexRepo, TraceIndexServiceProvider, TraceServiceProvider],
+  exports: [TraceIndexStore, TraceIndex, Traces],
 })
 export class TracesModule {}
 

@@ -37,7 +37,7 @@ import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 import { UserDraftsRepo } from "../src/repos/user-drafts.js";
 import { BackgroundImagesRepo } from "../src/repos/background-images.js";
 import { hashPassword } from "../src/password.js";
-import { makeTempRoot, removeTempRoot } from "./helpers.js";
+import { makeTempRoot, removeTempRoot, TEST_PASSWORD_HASH_COST } from "./helpers.js";
 import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
 import { validateKeybindings } from "@prismshadow/penguin-library-setting/keybindings";
@@ -58,13 +58,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Fixed seeded-admin password injected into every test app (in production the seed generates a random one). */
 export const TEST_ADMIN_PASSWORD = "penguin-0000";
-
-/**
- * scrypt work factor for test apps: the lowest legal one, as the server suite's helpers
- * use — the stored format and the verification path are unchanged, only the derivation
- * is cheap (production strength is asserted in the package's password.test.ts).
- */
-const TEST_PASSWORD_HASH_COST = 2;
 
 /** The config slice the routes and services read, as a plain object (the server's testConfig does the same). */
 export interface AuthTestConfig {

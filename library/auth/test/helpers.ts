@@ -16,6 +16,13 @@ import { ADMIN_USER_ID } from "../src/service.js";
 import { hashPassword } from "../src/password.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 
+/**
+ * scrypt work factor for test apps: the lowest legal one, as the server suite's helpers
+ * use — the stored format and the verification path are unchanged, only the derivation
+ * is cheap (production strength is asserted in the package's password.test.ts).
+ */
+export const TEST_PASSWORD_HASH_COST = 2;
+
 export async function makeTempRoot(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "penguin-auth-test-"));
 }
@@ -78,7 +85,7 @@ export async function provisionUser(
   if (userId === ADMIN_USER_ID) return loginAdmin(t.app);
   wire(UsersRepo, { db: t.db }).insert({
     userId,
-    passwordHash: await hashPassword(password, 2),
+    passwordHash: await hashPassword(password, TEST_PASSWORD_HASH_COST),
     isAdmin: false,
     passwordIsInitial: true,
     displayName: null,
