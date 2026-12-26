@@ -24,21 +24,20 @@ describe("subagents that do not do their part", () => {
     expect(stage.bytes()).toEqual(before);
   });
 
-  it("a model whose subagents never wait for their part does not start them for ever", () => {
+  it("fewer of them than asked for still get the run to its end", () => {
     const chat = stage.session();
-    chat.impatient = true;
+    chat.room = 4;
     chat.evolve(TASK, BETTER);
-    expect(chat.event).toMatchObject({ status: "failed" });
-    expect(chat.started.length).toBeLessThan(30);
-    expect(stage.version()).toBe(4);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
-  it("one that may not be started ends the run in words, and it is tried only once", () => {
+  it("one the user does not let start ends the run as he would by hand, and he is asked only once", () => {
     const chat = stage.session();
-    chat.refusal = "[denied by the user]";
+    chat.refusal = "Tool call denied by user.";
     chat.evolve(TASK, BETTER);
-    expect(chat.event).toMatchObject({ status: "failed" });
-    expect(chat.current().reason).toContain("denied by the user");
+    expect(chat.event).toMatchObject({ status: "stopped" });
+    expect(chat.said.at(-1)).toMatch(/^You stopped the run, before there was a result/);
+    expect(chat.asked).toBeLessThan(4);
     expect(stage.version()).toBe(4);
   });
 

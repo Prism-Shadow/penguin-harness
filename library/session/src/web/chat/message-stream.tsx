@@ -34,6 +34,7 @@ import {
   FIND_MORE_ATTR,
   FindRevealContext,
   S,
+  approvalKey,
   useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
@@ -49,6 +50,7 @@ import { MessageItem } from "./message-item";
 import type { RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
+import { withoutQuietTasks } from "./quiet-tasks";
 import { readOnlyActions } from "./a2ui-answered";
 
 import { SessionWorkGroup, isWorkItem } from "./work-group";
@@ -184,7 +186,11 @@ function takesImages(item: ChatItem): boolean {
 }
 
 /** Pure list rendering (reused recursively inside subagent cards): consecutive thinking + tool-call items are aggregated into one "Reasoning & Tools" group. */
-export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRenderContext }) {
+export function MessageItems(props: { items: ChatItem[]; ctx: StreamRenderContext }) {
+  const { ctx } = props;
+  const items = withoutQuietTasks(props.items, (call) =>
+    ctx.pendingApprovals.has(approvalKey(ctx.origin, call.toolCallId)),
+  );
   // Split into segments first — group (consecutive thinking + tool calls) or single (everything
   // else) — then render. ActivityGroup needs to know whether it's the last segment (current turn
   // still in progress) to decide its default expanded/collapsed state. A prompt's images arrive as

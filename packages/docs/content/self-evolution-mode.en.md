@@ -5,7 +5,7 @@ description: Give an agent a real task and get a better result than its first on
 
 With Self-Evolution Mode on, the agent does not stop at its first result. Background subagents try that result out, improve it, and hand you the better one once a comparison nobody could prepare for shows that it is better. What made it better is then written down as a lesson and tried on another task of the same kind. If the results are clearly better with it there, the agent keeps it and goes up one version.
 
-A run takes much longer than a normal answer and costs many times as much: 10 to 50 subagents work on it, most of them on a small part, often for half an hour or more. It aims to be done within an hour: no new round starts when the time left would not do for the round and everything that follows it. You can keep talking in the same conversation while it works.
+A run takes much longer than a normal answer and costs many times as much: about 15 to 50 subagents work on it, most of them on a small part, often for half an hour or more. It aims to be done within an hour: no new round starts when the time left would not do for the round and everything that follows it. You can keep talking in the same conversation while it works.
 
 - To start a run, see [Run a task](#run-a-task).
 - To see what happens and in which order, see [What a run does](#what-a-run-does).
@@ -36,6 +36,10 @@ The agent decides whether the message is a task. A greeting or a question about 
 A program whose first result has next to nothing to improve is followed by a harder task of the same kind, and the report says so. A program for which no tests can be agreed on is scored by judges.
 
 A script, not a model, decides which step is next, does the arithmetic and writes to the agent. The agent tells you when the run starts, shows you the first result, tells you what every count or score came to, hands over the better result, and says at the end whether it went up a version. The script compares the figures in the last two messages with its own and has the agent correct it once if they differ.
+
+The subagents work in a copy of your Workspace as it was when the run started, so whoever works out the correct result cannot come across the first one. A Workspace of more than 5,000 files or 200 MB is not copied; the files of the results then come at the end of the run.
+
+A run does not hang. A subagent that gives no sign of life for ten minutes is replaced, and a run in which nobody has been at work for five minutes ends by itself. You then read why it ended, that the first result stands, where its files are, and how to go on. If a better result was confirmed by then, you keep it.
 
 ### What you ask of the form
 

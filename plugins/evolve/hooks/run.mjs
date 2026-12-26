@@ -40,7 +40,8 @@ import {
   trialsNamed,
   untouched,
 } from "./cases.mjs";
-import { follow, goesNowhere, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
+import { follow, unstaffed } from "./crew.mjs";
+import { allHang, standsStill, wakeUp } from "./pulse.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { breaksWish, inVain } from "./confirm.mjs";
 import { saysWrong, workOf } from "./mend.mjs";
@@ -48,7 +49,7 @@ import { goByMoments, momentsOf, reworkOn } from "./moments.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
 import { askInputs, improveProgram, makeOthers } from "./programs.mjs";
 import { doubted, sentencesWith, wordsIn } from "./shown.mjs";
-import { evolutionOf, partsOf, reportText, stoppedByUser } from "./report.mjs";
+import { canTakeUp, evolutionOf, partsOf, reportText, stoppedByUser } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import {
   clearTasks,
@@ -76,6 +77,7 @@ import {
   withoutLesson,
 } from "./upgrade.mjs";
 import { readWishes } from "./wishes.mjs";
+import { copyWorkspace, dropCopy, tidy } from "./workspace.mjs";
 
 export { RunError };
 
@@ -141,7 +143,7 @@ export function beginRun(run, setup) {
   if (run.status !== "offered") {
     throw new RunError(
       run.status === "running"
-        ? "this run has begun and its standard is frozen; it cannot be changed. Run the `next` command."
+        ? "this run has begun and its standard is frozen; it cannot be changed. Leave it alone; you are called when there is something to do."
         : "this run is over.",
     );
   }
@@ -203,6 +205,9 @@ export function beginRun(run, setup) {
   run.untested_edits = untestedEdits(run.agent_dir);
   const standard = withTop(criteria, run.language);
   run.rubric = { criteria: standard, hash: sha256(JSON.stringify(standard)) };
+  // One that could be taken up again until now has kept its copy.
+  dropCopy(loadRun(run.scratchpad));
+  copyWorkspace(run);
   run.jobs = [];
   run.cases = [ownCase(run)];
   freezeWishes(run, wishes);
@@ -210,13 +215,15 @@ export function beginRun(run, setup) {
   saveRun(run);
 }
 
-/** Whether a run ended without a gain or by the user's hand, so that he can have it go on. */
-export const canGoOn = (run) =>
-  run?.status === "stopped"
-    ? stoppedByUser(run)
-    : run?.status === "done" &&
-      run.outcome === "rolled_back" &&
-      (Boolean(run.cases[run.at ?? 0].limit) || stoppedByUser(run));
+/** Whether a run ended without a gain or before its time, so that the user can have it go on. */
+export function canGoOn(run) {
+  if (run?.status === "stopped" || run?.status === "failed") return canTakeUp(run);
+  return (
+    run?.status === "done" &&
+    run.outcome === "rolled_back" &&
+    (Boolean(run.cases[run.at ?? 0].limit) || Boolean(run.cut))
+  );
+}
 
 /** Work that was cut off is done anew, by others: nobody is left of those who were at it. */
 function startAfresh(run) {
@@ -224,7 +231,7 @@ function startAfresh(run) {
   const steps = new Set(run.jobs.map((j) => j.step).filter((step) => !doneJob(run, step)));
   setAside(run, (step) => steps.has(step) && !step.includes("~"), `stop${n}`);
   for (const w of run.crew ?? []) {
-    Object.assign(w, { over: true, told: true, turns: [] });
+    Object.assign(w, { over: true, told: true });
     delete w.stopped;
   }
   for (const c of run.cases) delete c.asking;
@@ -252,18 +259,21 @@ export function goOn(run) {
     "corrected",
     "fault",
     "passed_on",
-    "due",
-    "ready",
-    "quits",
     "reason",
+    "why",
     "explained",
+    "denied",
+    "saying",
+    "unreached",
+    "look_at",
+    "awake_from",
     "cut",
     "broken",
     "agent",
   ])
     delete run[key];
   run.status = "running";
-  run.crew_before = run.crew?.length ?? 0;
+  run.went_on_at = new Date().toISOString();
   startAfresh(run);
   const c = run.cases[run.at ?? 0];
   if (c.limit) byMoments(c) ? reworkOn(c) : searchOn(run, c);
@@ -288,20 +298,14 @@ const lastSign = (agentDir) => (holder) => {
 
 // ---------------------------------------------------------------- the order of things
 
-/** Whether this process may end a run and write into the Agent: the main Agent's own may. */
-let ending = true;
-
 /**
- * Takes the run as far as it goes: what the Traces say, the next steps, and whether the main Agent
- * is needed. A subagent that waits calls it too, with `mayEnd` off; the run is then `ready` where it
- * is over, and the hook ends it.
+ * Takes the run as far as it goes: what the subagents' Traces say, and the next steps. Whoever calls
+ * it has put in what the main Session's Trace says (`observe`).
  */
-export function tick(run, { mayEnd = true } = {}) {
-  observe(run, readSession(run.agent_dir, run.session));
+export function tick(run) {
+  wakeUp(run);
   follow(run);
-  ending = mayEnd;
   advance(run);
-  rest(run);
 }
 
 /** Moves the run as far as the finished jobs allow and issues what is due next. */
@@ -309,25 +313,35 @@ export function advance(run) {
   if (run.status !== "running") return;
   run.updated_at = new Date().toISOString();
   if (sha256(JSON.stringify(run.rubric.criteria)) !== run.rubric.hash)
-    return fail(run, "the scoring standard was changed after it was frozen");
+    return fail(run, "the scoring standard was changed after it was frozen", "frozen");
   if (!untouched(run))
-    return fail(run, "what the results are held against was changed after it was frozen");
+    return fail(run, "what the results are held against was changed after it was frozen", "frozen");
   if (run.crew?.some((w) => w.stopped))
     return stopRun(run, "the user stopped one of its subagents");
-  if (nobodyWaits(run)) return fail(run, "its subagents did not wait for their part");
-  if (goesNowhere(run))
-    return fail(run, "its subagents were started again and again without getting further");
-  const refused = run.crew?.find((w) => w.state === "called" && w.refused);
-  if (refused) return fail(run, `a subagent could not be started (${refused.refused})`);
+  if (run.denied) return stopRun(run, "the user did not let one of its subagents start");
   try {
     collect(run);
     step(run);
   } catch (err) {
     // Whatever went wrong, the Agent is as it was: `accept` puts back what it could not finish.
-    if (err instanceof RunError) fail(run, err.message);
+    if (err instanceof RunError) fail(run, err.message, err.why ?? "step");
     else breakOff(run, err);
   }
+  if (run.status === "running" && allHang(run))
+    fail(run, "its subagents went silent one after the other", "silent");
+  if (run.status === "running" && standsStill(run)) endIdle(run);
+  if (run.status === "running") tidy(run);
   saveRun(run);
+}
+
+/** Ends a run in which nothing has happened for some minutes, and says what was in the way. */
+function endIdle(run) {
+  const refused = unstaffed(run)
+    .find((j) => j.refusals)
+    ?.refusals.at(-1);
+  if (run.unreached) return fail(run, "the model could not be reached", "model");
+  if (refused) return fail(run, `its subagents could not be started: ${refused.why}`, "starts");
+  return fail(run, "nobody had been at work on it for some minutes", "idle");
 }
 
 function step(run) {
@@ -342,13 +356,10 @@ function step(run) {
   // Nobody waits for these either until somebody improves the result.
   if (settled && isMeasured(own)) guarded(run, own);
   if (byMoments(own)) momentsOf(run, own, "open");
-  else {
-    // What the task a lesson is tried on needs is its words, and how it comes out with the present version.
-    caseOf(run, 1);
-    if (run.cases[1]?.task) withoutLesson(run, run.cases[1]);
-  }
+  // What the task a lesson is tried on needs is its words, and how it comes out with the present version.
+  else readyFor(run, 1);
   if (!doneJob(run, own.base)) return;
-  if (ending) run.first ??= handFirst(run, own.base);
+  run.first ??= handFirst(run, own.base);
   if (byMoments(own)) return stepByMoments(run, own);
   if (!settled) return;
 
@@ -374,6 +385,8 @@ function step(run) {
 
 /** The same for a result that is measured by moments of its use: it stays with the user's own task. */
 function stepByMoments(run, own) {
+  // A second version nobody handed in because everybody hangs says nothing about the first.
+  if (allHang(run)) return;
   run.at = 0;
   run.phase = own.first ? "optimize" : "review";
   const state = goByMoments(run, own, (r) => !roundFits(r, own));
@@ -383,6 +396,19 @@ function stepByMoments(run, own) {
   caseOf(run, 1);
   if (run.cases[1]?.task) withoutLesson(run, run.cases[1]);
   upgrade(run, own);
+}
+
+/**
+ * The task a lesson will be tried on, ahead of time. A step of it that failed for good is no reason
+ * to end a run that may never need it; whoever does need it asks again, and hears it then.
+ */
+function readyFor(run, k) {
+  try {
+    caseOf(run, k);
+    if (run.cases[k]?.task) withoutLesson(run, run.cases[k]);
+  } catch (err) {
+    if (!(err instanceof RunError) || err.why === "frozen") throw err;
+  }
 }
 
 /**
@@ -399,8 +425,7 @@ function climb(run) {
     if (!doneJob(run, c.base) || !review(run, c)) return null;
     if (FULL - c.first.score.total > LITTLE && !c.full) {
       // The task its lesson will be tried on is written and measured in the meantime.
-      caseOf(run, k + 1);
-      if (run.cases[k + 1]?.task) withoutLesson(run, run.cases[k + 1]);
+      readyFor(run, k + 1);
       return c;
     }
   }
@@ -470,7 +495,7 @@ function writeAnew(run, c, mark) {
   learn(run, c);
 }
 function setAsideLesson(run, c, mark) {
-  letGo(run, setAside(run, ofLesson(c), mark));
+  setAside(run, ofLesson(c), mark);
   delete run.lesson;
   delete run.tried_on;
 }
@@ -503,12 +528,11 @@ function upgrade(run, c) {
     run.better = borneOut(run, c, lesson.better ?? []);
     if (lesson.causes) c.causes = lesson.causes;
   }
-  // The result is his as soon as this is known, also while the lesson is written once more: a
-  // waiting subagent may have seen to that before the main Agent's turn came. Better work on a
-  // harder task is nothing he has asked for.
-  if (ending && run.better && c === run.cases[0] && !run.handover) {
+  // The result is his as soon as this is known, also while the lesson is written once more. Better
+  // work on a harder task is nothing he has asked for.
+  if (run.better && c === run.cases[0] && !run.handover) {
     run.best = workOf(c.gain);
-    run.delivered = deliver(run);
+    run.delivered = run.copy ? deliver(run) : holdBack(run);
     run.handover = { asked: 0 };
   }
   if (!lesson) return;
@@ -554,11 +578,6 @@ function upgrade(run, c) {
 
 /** Ends a run with an outcome: the record beside the snapshots, the files for the user, the Agent given back. */
 function finish(run, outcome, write) {
-  if (!ending) {
-    run.ready = true;
-    return;
-  }
-  delete run.ready;
   run.outcome = outcome;
   run.agent = { from: run.baseline_version, to: run.baseline_version };
   const record = () => ({
@@ -585,10 +604,9 @@ function finish(run, outcome, write) {
     }
   }
   // What the user has got already is his: he may have worked on the files since.
-  if (!run.handover) {
-    run.best = bestOf(run.cases[0]);
-    run.delivered = deliver(run);
-  }
+  if (!run.handover) run.best = bestOf(run.cases[0]);
+  if (!run.handover) run.delivered = deliver(run);
+  else if (run.delivered.held) run.delivered = { ...deliver(run), late: true };
   run.status = "done";
   run.phase = "done";
   run.finished_at = new Date().toISOString();
@@ -625,8 +643,14 @@ function finish(run, outcome, write) {
       .join("\n\n"),
   });
   keepFaults(run);
+  leaveFolders(run);
+}
+
+/** Gives the Agent back and removes what only subagents needed; a run to be taken up keeps its Workspace. */
+function leaveFolders(run) {
   releaseAgent(run.agent_dir, run.run);
   clearTasks(run);
+  if (!canGoOn(run)) dropCopy(run);
 }
 
 /** Notes a fault in the mode's own scripts, so that a run that got over it does not hide it. */
@@ -648,7 +672,7 @@ export function keepFaults(run) {
 export function breakOff(run, err) {
   noteFault(run, err);
   run.broken = true;
-  fail(run, `a fault in the mode's own script: ${err?.message ?? err}`);
+  fail(run, `a fault in the mode's own script: ${err?.message ?? err}`, "fault");
 }
 
 /**
@@ -724,15 +748,24 @@ function deliver(run) {
   return { answer: path.join(frozenDir(run, run.best), "answer.md"), files: written, left };
 }
 
+/** The better result whose files come later, because subagents still work in the user's Workspace. */
+function holdBack(run) {
+  const files = listFiles(path.join(frozenWork(run, run.best), "files"));
+  const answer = path.join(frozenDir(run, run.best), "answer.md");
+  return { answer, files: [], left: [], ...(files.length > 0 ? { held: true } : {}) };
+}
+
 /**
  * Puts the files of the first result into the Workspace while it is still being looked at, unless
  * one of their names is there already: then the user's own stays, and they come with the final
- * result. `{ files }`, with `taken` in that case.
+ * result. So they do where the subagents have no Workspace of their own (workspace.mjs), for some of
+ * them must not see this result. `{ files }`, with `taken` in these cases.
  */
 function handFirst(run, step) {
   const from = path.join(frozenWork(run, step), "files");
   const files = listFiles(from);
   const ours = (run.wrote ??= {});
+  if (!run.copy && files.length > 0) return { files, taken: true };
   const there = files.filter((rel) => fs.existsSync(path.join(run.workspace, rel)));
   // One that is as he left it was only read for the task.
   const same = (rel) => hashOf(path.join(from, rel)) === hashOf(path.join(run.workspace, rel));
@@ -754,20 +787,13 @@ function handFirst(run, step) {
  * Ends a run before its time. A gain that was confirmed by then is not lost with it: the user gets
  * the better result and is told why the version stays.
  */
-function close(run, status, reason) {
+function close(run, status, reason, why) {
   const c = run.cases?.[run.at ?? 0];
   const byUser = stoppedByUser({ reason });
-  // One that only waits leaves this to the main Agent's hook, which has a word for the user.
-  if (byUser && !ending) {
-    run.ready = true;
-    saveRun(run);
-    return;
-  }
   // An upgrade nobody could report is none.
-  if (ending && readRecord(run.agent_dir, run.run)?.state === "applied")
-    undo(run.agent_dir, run.run);
+  if (readRecord(run.agent_dir, run.run)?.state === "applied") undo(run.agent_dir, run.run);
   if (run.status === "running" && c?.gain && !run.cut) {
-    if (ending) run.cut = { status, reason };
+    run.cut = { status, reason };
     try {
       finish(run, "rolled_back");
       saveRun(run);
@@ -777,26 +803,27 @@ function close(run, status, reason) {
       delete run.outcome;
     }
   }
-  if (byUser && run.cases && doneJob(run, "base")) {
+  if (run.cases && doneJob(run, "base") && !run.handover) {
     try {
-      run.best = bestSoFar(run.cases[0]);
+      // Who stops a run gets the best there is, and reads that its gain is not confirmed. A run
+      // that ends by itself falls back on what the user knows already.
+      run.best = byUser ? bestSoFar(run.cases[0]) : "base";
       run.delivered = deliver(run);
     } catch {
       delete run.delivered;
     }
   }
-  delete run.ready;
   run.status = status;
   run.reason = reason;
+  if (why) run.why = why;
   run.finished_at = new Date().toISOString();
   keepFaults(run);
-  releaseAgent(run.agent_dir, run.run);
-  clearTasks(run);
+  leaveFolders(run);
   saveRun(run);
 }
 
-/** Ends a run that cannot go on. The Agent was never touched. */
-const fail = (run, reason) => close(run, "failed", reason);
+/** Ends a run that cannot go on, `why` for the user's own words. The Agent was never touched. */
+const fail = (run, reason, why) => close(run, "failed", reason, why);
 
 /** Ends a run the user stopped. The Agent was never touched. */
-export const stopRun = (run, reason) => close(run, "stopped", reason);
+export const stopRun = (run, reason, why) => close(run, "stopped", reason, why);

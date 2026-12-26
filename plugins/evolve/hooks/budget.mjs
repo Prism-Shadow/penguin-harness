@@ -61,7 +61,7 @@ const triesLeft = (run, c) => {
 const IN_TURN = {
   program: ["optimize", "judge", "work", "solve", "judge"],
   other: ["optimize", "judge", "judge", "work", "judge"],
-  moments: ["optimize", "use", "mark", "second", "lesson", "read", "work", "judge"],
+  moments: ["optimize", "use", "mark", "second", "veto", "lesson", "read", "work", "judge"],
 };
 
 /** A place that is wrong is corrected and looked at again, and what is learned is learned anew. */
@@ -74,7 +74,6 @@ const sessionsOf = (run) => [...new Set(run.jobs.map((j) => j.session).filter(Bo
 export function usage(run) {
   const since = run.started_at;
   const main = readSession(run.agent_dir, run.session);
-  // A subagent can do several jobs in its one Session.
   const workers = sessionsOf(run).reduce(
     (sum, id) => addTokens(sum, tokensOf(readSession(run.agent_dir, id))),
     tokensOf([]),
@@ -95,22 +94,10 @@ export function usage(run) {
 export const spentTokens = ({ tokens: { subagents } }) => fresh(subagents);
 
 /** The new Tokens each job of a kind has taken in this run. */
-function takenBy(run, kind) {
-  const spent = [];
-  for (const id of sessionsOf(run)) {
-    const jobs = run.jobs
-      .filter((j) => j.session === id && j.started_at)
-      .sort((a, b) => a.started_at.localeCompare(b.started_at));
-    if (!jobs.some((j) => j.kind === kind)) continue;
-    const records = readSession(run.agent_dir, id);
-    // Of a Session that did several jobs, each has what came after its start and before the next.
-    const from = [...jobs.map((j) => tokensOf(records, j.started_at)), tokensOf([])];
-    jobs.forEach((j, i) => {
-      if (j.kind === kind && j.done_at) spent.push(fresh(from[i]) - fresh(from[i + 1]));
-    });
-  }
-  return spent;
-}
+const takenBy = (run, kind) =>
+  run.jobs
+    .filter((j) => j.kind === kind && j.session && j.done_at)
+    .map((j) => fresh(tokensOf(readSession(run.agent_dir, j.session))));
 const fresh = (t) => t.cache_write + t.output;
 
 /** What a kind of job is counted with: what it takes as a rule, or the mean of this run when that is more. */

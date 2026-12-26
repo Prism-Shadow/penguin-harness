@@ -213,7 +213,7 @@ The file is the only source of these values. The built-in catalog is a reference
 
 ### New chat defaults
 
-The `[default_chat]` block prefills new chats in the Web App. It is managed on the **Defaults** tab of **Project settings**. Every key is optional and independent, and an invalid value is dropped on load without affecting the other keys.
+The `[default_chat]` block prefills new chats in the Web App. It is managed on the **Defaults** tab of **Project settings**. Every key is optional and independent, and an invalid value is dropped on load without affecting the other keys. `approval_mode` is the exception: a value that is no mode, such as a misspelled one, reads as `always-ask`, never as no default. The **Defaults** tab then quotes the line as written, and the server log names the file and the value once.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -247,7 +247,7 @@ The Plugins page does not offer package-global Delete plugin, which would remove
 
 The `[command_policy]` block is the Project's guardrail for shell commands: a list of rules applied at the approval boundary itself. A rule either refuses a matching command (`deny`) or holds it until a person allows it (`ask`).
 
-The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. A new Project starts with the factory rules in place and the policy off.
+The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. What the file states in a way that cannot be read never loosens the policy: see [Values that cannot be read](#values-that-cannot-be-read). A new Project starts with the factory rules in place and the policy off.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -287,6 +287,19 @@ enabled = false
 ```
 
 Manage the policy on the **Security policy** tab of **Project settings** in the Web App, and turn on **Enable policy** there to put the rules into effect. Only the Project owner can edit it; members see the effective policy.
+
+### Values that cannot be read
+
+A value that is misspelled or of the wrong type takes the stricter reading. The **Security policy** tab says which one it is and what applies instead, the server log names the file and the value once, and the next save writes the policy shown on the tab.
+
+| In the file | What applies |
+| --- | --- |
+| An `enabled` that is neither `true` nor `false`, or a `command_policy` that is not a table | The policy is on |
+| A `rules` that is not a list | The factory set |
+| A rule without a `name` | The rule, named by its place in the list (`rule 2`) |
+| A rule's `enabled` that is not a boolean | The rule is on |
+| A rule's `action` other than `"deny"` or `"ask"` | `deny` |
+| A rule without a `pattern` | Nothing: there is no pattern to match, so the rule guards nothing |
 
 ### Enforcement
 

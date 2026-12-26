@@ -9,23 +9,29 @@ import {
   randomId,
   readJson,
   readText,
+  removeFolder,
   sha256,
   visiblePath,
   writeJson,
   writeText,
 } from "./files.mjs";
-import { lastSaid, lastWrite, readSession, toolCalls } from "./trace.mjs";
+import { lastSaid, readSession, toolCalls } from "./trace.mjs";
 import { withoutFolders } from "./shown.mjs";
 import { trespassed } from "./trespass.mjs";
+import { inRealWorkspace, realWorkspaceIn, strayFiles } from "./workspace.mjs";
 
-export class RunError extends Error {}
+export class RunError extends Error {
+  /** `why` is one of the reasons the user has words for (report.mjs). */
+  constructor(message, why) {
+    super(message);
+    this.why = why;
+  }
+}
 
 /** How often one job is started before the run gives up on it. */
 const MAX_TRIES = 2;
-/** A started subagent whose Trace has been silent this long is taken for lost. */
-const SILENT_MS = 30 * 60 * 1000;
 /** A result that passed its check this long ago and has not changed since needs no notice of the end. */
-const SETTLED_MS = 5 * 60 * 1000;
+export const SETTLED_MS = 5 * 60 * 1000;
 
 export const runDir = (run) => path.join(run.scratchpad, "evolve", run.run);
 export const jobsDir = (run) => path.join(run.scratchpad, "evolve", "jobs");
@@ -54,7 +60,7 @@ export const briefOf = (run, job) =>
 /** What was done there is frozen or of no use once a run is over. */
 export function clearTasks(run) {
   for (const job of (run.jobs ?? []).filter((j) => j.kind === "work"))
-    fs.rmSync(taskDir(run, job.id), { recursive: true, force: true, maxRetries: 3 });
+    removeFolder(taskDir(run, job.id));
 }
 
 export const activeJob = (run, step) => run.jobs.findLast((j) => j.step === step);
@@ -118,15 +124,18 @@ const outside = (dir) => (text) =>
 
 /** Takes over what passed its check, and sorts out what ended without a result. */
 export function collect(run) {
+  // Looked for once and only where somebody may have seen them.
+  let left;
+  const strays = () => (left ??= strayFiles(run));
   for (const job of run.jobs) {
     if (job.state !== "started" && job.state !== "issued") continue;
     if (job.ended && job.kind === "work") takeHome(run, job);
     const passed = passedResult(job.dir, job.ended);
     // Until it ends, a subagent may have passed its check with a draft, to see what is asked for.
-    const final = job.ended || Date.now() - Date.parse(passed?.at) > SETTLED_MS;
+    const final = job.ended || job.silent || Date.now() - Date.parse(passed?.at) > SETTLED_MS;
     if (passed && !final) continue;
     if (passed && job.state === "started") {
-      if (trespassed(run, job, jobsDir(run), deliveredFiles(run))) {
+      if (trespassed(run, job, jobsDir(run), () => [...deliveredFiles(run), ...strays()])) {
         Object.assign(job, { state: "void", why: "opened what was closed to it" });
         continue;
       }
@@ -135,9 +144,13 @@ export function collect(run) {
       if (["work", "optimize", "mend"].includes(job.kind)) {
         const at = job.kind === "work" ? taskDir(run, job.id) : job.dir;
         const tasks = run.cases.map((c) => `${c.task?.request ?? ""}\n${c.task?.context ?? ""}`);
-        const clean = (text) => withoutFolders(outside(at)(text), tasks.join("\n"));
-        copyWork(job.dir, frozenDir(run, job.step), clean);
-        job.hash = hashTree(frozenDir(run, job.step));
+        const clean = (text) =>
+          inRealWorkspace(run, withoutFolders(outside(at)(text), tasks.join("\n")));
+        const frozen = frozenDir(run, job.step);
+        copyWork(job.dir, frozen, clean);
+        const files = listFiles(path.join(frozen, "files"));
+        realWorkspaceIn(run, path.join(frozen, "files"), files);
+        job.hash = hashTree(frozen);
       }
       if (job.kind !== "work") {
         const { result } = passed;
@@ -149,19 +162,16 @@ export function collect(run) {
             result.never_opened = open.map((i) => rows[i].claim);
           } else result.open = open;
         }
-        writeJson(path.join(runDir(run), "results", `${job.step}.json`), result);
+        const file = path.join(runDir(run), "results", `${job.step}.json`);
+        writeText(file, `${inRealWorkspace(run, JSON.stringify(result, null, 2))}\n`);
       }
       continue;
     }
-    const silent =
-      job.state === "started" &&
-      Date.now() - (lastWrite(run.agent_dir, job.session) || Date.parse(job.issued_at)) > SILENT_MS;
-    if (job.state === "started" && (job.ended || silent)) {
+    if (job.state === "started" && (job.ended || job.silent))
       Object.assign(job, {
         state: "void",
         why: job.ended ? "ended without a result" : "went silent",
       });
-    }
   }
 }
 
@@ -192,7 +202,7 @@ export const resultOf = (run, step) => readJson(path.join(runDir(run), "results"
 export function frozenWork(run, step) {
   const dir = frozenDir(run, step);
   if (hashTree(dir) !== doneJob(run, step)?.hash)
-    throw new RunError(`the frozen work of ${step} was changed`);
+    throw new RunError(`the frozen work of ${step} was changed`, "frozen");
   return dir;
 }
 

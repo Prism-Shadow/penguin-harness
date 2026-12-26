@@ -72,6 +72,7 @@ import {
   createAgent,
   findLatestTraceFile,
   getModel,
+  hasHookWake,
   isHookContinue,
   isHookInput,
   isSessionMeta,
@@ -80,6 +81,7 @@ import {
   parseInPlaceModelSwitch,
   parseUserSteeringText,
   serverShutdownAbortReason,
+  sessionScratchpadDir,
   tracesDir,
   updatedModel,
   userText,
@@ -121,7 +123,10 @@ import {
   goalProgressOf,
 } from "@prismshadow/penguin-library-session/runtime/goal-events";
 import { InputEcho } from "@prismshadow/penguin-library-session/runtime/input-echo";
-import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
+import type {
+  SessionActivity,
+  WorkInProgress,
+} from "@prismshadow/penguin-library-session/runtime/session-activity";
 import {
   goalPluginNotInstalled,
   hasGoalHookPackage,
@@ -2014,10 +2019,16 @@ export class SessionManager {
    * `driver` is the signed-in person who started this run, null for a run nobody started; it
    * holds until the run ends (drive's finally) or someone else steers it (steerRunning).
    */
-  private launchTask(entry: RuntimeEntry, input: AmspRecord[], driver: string | null = null): void {
+  private launchTask(
+    entry: RuntimeEntry,
+    input: AmspRecord[],
+    driver: string | null = null,
+    /** The run is under way: a stop hook's, which there is no input for (see launchHookWake). */
+    woken?: { gen: AsyncGenerator<AmspRecord>; ac: AbortController },
+  ): void {
     // Every Task starts here — a retry, a queued follow-up, a background notice's delivery.
     assertNotStranded(entry);
-    const ac = new AbortController();
+    const ac = woken?.ac ?? new AbortController();
     entry.runDriver = driver;
     entry.status = "running";
     entry.abort = ac;
@@ -2034,11 +2045,9 @@ export class SessionManager {
     entry.pendingBootstrap = [];
     this.publishState(entry, "running");
 
-    const approve = this.entryApprove(entry);
-    const gen = entry.session.run(input, {
-      approve,
-      signal: ac.signal,
-    });
+    const gen =
+      woken?.gen ??
+      entry.session.run(input, { approve: this.entryApprove(entry), signal: ac.signal });
     // This call's input user text is the whole title source: drive persists its first
     // words as the immediate fallback and hands it to the LLM as the generation material
     // (user input only — generation never waits for model output; a switch's context from
@@ -2049,6 +2058,32 @@ export class SessionManager {
       .map((m) => m.payload.text)
       .join("\n");
     entry.running = this.drive(entry, gen, { userExcerpt, echo: input });
+  }
+
+  /**
+   * Asks the stop hooks that wanted to be asked again and launches what one hands back. Until
+   * the first record there is no run: a hook with nothing to do leaves the Session idle, its
+   * row unstamped and its clients untold. Caller holds the session lock and has verified idle.
+   */
+  private async launchHookWake(entry: RuntimeEntry): Promise<void> {
+    assertNotStranded(entry);
+    const ac = new AbortController();
+    const run = entry.session.runHookWake?.({
+      approve: this.entryApprove(entry),
+      signal: ac.signal,
+    });
+    const first = await run?.next();
+    if (!run || !first || first.done) {
+      // Whoever waits for the Session's last word may have it now.
+      this.quiescence.ping(entry.sessionId);
+      this.recheckQuiescence(entry.sessionId);
+      return;
+    }
+    const gen = (async function* () {
+      yield first.value;
+      yield* run;
+    })();
+    this.launchTask(entry, [], null, { gen, ac });
   }
 
   /**
@@ -2916,6 +2951,18 @@ export class SessionManager {
     clearInterval(this.sweepTimer);
   }
 
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  workInProgress(): WorkInProgress {
+    const work: WorkInProgress = { chats: 0, messages: 0, commands: 0 };
+    for (const entry of this.entries.values()) {
+      const background = backgroundTaskCounts(entry.session);
+      if (entry.status !== "idle" || background.subagents > 0) work.chats += 1;
+      work.messages += entry.followUps.length + entry.pendingSteering.length;
+      work.commands += background.processes;
+    }
+    return work;
+  }
+
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   runningSessionIds(): string[] {
     return [...this.entries.values()].filter((e) => e.status === "running").map((e) => e.sessionId);
@@ -3052,6 +3099,22 @@ export class SessionManager {
         }
         throw err;
       }
+    });
+  }
+
+  /**
+   * Loads a Session somebody opens when a stop hook waits there to be asked again: the wish lies
+   * in the Session's scratchpad and nobody keeps the time until its runtime is loaded. Any other
+   * Session is left as it is.
+   */
+  wakeOnOpen(sessionId: string): void {
+    const { root } = this.deps;
+    if (root === undefined || this.entries.has(sessionId)) return;
+    const row = this.deps.sessions.findById(sessionId);
+    if (!row || !hasHookWake(sessionScratchpadDir(root, row.projectId, row.agentId, sessionId)))
+      return;
+    this.preload(sessionId).catch((err: unknown) => {
+      this.log(`[hooks] ${sessionId} not loaded for a waiting stop hook: ${String(err)}`);
     });
   }
 
@@ -3324,6 +3387,7 @@ export class SessionManager {
    * Revalidates under the session lock; only an idle entry launches, and only when the
    * queue is non-empty — a busy entry skips, because the running/queued task's engine
    * drains the same queue at its own boundaries (each notice is delivered exactly once).
+   * With an empty queue the signal may be a stop hook that wanted to be asked again.
    */
   private async startBackgroundNoticeTask(sessionId: string): Promise<void> {
     try {
@@ -3344,8 +3408,8 @@ export class SessionManager {
         // same notice queue at its own input-assembly boundaries.
         if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return;
         const input = entry.session.takeBackgroundNotices?.() ?? [];
-        if (input.length === 0) return;
-        this.launchTask(entry, input);
+        if (input.length > 0) this.launchTask(entry, input);
+        else if (entry.session.hookWakeDue?.()) await this.launchHookWake(entry);
       });
     } catch (err) {
       this.log(
@@ -4444,6 +4508,8 @@ export abstract class Sessions {
    * the idle sweep. `shutdown` is the other ending, for a state nobody takes over.
    */
   abstract detach(): void;
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  abstract workInProgress(): WorkInProgress;
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   abstract runningSessionIds(): string[];
   /**
@@ -4940,6 +5006,7 @@ export class SessionsModule {
     this.activity = {
       sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
+      workInProgress: () => manager.workInProgress(),
     };
   }
 

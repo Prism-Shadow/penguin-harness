@@ -68,7 +68,7 @@ describe("a sentence both judges of a better answer hold for false", () => {
     chat.until(() => chat.current().cases[0].mending, FALSE);
     chat.stopByHand([...chat.working.keys()].slice(-1));
     expect(chat.current().status).toBe("stopped");
-    expect(chat.said.at(-1)).toMatch(/the first result stands/);
+    expect(chat.said.at(-1)).toMatch(/the first result above stands/);
     expect(chat.said.join("\n")).not.toMatch(PARCEL);
   });
 

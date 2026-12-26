@@ -27,9 +27,8 @@ describe("stopping", () => {
     chat.until(() => chat.current().status !== "running", HELPED);
     expect(chat.current().status).toBe("stopped");
     expect(stage.bytes()).toEqual(before);
-    // He has cut the turn off; the better result there is comes with the next one.
-    chat.sendPlain("What happened?");
-    chat.endTurn("Let me see.");
+    // He has cut the turn off; the better result there is comes a moment later.
+    chat.pass(15);
     expect(chat.said.at(-1)).toContain("best result so far");
     expect(chat.event).toMatchObject({ status: "stopped" });
     // The Agent is free for the next one.
@@ -53,25 +52,29 @@ describe("stopping", () => {
 
   type Run = Record<string, any>;
   const STAGES: [string, (run: Run) => boolean, RegExp, Script?][] = [
-    ["before there is a result", () => true, /^You stopped the run before there was a result/],
+    ["before there is a result", () => true, /^You stopped the run, before there was a result/],
     [
       "while the first result is scored",
       (r) => r.told.includes("result"),
-      /the first result stands/,
+      /the first result above stands[^]*Nothing better was confirmed, no report follows/,
     ],
-    ["during the first round", (r) => r.phase === "optimize", /the first result stands/],
+    [
+      "during the first round",
+      (r) => r.phase === "optimize",
+      /the first result above stands[^]*Nothing better was confirmed, no report follows/,
+    ],
     [
       "while the score of the first round is still missing",
       (r) =>
         r.jobs.some(
           (j: Run) => j.step === "round-1" && fs.existsSync(path.join(j.dir, "passed.json")),
         ),
-      /the first result stands/,
+      /the first result above stands[^]*Nothing better was confirmed, no report follows/,
     ],
     [
       "while the first gain is being confirmed",
       (r) => r.cases[0].asking,
-      /the first result stands/,
+      /the first result above stands[^]*Nothing better was confirmed, no report follows/,
     ],
     [
       "while it goes on from a gain too small to stop at",
@@ -219,13 +222,11 @@ describe("a fault in the mode's own script", () => {
   const damaged = (is: (run: Record<string, any>) => boolean, damage: object) => {
     const before = stage.bytes();
     const chat = stage.session();
-    // The judges come before the lesson, and somebody who waits sees that there is a gain; the user
-    // has not heard of it yet.
-    chat.othersLook = true;
+    // The judges come before the lesson, so that there is a gain the user has not heard of yet.
     chat.next = (ids) => {
       const judges = chat
         .current()
-        .crew.filter((w: { turns: string[][] }) => /confirm/.test(w.turns.flat().join()))
+        .crew.filter((w: { for: string }) => /confirm/.test(w.for))
         .map((w: { subagent: string }) => w.subagent);
       return Math.max(
         0,
@@ -277,8 +278,10 @@ describe("a fault in the mode's own script", () => {
 
   it("ends a run that has no gain yet with the first result", () => {
     const chat = damaged((own) => own.first, NO_NEWS);
-    const [, file] = /the best answer there is: (\S+\.md)/.exec(chat.heard)!;
-    expect(fs.readFileSync(file!, "utf8")).toMatch(/quality 8/);
+    const [last] = chat.said.slice(-2);
+    expect(last).toMatch(
+      /quality 8[^]*because of a fault of its own, so the first result above stands/,
+    );
   });
 });
 

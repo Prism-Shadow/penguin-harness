@@ -165,31 +165,27 @@ export const argumentsOf = (args) => {
     return {};
   }
 };
-/** The subagents `records` started: the prompt they got, their ids. A refused start is left out. */
-export function startedSubagents(records) {
-  const started = [];
-  for (const call of toolCalls(records)) {
-    if (call.name !== "run_subagent") continue;
-    const session = /Session ID: ([\w.-]+)/.exec(call.output);
-    if (!session) continue;
-    const id = /subagent_id ([\w.-]+)/.exec(call.output);
-    started.push({
-      prompt: call.args,
-      said: argumentsOf(call.args).prompt,
-      session: session[1].replace(/\.$/, ""),
-      id: id ? id[1].replace(/\.$/, "") : null,
-      // A start in the foreground that ended inside its window reports nothing later.
-      ended: /\[subagent idle with/.test(call.output),
+/**
+ * Every call that was to start a subagent, in order: the prompt, and the ids of the subagent it
+ * started. One without a `session` was refused: `why` has the first line of the answer.
+ */
+export function subagentCalls(records) {
+  return toolCalls(records)
+    .filter((call) => call.name === "run_subagent")
+    .map(({ args, output }) => {
+      const told = { prompt: args, said: argumentsOf(args).prompt };
+      const session = /Session ID: ([\w.-]+)/.exec(output);
+      if (!session) return { ...told, why: output.trim().split("\n")[0].slice(0, 200) };
+      const id = /subagent_id ([\w.-]+)/.exec(output);
+      return {
+        ...told,
+        session: session[1].replace(/\.$/, ""),
+        id: id ? id[1].replace(/\.$/, "") : null,
+        // A start in the foreground that ended inside its window reports nothing later.
+        ended: /\[subagent idle with/.test(output),
+      };
     });
-  }
-  return started;
 }
-
-/** The starts of subagents that came to nothing, with the first line of what was answered. */
-export const refusedStarts = (records) =>
-  toolCalls(records)
-    .filter((c) => c.name === "run_subagent" && c.output && !/Session ID: /.test(c.output))
-    .map((c) => ({ prompt: c.args, why: c.output.trim().split("\n")[0].slice(0, 200) }));
 
 /** The ids of the subagents the main Agent has stopped, which it does when the user tells it to. */
 export const stoppedSubagents = (records) =>
@@ -215,6 +211,14 @@ export function doneNotices(records) {
   }
   return notices;
 }
+
+/** What the harness wrote to the main Agent in `records`, one entry per message. */
+export const harnessTexts = (records) =>
+  records
+    .filter((r) => own(r) && r.type === "model_msg")
+    .map((r) => r.payload || {})
+    .filter((p) => p.type === "text" && p.role === "user" && p.sender === "harness")
+    .map((p) => p.text || "");
 
 /** What the user wrote in `records`, one entry per message; the harness's own messages left out. */
 export const userTexts = (records) =>

@@ -94,12 +94,11 @@ describe("a lesson", () => {
 
     it("does not keep the better result from the user, whoever is the first to see that", () => {
       const chat = stage.session();
-      // The judges of the gain are the last to end, and whoever still waits sees that at once.
-      chat.othersLook = true;
+      // The judges of the gain are the last to end.
       chat.next = (ids) => {
         const judges = chat
           .current()
-          .crew.filter((w: { turns: string[][] }) => /confirm/.test(w.turns.flat().join()))
+          .crew.filter((w: { for: string }) => /confirm/.test(w.for))
           .map((w: { subagent: string }) => w.subagent);
         return Math.max(...ids.map((id, i) => (judges.includes(id) ? i + 1 : 0)));
       };
@@ -211,30 +210,6 @@ describe("who gets to see what", () => {
     expect(seen.join()).not.toMatch(/refund-dates|round-\d|base-|version 4|with(out)?-\d/);
     // The two who confirm the gain read the results in opposite orders.
     expect(orders[1]).not.toBe(orders[2]);
-  });
-
-  it("a subagent that does two jobs in a row has seen nothing in the first that could sway the second", () => {
-    const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
-    const chat = stage.session();
-    chat.evolve(
-      TASK,
-      {
-        ...{ ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] },
-        ...{ key: [found, found], checkKey: [found, found], concludes: () => "60" },
-      },
-      { context: "", criteria: factual },
-    );
-    const did: Record<string, string[]> = {};
-    for (const { worker, step } of chat.current().jobs) if (worker) (did[worker] ??= []).push(step);
-    const several = Object.values(did).filter((steps) => steps.length > 1);
-    expect(several.length).toBeGreaterThan(0);
-    // Whoever made a result judges none, but may say what was learned from it.
-    const made = several.filter((steps) => steps.some((s) => /base|round|lesson|with/.test(s)));
-    for (const steps of made)
-      expect(steps.map((s) => s.replace(/[-~\d]+$/, "")).sort()).toEqual(["lesson", "round"]);
-    // Nobody judges the same results twice.
-    for (const steps of several.filter((x) => !made.includes(x)))
-      expect(steps.filter((s) => /^(review|settle|score|confirm)/.test(s))).toHaveLength(1);
   });
 
   it("a reviewer gets the answer only after writing down what is correct", () => {

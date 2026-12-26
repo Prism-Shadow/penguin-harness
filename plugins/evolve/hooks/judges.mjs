@@ -3,12 +3,13 @@
 import path from "node:path";
 import { judgeBrief } from "./briefs.mjs";
 import { measureOf, secretsOf, setOf, textOf, wishesFor } from "./cases.mjs";
-import { hashTree, lengthOf, readText, sha256, visiblePath } from "./files.mjs";
+import { hashTree, lengthOf, readText, sha256 } from "./files.mjs";
 import { copyWork, holdAnswers, keyPages, liveData, pagesOf } from "./jobs.mjs";
 import { checkList, score } from "./score.mjs";
 import { doneJob, frozenWork, LETTERS, need, neutral, resultOf, shuffled } from "./steps.mjs";
 import { leaked, tells } from "./trials.mjs";
 import { graded } from "./wishes.mjs";
+import { workspaceFor } from "./workspace.mjs";
 
 export const answerOf = (run, step) => readText(path.join(frozenWork(run, step), "answer.md"));
 
@@ -21,7 +22,7 @@ export function sameWork(run, a, b) {
 }
 
 export const taskOf = (run, c) => ({
-  workspace: visiblePath(run.workspace),
+  workspace: workspaceFor(run),
   task: c.task,
   lang: run.language,
 });

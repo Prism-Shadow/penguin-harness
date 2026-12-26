@@ -36,6 +36,16 @@ export function writeText(file, text) {
   }
 }
 
+/** Removes a folder; one that somebody still has open, as Windows sees it, stays for the next time. */
+export function removeFolder(dir) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const writeJson = (file, value) => writeText(file, `${JSON.stringify(value, null, 2)}\n`);
 
 export const randomId = () => randomBytes(4).toString("hex");

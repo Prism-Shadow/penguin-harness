@@ -1,27 +1,47 @@
 #!/usr/bin/env node
-// Self-Evolution Mode's stop hook. After every Task, and before the model whenever subagents it
-// waited for are over, it takes the run one step further and says what is due: `turns.mjs` has the
-// words. It scores and decides nothing in them, and once the report is out it compares its
-// figures with the run's own.
+// Self-Evolution Mode's stop hook. After every Task, before the model whenever a subagent is home,
+// and when the time it asked for is over, it takes the run one step further and says what is due:
+// `turns.mjs` has the words. It scores and decides nothing in them, and once the report is out it
+// compares its figures with the run's own.
 //
-// stdin:  { "hook": "stop", "session_id", "trace_path", "notices": true when asked before the model }
+// stdin:  { "hook": "stop", "session_id", "trace_path", "notices": true when asked before the
+//           model, "wake": true when asked because the time is over }
 // stdout: nothing without a run; otherwise one JSON object with
 //         "decision": "continue", "input" when the main Agent has something to do, with
 //         "calls_only" when that is only starting subagents, so that the user reads nothing of it;
 //         "decision": "stop" to a question asked before the model when nothing is due: the model
 //         is not asked at all;
-//         "hold_notices": which notices wait for which subagents, so that no turn opens
-//         before there is something to do;
+//         "subagent_workspace": the Workspace of the subagents that turn starts;
+//         "hold_notices": which notices wait for which subagents;
+//         "wake_after_s": when to ask again although nothing has happened;
 //         "decision": "stop", "reason", "output": { run, outcome, from, to, … } once, when a run
 //         is over: the record a host and the Trace keep.
 import path from "node:path";
 import { holdsAgent, recover } from "./agent-state.mjs";
 import { readInput } from "./files.mjs";
-import { atWork, follow, goingHome, holdOf, isHome, observe } from "./crew.mjs";
+import { atWork, holdOf, observe } from "./crew.mjs";
 import { enter } from "./lock.mjs";
+import { nextLook } from "./pulse.mjs";
 import { breakOff, keepFaults, loadRun, noteFault, saveRun, stopRun, tick } from "./run.mjs";
-import { endOf, lastTask, readSession, readTrace, saidIn, toolCalls } from "./trace.mjs";
-import { faultIn, handoverFault, lastTurn, overText, plainText, turnOf } from "./turns.mjs";
+import {
+  endOf,
+  harnessTexts,
+  lastTask,
+  readSession,
+  readTrace,
+  saidIn,
+  toolCalls,
+} from "./trace.mjs";
+import {
+  faultIn,
+  handoverFault,
+  lastTurn,
+  messageTurn,
+  overText,
+  plainText,
+  startTurn,
+} from "./turns.mjs";
+import { subagentWorkspace } from "./workspace.mjs";
 
 const input = readInput();
 const tracePath = typeof input.trace_path === "string" ? input.trace_path : "";
@@ -32,49 +52,55 @@ const agentState = current.find((r) => r?.type === "session_meta" && !r.origin?.
 if (typeof agentState !== "string") process.exit(0);
 const scratchpad = path.join(path.dirname(agentState), "scratchpad", String(input.session_id));
 if (!loadRun(scratchpad)) process.exit(0);
-let leave = enter(scratchpad);
+enter(scratchpad);
 let run = loadRun(scratchpad);
 if (!run || run.status === "offered") process.exit(0);
 
-/** Notices opened this Task, and the model has not been asked yet. */
+/** Asked before the model was, or without a Task: nothing has been said since the last answer. */
 const before = input.notices === true;
+const woken = input.wake === true;
+/** What is answered when nothing is due: the model is not asked either. */
+const NOTHING = before ? { decision: "stop" } : {};
+
+/** How long it waits after the model could not be reached, by how often that was so in a row. */
+const UNREACHED_S = [30, 60, 120, 300];
+/** The shortest wait the harness grants. */
+const SOON_S = 10;
 
 /**
  * Ends the hook with an answer. `last` opens the last turn: nothing is kept back any more, so what
  * is still to be told of the subagents joins that turn and opens none behind it.
  */
-function answer(result = {}, last = false) {
+function answer(result = NOTHING, last = false) {
+  const again = run.unreached && UNREACHED_S[Math.min(run.unreached, UNREACHED_S.length) - 1];
+  // Behind the end of a run there is a last word to say, which a stopped turn did not leave room for.
+  const next = run.status === "running" ? nextLook(run) : last || run.reported ? 0 : SOON_S;
+  const wake = again && next ? Math.min(again, next) : again || next;
+  const full = {
+    ...result,
+    ...(last ? {} : holdOf(run)),
+    ...(wake ? { wake_after_s: wake } : {}),
+  };
   saveRun(run);
-  const full = { ...result, ...(last ? {} : holdOf(run)) };
   if (Object.keys(full).length > 0) process.stdout.write(`${JSON.stringify(full)}\n`);
   process.exit(0);
 }
-const goOn = (text, reason, { last = false, silent = false } = {}) =>
-  answer(
-    { decision: "continue", input: text, reason, ...(silent ? { calls_only: true } : {}) },
-    last,
-  );
+/** Gives the main Agent a turn. `says` is what is marked as said by it, in case it never gets there. */
+function goOn(text, reason, { last = false, silent = false, says } = {}) {
+  run.saying = says;
+  const about = { decision: "continue", input: text, reason };
+  answer(silent ? { ...about, calls_only: true, ...subagentWorkspace(run) } : about, last);
+}
 
-/** How long the last turn waits for those who are on their way home. */
-const HOME_MS = 20_000;
-/**
- * Lets everybody who only waits end before the last turn is given. A subagent that ends after it
- * would have the harness open a turn of its own, with nothing in it for the user. Whoever is at work
- * is stopped in that turn (`leaveOff`).
- */
-async function allGone() {
-  saveRun(run);
-  const going = goingHome(run);
-  if (going.length === 0) return;
-  leave();
-  const pause = () => new Promise((resolve) => setTimeout(resolve, 250));
-  const end = Date.now() + HOME_MS;
-  while (Date.now() < end && !going.every((w) => isHome(run, w))) await pause();
-  // The harness hears of an end right after the Trace has it.
-  await pause();
-  leave = enter(scratchpad);
-  run = loadRun(scratchpad);
-  follow(run);
+/** The model could not be reached. What it was to say and did not begin with is due again. */
+function unreached(task) {
+  run.unreached = (run.unreached ?? 0) + 1;
+  if (run.saying && !saidIn(task)) {
+    const { news = [], mark } = run.saying;
+    run.told = run.told?.filter((id) => !news.includes(id));
+    if (mark) delete run[mark];
+  }
+  delete run.saying;
 }
 
 /** The one event of a finished run. */
@@ -124,51 +150,66 @@ function rescue(err) {
   } catch {
     text = plainText(run);
   }
-  goOn(text, run.outcome ?? run.status, { last: true });
+  goOn(text, run.outcome ?? run.status, {
+    last: true,
+    says: { mark: done ? "asked_report" : "explained" },
+  });
 }
 
+/** Whether a Task was about the run: the hook opened it, or something was called for the run in it. */
+const worksOnRun = (task) =>
+  harnessTexts(task).some((text) => /^RSI Loop:/m.test(text)) ||
+  toolCalls(task).some((c) =>
+    /[\\/]evolve[\\/]+(evolve|jobs)\b|scratchpad[\\/]+task-/.test(c.args),
+  );
+
 /** Takes the run a step further and answers with what is due. */
-async function goFurther() {
+function goFurther() {
   if (run.reported && atWork(run).length === 0) return;
   const records = readSession(run.agent_dir, run.session);
   const task = lastTask(current);
   observe(run, records);
-  if (run.reported) {
-    answer(before ? { decision: "stop" } : {});
-  }
-  const end = before ? "completed" : endOf(task);
+  if (run.reported) answer();
+  const end = before || woken ? "completed" : endOf(task);
   if (run.status === "running" && end === "aborted") {
     // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
-    const onRun = toolCalls(task).some((c) =>
-      /[\\/]evolve[\\/]+(evolve|jobs|crew)\b|scratchpad[\\/]+task-/.test(c.args),
-    );
-    if (!onRun) answer();
+    if (!worksOnRun(task)) answer();
     stopRun(run, "the user stopped it");
-    // Where there is something better to hand over, that comes with the next turn.
-    if (run.status === "done" || (run.delivered && run.best !== "base")) answer();
-    conclude();
+    // A turn that was stopped is not followed by another. What he has from the run comes in a moment.
+    answer();
   }
-  // The model could not be reached: the next turn goes on.
-  if (end === "failed") answer();
-  const missed = handoverFault(run, (at) => saidIn(records.filter((r) => r?.timestamp >= at)));
+  if (end === "failed") unreached(task);
+  else if (end === "completed" && !before && !woken) {
+    delete run.unreached;
+    delete run.saying;
+  }
   if (run.status === "running") {
     if (holdsAgent(run.agent_dir, run.run)) {
       recover(run.agent_dir);
       tick(run);
-    } else stopRun(run, "it was idle for so long that another conversation took over the Agent");
+    } else
+      stopRun(
+        run,
+        "it was idle for so long that another conversation took over the Agent",
+        "taken",
+      );
   }
-  if (run.status === "running" && missed) goOn(missed, "handover");
+  // The timer asks again.
+  if (end === "failed") answer();
+  const missed = handoverFault(run, (at) => saidIn(records.filter((r) => r?.timestamp >= at)));
   if (run.status === "running") {
-    const turn = turnOf(run);
-    if (turn?.gaveUp) stopRun(run, "one of its subagents could not be started");
-    else if (turn) goOn(turn.text, run.phase, turn);
-    else answer(before ? { decision: "stop" } : {});
+    if (missed) goOn(missed, "handover");
+    // Those who can begin do so first; what there is to tell comes with a turn of its own.
+    const starts = startTurn(run);
+    if (starts) goOn(starts, run.phase, { silent: true });
+    const message = messageTurn(run);
+    if (message) goOn(message.text, run.phase, { says: { news: message.news } });
+    answer();
   }
   if (run.status === "done") {
     if (!run.asked_report) {
-      await allGone();
       run.asked_report = true;
-      goOn(lastTurn(run), run.outcome, { last: true });
+      goOn(lastTurn(run), run.outcome, { last: true, says: { mark: "asked_report" } });
     }
     // A correction is a turn of its own; it only completes what the user was given before it.
     run.passed_on = `${run.passed_on ?? ""}\n${saidIn(task)}`;
@@ -186,15 +227,14 @@ async function goFurther() {
       goOn(`RSI Loop: in your last message ${fault}`, "correction");
     }
   } else if (!run.explained) {
-    await allGone();
     run.explained = true;
-    goOn(overText(run), run.status, { last: true });
+    goOn(overText(run), run.status, { last: true, says: { mark: "explained" } });
   }
   conclude();
 }
 
 try {
-  await goFurther();
+  goFurther();
 } catch (err) {
   rescue(err);
 }

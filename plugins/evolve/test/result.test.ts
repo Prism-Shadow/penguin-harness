@@ -14,7 +14,7 @@ import {
   stage,
   total,
 } from "./play";
-import { skillLesson, type Chat } from "./stage";
+import { factual, skillLesson, type Chat, type Script } from "./stage";
 
 vi.setConfig(SLOW);
 onStage({ scored: true });
@@ -273,7 +273,7 @@ describe("the better result", () => {
   it("does not get lost when the user writes in between or the server goes down", () => {
     const chat = stage.session();
     upToHandover(chat);
-    chat.loseThoseWhoWait();
+    chat.loseAll();
     chat.send("Thanks! What is the capital of France?");
     chat.endTurn("Paris.");
     chat.play(BETTER);
@@ -334,6 +334,38 @@ describe("the better result", () => {
 });
 
 describe("the scores told on the way", () => {
+  const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
+  const facts: Script = {
+    ...BETTER,
+    key: [found, found],
+    checkKey: [found, found],
+    concludes: () => "60",
+  };
+  /**
+   * The start, the first result, its score, the rounds, the better result, what became of the
+   * version. A first round that is a gain is told as the better result.
+   */
+  it.each<[string, number, Script, object?]>([
+    ["is judged", 1, BETTER],
+    [
+      "has a key conclusion and its first gain refused",
+      2,
+      { ...facts, rounds: [12, 14], confirms: [0, -10, 0, 0] },
+      { context: "", criteria: factual },
+    ],
+    ["needs three rounds", 3, { ...BETTER, first: 4, rounds: [4, 4, 12] }],
+    ["has its first gain refused", 2, { ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] }],
+  ])("have a message each and nothing beside them when a task %s", (_, rounds, script, setup) => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, script, setup);
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(total(report)).toHaveLength(rounds + 1);
+    const messages = rounds === 1 ? 5 : 5 + rounds;
+    expect(chat.said).toHaveLength(messages);
+    // Beside them it is only asked when there is somebody to start.
+    expect(chat.asked - messages).toBeLessThanOrEqual(chat.started.length);
+  });
+
   it("begin with the first one before anybody has finished working on the improvement", () => {
     const chat = stage.session();
     let done: string[] | undefined;

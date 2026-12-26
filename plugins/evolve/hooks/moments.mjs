@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { briefOf, freeze, textOf, trialsNamed, wishesFor, wishRoom } from "./cases.mjs";
-import { lengthOf, listFiles, writeJson } from "./files.mjs";
+import { lengthOf, writeJson } from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
 import { answerOf, sameWork } from "./judges.mjs";
 import { worseIn } from "./confirm.mjs";
@@ -60,17 +60,10 @@ import { distinct } from "./variety.mjs";
 import { graded } from "./wishes.mjs";
 
 /** The steps of several who do the same: `name-tag-1`, `name-tag-2` and so on. */
-export const seats = (name, tag, count) =>
+const seats = (name, tag, count) =>
   Array.from({ length: count }, (_, i) => `${name}-${tag}-${i + 1}`);
 
 // ---------------------------------------------------------------- the moments
-
-/** The first result's files as they may lie in the Workspace by now, but for those the user has himself. */
-const placed = (run, c) => {
-  if (!doneJob(run, c.base)) return [];
-  const his = (file) => !run.wrote?.[file] && fs.existsSync(path.join(run.workspace, file));
-  return listFiles(path.join(frozenWork(run, c.base), "files")).filter((file) => !his(file));
-};
 
 const SETS = {
   open: { ...OPEN, id: "o", least: 1 },
@@ -94,7 +87,6 @@ export function momentsOf(run, c, set) {
         check,
         author,
         asked,
-        closed: placed(run, c),
         // One of them writes it down, so that it is there once.
         named: author === 1 && run.named === true,
         ...briefOf(run, c),
@@ -291,7 +283,6 @@ function object(run, c, tag, versions, left = []) {
         key: key.length > 0,
         wishes,
         left: left.length > 0,
-        closed: placed(run, c),
         ...briefOf(run, c),
       });
     }),
@@ -393,7 +384,6 @@ function wantRework(run, c, round) {
       length,
       others,
       wishes,
-      closed: placed(run, c),
       ...briefOf(run, c),
     });
   });
@@ -495,76 +485,4 @@ export function goByMoments(run, c, atLimit) {
 export function reworkOn(c) {
   Object.assign(c, { limit: false, short: false, late: false });
   c.most += ROUNDS;
-}
-
-// ---------------------------------------------------------------- who does it
-
-/**
- * Who it takes until a gain is confirmed, the most needed first; each entry lists the parts one
- * subagent does in turn. Whoever has written open moments, or worked out the conclusion, has seen no
- * result, so he marks sentences afterwards. Whoever takes the second look has seen single sentences
- * only, so he may read whole results after that and look for what is false, or write down what is to
- * be learned from a gain, which is tried on another task. A reader reads one
- * version and does nothing else.
- */
-export function momentCrew(c, facts) {
-  const alone = (steps) => steps.map((step) => [[step]]);
-  const inTurn = (workers, more) => [
-    ...workers.map((parts, i) => [...parts, ...(more[i] ? [[more[i]]] : [])]),
-    ...alone(more.slice(workers.length)),
-  ];
-  const looks = (name, n, last = []) => {
-    const then = [...seats("veto", n, CHECKERS), ...last];
-    return inTurn(alone(seats(name, n, SECONDS)), then);
-  };
-  const authors = ({ authors }) => authors.map((n) => [[`moments-${n}`]]);
-  if (!c.first) {
-    const [one, ...rest] = authors(OPEN);
-    const workers = facts
-      ? [[...one, ["agree"]], ...rest, [["key-1"]], [["key-2"]]]
-      : [one, ...rest];
-    const marked = inTurn(workers, seats("openmark", 0, MARKERS));
-    return [
-      [["base"]],
-      ...marked.slice(0, workers.length),
-      ...alone(seats("openread", 0, READERS)),
-      ...marked.slice(workers.length),
-      ...looks("opensecond", 0),
-    ];
-  }
-  const { clearing } = c;
-  const settling = clearing
-    ? [
-        [...(clearing.look ? [[`look-${clearing.n}`]] : []), [`recheck-${clearing.n}`]],
-        [[`mend-${clearing.n}`]],
-      ]
-    : [];
-  if (c.then === "correct") return [...settling, ...alone(seats("veto", 0, CHECKERS))];
-  const last = c.rounds?.at(-1);
-  const n = last && !last.scored ? last.n : (last?.n ?? 0) + 1;
-  // Nobody of these is kept for a later part: the main Agent has to start the readers of the second
-  // version in any case, and sends home whoever waits then.
-  return [
-    ...settling,
-    [[`round-${n}`]],
-    ...authors(SEALED),
-    ...alone(seats("sealedread", 0, READERS)),
-    ...alone(seats("sealedread", n, READERS)),
-    ...alone(seats("sealedmark", n, MARKERS)),
-    ...looks("sealedsecond", n, ["lesson"]),
-  ];
-}
-
-/** Whether a step of this file's making cannot come any more; undefined for any other step. */
-export function momentPast(c, kind, n) {
-  const over = Boolean(c.gain || c.limit);
-  if (kind === "moments")
-    return OPEN.authors.includes(n) ? Boolean(c.sets?.open) : over || Boolean(c.sets?.sealed);
-  if (/^open(read|mark|second)$/.test(kind)) return Boolean(c.first);
-  // Only a first result that gets no second version is read for what is false in it alone.
-  if (kind === "veto" && n === 0)
-    return Boolean(c.first) && (c.then !== "correct" || Boolean(c.confirmations));
-  if (/^sealed(read|mark|second)$/.test(kind) || kind === "veto")
-    return over || Boolean(n > 0 && c.rounds?.find((r) => r.n === n)?.scored);
-  return undefined;
 }

@@ -139,22 +139,27 @@ describe("a second version of a text", () => {
     chat.start();
     chat.until(() => done(chat, /^sealedmark/) > 0, BETTER);
     chat.stopByHand();
-    expect(chat.said.at(-1)).toContain("the first result stands");
+    expect(chat.said.at(-1)).toContain("the first result above stands");
     expect(chat.said.join()).not.toContain("quality 12");
   });
 });
 
 describe("the better text", () => {
-  /** The user presses stop in the very turn that was to show it. */
+  /** The user presses stop in the turn right before the one that was to show it. */
   const stoppedBeforeShown = () => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
-    chat.until(
-      () => chat.current().handover !== undefined,
-      BETTER,
-      () => (chat.cut = done(chat, /^sealedsecond/) > 0),
-    );
+    // Whoever writes the lesson comes home last, so somebody can be started for it at once.
+    chat.next = (ids) => {
+      const lesson = chat.current().crew.find((w: { for: string }) => w.for === "lesson");
+      return Math.max(
+        0,
+        ids.findIndex((id) => id !== lesson?.subagent),
+      );
+    };
+    chat.onStart = () => void (chat.cut ||= chat.current().handover !== undefined);
+    chat.until(() => chat.current().status !== "running", BETTER);
     expect(chat.said.join()).not.toContain("quality 12");
     return chat;
   };
@@ -456,7 +461,7 @@ describe("who says whether a situation is handled", () => {
     expect(reads).toBe(9);
   });
 
-  it("wrote it without the first result, which lies in the Workspace by then: one who read that is replaced", () => {
+  it("wrote it without the first result, which lies in the user's Workspace by then: one who read that is replaced", () => {
     const chat = stage.session();
     const long = Array.from({ length: 6 }, (_, i) => `Row ${i} of the plan somebody made for him.`);
     const briefs: string[] = [];
@@ -472,12 +477,14 @@ describe("who says whether a situation is handled", () => {
       },
     });
     expect(briefs).toHaveLength(2);
-    expect(briefs[0]).toContain("The user gave no file of the name plan.md");
+    // The folder he is sent to is another one.
+    expect(briefs[0]).not.toContain(stage.workspace);
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
   it.each([
-    ["by its path", (workspace: string) => `cat ${workspace}/orders.csv`],
+    ["by its path", () => `cat ${stage.workspace}/orders.csv`],
+    ["by its path in the copy he is started in", (at: string) => `cat ${at}/orders.csv`],
     ["by its name alone, from where a command starts", () => "head -5 orders.csv"],
     ["with a search through all of it", () => "grep -rn sofa ."],
   ])("does not count when he read what the user gave, %s", (_, command) => {
@@ -492,7 +499,7 @@ describe("who says whether a situation is handled", () => {
         const worker = [...chat.working.values()].find((w) => w.dir === dir)!;
         chat.childCalls(worker.session, {
           name: "exec_command",
-          args: { cmd: command(stage.workspace) },
+          args: { cmd: command(worker.workspace) },
         });
       },
     });

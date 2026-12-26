@@ -224,10 +224,11 @@ export function momentNews(run, c, causes) {
   const t = TEXT[run.language];
   const news = [];
   const { moments } = c.first;
-  if (c.then === "correct") news.push({ id: "first", text: t.good(moments) });
+  if (c.then === "correct") news.push({ id: "first", wakes: true, text: t.good(moments) });
   else
     news.push({
       id: "first",
+      wakes: true,
       text: t.first({ ...moments, causes, begins: !c.rounds?.some((r) => r.scored) }),
     });
   for (const round of c.rounds ?? [])

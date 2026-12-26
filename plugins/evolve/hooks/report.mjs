@@ -75,6 +75,7 @@ const TEXT = {
     handover: (r) =>
       `**Your result went from ${r.from} to ${r.to} of ${FULL} points${r.counted}.**`,
     placed: (files) => `In your Workspace now: ${files.join(", ")}.`,
+    held: () => "Its files come to your Workspace as soon as nobody works there any more.",
     /** Above the second card, which itself says that the version stays and what the check gave. */
     keeps: (v, c) =>
       `The Agent stays at version ${v}: with what worked here, ${c.kind === "retest" ? "the same task done again" : "another task"} did not come out ${c.missed ? "right on its main point as often as without" : `at least ${AHEAD} points better`} (${c.from} → ${c.to}). You keep the better result above.`,
@@ -89,14 +90,29 @@ const TEXT = {
     keepsAfterCut: (v) =>
       `What worked here could not be tried to the end, so the Agent stays at version ${v}; you keep the better result above.`,
     keepsAfterStop: () => "You stopped the run; you keep the better result above.",
-    stoppedEarly: (v) =>
-      `You stopped the run before there was a result, so the Agent stays at version ${v}.`,
-    stoppedFirst: (v) =>
-      `You stopped the run, so the first result stands and the Agent stays at version ${v}.`,
-    stoppedTested: (v, n) =>
-      `You stopped the run, so this is the best result so far (it passes ${n.now} of ${n.of} tests, the first one ${n.first}; the gain is not confirmed), and the Agent stays at version ${v}.`,
-    stoppedBetter: (v, from, to) =>
-      `You stopped the run, so this is the best result so far (${to} points, the first one had ${from}; the gain is not confirmed), and the Agent stays at version ${v}.`,
+    /** How a run ended before its time. The user is told what he has, and that nothing more comes. */
+    ended: { user: "You stopped the run" },
+    endedBy: (why) => `The run ended early, because ${why}`,
+    whys: {
+      frozen: "what it scores by was changed on disk",
+      starts: "its subagents could not be started",
+      model: "the model could not be reached",
+      silent: "its subagents stopped responding",
+      idle: "nobody had been at work on it for some minutes",
+      step: "one of its steps came back without a result twice",
+      fault: "of a fault of its own",
+      taken: "another conversation began to evolve this Agent",
+    },
+    nothingYet: (how, v) =>
+      `${how}, before there was a result. No report follows, and the Agent stays at version ${v}.`,
+    firstStands: (how, v) =>
+      `${how}, so the first result above stands. Nothing better was confirmed, no report follows, and the Agent stays at version ${v}.`,
+    bestTested: (how, v, n) =>
+      `${how}, so this is the best result so far (it passes ${n.now} of ${n.of} tests, the first one ${n.first}; the gain is not confirmed). No report follows, and the Agent stays at version ${v}.`,
+    bestSoFar: (how, v, from, to) =>
+      `${how}, so this is the best result so far (${to} points, the first one had ${from}; the gain is not confirmed). No report follows, and the Agent stays at version ${v}.`,
+    filesAt: (files) => `Its files are in your Workspace: ${files.join(", ")}.`,
+    takeUp: () => "With “Keep improving” it goes on where it ended.",
     harm: (c) =>
       `what worked here did not bring ${c.missed ? "the main point right as often as without it" : `at least ${AHEAD} points more`} ${c.kind === "retest" ? "when the task was done again from nothing" : "on another task of this kind"} (${c.from} → ${c.to})`,
     few: () => "too few tests of another task held up to tell whether what worked here helps",
@@ -239,6 +255,7 @@ const TEXT = {
         : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；Agent 保持版本 ${r.agent.from}，因为${r.why}**。`,
     handover: (r) => `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）${r.counted}**。`,
     placed: (files) => `已放进你的 Workspace：${files.join("、")}。`,
+    held: () => "它的文件要等后台不再有人在你的 Workspace 里工作时才放进去。",
     keeps: (v, c) =>
       `Agent 保持版本 ${v}：用上这次的做法，${c.kind === "retest" ? "同一道题重做一遍" : "另一道题"}${c.missed ? "答对关键结论的次数反而少了" : `没有提高 ${AHEAD} 分以上`}（${c.from} → ${c.to}）。上面更好的结果归你。`,
     keepsFew: (v) =>
@@ -251,12 +268,27 @@ const TEXT = {
     keepsAfterCut: (v) =>
       `对这次做法的检验没有能做完，所以 Agent 保持版本 ${v}；上面更好的结果归你使用。`,
     keepsAfterStop: () => "你停止了这次运行，上面更好的结果归你使用。",
-    stoppedEarly: (v) => `你在得出结果之前停止了这次运行，Agent 保持版本 ${v}。`,
-    stoppedFirst: (v) => `你停止了这次运行，以初版结果为准，Agent 保持版本 ${v}。`,
-    stoppedTested: (v, n) =>
-      `你停止了这次运行，这是目前最好的一版（通过 ${n.of} 道测试中的 ${n.now} 道，初版 ${n.first} 道，提高还没有得到确认），Agent 保持版本 ${v}。`,
-    stoppedBetter: (v, from, to) =>
-      `你停止了这次运行，这是到目前为止最好的结果（${to} 分，初版 ${from} 分，提高还没有得到确认），Agent 保持版本 ${v}。`,
+    ended: { user: "你停止了这次运行" },
+    endedBy: (why) => `这次运行提前结束了，因为${why}`,
+    whys: {
+      frozen: "磁盘上的评分依据被改动过",
+      starts: "子 Agent 启动不了",
+      model: "模型一直连不上",
+      silent: "子 Agent 一个接一个没有了回应",
+      idle: "已经有几分钟没有任何子 Agent 在工作",
+      step: "有一步连续两次没有交回结果",
+      fault: "它自己出了故障",
+      taken: "另一个对话开始让这个 Agent 进化",
+    },
+    nothingYet: (how, v) => `${how}，当时还没有得出结果。之后不会再有报告，Agent 保持版本 ${v}。`,
+    firstStands: (how, v) =>
+      `${how}，以上面的初版结果为准。没有确认更好的结果，之后也不会再有报告，Agent 保持版本 ${v}。`,
+    bestTested: (how, v, n) =>
+      `${how}，这是目前最好的一版（通过 ${n.of} 道测试中的 ${n.now} 道，初版 ${n.first} 道，提高还没有得到确认）。之后不会再有报告，Agent 保持版本 ${v}。`,
+    bestSoFar: (how, v, from, to) =>
+      `${how}，这是到目前为止最好的结果（${to} 分，初版 ${from} 分，提高还没有得到确认）。之后不会再有报告，Agent 保持版本 ${v}。`,
+    filesAt: (files) => `它的文件在你的 Workspace 里：${files.join("、")}。`,
+    takeUp: () => "点「继续改进」可以从停下的地方接着做。",
     longer: (l) => `用上这次的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字）`,
     harm: (c) =>
       `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}${c.missed ? "答对关键结论的次数反而少了" : `没有提高 ${AHEAD} 分以上`}（${c.from} → ${c.to}）`,
@@ -390,9 +422,8 @@ export function standardText(run) {
 }
 
 /**
- * What there is to tell the user by now, in order, each piece under an id of its own. Only a new
- * score and the better result are worth a message of their own (`wakes`); the rest goes along with
- * the next one.
+ * What there is to tell the user by now, in order, each piece under an id of its own. A result and
+ * a new score are worth a message of their own (`wakes`); the rest goes along with the next one.
  */
 export function newsOf(run) {
   const t = TEXT[run.language];
@@ -400,6 +431,7 @@ export function newsOf(run) {
   if (doneJob(run, "base") && run.first)
     news.push({
       id: "result",
+      wakes: true,
       text: t.shown(run.first),
       result: wordsOf(run, "base") || run.first.files.join(", "),
     });
@@ -409,10 +441,11 @@ export function newsOf(run) {
     if (byMoments(c)) return void news.push(...momentNews(run, c, causes.join(t.list)));
     const { total } = c.first.score;
     if (FULL - total <= LITTLE) {
-      if (k === 0) news.push({ id: "already", text: t.already({ total }) });
+      if (k === 0) news.push({ id: "already", wakes: true, text: t.already({ total }) });
     } else if (k === 0)
       news.push({
         id: "first",
+        wakes: true,
         // Told together with the first round it is no news that the improving begins.
         text: t.first({
           total,
@@ -420,18 +453,23 @@ export function newsOf(run) {
           begins: !c.rounds?.some((r) => r.scored),
         }),
       });
-    else news.push({ id: `first-${k}`, text: t.harder({ total, title: c.title }) });
+    else
+      news.push({
+        id: `first-${k}`,
+        wakes: true,
+        text: t.harder({ total, title: c.title }),
+      });
     for (const r of c.rounds ?? []) {
       if (!r.scored) continue;
       const id = `round-${k}-${r.n}`;
       if (r.refuted && c.limit) continue;
       const { tally, left, worse } = c.confirmations?.find((x) => x.step === r.step) ?? {};
-      // A first round is news whatever the two judges say, for nobody has scored it before them.
+      // Where nobody has scored a round before the two judges, what they say is news.
       const lost = r.refuted && r.at_once && r.total <= r.from_total;
       if (r.refuted && !lost)
         news.push({
           id: `${id}-refuted`,
-          ...(r.at_once ? { wakes: true } : {}),
+          ...(r.at_once || tally ? { wakes: true } : {}),
           text: left
             ? t.refutedWrong()
             : tally && !proven(tally)
@@ -457,7 +495,11 @@ export function newsOf(run) {
         });
     }
     if (c.full && k === 0)
-      news.push({ id: "already", text: t.already({ total: c.best.score.total }) });
+      news.push({
+        id: "already",
+        wakes: true,
+        text: t.already({ total: c.best.score.total }),
+      });
     // The better result for the user's own task is his at once. What is better about it is in the
     // words of whoever wrote the lesson.
     const handover = k === 0 && Boolean(run.better);
@@ -691,7 +733,11 @@ const button = (label, send, more = "") =>
 
 /** Where the files of a better result lie; the first result's own message says so for those. */
 const placedText = (run, t) =>
-  run.best !== "base" && run.delivered?.files.length > 0 ? t.placed(run.delivered.files) : "";
+  run.delivered?.held
+    ? t.held()
+    : run.best !== "base" && run.delivered?.files.length > 0
+      ? t.placed(run.delivered.files)
+      : "";
 
 /**
  * The one or two sentences above the card: what came of the run, and what the task comes to. A
@@ -872,7 +918,7 @@ export function reportText(run, part = lastPart(run)) {
     part === "handover"
       ? []
       : [
-          ...(run.outcome === "rolled_back" && (!c.gain || stoppedByUser(run))
+          ...(run.outcome === "rolled_back" && (!c.gain || run.cut)
             ? [button("onLabel", t.on)]
             : []),
           byMoments(c) ? button("addLabel", t.add) : button("missedLabel", t.missed),
@@ -882,9 +928,11 @@ export function reportText(run, part = lastPart(run)) {
             : []),
         ];
   return [
-    after ? besideCard(run, t) : above(run, c, t, part),
+    after
+      ? [besideCard(run, t), run.delivered.late && placedText(run, t)].filter(Boolean).join(t.join)
+      : above(run, c, t, part),
     // What follows the block without a break belongs to the card, so nothing else may stand there.
-    ...(left.length > 0 && !after ? [t.left(left)] : []),
+    ...(left.length > 0 && (!after || run.delivered.late) ? [t.left(left)] : []),
     evolutionBlock(run, part),
     // Tests show what they show: that the inputs behind a cause come out right is no promise for all.
     ...(!after && outcomes(run, c)?.length > 0 ? [t.elsewhere] : []),
@@ -903,23 +951,42 @@ function whyRefused(c, step, t) {
   return worse?.[step] ? t.keptWorse(worse[step][0].words) : t.notConfirmed();
 }
 
-/** The words for a run the user stopped before a gain was confirmed, below its best result. */
-export function stoppedText(run) {
+/**
+ * Whether a run that ended early can be taken up again. One that came to no result by itself is
+ * not: the main Agent does that task the normal way.
+ */
+export const canTakeUp = (run) =>
+  Boolean(run.cases) && run.why !== "frozen" && (Boolean(run.delivered) || stoppedByUser(run));
+
+/** The words for a run that ended before a gain was confirmed, below the result the user has from it. */
+export function endedText(run) {
   const t = TEXT[run.language];
   const c = run.cases[0];
   const version = run.baseline_version;
+  const how = stoppedByUser(run) ? t.ended.user : t.endedBy(t.whys[run.why] ?? t.whys.fault);
+  const again = canTakeUp(run) ? [button("onLabel", t.on)] : [];
+  if (!run.delivered) {
+    const shown = run.told?.includes("result");
+    const said = shown ? t.firstStands(how, version) : t.nothingYet(how, version);
+    return [[said, ...(again.length > 0 ? [t.takeUp()] : [])].join(t.join), ...again].join("\n\n");
+  }
   // Judges who looked into the gain gave points of their own, to all versions at once.
   const seen = c.confirmed?.scores[run.best] && c.confirmed.scores;
   const [from, to] = seen ? [seen[c.base], seen[run.best]] : [c.start_score, c.best?.score];
-  const said = !run.delivered
-    ? t.stoppedEarly(version)
-    : run.best === c.base
-      ? t.stoppedFirst(version)
+  const said =
+    run.best === c.base
+      ? t.firstStands(how, version)
       : c.best?.open && !seen
-        ? t.stoppedTested(version, c.best.open)
-        : t.stoppedBetter(version, from.total, to.total);
-  const text = [firstStands(run, t, said), placedText(run, t)].filter(Boolean).join(t.join);
-  return `${text}\n\n${button("onLabel", t.on)}`;
+        ? t.bestTested(how, version, c.best.open)
+        : t.bestSoFar(how, version, from.total, to.total);
+  const { files, left } = run.delivered;
+  const text = [
+    firstStands(run, t, said),
+    files.length > 0 && (run.best === c.base ? t.filesAt(files) : t.placed(files)),
+    left.length > 0 && t.left(left),
+    again.length > 0 && t.takeUp(),
+  ];
+  return [text.filter(Boolean).join(t.join), ...again].join("\n\n");
 }
 
 /** A result in its author's words. Of those that come with a program, only what `programAnswer` lets by. */

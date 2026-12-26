@@ -114,6 +114,7 @@ export {
   workspacePluginRoot,
 } from "./plugin/library-host.js";
 export {
+  currentLibraryPlugins,
   libraryPlugin,
   libraryPluginPackage,
   libraryPluginReadme,
@@ -176,6 +177,8 @@ export { appendAttachmentLines } from "./internal/session-support.js";
 // The generated ids: a Session's, and a Workbench page's — the same shape, a different prefix, one
 // clock (`formatPageId`). The server mints a page id when it first reads a workbench folder and
 // records it as the `source` of every Session that page opens, so the two must never drift.
+// A host reads it off the scratchpad of a Session it has not loaded.
+export { hasHookWake } from "./internal/hook-wake.js";
 export { formatPageId, formatSessionId } from "./internal/session-support.js";
 // Model-visible path spelling (forward slashes on Windows); the server uses it for its
 // [attached file: ...] lines so every path the model reads has one spelling per platform.

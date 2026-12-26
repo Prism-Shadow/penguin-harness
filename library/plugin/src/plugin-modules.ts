@@ -144,7 +144,7 @@ export class PluginModulesService implements PluginModules {
   }
 
   async status(projectId: string, viewer: ModuleActor): Promise<PluginModuleStatus[]> {
-    const plugins = this.hybrids();
+    const plugins = await this.hybrids();
     if (plugins.length === 0) return [];
     const here = await this.effective(projectId).catch(() => ({}));
     const running = this.running();
@@ -668,9 +668,10 @@ export class PluginModulesService implements PluginModules {
   }
 
   /** The library plugins that also ship server modules; none when the library will not read. */
-  private hybrids(): LibraryPlugin[] {
+  private async hybrids(): Promise<LibraryPlugin[]> {
     try {
-      return this.library.list().filter((plugin) => plugin.modules);
+      // The page has just asked for the library itself; `modules` is package.json's word.
+      return (await this.library.current({ recent: true })).filter((plugin) => plugin.modules);
     } catch {
       return [];
     }

@@ -1,0 +1,76 @@
+// How a run is kept from standing still. The hook has a turn whenever a subagent ends, but nobody
+// calls it when none does: the model cannot be reached, a start was refused with nobody else at
+// work, or a subagent hangs. So every answer says after how many seconds the hook wants to be asked
+// again (`wake_after_s`), and a run with nobody at work for some minutes is over.
+import path from "node:path";
+import { dueAt, lastSignOf, SILENT_MS, unstaffed, working } from "./crew.mjs";
+import { readJson } from "./files.mjs";
+import { SETTLED_MS } from "./steps.mjs";
+
+/** With nobody at work for so long a run ends. */
+const IDLE_MS = 5 * 60_000;
+/** The shortest and the longest time between two looks, in seconds. */
+const [SHORTEST_S, LONGEST_S] = [10, 300];
+/** Asked so much later than it wanted, the hook was not there to see what happened. */
+const AWAY_MS = 90_000;
+
+/**
+ * Notes that the run is looked at. After a sleep of the machine, a restart of the server or a long
+ * turn of the main Agent everybody looks silent, so the time is counted from here on.
+ */
+export function wakeUp(run) {
+  if (Date.now() - Date.parse(run.look_at) > AWAY_MS) run.awake_from = new Date().toISOString();
+}
+
+/** When somebody last went to work or came home, in ms. */
+const lastMove = (run) =>
+  Math.max(
+    ...[run.awake_from, run.went_on_at, run.started_at].map((at) => Date.parse(at) || 0),
+    ...(run.crew ?? [])
+      .filter((w) => w.subagent)
+      .flatMap((w) => [w.at, w.home_at])
+      .map((at) => Date.parse(at) || 0),
+  );
+
+/** Whether nobody has been at work for so long that nothing will come any more. */
+export const standsStill = (run) =>
+  working(run).length === 0 && Date.now() - lastMove(run) > IDLE_MS;
+
+/**
+ * Whether subagents hang one after the other: somebody fell silent who was started after another one
+ * had, and nobody handed in anything in between. More tries would only make the user wait.
+ */
+export function allHang(run) {
+  const since = Math.max(
+    ...[run.awake_from, run.went_on_at, ...run.jobs.map((j) => j.done_at)].map(
+      (at) => Date.parse(at) || 0,
+    ),
+  );
+  const lost = (run.crew ?? []).filter((w) => w.lost && Date.parse(w.home_at) > since);
+  const first = Math.min(...lost.map((w) => Date.parse(w.home_at)));
+  return lost.some((w) => Date.parse(w.at) >= first);
+}
+
+/** When a job was handed in by somebody whose turn goes on, it counts a little later. */
+function settledAt(run, w) {
+  const job = run.jobs.find((j) => j.id === w.job && j.state === "started");
+  const at = job && Date.parse(readJson(path.join(job.dir, "passed.json"))?.at);
+  return at ? at + SETTLED_MS : Infinity;
+}
+
+/** After how many seconds something may be due that no end of a subagent announces. */
+export function nextLook(run) {
+  const now = Date.now();
+  const crew = working(run);
+  const times = [
+    ...unstaffed(run)
+      .map((job) => dueAt(run, job))
+      .filter((at) => at > now),
+    ...crew.flatMap((w) => [lastSignOf(run, w) + SILENT_MS, settledAt(run, w)]),
+    ...(crew.length === 0 ? [lastMove(run) + IDLE_MS] : []),
+  ];
+  const seconds = Math.ceil((Math.min(...times) - now) / 1000) + 1;
+  const after = Math.min(Math.max(seconds, SHORTEST_S), LONGEST_S);
+  run.look_at = new Date(now + 1000 * after).toISOString();
+  return after;
+}

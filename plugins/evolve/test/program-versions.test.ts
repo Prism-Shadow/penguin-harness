@@ -92,8 +92,16 @@ describe("a program made several times at once", () => {
         return true;
       },
     };
+    // He takes longer than anybody else.
+    chat.next = (ids) => {
+      const last = versions().at(-1)?.subagent;
+      return Math.max(
+        0,
+        ids.findIndex((id) => id !== last),
+      );
+    };
     chat.until(() => Boolean(own(chat).first), script);
-    expect(versions().at(-1)).toMatchObject({ state: "started" });
+    expect(versions().at(-1).state).not.toBe("done");
     chat.until(() => chat.current().told.includes("first"), script);
     expect(own(chat).chosen).toBeUndefined();
     chat.until(() => Boolean(own(chat).rounds?.length), script);
