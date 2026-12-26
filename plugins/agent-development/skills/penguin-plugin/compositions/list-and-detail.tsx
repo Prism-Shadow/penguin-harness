@@ -116,13 +116,11 @@ export function RecipeBook({ recipes, failed, again }: Props) {
                   <IconTile size={28} color={colors.get(one.kind)}>
                     <Icon />
                   </IconTile>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{one.name}</span>
-                    <span
-                      className={`block truncate text-xs ${one === recipe ? "" : "text-muted-foreground"}`}
-                    >
-                      {t.minutes(one.minutes)}
-                    </span>
+                  <span className="min-w-0 flex-1 truncate">{one.name}</span>
+                  <span
+                    className={`shrink-0 text-xs tabular-nums ${one === recipe ? "" : "text-muted-foreground"}`}
+                  >
+                    {t.minutes(one.minutes)}
                   </span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
