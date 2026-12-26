@@ -153,21 +153,11 @@ describe("a run in which nothing happens any more", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
-  it("has a try at a harder task made once more when it comes to nothing", () => {
-    const chat = stage.session();
-    let lost = 0;
-    const report = chat.evolve(TASK, {
-      ...BETTER,
-      first: 16,
-      without: [16, 8],
-      act: ({ kind, dir }) => {
-        const id = path.basename(dir).replace(/^task-/, "");
-        const { step } = chat.current().jobs.find((j: { id: string }) => j.id === id);
-        return kind === "work" && step === "case-2-without-1" && (lost += 1) === 1;
-      },
-    });
-    expect(lost).toBe(2);
-    expect(prop(report, "outcome")).toBe("improved");
+  it("is not over while somebody gets on, though the next task hangs time and again", () => {
+    const times = { base: 100, "review-1": 60, "review-2": 60, "round-1": 1800 };
+    const chat = play({ seed: 1, times, hangsAt: "case-1" }, BETTER, judged);
+    expect(chat.event).toMatchObject({ status: "done" });
+    expect(chat.said.join()).toContain("quality 12 improved");
   });
 
   it("takes no try from a step whose subagent went with the server", () => {

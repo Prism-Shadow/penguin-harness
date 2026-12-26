@@ -36,6 +36,8 @@ export interface Order {
   /** How often a start is refused, a subagent hangs and a request does not reach the model, 0 to 1. */
   refused?: number;
   hangs?: number;
+  /** A step at which everybody hangs. */
+  hangsAt?: string;
   unreached?: number;
 }
 
@@ -84,8 +86,9 @@ export class Timed extends Chat {
     // Nobody can come across a result of the run where he works.
     expect(workspace).not.toBe(this.stage.workspace);
     expect(fs.readdirSync(workspace)).toEqual(fs.existsSync(this.users) ? ["users.txt"] : []);
-    const hangs = this.happens(this.order.hangs);
-    this.due.set(id, hangs ? Infinity : this.clock + this.secondsFor(this.stepIn(dir)));
+    const step = this.stepIn(dir);
+    const hangs = this.happens(this.order.hangs) || step === this.order.hangsAt;
+    this.due.set(id, hangs ? Infinity : this.clock + this.secondsFor(step));
   }
   /** Something of the user's own in his Workspace. */
   readonly users = path.join(this.stage.workspace, "users.txt");

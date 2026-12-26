@@ -11,6 +11,8 @@ import { SETTLED_MS } from "./steps.mjs";
 const IDLE_MS = 5 * 60_000;
 /** The shortest and the longest time between two looks, in seconds. */
 const [SHORTEST_S, LONGEST_S] = [10, 300];
+/** A sign within the first so many ms belongs to the start; one who works is quiet no longer than the second. */
+const [STARTED_MS, QUIET_MS] = [30_000, 3 * 60_000];
 /** Asked so much later than it wanted, the hook was not there to see what happened. */
 const AWAY_MS = 90_000;
 
@@ -36,11 +38,20 @@ const lastMove = (run) =>
 export const standsStill = (run) =>
   working(run).length === 0 && Date.now() - lastMove(run) > IDLE_MS;
 
+/** Whether somebody at work has shown lately that he gets on: more than the start of his Trace. */
+const getsOn = (run) =>
+  working(run).some((w) => {
+    const sign = lastSignOf(run, w);
+    return sign - Date.parse(w.at) > STARTED_MS && Date.now() - sign < QUIET_MS;
+  });
+
 /**
  * Whether subagents hang one after the other: somebody fell silent who was started after another one
- * had, and nobody handed in anything in between. More tries would only make the user wait.
+ * had, nobody handed in anything in between, and nobody gets on beside them. More tries would only
+ * make the user wait.
  */
 export function allHang(run) {
+  if (getsOn(run)) return false;
   const since = Math.max(
     ...[run.awake_from, run.went_on_at, ...run.jobs.map((j) => j.done_at)].map(
       (at) => Date.parse(at) || 0,

@@ -44,6 +44,23 @@ describe("a run that began before there were situations", () => {
     expect(stage.version()).toBe(5);
   });
 
+  it("has a try at a harder task made once more when it comes to nothing", () => {
+    const chat = began();
+    let lost = 0;
+    const report = finish(chat, {
+      ...BETTER,
+      first: 16,
+      without: [16, 8],
+      act: ({ kind, dir }) => {
+        const id = path.basename(dir).replace(/^task-/, "");
+        const { step } = chat.current().jobs.find((j: { id: string }) => j.id === id);
+        return kind === "work" && step === "case-2-without-1" && (lost += 1) === 1;
+      },
+    });
+    expect(lost).toBe(2);
+    expect(prop(report, "outcome")).toBe("improved");
+  });
+
   it("is kept as it is when the Agent has nothing to lose on any of them", () => {
     const chat = began();
     const report = finish(chat, { first: 16, without: [16, 16, 16] });
