@@ -3784,6 +3784,7 @@ function ModelDialog({
   };
 
   const changeProvider = (provider: string) => {
+    if (saving || provider === form.provider) return;
     detectSeq.current++;
     detectInFlight.current = null;
     setDetecting(false);
@@ -4115,7 +4116,12 @@ function ModelDialog({
         >
           <span>{S.models.autoRouteNone}</span>
           {canEdit && (
-            <Button size="sm" className="shrink-0" onClick={() => changeProvider("custom")}>
+            <Button
+              size="sm"
+              className="shrink-0"
+              disabled={saving}
+              onClick={() => changeProvider("custom")}
+            >
               {S.models.useCustomGroup}
             </Button>
           )}
@@ -4134,7 +4140,7 @@ function ModelDialog({
           size="sm"
           label={S.models.providerGroup}
           value={form.provider}
-          disabled={!canEdit}
+          disabled={!canEdit || saving}
           onChange={(e) => changeProvider(e.target.value)}
         >
           {/* Built-in groups: the ones that take hand-added models (custom, vLLM, OpenRouter,
