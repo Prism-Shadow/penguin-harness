@@ -76,9 +76,9 @@ describe("a run comes to its end in any order its subagents come home", () => {
   });
 
   it.each(seeds)(
-    "with starts refused, subagents that hang and a model out of reach, number %i",
+    "with starts refused, subagents that hang, a model out of reach and servers shut down, number %i",
     (seed) => {
-      const order = { seed, refused: 0.1, hangs: 0.04, unreached: 0.05 };
+      const order = { seed, refused: 0.1, hangs: 0.04, unreached: 0.05, shutDowns: 0.02 };
       const chat = seed % 2 === 1 ? play(order) : play(order, BETTER, judged);
       expect(chat.current().status).not.toBe("running");
       // He reads how it went, or that it ended early and what he has from it: his task at the least.
@@ -238,6 +238,92 @@ describe("a run in which nothing happens any more", () => {
     expect(stage.version()).toBe(4);
   });
 
+  /** What is done, by step and by who did it. */
+  const done = (chat: Chat) =>
+    chat
+      .current()
+      .jobs.filter((j: { state: string }) => j.state === "done")
+      .map((j: { step: string; session: string }) => `${j.step} ${j.session}`);
+
+  it("goes on where it stood when the model is out of reach for less than a quarter of an hour", () => {
+    const chat = silent((run) => run.phase === "optimize");
+    const before = done(chat);
+    chat.offline = true;
+    chat.cutOff();
+    chat.hear();
+    chat.pass(840);
+    expect(chat.current().status).toBe("running");
+    chat.offline = false;
+    chat.pass(300);
+    chat.play(BETTER);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+    expect(done(chat)).toEqual(expect.arrayContaining(before));
+  });
+
+  it("ends after a quarter of an hour without the model, and the user reads what he has", () => {
+    const chat = silent((run) => run.told.includes("first"));
+    chat.offline = true;
+    chat.cutOff();
+    chat.hear();
+    chat.pass(1200);
+    expect(chat.current()).toMatchObject({ status: "failed", why: "model" });
+    chat.offline = false;
+    chat.pass(600);
+    expect(chat.said.at(-1)).toMatch(
+      /because the model could not be reached[^]*the first result above stands\.[^]*“Keep improving”/,
+    );
+  });
+
+  it("ends as well when only its subagents do not reach the model, however often they are started", () => {
+    const chat = silent((run) => run.told.includes("first"));
+    for (let minute = 0; minute < 40 && chat.current().status === "running"; minute += 1) {
+      chat.cutOff();
+      chat.hear();
+      chat.pass(60);
+    }
+    expect(chat.current()).toMatchObject({ status: "failed", why: "model" });
+    expect(chat.said.at(-1)).toContain("no report follows");
+  });
+
+  it.each([
+    ["the model is lost", "outage"],
+    ["the server is shut down", "shutdown"],
+  ] as const)("takes no half answer for the result when %s in the middle of the task", (_, how) => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    const [{ dir, session }] = [...chat.working.values()];
+    chat.childSays(dir, "Let me look at the shop's rules first.");
+    chat.childEnds(session, how);
+    chat.settled.push(...chat.working.keys());
+    chat.hear();
+    chat.pass(60);
+    chat.play(BETTER);
+    expect(chat.said.join()).not.toContain("Let me look at");
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
+  it("goes on after the server was shut down while the main Agent was in a turn of the run", () => {
+    const chat = silent((run) => run.phase === "optimize");
+    const before = done(chat);
+    chat.shutDown();
+    chat.endTurn("", "shutdown");
+    expect(chat.current().status).toBe("running");
+    chat.pass(60);
+    chat.play(BETTER);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+    expect(done(chat)).toEqual(expect.arrayContaining(before));
+  });
+
+  it("does not wait a quarter of an hour for a model that refuses the request", () => {
+    const chat = silent((run) => run.told.includes("first"));
+    chat.refuses = true;
+    chat.cutOff();
+    chat.hear();
+    chat.pass(600);
+    expect(chat.current().status).toBe("failed");
+  });
+
   it("has its last word also when the model stays out of reach for an hour after its end", () => {
     const chat = silent((run) => run.told.includes("first"));
     chat.offline = true;
@@ -344,7 +430,9 @@ describe("the Workspace subagents work in", () => {
       }),
     };
     chat.evolve(TASK, script);
-    expect(fs.readFileSync(inUsers("links.txt"), "utf8")).toContain(`See ${inUsers("data.txt")},`);
+    expect(fs.readFileSync(inUsers("links.txt"), "utf8")).toContain(
+      `See ${inUsers("data.txt").replaceAll("\\", "/")},`,
+    );
   });
 
   it("is the user's own when that is too large to copy; then no file of the run comes there before its end", () => {

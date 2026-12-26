@@ -28,11 +28,19 @@ export class RunError extends Error {
   }
 }
 
+export const UNREACHED = "the model could not be reached";
 /** How often one job is started before the run gives up on it. */
 const MAX_TRIES = 2;
-/** The jobs a step has had, and whether they were as many as it gets. One the server took with it does not count. */
+/** The same for those whose requests did not reach the model: more than an outage takes (pulse.mjs). */
+const MAX_OFFLINE = 8;
+/**
+ * The jobs a step has had, and whether they were as many as it gets. One that went with the server
+ * or did not reach the model says nothing about the step.
+ */
 const triesOf = (run, step) => run.jobs.filter((j) => j.step === step);
-const usedUp = (tries) => tries.filter((j) => !j.away).length >= MAX_TRIES;
+const usedUp = (tries) =>
+  tries.filter((j) => !j.away && !j.offline).length >= MAX_TRIES ||
+  tries.filter((j) => j.offline).length >= MAX_OFFLINE;
 /** A result that passed its check this long ago and has not changed since needs no notice of the end. */
 export const SETTLED_MS = 5 * 60 * 1000;
 
@@ -95,7 +103,8 @@ export function want(run, step, kind, spec, write) {
 
 export function need(run, step, ...rest) {
   if (!want(run, step, ...rest)) {
-    const why = run.jobs.findLast((j) => j.step === step)?.why;
+    const { why, offline } = run.jobs.findLast((j) => j.step === step);
+    if (offline) throw new RunError(UNREACHED, "model");
     throw new RunError(`the step "${step}" failed ${MAX_TRIES} times (${why})`);
   }
 }
@@ -132,8 +141,10 @@ export function collect(run) {
   const strays = () => (left ??= strayFiles(run));
   for (const job of run.jobs) {
     if (job.state !== "started" && job.state !== "issued") continue;
-    if (job.ended && job.kind === "work") takeHome(run, job);
-    const passed = passedResult(job.dir, job.ended);
+    const work = job.kind === "work";
+    if (job.ended && work) takeHome(run, job);
+    // Cut off in the middle, the last message of whoever does the task is not his answer.
+    const passed = work && job.cut ? null : passedResult(job.dir, job.ended);
     // Until it ends, a subagent may have passed its check with a draft, to see what is asked for.
     const final = job.ended || job.silent || Date.now() - Date.parse(passed?.at) > SETTLED_MS;
     if (passed && !final) continue;
@@ -173,7 +184,13 @@ export function collect(run) {
     if (job.state === "started" && (job.ended || job.silent))
       Object.assign(job, {
         state: "void",
-        why: job.ended ? "ended without a result" : "went silent",
+        why: job.offline
+          ? "did not reach the model"
+          : job.away
+            ? "went with the server"
+            : job.ended
+              ? "ended without a result"
+              : "went silent",
       });
   }
 }

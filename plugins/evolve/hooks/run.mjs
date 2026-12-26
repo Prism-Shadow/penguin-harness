@@ -40,7 +40,7 @@ import {
   untouched,
 } from "./cases.mjs";
 import { follow, unstaffed } from "./crew.mjs";
-import { allHang, standsStill, wakeUp } from "./pulse.mjs";
+import { allHang, outOfReach, standsStill, wakeUp } from "./pulse.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { breaksWish, inVain } from "./confirm.mjs";
 import { saysWrong, workOf } from "./mend.mjs";
@@ -59,6 +59,7 @@ import {
   runDir,
   RunError,
   setAside,
+  UNREACHED,
 } from "./steps.mjs";
 import { sound } from "./sound.mjs";
 import { lastWrite, readSession, saidIn, userTexts } from "./trace.mjs";
@@ -261,6 +262,7 @@ export function goOn(run) {
     "denied",
     "saying",
     "unreached",
+    "unreached_at",
     "look_at",
     "awake_from",
     "cut",
@@ -323,6 +325,7 @@ export function advance(run) {
     if (err instanceof RunError) fail(run, err.message, err.why ?? "step");
     else breakOff(run, err);
   }
+  if (run.status === "running" && outOfReach(run)) fail(run, UNREACHED, "model");
   if (run.status === "running" && allHang(run))
     fail(run, "its subagents went silent one after the other", "silent");
   if (run.status === "running" && standsStill(run)) endIdle(run);
@@ -335,7 +338,7 @@ function endIdle(run) {
   const refused = unstaffed(run)
     .find((j) => j.refusals)
     ?.refusals.at(-1);
-  if (run.unreached) return fail(run, "the model could not be reached", "model");
+  if (run.unreached) return fail(run, UNREACHED, "model");
   if (refused) return fail(run, `its subagents could not be started: ${refused.why}`, "starts");
   return fail(run, "nobody had been at work on it for some minutes", "idle");
 }

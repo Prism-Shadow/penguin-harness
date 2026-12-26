@@ -63,7 +63,7 @@ const woken = input.wake === true;
 const NOTHING = before ? { decision: "stop" } : {};
 
 /** How long it waits after the model could not be reached, by how often that was so in a row. */
-const UNREACHED_S = [30, 60, 120, 300];
+const UNREACHED_S = [30, 60, 120];
 /** The shortest wait the harness grants. */
 const SOON_S = 10;
 
@@ -72,11 +72,12 @@ const SOON_S = 10;
  * is still to be told of the subagents joins that turn and opens none behind it.
  */
 function answer(result = NOTHING, last = false) {
-  const again = run.unreached && UNREACHED_S[Math.min(run.unreached, UNREACHED_S.length) - 1];
+  const over = run.status !== "running";
+  // The harness asks only so often in vain. A run is over before that; its last word may wait longer.
+  const waits = over ? [...UNREACHED_S, 300] : UNREACHED_S;
+  const again = run.unreached && waits[Math.min(run.unreached, waits.length) - 1];
   // Behind the end of a run there is a last word to say, which a stopped turn did not leave room for.
   const next = run.status === "running" ? nextLook(run) : last || run.reported ? 0 : SOON_S;
-  const over = run.status !== "running";
-  // The number of times the harness asks in vain is limited, so a last word waits longer each time.
   const wake = again && next && !over ? Math.min(again, next) : again || next;
   const full = {
     ...result,
@@ -94,9 +95,15 @@ function goOn(text, reason, { last = false, silent = false, says } = {}) {
   answer(silent ? { ...about, calls_only: true, ...subagentWorkspace(run) } : about, last);
 }
 
-/** The model could not be reached. What it was to say and did not begin with is due again. */
-function unreached(task) {
+/** The model did not answer; it may be out of reach for a while. */
+function unreached(task, end) {
   run.unreached = (run.unreached ?? 0) + 1;
+  if (end === "outage") run.unreached_at = new Date().toISOString();
+  else delete run.unreached_at;
+  cutOff(task);
+}
+/** What the main Agent was to say and did not begin with is due again. */
+function cutOff(task) {
   if (run.saying && !saidIn(task)) {
     const { news = [], mark } = run.saying;
     run.told = run.told?.filter((id) => !news.includes(id));
@@ -165,25 +172,33 @@ const worksOnRun = (task) =>
     /[\\/]evolve[\\/]+(evolve|jobs)\b|scratchpad[\\/]+task-/.test(c.args),
   );
 
+/** Whether a turn ended without a word of the model. */
+const silent = (end) => end === "failed" || end === "outage";
+
 /** Takes the run a step further and answers with what is due. */
 function goFurther() {
   if (run.reported && atWork(run).length === 0) return;
   const records = readSession(run.agent_dir, run.session);
   const task = lastTask(current);
-  observe(run, records);
-  if (run.reported) answer();
   const end = before || woken ? "completed" : endOf(task);
+  if (!run.reported) {
+    if (silent(end)) unreached(task, end);
+    else if (end === "shutdown") cutOff(task);
+    else if (end === "completed" && !before && !woken) {
+      delete run.unreached;
+      delete run.unreached_at;
+      delete run.saying;
+    }
+  }
+  observe(run, records);
+  // The next server asks again.
+  if (run.reported || end === "shutdown") answer();
   if (run.status === "running" && end === "aborted") {
     // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
     if (!worksOnRun(task)) answer();
     stopRun(run, "the user stopped it");
     // A turn that was stopped is not followed by another. What he has from the run comes in a moment.
     answer();
-  }
-  if (end === "failed") unreached(task);
-  else if (end === "completed" && !before && !woken) {
-    delete run.unreached;
-    delete run.saying;
   }
   if (run.status === "running") {
     if (holdsAgent(run.agent_dir, run.run)) {
@@ -197,7 +212,7 @@ function goFurther() {
       );
   }
   // The timer asks again.
-  if (end === "failed") answer();
+  if (silent(end)) answer();
   const missed = handoverFault(run, (at) => saidIn(records.filter((r) => r?.timestamp >= at)));
   if (run.status === "running") {
     if (missed) goOn(missed, "handover");

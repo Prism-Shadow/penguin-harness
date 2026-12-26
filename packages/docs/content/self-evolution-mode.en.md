@@ -39,7 +39,7 @@ A script, not a model, decides which step is next, does the arithmetic and write
 
 The subagents work in a copy of your Workspace as it was when the run started, so whoever works out the correct result cannot come across the first one. A Workspace of more than 5,000 files or 200 MB is not copied; the files of the results then come at the end of the run.
 
-A run does not hang. A subagent that gives no sign of life for ten minutes is replaced, and a run in which nobody has been at work for five minutes ends by itself. You then read why it ended, that the first result stands, where its files are, and how to go on. If a better result was confirmed by then, you keep it.
+A run does not hang. A subagent that gives no sign of life for ten minutes is replaced, and a run in which nobody has been at work for five minutes ends by itself. When the model cannot be reached it waits fifteen minutes, and goes on where it stood as soon as the model answers. If a run ends early, you read why it ended, that the first result stands, where its files are, and how to go on. If a better result was confirmed by then, you keep it.
 
 ### What you ask of the form
 

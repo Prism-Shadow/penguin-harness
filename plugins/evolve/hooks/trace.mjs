@@ -119,7 +119,14 @@ export function lastTask(records) {
   return records.slice(begin + 1);
 }
 
-/** How a Task ended: `aborted` (the user, or the turn cap), `failed` (the model could not be reached) or `completed`. */
+/** Causes for which a later request may well get through: the model is out of reach for a while. */
+const OUTAGE = new Set(["network", "timeout", "rate_limited"]);
+
+/**
+ * How a Task ended: `aborted` (the user, or the turn cap), `shutdown` (the server went down in an
+ * orderly way), `outage` (the model could not be reached), `failed` (it would not answer this
+ * request) or `completed`.
+ */
 export function endOf(task) {
   let outcome = "completed";
   let compacting = false;
@@ -128,11 +135,12 @@ export function endOf(task) {
     if (r.type === "session_meta") compacting = false;
     if (r.type !== "event_msg") continue;
     const p = r.payload || {};
-    if (p.type === "abort") return "aborted";
+    if (p.type === "abort") return p.error_code === "server_shutdown" ? "shutdown" : "aborted";
     if (p.type === "compaction_begin") compacting = true;
     if (p.type === "compaction_end" || (p.type === "request_end" && !compacting)) {
       if (p.type === "compaction_end") compacting = false;
-      outcome = p.status === undefined || p.status === "completed" ? "completed" : "failed";
+      const fine = p.status === undefined || p.status === "completed";
+      outcome = fine ? "completed" : OUTAGE.has(p.error_code) ? "outage" : "failed";
     }
   }
   return outcome;

@@ -2,7 +2,7 @@
  * A conversation in which every subagent takes its time, on the clock of the play: whoever is through
  * first comes home first. The speeds are drawn from a seed or taken from a run that was recorded, and
  * so is what goes wrong: a start the harness refuses, a subagent that hangs, a model that cannot be
- * reached. After every step the crew is held against what must hold at any time.
+ * reached, a server that is shut down. After every step the crew is held against what must hold at any time.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -39,6 +39,16 @@ export interface Order {
   /** A step at which everybody hangs. */
   hangsAt?: string;
   unreached?: number;
+  /** How often the server is shut down when somebody would have come home. */
+  shutDowns?: number;
+}
+
+interface Job {
+  id: string;
+  step: string;
+  state: string;
+  refusals?: unknown;
+  offline?: string;
 }
 
 const drawnFrom = (seed: number) => () => {
@@ -118,7 +128,9 @@ export class Timed extends Chat {
       if (wake <= at) {
         if (!this.wake()) return;
       } else {
-        this.act(id, script);
+        if (this.happens(this.order.shutDowns)) this.shutDown();
+        else if (this.happens(this.order.unreached)) this.cutOff(id);
+        else this.act(id, script);
         this.hear();
       }
       this.holds_();
@@ -136,10 +148,12 @@ export class Timed extends Chat {
     // One subagent for each job, and none without.
     expect(new Set(jobs).size).toBe(jobs.length);
     expect(jobs.every(Boolean)).toBe(true);
-    // Nothing that could begin lies there while there is a place, unless its start was refused.
+    // Nothing that could begin lies there while there is a place, unless its start was refused or
+    // whoever had it before did not reach the model.
+    const cut = run.jobs.flatMap((j: Job) => (j.offline ? [j.step] : []));
     const left = run.jobs.filter(
-      (j: { id: string; state: string; refusals?: unknown }) =>
-        j.state === "issued" && !j.refusals && !jobs.includes(j.id),
+      (j: Job) =>
+        j.state === "issued" && !j.refusals && !cut.includes(j.step) && !jobs.includes(j.id),
     );
     if (there.length < 6 && !run.unreached) expect(left).toEqual([]);
   }

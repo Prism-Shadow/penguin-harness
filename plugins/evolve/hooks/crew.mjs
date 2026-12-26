@@ -9,8 +9,11 @@ import { inOrder, isUrgent } from "./order.mjs";
 import { briefOf } from "./steps.mjs";
 import {
   doneNotices,
+  endOf,
+  lastTask,
   lastWrite,
   nothingRuns,
+  readSession,
   stoppedSubagents,
   subagentCalls,
   turnEndedAt,
@@ -54,10 +57,17 @@ export function leaveOff(run) {
 const RESTS_S = [30, 60, 120, 240];
 /** The same after the main Agent did not make the call: most often it had something else in mind once. */
 const SKIPPED_S = [0, 30, 60, 120, 240];
+/** After the requests of whoever had the job before failed, the next one waits as after a refusal. */
+function afterOutage(run, job) {
+  const before = run.jobs.filter((j) => j.step === job.step && j.offline);
+  if (before.length === 0) return 0;
+  const rest = RESTS_S[Math.min(before.length, RESTS_S.length) - 1];
+  return Date.parse(before.at(-1).offline) + 1000 * rest;
+}
 /** When a job may be given out, in ms. A place that has become free is worth another try at once. */
 export function dueAt(run, job) {
   const last = job.refusals?.at(-1);
-  if (!last) return 0;
+  if (!last) return afterOutage(run, job);
   const at = Date.parse(last.at);
   if (last.room && crewOf(run).some((w) => Date.parse(w.home_at) > at)) return 0;
   const rests = last.skipped ? SKIPPED_S : RESTS_S;
@@ -124,8 +134,9 @@ function answered(run, records) {
     if (job) job.calls = mine.length;
     return { w, job, call: mine.slice(w.before).at(-1) };
   });
-  // A model that makes one call after the other is slow; it has refused nothing.
-  const some = found.some(({ call }) => call?.session);
+  // A model that makes one call after the other is slow, and one out of reach was never asked:
+  // neither has refused anything.
+  const some = run.unreached || found.some(({ call }) => call?.session);
   for (const { w, job, call } of found) {
     if (!call) {
       Object.assign(w, { over: true, told: true, state: "skipped" });
@@ -154,8 +165,17 @@ function answered(run, records) {
 function wentHome(run, w, more = {}) {
   Object.assign(w, { over: true, home_at: w.home_at ?? now(), ...more });
   const job = jobOf(run, w);
-  if (job) job.ended = true;
+  if (!job || job.ended) return;
+  job.ended = true;
+  cutShort(run, w, job);
 }
+/** Notes on his job when he did not end his last turn himself. */
+function cutShort(run, w, job) {
+  const end = lastEnd(run, w);
+  if (end === "outage") Object.assign(job, { cut: true, offline: w.home_at });
+  if (end === "shutdown") Object.assign(job, { cut: true, away: true });
+}
+const lastEnd = (run, w) => endOf(lastTask(readSession(run.agent_dir, w.session)));
 
 /** What the main Session's Trace says: who was started, who was refused, whose end was reported. */
 export function observe(run, records) {
@@ -199,7 +219,8 @@ export const lastSignOf = (run, w) =>
 export function follow(run) {
   for (const w of working(run)) {
     const turnOver = turnEndedAt(run.agent_dir, w.session) > 0;
-    if (turnOver && nothingRuns(run.agent_dir, w.session)) {
+    // Nothing outlives the server either.
+    if (turnOver && (nothingRuns(run.agent_dir, w.session) || lastEnd(run, w) === "shutdown")) {
       wentHome(run, w);
       continue;
     }
@@ -212,6 +233,7 @@ export function follow(run) {
     Object.assign(w, { over: true, lost: true, home_at: now(), ...(away ? { away } : {}) });
     if (job?.state === "started")
       Object.assign(job, { [turnOver ? "ended" : "silent"]: true, ...(away ? { away } : {}) });
+    if (job?.ended) cutShort(run, w, job);
   }
 }
 

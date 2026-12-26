@@ -48,6 +48,7 @@
  * - Given a library change, when planning CI, then the library packages run in their own Linux
  *   shard (in halves when more than four are selected) and the rest shard keeps its must-runs
  *   and the gallery's layout checks.
+ * - Given a change to the evolve plugin, when planning CI, then its suite runs in shards of its own.
  * - Given a file moves between packages, when planning CI, then both owners are checked.
  * - Given a source file is deleted, when planning CI, then its surviving package is checked.
  * - Given a whole package disappears or moves, when planning CI, then all remaining packages run.
@@ -1273,6 +1274,20 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(rest.must_run, "sandbox-bwrap,sandbox-dsh");
     assert.deepEqual(rest.packages, [name("desktop")]);
     assert.ok(!rest.packages.includes(name("session")), "the library does not ride the rest shard");
+  });
+
+  it("a change to the evolve plugin runs its long suite beside the rest shard, each part once", () => {
+    addPackage("evolve", [], "plugins");
+    commit();
+    const plan = planCI({ cwd, base });
+    const own = plan.linux.include.filter((entry) => entry.shard.startsWith("evolve-"));
+    assert.deepEqual(
+      own.map((entry) => [entry.packages, /--shard=(\S+)/.exec(entry.tests)[1]]),
+      own.map((_, i) => [["@penguinharness/evolve"], `${i + 1}/${own.length}`]),
+    );
+    assert.ok(own.length > 1);
+    const others = plan.linux.include.filter((entry) => !own.includes(entry));
+    assert.ok(!others.some((entry) => entry.packages.includes("@penguinharness/evolve")));
   });
 
   it("a library web-half change keeps the rest shard's gallery guarantee beside the library shard", () => {

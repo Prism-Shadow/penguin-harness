@@ -659,6 +659,9 @@ interface Hold {
   until: string[];
 }
 const ABORT = { type: "event_msg", payload: { type: "abort" } };
+/** How a Trace tells that the model stayed out of reach, and that the server was shut down. */
+const OUTAGE = { type: "request_end", status: "fatal", error_code: "network" };
+const shutdown = { type: "abort", error_code: "server_shutdown" };
 const heldBy = (hold: Hold) => [...hold.notices, ...hold.until];
 
 /** The shortest wait the harness grants a hook, and how often in a row it asks for nothing. */
@@ -729,6 +732,8 @@ export class Chat {
   private wakes = 0;
   /** No request of the main Agent reaches the model. */
   offline = false;
+  /** The provider refuses every request of the main Agent. */
+  refuses = false;
   /** Where the subagents of the Task that runs work. */
   private workspace = "";
   /** The Workspace each subagent was started in, by Session. */
@@ -844,9 +849,19 @@ export class Chat {
   protected childFile(session: string) {
     return path.join(this.stage.agentDir, "traces", "2026-12-22", `${session}_001.jsonl`);
   }
-  /** A subagent's turn is over, as its own Trace tells. */
-  childEnds(session: string) {
+  /** A subagent's turn is over, as its own Trace tells: he is done, or the model or the server is gone. */
+  childEnds(session: string, how: "done" | "outage" | "shutdown" = "done") {
+    const ends = { done: { type: "request_end", status: "completed" }, outage: OUTAGE, shutdown };
+    this.record(this.childFile(session), { type: "event_msg", payload: ends[how] });
     this.record(this.childFile(session), { type: "event_msg", payload: { type: "task_end" } });
+  }
+  /** The model is out of reach for everybody at work: their turns end where they are. */
+  cutOff(...ids: string[]) {
+    for (const [id, { session }] of this.working) {
+      if (this.settled.includes(id) || (ids.length > 0 && !ids.includes(id))) continue;
+      this.childEnds(session, "outage");
+      this.settled.push(id);
+    }
   }
   /** One subagent does its job and goes home. */
   protected act(id: string, script: Script) {
@@ -943,7 +958,11 @@ export class Chat {
   protected ask({ input = "", calls_only }: Answer) {
     this.asked += 1;
     if (this.offline) {
-      this.event_({ type: "request_end", status: "failed" });
+      this.event_(OUTAGE);
+      return false;
+    }
+    if (this.refuses) {
+      this.event_({ type: "request_end", status: "fatal", error_code: "auth" });
       return false;
     }
     this.stopped(input);
@@ -1029,9 +1048,10 @@ export class Chat {
   }
 
   /** The main Agent says something and its turn ends; returns what the stop hook answers. */
-  endTurn(text: string, end: "completed" | "abort" = "completed") {
+  endTurn(text: string, end: "completed" | "abort" | "shutdown" = "completed") {
     this.say(text);
-    this.event_(end === "abort" ? { type: "abort" } : { type: "request_end", status: end });
+    const cut = end === "abort" ? { type: "abort" } : shutdown;
+    this.event_(end === "completed" ? { type: "request_end", status: end } : cut);
     return this.afterTask(end === "completed");
   }
 
@@ -1040,6 +1060,13 @@ export class Chat {
     this.working.clear();
     this.settled = [];
     this.restartHarness();
+  }
+
+  /** The server is shut down in an orderly way: it closes the Traces of whoever is at work. */
+  shutDown() {
+    for (const [id, { session }] of this.working)
+      if (!this.settled.includes(id)) this.childEnds(session, "shutdown");
+    this.loseAll();
   }
 
   /** The harness forgets what it kept in memory: which notices wait for one another. */
