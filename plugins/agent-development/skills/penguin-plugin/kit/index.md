@@ -2,7 +2,8 @@
 
 Every part of `@prismshadow/penguin-kit`, by what somebody needs it for. Read the files of the lines
 you meet before you write: `<name>.md` here for each part, `flows/<flow>.md` for how it behaves,
-and copy `../starts/<start>/` for a whole page.
+copy `../compositions/<composition>.tsx` for a piece of a page that is written already, and
+`../starts/<start>/` for a whole one.
 
 **A whole page**
 
@@ -10,11 +11,14 @@ and copy `../starts/<start>/` for a whole page.
 - figures at a glance, a report: **start `dashboard`**; stat, section, chart, table
 - many things, one of them in full: **start `detail`**; sidebar, description-list, section
 - a sheet to fill in, print or save as PDF: **start `document`**; card, table, field
-- settings: settings-hero, inset-group, switch; flow `forms`
+- settings: **composition `settings-groups`**; settings-hero, inset-group, switch; flow `forms`
+- the head of one thing's page: its name, how it stands, what to do with it: **composition `detail-head`**; page-header, status, description-list; flow `destructive-actions`
+- an app that needs setting up before its first use: **composition `setup-checklist`**; empty, stepper; flow `onboarding`
 
 **Things people enter**
 
 - any form: labels, hints, errors; an empty field holds `null`, a text `""`, never `undefined`: field, input, textarea, label; flow `forms`
+- making or changing one thing in a dialog: **composition `edit-dialog`**; dialog, field; flow `forms`
 - typed words that would be lost on leaving: unsaved-changes
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar
@@ -27,22 +31,23 @@ and copy `../starts/<start>/` for a whole page.
 - yes or no: switch, checkbox
 - several labels or tags: tag-input, toggle-group
 - a value on a scale, stars, a color: slider, rating, color-picker
-- a file or a picture to take in: file-upload, attachment
+- a file or a picture to take in: **composition `upload-files`**; file-upload, attachment
 - a password, a code, a key press: password-input, input-otp, hotkey-input
 - a field with an icon, a unit or a button in it: input-group
-- several steps in a row: stepper; flow `forms`
+- several steps in a row: **composition `steps`**; stepper; flow `forms`
 - a control that is off: info-popover; flow `disabled-and-read-only`
 
 **Things people see**
 
 - rows with a title and a line under it: item, motion-list, glide-highlight
+- rows to search, filter and act on, several at once: **composition `filter-list`**; item, checkbox, search-input; flow `search-and-filter`
 - work in stages: cards that move from column to column: board
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line, icon-text
 - what a model reads and makes: text, pictures, sound: modalities
 - one figure with its change: stat, sparkline, animated-number
-- figures over time or parts of a whole: chart, usage-bar
+- figures over time or parts of a whole: **composition `figures-chart`**; chart, usage-bar
 - one subject in a box: card, entity-card
 - what happened, in order: timeline
 - folders, files, things inside things: tree, file-icon
@@ -84,12 +89,13 @@ and copy `../starts/<start>/` for a whole page.
 - parts of one page: section, separator, toc
 - two or more views of one thing: tabs, tab-bar
 - details that open on demand: fold, collapsible, accordion
-- a list beside the page, panes to drag: list-detail, sidebar, resizable
+- a list beside the page, panes to drag: **composition `list-and-detail`**; list-detail, sidebar, resizable
 - a way back, places to go: breadcrumb, navigation-menu, destination-grid
 - a frame for a whole app of ours: app-shell, title-bar, dock, floating-panel, floating-ball, direction
 
 **Working with an Agent**
 
+- a question for an Agent: ask, wait, read the answer, try again: **composition `ask-agent`**; prompt-input, status, markdown; flow `background-tasks`
 - a person or an Agent named inside a text: mention
 - a chat: messages, the box to write in: message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
 - first ideas what to ask: suggestions; flow `onboarding`

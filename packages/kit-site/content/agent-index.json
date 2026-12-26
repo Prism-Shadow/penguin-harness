@@ -10,13 +10,16 @@
         { "meet": "figures at a glance, a report", "start": "dashboard", "parts": ["stat", "section", "chart", "table"] },
         { "meet": "many things, one of them in full", "start": "detail", "parts": ["sidebar", "description-list", "section"] },
         { "meet": "a sheet to fill in, print or save as PDF", "start": "document", "parts": ["card", "table", "field"] },
-        { "meet": "settings", "parts": ["settings-hero", "inset-group", "switch"], "flow": "forms" }
+        { "meet": "settings", "composition": "settings-groups", "parts": ["settings-hero", "inset-group", "switch"], "flow": "forms" },
+        { "meet": "the head of one thing's page: its name, how it stands, what to do with it", "composition": "detail-head", "parts": ["page-header", "status", "description-list"], "flow": "destructive-actions" },
+        { "meet": "an app that needs setting up before its first use", "composition": "setup-checklist", "parts": ["empty", "stepper"], "flow": "onboarding" }
       ]
     },
     {
       "title": "Things people enter",
       "rows": [
         { "meet": "any form: labels, hints, errors; an empty field holds `null`, a text `\"\"`, never `undefined`", "parts": ["field", "input", "textarea", "label"], "flow": "forms" },
+        { "meet": "making or changing one thing in a dialog", "composition": "edit-dialog", "parts": ["dialog", "field"], "flow": "forms" },
         { "meet": "typed words that would be lost on leaving", "parts": ["unsaved-changes"] },
         { "meet": "a number, an amount, a count", "parts": ["number-input"] },
         { "meet": "a day, a span of days, a time", "parts": ["date-picker", "calendar"] },
@@ -29,10 +32,10 @@
         { "meet": "yes or no", "parts": ["switch", "checkbox"] },
         { "meet": "several labels or tags", "parts": ["tag-input", "toggle-group"] },
         { "meet": "a value on a scale, stars, a color", "parts": ["slider", "rating", "color-picker"] },
-        { "meet": "a file or a picture to take in", "parts": ["file-upload", "attachment"] },
+        { "meet": "a file or a picture to take in", "composition": "upload-files", "parts": ["file-upload", "attachment"] },
         { "meet": "a password, a code, a key press", "parts": ["password-input", "input-otp", "hotkey-input"] },
         { "meet": "a field with an icon, a unit or a button in it", "parts": ["input-group"] },
-        { "meet": "several steps in a row", "parts": ["stepper"], "flow": "forms" },
+        { "meet": "several steps in a row", "composition": "steps", "parts": ["stepper"], "flow": "forms" },
         { "meet": "a control that is off", "parts": ["info-popover"], "flow": "disabled-and-read-only" }
       ]
     },
@@ -40,13 +43,14 @@
       "title": "Things people see",
       "rows": [
         { "meet": "rows with a title and a line under it", "parts": ["item", "motion-list", "glide-highlight"] },
+        { "meet": "rows to search, filter and act on, several at once", "composition": "filter-list", "parts": ["item", "checkbox", "search-input"], "flow": "search-and-filter" },
         { "meet": "work in stages: cards that move from column to column", "parts": ["board"] },
         { "meet": "columns of data, wider than a phone too", "parts": ["table"], "flow": "long-content" },
         { "meet": "many rows to sort, filter and page through", "parts": ["data-table", "pagination"], "flow": "search-and-filter" },
         { "meet": "label and value pairs, short facts", "parts": ["description-list", "meta-line", "icon-text"] },
         { "meet": "what a model reads and makes: text, pictures, sound", "parts": ["modalities"] },
         { "meet": "one figure with its change", "parts": ["stat", "sparkline", "animated-number"] },
-        { "meet": "figures over time or parts of a whole", "parts": ["chart", "usage-bar"] },
+        { "meet": "figures over time or parts of a whole", "composition": "figures-chart", "parts": ["chart", "usage-bar"] },
         { "meet": "one subject in a box", "parts": ["card", "entity-card"] },
         { "meet": "what happened, in order", "parts": ["timeline"] },
         { "meet": "folders, files, things inside things", "parts": ["tree", "file-icon"] },
@@ -92,7 +96,7 @@
         { "meet": "parts of one page", "parts": ["section", "separator", "toc"] },
         { "meet": "two or more views of one thing", "parts": ["tabs", "tab-bar"] },
         { "meet": "details that open on demand", "parts": ["fold", "collapsible", "accordion"] },
-        { "meet": "a list beside the page, panes to drag", "parts": ["list-detail", "sidebar", "resizable"] },
+        { "meet": "a list beside the page, panes to drag", "composition": "list-and-detail", "parts": ["list-detail", "sidebar", "resizable"] },
         { "meet": "a way back, places to go", "parts": ["breadcrumb", "navigation-menu", "destination-grid"] },
         { "meet": "a frame for a whole app of ours", "parts": ["app-shell", "title-bar", "dock", "floating-panel", "floating-ball", "direction"] }
       ]
@@ -100,6 +104,7 @@
     {
       "title": "Working with an Agent",
       "rows": [
+        { "meet": "a question for an Agent: ask, wait, read the answer, try again", "composition": "ask-agent", "parts": ["prompt-input", "status", "markdown"], "flow": "background-tasks" },
         { "meet": "a person or an Agent named inside a text", "parts": ["mention"] },
         { "meet": "a chat: messages, the box to write in", "parts": ["message-scroller", "message", "bubble", "prompt-input", "marker", "chat-header"], "flow": "streaming-output" },
         { "meet": "first ideas what to ask", "parts": ["suggestions"], "flow": "onboarding" },
