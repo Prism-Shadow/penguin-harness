@@ -43,7 +43,7 @@ While a goal rests, the chat page shows that it is resting and what it is waitin
 
 Four things wake a resting goal:
 
-- **Awaited work reports.** The report starts a Task, followed by a message from the goal that restates where things stand and names the work still running. This is a new round. Work that the user stopped reports as well, as stopped.
+- **Awaited work reports.** The report starts a Task, followed by a message from the goal that restates where things stand and names the work still running. This is a new round. Work that the user stopped reports as well, as stopped, and the goal does not do it again unasked.
 - **Awaited work is lost.** It is gone without a report, with the environment it ran in, for example. A new round starts, and the goal is told that the outcome is unknown.
 - **The user writes.** The message starts a Task, and the model answers it. If the awaited work is all still running when the Task ends, and the model has not withdrawn the rest or ended the goal, the goal returns to rest, and no round is counted. If some of it has ended meanwhile, the next round starts. Any other message to the Session, such as a scheduled prompt, is answered the same way without becoming an update.
 - **The deadline arrives.** One wrap-up round runs and the goal ends.
@@ -123,6 +123,8 @@ The goal file's `status` field remains the only channel from the model to the go
 - `complete` or `blocked`, as in any goal;
 - `resting`, to say that it has nothing to do until background work reports;
 - `active`, to withdraw a rest it no longer wants.
+
+As in any goal, the model may claim `blocked` only once the same obstacle has stood for several rounds. A decision that is the user's needs no such wait. Work that was stopped on purpose is not done again unasked, and a goal that cannot be met without it asks the user and ends as `blocked` at once. A rest is no way to wait for an answer: it is granted on running work, which has nothing to do with the question.
 
 All other values are the goal plugin's: the wrap-up state and the other four endings. In a wrap-up only `complete` and `blocked` still count. A value the model may not write is put back, and the next working round says so. For a goal that is not persistent, `resting` stays outside the protocol and is handled as any unknown value is today.
 
@@ -323,6 +325,7 @@ Running unattended is the reason a user needs the policy to hold. Break this and
 - Whether updates need a size bound, and what replaces the oldest ones if so.
 - Whether the user's stop should end a goal that is not persistent as `cancelled` as well. This RFC leaves those goals as they are.
 - Whether a persistent goal's usage should include its subagents.
+- Whether `blocked` should let a persistent goal wait for the user's answer instead of ending it.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
