@@ -1166,7 +1166,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * other fields (name, etc.) are preserved too — existing config is never
    * overwritten. The built-in groups' tables come with the rows, as at init, except that a
    * table the file already holds is kept as it is and the rows are stored against it
-   * (presetAdditions). Returns whether it wrote the presets.
+   * (presetAdditions). Returns whether it wrote the presets, which is when their promotions
+   * are to be seeded too (seedPresetPromotions).
    */
   async ensurePresetModels(projectId: string): Promise<boolean> {
     const raw = await this.readRaw(projectId);
@@ -1175,9 +1176,6 @@ export class ProjectConfigService implements ProjectConfigStore {
     // A table with no rows can name no valid default (nor vision model): the stale pointers go,
     // and the Project starts with no default model, as a new one does.
     const { default_model: _default, vision_model: _vision, ...rest } = raw;
-    // The Project row already exists. Write promotions before the atomic file write so a
-    // failed promotion leaves no newly seeded preset table for a retry to mistake for user config.
-    await this.seedPresetPromotions(projectId);
     await this.writeRaw(projectId, { ...rest, providers, models: added });
     return true;
   }

@@ -23,10 +23,9 @@
  * The route group is this package's (the settings domain serves the server's own
  * account-level surfaces); the server values it needs — the version report assembler, the
  * update check, the update job and the restart control — arrive as injected ports on
- * {@link VersionRouteDeps}, wired by the server's component (the server's
- * services/update-check-service.ts keeps the @Component and re-exports `versionRoutes`
- * through its http/routes/version.ts shim), because they live in packages this one cannot
- * depend on.
+ * {@link CoreVersionRouteDeps} and {@link VersionUpdateRouteDeps}, wired by the server's
+ * components in services/update-check-service.ts, because they live in packages this one
+ * cannot depend on.
  */
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -166,9 +165,6 @@ export interface VersionUpdateRouteDeps {
   history: HarnessHistoryIface;
 }
 
-/** What the combined route group reaches (backward-compatible alias). */
-export type VersionRouteDeps = CoreVersionRouteDeps & VersionUpdateRouteDeps;
-
 /** Delay between answering the restart request and leaving: lets the response flush. */
 const RESTART_DELAY_MS = 50;
 
@@ -264,12 +260,5 @@ export function versionUpdateRoutes(deps: VersionUpdateRouteDeps): Hono<AppEnv> 
     return c.json({ restarting: true } satisfies RestartResponse);
   });
 
-  return app;
-}
-
-export function versionRoutes(deps: VersionRouteDeps): Hono<AppEnv> {
-  const app = new Hono<AppEnv>();
-  app.route("/", coreVersionRoutes(deps));
-  app.route("/", versionUpdateRoutes(deps));
   return app;
 }
