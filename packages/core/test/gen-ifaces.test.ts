@@ -889,7 +889,7 @@ export class PlainComponent {}
       const res = build(dir);
       expect(res.status, res.stderr).toBe(0);
       expect(res.stderr.trim()).toBe(
-        "gen-ifaces: warning: src/index.ts:2: @Component 'PasswordFactor' repeats its class name in 'name'; omit only 'name'",
+        `gen-ifaces: warning: ${SOURCE}:2: @Component 'PasswordFactor' repeats its class name in 'name'; omit only 'name'`,
       );
       const { modules } = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8"));
       expect(Object.keys(modules).sort()).toEqual([
