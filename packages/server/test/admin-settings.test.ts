@@ -14,7 +14,7 @@ import type {
   ProxyProbeResponse,
   ProxyProbeTargetsResponse,
 } from "../src/api/types.js";
-import { classifyProxyProbe } from "../src/services/proxy-probe.js";
+import { classifyProxyProbe } from "@prismshadow/penguin-library-net";
 import { fetchFailed, stubFetch } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

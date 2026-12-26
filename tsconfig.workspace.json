@@ -27,6 +27,8 @@
       "@prismshadow/penguin-library-messaging/*": ["${configDir}/../../library/messaging/src/*"],
       "@prismshadow/penguin-library-model": ["${configDir}/../../library/model/src/index.ts"],
       "@prismshadow/penguin-library-model/*": ["${configDir}/../../library/model/src/*"],
+      "@prismshadow/penguin-library-net": ["${configDir}/../../library/net/src/index.ts"],
+      "@prismshadow/penguin-library-net/*": ["${configDir}/../../library/net/src/*"],
       "@prismshadow/penguin-library-observability": [
         "${configDir}/../../library/observability/src/index.ts"
       ],

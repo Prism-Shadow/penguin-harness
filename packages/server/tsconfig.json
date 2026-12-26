@@ -23,6 +23,8 @@
       "@prismshadow/penguin-library-messaging/*": ["../../library/messaging/src/*"],
       "@prismshadow/penguin-library-model": ["../../library/model/src/index.ts"],
       "@prismshadow/penguin-library-model/*": ["../../library/model/src/*"],
+      "@prismshadow/penguin-library-net": ["../../library/net/src/index.ts"],
+      "@prismshadow/penguin-library-net/*": ["../../library/net/src/*"],
       "@prismshadow/penguin-library-observability": ["../../library/observability/src/index.ts"],
       "@prismshadow/penguin-library-observability/*": ["../../library/observability/src/*"],
       "@prismshadow/penguin-library-organization": ["../../library/organization/src/index.ts"],

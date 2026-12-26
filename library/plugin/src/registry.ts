@@ -43,7 +43,7 @@ import {
   userAgent,
 } from "@prismshadow/penguin-core";
 import safeRegex from "safe-regex";
-import { fetchFailureText } from "./fetch-error.js";
+import { fetchFailureText } from "@prismshadow/penguin-library-net";
 import {
   allowedOriginsOf,
   canonicalSha512Digest,

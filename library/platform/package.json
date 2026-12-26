@@ -57,6 +57,7 @@
     "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
+    "@prismshadow/penguin-library-net": "workspace:*",
     "@prismshadow/penguin-library-observability": "workspace:*",
     "@prismshadow/penguin-library-organization": "workspace:*",
     "@prismshadow/penguin-library-plugin": "workspace:*",

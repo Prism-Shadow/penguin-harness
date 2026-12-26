@@ -153,6 +153,7 @@ export default defineConfig({
     "@prismshadow/penguin-library-http",
     "@prismshadow/penguin-library-machine",
     "@prismshadow/penguin-library-model",
+    "@prismshadow/penguin-library-net",
     "@prismshadow/penguin-library-sandbox",
     "@prismshadow/penguin-library-terminal",
     "@prismshadow/penguin-library-workbench",

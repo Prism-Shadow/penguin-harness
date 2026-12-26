@@ -32,7 +32,7 @@ import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-a
 import type { DatabaseSync } from "node:sqlite";
 import type { Instance, ModuleTree } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "./config.js";
-import { applyProxySettings, mergedNoProxy } from "./net/proxy.js";
+import { applyProxySettings, mergedNoProxy } from "@prismshadow/penguin-library-net";
 import {
   HMR_INTERFACES,
   HMR_INTERFACES_RESOURCE_ID,

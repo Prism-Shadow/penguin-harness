@@ -30,7 +30,7 @@ import { packagedPlatform, type PlatformApi, type ServerHmrHost } from "./hmr/pl
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
-import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
+import { applyProxySettings, installGlobalProxyDispatcher } from "@prismshadow/penguin-library-net";
 import { ensurePluginPlatformPorts } from "./plugin/platform-ports.js";
 import { docsSyncSettled } from "./services/docs-sync.js";
 import type { StartProgress } from "./start-progress.js";

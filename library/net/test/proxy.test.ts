@@ -32,7 +32,7 @@ import {
   isLocalDestination,
   mergedNoProxy,
   normalizeProxyUrl,
-} from "../src/net/proxy.js";
+} from "../src/proxy.js";
 
 describe("mergedNoProxy", () => {
   it("yields exactly the loopback names when the environment has no NO_PROXY", () => {

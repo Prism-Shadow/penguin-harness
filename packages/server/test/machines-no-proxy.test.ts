@@ -20,7 +20,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { machineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
 import { dialThroughSocks } from "@prismshadow/penguin-library-machine/transport/socks";
-import { buildProxyDispatcher } from "../src/net/proxy.js";
+import { buildProxyDispatcher } from "@prismshadow/penguin-library-net";
 
 const listen = (server: net.Server): Promise<number> =>
   new Promise((resolve) =>

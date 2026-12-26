@@ -14,12 +14,12 @@ import { adminSettingsRoutes } from "@prismshadow/penguin-library-setting/admin-
 import { adminPluginConfigRoutes } from "@prismshadow/penguin-library-plugin/routes/admin-plugin-config";
 import { PluginConfigAdmin } from "@prismshadow/penguin-library-plugin/config-page";
 import { pluginHostFrom, pluginPackageDisplayOf } from "@prismshadow/penguin-library-plugin/host";
-import { normalizeProxyUrl } from "../../net/proxy.js";
 import {
   PROXY_PROBE_TARGETS,
+  normalizeProxyUrl,
   probeProxyReachabilityOf,
   proxyProbeTarget,
-} from "../../services/proxy-probe.js";
+} from "@prismshadow/penguin-library-net";
 import type { Admin } from "@prismshadow/penguin-library-auth";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -73,8 +73,7 @@ export class AdminRoutes {
     this.settingsRoutes = adminSettingsRoutes({
       proxyControl: (settings) => this.proxy.apply(settings),
       serverSettingsRepo: this.settings,
-      // The moved group's server-side values: the proxy address normalizer and the
-      // reachability probe live in server packages this library cannot depend on.
+      // Outbound proxy URL normalizer and reachability probe from `@prismshadow/penguin-library-net`.
       normalizeProxyUrl,
       proxyProbeTargets: PROXY_PROBE_TARGETS,
       proxyProbeTarget,
