@@ -3,6 +3,7 @@
 - **Date:** 2026-12-26
 - **Type:** feature
 - **Scope:** `model-catalog`, `core`, `ui`, `docs`, `plugins`
+- **PR:** [#2549](https://github.com/Prism-Shadow/penguin-harness/pull/2549)
 
 [English](2026-12-26-trustedrouter-gateway.md)
 
