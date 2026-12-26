@@ -106,9 +106,15 @@ before yielding or invoking a port. The tree and bank remain live.
   separate inputs. The SDK copies each returned file map immediately and commits in
   proposal order only after all proposals succeed.
 - `evaluate` captures the candidate version and files, benchmark ID, status and ordered
-  cases at entry. It reads each output, cost, duration and both token counts as soon as
-  the rollout returns, before invoking the judge. Costs, durations and token counts are
-  sums over all runs. Omitting the run count selects two. Explicit null is invalid.
+  cases at entry. It reads and validates each output, cost, duration and both token counts
+  as soon as the rollout returns, before invoking the judge: `cost_usd` and `duration_ms`
+  must be finite non-negative numbers, and both token counts must be safe non-negative
+  integers (`0` to `2^53 - 1`, per rollout and after summation). Negative values, explicit
+  `null`, booleans, non-finite numbers, missing fields, fractional token counts and values
+  exceeding `2^53 - 1` fail that cell (or void on aggregation overflow) instead of
+  canceling out, losing precision or coercing unknown cost to zero. Costs, durations and
+  token counts are sums over all runs. Omitting the run count selects two. Explicit null
+  is invalid.
 - Ports may reuse a result or nested token buffer on a later serial call. Concurrent
   calls must keep each result stable until the SDK receives it. A value overwritten
   before the awaiting consumer resumes cannot be recovered.
@@ -133,12 +139,15 @@ the tree and match its file hash or the gate returns `candidate_mismatch`.
 
 Both records must match the published benchmark by ID and content hash, with equal
 integer run counts of at least two. A complete matrix requires explicit
-`failure_code: null`, an empty `failed_runs` list and finite metrics. A failed evaluation
-returns `incomplete_matrix`. The gate recomputes both evaluation IDs. Since those IDs
-omit per-case evidence, it also checks each case appears exactly once with one score
-per run (`incomplete_evidence`). Scores must be finite numbers in 0–100
-(`invalid_score`). Holes and booleans cannot supply a score. The gate recomputes numeric
-means and the overall score left to right in benchmark order (`inconsistent_evidence`).
+`failure_code: null`, an empty `failed_runs` list and finite metrics whose `cost_usd`
+and `duration_ms` are non-negative and whose token counts are safe non-negative integers
+(`0` to `2^53 - 1`; otherwise `invalid_usage`). A failed evaluation returns
+`incomplete_matrix`. The gate recomputes both evaluation IDs. Since those IDs omit
+per-case evidence, it also checks each case appears exactly once with one score per run
+(`incomplete_evidence`). Scores must be finite numbers in 0–100 (`invalid_score`). Holes
+and booleans cannot supply a score. The gate recomputes each case's numeric `mean`,
+`min`, `max`, `stddev` and the overall score left to right in benchmark order
+(`inconsistent_evidence`).
 
 `score_strict` requires a positive score delta. `pareto` requires at least one strict
 improvement and no worse score, cost, duration or token count. Both disallow per-case
@@ -208,7 +217,7 @@ evidence of improvement.
 
 ### Complete matrix or nothing
 
-> An evaluation record carries metrics and an evaluation ID only when every case ran the full symmetric run count and every run produced an in-range score; any missing cell voids both.
+> An evaluation record carries metrics and an evaluation ID only when every case ran the full symmetric run count and every run produced valid usage and an in-range score; any missing or invalid cell voids both.
 
 Averaging the cells that happened to succeed rewards candidates whose failures are hidden,
 and the evaluation ID would fingerprint a number that was never measured. The void record
