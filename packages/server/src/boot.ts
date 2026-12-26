@@ -26,7 +26,16 @@ import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
 import type { BoundServer } from "./hmr/listener.js";
 import { liveNode } from "./hmr/live-node.js";
-import { packagedPlatform, type PlatformApi, type ServerHmrHost } from "./hmr/platform.js";
+import {
+  packagedPlatform,
+  PlatformIface,
+  platformImpl,
+  readAppPluginNames,
+  type PlatformApi,
+  type ServerHmrHost,
+} from "./hmr/platform.js";
+import type { ReassemblyChange } from "./hmr/capabilities.js";
+import { prepareManifestInstall, type PreparedManifestInstall } from "./install/run.js";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
@@ -76,6 +85,9 @@ class PenguinProduct {
   private host: ServerHmrHost | undefined;
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
+  private manifestInstall: PreparedManifestInstall | undefined;
+  private installedDir: string | undefined;
+  private reassemble: ((change?: ReassemblyChange) => Promise<boolean>) | undefined;
   private activeStartup: Promise<void> | undefined;
 
   constructor(
@@ -96,6 +108,8 @@ class PenguinProduct {
       if (this.signals.isShuttingDown()) return;
       await this.migrateDataRoot();
       if (this.signals.isShuttingDown()) return;
+      await this.prepareManifest();
+      if (this.signals.isShuttingDown()) return;
       await this.syncCarriedImage();
       if (this.signals.isShuttingDown()) return;
       await this.startPlatform();
@@ -104,6 +118,7 @@ class PenguinProduct {
       await this.printFirstLoginNotice();
       if (this.signals.isShuttingDown()) return;
       this.announce();
+      this.startManifestInstall();
     } catch (err) {
       if (!this.signals.isShuttingDown()) {
         await this.server.close(() => this.teardown()).catch(() => {});
@@ -128,8 +143,82 @@ class PenguinProduct {
     if (this.signals.isShuttingDown()) throw SHUTTING_DOWN;
   }
 
+  private async prepareManifest(): Promise<void> {
+    const installDir = path.join(this.config.root, "install");
+    const hasInstalledManifest =
+      fs.statSync(path.join(installDir, "installed-manifest.json"), { throwIfNoEntry: false })?.isFile() ===
+      true;
+    const manifestPath = process.env.PENGUIN_RELEASE_MANIFEST?.trim();
+    const harnessManifest = path.join(this.config.root, "hmr", "harness.json");
+    if (fs.existsSync(harnessManifest)) {
+      if (manifestPath) {
+        console.warn(
+          `[server] existing hmr/harness.json found in ${this.config.root}; skipping PENGUIN_RELEASE_MANIFEST (${path.resolve(manifestPath)}) and continuing with the existing Home`,
+        );
+      }
+      // Keep the manifest-installed app-plugins/ directory wired when a stripped host (e.g.
+      // --pack-host) reopens after an HMR push wrote hmr/harness.json.
+      if (hasInstalledManifest) {
+        this.installedDir = installDir;
+        this.config.webDist = path.join(installDir, "web-dist");
+      }
+      return;
+    }
+    if (hasInstalledManifest) {
+      if (manifestPath) {
+        console.warn(
+          `[server] existing install/installed-manifest.json found in ${this.config.root}; skipping PENGUIN_RELEASE_MANIFEST (${path.resolve(manifestPath)}) and continuing with the existing Home`,
+        );
+      }
+      this.installedDir = installDir;
+      this.config.webDist = path.join(installDir, "web-dist");
+      return;
+    }
+    if (!manifestPath) {
+      return;
+    }
+    const registry = process.env.PENGUIN_RELEASE_REGISTRY?.trim();
+    if (!registry) {
+      throw new Error("PENGUIN_RELEASE_REGISTRY is required when PENGUIN_RELEASE_MANIFEST is set");
+    }
+    await this.runTracked(async () => {
+      const prepared = await prepareManifestInstall({
+        manifestPath: path.resolve(manifestPath),
+        registry,
+        homeDir: this.config.root,
+        installDir,
+      });
+      this.manifestInstall = prepared;
+      this.config.webDist = prepared.webDistDir;
+    });
+  }
+
+  private startManifestInstall(): void {
+    if (this.manifestInstall === undefined || !this.manifestInstall.needsInstall) return;
+    if (this.reassemble === undefined) {
+      throw new Error("Harness reassemble handle not available for manifest promotion");
+    }
+    this.manifestInstall.start(this.reassemble);
+  }
+
   private async startPlatform(): Promise<void> {
-    const host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
+    const bundle = this.manifestInstall?.needsInstall
+      ? {
+          ...packagedPlatform,
+          iface: PlatformIface,
+          impl: {
+            create: (
+              ctx: Parameters<typeof platformImpl.create>[0],
+              context: Parameters<typeof platformImpl.create>[1],
+              children: Parameters<typeof platformImpl.create>[2],
+            ) =>
+              platformImpl.create(ctx, context, children, (r) => {
+                this.reassemble = (change) => r(change);
+              }),
+          },
+        }
+      : packagedPlatform;
+    const host = new HmrHost<PlatformApi>(this.config.root, bundle);
     this.host = host;
     try {
       await this.runTracked(async () => {
@@ -182,6 +271,7 @@ class PenguinProduct {
   }
 
   private async syncCarriedImage(): Promise<void> {
+    if (this.manifestInstall !== undefined || this.installedDir !== undefined) return;
     this.progress.step("sync-harness-image");
     await this.runTracked(async () => {
       const outcome = await syncCarriedImage(this.config.root, carriedBody());
@@ -228,7 +318,20 @@ class PenguinProduct {
 
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
     this.progress.step("build-platform");
-    this.deps = await bootAppDeps(this.config, [], this.plugins, undefined, this.host, hmr);
+    this.deps = await bootAppDeps(
+      this.config,
+      [],
+      this.plugins,
+      undefined,
+      this.host,
+      hmr,
+      this.manifestInstall?.appPluginsDir ??
+        (this.installedDir !== undefined ? path.join(this.installedDir, "app-plugins") : undefined),
+      this.manifestInstall?.appPluginsOptions ??
+        (this.installedDir !== undefined
+          ? { required: readAppPluginNames(path.join(this.installedDir, "app-plugins")) }
+          : undefined),
+    );
     this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
   }
 
@@ -325,6 +428,15 @@ class PenguinProduct {
    * channels, docs sync, SQLite DB, and plugins.
    */
   private async teardown(): Promise<void> {
+    const installer = this.manifestInstall;
+    this.manifestInstall = undefined;
+    if (installer !== undefined) {
+      installer.close();
+      await Promise.race([
+        installer.completed,
+        new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
+      ]);
+    }
     const host = this.host;
     this.host = undefined;
     if (host !== undefined) {
@@ -375,6 +487,13 @@ class PenguinProduct {
   private async shutdown(signal: string, exitCode?: number): Promise<void> {
     this.progress.done();
     console.log(`Received ${signal}, shutting down…`);
+    if (this.manifestInstall !== undefined) {
+      this.manifestInstall.close();
+      await Promise.race([
+        this.manifestInstall.completed,
+        new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
+      ]);
+    }
     if (this.activeStartup !== undefined) {
       await this.activeStartup.catch(() => {});
     }

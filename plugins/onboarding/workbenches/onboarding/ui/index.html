@@ -521,12 +521,16 @@
         $("progress").max = Math.max(1, state.total || 1);
         $("progress").value = state.fetched || 0;
         $("count").textContent = (state.fetched || 0) + " / " + (state.total || 0);
+        const bootError = state.failedAt === "booting";
         $("msg").textContent =
           state.phase === "error"
-            ? "Could not download " + state.name + (state.error ? " (" + state.error + ")" : "")
+            ? (bootError ? "Could not start " : "Could not download ") +
+              state.name +
+              (state.error ? " (" + state.error + ")" : "")
             : state.phase === "booting" || state.phase === "ready"
               ? "Opening Penguin Harness…"
               : state.name || "Preparing packages…";
+        $("retry").textContent = bootError ? "Retry startup" : "Retry download";
         $("retry").hidden = state.phase !== "error";
       }
       let misses = 0;
@@ -563,8 +567,9 @@
         setTimeout(refresh, misses < 5 ? 400 : 1500);
       }
       $("retry").onclick = async () => {
+        const bootRetry = $("retry").textContent === "Retry startup";
         $("retry").hidden = true;
-        $("msg").textContent = "Retrying download…";
+        $("msg").textContent = bootRetry ? "Retrying startup…" : "Retrying download…";
         try {
           const res = await fetch(statusURL + "retry", {
             ...getOptions,

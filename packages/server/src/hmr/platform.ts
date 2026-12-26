@@ -86,6 +86,7 @@ import {
 import type { HostEvents } from "../http/host-events.js";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
 import {
+  type LoadedPlugin,
   PLUGINS_RESOURCE_ID,
   PluginHost,
   pluginHostFrom,
@@ -104,6 +105,7 @@ import {
 } from "@prismshadow/penguin-library-plugin/unsatisfied";
 import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
+import { preinstalledModules } from "@prismshadow/penguin-library-plugin/preinstall";
 import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
@@ -123,11 +125,16 @@ import { pushedLibraryDir, unpackedAssetsDir } from "./asset-archives.js";
 import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
+import {
+  clearPendingInitialProject,
+  readPendingInitialProject,
+} from "../pending-initial-project.js";
 import type { ServerEvent, UnsatisfiedPlugin } from "../api/types.js";
 import { migrate } from "@prismshadow/penguin-library-db/migrations";
 import { migrateDataRoot } from "../layout/migrate-data-root.js";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
-import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { Auth, Users } from "@prismshadow/penguin-library-auth";
 
 /**
  * This server's hot host: the mechanism (@prismshadow/penguin-hmr) with the api ITS platforms
@@ -145,6 +152,10 @@ export interface AppPluginsRoot {
   readonly required: readonly string[];
   /** When true, allow booting `CorePlatformModule` if only `@prismshadow/penguin-library-db` is installed yet. */
   readonly allowCoreBoot?: boolean;
+  /** Caller-owned selector choosing `CorePlatformModule` vs full `PlatformModule` on each boot/reassembly. */
+  readonly coreOnly?: () => boolean;
+  /** Optional plugins mounted only while `coreOnly` is active; dropped automatically on promotion. */
+  readonly onboardingPlugins?: readonly LoadedPlugin[];
 }
 
 /** Resource holding the host installation's `app-plugins/` directory and expected names, pinned by `app.ts`. */
@@ -618,16 +629,19 @@ async function createInner(
       selectedDir !== undefined
         ? [{ file: path.join(selectedDir, "package.json"), builtin: true, flat: true }]
         : [];
-    const presentSpecifiers =
-      allowCoreBoot && selectedDir !== undefined
-        ? requiredAppPlugins.filter((name) =>
-            fs.existsSync(path.join(selectedDir, ...name.split("/"), "package.json")),
-          )
-        : requiredAppPlugins;
-    coreOnly = allowCoreBoot && presentSpecifiers.length < requiredAppPlugins.length;
-    const toLoad = coreOnly
-      ? presentSpecifiers.filter((n) => n === "@prismshadow/penguin-library-db")
-      : requiredAppPlugins;
+    const selectCoreOnly = typeof pinned !== "string" ? pinned?.coreOnly : undefined;
+    if (selectCoreOnly !== undefined) {
+      coreOnly = selectCoreOnly();
+    } else {
+      const presentSpecifiers =
+        allowCoreBoot && selectedDir !== undefined
+          ? requiredAppPlugins.filter((name) =>
+              fs.existsSync(path.join(selectedDir, ...name.split("/"), "package.json")),
+            )
+          : requiredAppPlugins;
+      coreOnly = allowCoreBoot && presentSpecifiers.length < requiredAppPlugins.length;
+    }
+    const toLoad = coreOnly ? ["@prismshadow/penguin-library-db"] : requiredAppPlugins;
     const loadedApp = await loadPluginSpecifiers(toLoad, appBases, {
       assetsDir,
       strict: true,
@@ -644,16 +658,46 @@ async function createInner(
       }
       appHost.use(entry);
     }
+    if (coreOnly && typeof pinned !== "string" && pinned?.onboardingPlugins?.length) {
+      for (const entry of pinned.onboardingPlugins) {
+        appHost.use(entry);
+      }
+    }
   }
 
   // Plugins are modules (see ../plugin/), and WHICH ones this App runs is configuration it
   // reads for ITSELF: the closure over the root's Projects, loaded here rather than handed
   // over by the runtime, so the rule for reading it ships by push like every other policy.
   // A bare kernel has no root to read and keeps whatever was already imported.
+  // When Core seeded the built-in admin and wrote pending-initial-project.json (before
+  // ProjectsModule existed), load its eligible preinstalled built-in modules up front through the
+  // normal plugin loader so provisionInitialProject() below can list them directly instead of
+  // re-entering reassemble() while this boot holds `op`.
+  const pendingInitialProject =
+    caps !== null && !coreOnly && machineId !== null
+      ? await readPendingInitialProject(caps.config.root)
+      : null;
+  let initialPreinstalls: string[] = [];
+  if (caps !== null && pendingInitialProject !== null) {
+    const hasProject = caps.db.prepare("SELECT 1 FROM projects LIMIT 1").get() !== undefined;
+    if (!hasProject) {
+      const ledger = wire(PluginModuleRequestsRepo, { db: caps.db });
+      const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
+      initialPreinstalls = (await preinstalledModules(bases, false))
+        .map((m) => m.package)
+        .filter((pkg) => ledger.get(pkg)?.decision !== "declined");
+    }
+  }
   const plugins =
     caps === null
       ? pluginHostFrom(ctx.resources)
-      : await loadPluginHost(ctx.resources, caps.config.root, caps.hmr.assetsDir(), machineId);
+      : await loadPluginHost(
+          ctx.resources,
+          caps.config.root,
+          caps.hmr.assetsDir(),
+          machineId,
+          initialPreinstalls,
+        );
   // Plus whatever a test stood up in process, which no closure could name (see the id).
   const injected = ctx.resources.claim<PluginHost | null>(HMR_TEST_PLUGINS_RESOURCE_ID);
   if (injected != null && typeof injected.entries === "function") {
@@ -737,9 +781,44 @@ async function createInner(
   // them here — after the plugins mounted, so a plugin's hooks are in the run, and a late
   // plugin that fails the boot does so before any hook has started anything. A failing
   // pass is logged and left to its own callback; the boot itself is done.
+  // All module create() calls have finished, so publish this generation's plugin host before
+  // provisioning Core's deferred initial Project and running startupHooks: preinstall() reads
+  // running.loaded / running.skipped to avoid re-entering reassemble() for modules handled here.
+  if (typeof plugins.setUnsatisfied === "function") {
+    plugins.setUnsatisfied([...unsatisfied]);
+  }
+  const previousPlugins = ctx.resources.claim<PluginHost>(PLUGINS_RESOURCE_ID);
+  ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
   const startupHooks: StartupHooks | null =
     business === null ? null : tree.api<StartupHooks>("RuntimeModule", "StartupHooks");
-  await startupHooks?.run();
+  try {
+    // Fulfill Core's deferred initial-Project handoff loudly (never inside StartupHooks, which
+    // catches and logs hook errors). A DB write failure rolls back this promotion so the caller
+    // cannot report ready with an empty Project list, and keeps the marker on disk for retry.
+    if (caps !== null && pendingInitialProject !== null && business !== null) {
+      const users = business.api<Users>("IdentityModule", "Users");
+      const admin = users.findById(pendingInitialProject.userId);
+      if (admin === null || !admin.isAdmin || admin.createdAt !== pendingInitialProject.createdAt) {
+        throw new Error(
+          `Pending initial Project marker does not match seeded admin '${pendingInitialProject.userId}'`,
+        );
+      }
+      const hasDefaultProject =
+        caps.db.prepare("SELECT 1 FROM projects WHERE project_id = 'default_project'").get() !==
+        undefined;
+      if (!hasDefaultProject) {
+        const projectService = business.api<ProjectLifecycle>("ProjectsModule", "ProjectLifecycle");
+        await projectService.provisionInitialProject(admin, true);
+      }
+    }
+    await startupHooks?.run();
+    if (caps !== null && pendingInitialProject !== null) {
+      await clearPendingInitialProject(caps.config.root);
+    }
+  } catch (err) {
+    ctx.resources.register(PLUGINS_RESOURCE_ID, previousPlugins ?? new PluginHost());
+    throw err;
+  }
   // Said in the three places someone looks: the log, the error record an admin sees in every
   // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own
   // row on the installed-plugins page. One record per plugin: the code carries the specifier,
@@ -863,11 +942,7 @@ async function createInner(
     }
   }
   // The imported plugin objects and push outcome, handed to whoever boots next — parked state,
-  // registered at the commit so a create() that threw leaves the previous App's host in place.
-  if (typeof plugins.setUnsatisfied === "function") {
-    plugins.setUnsatisfied([...unsatisfied]);
-  }
-  ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
+  // registered above before startup hooks ran (and restored on throw).
   if (push !== null) push.unsatisfied = [...unsatisfied];
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
   const docsSync = tryApi<DocsSync>("DocsModule", "docsSync");
@@ -921,14 +996,11 @@ async function createInner(
       if (remote?.attach(ws, ref, url, log) === true) return;
       bindTerminalStream(ws, ref, url, log);
     },
-    business: () => business,
-    // Process exit wants the startup hooks' stops and the manager's graceful ≤5s drain —
-    // both awaited HERE, in the order the App comes down: a hook closes what its start
-    // opened before the sessions wrap up, the sessions drain before the disposal that
-    // follows, and the disposal calls stop() again, which is a no-op by then.
     beforeDispose: stopStartupHooks,
+    business: () => business,
+    // Process exit wants the manager's graceful ≤5s drain, which a synchronous dispose
+    // effect cannot await — exposed for index.ts's shutdown to call before disposing.
     shutdown: async () => {
-      await stopStartupHooks();
       if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
     },
     drained: () => stopping,
@@ -1024,6 +1096,9 @@ export const platformImpl = {
             inner = result.instance;
             announceContributions();
             return true;
+          }
+          if (result.status === "blocked") {
+            await change?.undo();
           }
           if (result.status === "failed") {
             // The kernel has disposed the previous tree; the restore boot reads the
@@ -1141,7 +1216,10 @@ export const platformImpl = {
         });
       },
       business: () => inner.api.business(),
-      shutdown: () => inner.api.shutdown(),
+      shutdown: async () => {
+        await inner.api.beforeDispose?.();
+        await inner.api.shutdown();
+      },
       drained: () => drained,
     };
   },

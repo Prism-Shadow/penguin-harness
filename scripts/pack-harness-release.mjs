@@ -1,16 +1,24 @@
 #!/usr/bin/env node
 /**
  * Compose an immutable release `manifest.json` from `RELEASE.json` and `INDEX.json`.
- * Usage: node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR
+ * Usage:
+ *   node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR
+ *   node scripts/pack-harness-release.mjs --pack-host OUT_DIR
  */
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import validSemver from "semver/functions/valid.js";
 
-const USAGE = "usage: node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR";
+const USAGE =
+  "usage: node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR\n" +
+  "       node scripts/pack-harness-release.mjs --pack-host OUT_DIR";
 const RUNTIME_PREFIX = "@prismshadow/penguin-runtime-node-";
 const HOST_PREFIX = "@prismshadow/penguin-host-";
+const SERVER_PKG = "@prismshadow/penguin-server";
 const HMR_PKG = "@prismshadow/penguin-hmr";
 const LIBRARY_PREFIX = "@prismshadow/penguin-library-";
 const SINGLETON_ROLES = ["runtime", "host", "web"];
@@ -195,6 +203,80 @@ export function packHarnessRelease({ releasePath, indexPath, outDir }) {
   return manifestPath;
 }
 
+/**
+ * Build a standalone, platform-specific `role: "host"` tarball (`@prismshadow/penguin-host-<os>-<arch>`)
+ * reusing the hoisted production deploy pattern from `.github/workflows/release.yml`
+ * (`pnpm --config.node-linker=hoisted --filter @prismshadow/penguin-server --prod deploy`).
+ *
+ * The deployed server stays under `package/server/` (preserving `@prismshadow/penguin-server`
+ * in `server/package.json` so `serverPackageDir()` resolves unchanged), while the tarball root
+ * carries the distinct `@prismshadow/penguin-host-<os>-<arch>@<version>` identity so it never
+ * collides with ordinary npm `@prismshadow/penguin-server@<version>`. Duplicate manifest payloads
+ * (`dist/app-plugins`, `web-dist`, and carried-store entries `dist/hmr/harness.json` +
+ * `dist/hmr/store`) are stripped; declared exports such as `dist/hmr/manifest.js` stay intact.
+ * Refuses targets other than the build host because `pnpm deploy` resolves native deps locally.
+ */
+export function packHostPackage({
+  repoRoot = process.cwd(),
+  target = `${process.platform}-${process.arch}`,
+  outDir,
+}) {
+  const hostTarget = `${process.platform}-${process.arch}`;
+  check(isTarget(target), `invalid host target: ${JSON.stringify(target)}`);
+  check(
+    target === hostTarget,
+    `cannot pack host target ${target} on ${hostTarget}; pnpm deploy resolves native deps for the build host`,
+  );
+  const root = path.resolve(repoRoot);
+  const serverPkgPath = path.join(root, "packages", "server", "package.json");
+  const serverPkg = JSON.parse(fs.readFileSync(serverPkgPath, "utf8"));
+  check(serverPkg.name === SERVER_PKG, `expected ${SERVER_PKG} at ${serverPkgPath}`);
+  check(isSemver(serverPkg.version), `invalid ${SERVER_PKG} version: ${serverPkg.version}`);
+
+  const name = `${HOST_PREFIX}${target}`;
+  const version = serverPkg.version;
+  const out = path.resolve(outDir);
+  fs.mkdirSync(out, { recursive: true });
+  const short = name.slice(name.indexOf("/") + 1);
+  const filePath = path.join(out, `${short}-${version}.tgz`);
+
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-host-pack-"));
+  try {
+    const pkgDir = path.join(stage, "package");
+    const serverDir = path.join(pkgDir, "server");
+    fs.mkdirSync(pkgDir, { recursive: true });
+    execFileSync(
+      "pnpm",
+      ["--config.node-linker=hoisted", "--filter", SERVER_PKG, "--prod", "deploy", serverDir],
+      { cwd: root, stdio: ["ignore", 2, 2] },
+    );
+    fs.rmSync(path.join(serverDir, "pnpm-workspace.yaml"), { force: true });
+    for (const dup of [
+      path.join("dist", "app-plugins"),
+      path.join("dist", "hmr", "harness.json"),
+      path.join("dist", "hmr", "store"),
+      "web-dist",
+    ]) {
+      fs.rmSync(path.join(serverDir, dup), { recursive: true, force: true });
+    }
+    fs.writeFileSync(
+      path.join(pkgDir, "package.json"),
+      `${JSON.stringify(
+        { name, version, private: true, type: "module", main: "./server/dist/index.js" },
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    );
+    execFileSync("tar", ["-czf", filePath, "-C", stage, "package"]);
+    const bytes = fs.readFileSync(filePath);
+    const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+    return { name, version, integrity, filePath, size: bytes.length };
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
+}
+
 if (
   process.argv[1] &&
   fs.existsSync(process.argv[1]) &&
@@ -202,8 +284,15 @@ if (
 ) {
   try {
     const args = process.argv.slice(2);
-    check(args.length === 3, `expected 3 arguments\n${USAGE}`);
-    console.log(packHarnessRelease({ releasePath: args[0], indexPath: args[1], outDir: args[2] }));
+    if (args[0] === "--pack-host") {
+      check(args.length === 2, `expected --pack-host OUT_DIR\n${USAGE}`);
+      console.log(JSON.stringify(packHostPackage({ outDir: args[1] }), null, 2));
+    } else {
+      check(args.length === 3, `expected 3 arguments\n${USAGE}`);
+      console.log(
+        packHarnessRelease({ releasePath: args[0], indexPath: args[1], outDir: args[2] }),
+      );
+    }
   } catch (err) {
     console.error(`error: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);

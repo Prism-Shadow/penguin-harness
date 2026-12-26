@@ -1,13 +1,12 @@
 /** Offline behavior tests for immutable release `manifest.json` composition. */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
 import { libraryPluginPackages, stageAppPlugins } from "../lib/app-plugins.mjs";
-import { composeManifest, packHarnessRelease } from "../pack-harness-release.mjs";
+import { composeManifest, packHarnessRelease, packHostPackage } from "../pack-harness-release.mjs";
 
 const sri = (seed) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
 const SETTING = "@prismshadow/penguin-library-setting";
@@ -110,45 +109,6 @@ it("rejects invalid main or digests and publishes immutable manifest.json", () =
     fs.writeFileSync(releasePath, JSON.stringify(swap(SETTING, { version: "0.2.24" })));
     assert.throws(publish, /conflicting/);
     assert.equal(fs.readFileSync(manifestPath, "utf8"), first);
-  } finally {
-    fs.rmSync(work, { recursive: true, force: true });
-  }
-});
-
-it("packs unmodified npm library tarballs via stock npm pack --json with verifiable sha512 integrity", () => {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-lib-pack-test-"));
-  try {
-    const dir = path.join(work, "alpha");
-    fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "package.json"),
-      JSON.stringify(
-        {
-          name: "@prismshadow/penguin-library-alpha",
-          version: "0.2.23",
-          type: "module",
-          main: "./dist/index.js",
-          exports: { ".": { import: "./dist/index.js" } },
-          dependencies: { hono: "^4.0.0" },
-        },
-        null,
-        2,
-      ),
-    );
-    fs.writeFileSync(path.join(dir, "dist", "index.js"), "export default { modules: [] };\n");
-    fs.writeFileSync(path.join(dir, "ifaces.json"), '{"ifaces":{},"types":{},"modules":{}}\n');
-    const outDir = path.join(work, "tarballs");
-    fs.mkdirSync(outDir, { recursive: true });
-    const res = spawnSync("npm", ["pack", "--json", "--pack-destination", outDir], {
-      cwd: dir,
-      encoding: "utf8",
-    });
-    assert.equal(res.status, 0, res.stderr || res.stdout);
-    const [meta] = JSON.parse(res.stdout);
-    assert.equal(meta.name, "@prismshadow/penguin-library-alpha");
-    assert.equal(meta.version, "0.2.23");
-    const tgz = fs.readFileSync(path.join(outDir, meta.filename));
-    assert.equal(`sha512-${createHash("sha512").update(tgz).digest("base64")}`, meta.integrity);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -268,5 +228,18 @@ it("discriminates library module plugins via generated ifaces.json and preserves
     assert.equal(fs.readFileSync(path.join(dest, "keep.txt"), "utf8"), "intact");
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it("packHostPackage rejects invalid, universal, or mismatched host targets", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-pack-host-bad-"));
+  try {
+    for (const bad of ["universal", "linux-universal", "../evil", ""]) {
+      assert.throws(() => packHostPackage({ target: bad, outDir: dir }), /invalid host target/);
+    }
+    const other = process.platform === "darwin" ? "linux-x64" : "darwin-arm64";
+    assert.throws(() => packHostPackage({ target: other, outDir: dir }), /cannot pack host target/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

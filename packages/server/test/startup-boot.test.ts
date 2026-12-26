@@ -16,7 +16,7 @@
  *   its stop settles before the session manager drains, and the disposal that follows
  *   calls stop again — a no-op by then — before the plugin's own teardown effect.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseManifest, wire } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -155,6 +155,65 @@ describe("the startup hooks over the real platform tree", { timeout: 30_000 }, (
       t.deps.hmr.dispose();
       expect(events).toEqual(["start:acme", "stop:acme", "session-drain", "teardown:acme"]);
     } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("still runs remaining stop hooks and drains sessions when a stop handler fails", async () => {
+    const events: string[] = [];
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const host = new PluginHost();
+    host.use({
+      specifier: "@acme/failing-stop",
+      modules: [
+        {
+          manifest: parseManifest({
+            name: "AcmeFailingStop",
+            requires: { startupHooks: { iface: "penguin#StartupHooks" } },
+            provides: {},
+            contributes: {},
+            children: [],
+          }),
+          create({ use }) {
+            const hooks = use.startupHooks as StartupHooks;
+            hooks.onStart("acme.first", () => events.push("start:first"), { priority: 50 });
+            hooks.onStop("acme.first", () => events.push("stop:first"));
+            hooks.onStart("acme.second", () => events.push("start:second"), { priority: 60 });
+            hooks.onStop("acme.second", () => {
+              events.push("stop:second:throws");
+              throw new Error("stop handler exploded");
+            });
+            return { api: {} };
+          },
+        } satisfies ModuleDef,
+      ],
+      replaces: [],
+    });
+    const t: TestApp = await createTestApp({ plugins: host });
+    try {
+      expect(events).toEqual(["start:first", "start:second"]);
+      const platform = await t.deps.hmr.ensure();
+      const drain = t.deps.manager.shutdown.bind(t.deps.manager);
+      t.deps.manager.shutdown = async () => {
+        events.push("session-drain");
+      };
+      try {
+        await platform.api.shutdown();
+      } finally {
+        t.deps.manager.shutdown = drain;
+      }
+      expect(events).toEqual([
+        "start:first",
+        "start:second",
+        "stop:second:throws",
+        "stop:first",
+        "session-drain",
+      ]);
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining("'acme.second' failed: stop handler exploded"),
+      );
+    } finally {
+      log.mockRestore();
       await t.cleanup();
     }
   });

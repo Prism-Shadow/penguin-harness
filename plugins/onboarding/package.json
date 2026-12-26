@@ -1,6 +1,7 @@
 {
   "name": "@penguinharness/onboarding",
   "version": "0.2.23",
+  "type": "module",
   "description": "First-launch onboarding workbench that installs pinned release packages and hands off to PenguinHarness.",
   "keywords": [
     "penguin-plugin",
@@ -18,7 +19,18 @@
     "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
     "directory": "plugins/onboarding"
   },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js"
+    },
+    "./runtime": {
+      "import": "./dist/runtime.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
+    "dist",
     "icon.svg",
     "workbenches",
     "ifaces.json",
@@ -29,7 +41,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
+    "build": "tsc -p tsconfig.json --noEmit false --rootDir src --outDir dist --declaration false --sourceMap false && node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*"
