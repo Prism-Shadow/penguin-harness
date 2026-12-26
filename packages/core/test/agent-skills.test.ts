@@ -359,9 +359,12 @@ describe("concurrent installSkill / listInstalledSkills / removeSkill", () => {
         await install("race-meta", body, icon);
       }
     };
-    await Promise.all([writer(bodyA, iconA), writer(bodyB, iconB)]);
-    stop = true;
-    await reader;
+    try {
+      await Promise.all([writer(bodyA, iconA), writer(bodyB, iconB)]);
+    } finally {
+      stop = true;
+      await reader;
+    }
 
     expect(torn).toEqual([]);
     const [finalSkill] = await list();
@@ -453,6 +456,21 @@ describe("concurrent installSkill / listInstalledSkills / removeSkill", () => {
     expect(await fs.readFile(skillFile("guard-skill", "reference/doc.md"), "utf8")).toBe("v2\n");
     await expect(fs.access(skillFile("guard-skill", "reference/v1-only.txt"))).rejects.toThrow();
     expect(await fs.readdir(base)).toEqual(["guard-skill"]);
+  });
+
+  it("rejects duplicate normalized auxiliary paths before checking or staging", async () => {
+    await install("dedup-skill", "---\nname: dedup-skill\nversion: 1\n---\n\nBody\n");
+    await expect(
+      installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+        name: "dedup-skill",
+        content: "---\nname: dedup-skill\nversion: 2\n---\n\nNext\n",
+        files: { "ref/a.md": "one\n", "./ref/a.md": "two\n" },
+      }),
+    ).rejects.toThrow(/Duplicate file path/);
+    expect(await fs.readFile(skillMd("dedup-skill"), "utf8")).toContain("Body");
+    expect(await fs.readdir(skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID))).toEqual([
+      "dedup-skill",
+    ]);
   });
 });
 

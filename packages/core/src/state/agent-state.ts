@@ -612,15 +612,24 @@ function sameDirIdentity(a: BigIntStats, b: BigIntStats): boolean {
  * version's manifest or frontmatter with another version's icon (or mixing files during
  * `folderHoldsExactly`).
  */
+async function lstatDir(dir: string): Promise<BigIntStats | null> {
+  try {
+    const stat = await fs.lstat(dir, { bigint: true });
+    return stat.isDirectory() ? stat : null;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw err;
+  }
+}
+
 async function readDirConsistent<T>(dir: string, read: () => Promise<T | null>): Promise<T | null> {
   for (let attempt = 0; attempt < MAX_DIR_READ_ATTEMPTS; attempt++) {
-    const before = await fs.lstat(dir, { bigint: true }).catch(() => null);
-    if (before === null || !before.isDirectory()) return null;
+    const before = await lstatDir(dir);
+    if (before === null) return null;
     const value = await read();
-    const after = await fs.lstat(dir, { bigint: true }).catch(() => null);
-    if (after !== null && after.isDirectory() && sameDirIdentity(before, after)) {
-      return value;
-    }
+    const after = await lstatDir(dir);
+    if (after !== null && sameDirIdentity(before, after)) return value;
   }
   return null;
 }
@@ -638,11 +647,6 @@ async function moveAsideDirectory(dir: string, trash: string[], attempt: number)
     return true;
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | null)?.code;
-    if (code === "EXDEV") {
-      // OverlayFS lower-layer directories can reject same-parent rename with EXDEV.
-      await fs.rm(dir, { recursive: true, force: true });
-      return true;
-    }
     if (code === "ENOENT") return true;
     if (isMoveAsideContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
       await new Promise((r) => setTimeout(r, 5));
@@ -652,11 +656,11 @@ async function moveAsideDirectory(dir: string, trash: string[], attempt: number)
   }
 }
 
+const RM_PRIVATE_OPTS = { recursive: true, force: true, maxRetries: 3, retryDelay: 25 } as const;
+
 async function removeDirectoryEntries(trash: string[]): Promise<void> {
   if (trash.length === 0) return;
-  await Promise.all(
-    trash.map((p) => fs.rm(p, { recursive: true, force: true }).catch(() => undefined)),
-  );
+  await Promise.all(trash.map((p) => fs.rm(p, RM_PRIVATE_OPTS).catch(() => undefined)));
 }
 
 async function removeDirectoryAside(dir: string): Promise<void> {
@@ -679,7 +683,7 @@ async function removeDirectoryAside(dir: string): Promise<void> {
  * Lock-free across concurrent writers (including across processes and HMR generations): each
  * call stages its full tree into a unique dot-prefixed sibling (`.incoming.<uuid>`, skipped by
  * listings), moves any existing directory aside with a single `rename(dir, .old.<uuid>)`
- * (falling back to `rm` on OverlayFS `EXDEV`), and renames the staged tree into place. Moving
+ * (never calling `rm` on the live path), and renames the staged tree into place. Moving
  * aside shrinks the absence window to two renames instead of a recursive `rm`; if another
  * concurrent writer places `dir` in between, the swap retries with a fresh move-aside so the
  * last successful `rename(staging, dir)` wins with a coherent tree (not necessarily the last
@@ -703,7 +707,16 @@ export async function replaceSkillDirectory(
   if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
     throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
   }
-  const entries = [...files];
+  const seen = new Set<string>();
+  const entries: Array<[string, string | Uint8Array]> = [];
+  for (const [rawRel, data] of files) {
+    const rel = path.posix.normalize(rawRel);
+    if (seen.has(rel)) {
+      throw new Error(`Duplicate file path ${JSON.stringify(rel)} in skill directory.`);
+    }
+    seen.add(rel);
+    entries.push([rel, data]);
+  }
   // A reinstall of what is already there writes nothing; check directory identity so a concurrent
   // swap cannot let `folderHoldsExactly` combine files from two different versions.
   if ((await readDirConsistent(dir, () => folderHoldsExactly(dir, entries))) === true) return;
@@ -725,14 +738,22 @@ export async function replaceSkillDirectory(
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
     if (failed !== undefined) throw failed.reason;
 
+    let needMoveAside = true;
     for (let attempt = 0; ; attempt++) {
-      if (!(await moveAsideDirectory(dir, trash, attempt))) continue;
+      if (needMoveAside) {
+        if (!(await moveAsideDirectory(dir, trash, attempt))) continue;
+        needMoveAside = false;
+      }
       try {
         await fs.rename(staging, dir);
         swapped = true;
         break;
       } catch (err) {
+        const code = (err as NodeJS.ErrnoException | null)?.code;
         if (isRenameContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
+          // Only destination contention warrants moving `dir` aside again; a staging-side
+          // EBUSY/EPERM/EACCES must retry the rename directly so a newer install is not discarded.
+          needMoveAside = code === "EEXIST" || code === "ENOTEMPTY";
           if (attempt >= 2) await new Promise((r) => setTimeout(r, Math.min(10, attempt)));
           continue;
         }
@@ -741,7 +762,7 @@ export async function replaceSkillDirectory(
     }
   } finally {
     if (!swapped) {
-      await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+      await fs.rm(staging, RM_PRIVATE_OPTS).catch(() => undefined);
     }
     await removeDirectoryEntries(trash);
   }
@@ -784,19 +805,18 @@ export async function listInstalledSkills(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   const dir = skillsDir(root, projectId, agentId);
-  let entries;
+  let names: string[];
   try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
+    names = await fs.readdir(dir);
   } catch {
     return [];
   }
   const skills: InstalledSkill[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    // A Skill name never starts with a dot (assertValidId), so a dot-prefixed directory is
-    // this Agent's staging directory, mid-install or left behind by an interrupted one.
-    if (entry.name.startsWith(".")) continue;
-    const skillDir = path.join(dir, entry.name);
+  for (const name of names) {
+    // A Skill name never starts with a dot (assertValidId), so a dot-prefixed entry is
+    // this Agent's staging or trash directory; filtering before lstat avoids DT_UNKNOWN races.
+    if (name.startsWith(".")) continue;
+    const skillDir = path.join(dir, name);
     const loaded = await readDirConsistent(skillDir, async () => {
       let raw: string;
       try {
@@ -816,7 +836,7 @@ export async function listInstalledSkills(
     const parsed = parseSkillFrontmatter(loaded.raw);
     skills.push({
       ...(parsed ?? { description: "", version: "" }),
-      name: entry.name,
+      name,
       ...(loaded.icon !== undefined ? { icon: loaded.icon } : {}),
     });
   }
@@ -1234,16 +1254,16 @@ export async function listInstalledHooks(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   const base = hooksDir(root, projectId, agentId);
-  let entries;
+  let names: string[];
   try {
-    entries = await fs.readdir(base, { withFileTypes: true });
+    names = await fs.readdir(base);
   } catch {
     return [];
   }
   const hooks: InstalledHook[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-    const dir = path.join(base, entry.name);
+  for (const name of names) {
+    if (name.startsWith(".")) continue;
+    const dir = path.join(base, name);
     const loaded = await readDirConsistent(dir, async () => {
       const manifest = await readHookManifest(dir);
       if (manifest === null) return null;
@@ -1253,7 +1273,7 @@ export async function listInstalledHooks(
     if (loaded === null) continue;
     hooks.push({
       ...loaded.manifest,
-      name: entry.name,
+      name,
       dir,
       ...(loaded.icon !== undefined ? { icon: loaded.icon } : {}),
     });

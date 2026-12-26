@@ -11,6 +11,6 @@
 
 ## 细节
 
-- `replaceSkillDirectory` 为每次写入使用独立的 `.incoming.<uuid>` 暂存目录，切换时先用单次 `rename` 移走旧目录再换入新目录（无进程内锁，遇并发 `rename` 冲突短重试，最终切换失败时不回滚旧快照），并在结束时尽力清理已替换的旧目录与失败暂存目录。
+- `replaceSkillDirectory` 在无变化检查与暂存前先规范化相对路径并拒绝重复路径，随后在独立的 `.incoming.<uuid>` 暂存目录写入内容，仅用单次 `rename` 移走旧目录（不对在线路径调用 `rm`）；仅在目标冲突（`EEXIST` / `ENOTEMPTY`）时重新移走目标目录，对暂存侧共享冲突（`EBUSY` / `EPERM` / `EACCES`）直接重试 `rename` 以免误丢并发换入的新安装，并使用 `fs.rm` 内置有限重试清理已替换的 `.old.<uuid>` 与失败暂存目录。
 - `removeSkill` 与 `removeHook` 复用同一移走逻辑，使递归删除仅作用于点号前缀的 `.old.<uuid>` 兄弟目录，不会误删并发换入的新安装文件。
-- `listInstalledSkills` 与 `listInstalledHooks` 在读取 `SKILL.md` / `hooks.json` 与 `icon.<ext>` 前后校验目录身份（`dev`、`ino`、`ctimeNs`），最多重试 8 次，避免并发切换时将不同版本的元数据/清单与图标混配返回。
+- `listInstalledSkills` 与 `listInstalledHooks` 先按文件名过滤点号前缀条目再检查目录类型（避免消失的隐藏目录在 `DT_UNKNOWN` 文件系统上导致整个列表返回空），并在读取 `SKILL.md` / `hooks.json` 与 `icon.<ext>` 前后做尽力而为的目录身份校验（`dev`、`ino`、`ctimeNs`），总计最多 8 次尝试（持续并发切换时可能跳过该条目，且受文件系统 inode/`ctime` 精度限制）；`lstat` 的真实 I/O 错误直接抛出而非视作不存在。

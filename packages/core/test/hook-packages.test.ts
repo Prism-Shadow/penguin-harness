@@ -295,12 +295,15 @@ describe("concurrent installHook / listInstalledHooks / removeHook", () => {
         await installHook(tmpRoot, ...ids, manifest, { "run.mjs": body }, icon);
       }
     };
-    await Promise.all([
-      writer(manifestA, iconA, "/* a */\n"),
-      writer(manifestB, iconB, "/* b */\n"),
-    ]);
-    stop = true;
-    await reader;
+    try {
+      await Promise.all([
+        writer(manifestA, iconA, "/* a */\n"),
+        writer(manifestB, iconB, "/* b */\n"),
+      ]);
+    } finally {
+      stop = true;
+      await reader;
+    }
 
     expect(torn).toEqual([]);
     const [finalHook] = await listInstalledHooks(tmpRoot, ...ids);
