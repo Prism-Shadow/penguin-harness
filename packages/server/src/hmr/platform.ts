@@ -122,7 +122,7 @@ import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
 import { preinstalledModules } from "@prismshadow/penguin-library-plugin/preinstall";
 import { systemAppModules } from "@prismshadow/penguin-library-plugin/system-app-modules";
-import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
+import { relistSystemAppModules } from "../services/system-app-relist.js";
 import type {
   PluginModulePreinstalls,
   PluginModuleRequests,

@@ -30,7 +30,7 @@ import type {
   PluginServerUninstallResponse,
   PluginUninstallResponse,
 } from "./types.js";
-import type { ReassemblyChange } from "./ports.js";
+import type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   linkedPackages,

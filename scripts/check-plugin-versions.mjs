@@ -144,12 +144,14 @@ if (git("diff", "--name-only", `${base}...HEAD`, "--", "scripts/workbench-desk/"
     }
   }
 }
-// A plugin is a directory: a file right under plugins/ (the library's README) is nobody's.
+// A plugin is a directory with its own manifest: a file right under plugins/ (the library's
+// README) or a grouping directory such as plugins/webui/ (no package.json directly under it)
+// is skipped here.
 const plugins = [
   ...new Set(
     changed
       .map((file) => file.split("/"))
-      .filter((parts) => parts.length > 2)
+      .filter((parts) => parts.length > 2 && atHead(`plugins/${parts[1]}/package.json`) !== null)
       .map((parts) => parts[1]),
   ),
 ].sort();

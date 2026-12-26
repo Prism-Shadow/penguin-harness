@@ -7,8 +7,8 @@
  * repository's `assets/plugins/`; the pages resolve them (src/lib/community-assets.ts). A
  * document's legacy `cover` is ignored.
  *
- * The rules are the plugin library's (library/plugin/src/market.ts, `parseMarketDocument`),
- * restated here because a build script cannot import the library's TypeScript: a document that
+ * The rules are the plugin WebUI package's (plugins/webui/plugin/src/market.ts, `parseMarketDocument`),
+ * restated here because a build script cannot import the package's TypeScript: a document that
  * breaks one is not used at all. Where the document comes from is published.mjs.
  *
  * Optional popularity figures remain part of the shared market document. A package the
@@ -38,7 +38,8 @@ function repoRoot() {
 /** The document embedded beside the server, copied from the community master at release time. */
 export const EMBEDDED_MARKET_DOC = join(
   repoRoot(),
-  "library",
+  "plugins",
+  "webui",
   "plugin",
   "src",
   "builtin-market.json",

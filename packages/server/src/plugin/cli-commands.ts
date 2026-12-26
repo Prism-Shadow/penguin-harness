@@ -27,11 +27,11 @@ import {
   pluginCliCommandRoutes,
   runAsCaller,
   validPluginCommands,
-} from "@prismshadow/penguin-library-plugin/cli-commands";
+} from "./cli-commands-impl.js";
 import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 
-export * from "@prismshadow/penguin-library-plugin/cli-commands";
+export * from "./cli-commands-impl.js";
 
 /**
  * Owns the slot; serves it at /api/cli/commands. The contributions are read off the slot

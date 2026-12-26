@@ -2,6 +2,8 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
     "paths": {
+      "@penguinharness/plugin-webui": ["./plugins/webui/plugin/src/index.ts"],
+      "@penguinharness/plugin-webui/*": ["./plugins/webui/plugin/src/*"],
       "@prismshadow/penguin-core": ["./packages/core/src/index.ts"],
       "@prismshadow/penguin-core/*": ["./packages/core/src/*"],
       "@prismshadow/penguin-core/atomic-write": ["./packages/core/src/internal/atomic-write.ts"],
@@ -32,6 +34,7 @@
     "**/dist",
     "library/*/src/plugin.ts",
     "library/*/src/web",
-    "plugins/*/src/web"
+    "plugins/*/src/web",
+    "plugins/webui/*/src/web"
   ]
 }
