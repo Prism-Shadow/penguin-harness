@@ -207,8 +207,11 @@ export function follow(run) {
     // Something it left running keeps it there, but its work is handed in.
     if (turnOver && job && fs.existsSync(path.join(job.dir, "passed.json"))) job.ended = true;
     if (Date.now() - lastSignOf(run, w) <= SILENT_MS) continue;
-    Object.assign(w, { over: true, lost: true, home_at: now() });
-    if (job?.state === "started") job[turnOver ? "ended" : "silent"] = true;
+    // Whoever was at work while the server was down went with it; that says nothing about the job.
+    const away = Date.parse(w.at) < Date.parse(run.awake_from);
+    Object.assign(w, { over: true, lost: true, home_at: now(), ...(away ? { away } : {}) });
+    if (job?.state === "started")
+      Object.assign(job, { [turnOver ? "ended" : "silent"]: true, ...(away ? { away } : {}) });
   }
 }
 

@@ -401,6 +401,8 @@ function climb(run) {
     const c = caseOf(run, k);
     if (!c || c.none) return c;
     c.base ??= withoutLesson(run, c)[0];
+    // Asked for at every look, for one that was lost is made once more.
+    wantWork(run, c.base, c.task);
     if (!doneJob(run, c.base) || !review(run, c)) return null;
     if (FULL - c.first.score.total > LITTLE && !c.full) {
       // The task its lesson will be tried on is written and measured in the meantime.
