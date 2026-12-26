@@ -176,10 +176,6 @@ Schema slot 上的原语只允许扩展表/列、操作派生索引或执行具�
 
 ## Changes
 
-### v1.1.0
-
-- 统一采用严格只前进的 `schema_migrations` 账本（移除破坏性 `down` / `rollbackTo`），为 `ExpandStep` 与 `Migration` 回调收窄并限定作用域的 `Db` 句柄，并将全部 v0.2.x 数据库兼容桥集中收口至 `packages/server/src/hmr/compat.ts`（计划在 v0.3.0 删除）。
-
 ### v1.0.0
 
-- 初始版本：定义宿主独占的 HMR SQLite 连接生命周期、零选项去中心化 `DbModule` schema slot、类型化仅扩展 SQL 语句标记以及可组合 savepoint 事务。
+- 初始版本：定义宿主独占的 HMR SQLite 连接生命周期、零选项去中心化 `DbModule` schema slot、类型化仅扩展 SQL 语句标记、只前进 `schema_migrations` 账本（无破坏性 `down` / `rollbackTo`）、限定作用域的 `Db` 回调句柄、可组合 savepoint 事务以及收口于 `packages/server/src/hmr/compat.ts` 的 v0.3.0 前兼容隔离。

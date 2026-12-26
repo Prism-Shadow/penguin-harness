@@ -176,10 +176,6 @@ Short-lived CLI tools and status probes open the database strictly in existing-o
 
 ## Changes
 
-### v1.1.0
-
-- Standardized on a strictly forward-only `schema_migrations` ledger (retiring destructive `down` / `rollbackTo`), scoped the narrow `Db` handle passed to `ExpandStep` and `Migration` callbacks, and isolated all pre-v0.3.0 DB compatibility bridges in `packages/server/src/hmr/compat.ts` for removal in v0.3.0.
-
 ### v1.0.0
 
-- Initial version defining host-owned HMR SQLite connection lifecycle, zero-option decentralized `DbModule` schema slot, typed expand-only SQL statement markers, and composable savepoint transactions.
+- Initial version defining host-owned HMR SQLite connection lifecycle, zero-option decentralized `DbModule` schema slot, typed expand-only SQL statement markers, forward-only `schema_migrations` ledger (without destructive `down` / `rollbackTo`), scoped `Db` callback handles, composable savepoint transactions, and pre-v0.3.0 compatibility isolation in `packages/server/src/hmr/compat.ts`.
