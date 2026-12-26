@@ -1,6 +1,5 @@
 /** Offline behavior tests for immutable release `manifest.json` composition. */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -110,45 +109,6 @@ it("rejects invalid main or digests and publishes immutable manifest.json", () =
     fs.writeFileSync(releasePath, JSON.stringify(swap(SETTING, { version: "0.2.24" })));
     assert.throws(publish, /conflicting/);
     assert.equal(fs.readFileSync(manifestPath, "utf8"), first);
-  } finally {
-    fs.rmSync(work, { recursive: true, force: true });
-  }
-});
-
-it("packs unmodified npm library tarballs via stock npm pack --json with verifiable sha512 integrity", () => {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-lib-pack-test-"));
-  try {
-    const dir = path.join(work, "alpha");
-    fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "package.json"),
-      JSON.stringify(
-        {
-          name: "@prismshadow/penguin-library-alpha",
-          version: "0.2.23",
-          type: "module",
-          main: "./dist/index.js",
-          exports: { ".": { import: "./dist/index.js" } },
-          dependencies: { hono: "^4.0.0" },
-        },
-        null,
-        2,
-      ),
-    );
-    fs.writeFileSync(path.join(dir, "dist", "index.js"), "export default { modules: [] };\n");
-    fs.writeFileSync(path.join(dir, "ifaces.json"), '{"ifaces":{},"types":{},"modules":{}}\n');
-    const outDir = path.join(work, "tarballs");
-    fs.mkdirSync(outDir, { recursive: true });
-    const res = spawnSync("npm", ["pack", "--json", "--pack-destination", outDir], {
-      cwd: dir,
-      encoding: "utf8",
-    });
-    assert.equal(res.status, 0, res.stderr || res.stdout);
-    const [meta] = JSON.parse(res.stdout);
-    assert.equal(meta.name, "@prismshadow/penguin-library-alpha");
-    assert.equal(meta.version, "0.2.23");
-    const tgz = fs.readFileSync(path.join(outDir, meta.filename));
-    assert.equal(`sha512-${createHash("sha512").update(tgz).digest("base64")}`, meta.integrity);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

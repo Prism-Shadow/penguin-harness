@@ -253,6 +253,10 @@ export async function bootAppDeps(
   host?: ServerHmrHost,
   control?: Hmr<PlatformApi>,
   appPluginsDir?: string,
+  appPluginsOptions?: Pick<
+    AppPluginsRoot,
+    "required" | "allowCoreBoot" | "coreOnly" | "onboardingPlugins"
+  >,
 ): Promise<ServerBoot> {
   const db = openDatabase(config.dbPath);
   const ownedHmr = host === undefined;
@@ -399,7 +403,20 @@ export async function bootAppDeps(
     const hostAppPluginsDir = defaultAppPluginsDir();
     const appPlugins: AppPluginsRoot = {
       dir: appPluginsDir ?? hostAppPluginsDir,
-      required: readAppPluginNames(hostAppPluginsDir),
+      required:
+        appPluginsOptions?.required ??
+        (fs.existsSync(path.join(hostAppPluginsDir, "package.json"))
+          ? readAppPluginNames(hostAppPluginsDir)
+          : []),
+      ...(appPluginsOptions?.allowCoreBoot !== undefined
+        ? { allowCoreBoot: appPluginsOptions.allowCoreBoot }
+        : {}),
+      ...(appPluginsOptions?.coreOnly !== undefined
+        ? { coreOnly: appPluginsOptions.coreOnly }
+        : {}),
+      ...(appPluginsOptions?.onboardingPlugins !== undefined
+        ? { onboardingPlugins: appPluginsOptions.onboardingPlugins }
+        : {}),
     };
     unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
 
