@@ -83,7 +83,7 @@ export function PromptInputDemo() {
             </PromptInputActionMenu>
             <ModelSelector value={model} onValueChange={setModel}>
               <ModelSelectorTrigger>
-                <ModelSelectorLogo provider={current.provider}>{brandMark(current.provider)}</ModelSelectorLogo>
+                <ModelSelectorLogo provider={current.provider} className="max-sm:hidden">{brandMark(current.provider)}</ModelSelectorLogo>
                 <ModelSelectorName>{current.short}</ModelSelectorName>
               </ModelSelectorTrigger>
               <ModelSelectorContent>

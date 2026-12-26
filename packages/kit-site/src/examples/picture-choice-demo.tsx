@@ -9,9 +9,9 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const faces = [
-  { value: "sans", name: "Sans", note: "Geist", className: "font-sans" },
-  { value: "mono", name: "Mono", note: "Geist Mono", className: "font-mono" },
-  { value: "serif", name: "Serif", note: "Georgia", className: "font-serif" },
+  { value: "sans", name: "Sans", note: "Menus", className: "font-sans" },
+  { value: "mono", name: "Mono", note: "Code", className: "font-mono" },
+  { value: "serif", name: "Serif", note: "Prose", className: "font-serif" },
 ]
 
 export default function PictureChoiceDemo() {
