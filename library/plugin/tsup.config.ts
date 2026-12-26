@@ -36,6 +36,7 @@ export default defineConfig({
     "src/plugin-server-uninstall.ts",
     "src/plugin-tables.ts",
     "src/plugin-uninstall.ts",
+    "src/plugins-lock.ts",
     "src/ports.ts",
     "src/prefix-place.ts",
     "src/preinstall.ts",

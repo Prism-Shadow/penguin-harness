@@ -18,7 +18,8 @@ import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { loadPluginHost } from "@prismshadow/penguin-library-plugin/loader";
+import { loadRootPluginHost } from "@prismshadow/penguin-library-plugin/loader";
+import { readPluginsLock } from "@prismshadow/penguin-library-plugin/plugins-lock";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
@@ -223,7 +224,14 @@ class PenguinProduct {
     this.progress.step("load-plugins");
     this.host = host;
     ensurePluginPlatformPorts();
-    this.plugins = await loadPluginHost(host.resources, this.config.root);
+    const lock = await readPluginsLock(this.config.root);
+    if (lock !== null) {
+      this.plugins = await loadRootPluginHost(
+        host.resources,
+        this.config.root,
+        lock.plugins.map((p) => p.name),
+      );
+    }
   }
 
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {

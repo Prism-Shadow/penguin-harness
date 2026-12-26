@@ -106,6 +106,7 @@ import {
 import type { ModuleActor, PluginPackages } from "../mechanisms.js";
 import { pluginTableEdits } from "../plugin-tables.js";
 import { isSystemAppModule } from "../system-app-modules.js";
+import { isBuiltinStagedInPrefix } from "../plugins-lock.js";
 import {
   installedPackageDir,
   linkedPackages,
@@ -1262,11 +1263,14 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       );
     }
     const prefix = pluginsPrefix(deps.root);
-    const current = await readInstalledVersion(prefix, archive.name);
-    const occupiedOnDisk = await fs.lstat(installedPackageDir(prefix, archive.name)).then(
-      () => true,
-      () => false,
-    );
+    const stagedBuiltin = await isBuiltinStagedInPrefix(prefix, archive.name);
+    const current = stagedBuiltin ? null : await readInstalledVersion(prefix, archive.name);
+    const occupiedOnDisk =
+      !stagedBuiltin &&
+      (await fs.lstat(installedPackageDir(prefix, archive.name)).then(
+        () => true,
+        () => false,
+      ));
     // The same version again is left as it is, unless the admin asks to overwrite a package of
     // content alone: an author editing a workbench re-uploads it without inventing a version.
     // Nothing loads such a package, so its files are simply replaced; a package with server
