@@ -39,6 +39,8 @@ import type { AppEnv, UpgradeCaller } from "@prismshadow/penguin-server/plugin";
 import { HttpError } from "@prismshadow/penguin-server/plugin";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { hubUpgrade } from "../../src/server/hub-ws.js";
 import { MachineRelays } from "../../src/server/machine-relay.js";
@@ -176,7 +178,7 @@ async function pair(
   const events: BuiltinBrowserServerEvent[] = [];
   let db: DatabaseSync | null = null;
   if (opts.chrome === true) {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [AUTH_SCHEMA, MACHINE_SCHEMA]);
     cleanups.push(() => db?.close());
   }
   const chosen = new Map<string, BrowserBackend>();

@@ -35,19 +35,23 @@ async function alreadyApplied(file: string): Promise<boolean> {
 
 export async function migrateDataRoot(
   root: string,
-  db: DatabaseSync,
+  db: DatabaseSync | undefined,
   log: (line: string) => void,
 ): Promise<void> {
   const moves = windowsDataMoves(root);
   if (moves.length > 0) {
-    const files = db.prepare("PRAGMA database_list").all();
-    const ownsDb = files.some(
-      (file) =>
-        file.name === "main" &&
-        typeof file.file === "string" &&
-        file.file !== "" &&
-        path.relative(path.join(root, "web.db"), file.file) === "",
-    );
+    const ownsDb =
+      db !== undefined &&
+      db
+        .prepare("PRAGMA database_list")
+        .all()
+        .some(
+          (file) =>
+            file.name === "main" &&
+            typeof file.file === "string" &&
+            file.file !== "" &&
+            path.relative(path.join(root, "web.db"), file.file) === "",
+        );
     const dir = path.dirname(root);
     const marker = path.join(dir, "windows-project-paths-applied");
     if (!(await alreadyApplied(marker))) {
@@ -56,7 +60,7 @@ export async function migrateDataRoot(
     }
     // Only the database copied by Setup belongs to the move. An explicit external database
     // may be shared with another root. Its untouched copy can still be opened later.
-    if (ownsDb) {
+    if (ownsDb && db !== undefined) {
       const marker = path.join(dir, "windows-database-paths-applied");
       if (!(await alreadyApplied(marker))) {
         rewriteWebDbPaths(db, moves);
@@ -64,7 +68,8 @@ export async function migrateDataRoot(
       }
     }
   }
-  await migrateDataRootLayout(root, { store: webDbPathStore(db), log });
+  const store = db !== undefined ? webDbPathStore(db) : { rewritePaths() {} };
+  await migrateDataRootLayout(root, { store, log });
   // Old per-worktree Workspace Memory joins its main checkout's, after the folders are in place
   // (core's state/worktree-memory-merge.ts, until 1.0). Never stops the start.
   await ensureWorktreeMemoryMerged(root, log);

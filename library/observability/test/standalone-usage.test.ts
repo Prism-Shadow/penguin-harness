@@ -10,11 +10,12 @@ import { expect, it } from "vitest";
 import { emptyTokenCounts, requestBegin, requestEnd, tokenUsage } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { OBSERVABILITY_SCHEMA } from "../src/schema.js";
 import { UsageRepo } from "../src/repos/usage.js";
 import { UsageRecorder } from "../src/usage-recorder.js";
 
 it("keeps a standalone failure apart from the Session's metered request", async () => {
-  const db = openDatabase(":memory:");
+  const db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
   try {
     const ctx = { projectId: "p", agentId: "a", sessionId: "s", provider: "custom", modelId: "m" };
     const usage = wire(UsageRepo, { db });

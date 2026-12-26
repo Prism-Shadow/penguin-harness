@@ -57,12 +57,11 @@ import {
   type ProxyControl,
 } from "./hmr/capabilities.js";
 import { ensureCliShim, resolveCli, shimFromResolution } from "./services/cli-shim.js";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openBareDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { jsonOnlyWrites, sameOriginWrites } from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
@@ -265,7 +264,7 @@ export async function bootAppDeps(
   control?: Hmr<PlatformApi>,
   appPluginsDir?: string,
 ): Promise<ServerBoot> {
-  const db = openDatabase(config.dbPath);
+  const db = openBareDatabase(config.dbPath);
   const ownedHmr = host === undefined;
   let hmr: ServerHmrHost | undefined = host;
   let channels: ChannelHub | undefined;
@@ -273,8 +272,6 @@ export async function bootAppDeps(
   let pluginsCommitted = false;
 
   try {
-    const usersRepo = wire(UsersRepo, { db: db });
-
     // Hoisted above the services so its registry can be populated before anything boots
     // against it. index.ts builds both and hands them in (hmrMain owns them there); a test
     // that boots without an entry gets the same pair here.

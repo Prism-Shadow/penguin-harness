@@ -10,6 +10,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AGENT_API_SCHEMA } from "@prismshadow/penguin-library-agent-api";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { SETTINGS_SCHEMA } from "@prismshadow/penguin-library-setting";
+import { TRACE_SCHEMA } from "@prismshadow/penguin-library-trace";
 import { rewriteWebDbPaths } from "../src/layout/web-db-paths.js";
 
 const FROM = "/data/acme";
@@ -20,7 +25,13 @@ const NOW = "2026-11-20T00:00:00.000Z";
 let db: DatabaseSync;
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openDatabase(":memory:", [
+    AUTH_SCHEMA,
+    SETTINGS_SCHEMA,
+    SESSION_SCHEMA,
+    AGENT_API_SCHEMA,
+    TRACE_SCHEMA,
+  ]);
   db.prepare(
     "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('admin', 'x', 1, ?)",
   ).run(NOW);

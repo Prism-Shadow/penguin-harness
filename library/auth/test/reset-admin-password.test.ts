@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "../src/password.js";
 import { ADMIN_USER_ID } from "../src/service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "../src/schema.js";
 import { UsersRepo } from "../src/repos/users.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 import { initialAdminPasswordPath } from "../src/initial-password.js";
@@ -36,7 +37,7 @@ describe("resetAdminPassword", () => {
   /** Seeds a web.db with the admin (password "old-password-1", already changed) plus a bystander user, each holding one login session. */
   async function seedDatabase(root: string): Promise<string> {
     const dbPath = path.join(root, "web.db");
-    const db = openDatabase(dbPath);
+    const db = openDatabase(dbPath, [AUTH_SCHEMA]);
     const users = wire(UsersRepo, { db: db });
     const createdAt = "2026-01-01T00:00:00.000Z";
     users.insert({
@@ -89,7 +90,7 @@ describe("resetAdminPassword", () => {
     // first-login link, and claiming it is what sets a real password.
     expect(fs.existsSync(initialAdminPasswordPath(root))).toBe(false);
 
-    const db = openDatabase(dbPath);
+    const db = openDatabase(dbPath, [AUTH_SCHEMA]);
     try {
       const admin = wire(UsersRepo, { db: db }).findById(ADMIN_USER_ID);
       expect(admin?.passwordIsInitial).toBe(true);
@@ -122,7 +123,7 @@ describe("resetAdminPassword", () => {
       );
       const result = await resetAdminPassword(root);
       expect(result).toMatchObject({ outcome: "server_running", lock: { port } });
-      const db = openDatabase(dbPath);
+      const db = openDatabase(dbPath, [AUTH_SCHEMA]);
       try {
         const admin = wire(UsersRepo, { db: db }).findById(ADMIN_USER_ID);
         expect(await verifyPassword("old-password-1", admin!.passwordHash)).toBe(true);
@@ -145,7 +146,7 @@ describe("resetAdminPassword", () => {
 
   it("reports an unseeded database (admin never created)", async () => {
     const root = await tempRoot();
-    const db = openDatabase(path.join(root, "web.db"));
+    const db = openDatabase(path.join(root, "web.db"), [AUTH_SCHEMA]);
     db.close();
     expect(await resetAdminPassword(root)).toEqual({ outcome: "no_admin" });
   });

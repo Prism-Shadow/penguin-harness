@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { Environment, toolCall, userText } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -23,7 +24,7 @@ const gate = () => {
 it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as const)(
   "%s preserves child ownership across runtime reload",
   async (scope) => {
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [SESSION_SCHEMA]);
     const sessions = wire(SessionsRepo, { db });
     const channels = new ChannelHub();
     const row = sessionRow("session-reloaded-removal");
@@ -120,7 +121,7 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
 );
 
 it("waits for a retired runtime that finished its child and is already being cleaned up", async () => {
-  const db = openDatabase(":memory:");
+  const db = openDatabase(":memory:", [SESSION_SCHEMA]);
   const sessions = wire(SessionsRepo, { db });
   const channels = new ChannelHub();
   const row = sessionRow("session-retired-cleanup");
@@ -174,7 +175,7 @@ it("waits for a retired runtime that finished its child and is already being cle
 it.each([false, true])(
   "drains a host child resume before deletion (credentials reloaded: %s)",
   async (reload) => {
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [SESSION_SCHEMA]);
     const sessions = wire(SessionsRepo, { db });
     const channels = new ChannelHub();
     const row = sessionRow("session-parent-with-pending-revival");

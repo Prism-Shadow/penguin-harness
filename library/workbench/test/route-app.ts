@@ -22,7 +22,7 @@ import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors
 import {
   encodeServerId,
   generateServerId,
-  SCOPE_SCHEMA_SQL,
+  SCOPE_SCHEMA,
   ScopeIdsRepo,
   type ScopeIds,
 } from "@prismshadow/penguin-library-scope";
@@ -246,7 +246,9 @@ export async function makeWorkbenchApp(opts: {
   const root = opts.root ?? (await makeTempRoot());
   const serverId = opts.serverId ?? encodeServerId(generateServerId());
   const scopeDb = new DatabaseSync(opts.dbPath ?? ":memory:");
-  scopeDb.exec(SCOPE_SCHEMA_SQL);
+  for (const stmt of SCOPE_SCHEMA) {
+    if ("sql" in stmt) scopeDb.exec(stmt.sql);
+  }
   const scopeIds =
     opts.scopeIds ??
     wire(ScopeIdsRepo, {

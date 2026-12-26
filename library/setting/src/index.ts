@@ -107,3 +107,4 @@ export {
   writeResourceLimit,
   type ResourceLimit,
 } from "./resource-limits.js";
+export { SETTINGS_SCHEMA, SettingsSchema } from "./schema.js";

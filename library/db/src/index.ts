@@ -1,16 +1,8 @@
 /**
- * The server's SQLite database as a library package: the connection, the table-creation
- * SQL, the named migrations, and the `Db` capability the runtime publishes for the
- * booting platform to claim. One package, no server dependencies — packages/server
- * imports these; nothing here imports the server (and nothing here imports its repos:
- * they implement their own domains' contracts and move with those domains, L02+).
- *
- * Three subpaths:
- * - `.` — the connection: openDatabase (creating, migrating), openExistingDatabase
- *   (a narrow write against a live server), openDatabaseReadOnly (a reader that cannot
- *   reshape a server's schema), the per-column guard, and the Db capability class.
- * - `./schema` — the table-creation SQL (SCHEMA_SQL), importable without opening anything.
- * - `./migrations` — the ledger: MIGRATIONS, migrate, rollbackTo, the Migration shape.
+ * The server's SQLite database as a library package: the connection, typed expand-only
+ * schema primitives, nested savepoints, the forward-only named migration ledger, and the `Db`
+ * capability. One package, no server or upper-domain dependencies — each L1+ domain library
+ * owns its own tables and contributes them through `DbModule.schemas`.
  */
 import type { DatabaseSync } from "node:sqlite";
 import {
@@ -22,15 +14,37 @@ import {
   type Slot,
 } from "@prismshadow/penguin-core/kernel";
 
+import {
+  appliedMigrations,
+  migrate,
+  queryDb,
+  type MigrateResult,
+  type Migration,
+} from "./migrations.js";
+import {
+  AddColumn,
+  CreateIndex,
+  CreateTable,
+  DropIndex,
+  ExpandStep,
+  SqlStatement,
+  applySchemas,
+  isSchemaStatement,
+  type DbSchema,
+  type SchemaStatement,
+} from "./schema-sql.js";
+
 export {
   openBareDatabase,
   openDatabase,
   openDatabaseReadOnly,
   openExistingDatabase,
 } from "./database.js";
-export { ensureColumn } from "./migrations/migration.js";
-export type { Migration } from "./migrations/migration.js";
+export { appliedMigrations, migrate };
+export type { MigrateResult, Migration };
 export { withSavepoint } from "./savepoint.js";
+export { AddColumn, CreateIndex, CreateTable, DropIndex, ExpandStep, SqlStatement, applySchemas };
+export type { DbSchema, SchemaStatement };
 
 /** The SQLite handle (single-writer, one per process). Statements are host objects. */
 @Interface()
@@ -40,8 +54,16 @@ export abstract class Db {
 }
 
 export interface DbSlots {
-  /** Idempotent table and index creation SQL, independent of contribution order. */
-  schemas: Slot<{}, string>;
+  /** Typed expand-only schema statements applied before `Db` is published. */
+  schemas: Slot<{}, Opaque<"DbSchema", DbSchema>>;
+}
+
+function isDbSchema(value: unknown): value is DbSchema {
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) {
+    if (!isSchemaStatement(value[i])) return false;
+  }
+  return true;
 }
 
 /** Contribute schemas to the host connection before publishing its query capability. */
@@ -51,13 +73,14 @@ export class DbModule {
   constructor(private readonly raw: DatabaseSync) {}
 
   setup(ctx: ClassCtx) {
+    const schemas: DbSchema[] = [];
     for (const { id, code } of ctx.contributions.schemas ?? []) {
-      if (typeof code !== "string") throw new TypeError(`Expected SQL for schema '${id}'`);
-      this.raw.exec(code);
+      if (!isDbSchema(code)) {
+        throw new TypeError(`Expected DbSchema (SchemaStatement[]) for schema '${id}'`);
+      }
+      schemas.push(code);
     }
-    this.db = {
-      prepare: this.raw.prepare.bind(this.raw),
-      exec: this.raw.exec.bind(this.raw),
-    };
+    if (schemas.length > 0) applySchemas(this.raw, schemas);
+    this.db = queryDb(this.raw);
   }
 }

@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { Environment, requestBegin, toolCall, userText } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -22,7 +23,7 @@ const gate = () => {
 };
 
 it("does not launch a child whose spawn finishes after session removal begins", async () => {
-  const db = openDatabase(":memory:");
+  const db = openDatabase(":memory:", [SESSION_SCHEMA]);
   const sessions = wire(SessionsRepo, { db });
   const channels = new ChannelHub();
   const row = sessionRow("session-spawn-race");

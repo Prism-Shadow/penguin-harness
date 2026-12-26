@@ -3,7 +3,7 @@
  * platform boots them as children of its tree at EVERY App creation, and what a module
  * contributes lands on the same slots the built-in modules use.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import { parseManifest, boot, initialDoc } from "@prismshadow/penguin-core/kernel";
 import { HotResources } from "@prismshadow/penguin-hmr";
@@ -12,9 +12,12 @@ import {
   PLUGINS_RESOURCE_ID,
   pluginHostFrom,
 } from "@prismshadow/penguin-library-plugin/host";
+import { CreateIndex, CreateTable } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { PENGUIN_FAMILY, HMR_INTERFACES_RESOURCE_ID } from "../src/hmr/capabilities.js";
 import { packagedPlatform } from "../src/hmr/platform.js";
 import type { SandboxProvider } from "@prismshadow/penguin-core/plugin";
+import { createTestApp } from "./helpers.js";
 
 const provider = (name: string): SandboxProvider => ({
   dimensions: ["fs-write"],
@@ -143,5 +146,82 @@ describe("plugin modules on the real platform", () => {
     const inst = await bootWith([stray]);
     expect(inst.api.info()).toMatchObject({ impl: "packaged" });
     inst.dispose();
+  });
+
+  it("applies plugin DbModule.schemas replacements and indexes over built-in AddColumn upgrades", async () => {
+    const usageIndexPlugin: ModuleDef = {
+      manifest: parseManifest({
+        name: "UsageModalitiesIndexPlugin",
+        requires: {},
+        provides: {},
+        contributes: { "DbModule.schemas": [{ id: "usage.modalities.index" }] },
+        children: [],
+      }),
+      create: () => ({
+        api: {},
+        bind: {
+          "usage.modalities.index": [
+            new CreateIndex(
+              "CREATE INDEX IF NOT EXISTS idx_usage_modalities_probe ON usage_records(modalities);",
+            ),
+          ],
+        },
+      }),
+    };
+    const sessionReplacement: ModuleDef = {
+      manifest: parseManifest({
+        name: "SessionSchema",
+        requires: {},
+        provides: { SessionSchema: "penguin#SessionSchema" },
+        contributes: { "DbModule.schemas": [{ id: "session.schema" }] },
+        children: [],
+      }),
+      create: () => ({
+        api: { SessionSchema: {} },
+        bind: {
+          "session.schema": [
+            ...SESSION_SCHEMA,
+            new CreateTable(
+              "CREATE TABLE IF NOT EXISTS session_override_probe (id TEXT PRIMARY KEY);",
+            ),
+          ],
+        },
+      }),
+    };
+    const testPlugins = new PluginHost();
+    testPlugins.use({
+      specifier: "@acme/usage-modalities-index",
+      modules: [usageIndexPlugin],
+      replaces: [],
+    });
+    testPlugins.use({
+      specifier: "@acme/session-schema-override",
+      modules: [],
+      replaces: [sessionReplacement],
+    });
+    const t = await createTestApp({ plugins: testPlugins });
+    try {
+      expect(
+        t.deps.db
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sessions'")
+          .get(),
+      ).toEqual({ name: "sessions" });
+      expect(
+        t.deps.db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'session_override_probe'",
+          )
+          .get(),
+      ).toEqual({ name: "session_override_probe" });
+      expect(
+        t.deps.db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_usage_modalities_probe'",
+          )
+          .get(),
+      ).toEqual({ name: "idx_usage_modalities_probe" });
+    } finally {
+      await t.cleanup();
+    }
   });
 });

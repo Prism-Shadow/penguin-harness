@@ -138,10 +138,10 @@ import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { ServerEvent, UnsatisfiedPlugin } from "../api/types.js";
-import { migrate } from "@prismshadow/penguin-library-db/migrations";
+import { runPostBootDbCompat, runPreBootDbCompat } from "./compat.js";
 import { migrateDataRoot } from "../layout/migrate-data-root.js";
-import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Auth } from "@prismshadow/penguin-library-auth";
+import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 
 /**
  * This server's hot host: the mechanism (@prismshadow/penguin-hmr) with the api ITS platforms
@@ -542,18 +542,6 @@ async function createInner(
     );
   }
   const caps = claim.kind === "claimed" ? claim.caps : null;
-  // A pushed platform carries its own migrations, which is the only way the tables its
-  // business needs can reach a runtime older than they are — that runtime will never grow
-  // them by restarting, because it does not have them. swapPath: this boot can be rolled
-  // back, so contract migrations stay pending for the runtime's next open instead of being
-  // applied here; the boot never fails on them. Before any node is created: every repo below
-  // prepares its statements against this schema.
-  if (caps !== null) {
-    const { deferred } = migrate(caps.db, { swapPath: true });
-    if (deferred.length > 0) {
-      console.log(`[platform] left for the runtime's next restart: ${deferred.join(", ")}`);
-    }
-  }
   // The data root's layout, for the same reason as the tables: this platform reads Projects under
   // `<root>/projects/`, and a runtime from before that layout never moved them there. Before the
   // plugin loader and every node, which read the Projects; a root already migrated (the runtime
@@ -772,6 +760,7 @@ async function createInner(
   let tree: ModuleTree;
   let business: ModuleTree | null = null;
   let terminals: TerminalManager;
+  let manager: SessionManager | null = null;
   if (caps === null) {
     // A declared bare kernel: terminals only, no business surface. The module tree is
     // reduced to what needs no runtime capability — the sandbox floor and the backends
@@ -786,11 +775,18 @@ async function createInner(
         parked: parkedModules(context),
       }),
     ));
+    ctx.effect(() => {
+      tree.dispose();
+      terminals.quiesce();
+    });
   } else {
     // THE MODULE TREE (see ../platform.ts): every business service, every route
     // group and the terminal manager are modules wired by their manifests — checked as
     // data before any create() runs, created in dependency order. Sandbox backends the
     // plugin host registered enter the same tree as one contributing module.
+    // COMPAT(0.3.0): pre-boot 0.2.x DB compatibility (see ./compat.ts).
+    runPreBootDbCompat(caps.db);
+    const isSwap = inherited !== undefined;
     ({ tree, unsatisfied } = await bootKept((kept) =>
       bootModules(
         platformDef(
@@ -810,8 +806,22 @@ async function createInner(
         },
       ),
     ));
+    // Register tree teardown immediately after `bootModules` succeeds so a failure in
+    // `migrate()` or any subsequent boot step disposes timers/schedulers cleanly instead of
+    // leaking a live tree on cold-boot close or HMR rollback. Held machine sessions are
+    // DELIVERED, not suspended, and `manager?.detach()` leaves adopted runs untouched.
+    ctx.effect(() => {
+      manager?.detach();
+      tree.dispose();
+    });
     business = tree;
     terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
+    manager = tree.api<SessionManager>("SessionRuntimeModule", "Sessions");
+    // COMPAT(0.3.0): post-boot 0.2.x DB compatibility (see ./compat.ts).
+    const { deferred } = runPostBootDbCompat(caps.db, { swapPath: isSwap });
+    if (deferred.length > 0) {
+      console.log(`[platform] left for the runtime's next restart: ${deferred.join(", ")}`);
+    }
   }
   // THE APP-WIDE STARTUP, once the whole tree is up: every domain and every dynamic plugin
   // module contributed its callbacks to `AppInitializersModule.init` / `ready`; the boot runs
@@ -849,7 +859,6 @@ async function createInner(
   // authenticate with. A bare kernel has none — terminals stay fail-closed.
   const auth = business?.api<Auth>("IdentityModule", "Auth") ?? null;
   const identity = identityFrom(auth);
-  const manager = business?.api<SessionManager>("SessionRuntimeModule", "Sessions") ?? null;
   // A pty on a machine, served through this server's own stream (machines/terminal-relay.ts).
   // A bare kernel reaches no machines and serves only its own ptys.
   const remote = business?.api<RemoteTerminals>("TerminalRelay", "TerminalRelay") ?? null;
@@ -892,15 +901,6 @@ async function createInner(
   // no asynchronous tail any more — the one it had was waiting for aborted runs to end, and
   // a swap aborts none — so api.drained(), which the KERNEL awaits between dispose and the
   // successor's boot (kernel/upgrade.ts), has nothing to report.
-  ctx.effect(() => {
-    // Held machine sessions are DELIVERED, not suspended: the machines module's own dispose
-    // effect closes only its transient sessions and leaves the held ones in the registry.
-    // Nothing is stopped here: whether the runs go on is the SUCCESSOR's call, made once it
-    // is built (see the commit below), so a boot that fails re-adopts a state nobody touched.
-    manager?.detach();
-    tree.dispose();
-    if (business === null) terminals.quiesce();
-  });
 
   // COMMIT: from here the App is built and nothing below throws, so the irreversible
   // half of the resource reconciliation runs — the groups this build cannot speak for

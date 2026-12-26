@@ -13,7 +13,7 @@ import path from "node:path";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { HmrHost, hmrMain, type Hmr } from "@prismshadow/penguin-hmr";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openExistingDatabase } from "@prismshadow/penguin-library-db";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
@@ -201,13 +201,15 @@ class PenguinProduct {
     this.progress.step("migrate-data-root");
     let failure: unknown = null;
     await this.runTracked(async () => {
-      const db = openDatabase(this.config.dbPath);
+      const db = fs.existsSync(this.config.dbPath)
+        ? openExistingDatabase(this.config.dbPath)
+        : undefined;
       try {
         await migrateRootLayout(this.config.root, db, (line) => console.log(line));
       } catch (err) {
         failure = err;
       } finally {
-        db.close();
+        db?.close();
       }
     });
     if (failure === null) return;

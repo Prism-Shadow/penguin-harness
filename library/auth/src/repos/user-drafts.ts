@@ -3,7 +3,7 @@
  * draft may grow is services/user-drafts.ts; this only stores, bounds and forgets rows.
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { Db } from "@prismshadow/penguin-library-db";
+import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import type { DraftWrite, StoredDraft, UserDraftsStore } from "../account-data.js";
 
 @Component()
@@ -23,8 +23,7 @@ export class UserDraftsRepo implements UserDraftsStore {
     bounds: { maxCount: number; maxChars: number },
   ): void {
     const now = new Date().toISOString();
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    withSavepoint(this.db, () => {
       const upsert = this.db.prepare(
         `INSERT INTO user_drafts (user_id, draft_key, session_id, project_id, value_json, updated_at)
          VALUES (?, ?, ?, ?, ?, ?)
@@ -40,11 +39,7 @@ export class UserDraftsRepo implements UserDraftsStore {
         else upsert.run(userId, w.key, w.sessionId, w.projectId, w.valueJson, now);
       }
       this.evict(userId, new Set(writes.map((w) => w.key)), bounds);
-      this.db.exec("COMMIT");
-    } catch (err) {
-      this.db.exec("ROLLBACK");
-      throw err;
-    }
+    });
   }
 
   /**

@@ -9,6 +9,7 @@ import {
   workspaceMemoryKeyForRealPath,
 } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { migrateDataRoot } from "../src/layout/migrate-data-root.js";
 
 it.skipIf(process.platform !== "win32")(
@@ -37,7 +38,7 @@ it.skipIf(process.platform !== "win32")(
     try {
       await fs.mkdir(previous, { recursive: true });
       await fs.mkdir(current, { recursive: true });
-      const old = openDatabase(oldFile);
+      const old = openDatabase(oldFile, [SESSION_SCHEMA]);
       const add = old.prepare(
         "INSERT INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, created_at) VALUES (?, 'default_project', 'default_agent', 'custom', 'text', ?, '2026-11-23')",
       );
@@ -50,8 +51,8 @@ it.skipIf(process.platform !== "win32")(
         JSON.stringify({ from: [previous], to: current }),
       );
       const before = await fs.readFile(oldFile);
-      const original = openDatabase(oldFile);
-      const copy = openDatabase(currentFile);
+      const original = openDatabase(oldFile, [SESSION_SCHEMA]);
+      const copy = openDatabase(currentFile, [SESSION_SCHEMA]);
       try {
         await migrateDataRoot(current, original, () => {});
         expect(read(original)).toEqual([oldWorkspace, outside]);
@@ -158,7 +159,7 @@ it.skipIf(process.platform !== "win32")(
       );
 
       const dbFile = path.join(current, "web.db");
-      const db = openDatabase(dbFile);
+      const db = openDatabase(dbFile, [SESSION_SCHEMA]);
       db.prepare(
         "INSERT INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, created_at) VALUES (?, 'default_project', 'one', 'custom', 'text', ?, '2026-11-23')",
       ).run("legacy-1", oldDesk);
