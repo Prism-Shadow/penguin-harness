@@ -32,7 +32,8 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { IdSuggestLog, IdSuggestOrgService } from "./ports.js";
+import type { Log } from "@prismshadow/penguin-library-log";
+import type { IdSuggestOrgService } from "./ports.js";
 import { SEMANTIC_ID_RULES, contributedIdRule, projectIdRule } from "./semantic-id.js";
 import { HOST_ID_KINDS } from "./semantic-id-kinds.js";
 import type { SemanticIdKinds } from "./semantic-id-kinds.js";
@@ -140,7 +141,7 @@ export class SuggestIdRoutes {
   @Use() private readonly orgService!: IdSuggestOrgService;
   @Use() private readonly settings!: Settings;
   @Use() private readonly errors!: Errors;
-  @Use() private readonly log!: IdSuggestLog;
+  @Use() private readonly log!: Log;
   @Bind("SuggestIdRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     this.routes = suggestIdRoutes({
@@ -152,7 +153,7 @@ export class SuggestIdRoutes {
       settings: this.settings,
       completeOnce: (projectId, prompt) => this.projectConfig.completeOnce(projectId, prompt),
       recordFailure: (projectId, detail) => {
-        this.log.line(`id suggestion fell back for ${projectId}: ${detail}`);
+        this.log.warn(`id suggestion fell back for ${projectId}: ${detail}`);
         this.errors.record({
           source: "id_suggest",
           code: "id_suggest_failed",

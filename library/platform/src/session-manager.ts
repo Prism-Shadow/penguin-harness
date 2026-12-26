@@ -181,7 +181,8 @@ import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
-import type { Channels, Clock, Config, Log } from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Clock, Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
 import type {
   SessionCategory,
   SessionCategoryCounts,
@@ -4768,7 +4769,7 @@ export class SessionsModule {
   @Provide() activity!: SessionActivity;
   setup() {
     const { config, settings, authState } = this;
-    const log = (line: string) => this.log.line(line);
+    const log = (line: string) => this.log.info(line);
     const channels = this.channels as ChannelHub;
     const sessionsRepo = this.sessionsRepo;
     const sources = this.sources;

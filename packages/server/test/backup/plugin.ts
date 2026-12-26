@@ -33,7 +33,7 @@ export function backupPlugin(): PluginHost {
   const host = new PluginHost();
   host.use({
     specifier: "@penguinharness/backup",
-    modules: [moduleDefOf(BackupModule, { manifests: table.manifests })],
+    modules: [moduleDefOf(BackupModule, { manifests: table.manifests, plugin: "backup" })],
     replaces: [],
     ifaces: table.ifaces,
   });

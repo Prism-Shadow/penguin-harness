@@ -291,7 +291,7 @@ export async function runStream(
       // A write the caller's departure broke is the disconnect, already handled by onAbort.
       if (stream.aborted) return;
       const message = err instanceof Error ? err.message : String(err);
-      deps.log.line(`[amsp] run stream of ${session} failed: ${message}`);
+      deps.log.error(`[amsp] run stream of ${session} failed: ${message}`);
       deps.errors.record({
         source: "session",
         err,

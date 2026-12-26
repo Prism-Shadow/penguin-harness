@@ -14,11 +14,11 @@ import type {
   PluginModuleRequests,
 } from "@prismshadow/penguin-library-setting";
 import type { PluginLibrary } from "./library-module.js";
+import type { Log } from "@prismshadow/penguin-library-log";
 import type {
   PluginChannels,
   PluginClock,
   PluginHmr,
-  PluginLog,
   PluginProcessConfig,
   ReassemblyChange,
 } from "./ports.js";
@@ -42,7 +42,7 @@ export interface PluginModulesServiceDeps {
   users: Users;
   /** One user's live channel, by user id — the server composes this over its channel hub and the user channel key. */
   channels: PluginChannels;
-  log: PluginLog;
+  log: Log;
   clock: PluginClock;
 }
 
