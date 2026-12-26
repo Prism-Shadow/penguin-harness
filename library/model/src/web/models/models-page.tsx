@@ -916,7 +916,7 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (row.apiKeyInput.trim()) entry.apiKey = row.apiKeyInput.trim();
   if (row.clearApiKey) entry.clearApiKey = true;
   const baseUrl = row.baseUrl.trim();
-  if (baseUrl !== row.originalBaseUrl) {
+  if (baseUrl !== row.originalBaseUrl.trim()) {
     // Submit only on change: non-empty overrides, empty explicitly sets null to clear.
     entry.baseUrl = baseUrl ? baseUrl : null;
   }
@@ -933,10 +933,12 @@ export function diffModelRow(
   before: RowState,
   after: RowState,
   beforeGroup?: ProviderConnectionDto,
-  afterGroup: ProviderConnectionDto | undefined = beforeGroup,
+  afterGroup?: ProviderConnectionDto,
 ): ModelFieldPatch {
+  const effectiveAfterGroup =
+    afterGroup !== undefined || after.provider !== before.provider ? afterGroup : beforeGroup;
   const prev = rowToEntry(before, beforeGroup);
-  const next = rowToEntry(after, afterGroup);
+  const next = rowToEntry(after, effectiveAfterGroup);
   const patch: ModelFieldPatch = {};
   if (next.provider !== prev.provider) patch.provider = next.provider;
   if (next.modelId !== prev.modelId) patch.modelId = next.modelId;
@@ -946,14 +948,9 @@ export function diffModelRow(
   }
   // Compare against the opening row's actual stored override (not creation-defaulted
   // prev.clientType) so picking or detecting `openai-chat` on a custom row with no stored
-  // protocol writes it, and explicitly clearing to follow the group sends `null`.
+  // protocol writes it, while clearing to follow a group with a protocol sends `null`.
   const beforeStoredClient = before.clientType.trim() || undefined;
-  if (after.clientType.trim() === "" && beforeStoredClient !== undefined) {
-    patch.clientType = null;
-  } else if (
-    after.clientType.trim() !== before.clientType.trim() ||
-    after.provider !== before.provider
-  ) {
+  if (after.clientType.trim() !== before.clientType.trim() || after.provider !== before.provider) {
     if (next.clientType !== beforeStoredClient) {
       patch.clientType = next.clientType ?? null;
     }
@@ -3933,7 +3930,8 @@ function ModelDialog({
         openingRow === null ||
         next.provider !== openingRow.provider ||
         next.modelId !== openingRow.modelId ||
-        next.baseUrl.trim() !== openingRow.originalBaseUrl ||
+        next.clientType.trim() !== openingRow.clientType.trim() ||
+        next.baseUrl.trim() !== openingRow.originalBaseUrl.trim() ||
         next.apiKeyInput.trim() !== "" ||
         next.clearApiKey;
       if (

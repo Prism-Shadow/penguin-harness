@@ -2498,8 +2498,8 @@ export class ProjectConfigService implements ProjectConfigStore {
       toolModels?: Record<string, ModelRefDto>;
       /** `"all"` for legacy whole-table PUT; a targeted set for PATCH so staged empty groups survive. */
       pruneEmptyCustomProviders: "all" | ReadonlySet<string>;
-      /** When set (PATCH), only prune `[tools]` bindings targeting rows removed by this request. */
-      removedInPatch?: { keys: ReadonlySet<string>; providers: ReadonlySet<string> };
+      /** When set (PATCH), only prune `[tools]` bindings targeting rows actually removed by this request. */
+      removedInPatch?: ReadonlySet<string>;
     },
   ): RawTable {
     // A user-defined group exists by its rows: once none is left, its connection goes too.
@@ -2635,10 +2635,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           modelId: ref.model_id,
         };
         if (pointers.removedInPatch !== undefined) {
-          const targetRemoved =
-            pointers.removedInPatch.providers.has(ref.provider) ||
-            pointers.removedInPatch.keys.has(rawKey);
-          if (!targetRemoved) nextTools[key] = toRaw(followed, entry);
+          if (!pointers.removedInPatch.has(rawKey)) nextTools[key] = toRaw(followed, entry);
         } else if (seen.has(refKey(followed.provider, followed.modelId))) {
           nextTools[key] = toRaw(followed, entry);
         }
@@ -2829,11 +2826,13 @@ export class ProjectConfigService implements ProjectConfigStore {
         }
 
         const working: RawTable[] = [];
+        const actuallyRemovedKeys = new Set<string>();
         for (const m of prevModels) {
           const prov = optStr(m.provider);
           const id = optStr(m.model_id);
           if (prov && (removedProviders.has(prov) || (id && removedKeys.has(refKey(prov, id))))) {
             pruneProviders.add(prov);
+            if (id) actuallyRemovedKeys.add(refKey(prov, id));
             continue;
           }
           working.push(m);
@@ -3014,7 +3013,7 @@ export class ProjectConfigService implements ProjectConfigStore {
             fallbackDefaultModel: req.defaultIfUnset,
             visionModel: req.visionModel,
             pruneEmptyCustomProviders: pruneProviders,
-            removedInPatch: { keys: removedKeys, providers: removedProviders },
+            removedInPatch: actuallyRemovedKeys,
           }),
           result: { promotionPlan, clearModelScopeProviderAuthToken },
         };

@@ -932,10 +932,10 @@ function renderPluginsToml(plugins: Record<string, unknown>): string {
   const sharedLines: string[] = [];
   const machineBlocks: string[] = [];
   for (const [key, val] of Object.entries(plugins)) {
-    if (val === undefined) continue;
+    if (val === undefined || val === null) continue;
     if (isMachineTable(key, val)) {
       const members = Object.entries(val as Record<string, unknown>)
-        .filter(([, v]) => v !== undefined)
+        .filter(([, v]) => v !== undefined && v !== null)
         .map(([k, v]) => `${tomlKey(k)} = ${tomlInlineValue(v)}`);
       machineBlocks.push([`[plugins.${tomlKey(key)}]`, ...members].join("\n"));
     } else {
@@ -1128,13 +1128,20 @@ export async function addModel(
       if (
         merged.cache_read !== undefined ||
         merged.cache_write !== undefined ||
-        merged.output !== undefined
+        merged.output !== undefined ||
+        merged.image !== undefined ||
+        merged.video !== undefined ||
+        merged.audio !== undefined ||
+        merged.tool !== undefined
       ) {
         const rawPricing = isTable(row.pricing) ? row.pricing : {};
         const mergeSub = (key: "image" | "video" | "audio" | "tool") => {
           const incoming = entry.pricing?.[key];
           if (incoming === undefined) return rawPricing[key] ?? existing?.pricing?.[key];
-          return { ...(isTable(rawPricing[key]) ? rawPricing[key] : {}), ...incoming };
+          const defined = Object.fromEntries(
+            Object.entries(incoming).filter(([, v]) => v !== undefined),
+          );
+          return { ...(isTable(rawPricing[key]) ? rawPricing[key] : {}), ...defined };
         };
         const image = mergeSub("image");
         const video = mergeSub("video");
