@@ -1,0 +1,1223 @@
+{
+  "note": "Frozen cross-SDK conformance vectors, generated from the TypeScript reference. The Python SDK must reproduce every digest, the full OPRO trajectory, the summation-parity record and every behavior outcome.",
+  "synthetic_harness": {
+    "rollout": "output = files['AGENTS.md']; cost_usd = 0.001 * len(output); duration_ms = 10; tokens = {input: 100, output: 20}",
+    "judge": "CASE-001: output contains RSI-GOOD-A -> 100, else RSI-OK -> 50, else 0. CASE-002: RSI-GOOD-B -> 100, else RSI-OK -> 50, else 0.",
+    "mutation": "scripted: round r, proposal i returns script[r-1][i % len(script[r-1])]; call counter is global across rounds"
+  },
+  "benchmark": {
+    "id": "synthetic-report",
+    "status": "published",
+    "cases": [
+      {
+        "id": "CASE-001",
+        "prompt": "Write the alpha report."
+      },
+      {
+        "id": "CASE-002",
+        "prompt": "Write the beta report."
+      }
+    ]
+  },
+  "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+  "canonical": [
+    {
+      "value": {
+        "b": 1,
+        "a": 2
+      },
+      "canonical": "{\"a\":2,\"b\":1}"
+    },
+    {
+      "value": {
+        "😀": 1,
+        "a": {
+          "z": 0,
+          "A": 0
+        },
+        "A": 0,
+        "é": 0,
+        "": 0
+      },
+      "canonical": "{\"A\":0,\"a\":{\"A\":0,\"z\":0},\"\":0,\"é\":0,\"😀\":1}"
+    },
+    {
+      "value": [1e21, 1e-7, 0.000001, 1.5, 100, 0],
+      "canonical": "[1e+21,1e-7,0.000001,1.5,100,0]"
+    },
+    {
+      "value": {
+        "n": 0,
+        "s": "a\"b\\c\n",
+        "t": true,
+        "f": false,
+        "nil": null
+      },
+      "canonical": "{\"f\":false,\"n\":0,\"nil\":null,\"s\":\"a\\\"b\\\\c\\n\",\"t\":true}"
+    },
+    {
+      "value": {
+        "nested": {
+          "arr": [3, 1, 2],
+          "obj": {
+            "y": 1,
+            "x": 2
+          }
+        }
+      },
+      "canonical": "{\"nested\":{\"arr\":[3,1,2],\"obj\":{\"x\":2,\"y\":1}}}"
+    }
+  ],
+  "sha256": [
+    {
+      "input": "abc",
+      "hex": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "input": "",
+      "hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "input": "rsi",
+      "hex": "f0f8270db484173c2e0e52cb7fb0c8a53c2483c9cbb46bc0b88bead6c082cbf8"
+    }
+  ],
+  "domain": [
+    {
+      "domain": "rsi-eval-v1",
+      "payload": "payload",
+      "hex": "0301544d89e1a09d0d39dee8a68d4c72013ff244331ebf7569d4202815fb19a8"
+    },
+    {
+      "domain": "rsi-proof-v1",
+      "payload": "payload",
+      "hex": "fbb5cec792dde5806eb04f915a98e60e13f45195252db33f56811d87bf17c2f3"
+    },
+    {
+      "domain": "rsi-state-v1",
+      "payload": "{\"AGENTS.md\":\"root\"}",
+      "hex": "8f4af68817974b46977d819fbff7a63e62985f002977c186b45c6ad553d65ddb"
+    },
+    {
+      "domain": "rsi-benchmark-cases-v1",
+      "payload": "{\"cases\":[{\"id\":\"CASE-001\",\"prompt\":\"Write the alpha report.\"},{\"id\":\"CASE-002\",\"prompt\":\"Write the beta report.\"}],\"id\":\"synthetic-report\"}",
+      "hex": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef"
+    }
+  ],
+  "rng": {
+    "seed": 7,
+    "values": [
+      0.011704753153026104, 0.06195825757458806, 0.97690763277933, 0.6990287057124078,
+      0.5214452685322613, 0.4055216880515218, 0.4662326325196773, 0.23992518591694534
+    ]
+  },
+  "evaluation_id": {
+    "input": {
+      "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+      "bundle_sha256": "absent",
+      "agent_state_version": "v2",
+      "runs_per_case": 2,
+      "metrics": {
+        "score": 62.5,
+        "cost_usd": 0.012,
+        "duration_ms": 8300,
+        "tokens": {
+          "input": 18000,
+          "output": 4200
+        }
+      }
+    },
+    "hex": "6048730df3f1ab213b160c403cf20cea3e79b825eb22d50e89256cde06de9235"
+  },
+  "proof": {
+    "unsigned": {
+      "proof_version": "1",
+      "benchmark_id": "synthetic-report",
+      "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+      "benchmark_status": "published",
+      "comparison_basis": "same_model_same_runs",
+      "runtime": {
+        "provider": "custom",
+        "model_id": "claude-4-8"
+      },
+      "baseline": {
+        "evaluation_id": "1111111111111111111111111111111111111111111111111111111111111111",
+        "agent_state_version": "v1",
+        "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+        "bundle_sha256": "absent",
+        "metrics": {
+          "score": 62.5,
+          "cost_usd": 0.012,
+          "duration_ms": 8300,
+          "tokens": {
+            "input": 18000,
+            "output": 4200
+          }
+        },
+        "runs_per_case": 2
+      },
+      "candidate": {
+        "evaluation_id": "2222222222222222222222222222222222222222222222222222222222222222",
+        "agent_state_version": "v2",
+        "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+        "bundle_sha256": "absent",
+        "metrics": {
+          "score": 81,
+          "cost_usd": 0.012,
+          "duration_ms": 8300,
+          "tokens": {
+            "input": 18000,
+            "output": 4200
+          }
+        },
+        "runs_per_case": 2
+      },
+      "delta": {
+        "score": 18.5,
+        "cost_usd": 0,
+        "duration_ms": 0
+      },
+      "gate_policy": "score_strict",
+      "pareto_improved": true,
+      "regressions": [],
+      "gate_decision": "approved",
+      "override": null
+    },
+    "hex": "06cb735ceb45f04bb9c913f5526b3e966d2e2ecd4748a13fcd24f2d80999dea0"
+  },
+  "opro_trajectory": {
+    "options": {
+      "rounds": 3,
+      "candidates_per_round": 2,
+      "runs_per_case": 2,
+      "concurrency": 4,
+      "seed": 7
+    },
+    "root_files": {
+      "AGENTS.md": ""
+    },
+    "mutation_script": [
+      ["RSI-OK", "plain text"],
+      ["RSI-GOOD-A RSI-GOOD-B", "RSI-OK"],
+      ["RSI-GOOD-A RSI-GOOD-B", "RSI-GOOD-A"]
+    ],
+    "runtime": {
+      "provider": "custom",
+      "model_id": "claude-4-8"
+    },
+    "expected_report": {
+      "algorithm": "opro",
+      "seed": 7,
+      "baseline": {
+        "evaluation_id": "b3b5b0201e0e40348890123578cbe211c2e5a7654276a19b75dbb3adae255ea9",
+        "benchmark_id": "synthetic-report",
+        "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+        "agent_state_version": "v1",
+        "agent_state_sha256": "7065eab9c89eb42fbb78580d6e7611496a2303c5db43491b8c775fa3d20b8218",
+        "bundle_sha256": "absent",
+        "runs_per_case": 2,
+        "metrics": {
+          "score": 0,
+          "cost_usd": 0,
+          "duration_ms": 40,
+          "tokens": {
+            "input": 400,
+            "output": 80
+          }
+        },
+        "per_case": [
+          {
+            "case_id": "CASE-001",
+            "scores": [0, 0],
+            "mean": 0,
+            "stddev": 0,
+            "min": 0,
+            "max": 0
+          },
+          {
+            "case_id": "CASE-002",
+            "scores": [0, 0],
+            "mean": 0,
+            "stddev": 0,
+            "min": 0,
+            "max": 0
+          }
+        ],
+        "failed_runs": [],
+        "failure_code": null
+      },
+      "rounds": [
+        {
+          "round": 1,
+          "candidates": [
+            {
+              "version": 2,
+              "evaluation": {
+                "evaluation_id": "80f58199ee586b68c06cac3574d5789e83a8c3300aaa833cb59db0693a352929",
+                "benchmark_id": "synthetic-report",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+                "agent_state_version": "v2",
+                "agent_state_sha256": "5ecc8c6307b5ab79d561248ee5ad0128b69da32790b82566888305f3856b55dd",
+                "bundle_sha256": "absent",
+                "runs_per_case": 2,
+                "metrics": {
+                  "score": 50,
+                  "cost_usd": 0.024,
+                  "duration_ms": 40,
+                  "tokens": {
+                    "input": 400,
+                    "output": 80
+                  }
+                },
+                "per_case": [
+                  {
+                    "case_id": "CASE-001",
+                    "scores": [50, 50],
+                    "mean": 50,
+                    "stddev": 0,
+                    "min": 50,
+                    "max": 50
+                  },
+                  {
+                    "case_id": "CASE-002",
+                    "scores": [50, 50],
+                    "mean": 50,
+                    "stddev": 0,
+                    "min": 50,
+                    "max": 50
+                  }
+                ],
+                "failed_runs": [],
+                "failure_code": null
+              },
+              "approved": true,
+              "reasons": []
+            },
+            {
+              "version": 3,
+              "evaluation": {
+                "evaluation_id": "2cc5183e691e6269409d3eea782b4d3d3f11820e14cedbc2e535c4e7e4aecae9",
+                "benchmark_id": "synthetic-report",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+                "agent_state_version": "v3",
+                "agent_state_sha256": "15f6bb6db43178d623b14cd59c639e4228223d677901b82558e71a43262c70fe",
+                "bundle_sha256": "absent",
+                "runs_per_case": 2,
+                "metrics": {
+                  "score": 0,
+                  "cost_usd": 0.04,
+                  "duration_ms": 40,
+                  "tokens": {
+                    "input": 400,
+                    "output": 80
+                  }
+                },
+                "per_case": [
+                  {
+                    "case_id": "CASE-001",
+                    "scores": [0, 0],
+                    "mean": 0,
+                    "stddev": 0,
+                    "min": 0,
+                    "max": 0
+                  },
+                  {
+                    "case_id": "CASE-002",
+                    "scores": [0, 0],
+                    "mean": 0,
+                    "stddev": 0,
+                    "min": 0,
+                    "max": 0
+                  }
+                ],
+                "failed_runs": [],
+                "failure_code": null
+              },
+              "approved": false,
+              "reasons": ["score_did_not_improve", "per_case_regressions"]
+            }
+          ]
+        },
+        {
+          "round": 2,
+          "candidates": [
+            {
+              "version": 4,
+              "evaluation": {
+                "evaluation_id": "c1483aa8ae9720226c6c6aab90bed859ea6a112c1f2656984ab7f8b8df119732",
+                "benchmark_id": "synthetic-report",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+                "agent_state_version": "v4",
+                "agent_state_sha256": "0a9b0544be501eda487955943d10031ac78599f967fe75ce3c214a14fde7c42d",
+                "bundle_sha256": "absent",
+                "runs_per_case": 2,
+                "metrics": {
+                  "score": 100,
+                  "cost_usd": 0.084,
+                  "duration_ms": 40,
+                  "tokens": {
+                    "input": 400,
+                    "output": 80
+                  }
+                },
+                "per_case": [
+                  {
+                    "case_id": "CASE-001",
+                    "scores": [100, 100],
+                    "mean": 100,
+                    "stddev": 0,
+                    "min": 100,
+                    "max": 100
+                  },
+                  {
+                    "case_id": "CASE-002",
+                    "scores": [100, 100],
+                    "mean": 100,
+                    "stddev": 0,
+                    "min": 100,
+                    "max": 100
+                  }
+                ],
+                "failed_runs": [],
+                "failure_code": null
+              },
+              "approved": true,
+              "reasons": []
+            },
+            {
+              "version": 5,
+              "evaluation": {
+                "evaluation_id": "4700c7faa8a341afed3bcae2279b2caeb32855f4e619ce7da97d189e59aaed29",
+                "benchmark_id": "synthetic-report",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+                "agent_state_version": "v5",
+                "agent_state_sha256": "5ecc8c6307b5ab79d561248ee5ad0128b69da32790b82566888305f3856b55dd",
+                "bundle_sha256": "absent",
+                "runs_per_case": 2,
+                "metrics": {
+                  "score": 50,
+                  "cost_usd": 0.024,
+                  "duration_ms": 40,
+                  "tokens": {
+                    "input": 400,
+                    "output": 80
+                  }
+                },
+                "per_case": [
+                  {
+                    "case_id": "CASE-001",
+                    "scores": [50, 50],
+                    "mean": 50,
+                    "stddev": 0,
+                    "min": 50,
+                    "max": 50
+                  },
+                  {
+                    "case_id": "CASE-002",
+                    "scores": [50, 50],
+                    "mean": 50,
+                    "stddev": 0,
+                    "min": 50,
+                    "max": 50
+                  }
+                ],
+                "failed_runs": [],
+                "failure_code": null
+              },
+              "approved": false,
+              "reasons": ["score_did_not_improve", "per_case_regressions"]
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "candidates": [
+            {
+              "version": 6,
+              "evaluation": {
+                "evaluation_id": "5f91f859e80db2e450319539c066cedbc30418370ed80b96924a104b2ab663d2",
+                "benchmark_id": "synthetic-report",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+                "agent_state_version": "v6",
+                "agent_state_sha256": "0a9b0544be501eda487955943d10031ac78599f967fe75ce3c214a14fde7c42d",
+                "bundle_sha256": "absent",
+                "runs_per_case": 2,
+                "metrics": {
+                  "score": 100,
+                  "cost_usd": 0.084,
+                  "duration_ms": 40,
+                  "tokens": {
+                    "input": 400,
+                    "output": 80
+                  }
+                },
+                "per_case": [
+                  {
+                    "case_id": "CASE-001",
+                    "scores": [100, 100],
+                    "mean": 100,
+                    "stddev": 0,
+                    "min": 100,
+                    "max": 100
+                  },
+                  {
+                    "case_id": "CASE-002",
+                    "scores": [100, 100],
+                    "mean": 100,
+                    "stddev": 0,
+                    "min": 100,
+                    "max": 100
+                  }
+                ],
+                "failed_runs": [],
+                "failure_code": null
+              },
+              "approved": false,
+              "reasons": ["score_did_not_improve"]
+            },
+            {
+              "version": 7,
+              "evaluation": {
+                "evaluation_id": "0517cdc784a140b1619a28b12f8213ab7f9b67c5c0e8d683d22d735354427a3f",
+                "benchmark_id": "synthetic-report",
+                "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+                "agent_state_version": "v7",
+                "agent_state_sha256": "491f1ad8def50c2803b786ba727ba67fee267c014b14c26d7ce53709615a3d6f",
+                "bundle_sha256": "absent",
+                "runs_per_case": 2,
+                "metrics": {
+                  "score": 50,
+                  "cost_usd": 0.04,
+                  "duration_ms": 40,
+                  "tokens": {
+                    "input": 400,
+                    "output": 80
+                  }
+                },
+                "per_case": [
+                  {
+                    "case_id": "CASE-001",
+                    "scores": [100, 100],
+                    "mean": 100,
+                    "stddev": 0,
+                    "min": 100,
+                    "max": 100
+                  },
+                  {
+                    "case_id": "CASE-002",
+                    "scores": [0, 0],
+                    "mean": 0,
+                    "stddev": 0,
+                    "min": 0,
+                    "max": 0
+                  }
+                ],
+                "failed_runs": [],
+                "failure_code": null
+              },
+              "approved": false,
+              "reasons": ["score_did_not_improve", "per_case_regressions"]
+            }
+          ]
+        }
+      ],
+      "best_version": 4,
+      "best_metrics": {
+        "score": 100,
+        "cost_usd": 0.084,
+        "duration_ms": 40,
+        "tokens": {
+          "input": 400,
+          "output": 80
+        }
+      }
+    },
+    "expected_tree": {
+      "next_version": 8,
+      "current_version": 4,
+      "effective_versions": [1, 2, 4],
+      "candidates": [
+        {
+          "version": 1,
+          "parent_version": null,
+          "agent_state_version": "v1",
+          "files": {
+            "AGENTS.md": ""
+          },
+          "status": "committed",
+          "note": "root",
+          "reject_reason": null
+        },
+        {
+          "version": 2,
+          "parent_version": 1,
+          "agent_state_version": "v2",
+          "files": {
+            "AGENTS.md": "RSI-OK"
+          },
+          "status": "committed",
+          "note": "round 1",
+          "reject_reason": null
+        },
+        {
+          "version": 3,
+          "parent_version": 1,
+          "agent_state_version": "v3",
+          "files": {
+            "AGENTS.md": "plain text"
+          },
+          "status": "rejected",
+          "note": "round 1",
+          "reject_reason": "score_did_not_improve; per_case_regressions"
+        },
+        {
+          "version": 4,
+          "parent_version": 2,
+          "agent_state_version": "v4",
+          "files": {
+            "AGENTS.md": "RSI-GOOD-A RSI-GOOD-B"
+          },
+          "status": "committed",
+          "note": "round 2",
+          "reject_reason": null
+        },
+        {
+          "version": 5,
+          "parent_version": 2,
+          "agent_state_version": "v5",
+          "files": {
+            "AGENTS.md": "RSI-OK"
+          },
+          "status": "rejected",
+          "note": "round 2",
+          "reject_reason": "score_did_not_improve; per_case_regressions"
+        },
+        {
+          "version": 6,
+          "parent_version": 4,
+          "agent_state_version": "v6",
+          "files": {
+            "AGENTS.md": "RSI-GOOD-A RSI-GOOD-B"
+          },
+          "status": "rejected",
+          "note": "round 3",
+          "reject_reason": "score_did_not_improve"
+        },
+        {
+          "version": 7,
+          "parent_version": 4,
+          "agent_state_version": "v7",
+          "files": {
+            "AGENTS.md": "RSI-GOOD-A"
+          },
+          "status": "rejected",
+          "note": "round 3",
+          "reject_reason": "score_did_not_improve; per_case_regressions"
+        }
+      ],
+      "evaluations": {
+        "v1": {
+          "evaluation_id": "b3b5b0201e0e40348890123578cbe211c2e5a7654276a19b75dbb3adae255ea9",
+          "benchmark_id": "synthetic-report",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+          "agent_state_version": "v1",
+          "agent_state_sha256": "7065eab9c89eb42fbb78580d6e7611496a2303c5db43491b8c775fa3d20b8218",
+          "bundle_sha256": "absent",
+          "runs_per_case": 2,
+          "metrics": {
+            "score": 0,
+            "cost_usd": 0,
+            "duration_ms": 40,
+            "tokens": {
+              "input": 400,
+              "output": 80
+            }
+          },
+          "per_case": [
+            {
+              "case_id": "CASE-001",
+              "scores": [0, 0],
+              "mean": 0,
+              "stddev": 0,
+              "min": 0,
+              "max": 0
+            },
+            {
+              "case_id": "CASE-002",
+              "scores": [0, 0],
+              "mean": 0,
+              "stddev": 0,
+              "min": 0,
+              "max": 0
+            }
+          ],
+          "failed_runs": [],
+          "failure_code": null
+        },
+        "v2": {
+          "evaluation_id": "80f58199ee586b68c06cac3574d5789e83a8c3300aaa833cb59db0693a352929",
+          "benchmark_id": "synthetic-report",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+          "agent_state_version": "v2",
+          "agent_state_sha256": "5ecc8c6307b5ab79d561248ee5ad0128b69da32790b82566888305f3856b55dd",
+          "bundle_sha256": "absent",
+          "runs_per_case": 2,
+          "metrics": {
+            "score": 50,
+            "cost_usd": 0.024,
+            "duration_ms": 40,
+            "tokens": {
+              "input": 400,
+              "output": 80
+            }
+          },
+          "per_case": [
+            {
+              "case_id": "CASE-001",
+              "scores": [50, 50],
+              "mean": 50,
+              "stddev": 0,
+              "min": 50,
+              "max": 50
+            },
+            {
+              "case_id": "CASE-002",
+              "scores": [50, 50],
+              "mean": 50,
+              "stddev": 0,
+              "min": 50,
+              "max": 50
+            }
+          ],
+          "failed_runs": [],
+          "failure_code": null
+        },
+        "v3": {
+          "evaluation_id": "2cc5183e691e6269409d3eea782b4d3d3f11820e14cedbc2e535c4e7e4aecae9",
+          "benchmark_id": "synthetic-report",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+          "agent_state_version": "v3",
+          "agent_state_sha256": "15f6bb6db43178d623b14cd59c639e4228223d677901b82558e71a43262c70fe",
+          "bundle_sha256": "absent",
+          "runs_per_case": 2,
+          "metrics": {
+            "score": 0,
+            "cost_usd": 0.04,
+            "duration_ms": 40,
+            "tokens": {
+              "input": 400,
+              "output": 80
+            }
+          },
+          "per_case": [
+            {
+              "case_id": "CASE-001",
+              "scores": [0, 0],
+              "mean": 0,
+              "stddev": 0,
+              "min": 0,
+              "max": 0
+            },
+            {
+              "case_id": "CASE-002",
+              "scores": [0, 0],
+              "mean": 0,
+              "stddev": 0,
+              "min": 0,
+              "max": 0
+            }
+          ],
+          "failed_runs": [],
+          "failure_code": null
+        },
+        "v4": {
+          "evaluation_id": "c1483aa8ae9720226c6c6aab90bed859ea6a112c1f2656984ab7f8b8df119732",
+          "benchmark_id": "synthetic-report",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+          "agent_state_version": "v4",
+          "agent_state_sha256": "0a9b0544be501eda487955943d10031ac78599f967fe75ce3c214a14fde7c42d",
+          "bundle_sha256": "absent",
+          "runs_per_case": 2,
+          "metrics": {
+            "score": 100,
+            "cost_usd": 0.084,
+            "duration_ms": 40,
+            "tokens": {
+              "input": 400,
+              "output": 80
+            }
+          },
+          "per_case": [
+            {
+              "case_id": "CASE-001",
+              "scores": [100, 100],
+              "mean": 100,
+              "stddev": 0,
+              "min": 100,
+              "max": 100
+            },
+            {
+              "case_id": "CASE-002",
+              "scores": [100, 100],
+              "mean": 100,
+              "stddev": 0,
+              "min": 100,
+              "max": 100
+            }
+          ],
+          "failed_runs": [],
+          "failure_code": null
+        },
+        "v5": {
+          "evaluation_id": "4700c7faa8a341afed3bcae2279b2caeb32855f4e619ce7da97d189e59aaed29",
+          "benchmark_id": "synthetic-report",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+          "agent_state_version": "v5",
+          "agent_state_sha256": "5ecc8c6307b5ab79d561248ee5ad0128b69da32790b82566888305f3856b55dd",
+          "bundle_sha256": "absent",
+          "runs_per_case": 2,
+          "metrics": {
+            "score": 50,
+            "cost_usd": 0.024,
+            "duration_ms": 40,
+            "tokens": {
+              "input": 400,
+              "output": 80
+            }
+          },
+          "per_case": [
+            {
+              "case_id": "CASE-001",
+              "scores": [50, 50],
+              "mean": 50,
+              "stddev": 0,
+              "min": 50,
+              "max": 50
+            },
+            {
+              "case_id": "CASE-002",
+              "scores": [50, 50],
+              "mean": 50,
+              "stddev": 0,
+              "min": 50,
+              "max": 50
+            }
+          ],
+          "failed_runs": [],
+          "failure_code": null
+        },
+        "v6": {
+          "evaluation_id": "5f91f859e80db2e450319539c066cedbc30418370ed80b96924a104b2ab663d2",
+          "benchmark_id": "synthetic-report",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+          "agent_state_version": "v6",
+          "agent_state_sha256": "0a9b0544be501eda487955943d10031ac78599f967fe75ce3c214a14fde7c42d",
+          "bundle_sha256": "absent",
+          "runs_per_case": 2,
+          "metrics": {
+            "score": 100,
+            "cost_usd": 0.084,
+            "duration_ms": 40,
+            "tokens": {
+              "input": 400,
+              "output": 80
+            }
+          },
+          "per_case": [
+            {
+              "case_id": "CASE-001",
+              "scores": [100, 100],
+              "mean": 100,
+              "stddev": 0,
+              "min": 100,
+              "max": 100
+            },
+            {
+              "case_id": "CASE-002",
+              "scores": [100, 100],
+              "mean": 100,
+              "stddev": 0,
+              "min": 100,
+              "max": 100
+            }
+          ],
+          "failed_runs": [],
+          "failure_code": null
+        },
+        "v7": {
+          "evaluation_id": "0517cdc784a140b1619a28b12f8213ab7f9b67c5c0e8d683d22d735354427a3f",
+          "benchmark_id": "synthetic-report",
+          "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+          "agent_state_version": "v7",
+          "agent_state_sha256": "491f1ad8def50c2803b786ba727ba67fee267c014b14c26d7ce53709615a3d6f",
+          "bundle_sha256": "absent",
+          "runs_per_case": 2,
+          "metrics": {
+            "score": 50,
+            "cost_usd": 0.04,
+            "duration_ms": 40,
+            "tokens": {
+              "input": 400,
+              "output": 80
+            }
+          },
+          "per_case": [
+            {
+              "case_id": "CASE-001",
+              "scores": [100, 100],
+              "mean": 100,
+              "stddev": 0,
+              "min": 100,
+              "max": 100
+            },
+            {
+              "case_id": "CASE-002",
+              "scores": [0, 0],
+              "mean": 0,
+              "stddev": 0,
+              "min": 0,
+              "max": 0
+            }
+          ],
+          "failed_runs": [],
+          "failure_code": null
+        }
+      }
+    }
+  },
+  "summation_parity": {
+    "note": "10 runs of one case, judge score 80.1, cost_usd 0.1 and duration_ms 0.1 per run. The frozen record holds the left-to-right (uncompensated) floats; Python 3.12+ built-in sum() would give 80.1 and 1.0 and fail this vector.",
+    "benchmark": {
+      "id": "sum-parity",
+      "status": "published",
+      "cases": [
+        {
+          "id": "CASE-001",
+          "prompt": "Sum parity probe."
+        }
+      ]
+    },
+    "candidate": {
+      "version": 1,
+      "parent_version": null,
+      "agent_state_version": "v1",
+      "files": {
+        "AGENTS.md": "x"
+      },
+      "status": "committed",
+      "note": "root",
+      "reject_reason": null
+    },
+    "runs_per_case": 10,
+    "rollout_result": {
+      "output": "x",
+      "cost_usd": 0.1,
+      "duration_ms": 0.1,
+      "tokens": {
+        "input": 1,
+        "output": 1
+      }
+    },
+    "judge_score": 80.1,
+    "expected_record": {
+      "evaluation_id": "a46a8ba50a8e952f217bddc69636c0524df0beb91978338829f9189a0fac7955",
+      "benchmark_id": "sum-parity",
+      "benchmark_content_sha256": "c9c13d1333c1518e4943dd27c370db83c240714c68f0f35b48152472651454e4",
+      "agent_state_version": "v1",
+      "agent_state_sha256": "1d0591037f989c3a2242eeeba16eeacce91fa272873e4b26b9b389ea90cdbecc",
+      "bundle_sha256": "absent",
+      "runs_per_case": 10,
+      "metrics": {
+        "score": 80.10000000000001,
+        "cost_usd": 0.9999999999999999,
+        "duration_ms": 0.9999999999999999,
+        "tokens": {
+          "input": 10,
+          "output": 10
+        }
+      },
+      "per_case": [
+        {
+          "case_id": "CASE-001",
+          "scores": [80.1, 80.1, 80.1, 80.1, 80.1, 80.1, 80.1, 80.1, 80.1, 80.1],
+          "mean": 80.10000000000001,
+          "stddev": 1.4210854715202004e-14,
+          "min": 80.1,
+          "max": 80.1
+        }
+      ],
+      "failed_runs": [],
+      "failure_code": null
+    }
+  },
+  "behavior": {
+    "note": "Recipes, all on vectors.benchmark with synthetic_harness and opro_trajectory.runtime, runs_per_case 2 unless stated, each starting a fresh tree with root files {AGENTS.md: ''}. unknown_version/malformed_version: baseline = evaluate(root v1); challenger = baseline copy with agent_state_version replaced; update. rejected_version: baseline = evaluate(root v1); commit v2 content 'RSI-GOOD-A RSI-GOOD-B', evaluate, attach; tree.reject(2, 'test'); update. override_*: baseline = evaluate(v2, content 'RSI-OK'); challenger = evaluate(v3, content ''); update with override = override_base plus acknowledged_regressions. runs_*: evaluate(root v1) with the given runs_per_case. best_tie_shuffled: commit and evaluate v2 then v3, both content 'RSI-OK'; toJSON, reverse the candidates array, fromJSON, best(). rng_fractional_seed: mulberry32(seed), 8 draws. rubric_isolation: evaluate the given benchmark (CASE-001 carries an extra rubric field) on root v1 with files {AGENTS.md: 'RSI-OK'}; collect every rollout input case keyed by id. incomplete_evidence: baseline = evaluate(v2, 'RSI-OK'); challenger = evaluate(v3, 'RSI-GOOD-A RSI-OK'); update must refuse for each challenger mutation (per_case emptied, first entry duplicated over the second, every scores list cut to one) and for the baseline with per_case emptied. rollback_scope: baseline = evaluate(root v1); challenger = evaluate(v2, approved_content); update approves; evaluate and attach v3 (evaluated_only_content) without approval; rollbackTo(3) must throw expected_refusal and leave current at expected_current_after_refusal; rollbackTo(1) then rollbackTo(2) succeed with the frozen current versions. inconsistent_evidence: baseline = evaluate(v2, baseline_content); challenger = evaluate(v3, challenger_content); lift the challenger's per_case entry for tampered_case_id to tampered_mean (scores, metrics and id untouched); update must refuse with expected_reasons and leave current at expected_current_version. inconsistent_evidence_resealed_id: baseline = evaluate(root v1); challenger = evaluate(v2, challenger_content); lift metrics.score by score_lift and recompute evaluation_id over the lifted metrics; update must refuse with expected_reasons. candidate_mismatch: tree A root root_content evaluated, commit v2 unevaluated_content without evaluating; tree B root root_content, evaluate v2 foreign_content; update on A with A's root record as baseline and B's v2 record as challenger must refuse with expected_reasons, leave current at expected_current_version and A's v2 at expected_challenger_status. root_reject_atomic: root root_content evaluated; update with the root record as both baseline and challenger must refuse with expected_gate_reasons; then tree.reject(1, 'no') must throw expected_refusal and leave the root at expected_root_status with reject_reason null and current at expected_current_version. mutation_copy: sample on root_files with seed, one proposal, a mutation that sets parent.files['AGENTS.md'] = 'corrupted' in place and returns {AGENTS.md: 'child'}; the root must keep expected_root_files and the child commit expected_child_files. failed_record_refuses: baseline = evaluate(v2, baseline_content); challenger = evaluate(v3, challenger_content); on each side in turn, set failure_code = 'evaluation_failed' or append one failed_runs entry; update must refuse with expected_reasons (fresh tree per mutation). invalid_score_refuses: baseline = evaluate(v2, baseline_content); challenger = evaluate(v3, challenger_content); on each side in turn, replace the tampered_case_id entry's scores with tampered_scores (entry mean, metrics and id untouched); update must refuse with expected_reasons (fresh tree per mutation). root_reject_when_not_current: root root_content evaluated; evaluate v2 approved_content and update approves so current is expected_current_before_reject; reject(1, 'retire') must throw expected_refusal and leave the root at expected_root_status with reject_reason null; reject(expected_rejected_version, 'withdraw') then succeeds, leaving current at expected_current_after_reject and that version rejected. evaluation_copy: root root_content evaluated with runs_per_case and concurrency 1 by a rollout that records each input files['AGENTS.md'], sets it to 'corrupted' in place and throws; the record must carry expected_failure_code with expected_failed_runs failed runs, every recorded value must equal expected_seen_content, and the root files must stay expected_root_files.",
+    "override_base": {
+      "approved_by": "ada",
+      "approved_at": "2026-12-21T00:00:00.000Z",
+      "reason": "shipping the simpler prompt"
+    },
+    "unknown_version": {
+      "challenger_agent_state_version": "v99",
+      "expected_reasons": ["unknown_version"],
+      "expected_approved": false
+    },
+    "malformed_version": {
+      "challenger_agent_state_version": "banana",
+      "expected_reasons": ["unknown_version"],
+      "expected_approved": false
+    },
+    "rejected_version": {
+      "expected_reasons": ["version_rejected"],
+      "expected_approved": false
+    },
+    "override_empty_ack": {
+      "acknowledged_regressions": [],
+      "expected_reasons": ["override_unacknowledged"],
+      "expected_approved": false,
+      "expected_regression_count": 2
+    },
+    "override_partial_ack": {
+      "acknowledged_regressions": ["CASE-001"],
+      "expected_reasons": ["override_unacknowledged"],
+      "expected_approved": false,
+      "expected_regression_count": 2
+    },
+    "override_full_ack": {
+      "acknowledged_regressions": ["CASE-001", "CASE-002"],
+      "expected_approved": true,
+      "expected_gate_decision": "override_by_user"
+    },
+    "runs_bool": {
+      "runs_per_case": true,
+      "expected_failure_code": "invalid_request"
+    },
+    "runs_fraction": {
+      "runs_per_case": 0.5,
+      "expected_failure_code": "invalid_request"
+    },
+    "runs_float_integer": {
+      "runs_per_case": 2,
+      "expected_runs_per_case": 2,
+      "expected_evaluation_id": "b3b5b0201e0e40348890123578cbe211c2e5a7654276a19b75dbb3adae255ea9"
+    },
+    "best_tie_shuffled": {
+      "expected_best_version": 2
+    },
+    "rng_fractional_seed": {
+      "seed": 7.9,
+      "values": [
+        0.011704753153026104, 0.06195825757458806, 0.97690763277933, 0.6990287057124078,
+        0.5214452685322613, 0.4055216880515218, 0.4662326325196773, 0.23992518591694534
+      ]
+    },
+    "rubric_isolation": {
+      "benchmark": {
+        "id": "rubric-isolation",
+        "status": "published",
+        "cases": [
+          {
+            "id": "CASE-001",
+            "prompt": "Write the alpha report.",
+            "rubric": "grade against the secret rubric"
+          },
+          {
+            "id": "CASE-002",
+            "prompt": "Write the beta report."
+          }
+        ]
+      },
+      "expected_case_inputs": {
+        "CASE-001": {
+          "id": "CASE-001",
+          "prompt": "Write the alpha report."
+        },
+        "CASE-002": {
+          "id": "CASE-002",
+          "prompt": "Write the beta report."
+        }
+      }
+    },
+    "incomplete_evidence": {
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-OK",
+      "expected_reasons": ["incomplete_evidence"],
+      "expected_approved": false
+    },
+    "rollback_scope": {
+      "approved_content": "RSI-GOOD-A RSI-GOOD-B",
+      "evaluated_only_content": "RSI-OK",
+      "expected_refusal": "v3 was never approved",
+      "expected_current_after_refusal": 2,
+      "expected_current_at_root": 1,
+      "expected_current_at_approved": 2
+    },
+    "inconsistent_evidence": {
+      "baseline_content": "RSI-GOOD-B",
+      "challenger_content": "RSI-GOOD-A RSI-OK",
+      "tampered_case_id": "CASE-002",
+      "tampered_mean": 100,
+      "expected_reasons": ["inconsistent_evidence"],
+      "expected_approved": false,
+      "expected_current_version": 1
+    },
+    "inconsistent_evidence_resealed_id": {
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "score_lift": 5,
+      "expected_reasons": ["inconsistent_evidence"],
+      "expected_approved": false
+    },
+    "candidate_mismatch": {
+      "root_content": "RSI-OK",
+      "unevaluated_content": "A-two",
+      "foreign_content": "RSI-GOOD-A RSI-GOOD-B",
+      "expected_reasons": ["candidate_mismatch"],
+      "expected_approved": false,
+      "expected_current_version": 1,
+      "expected_challenger_status": "committed"
+    },
+    "root_reject_atomic": {
+      "root_content": "RSI-OK",
+      "expected_gate_reasons": ["score_did_not_improve"],
+      "expected_gate_approved": false,
+      "expected_refusal": "cannot reject the root while it is current",
+      "expected_root_status": "committed",
+      "expected_current_version": 1
+    },
+    "mutation_copy": {
+      "root_files": {
+        "AGENTS.md": "original"
+      },
+      "seed": 1,
+      "expected_root_files": {
+        "AGENTS.md": "original"
+      },
+      "expected_child_files": {
+        "AGENTS.md": "child"
+      }
+    },
+    "failed_record_refuses": {
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "expected_reasons": ["incomplete_matrix"],
+      "expected_approved": false
+    },
+    "invalid_score_refuses": {
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "tampered_case_id": "CASE-001",
+      "tampered_scores": [90, 110],
+      "expected_reasons": ["invalid_score"],
+      "expected_approved": false
+    },
+    "root_reject_when_not_current": {
+      "root_content": "RSI-OK",
+      "approved_content": "RSI-GOOD-A RSI-GOOD-B",
+      "expected_refusal": "cannot reject the root",
+      "expected_root_status": "committed",
+      "expected_current_before_reject": 2,
+      "expected_current_after_reject": 1,
+      "expected_rejected_version": 2
+    },
+    "evaluation_copy": {
+      "root_content": "RSI-OK",
+      "runs_per_case": 2,
+      "expected_seen_content": "RSI-OK",
+      "expected_root_files": {
+        "AGENTS.md": "RSI-OK"
+      },
+      "expected_failure_code": "evaluation_failed",
+      "expected_failed_runs": 4
+    },
+    "lesson_copy": {
+      "lesson": {
+        "text": "original",
+        "agent_state_version": "v1",
+        "benchmark_id": "b"
+      },
+      "mutated_text": "modified",
+      "seed": 1,
+      "expected_entry": {
+        "id": "bc5fbe37ab414448eaa6eb08fa13c238b55f15871f9aa7aefadab1f20fb317f6",
+        "text": "original",
+        "agent_state_version": "v1",
+        "benchmark_id": "b"
+      }
+    },
+    "boolean_scores": {
+      "judge_values": [true, false],
+      "expected_failure_code": "evaluation_failed",
+      "expected_failure_reasons": [
+        "judge score out of range: true",
+        "judge score out of range: false"
+      ],
+      "runs_per_case": 2,
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "tampered_case_id": "CASE-001",
+      "tampered_score_sets": [
+        [true, true],
+        [false, false]
+      ],
+      "expected_update_reasons": ["invalid_score"],
+      "expected_update_approved": false
+    },
+    "negative_usage_cancellation": {
+      "files": { "AGENTS.md": "same" },
+      "runs_per_case": 2,
+      "score": 80,
+      "baseline_input_tokens": [1, 1],
+      "challenger_input_tokens": [-1, 2],
+      "control_input_tokens": [1, 1],
+      "cost_usd": 0.01,
+      "duration_ms": 10,
+      "output_tokens": 5,
+      "expected_failure_code": "evaluation_failed",
+      "expected_failed_run_indices": [0],
+      "expected_update_reasons": ["incomplete_matrix"],
+      "expected_control_reasons": ["not_pareto_improved"],
+      "expected_current_version": 1
+    },
+    "null_cost_usage": {
+      "files": { "AGENTS.md": "same" },
+      "runs_per_case": 2,
+      "score": 80,
+      "cost_usd": null,
+      "duration_ms": 10,
+      "tokens": { "input": 1, "output": 1 },
+      "expected_failure_code": "evaluation_failed",
+      "expected_failed_runs": 2,
+      "expected_judge_calls": 0
+    },
+    "tampered_negative_usage_resealed": {
+      "baseline_content": "RSI-OK",
+      "challenger_content": "RSI-GOOD-A RSI-GOOD-B",
+      "mutations": [
+        { "field": "cost_usd", "value": -0.01 },
+        { "field": "duration_ms", "value": -1 },
+        { "field": "tokens.input", "value": -1 },
+        { "field": "tokens.output", "value": -1 },
+        { "field": "tokens.input", "value": 1.5 },
+        { "field": "tokens.output", "value": 0.5 }
+      ],
+      "expected_reasons": ["invalid_usage"],
+      "expected_approved": false
+    }
+  },
+  "evaluation_id_runs_float": {
+    "note": "The evaluation_id input with runs_per_case spelled as the float 2.0 (JSON stores the integer 2; each SDK passes the float literal 2.0 when replaying). JS String(2.0) is '2' and the Python SDK normalizes integer-valued floats to int, so both must reproduce the integer hex exactly. Bool, non-integer and non-finite runs stay rejected at the evaluate entry and the gate; this vector loosens nothing.",
+    "input": {
+      "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+      "bundle_sha256": "absent",
+      "agent_state_version": "v2",
+      "runs_per_case": 2,
+      "metrics": {
+        "score": 62.5,
+        "cost_usd": 0.012,
+        "duration_ms": 8300,
+        "tokens": { "input": 18000, "output": 4200 }
+      }
+    },
+    "hex": "6048730df3f1ab213b160c403cf20cea3e79b825eb22d50e89256cde06de9235"
+  }
+}

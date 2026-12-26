@@ -182,6 +182,7 @@
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
+    "@prismshadow/rsi": "workspace:*",
     "@types/mdast": "^4.0.4",
     "@types/which": "^3.0.4",
     "@types/ws": "^8.18.1",

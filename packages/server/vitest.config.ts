@@ -144,6 +144,10 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../packages/hmr/src", import.meta.url)),
       },
       {
+        find: "@prismshadow/rsi",
+        replacement: fileURLToPath(new URL("../../packages/rsi/src", import.meta.url)),
+      },
+      {
         find: "@prismshadow/penguin-ui/chat-markdown",
         replacement: fileURLToPath(
           new URL("../../packages/ui/src/markdown/index.ts", import.meta.url),
