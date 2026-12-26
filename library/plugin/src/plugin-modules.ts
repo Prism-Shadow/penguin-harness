@@ -56,6 +56,7 @@ import type {
   PluginModuleRequestsResponse,
   PluginModuleState,
   PluginModuleStatus,
+  PluginModulesChangedEvent,
 } from "./types.js";
 import type {
   PluginChannels,
@@ -92,14 +93,7 @@ interface Running {
 /** The requester of a row no person was behind (company mode's reconcile). */
 const NOBODY = "";
 
-/**
- * A library plugin's server module changed on this server, through an Agent install or the
- * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No
- * payload: a page re-reads what it shows (an Agent's plugins, the Plugins page, the
- * administrator's request list). To the administrator, and to the users of the Project the
- * row belongs to; never a toast.
- */
-export type PluginModulesChangedEvent = { type: "plugin_modules_changed" };
+export type { PluginModulesChangedEvent };
 const CHANGED: PluginModulesChangedEvent = { type: "plugin_modules_changed" };
 
 /** Why an enable that re-assembled did not take: the platform logs the boot error itself. */

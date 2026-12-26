@@ -1,16 +1,17 @@
-# Slim server API type facade without export drift
+# Extract pure wire-DTO subpaths and collapse server API facade
 
 - **Date:** 2026-12-27
 - **Type:** refactor
-- **Scope:** `server`
+- **Scope:** `server`, `library`
 - **PR:** [#2547](https://github.com/Prism-Shadow/penguin-harness/pull/2547)
 
 [中文版](2026-12-27-api-types-facade-slim.zh.md)
 
-Slimmed `packages/server/src/api/types.ts` (`@prismshadow/penguin-server/api`) from 1,317 lines to 753 lines while preserving all 663 exported symbols (17 runtime exports and 646 type exports) unchanged.
+Extracted browser-safe wire-DTO subpaths across all 16 domain libraries and collapsed `packages/server/src/api/types.ts` (`@prismshadow/penguin-server/api`) from 1,317 lines to 275 lines while preserving every previously exported type and runtime symbol unchanged.
 
 ## Details
 
-- Removed unused imports and duplicate `import type` + `export type` forwarding pairs, keeping only the 18 local `import type` bindings referenced by `UiPrefs` and the `ServerEvent` / `MachineEvent` unions.
-- Consolidated split re-export blocks by package and switched five pure wire-DTO subpaths (`@prismshadow/penguin-library-messaging/vocabulary`, `@prismshadow/penguin-library-organization/types`, `@prismshadow/penguin-library-plugin/types`, `@prismshadow/penguin-library-session/contract`, and `@prismshadow/penguin-library-workbench/api-types`) to `export type *`.
-- Dropped six redundant `@prismshadow/penguin-library-trace` type forwards already supplied by `@prismshadow/penguin-library-session/contract`, and kept explicit `export type { ... }` lists for subpaths that still mix internal or Node-only types.
+- Added `./types` subpaths (browser-safe wire DTOs, wire events, and shared constants) to `library/agent-api`, `library/auth`, `library/http`, `library/machine`, `library/model`, `library/observability`, `library/project`, and `library/trace`, keeping backwards-compatible re-exports in every original source file.
+- Separated Node-only and server-only symbols out of existing pure wire-DTO subpaths: moved `AgentConfigView`, `AgentListItem`, `ModuleActor`, and `AgentCreation` from `library/agent/src/types.ts` to `library/agent/src/contract.ts`; moved `WebFiles` from `library/setting/src/types.ts` to `library/setting/src/theme-store.ts`; and moved `WorkspaceFileContent`, `WorkspaceFileStream`, `WorkspaceFileReadOptions`, and `WorkspaceFileStat` from `library/workspace/src/types.ts` to `library/workspace/src/contract.ts`.
+- Consolidated remaining wire DTOs and stream event unions into `library/organization/src/types.ts`, `library/plugin/src/types.ts`, `library/session/src/contract.ts`, `library/setting/src/types.ts`, `library/workbench/src/api-types.ts`, `library/workspace/src/drafts.ts`, and `library/workspace/src/types.ts`.
+- Collapsed `packages/server/src/api/types.ts` to `UiPrefs` / `PrefsResponse`, `ServerEvent` / `MachineEvent` / `ScheduleServerEvent`, `export type *` forwards over all 16 pure wire-DTO subpaths, explicit disambiguations for structurally duplicated names, and the 17 runtime constant/helper exports.

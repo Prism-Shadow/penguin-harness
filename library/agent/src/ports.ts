@@ -19,7 +19,8 @@ import type {
   SessionSandbox,
   SessionStatus,
 } from "@prismshadow/penguin-library-session";
-import type { Employment, ModuleActor, UnreadableChart } from "./types.js";
+import type { ModuleActor } from "./contract.js";
+import type { Employment, UnreadableChart } from "./types.js";
 
 /** Where the harness root is. The server's `Paths` capability satisfies this structurally. */
 @Interface()

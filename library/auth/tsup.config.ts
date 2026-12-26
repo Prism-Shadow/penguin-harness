@@ -22,6 +22,7 @@ export default defineConfig({
     "src/reset-admin-password.ts",
     "src/runtime-state.ts",
     "src/service.ts",
+    "src/types.ts",
     "src/repos/auth-sessions.ts",
     "src/repos/background-images.ts",
     "src/repos/index.ts",

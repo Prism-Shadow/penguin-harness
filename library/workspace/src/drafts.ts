@@ -16,6 +16,15 @@
  * (`session:<sessionId>`); `a2ui` — a reply's form answers in progress
  * (`a2ui:<sessionId>:<block>`).
  */
+/**
+ * Route id for a draft chat (`/chat/new`): the Session hasn't been persisted yet — the user may
+ * still want to change the model or configure a key first. The actual Session is only created
+ * once **the first message is sent**. Real session ids always start with `session-`, so there's
+ * no collision; nor with parked draft conversations, whose route ids start with `draft-`.
+ * Shared so the desktop tray's "New Session" opens the same draft route the Web App uses.
+ */
+export const DRAFT_SESSION_ID = "new";
+
 export const DRAFT_KINDS = ["chat", "parked", "org", "channel", "session", "a2ui"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 

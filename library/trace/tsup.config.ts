@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     "src/index.ts",
     "src/trace.ts",
+    "src/types.ts",
     "src/repos/index.ts",
     "src/repos/trace-index.ts",
     "src/ports.ts",

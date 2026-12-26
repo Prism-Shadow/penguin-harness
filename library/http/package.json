@@ -156,6 +156,10 @@
       "types": "./dist/socket-stream-answer.d.ts",
       "import": "./dist/socket-stream-answer.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./typescript": {
       "types": "./dist/typescript.d.ts",
       "import": "./dist/typescript.js"

@@ -35,6 +35,10 @@
       "types": "./dist/project.d.ts",
       "import": "./dist/project.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"

@@ -18,18 +18,10 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
-import type { Auth, UserInfo } from "./auth.js";
+import type { Auth } from "./auth.js";
+import type { AuthLoginRequest, AuthResponse } from "./types.js";
 
-/** POST /api/auth/login's body. */
-export interface AuthLoginRequest {
-  userId: string;
-  password: string;
-}
-
-/** POST /api/auth/login. */
-export interface AuthResponse {
-  user: UserInfo;
-}
+export type { AuthLoginRequest, AuthResponse };
 
 /** What the group reaches: the service and the cookie settings. */
 export interface AuthRouteDeps {

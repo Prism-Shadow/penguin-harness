@@ -14,7 +14,23 @@ import type { ProjectLifecycle } from "./project.js";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
 import type { ProjectMachines } from "./ports.js";
 import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
-import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
+import type {
+  ProjectCreateRequest,
+  ProjectCreateResponse,
+  ProjectDeleteResponse,
+  ProjectUpdateRequest,
+  ProjectUpdateResponse,
+  ProjectsResponse,
+} from "./types.js";
+
+export type {
+  ProjectCreateRequest,
+  ProjectCreateResponse,
+  ProjectDeleteResponse,
+  ProjectUpdateRequest,
+  ProjectUpdateResponse,
+  ProjectsResponse,
+};
 
 /** What this route group reaches — bound by the module below. */
 export interface ProjectsRouteDeps {
@@ -25,42 +41,6 @@ export interface ProjectsRouteDeps {
   /** The machines this Project uses carry its name too (machines/service.ts). */
   machines: ProjectMachines;
 }
-
-/** The projects answer the list and the create/update responses carry (see the server's api/types.ts). */
-export interface ProjectsResponse {
-  projects: ProjectSummary[];
-}
-
-export interface ProjectCreateRequest {
-  /**
-   * Semantic id, specified by the creator: `^[a-z][a-z0-9_-]{1,63}$`, immutable after creation.
-   * Non-admins must prefix it with `<username>-` (the web input locks the prefix segment);
-   * admins are unrestricted.
-   */
-  projectId: string;
-  /** Display name; defaults to projectId. */
-  name?: string;
-}
-
-export interface ProjectCreateResponse {
-  project: ProjectSummary;
-}
-
-export interface ProjectUpdateRequest {
-  /** New display name. The projectId itself is immutable — only this label can change. */
-  name: string;
-}
-
-export interface ProjectUpdateResponse {
-  project: ProjectSummary;
-}
-
-/**
- * DELETE /api/projects/:projectId when the deletion left files on disk (200; 204 when it left
- * nothing). The Project is deleted either way; what is named here are the entries of its folder
- * the operating system would not let the server remove, each with the OS's code.
- */
-export type ProjectDeleteResponse = SkippedPaths;
 
 export function projectsRoutes(deps: ProjectsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();

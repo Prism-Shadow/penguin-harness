@@ -1,10 +1,8 @@
 /**
- * The workspace domain's API vocabulary: the Files panel's list/search/write/move/create/stat
- * shapes and the file-content read the preview and download serve. Moved from the server's
- * api/types.ts and workspace-files-service.ts so the contract lives beside its implementation
- * (services+http+cli restack S4). One package, no server dependencies — packages/server
- * imports these; nothing here imports the server.
+ * The workspace domain's browser-safe wire DTOs: Files panel list/search/write/move/create/stat,
+ * directory picker shapes, and directory-skill discovery shapes.
  */
+import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 
 /** Workspace file entry (Files tab). */
 export interface WorkspaceFileEntry {
@@ -107,51 +105,17 @@ export interface FilesStatResponse {
   existing: string[];
 }
 
-export interface WorkspaceFileContent {
-  data: Buffer;
-  fileName: string;
-  contentType: string;
-  /**
-   * Which kind of scriptable document this is, or false. Both kinds would execute scripts if
-   * a browser rendered them as a same-origin document, but they need different inline
-   * handling: `"html"` falls back to plain text, while `"svg"` keeps its real type so an
-   * `<img>` can render it (an image never runs the SVG's scripts) and is served with a
-   * sandbox CSP so a direct navigation to it stays inert. See the file-content routes.
-   */
-  scriptable: "html" | "svg" | false;
-  /** True when a bounded preview returned only the beginning of the file. */
-  truncated?: boolean;
-  /** The file's version at the moment it was read — the service module's `fileVersion` computes it. */
-  version: string;
+/** One Skill found in a picked directory: metadata plus which of the two layouts it came from. */
+export interface DirectorySkillItem extends SkillMetadataItem {
+  /** `.agents/skills` or `.claude/skills` — shown so the origin of an offered Skill is visible. */
+  source: string;
 }
-/**
- * A file opened for a streamed download: what a read reports, minus the bytes, plus the size —
- * all taken from one open handle, so the length a response promises and the bytes it streams
- * describe the same file even when an Agent rewrites the path meanwhile.
- */
-export interface WorkspaceFileStream {
-  fileName: string;
-  contentType: string;
-  /** The file's version at the moment it was opened (see WorkspaceFileContent). */
-  version: string;
-  size: number;
-  /**
-   * Streams bytes `start` to `end`, both inclusive, and closes the handle when the stream ends,
-   * fails or is cancelled. Called at most once.
-   */
-  stream(start: number, end: number): ReadableStream<Uint8Array>;
-  /** Closes the handle without streaming (a refused range). Safe to call after `stream`. */
-  close(): Promise<void>;
-}
-export interface WorkspaceFileReadOptions {
-  /** Return at most this many bytes. Used for bounded text previews. */
-  maxBytes?: number;
-}
-/** One existing file from a batch existence check, with the time it was last written. */
-export interface WorkspaceFileStat {
-  /** The path as it was asked for, not its canonical form. */
-  rel: string;
-  mtimeMs: number;
+
+export interface DirectorySkillsResponse {
+  /** Absolute path that was scanned (realpath). */
+  path: string;
+  /** Installable Skills found under the directory's Skill layouts; empty when it carries none. */
+  skills: DirectorySkillItem[];
 }
 
 /** Server directory browsing (the Workspace picker): starts from the home directory by default, can navigate up to the root. */
