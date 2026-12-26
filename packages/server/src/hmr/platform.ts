@@ -671,9 +671,11 @@ async function createInner(
       }
       return { name, dir: found.dir };
     });
-    for (const { name, dir } of resolvedAppSources) {
-      await installBuiltinPackage(caps.config.root, name, dir, { overwriteUser: true });
-    }
+    await Promise.all(
+      resolvedAppSources.map(({ name, dir }) =>
+        installBuiltinPackage(caps.config.root, name, dir, { overwriteUser: true }),
+      ),
+    );
 
     const loadedApp = await loadPluginSpecifiers(
       requiredAppPlugins,

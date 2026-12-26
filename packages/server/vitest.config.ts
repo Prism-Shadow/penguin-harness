@@ -249,6 +249,13 @@ export default defineConfig({
   test: {
     server: {
       deps: {
+        // Staged/installed library app-plugins (`@prismshadow/penguin-library-*/dist/*.js`,
+        // whether flat-staged or installed under `<root>/plugins/node_modules/`) are already
+        // self-contained esbuild ESM bundles. Keep them external so Vite's SSR runner never
+        // transforms pre-bundled `dist/*.js` files (which both balloons worker heap and bypasses
+        // Node's native ESM `registerHooks` cache-busting on hot reload). Keep the `inline` rules
+        // below scoped to workspace `node_modules` copies, excluding `<root>/plugins/node_modules/`.
+        external: [/@prismshadow[/\\]penguin-library-[^/\\]+[/\\]dist[/\\].*\.js(?:\?|$)/],
         // The setting domain library (an externalized node_modules package) imports the
         // theme-pack and the UI package's pack rules, whose package exports are TypeScript
         // sources; left external, the run's Node loader reaches them and refuses the
@@ -261,9 +268,9 @@ export default defineConfig({
         // the vite-resolved copy never reaches. Inline puts those imports back through
         // vite's resolver, whose dedupe entry below keeps one core copy.
         inline: [
-          /@prismshadow\/penguin-library-setting/,
-          /@prismshadow\/penguin-library-project/,
-          /@prismshadow\/penguin-library-model/,
+          /(?:^|(?<!plugins[/\\])node_modules[/\\])@prismshadow[/\\]penguin-library-setting/,
+          /(?:^|(?<!plugins[/\\])node_modules[/\\])@prismshadow[/\\]penguin-library-project/,
+          /(?:^|(?<!plugins[/\\])node_modules[/\\])@prismshadow[/\\]penguin-library-model/,
           /@prismshadow\/penguin-theme-pack/,
           /@prismshadow\/penguin-ui/,
         ],

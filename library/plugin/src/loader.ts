@@ -32,7 +32,7 @@ import {
   readPluginTable,
 } from "@prismshadow/penguin-core/plugin-host";
 import type { PluginDeclaration } from "@prismshadow/penguin-core/plugin-host";
-import { findPackageJSON } from "node:module";
+import { findPackageJSON, registerHooks } from "node:module";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -52,17 +52,23 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import type { LoadedPlugin } from "./host.js";
 import { PluginHost, pluginHostFrom } from "./host.js";
 import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
+import { isInsideRoot, resolveConfinedPackageEntry } from "./vet.js";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
 
-function isBuiltinStagedInManifest(manifestFile: string, name: string): boolean {
+function builtinArchiveSpecInManifest(manifestFile: string, name: string): string | null {
   try {
     const raw = JSON.parse(readFileSync(manifestFile, "utf8")) as {
       dependencies?: Record<string, unknown>;
     };
-    return isBuiltinArchiveSpec(raw.dependencies?.[name]);
+    const spec = raw.dependencies?.[name];
+    return typeof spec === "string" && isBuiltinArchiveSpec(spec) ? spec : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function isBuiltinStagedInManifest(manifestFile: string, name: string): boolean {
+  return builtinArchiveSpecInManifest(manifestFile, name) !== null;
 }
 
 /**
@@ -229,11 +235,6 @@ export async function committedAssetsDir(root: string): Promise<string | null> {
  * package (`node_modules` upward from the base): its directory, its manifest, and the base
  * that found it — or null. Nothing about the package is assumed: it is whatever npm put there.
  */
-function isInsideDir(root: string, candidate: string): boolean {
-  const rel = path.relative(root, candidate);
-  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
-}
-
 function resolveFlatPackage(
   specifier: string,
   base: PluginBase,
@@ -265,7 +266,7 @@ function resolveFlatPackage(
   } catch {
     return null;
   }
-  if (!isInsideDir(realRoot, realPkg)) return null;
+  if (!isInsideRoot(realRoot, realPkg)) return null;
   const manifest = path.join(realPkg, "package.json");
   if (packageNameOf(manifest) !== specifier) return null;
   return { dir: realPkg, manifest, base };
@@ -303,11 +304,11 @@ export function resolvePluginPackage(
   return null;
 }
 
-/** Where a specifier resolves from — the entry file and the base that found it — or null. */
+/** Where a specifier resolves from — the entry file and the base that found it — or an entry error / null. */
 function resolvePlugin(
   specifier: string,
   bases: readonly PluginBase[],
-): { file: string; base: PluginBase } | null {
+): { file: string; base: PluginBase } | { error: string } | null {
   // A path IS the entry: what the operator named is the file to import, whatever the
   // package above it declares (the dev-checkout path).
   if (path.isAbsolute(specifier)) {
@@ -320,20 +321,19 @@ function resolvePlugin(
   if (!PACKAGE_NAME.test(specifier)) return null;
   const found = resolvePluginPackage(specifier, bases);
   if (found === null) return null;
-  // core's rule: `exports["."]`, else `main`, else `index.js` (a package of content alone has none).
+  if (found.base.flat === true) {
+    const confined = resolveConfinedPackageEntry(found.dir, {
+      rootReal: found.dir,
+      explicitEntry: true,
+      rejectNodeModules: true,
+    });
+    if (confined.status !== "ok") {
+      return { error: `'${specifier}' declares an invalid or missing entry` };
+    }
+    return { file: confined.path, base: found.base };
+  }
   const file = packageEntry(found.dir);
   if (file === null) return null;
-  if (found.base.flat === true) {
-    if (!existsSync(file)) return null;
-    let realEntry: string;
-    try {
-      realEntry = realpathSync(file);
-    } catch {
-      return null;
-    }
-    if (!isInsideDir(found.dir, realEntry)) return null;
-    return { file: realEntry, base: found.base };
-  }
   return { file, base: found.base };
 }
 
@@ -375,11 +375,53 @@ function entryStamp(file: string): number | null {
   }
 }
 
+const RELATIVE_BUST_HOOK_KEY = Symbol.for("penguin.plugin.relativeCacheBustHook");
+
+/**
+ * Propagates `?v=<stamp>` from a versioned plugin entry import to its relative (`./` / `../`)
+ * ESM sub-modules so multi-file / splitting plugins updated in place under `<root>/plugins/`
+ * evaluate fresh chunks while keeping one shared module graph per generation.
+ */
+function ensureRelativeCacheBustHook(): void {
+  const g = globalThis as Record<symbol, boolean | undefined>;
+  if (g[RELATIVE_BUST_HOOK_KEY]) return;
+  g[RELATIVE_BUST_HOOK_KEY] = true;
+  if (typeof registerHooks !== "function") return;
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const resolved = nextResolve(specifier, context);
+      if (
+        context.parentURL &&
+        (specifier.startsWith("./") || specifier.startsWith("../")) &&
+        resolved.url.startsWith("file://")
+      ) {
+        const version = new URL(context.parentURL).searchParams.get("v");
+        if (version !== null) {
+          const url = new URL(resolved.url);
+          if (!url.searchParams.has("v")) {
+            url.searchParams.set("v", version);
+            return { ...resolved, url: url.href };
+          }
+        }
+      }
+      return resolved;
+    },
+  });
+}
+
+/**
+ * Process-local module cache for content-addressed built-in archive installs
+ * (`file:archives/builtin-<slug>-<digest>.tgz`). Keeps at most one entry per package name so
+ * separate data roots running the exact same immutable built-in build share one evaluated ESM
+ * module graph instead of duplicating megabytes of immortal V8 bytecode per root, while any
+ * digest change (e.g. a hot-pushed generation) misses and evaluates fresh.
+ */
+const builtinModuleCache = new Map<string, { spec: string; module: unknown }>();
+
 /**
  * Resolved against the data root and the installation, never the bundle's location. The
- * import URL carries the entry's stamp, so a file rewritten in place is evaluated again
- * rather than answered from the module cache. (Only the entry: what it imports by relative
- * path stays cached, which a bundled plugin — one file — does not notice.)
+ * import URL carries the entry's stamp, and the relative-import hook propagates that stamp to
+ * split chunks so a multi-file package rewritten in place is evaluated fresh on reload.
  */
 async function importPlugin(
   specifier: string,
@@ -388,12 +430,30 @@ async function importPlugin(
 ): Promise<{ module: unknown; file: string | null; stamp: number | null }> {
   const resolved = resolvePlugin(specifier, bases);
   if (resolved !== null) {
+    if ("error" in resolved) {
+      throw new Error(resolved.error);
+    }
     if (!existsSync(resolved.file)) {
       throw new Error(`the package's entry file does not exist: ${resolved.file}`);
     }
     const stamp = entryStamp(resolved.file);
+    const builtinSpec =
+      resolved.base.flat === true || resolved.base.program === true
+        ? null
+        : builtinArchiveSpecInManifest(resolved.base.file, specifier);
+    if (builtinSpec !== null) {
+      const cached = builtinModuleCache.get(specifier);
+      if (cached !== undefined && cached.spec === builtinSpec) {
+        return { module: cached.module, file: resolved.file, stamp };
+      }
+    }
+    if (stamp !== null) ensureRelativeCacheBustHook();
     const url = pathToFileURL(resolved.file).href + (stamp === null ? "" : `?v=${stamp}`);
-    return { module: await import(url), file: resolved.file, stamp };
+    const module = await import(url);
+    if (builtinSpec !== null) {
+      builtinModuleCache.set(specifier, { spec: builtinSpec, module });
+    }
+    return { module, file: resolved.file, stamp };
   }
   if (strict) {
     throw new Error(`cannot resolve '${specifier}' from the selected plugin base`);
@@ -432,6 +492,9 @@ export async function readPluginDeclaration(
     return {
       error: `'${specifier}' is not installed on this machine (nothing under <root>/plugins, the shipped plugins or the installation resolves it)`,
     };
+  }
+  if ("error" in resolved) {
+    return { error: resolved.error };
   }
   if (!existsSync(resolved.file)) {
     return { error: `the package's entry file does not exist: ${resolved.file}` };
@@ -598,10 +661,14 @@ export async function loadPluginSpecifiers(
     }
     const held = reuse.get(specifier);
     const heldFile = held?.file;
+    const resolved =
+      held !== undefined && heldFile != null ? resolvePlugin(specifier, bases) : null;
     if (
       held !== undefined &&
       heldFile != null &&
-      heldFile === resolvePlugin(specifier, bases)?.file &&
+      resolved !== null &&
+      "file" in resolved &&
+      heldFile === resolved.file &&
       held.stamp === entryStamp(heldFile)
     ) {
       loaded.push(held);

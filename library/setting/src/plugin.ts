@@ -16,6 +16,7 @@ import { PluginModuleRequestsRepo } from "./repos/plugin-module-requests.js";
 import { ProjectDataMigrationsRepo } from "./repos/project-data-migrations.js";
 import { ServerSettingsRepo } from "./repos/server-settings.js";
 import { UiPrefsRepo } from "./repos/ui-prefs.js";
+import { SettingsSchema } from "./schema.js";
 import { Settings, UiPrefsStore } from "./setting.js";
 import { StartPageModule } from "./start-page.js";
 
@@ -28,6 +29,7 @@ export class SettingsModule {}
 
 export default {
   modules: [
+    SettingsSchema,
     SettingsModule,
     PluginModuleRequestsRepo,
     PluginModulePreinstallsRepo,

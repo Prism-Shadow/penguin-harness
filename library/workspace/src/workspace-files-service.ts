@@ -29,6 +29,8 @@ import { HttpError } from "@prismshadow/penguin-library-http";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import { Component } from "@prismshadow/penguin-core/kernel";
 import type { WorkspaceFiles } from "./contract.js";
+import { contentTypeForPath, MAX_UPLOAD_BYTES } from "./workspace-file-policy.js";
+export { MAX_UPLOAD_BYTES, streamsInline } from "./workspace-file-policy.js";
 
 /**
  * Per-file cap on a whole read: a read puts the file in memory, which only an inline preview
@@ -38,8 +40,6 @@ import type { WorkspaceFiles } from "./contract.js";
 const MAX_READ_BYTES = 50 * 1024 * 1024;
 /** How much a streamed answer reads per pull. */
 const STREAM_CHUNK_BYTES = 256 * 1024;
-/** Upload cap (stays within the 20MB request body limit even after base64 encoding). */
-export const MAX_UPLOAD_BYTES = 14 * 1024 * 1024;
 
 /**
  * Search caps. Both bound the work, not the relevance: the walk stops at whichever comes
@@ -50,61 +50,6 @@ export const SEARCH_MAX_HITS = 200;
 export const SEARCH_MAX_ENTRIES = 20000;
 /** Longest accepted query: past this it is not a name any entry could carry, so refuse rather than walk the Workspace for it. */
 export const SEARCH_MAX_QUERY_LEN = 100;
-
-const CONTENT_TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".htm": "text/html; charset=utf-8",
-  ".txt": "text/plain; charset=utf-8",
-  ".md": "text/markdown; charset=utf-8",
-  ".json": "application/json",
-  ".js": "text/javascript; charset=utf-8",
-  ".ts": "text/plain; charset=utf-8",
-  ".tsx": "text/plain; charset=utf-8",
-  ".py": "text/plain; charset=utf-8",
-  ".sh": "text/plain; charset=utf-8",
-  ".yaml": "text/plain; charset=utf-8",
-  ".yml": "text/plain; charset=utf-8",
-  ".toml": "text/plain; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".csv": "text/plain; charset=utf-8",
-  ".log": "text/plain; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".avif": "image/avif",
-  ".bmp": "image/bmp",
-  ".ico": "image/x-icon",
-  ".pdf": "application/pdf",
-  // Media is inert — a player never runs script — and its real type is what lets every browser
-  // play it inline: under `nosniff`, a stricter player refuses `application/octet-stream`.
-  ".mp4": "video/mp4",
-  ".m4v": "video/mp4",
-  ".webm": "video/webm",
-  ".mov": "video/quicktime",
-  ".ogv": "video/ogg",
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".oga": "audio/ogg",
-  ".opus": "audio/ogg",
-  ".m4a": "audio/mp4",
-  ".aac": "audio/aac",
-  ".flac": "audio/flac",
-};
-
-/**
- * Whether the inline answer for `rel` streams from an open handle, by byte range, rather than
- * being read whole: a video or audio file, which a player reads a piece at a time — the start,
- * then wherever a seek lands — and which is often far past the whole-read cap. Decided by the
- * name, as the file's type is.
- */
-export function streamsInline(rel: string): boolean {
-  const type = CONTENT_TYPES[path.extname(rel).toLowerCase()] ?? "";
-  return type.startsWith("video/") || type.startsWith("audio/");
-}
 
 /**
  * A file's version marker: the weak size+mtime validator the static asset route already
@@ -508,7 +453,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     return {
       data,
       fileName: path.basename(file),
-      contentType: CONTENT_TYPES[ext] ?? "application/octet-stream",
+      contentType: contentTypeForPath(file),
       scriptable: ext === ".html" || ext === ".htm" ? "html" : ext === ".svg" ? "svg" : false,
       ...(truncated ? { truncated: true } : {}),
       version: fileVersion(stat),
@@ -551,10 +496,9 @@ export class WorkspaceFilesService implements WorkspaceFiles {
       closed = true;
       await handle.close().catch(() => undefined);
     };
-    const ext = path.extname(file).toLowerCase();
     return {
       fileName: path.basename(file),
-      contentType: CONTENT_TYPES[ext] ?? "application/octet-stream",
+      contentType: contentTypeForPath(file),
       version: fileVersion(stat),
       size: stat.size,
       stream(start, end) {
