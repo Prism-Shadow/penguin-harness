@@ -1,9 +1,21 @@
 import type { WorkbenchPackage, WorkbenchResponse } from "@prismshadow/penguin-server/plugin";
 
-type Order = { id: string; name: string; amount: number; due: string; note: string; done: boolean };
+type Order = {
+  id: string;
+  name: string;
+  kind: string;
+  amount: number;
+  due: string;
+  note: string;
+  done: boolean;
+};
+const KINDS = ["sale", "repair", "rental"];
 
 /** A code, not a sentence: the page says it in the reader's language (TEXT, `refused`). */
-const refused = (error: "name" | "amount"): WorkbenchResponse => ({ status: 400, body: { error } });
+const refused = (error: "name" | "kind" | "amount"): WorkbenchResponse => ({
+  status: 400,
+  body: { error },
+});
 
 export default {
   modules: {
@@ -33,11 +45,14 @@ export default {
                   const sent = req.body as (Partial<Order> & { was?: Partial<Order> }) | null;
                   const name = String(sent?.name ?? "").trim();
                   const amount = Number(sent?.amount);
+                  const kind = String(sent?.kind ?? "");
                   if (!name) return refused("name");
+                  if (!KINDS.includes(kind)) return refused("kind");
                   if (!(amount >= 0)) return refused("amount");
                   const order: Order = {
                     id: id ?? crypto.randomUUID(),
                     name,
+                    kind,
                     amount,
                     due: String(sent?.due ?? ""),
                     note: String(sent?.note ?? ""),
