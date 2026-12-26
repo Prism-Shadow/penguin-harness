@@ -134,6 +134,7 @@ import {
   TraceTarget,
   TraceTitle,
   useKitLocale,
+  formatTokenCount,
   useSidebar,
 } from "@prismshadow/penguin-kit"
 
@@ -611,7 +612,7 @@ function ChatFacts() {
   const { t } = useCopy()
   const facts = [
     { icon: <CircleDollarSignIcon />, term: t.cost, value: usd(uploadCost) },
-    { icon: <DatabaseIcon />, term: t.tokens, value: `${uploadRun.tokens / 1000}k` },
+    { icon: <DatabaseIcon />, term: t.tokens, value: formatTokenCount(uploadRun.tokens) },
     { icon: <ClockIcon />, term: t.time, value: uploadRun.worked },
   ]
   return (
