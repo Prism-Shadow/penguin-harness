@@ -10,16 +10,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 type Modality = "text" | "image" | "video" | "audio" | "file" | "embedding"
 
 /**
- * In the order the tiles stand in: each one's icon, its hue from the colors for kinds, and its name
+ * In the order the tiles stand in: each one's icon, its color for kinds, and its name
  * in the kit's strings.
  */
 const LOOK = {
-  text: [TypeIcon, "text-kind-1", "modalityText"],
-  image: [ImageIcon, "text-kind-7", "modalityImage"],
-  video: [VideoIcon, "text-kind-6", "modalityVideo"],
-  audio: [AudioLinesIcon, "text-kind-4", "modalityAudio"],
-  file: [FileIcon, "text-kind-5", "modalityFile"],
-  embedding: [BracketsIcon, "text-kind-3", "modalityEmbedding"],
+  text: [TypeIcon, "blue", "modalityText"],
+  image: [ImageIcon, "green", "modalityImage"],
+  video: [VideoIcon, "pink", "modalityVideo"],
+  audio: [AudioLinesIcon, "violet", "modalityAudio"],
+  file: [FileIcon, "olive", "modalityFile"],
+  embedding: [BracketsIcon, "teal", "modalityEmbedding"],
 } as const satisfies Record<Modality, unknown>
 const MODALITIES = Object.keys(LOOK) as Modality[]
 
@@ -49,9 +49,9 @@ function Modalities({
   const names = useModalityNames(kinds)
   if (kinds.length === 0) return null
   const tiles = MODALITIES.filter((kind) => kinds.includes(kind)).map((kind) => {
-    const [Icon, hue] = LOOK[kind]
+    const [Icon, color] = LOOK[kind]
     return (
-      <span key={kind} data-modality={kind} aria-hidden className={cn("pk-modality", hue)}>
+      <span key={kind} data-modality={kind} data-color={color} aria-hidden className="pk-modality">
         <Icon />
       </span>
     )

@@ -6,6 +6,7 @@ import { ChevronRightIcon } from "lucide-react"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { ItemListContext } from "../lib/item-list"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
+import type { Colored } from "../lib/kind-color"
 import { cn } from "../lib/utils"
 
 import { Separator } from "./separator"
@@ -208,12 +209,14 @@ const itemMediaVariants = cva(
   }
 )
 
+/** What leads the row. `color` puts its icon on a pale tile of that color, where that tells kinds apart. */
 function ItemMedia({
   className,
-  variant = "default",
+  color,
+  variant = color ? "icon" : "default",
   align,
   ...props
-}: React.ComponentProps<"div"> &
+}: Colored<React.ComponentProps<"div">> &
   VariantProps<typeof itemMediaVariants> & {
     /** In a row with a description it stands at the title's height; `"center"` keeps it in the middle, for a row whose description is its only line. */
     align?: "center"
@@ -222,6 +225,7 @@ function ItemMedia({
     <div
       data-slot="item-media"
       data-align={align}
+      data-color={color}
       data-variant={variant}
       className={cn(itemMediaVariants({ variant, className }))}
       {...props}

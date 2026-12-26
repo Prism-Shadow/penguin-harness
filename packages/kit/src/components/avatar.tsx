@@ -5,6 +5,7 @@ import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar"
 import { UserRoundIcon, UsersRoundIcon } from "lucide-react"
 import { AgentMascot } from "../lib/agent-mascot"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
+import type { Colored } from "../lib/kind-color"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -51,13 +52,15 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
  * What an avatar shows without a picture. With no children it draws the default for its `kind`:
  * a person glyph, or a people glyph for a group or "everyone". It is half the avatar at every
  * size. Children replace it (an icon, a brand mark); never pass a letter taken from the name.
+ * `color` tells people or teams apart: `kindColorOf(id)`.
  */
 function AvatarFallback({
   className,
   kind = "person",
+  color,
   children,
   ...props
-}: AvatarPrimitive.Fallback.Props & {
+}: Colored<AvatarPrimitive.Fallback.Props> & {
   kind?: "person" | "group"
 }) {
   const Glyph = kind === "group" ? UsersRoundIcon : UserRoundIcon
@@ -65,6 +68,7 @@ function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       data-kind={kind}
+      data-color={color}
       className={cn(
         "pk-avatar-fallback flex size-full items-center justify-center text-sm group-data-[size=sm]/avatar:text-xs",
         className

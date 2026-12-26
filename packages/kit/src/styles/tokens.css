@@ -653,6 +653,15 @@
   --kind-5: oklch(0.505 0.104 101);
   --kind-6: oklch(0.66 0.21 340);
   --kind-7: oklch(0.6 0.17 141);
+  /* A part in one of them (`color`): how much of the hue its pale ground takes, and the lightness and
+     the share of the chroma of the words and of the marks on it. One recipe for all seven: words keep
+     4.5:1 and marks 3:1 on a page, a card, a tile, a popup, a muted fill and the sidebar of every
+     built-in theme (packages/theme-pack/test/contrast.test.ts). */
+  --tint-share: 14%;
+  --tint-word: 0.42;
+  --tint-word-chroma: 0.8;
+  --tint-mark: 0.52;
+  --tint-mark-chroma: 0.9;
 
   /* The sidebar is part of the window chrome: one plane with the title bar. */
   --sidebar: var(--chrome);
@@ -744,6 +753,7 @@
   --input: oklch(1 0 0 / 0.15);
   --input-fill: var(--input);
   --control-edge: oklch(1 0 0 / 0.35);
+  --control-on-l: 0.62;
   --ring: oklch(0.7 0.13 248);
   --edge: oklch(1 0 0 / 0.1);
   --edge-soft: oklch(1 0 0 / 0.07);
@@ -753,7 +763,6 @@
   --brand-foreground: oklch(0.205 0 0);
   --brand-ink: oklch(0.83 0.15 84);
 
-  --control-on-l: 0.62;
   --success: oklch(0.72 0.13 162);
   --success-foreground: oklch(0.18 0.03 162);
   --warning: oklch(0.76 0.15 58);
@@ -776,6 +785,11 @@
   --kind-5: oklch(0.697 0.14 97);
   --kind-6: oklch(0.69 0.2 350);
   --kind-7: oklch(0.695 0.17 147);
+  --tint-share: 22%;
+  --tint-word: 0.88;
+  --tint-word-chroma: 0.55;
+  --tint-mark: 0.78;
+  --tint-mark-chroma: 0.9;
 
   --sidebar: var(--chrome);
   --sidebar-accent: oklch(1 0 0 / 0.1);

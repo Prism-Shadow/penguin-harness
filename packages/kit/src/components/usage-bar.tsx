@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { KIND_COLORS, kindPaint, type KindColor } from "../lib/kind-color"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -14,8 +15,8 @@ interface UsageBarItem {
   value: number
   /** The value as the reader sees it ("1.6 GB"); the raw number when left out. */
   display?: string
-  /** Any CSS color; `var(--kind-1)` … `var(--kind-7)` by place when left out, and the muted ink past them. */
-  color?: string
+  /** A color for kinds by name (`"violet"`), or any CSS color; by place when left out, and the muted ink past the seventh. */
+  color?: KindColor | (string & {})
 }
 
 /** Where a part sits along the track, in percent. */
@@ -125,7 +126,7 @@ function UsageBar({
   // A color goes with a part's place among all of them, so it stays when another part falls to zero.
   const every = items.map((item, i) => ({
     ...item,
-    color: item.color ?? (i < 7 ? `var(--kind-${i + 1})` : "var(--muted-foreground)"),
+    color: kindPaint(item.color ?? KIND_COLORS[i] ?? "var(--muted-foreground)"),
   }))
   const listed = places.map((p) => every.find((c) => c.key === p.key)!)
   return (

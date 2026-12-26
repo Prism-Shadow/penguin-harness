@@ -6854,13 +6854,56 @@
   }
 
   /* MARK: Modalities */
-  /* A wash of the tile's hue (a colour for kinds) under an icon mixed toward ink, which keeps 4.5:1. */
   .pk-modality {
-    @apply inline-flex size-5.5 shrink-0 items-center justify-center rounded-md bg-current/14 [&_svg]:size-3.25;
+    @apply inline-flex size-5.5 shrink-0 items-center justify-center rounded-md [&_svg]:size-3.25;
+  }
 
-    svg {
-      color: color-mix(in oklab, currentColor 70%, var(--foreground));
-    }
+  /* MARK: Color */
+  /* `color` on a part names one of the colours for kinds. One recipe for all of them: a pale ground
+     of the hue under a deep tone of it, brighter for a mark than for words (tokens.css, --tint-*). */
+  [data-color="blue"] {
+    --hue: var(--kind-1);
+  }
+
+  [data-color="orange"] {
+    --hue: var(--kind-2);
+  }
+
+  [data-color="teal"] {
+    --hue: var(--kind-3);
+  }
+
+  [data-color="violet"] {
+    --hue: var(--kind-4);
+  }
+
+  [data-color="olive"] {
+    --hue: var(--kind-5);
+  }
+
+  [data-color="pink"] {
+    --hue: var(--kind-6);
+  }
+
+  [data-color="green"] {
+    --hue: var(--kind-7);
+  }
+
+  .pk-item-media[data-color] {
+    @apply size-8 rounded-md;
+  }
+
+  :is(.pk-badge, .pk-avatar-fallback, .pk-icon-tile, .pk-entity-card-media, .pk-item-media, .pk-empty-media, .pk-modality)[data-color] {
+    background-color: color-mix(in oklab, var(--hue) var(--tint-share), transparent);
+    color: oklch(from var(--hue) var(--tint-mark) calc(c * var(--tint-mark-chroma)) h);
+  }
+
+  .pk-badge[data-color] {
+    color: oklch(from var(--hue) var(--tint-word) calc(c * var(--tint-word-chroma)) h);
+  }
+
+  .pk-progress-root[data-color] .pk-progress-indicator {
+    background-color: var(--hue);
   }
 
   /* MARK: Meta Line */

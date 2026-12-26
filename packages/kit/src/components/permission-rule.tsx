@@ -105,7 +105,7 @@ const effectVariant = { allow: "success", ask: "warning", deny: "destructive" } 
  * sits in a column of one width for every row, so the patterns line up down the list whatever the
  * label; props (a Tooltip trigger's included) go to the badge itself.
  */
-function PermissionRuleEffect({ className, children, ...props }: React.ComponentProps<"span">) {
+function PermissionRuleEffect({ className, children, ...props }: Omit<React.ComponentProps<"span">, "color">) {
   const effect = React.useContext(PermissionRuleContext)
   const t = useKitStrings()
   const Icon = effectIcon[effect]
