@@ -227,6 +227,12 @@
   );
 }
 
+/* A part in a colour for kinds is a clear tint elsewhere; straight on a picture its words and marks
+   need the page's own colour under it. */
+[data-wallpaper] {
+  --tint-ground: var(--background);
+}
+
 /* In dark a picture can shine through the page lighter than a card, so a tile there is lighter still. */
 .dark [data-wallpaper] {
   --tile: oklch(from var(--card) calc(l + 0.17) c h);
