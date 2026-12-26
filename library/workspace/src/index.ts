@@ -5,8 +5,8 @@
  * server imports these; nothing here imports the server.
  */
 export { WorkspaceFiles } from "./contract.js";
+export { MAX_UPLOAD_BYTES } from "./workspace-file-policy.js";
 export {
-  MAX_UPLOAD_BYTES,
   SEARCH_MAX_HITS,
   SEARCH_MAX_ENTRIES,
   SEARCH_MAX_QUERY_LEN,
@@ -57,3 +57,4 @@ export {
   resolveDirectorySkills,
 } from "./directory-skills.js";
 export type { SkillSourceDir, DirectorySkill, DirectorySkillEntry } from "./directory-skills.js";
+export { default } from "./plugin.js";
