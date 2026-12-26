@@ -158,6 +158,43 @@ describe("the snapshot on the Session's row", () => {
     }
   });
 
+  it("flags non-null corrupt snapshots without throwing in mapRow so healthy rows stay listable", () => {
+    const db = openDatabase(":memory:");
+    try {
+      const repo = wire(SessionsRepo, { db });
+      repo.insert({ ...ROW, sessionId: "session-good", sandbox: { mode: "read-only" } });
+      repo.insert({ ...ROW, sessionId: "session-legacy" });
+      const bad = [
+        "",
+        "{bad",
+        '{"mode":"workspace-write","__proto__":{"x":1}}',
+        JSON.stringify({ mode: "workspace-write", network: "open" }),
+        JSON.stringify({ mode: "workspace-write", maskPaths: [123] }),
+        JSON.stringify({ mode: "workspace-write", futureFlag: true }),
+      ];
+      bad.forEach((raw, i) => {
+        const id = `session-corrupt-${i}`;
+        repo.insert({ ...ROW, sessionId: id });
+        db.prepare("UPDATE sessions SET sandbox = ? WHERE session_id = ?").run(raw, id);
+        expect(repo.findById(id)).toMatchObject({ sandbox: null, sandboxInvalid: true });
+        const stored = db
+          .prepare("SELECT sandbox FROM sessions WHERE session_id = ?")
+          .get(id) as { sandbox: unknown };
+        expect(stored.sandbox).toBe(raw);
+      });
+      const listed = repo.listByAgent("p", "a");
+      expect(listed.find((r) => r.sessionId === "session-good")).toMatchObject({
+        sandbox: { mode: "read-only" },
+      });
+      expect(listed.find((r) => r.sessionId === "session-good")?.sandboxInvalid).toBeUndefined();
+      expect(listed.find((r) => r.sessionId === "session-legacy")?.sandbox).toBeNull();
+      expect(listed.find((r) => r.sessionId === "session-legacy")?.sandboxInvalid).toBeUndefined();
+      expect(listed.filter((r) => r.sandboxInvalid)).toHaveLength(bad.length);
+    } finally {
+      db.close();
+    }
+  });
+
   it("grows the column on the swap path, so a pushed platform can write it", () => {
     const db = new sqlite.DatabaseSync(":memory:");
     try {

@@ -72,22 +72,28 @@ export function ArchivedSessionStub({
           <span aria-hidden>·</span>
           <Pill tone="neutral">{S.chat.sessionSource[source]}</Pill>
         </p>
-        <p className="text-sm text-fg-muted">{S.chat.archivedStub.note}</p>
-        <div className="mt-3 flex items-center gap-2">
-          <Button variant="primary" disabled={busy} onClick={() => void unarchive()}>
-            {S.chat.unarchiveSession}
-          </Button>
-          <button
-            type="button"
-            data-tooltip={S.common.delete}
-            aria-label={S.chat.deleteSession}
-            disabled={busy}
-            onClick={() => setConfirming(true)}
-            className="flex h-8 w-8 items-center justify-center text-fg-subtle transition-colors duration-150 hover:text-fg disabled:opacity-60"
-          >
-            <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-          </button>
-        </div>
+        {session.sandbox === null ? (
+          <p className="text-sm text-fg-muted">{S.chat.invalidSandboxHint}</p>
+        ) : (
+          <>
+            <p className="text-sm text-fg-muted">{S.chat.archivedStub.note}</p>
+            <div className="mt-3 flex items-center gap-2">
+              <Button variant="primary" disabled={busy} onClick={() => void unarchive()}>
+                {S.chat.unarchiveSession}
+              </Button>
+              <button
+                type="button"
+                data-tooltip={S.common.delete}
+                aria-label={S.chat.deleteSession}
+                disabled={busy}
+                onClick={() => setConfirming(true)}
+                className="flex h-8 w-8 items-center justify-center text-fg-subtle transition-colors duration-150 hover:text-fg disabled:opacity-60"
+              >
+                <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
+              </button>
+            </div>
+          </>
+        )}
       </div>
       <ConfirmModal
         open={confirming}

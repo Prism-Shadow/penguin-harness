@@ -934,6 +934,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.get("/:sessionId", async (c) => {
     const row = resolveSession(c);
+    deps.sessionService.sandboxOf(row);
     const hasTrace = await deps.sessionService.hasTrace(row);
     const info = await deps.sessionService.toInfo(
       row,
@@ -957,6 +958,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.patch("/:sessionId", async (c) => {
     const row = resolveSession(c);
+    deps.sessionService.sandboxOf(row);
     const body = await readJson(c);
     const approvalMode = optionalEnum(body, "approvalMode", APPROVAL_MODES);
     const thinkingLevel = optionalEnum(body, "thinkingLevel", THINKING_LEVEL_NAMES);
@@ -1066,6 +1068,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.post("/:sessionId/fork", async (c) => {
     const row = resolveSession(c);
+    deps.sessionService.sandboxOf(row);
     const body = (await readJson(c)) as Record<string, unknown>;
     const raw = body.position;
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -1309,6 +1312,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.post("/:sessionId/tasks", async (c) => {
     const row = resolveSession(c);
+    deps.sessionService.sandboxOf(row);
     const body = await readJson(c);
     // Staged uploads (`{uploadId}` parts) become the inline parts they stand for before anything
     // validates them, so every rule below reads one shape. The staged copies are deleted only

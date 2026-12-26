@@ -362,8 +362,8 @@ export interface SessionInfo {
   modelId: string;
   workspace: string;
   approvalMode: ApprovalMode;
-  /** The Session's own sandbox policy (see {@link SessionSandbox}). */
-  sandbox: SessionSandbox;
+  /** The Session's own sandbox policy, or null when its stored snapshot failed validation (never faked with defaults). */
+  sandbox: SessionSandbox | null;
   /**
    * Thinking level pinned for this Session (set via PATCH; the Web App's in-chat picker).
    * Unset = never pinned: each model context the Session opens reads the Agent config's

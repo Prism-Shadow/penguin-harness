@@ -3,8 +3,14 @@
  * stay snapshotted across later settings changes, and bound non-admins by the server's settings.
  */
 import { describe, expect, it } from "vitest";
+import { parseManifest } from "@prismshadow/penguin-core/kernel";
+import type { SandboxPolicy } from "@prismshadow/penguin-core/plugin";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import type { SessionEnv } from "@prismshadow/penguin-library-platform/session-manager";
+import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import type { SessionSandbox } from "@prismshadow/penguin-library-session";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
+import type { TestAppOptions } from "./helpers.js";
 
 /** What a server with no sandbox backend mounted says it can enforce: nothing. */
 const NO_BACKEND = {
@@ -48,8 +54,8 @@ const SERVED = { ...NO_BACKEND, presets: DEFAULT_PRESETS, switchOn: true };
 type ApiSession = { sessionId: string; approvalMode: string; sandbox: SessionSandbox };
 
 /** A fresh app, an admin, and an owner's Project with a model, to create Sessions in. */
-async function ownerProject(id: string) {
-  const t = await createTestApp();
+async function ownerProject(id: string, options?: TestAppOptions) {
+  const t = await createTestApp(options);
   const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
   const owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
   const projectId = (
@@ -243,6 +249,221 @@ describe("the API: settings seed new Sessions, and never reach existing ones", (
       const after = (await read(created.sessionId)).sandbox;
       expect(after.presets).toHaveLength(DEFAULT_PRESETS.length);
       expect(aboveIds(after)).toEqual([]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  const recordingPlugins = (seen: SandboxPolicy[]) => {
+    const host = new PluginHost();
+    host.use({
+      specifier: "recording-sandbox",
+      replaces: [],
+      modules: [
+        {
+          manifest: parseManifest({
+            name: "RecordingSandbox",
+            requires: {},
+            provides: {},
+            contributes: {
+              "SandboxModule.providers": [
+                {
+                  id: "rec.provider",
+                  name: "recording",
+                  dimensions: ["fs-write", "network", "mask-paths", "closed-temp"],
+                },
+              ],
+            },
+            children: [],
+          }),
+          create: () => ({
+            api: {},
+            bind: {
+              "rec.provider": {
+                dimensions: ["fs-write", "network", "mask-paths", "closed-temp"],
+                confine(argv: readonly string[], policy: SandboxPolicy) {
+                  seen.push(policy);
+                  return {
+                    argv: ["rec", ...argv],
+                    enforcement: "full" as const,
+                    denialSignatures: [],
+                    runnerFailureRules: [],
+                  };
+                },
+              },
+            },
+          }),
+        },
+      ],
+    });
+    return host;
+  };
+
+  const insertMinimalRow = (
+    t: Awaited<ReturnType<typeof createTestApp>>,
+    sessionId: string,
+    projectId: string,
+    client: "cli" | "web",
+  ) =>
+    t.deps.sessionsRepo.insert({
+      sessionId,
+      projectId,
+      agentId: "default_agent",
+      provider: "anthropic",
+      modelId: "claude-sonnet-4-6",
+      workspace: "/w",
+      approvalMode: "allow-all",
+      title: null,
+      client,
+      hasTrace: false,
+      lastActiveAt: "2026-01-01T00:00:00.000Z",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+
+  it("keeps corrupt snapshots discoverable to authorized callers without running or hiding healthy siblings", async () => {
+    const seen: SandboxPolicy[] = [];
+    const { t, owner, projectId, settings, create } = await ownerProject("owner-corrupt", {
+      plugins: recordingPlugins(seen),
+    });
+    try {
+      await t.deps.tree.api<SandboxService>("SandboxModule", "sandbox").whenReady();
+      expect((await settings({ enabled: true, defaultPreset: "read-only" })).status).toBe(200);
+      const healthy = await create();
+      insertMinimalRow(t, "corrupt-sandbox", projectId, "web");
+      t.deps.db
+        .prepare("UPDATE sessions SET sandbox = ? WHERE session_id = ?")
+        .run("{bad", "corrupt-sandbox");
+
+      const listRes = await owner.get(`/api/projects/${projectId}/agents/default_agent/sessions`);
+      expect(listRes.status).toBe(200);
+      const listBody = (await listRes.json()) as { sessions: Array<{ sessionId: string; sandbox: SessionSandbox | null }> };
+      expect(listBody.sessions.find((s) => s.sessionId === healthy.sessionId)?.sandbox).toMatchObject({
+        mode: "read-only",
+      });
+      expect(listBody.sessions.find((s) => s.sessionId === "corrupt-sandbox")?.sandbox).toBeNull();
+
+      // Single ordinary cursor stream: corrupt row occupies its own page and advances cleanly.
+      t.deps.db
+        .prepare("UPDATE sessions SET last_active_at = ? WHERE session_id = ?")
+        .run("2099-01-01T00:00:00.000Z", "corrupt-sandbox");
+      const page1Url = `/api/projects/${projectId}/agents/default_agent/sessions?order=activity&limit=1`;
+      const p1 = (await (await owner.get(page1Url)).json()) as typeof listBody;
+      expect(p1.sessions.map((s) => s.sessionId)).toEqual(["corrupt-sandbox"]);
+      expect(p1.sessions[0]?.sandbox).toBeNull();
+      const p2 = (
+        await (
+          await owner.get(`${page1Url}&before=2099-01-01T00:00:00.000Z,corrupt-sandbox`)
+        ).json()
+      ) as typeof listBody;
+      expect(p2.sessions.map((s) => s.sessionId)).toEqual([healthy.sessionId]);
+
+      const batchRes = await owner.post(`/api/projects/${projectId}/sessions/batch`, {
+        requests: [{ agentId: "default_agent", limit: 20, order: "activity" }],
+      });
+      expect(batchRes.status).toBe(200);
+      const batchRows = ((await batchRes.json()) as { results: Array<typeof listBody> }).results[0]!.sessions;
+      expect(batchRows.map((s) => s.sessionId)).toEqual(["corrupt-sandbox", healthy.sessionId]);
+
+      const outsider = apiClient(t.app, (await provisionUser(t.app, "outsider")).cookie);
+      expect((await outsider.get("/api/sessions/corrupt-sandbox")).status).toBe(404);
+      expect(
+        (await outsider.get(`/api/projects/${projectId}/agents/default_agent/sessions`)).status,
+      ).toBe(404);
+      expect(
+        (
+          await outsider.post(`/api/projects/${projectId}/sessions/batch`, {
+            requests: [{ agentId: "default_agent", limit: 20 }],
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (await outsider.get(`/api/me/archived-sessions/groups?projectId=${projectId}`)).status,
+      ).toBe(404);
+      expect(
+        (
+          await outsider.get(
+            `/api/me/archived-sessions?projectId=${projectId}&workspace=${encodeURIComponent("/w")}&limit=10`,
+          )
+        ).status,
+      ).toBe(404);
+
+      for (const res of [
+        await owner.get("/api/sessions/corrupt-sandbox"),
+        await owner.patch("/api/sessions/corrupt-sandbox", { sandbox: { mode: "read-only" } }),
+        await owner.post("/api/sessions/corrupt-sandbox/fork", {
+          position: { fileIndex: 1, ordinal: 0 },
+        }),
+        await owner.post("/api/sessions/corrupt-sandbox/tasks", {
+          input: [{ type: "text", text: "hi" }],
+        }),
+        await owner.post("/api/sessions/corrupt-sandbox/steer", { text: "hi" }),
+        await owner.post("/api/sessions/corrupt-sandbox/compact", {}),
+        await owner.post("/api/sessions/corrupt-sandbox/switch-model", {
+          provider: "anthropic",
+          modelId: "claude-sonnet-4-6",
+        }),
+      ]) {
+        expect(res.status).toBe(500);
+        expect(await res.json()).toMatchObject({ error: { code: "sandbox_snapshot_invalid" } });
+      }
+
+      const confine = (sessionId: string) =>
+        t.deps.tree
+          .api<SessionEnv>("SessionsModule", "env")
+          .confineSpawn({ projectId, agentId: "default_agent", sessionId })!(["echo"], {
+          cwd: "/w/sub",
+          workspaceDir: "/w",
+        });
+      expect(() => confine("corrupt-sandbox")).toThrow(/sandbox snapshot/);
+      await expect(
+        t.deps.manager.startTask("corrupt-sandbox", []),
+      ).rejects.toMatchObject({ status: 500, code: "sandbox_snapshot_invalid" });
+      // Archive groups report unreadableCount; whole-group Select all skips unreadable rows.
+      t.deps.sessionsRepo.setListing(["corrupt-sandbox"], "archived", "2026-01-02T00:00:00.000Z");
+      const groupsBody = (await (
+        await owner.get(`/api/me/archived-sessions/groups?projectId=${projectId}`)
+      ).json()) as { groups: Array<{ count: number; unreadableCount?: number }> };
+      expect(groupsBody.groups).toEqual([expect.objectContaining({ count: 1, unreadableCount: 1 })]);
+      const archivedPage = (await (
+        await owner.get(
+          `/api/me/archived-sessions?projectId=${projectId}&workspace=${encodeURIComponent("/w")}&limit=10`,
+        )
+      ).json()) as typeof listBody;
+      expect(archivedPage.sessions[0]).toMatchObject({
+        sessionId: "corrupt-sandbox",
+        sandbox: null,
+      });
+      const wholeFilter = {
+        filter: { projectId, workspace: "/w", until: "2099-12-31T00:00:00.000Z" },
+      };
+      expect(await (await owner.post("/api/me/archived-sessions/unarchive", wholeFilter)).json()).toMatchObject({
+        done: 0,
+      });
+      const namedUnarchive = await owner.post("/api/me/archived-sessions/unarchive", {
+        sessionIds: ["corrupt-sandbox"],
+      });
+      expect(namedUnarchive.status).toBe(500);
+      expect(await namedUnarchive.json()).toMatchObject({
+        error: { code: "sandbox_snapshot_invalid" },
+      });
+      expect(await (await owner.post("/api/me/archived-sessions/delete", wholeFilter)).json()).toMatchObject({
+        done: 0,
+      });
+      const raw = t.deps.db
+        .prepare("SELECT sandbox FROM sessions WHERE session_id = ?")
+        .get("corrupt-sandbox") as { sandbox: unknown };
+      expect(raw.sandbox).toBe("{bad");
+      seen.length = 0;
+      expect(confine(healthy.sessionId).argv).toEqual(["rec", "echo"]);
+      expect(seen).toEqual([{ mode: "read-only", workspaceRoot: "/w", writableTemp: true }]);
+
+      // Contrast: a real SQL NULL legacy row reads live defaults without writing, then latches on first spawn.
+      insertMinimalRow(t, "legacy-null", projectId, "cli");
+      expect(t.deps.sessionsRepo.findById("legacy-null")?.sandbox).toBeNull();
+      seen.length = 0;
+      expect(confine("legacy-null").argv).toEqual(["rec", "echo"]);
+      expect(seen).toEqual([{ mode: "read-only", workspaceRoot: "/w", writableTemp: true }]);
+      expect(t.deps.sessionsRepo.findById("legacy-null")?.sandbox).toEqual({ mode: "read-only" });
     } finally {
       await t.cleanup();
     }

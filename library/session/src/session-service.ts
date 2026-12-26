@@ -69,6 +69,14 @@ import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/wo
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 
+export function corruptSandboxError(sessionId: string): HttpError {
+  return new HttpError(
+    500,
+    "sandbox_snapshot_invalid",
+    `Session "${sessionId}" has an unreadable or unrecognized sandbox snapshot; the stored value was kept. Repair it before resuming.`,
+  );
+}
+
 /** A stored policy's network level as the composer names it. */
 function networkOf(policy: SandboxSettings): SessionSandbox["network"] {
   return policy.network ?? "open";
@@ -361,6 +369,7 @@ export class SessionService {
 
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */
   sandboxOf(row: SessionRow): SandboxSettings {
+    if (row.sandboxInvalid) throw corruptSandboxError(row.sessionId);
     return row.sandbox ?? this.defaultSandbox();
   }
 
@@ -416,7 +425,7 @@ export class SessionService {
       ...(pendingModel ? { pendingModel } : {}),
       workspace: row.workspace,
       approvalMode: row.approvalMode,
-      sandbox: this.sandboxView(this.sandboxOf(row)),
+      sandbox: row.sandboxInvalid ? null : this.sandboxView(this.sandboxOf(row)),
       ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
       ...(row.title !== null ? { title: row.title } : {}),
       ...(source !== undefined ? { source } : {}),

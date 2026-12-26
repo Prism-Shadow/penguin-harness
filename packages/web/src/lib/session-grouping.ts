@@ -480,7 +480,7 @@ export function aggregateWorkspaceCounts(
 export function latestConversation(sessions: readonly SessionInfo[]): SessionInfo | null {
   let best: SessionInfo | null = null;
   for (const s of sessions) {
-    if (sessionCategory(s) !== "active") continue;
+    if (sessionCategory(s) !== "active" || s.sandbox === null) continue;
     if (
       !best ||
       s.lastActiveAt > best.lastActiveAt ||

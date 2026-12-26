@@ -121,7 +121,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
       // into thin air), the rule latestConversation follows.
       if (activeSessionId === target.sessionId) {
         const rest = (byAgent.get(target.agentId) ?? []).filter(
-          (s) => s.sessionId !== target.sessionId,
+          (s) => s.sessionId !== target.sessionId && s.sandbox !== null,
         );
         navigate(rest[0] ? `/chat/${rest[0].sessionId}` : "/chat");
       }

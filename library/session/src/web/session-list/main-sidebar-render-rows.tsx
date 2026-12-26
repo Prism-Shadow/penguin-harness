@@ -1,6 +1,8 @@
 import type { DragEvent as ReactDragEvent } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import { Pill } from "@prismshadow/penguin-ui";
 import {
+  S,
   SESSION_DRAG_MIME,
   formatRelativeShort,
   sessionBackgroundTasks,
@@ -42,6 +44,18 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
   ) => (
     <ul className="space-y-px">
       {rows.map((s) => {
+        if (s.sandbox === null) {
+          return (
+            <li
+              key={s.sessionId}
+              data-tooltip={S.chat.invalidSandboxHint}
+              className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5 text-xs text-fg-muted"
+            >
+              <span className="min-w-0 flex-1 truncate">{s.title ?? S.chat.defaultSessionTitle}</span>
+              <Pill tone="attention">{S.chat.invalidSandbox}</Pill>
+            </li>
+          );
+        }
         // Manual-sort drag wiring (never while searching — a filtered view is not the real
         // order). A drop stays within its own scope AND its own pin partition: dragging can
         // reorder but never pin or unpin.

@@ -73,7 +73,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   // resent (the empty session that never got its first message is deleted, like handoff).
   const onSwitchModel = useCallback(
     async (ref: ModelRefDto, input: TaskInputPart[]): Promise<boolean> => {
-      if (!projectId || !selected) return false;
+      if (!projectId || !selected || selected.sandbox === null) return false;
       // The source's latest trace file path comes from the single-session GET (list rows
       // don't carry it); best-effort — a brand-new source has no trace, the block then
       // simply omits the line.
@@ -183,6 +183,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           ...(selected.title !== undefined ? { sessionTitle: selected.title } : {}),
         }),
       };
+      if (selected.sandbox === null) return false;
       let createdId: string | null = null;
       try {
         // This server's Agent list is what the /agent picker offers, so the new chat is created

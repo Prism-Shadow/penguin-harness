@@ -135,7 +135,7 @@ function SessionSelect({
     api
       .listSessions(projectId, agentId, undefined, machineId)
       .then((res) => {
-        if (!cancelled) setSessions(res.sessions);
+        if (!cancelled) setSessions(res.sessions.filter((s) => s.sandbox !== null));
       })
       .catch(() => {
         if (!cancelled) setSessions([]);

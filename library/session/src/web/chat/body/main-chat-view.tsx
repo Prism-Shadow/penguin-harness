@@ -1,4 +1,5 @@
 import {
+  S,
   agentDisplayName,
   bucketCostUsd,
   machineForSession,
@@ -136,7 +137,11 @@ export function createMainChatView(
   // model picker switches this conversation's model in place (confirmed, compacting first);
   // approval mode and the thinking level stay editable; /model opens a NEW conversation on
   // another model and leaves this one as it is.
-  const input = selected && (
+  const input =
+    selected &&
+    (selected.sandbox === null ? (
+      <div className="px-4 py-3 text-sm text-fg-muted">{S.chat.invalidSandboxHint}</div>
+    ) : (
     <ChatInput
       controlRef={composerRef}
       status={stream.taskState}
@@ -227,7 +232,7 @@ export function createMainChatView(
           : null
       }
     />
-  );
+    ));
 
   /**
    * Header glyph state. Never unread: this is the Session on screen, so its last reply is being

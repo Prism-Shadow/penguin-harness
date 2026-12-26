@@ -73,8 +73,16 @@ function serveOneGroup(local: SessionInfo[], hold?: Promise<void>) {
       if (request.query.get("servers") === "machines") return json({ groups: [], total: 0, asOf });
       const group = { projectId: PROJECT, projectName: "Project", workspace: "/srv/app" };
       const latest = local[0]!.lastActiveAt;
+      const unreadableCount = local.filter((s) => s.sandbox === null).length;
       return json({
-        groups: [{ ...group, count: local.length, latest }],
+        groups: [
+          {
+            ...group,
+            count: local.length,
+            ...(unreadableCount > 0 ? { unreadableCount } : {}),
+            latest,
+          },
+        ],
         total: local.length,
         asOf,
       });
@@ -247,5 +255,34 @@ describe("the archive page's pages", () => {
 
     await click(back);
     expect(titles()).toEqual(local.slice(0, 10).map((s) => s.title));
+  });
+
+  it("shows an unreadable row read-only inside the ordinary page without dropping healthy rows", async () => {
+    const local = Array.from({ length: 20 }, (_, i) => {
+      const at = `2026-10-14T09:${String(40 - i).padStart(2, "0")}:00.000Z`;
+      if (i === 4) {
+        return { ...row("bad-00", "Corrupt chat", "cli", at), sandbox: null };
+      }
+      const n = String(i < 4 ? i : i - 1).padStart(2, "0");
+      return row(`h-${n}`, `Chat ${n}`, "cli", at);
+    });
+    const page = await open(() => serveOneGroup(local));
+    const rowTexts = () => listed(page);
+    await waitFor(() => rowTexts().length === 10);
+    expect(rowTexts()[4]).toContain("Corrupt chat");
+    expect(rowTexts()[4]).toContain(S.chat.invalidSandbox);
+    expect(rowTexts()[4]).not.toContain(S.chat.unarchiveSession);
+    expect(page.querySelectorAll("li")[4]?.querySelector("button, input")).toBeNull();
+    expect(rowTexts()[9]).toContain("Chat 08");
+
+    await click(button(S.common.nextPage));
+    await waitFor(() => rowTexts()[0]?.includes("Chat 09") === true);
+    expect(rowTexts()).toHaveLength(10);
+    expect(rowTexts()[9]).toContain("Chat 18");
+
+    await click(button(S.common.previousPage));
+    await waitFor(() => rowTexts()[0]?.includes("Chat 00") === true);
+    expect(rowTexts()).toHaveLength(10);
+    expect(rowTexts()[4]).toContain("Corrupt chat");
   });
 });

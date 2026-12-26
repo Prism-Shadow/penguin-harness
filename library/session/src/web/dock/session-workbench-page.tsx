@@ -221,9 +221,13 @@ function SessionPicker({
                   machineId,
                 );
                 const page = sessions.slice(0, PAGE_SIZE);
-                for (const session of page)
-                  if (session.projectId === project && session.agentId === agent.agentId)
+                for (const session of page) {
+                  if (session.sandbox === null) {
+                    listErrors.push(`${host} (${agent.agentId}): ${S.chat.invalidSandboxHint}`);
+                  } else if (session.projectId === project && session.agentId === agent.agentId) {
                     listed.set(session.sessionId, session);
+                  }
+                }
                 const last = page.at(-1);
                 if (!last || sessions.length <= PAGE_SIZE) break;
                 before = { lastActiveAt: last.lastActiveAt, sessionId: last.sessionId };

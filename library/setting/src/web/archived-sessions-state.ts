@@ -205,23 +205,42 @@ export function isChosen(state: ArchiveState, key: string, sessionId: string): b
  * Whether every Session of the group is chosen — what turns its Select all into Deselect all:
  * chosen whole with nothing unticked, or every row picked once all of them are loaded.
  */
+const actionableCountOf = (group: ArchivedSessionGroup): number =>
+  Math.max(0, group.count - (group.unreadableCount ?? 0));
+
 export function wholeGroupChosen(state: ArchiveState, group: ArchivedSessionGroup): boolean {
   const key = groupKey(group);
+  const actionable = actionableCountOf(group);
+  if (actionable === 0) return false;
   const whole = state.selection.wholes.get(key);
   if (whole !== undefined) return whole.excluded.size === 0;
   const rows = state.rows.get(key);
   return (
     rows !== undefined &&
     !rows.hasMore &&
-    rows.sessions.length > 0 &&
-    rows.sessions.length >= group.count &&
-    rows.sessions.every((s) => state.selection.picked.has(s.sessionId))
+    rows.sessions.filter((s) => s.sandbox !== null).length >= actionable &&
+    rows.sessions.every((s) => s.sandbox === null || state.selection.picked.has(s.sessionId))
   );
 }
 
+const isUnreadableHeld = (
+  rows: ReadonlyMap<string, GroupRows>,
+  id: string,
+  machinePrefix?: string,
+): boolean => {
+  for (const [key, group] of rows) {
+    if (machinePrefix !== undefined && !key.startsWith(machinePrefix)) continue;
+    for (const s of group.sessions) if (s.sessionId === id) return s.sandbox === null;
+  }
+  return false;
+};
+
 /** How many Sessions an action on `target` acts on, as the confirm before a delete counts them. */
 export function targetCount(state: ArchiveState, target: ArchiveTarget): number {
-  return target.kind === "ids" ? target.ids.length : selectedCount(state);
+  return target.kind === "ids"
+    ? target.ids.filter((id) => !isUnreadableHeld(state.rows, id, `${target.machineId ?? ""}\0`))
+        .length
+    : selectedCount(state);
 }
 
 const query = (filters: ArchiveFilters): ArchivedSessionsQuery => ({
@@ -389,11 +408,16 @@ export function createArchiveStore(
       // A row picked that the page no longer holds (unarchived or deleted elsewhere) is
       // unchosen, and so is a whole group that is gone.
       const held = new Set(
-        [...get().rows.values()].flatMap((r) => r.sessions.map((s) => s.sessionId)),
+        [...get().rows.values()].flatMap((r) =>
+          r.sessions.filter((s) => s.sandbox !== null).map((s) => s.sessionId),
+        ),
       );
       const { picked, wholes } = get().selection;
+      const actionable = new Set(
+        groups.filter((group) => actionableCountOf(group) > 0).map(groupKey),
+      );
       const keptPicks = [...picked].filter((id) => held.has(id));
-      const keptWholes = [...wholes].filter(([key]) => present.has(key));
+      const keptWholes = [...wholes].filter(([key]) => actionable.has(key));
       if (keptPicks.length !== picked.size || keptWholes.length !== wholes.size) {
         set({ selection: { picked: new Set(keptPicks), wholes: new Map(keptWholes) } });
       }
@@ -462,7 +486,9 @@ export function createArchiveStore(
       const { picked, wholes } = get().selection;
       const keptWholes = new Map<string, WholeGroup>();
       for (const [key, whole] of wholes) {
-        const gone = (get().rows.get(key)?.sessions ?? []).filter((s) => ids.has(s.sessionId));
+        const gone = (get().rows.get(key)?.sessions ?? []).filter(
+          (s) => s.sandbox !== null && ids.has(s.sessionId),
+        );
         const count = whole.count - gone.length;
         const excluded = new Set([...whole.excluded].filter((id) => !ids.has(id)));
         // Nothing of the group left chosen: it is not chosen any more.
@@ -494,10 +520,14 @@ export function createArchiveStore(
      */
     const batchesOf = (target: ArchiveTarget): ArchivedSessionsBatch[] => {
       const byMachine = new Map<string | undefined, string[]>();
-      if (target.kind === "ids") byMachine.set(target.machineId, target.ids);
-      else {
+      if (target.kind === "ids") {
+        const prefix = `${target.machineId ?? ""}\0`;
+        const ids = target.ids.filter((id) => !isUnreadableHeld(get().rows, id, prefix));
+        if (ids.length > 0) byMachine.set(target.machineId, ids);
+      } else {
         const held = machinesOfHeld();
         for (const id of get().selection.picked) {
+          if (isUnreadableHeld(get().rows, id)) continue;
           const machineId = held.get(id);
           byMachine.set(machineId, [...(byMachine.get(machineId) ?? []), id]);
         }
@@ -529,11 +559,15 @@ export function createArchiveStore(
 
     /** The rows a target names that the page holds, to take off at once. */
     const heldIds = (target: ArchiveTarget): Set<string> => {
-      if (target.kind === "ids") return new Set(target.ids);
-      const out = new Set(get().selection.picked);
+      const rows = get().rows;
+      if (target.kind === "ids") {
+        const prefix = `${target.machineId ?? ""}\0`;
+        return new Set(target.ids.filter((id) => !isUnreadableHeld(rows, id, prefix)));
+      }
+      const out = new Set([...get().selection.picked].filter((id) => !isUnreadableHeld(rows, id)));
       for (const [key, whole] of get().selection.wholes) {
         for (const s of get().rows.get(key)?.sessions ?? []) {
-          if (!whole.excluded.has(s.sessionId)) out.add(s.sessionId);
+          if (s.sandbox !== null && !whole.excluded.has(s.sessionId)) out.add(s.sessionId);
         }
       }
       return out;
@@ -680,7 +714,7 @@ export function createArchiveStore(
             ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
             // A machine's group was counted by the machine's clock: its batch is pinned to that.
             until: group.asOf ?? state.asOf,
-            count: group.count,
+            count: actionableCountOf(group),
             excluded: new Set(),
           });
         }

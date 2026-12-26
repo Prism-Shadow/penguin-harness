@@ -417,7 +417,7 @@ export function SubagentsView({
             )}
           </div>
           {/* Keyed by child too: switching nodes must not carry a half-typed message over. */}
-          {activeModel && (
+          {activeModel && session.sandbox !== null && (
             <SubagentComposer
               key={`composer-${active.sessionId}`}
               controlRef={childComposerRef}

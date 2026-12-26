@@ -5,7 +5,7 @@
 import type { ApprovalMode, SessionIndex } from "../session.js";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Use, type } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 
 export interface SessionRow {
@@ -74,28 +74,47 @@ export interface SessionRow {
    * NULL = a row from before the column: it takes the settings at its next command.
    */
   sandbox?: SandboxSettings | null;
+  /** True only when the column held non-null corrupt/unrecognized data (never collapsed to NULL). */
+  sandboxInvalid?: true;
 }
 
-/** A stored policy, or null when the column is empty or holds something unreadable. */
-function parseSandbox(raw: unknown): SandboxSettings | null {
-  if (typeof raw !== "string" || raw === "") return null;
+// Same shape as SandboxModule's context schema; reused via kernel's arktype export
+// (library/sandbox depends on library/session, so this repo cannot import SandboxModule).
+const SANDBOX_SETTINGS_TYPE = type({
+  mode: "'read-only'|'workspace-write'|'danger-full-access'",
+  "network?": "'none'|'local'",
+  "maskPaths?": "string[]",
+  "writableTemp?": "boolean",
+}).onUndeclaredKey("reject");
+
+/**
+ * Decodes `sessions.sandbox` without throwing so listings and background sweeps stay healthy.
+ * Real SQL NULL maps to `{ sandbox: null }`; non-null corrupt/unrecognized data sets
+ * `sandboxInvalid: true` so policy consumers fail closed instead of substituting live defaults
+ * or overwriting the stored value.
+ */
+function parseSandbox(raw: unknown): { sandbox: SandboxSettings | null; sandboxInvalid?: true } {
+  if (raw === null || raw === undefined) return { sandbox: null };
+  if (typeof raw !== "string" || raw === "") return { sandbox: null, sandboxInvalid: true };
+  let value: unknown;
   try {
-    const value = JSON.parse(raw) as Partial<SandboxSettings> | null;
-    const modes = ["read-only", "workspace-write", "danger-full-access"];
-    if (value === null || typeof value !== "object" || !modes.includes(value.mode as string)) {
-      return null;
-    }
-    return {
-      mode: value.mode as SandboxSettings["mode"],
-      ...(value.network === "none" || value.network === "local" ? { network: value.network } : {}),
-      ...(Array.isArray(value.maskPaths)
-        ? { maskPaths: value.maskPaths.filter((p): p is string => typeof p === "string") }
-        : {}),
-      ...(typeof value.writableTemp === "boolean" ? { writableTemp: value.writableTemp } : {}),
-    };
+    value = JSON.parse(raw);
   } catch {
-    return null;
+    return { sandbox: null, sandboxInvalid: true };
   }
+  // arktype's onUndeclaredKey("reject") ignores Object.prototype keys such as "__proto__".
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some((key) => Object.hasOwn(Object.prototype, key))
+  ) {
+    return { sandbox: null, sandboxInvalid: true };
+  }
+  const parsed = SANDBOX_SETTINGS_TYPE(value);
+  return parsed instanceof type.errors
+    ? { sandbox: null, sandboxInvalid: true }
+    : { sandbox: parsed };
 }
 
 function mapRow(r: Record<string, unknown>): SessionRow {
@@ -117,7 +136,7 @@ function mapRow(r: Record<string, unknown>): SessionRow {
     // somehow inserted as NULL (degrades to createdAt instead of surfacing undefined).
     lastActiveAt: (r.last_active_at as string | null) ?? (r.created_at as string),
     createdAt: r.created_at as string,
-    sandbox: parseSandbox(r.sandbox),
+    ...parseSandbox(r.sandbox),
   };
 }
 

@@ -364,33 +364,47 @@ function ArchiveGroup({
         <span className="shrink-0 text-xs text-fg-muted">
           {S.archivedSessions.count(group.count)}
         </span>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onToggleAll}
-          className="shrink-0 text-xs text-fg-muted transition-colors duration-150 hover:text-fg disabled:opacity-60"
-        >
-          {allChosen ? S.archivedSessions.deselectAll : S.archivedSessions.selectAll}
-        </button>
+        {group.count - (group.unreadableCount ?? 0) > 0 && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onToggleAll}
+            className="shrink-0 text-xs text-fg-muted transition-colors duration-150 hover:text-fg disabled:opacity-60"
+          >
+            {allChosen ? S.archivedSessions.deselectAll : S.archivedSessions.selectAll}
+          </button>
+        )}
       </div>
       {rows === undefined || (rows.loading && shown.length === 0) ? (
         <Waiting rows={Math.min(group.count, 3)} />
       ) : (
         <ul className="divide-y divide-line-muted border-t border-line-muted">
-          {shown.map((s) => (
-            <ArchiveRow
-              key={s.sessionId}
-              s={s}
-              selected={chosen(s.sessionId)}
-              choosing={choosing}
-              busy={busy}
-              onToggle={() => onToggle(s.sessionId)}
-              onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
-              onDelete={() =>
-                onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
-              }
-            />
-          ))}
+          {shown.map((s) =>
+            s.sandbox === null ? (
+              <li key={s.sessionId} className="py-2.5">
+                <div className="flex min-w-0 items-center gap-1.5 text-sm">
+                  <Truncated text={s.title ?? S.chat.defaultSessionTitle} className="min-w-0" />
+                  <Pill tone="attention">{S.chat.invalidSandbox}</Pill>
+                </div>
+                <p className="mt-0.5 text-xs text-fg-muted">
+                  {formatDateTime(s.lastActiveAt)} · {S.chat.invalidSandboxHint}
+                </p>
+              </li>
+            ) : (
+              <ArchiveRow
+                key={s.sessionId}
+                s={s}
+                selected={chosen(s.sessionId)}
+                choosing={choosing}
+                busy={busy}
+                onToggle={() => onToggle(s.sessionId)}
+                onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
+                onDelete={() =>
+                  onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
+                }
+              />
+            ),
+          )}
         </ul>
       )}
       {pageCount > 1 && (

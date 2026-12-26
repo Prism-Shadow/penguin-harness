@@ -168,6 +168,7 @@ import {
 import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
 import {
   SessionService,
+  corruptSandboxError,
   type ArchivedRow,
   type SessionListOrder,
   type SessionListPaging,
@@ -284,6 +285,11 @@ export type {
   SessionBackgroundTasks,
   SwitchModelOpts,
 };
+
+function readValidSandbox(row: SessionRow | null, sessionId: string): SandboxSettings | null {
+  if (row?.sandboxInvalid) throw corruptSandboxError(sessionId);
+  return row?.sandbox ?? null;
+}
 
 /** The model a runtime Session reports itself on, or null for one that reports none (test fakes). */
 function runtimeModelOf(session: RuntimeSession): ModelRefDto | null {
@@ -1021,6 +1027,17 @@ export class SessionManager {
    * the resume fallback names the child's owning Agent from its own session row, which must
    * belong to the parent's project.
    */
+  private invalidSandboxId(sessionId: string): string | null {
+    if (this.deps.sessions.findById(sessionId)?.sandboxInvalid) return sessionId;
+    const root = this.rootSessionOf(sessionId);
+    return root !== sessionId && this.deps.sessions.findById(root)?.sandboxInvalid ? root : null;
+  }
+
+  private assertValidSandbox(sessionId: string): void {
+    const invalid = this.invalidSandboxId(sessionId);
+    if (invalid !== null) throw corruptSandboxError(invalid);
+  }
+
   async sendToSubagent(
     sessionId: string,
     childSessionId: string,
@@ -1033,8 +1050,10 @@ export class SessionManager {
     const parent = this.deps.sessions.findById(sessionId);
     let resume: { agentId: string; subagentId?: string } | undefined;
     const managed = this.childOwner(entry, childSessionId);
-    if (managed && this.entryStatusOf(childSessionId) === "idle")
+    if (managed && this.entryStatusOf(childSessionId) === "idle") {
+      this.assertValidSandbox(childSessionId);
       return (await managed.sendToBackgroundSubagent?.(childSessionId, messages)) ?? "gone";
+    }
     if (parent && this.entries.has(childSessionId)) {
       const owned = await this.deps.traces?.ownedSubagents(parent);
       if (owned?.some((child) => child.sessionId === childSessionId)) {
@@ -1042,14 +1061,17 @@ export class SessionManager {
         return delivered.steered ? "steered" : "started";
       }
     }
-    if (
-      parent &&
-      !entry.session.listBackgroundSubagents?.().some((child) => child.sessionId === childSessionId)
-    ) {
+    const backgroundOwned =
+      entry.session.listBackgroundSubagents?.().some((child) => child.sessionId === childSessionId) ===
+      true;
+    if (parent && !backgroundOwned) {
       const owned = await this.deps.traces?.ownedSubagents(parent);
       const child = owned?.find((row) => row.sessionId === childSessionId);
       if (child?.agentId)
         resume = { agentId: child.agentId, ...(child.alias ? { subagentId: child.alias } : {}) };
+    }
+    if (backgroundOwned || resume !== undefined) {
+      this.assertValidSandbox(childSessionId);
     }
     return (
       (await entry.session.sendToBackgroundSubagent?.(childSessionId, messages, {
@@ -1442,6 +1464,7 @@ export class SessionManager {
     if (options.prompt.trim() && !options.signal?.aborted) {
       if (options.abort && running())
         throw new Error("The original run is still stopping. Send the follow-up after it settles.");
+      this.assertValidSandbox(id);
       const input = [userText(options.prompt, "parent_agent")];
       if (managed && this.entryStatusOf(id) === "idle") {
         const sent = await managed.sendToBackgroundSubagent?.(id, input);
@@ -1708,6 +1731,7 @@ export class SessionManager {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
+      this.assertValidSandbox(sessionId);
       const hostedOwner = !this.entries.has(sessionId)
         ? this.runningChildOwner(sessionId)
         : undefined;
@@ -2066,6 +2090,7 @@ export class SessionManager {
     try {
       await this.withLock(sessionId, async () => {
         if (this.closed || this.deletingSessions.has(sessionId)) return;
+        if (this.invalidSandboxId(sessionId) !== null) return;
         const row = this.deps.sessions.findById(sessionId);
         if (row && this.deletingAgents.has(agentKey(row.projectId, row.agentId))) return;
         const entry = this.entries.get(sessionId);
@@ -2179,6 +2204,7 @@ export class SessionManager {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
+      this.assertValidSandbox(sessionId);
       const active = this.entries.get(sessionId);
       if (whenIdle && active && (active.status !== "idle" || active.queuedModel)) {
         const nextModel = active.switchingModel ?? active;
@@ -2365,12 +2391,25 @@ export class SessionManager {
   /** Submit an approval decision; returns false if the pending approval doesn't exist (already decided/unknown). */
   decideApproval(sessionId: string, toolCallId: string, decision: "allow" | "deny"): boolean {
     const entry = this.entries.get(sessionId);
-    if (entry?.approvals.decide(toolCallId, decision)) return true;
+    if (entry) {
+      const pending = entry.approvals
+        .list()
+        .find((p) => p.toolCall.payload.tool_call_id === toolCallId);
+      if (pending && decision === "allow") {
+        this.assertValidSandbox(sessionId);
+        for (const id of pending.origin ?? []) this.assertValidSandbox(id);
+      }
+      if (entry.approvals.decide(toolCallId, decision)) return true;
+    }
     for (const parent of this.entries.values()) {
       const pending = parent.approvals
         .list()
         .find((p) => p.toolCall.payload.tool_call_id === toolCallId && p.origin?.[0] === sessionId);
       if (pending) {
+        if (decision === "allow") {
+          this.assertValidSandbox(parent.sessionId);
+          for (const id of pending.origin ?? []) this.assertValidSandbox(id);
+        }
         return parent.approvals.decide(toolCallId, decision);
       }
     }
@@ -2392,6 +2431,7 @@ export class SessionManager {
    * and the content itself is what a recall (recallSteering) hands back to the composer.
    */
   steer(sessionId: string, input: AmspRecord[], recall: RecallStore, driver?: string): void {
+    this.assertValidSandbox(sessionId);
     const entry = this.entries.get(sessionId);
     if (entry && this.steerRunning(entry, input, recall, driver)) {
       return;
@@ -2517,6 +2557,7 @@ export class SessionManager {
    * longer queued, 409 `not_pending` when the steering message already reached the model.
    */
   interruptQueued(sessionId: string, target: { followUpId: string } | { steerId: string }): void {
+    this.assertValidSandbox(sessionId);
     const entry = this.entries.get(sessionId);
     if ("followUpId" in target) {
       const i = entry?.followUps.findIndex((f) => f.id === target.followUpId) ?? -1;
@@ -3153,6 +3194,7 @@ export class SessionManager {
     /** Background-task counts the discarded runtime last reported (see the publish below). */
     let discardedBackgroundTasks: SessionBackgroundTasks | undefined;
     if (existing) {
+      this.assertValidSandbox(sessionId);
       await this.refreshProviderCredentialIfNeeded(existing);
       if (existing.generation === this.generationOf(existing.projectId, existing.agentId)) {
         return existing;
@@ -3176,6 +3218,7 @@ export class SessionManager {
       new HttpError(404, "session_not_found", "Session does not exist or you do not have access.");
     const row = this.deps.sessions.findById(sessionId);
     if (!row) throw notFound();
+    this.assertValidSandbox(sessionId);
     await this.refreshProviderCredentialIfNeeded(row);
     // Captured before the (awaited) load: an invalidation racing with the load leaves
     // this entry stale, so the access after next rebuilds it with the new values.
@@ -3341,6 +3384,7 @@ export class SessionManager {
     try {
       await this.withLock(sessionId, async () => {
         if (this.closed || this.deletingSessions.has(sessionId)) return;
+        if (this.invalidSandboxId(sessionId) !== null) return;
         const row = this.deps.sessions.findById(sessionId);
         if (row && this.deletingAgents.has(agentKey(row.projectId, row.agentId))) return;
         const entry = this.entries.get(sessionId);
@@ -3696,7 +3740,7 @@ export class SessionManager {
       approvalMode: "allow-all",
       // The root's policy at registration, so the child row stands on its own if it is ever
       // resumed directly; while registered it follows the root (see rootSessionOf).
-      sandbox: this.deps.sessions.findById(root)?.sandbox ?? null,
+      sandbox: readValidSandbox(this.deps.sessions.findById(root), root),
       title: null,
       ...(parentClient === "org" ? { client: "org" as const } : {}),
       // Its Trace exists by construction.
@@ -4846,8 +4890,12 @@ export class SessionsModule {
         sandbox.confinerFor(
           () => {
             const root = manager.rootSessionOf(ctx.sessionId);
+            if (ctx.sessionId !== root) {
+              readValidSandbox(sessionsRepo.findById(ctx.sessionId), ctx.sessionId);
+            }
             const row = sessionsRepo.findById(root);
-            if (row?.sandbox) return row.sandbox;
+            const existing = readValidSandbox(row, root);
+            if (existing) return existing;
             const snapshot = sandbox.currentSettings();
             if (row !== null) sessionsRepo.updateSandbox(root, snapshot);
             return snapshot;

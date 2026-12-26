@@ -4859,6 +4859,8 @@ export const zh = {
     /** The Session list's heading, named for how the list is grouped. */
     sessionListByMode: { workspace: "工作区", agent: "智能体", time: "最近" },
     defaultSessionTitle: "新对话",
+    invalidSandbox: "沙盒配置损坏",
+    invalidSandboxHint: "已保存的沙盒策略无法读取，修复前不可继续",
     agent: "Agent",
     model: "Model",
     workspace: "Workspace",

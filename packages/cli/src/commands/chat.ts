@@ -210,7 +210,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           sessionId = await resolveSessionRef(client, projectId, opts.resume, t);
         } else {
           // The agent's most recently active Session (the list leads with it).
-          sessionId = (await listAgentSessions(client, projectId, agentId))[0]?.sessionId;
+          const listed = await listAgentSessions(client, projectId, agentId);
+          sessionId = (listed.find((s) => s.sandbox !== null) ?? listed[0])?.sessionId;
         }
         if (!sessionId) {
           out.write(`${t.error(t.resumeNoSession())}\n`);

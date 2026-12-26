@@ -4650,6 +4650,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionList: "Sessions",
     sessionListByMode: { workspace: "Workspaces", agent: "Agents", time: "Recent" },
     defaultSessionTitle: "New chat",
+    invalidSandbox: "Invalid sandbox",
+    invalidSandboxHint: "Stored sandbox policy is unreadable; repair it before resuming",
     agent: "Agent",
     model: "Model",
     workspace: "Workspace",

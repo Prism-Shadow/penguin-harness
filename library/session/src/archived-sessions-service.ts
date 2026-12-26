@@ -35,7 +35,7 @@ import type { SessionIndex, SessionInfo, SessionStatus } from "./session.js";
 import type { ProjectSummary, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import type { ListingView } from "./listing.js";
-import { compareActivityDesc } from "./session-service.js";
+import { compareActivityDesc, corruptSandboxError } from "./session-service.js";
 import type { ActivityCursor, ArchivedRow } from "./session-service.js";
 import {
   TEMP_WORKSPACE_GROUP,
@@ -85,8 +85,10 @@ export interface ArchivedSessionGroup {
   projectName: string;
   /** The Workspace path, as the sidebar groups it; `temp` for the merged temporary Workspaces. */
   workspace: string;
-  /** Archived Sessions in the group matching the query. */
+  /** Archived Sessions in the group matching the query (including unreadable rows). */
   count: number;
+  /** Unreadable rows inside `count` that whole-group actions skip; omitted when zero. */
+  unreadableCount?: number;
   /** The newest `lastActiveAt` in the group — the order the groups come in, newest first. */
   latest: string;
   /** The machine the group's Sessions live on (its own id); absent on this server's groups. */
@@ -311,11 +313,13 @@ export class ArchivedSessionsService {
           projectName,
           workspace,
           count: 1,
+          ...(row.sandboxInvalid ? { unreadableCount: 1 } : {}),
           latest: row.lastActiveAt,
         });
         continue;
       }
       group.count += 1;
+      if (row.sandboxInvalid) group.unreadableCount = (group.unreadableCount ?? 0) + 1;
       if (row.lastActiveAt > group.latest) group.latest = row.lastActiveAt;
     }
     const remote =
@@ -387,6 +391,7 @@ export class ArchivedSessionsService {
             projectName: project.name ?? project.projectId,
             workspace: group.workspace,
             count: group.count,
+            ...(group.unreadableCount ? { unreadableCount: group.unreadableCount } : {}),
             latest: group.latest,
             machineId: machine.machineId,
             machineAlias: machine.alias,
@@ -482,6 +487,9 @@ export class ArchivedSessionsService {
   ): Promise<ArchivedSessionsBatchResponse> {
     if (target.machineId !== undefined) return this.onMachine(caller, target, "unarchive");
     const { rows, missing } = await this.resolve(caller, target);
+    if ("sessionIds" in target) {
+      for (const row of rows) if (row.sandboxInvalid) throw corruptSandboxError(row.sessionId);
+    }
     const archived: SessionRow[] = [];
     for (const row of rows) {
       if ((await this.deps.sessionService.listingOf(row, caller.view)) === "archived") {
@@ -526,7 +534,9 @@ export class ArchivedSessionsService {
     for (const row of rows) {
       const current = this.deps.sessions.findById(row.sessionId);
       if (current !== null) {
-        if (!named && this.deps.statusOf(current.sessionId) !== "idle") continue;
+        if (!named && (current.sandboxInvalid || this.deps.statusOf(current.sessionId) !== "idle")) {
+          continue;
+        }
         skipped.push(...(await this.deps.deleteSession(current)));
       }
       done += 1;
@@ -582,9 +592,12 @@ export class ArchivedSessionsService {
     // Rows unticked after the group was chosen whole stay where they are.
     const excluded = new Set(target.filter.exclude);
     for (const { row: listed } of await this.matching(caller, target.filter)) {
-      if (excluded.has(listed.sessionId)) continue;
+      // Unreadable rows are not selectable, so whole-group actions must not touch them.
+      if (excluded.has(listed.sessionId) || listed.sandboxInvalid) continue;
       const row = this.deps.sessions.findById(listed.sessionId);
-      if (row !== null && (until === undefined || countedBy(row, until))) rows.push(row);
+      if (row !== null && !row.sandboxInvalid && (until === undefined || countedBy(row, until))) {
+        rows.push(row);
+      }
     }
     return { rows, missing };
   }

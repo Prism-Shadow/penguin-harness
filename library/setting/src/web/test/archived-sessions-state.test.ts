@@ -147,13 +147,17 @@ function serve(request: FetchRequest): Response {
       for (const s of matching(request.query, machine)) {
         const key = `${machine}:${s.workspace}`;
         const g = groups.get(key);
-        if (g) g.count += 1;
+        if (g) {
+          g.count += 1;
+          if (s.sandbox === null) g.unreadableCount = (g.unreadableCount ?? 0) + 1;
+        }
         else {
           groups.set(key, {
             projectId: "p",
             projectName: "Project",
             workspace: s.workspace,
             count: 1,
+            ...(s.sandbox === null ? { unreadableCount: 1 } : {}),
             latest: s.lastActiveAt,
             ...(machine === null
               ? {}
@@ -784,5 +788,29 @@ describe("the archive page", () => {
     await vi.advanceTimersByTimeAsync(ARCHIVE_REFRESH_DELAY_MS);
     await vi.runAllTimersAsync();
     expect(groupReads()).toEqual(["here", "machines"]);
+  });
+
+  it("pages a single list across 9 healthy + 1 unreadable then 10 healthy, and counts only actionable rows in Select all", async () => {
+    rows = Array.from({ length: 20 }, (_, i) => {
+      const s = row(i === 4 ? "bad-00" : `h-${String(i < 4 ? i : i - 1).padStart(2, "0")}`, "/a", 40 - i);
+      return i === 4 ? { ...s, sandbox: null } : s;
+    });
+    const store = createArchiveStore();
+    const key = groupKey({ projectId: "p", workspace: "/a" });
+    await store.getState().load(ALL);
+    expect(shownRows(store.getState().rows.get(key)).map((s) => s.sessionId)).toEqual([
+      "h-00", "h-01", "h-02", "h-03", "bad-00", "h-04", "h-05", "h-06", "h-07", "h-08",
+    ]);
+    await store.getState().turnPage(key, 1);
+    expect(shownRows(store.getState().rows.get(key)).map((s) => s.sessionId)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `h-${String(i + 9).padStart(2, "0")}`),
+    );
+    await store.getState().turnPage(key, 0);
+    expect(shownRows(store.getState().rows.get(key))).toHaveLength(10);
+    store.getState().toggleGroup(key);
+    expect(selectedCount(store.getState())).toBe(19);
+    rows = rows.filter((s) => s.sandbox === null);
+    await store.getState().refresh();
+    expect(selectedCount(store.getState())).toBe(0);
   });
 });
