@@ -111,7 +111,14 @@ async function startModel(
       if (opts?.gateEchoUntilStalled) await stalled;
       return textReply("Child says " + texts, usage);
     }
-    if (JSON.stringify(request.messages).includes("STALL_AFTER_LAUNCH")) {
+    const postStallLaunch =
+      !!request.config.tools &&
+      request.messages.some((m) =>
+        m.content_items.some(
+          (item) => item.type === "tool_result.done" && item.tool_call_id === "STALL_AFTER_LAUNCH",
+        ),
+      );
+    if (postStallLaunch) {
       releaseEcho?.();
       return { hang: true };
     }

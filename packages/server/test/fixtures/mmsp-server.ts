@@ -17,7 +17,10 @@ export interface MmspRequest {
   headers: IncomingHttpHeaders;
   model: string;
   config: Record<string, unknown>;
-  messages: { role: string; content_items: { type: string; text?: string }[] }[];
+  messages: {
+    role: string;
+    content_items: { type: string; text?: string; tool_call_id?: string }[];
+  }[];
 }
 
 /** How the server answers one request. */
@@ -67,23 +70,30 @@ export async function startMmspServer(
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
     req.on("end", () => {
       void (async () => {
-        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Omit<
-          MmspRequest,
-          "path" | "headers"
-        >;
-        const request: MmspRequest = { ...body, path: req.url ?? "", headers: req.headers };
-        requests.push(request);
-        const reply = await answer(request);
-        if (res.destroyed || res.writableEnded) return;
-        res.writeHead(200, { "content-type": "text/event-stream" });
-        if ("hang" in reply) {
-          res.write(": waiting\n\n");
-          return;
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Omit<
+            MmspRequest,
+            "path" | "headers"
+          >;
+          const request: MmspRequest = { ...body, path: req.url ?? "", headers: req.headers };
+          requests.push(request);
+          const reply = await answer(request);
+          if (res.destroyed || res.writableEnded) return;
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          if ("hang" in reply) {
+            res.write(": waiting\n\n");
+            return;
+          }
+          const lines = reply.events.map((event) => `data: ${JSON.stringify(event)}\n\n`);
+          if ("error" in reply) lines.push(`data: ${JSON.stringify({ error: reply.error })}\n\n`);
+          else lines.push("data: [DONE]\n\n");
+          res.end(lines.join(""));
+        } catch (err) {
+          if (res.destroyed || res.writableEnded) return;
+          const message = err instanceof Error ? err.message : String(err);
+          if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain" });
+          res.end(message);
         }
-        const lines = reply.events.map((event) => `data: ${JSON.stringify(event)}\n\n`);
-        if ("error" in reply) lines.push(`data: ${JSON.stringify({ error: reply.error })}\n\n`);
-        else lines.push("data: [DONE]\n\n");
-        res.end(lines.join(""));
       })();
     });
   });
