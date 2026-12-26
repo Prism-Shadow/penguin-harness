@@ -9,7 +9,14 @@ import {
   ServerIdentity,
   ServerIdentityModule,
 } from "@prismshadow/penguin-library-scope";
-import { Module, moduleDefOf, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import {
+  Bind,
+  Component,
+  Module,
+  moduleDefOf,
+  Provide,
+  Use,
+} from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
@@ -38,7 +45,7 @@ import {
   Proxy,
   ResourceGroups,
 } from "./hmr/capabilities.js";
-import { StartupHooksProvider, StartupHooks } from "./runtime/startup-hooks.js";
+import { AppInitializersProvider, AppInitializers } from "./runtime/app-initializers.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
@@ -122,12 +129,12 @@ import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/wo
 import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
+import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
 import {
-  ProjectRuns,
-  ProjectServiceProvider,
-  InitialProjectHooks,
-} from "./services/project-service.js";
-import { AuthServiceProvider } from "./auth/service.js";
+  AuthServiceProvider,
+  InitialProjectProvisioner,
+  PasswordFactorProvider,
+} from "./auth/service.js";
 import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import {
   Scheduler,
@@ -258,8 +265,9 @@ import {
   Admin,
   Auth,
   AuthSessions,
-  AuthVerifier,
-  UserFinder,
+  Authenticator,
+  Authorizer,
+  AuthorizerService,
   Users,
   BackgroundImageStore,
   UserDraftsStore,
@@ -267,7 +275,8 @@ import {
 import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import { OrgCache } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
-import { Http, HttpModule } from "./http/app.js";
+import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
+import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
 import { HealthRoutes } from "./http/routes/health.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
 import { AgentApiModule } from "./amsp/module.js";
@@ -278,7 +287,7 @@ import { AgentApiModule } from "./amsp/module.js";
  * The root provides nothing and requires nothing itself; it exists so the children have a
  * scope to see each other in. Everything else a module used to reach through `AppDeps` it
  * now names in its manifest. The App-wide startup is not a module at all: every domain and
- * plugin module registers its first pass on the `StartupHooks` slot while the tree is
+ * plugin module registers its first pass on the `AppInitializers` slot while the tree is
  * created, and the boot runs the slot explicitly once the whole tree is up — after the
  * plugin modules mounted (hmr/platform.ts), with nothing hanging on a node's position.
  */
@@ -310,7 +319,7 @@ import { AgentApiModule } from "./amsp/module.js";
     SystemClock,
     ConfigPaths,
     RootDataLayout,
-    StartupHooksProvider,
+    AppInitializersProvider,
   ],
   exports: [
     Config,
@@ -329,29 +338,51 @@ import { AgentApiModule } from "./amsp/module.js";
     Clock,
     Paths,
     DataLayout,
-    StartupHooks,
+    AppInitializers,
   ],
 })
 export class RuntimeModule {}
 
-/**
- * Identity: who a request is. The users and sessions repos, the auth service and its
- * routes. Nothing here reaches into the Project domain — the initial Project's provisioning
- * arrives as a `AuthService.firstAdminHooks` contribution (services/project-service.ts) — so
- * the identity group depends on no other group.
- */
+/** User identity, password hashing, auth sessions, live streams, and admin/auth/remote routes. */
 @Module({
   children: [
     UsersRepo,
     AuthSessionsRepo,
     ScryptHasher,
     LiveStreamRegistry,
+    AuthorizerService,
+    PasswordFactorProvider,
     AuthServiceProvider,
+    AdminService,
+    AdminRoutes,
     AuthRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, AuthVerifier, UserFinder, PasswordHasher, LiveStreams],
+  exports: [
+    Users,
+    AuthSessions,
+    Auth,
+    Authenticator,
+    Authorizer,
+    Admin,
+    PasswordHasher,
+    LiveStreams,
+  ],
 })
 export class IdentityModule {}
+
+/** Bridges `Access` to `HttpModule.accessProbe` in the server tree so `ProjectAccess` stays HTTP-agnostic. */
+@Component({
+  contributes: {
+    "HttpModule.accessProbe": [{ id: "HttpAccessProbeAdapter.probe" }],
+  },
+})
+export class HttpAccessProbeAdapter {
+  @Use() private readonly access!: Access;
+  @Bind("HttpAccessProbeAdapter.probe") probe!: ProjectAccessProbe;
+  setup(): void {
+    this.probe = { canAccess: (userId, projectId) => this.access.canAccess(userId, projectId) };
+  }
+}
 
 /** Projects, membership access control, model catalog/promotions, project settings, app seeds, and project routes. */
 @Module({
@@ -373,9 +404,7 @@ export class IdentityModule {}
     ModelScopeAuthProvider,
     ProjectsRoutes,
     ProjectAdminRoutes,
-    AdminService,
-    AdminRoutes,
-    InitialProjectHooks,
+    HttpAccessProbeAdapter,
   ],
   exports: [
     Projects,
@@ -389,10 +418,10 @@ export class IdentityModule {}
     ModelOAuth,
     PlatformAuth,
     ModelScopeAuth,
+    InitialProjectProvisioner,
     ProjectEvents,
     AppData,
     AppSeeds,
-    Admin,
   ],
 })
 export class ProjectsModule {}
@@ -498,9 +527,30 @@ export class SandboxSettingsModule {}
 })
 export class AgentStateHistorySettingsModule {}
 
+/** Bridges `Errors` to `HttpModule.errorSink` in the server tree so `ErrorRecorder` stays HTTP-agnostic. */
+@Component({
+  contributes: {
+    "HttpModule.errorSink": [{ id: "HttpErrorSinkAdapter.sink" }],
+  },
+})
+export class HttpErrorSinkAdapter {
+  @Use() private readonly errors!: Errors;
+  @Bind("HttpErrorSinkAdapter.sink") sink!: HttpErrorSink;
+  setup(): void {
+    this.sink = { record: (args) => this.errors.record(args) };
+  }
+}
+
 /** Error logging and token/cost usage recording and query services. */
 @Module({
-  children: [ErrorsRepo, ErrorRecorder, UsageRepo, UsageRecorder, UsageServiceProvider],
+  children: [
+    ErrorsRepo,
+    ErrorRecorder,
+    HttpErrorSinkAdapter,
+    UsageRepo,
+    UsageRecorder,
+    UsageServiceProvider,
+  ],
   exports: [ErrorLog, Errors, UsageStore, UsageRecording, UsageQueries],
 })
 export class ObservabilityModule {}
@@ -568,9 +618,8 @@ export class CompanyModule {}
  * The HTTP core: the assembled request surface, and the platform routes that live closest
  * to it — the hot-update push, the public health answer, the boot-identity handshake, the
  * version report. It requires nothing of the business groups: the auth it gates with is the
- * narrow AuthVerifier face, the users lookup the narrow UserFinder face, and its error
- * handling's sink and access probe arrive as contributions (HttpModule.errorSink,
- * HttpModule.accessProbe).
+ * Authenticator contract, and its error handling's sink and access probe arrive as
+ * contributions (HttpModule.errorSink, HttpModule.accessProbe).
  */
 @Module({
   children: [HttpModule, HmrRoutes, HealthRoutes, HandshakeRoutes, VersionRoutes],
@@ -579,9 +628,9 @@ export class CompanyModule {}
 export class HttpCoreModule {}
 
 /**
- * The old `ApiModule` name, kept as an export alias for installed runtimes (server restack:
- * ApiModule split into thin domain modules). Defined alongside HttpCoreModule to avoid a
- * circular ESM dependency on `HttpCoreModule`.
+ * The old `ApiModule` name, kept as an export alias for installed runtimes that look up
+ * `tree.api("ApiModule", "Http")` across a hot push. Wrapped in `ApiModuleAliasModule` (no
+ * exports) so `PlatformModule` siblings never see a second `Http` provider during implicit DI.
  */
 @Module({ name: "ApiModule" })
 export class ApiModuleCompat {
@@ -740,7 +789,7 @@ export class PlatformModule {}
 /**
  * The platform tree as the booter takes it: the runtime nodes pre-built over the claimed
  * capabilities, the claim's replacements standing in for the nodes a test names, and the
- * plugin modules appended under the root. The `StartupHooks` slot is not a node here: the
+ * plugin modules appended under the root. The `AppInitializers` slot is not a node here: the
  * boot runs it once the whole tree — plugins mounted — is up (hmr/platform.ts).
  */
 export function platformDef(

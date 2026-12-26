@@ -10,7 +10,7 @@
  */
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { Auth, Authenticator } from "@prismshadow/penguin-library-auth";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import { Config } from "../../hmr/capabilities.js";
 import { authRoutes } from "@prismshadow/penguin-library-auth/auth-routes";
@@ -32,11 +32,13 @@ export {
 })
 export class AuthRoutes {
   @Use() private readonly auth!: Auth;
+  @Use() private readonly authenticator!: Authenticator;
   @Use() private readonly config!: Config;
   @Bind("AuthRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     this.routes = authRoutes({
       authService: this.auth,
+      authenticator: this.authenticator,
       config: this.config,
     });
   }

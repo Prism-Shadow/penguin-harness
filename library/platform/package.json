@@ -40,9 +40,9 @@
       "types": "./dist/agent-env.d.ts",
       "import": "./dist/agent-env.js"
     },
-    "./startup-hooks": {
-      "types": "./dist/startup-hooks.d.ts",
-      "import": "./dist/startup-hooks.js"
+    "./app-initializers": {
+      "types": "./dist/app-initializers.d.ts",
+      "import": "./dist/app-initializers.js"
     }
   },
   "scripts": {

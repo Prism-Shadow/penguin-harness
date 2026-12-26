@@ -14,7 +14,7 @@
  * CSRF: SameSite=Lax plus a Content-Type an HTML form cannot forge (see jsonOnlyWrites).
  * That guard stays for Bearer requests too — the CLI always sends application/json.
  */
-import type { SessionVia, AuthVerifier } from "./auth.js";
+import type { Authenticator } from "./authenticator.js";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
@@ -104,29 +104,35 @@ export function currentUser(c: { var: { user: UserRow } }): UserRow {
   return c.var.user;
 }
 
+/**
+ * Inbound HTTP gate powered by {@link Authenticator}: verifies the local API token or session
+ * cookies, slides renewable session cookies, and populates `AppEnv` (`user`, `sessionVia`,
+ * `authContext`).
+ */
 export function authMiddleware(
-  auth: AuthVerifier,
+  authenticator: Authenticator,
   trustProxy: boolean,
   options: { apiTokenOnly?: boolean } = {},
 ): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    // Bearer first: an explicit credential on the request outranks ambient cookies, and
-    // a wrong one is an error, never a silent fallback (see the module doc).
-    const bearer = bearerToken(c.req.header("authorization"));
-    if (bearer !== null) {
-      const viaToken = auth.authenticateApiToken(bearer);
-      if (!viaToken) {
+    const authHeader = c.req.header("authorization");
+    const bearer = bearerToken(authHeader);
+    const explicitEmptyBearer =
+      bearer === null && authHeader !== undefined && authHeader.trim().toLowerCase() === "bearer";
+    const cookies = sessionCookies(getCookie(c), c.req.url);
+    const verified = authenticator.verifyRequest({
+      bearer: explicitEmptyBearer ? "" : bearer,
+      cookies,
+      ...(options.apiTokenOnly ? { apiTokenOnly: true } : {}),
+    });
+    if (!verified) {
+      if (bearer !== null || explicitEmptyBearer) {
         throw new HttpError(401, "unauthorized", "Invalid API token.");
       }
-      c.set("user", viaToken.user);
-      c.set("sessionVia", viaToken.via);
-      await next();
-      return;
-    }
-    const cookies = sessionCookies(getCookie(c), c.req.url);
-    // Classify a refused cookie without renewing its session or setting a response cookie.
-    if (options.apiTokenOnly) {
-      if (cookies.some((cookie) => auth.sessionIsLive(cookie.token))) {
+      if (
+        options.apiTokenOnly &&
+        authenticator.verifyRequest({ cookies, renew: false }) !== null
+      ) {
         throw new HttpError(
           403,
           "local_api_token_required",
@@ -135,26 +141,17 @@ export function authMiddleware(
       }
       throw new HttpError(401, "unauthorized", "Not signed in or the sign-in has expired.");
     }
-    let held: { name: string; token: string } | undefined;
-    let authed: ReturnType<AuthVerifier["authenticateWithMeta"]> = null;
-    for (const cookie of cookies) {
-      authed = auth.authenticateWithMeta(cookie.token);
-      if (authed) {
-        held = cookie;
-        break;
-      }
+    if (verified.renewed) {
+      setCookie(
+        c,
+        verified.renewed.cookie.name,
+        verified.renewed.cookie.token,
+        cookieOptions(c, verified.renewed.ttlMs, trustProxy),
+      );
     }
-    if (!authed) {
-      throw new HttpError(401, "unauthorized", "Not signed in or the sign-in has expired.");
-    }
-    // Sliding renewal: the session's expiry was topped up in place, so refresh the cookie's
-    // own max-age to match. The token value is unchanged — same session, longer life.
-    if (authed.renewed && held) {
-      // Under the name it arrived under: a renewal is the same cookie, longer-lived.
-      setCookie(c, held.name, held.token, cookieOptions(c, auth.sessionTtlMs, trustProxy));
-    }
-    c.set("user", authed.user);
-    c.set("sessionVia", authed.via);
+    c.set("user", verified.user);
+    c.set("sessionVia", verified.via);
+    c.set("authContext", verified.context);
     await next();
   };
 }

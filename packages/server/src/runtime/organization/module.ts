@@ -8,7 +8,7 @@ import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Channels, Clock, Config, Log } from "../../hmr/capabilities.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { StartupHooks } from "@prismshadow/penguin-library-platform/startup-hooks";
+import type { AppInitializers } from "@prismshadow/penguin-library-platform/app-initializers";
 import { userChannelKey } from "../../http/routes/events.js";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
@@ -68,8 +68,8 @@ export class OrganizationModule {
   @Use() private readonly settings!: Settings;
   @Use() private readonly messagingRepo!: MessagingBindings;
   @Use() private readonly pluginModules!: PluginModules;
-  /** The App's startup slot: the scheduler's first reconcile pass is registered there (see setup). */
-  @Use() private readonly startupHooks!: StartupHooks;
+  /** The App's startup initializers: the scheduler's first reconcile pass is registered there (see setup). */
+  @Use() private readonly appInitializers!: AppInitializers;
   @Provide() orgService!: OrgService;
   @Provide() orgScheduler!: OrgScheduler;
   setup({ effect }: ClassCtx) {
@@ -170,19 +170,15 @@ export class OrganizationModule {
     });
     effect(() => unsubscribe());
     // Startup: company mode's scheduler, with the scheduler's lifetime and the same startup
-    // rule (reconcile once, no backfill), over the App's startup slot — the boot runs
+    // rule (reconcile once, no backfill), over the App's startup initializers — the boot runs
     // it once the whole tree is up. Not on the boot path: a pass can fire a
     // missed slot, and a fire can reach the network (a model's credential refresh) before it
     // is queued — the port is announced and local pages are served without waiting on it.
-    this.startupHooks.onStart(
-      "company.scheduler-start",
-      () => {
-        void orgScheduler.start().catch((err: unknown) => {
-          this.errors.record({ source: "process", err, code: "org_scheduler_start_failed" });
-        });
-      },
-      { priority: 300 },
-    );
+    this.appInitializers.onReady("company.scheduler-start", () => {
+      void orgScheduler.start().catch((err: unknown) => {
+        this.errors.record({ source: "process", err, code: "org_scheduler_start_failed" });
+      });
+    });
     // Only active while this App is; the successor's start() reconciles from the files.
     effect(() => orgScheduler.stop());
   }

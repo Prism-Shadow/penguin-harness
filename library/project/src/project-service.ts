@@ -257,72 +257,66 @@ export class ProjectService implements ProjectLifecycle {
    * CLI); other users get `<username>-default_project` created, with display name
    * defaulting to the username.
    */
-  async provisionInitialProject(
-    user: UserRow,
-    isAdmin: boolean,
-  ): Promise<void | (() => void | Promise<void>)> {
+  async provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void> {
     if (!isAdmin) {
       await this.createProject(user, `${user.userId}-${DEFAULT_PROJECT_ID}`, user.userId);
       return;
     }
     const projectId = DEFAULT_PROJECT_ID;
-    const adopted = await dirExists(projectDir(this.root, projectId));
-    // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
-    // ensures the directory exists.
-    await this.provisionProjectDefaults(projectId);
-    await this.linkOldPlace(projectId);
-    // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
-    // older, and the startup migration looks at it.
-    if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
-    // Adopting an existing directory doesn't go through writeInitialConfig: preset
-    // models and the default model are backfilled instead (only when there are no
-    // models at all; a default_project already configured via the CLI is left
-    // as-is).
-    const seeded = await this.projectConfig.ensurePresetModels(projectId);
-    // The seed's re-run (an earlier attempt failed after this row landed, and the auth
-    // service re-runs its hooks on the next start) finds the row in place and goes on —
-    // every step below is idempotent, this insert is the one that would throw.
-    let inserted = false;
-    if (this.projects.findById(projectId) === null) {
-      this.projects.insert({
-        projectId,
-        ownerUserId: user.userId,
-        createdAt: new Date().toISOString(),
-      });
-      inserted = true;
-    }
+    const dir = projectDir(this.root, projectId);
+    let created = false;
+    const createdAt = new Date().toISOString();
+    // Insert the DB row first (matching createProject): if default_project already exists,
+    // fail immediately before touching disk or existing state and run no rollback against it.
+    this.projects.insert({
+      projectId,
+      ownerUserId: user.userId,
+      createdAt,
+    });
     try {
-      // Presets written just now bring their promotions, once the row they reference exists; a
-      // Project that kept its own models keeps its own pricing.
-      if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
-      // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then
-      // gets the system apps' seeds of the built-in packages its table lists, where their names
-      // are free.
-      await this.pluginModules.preinstall(projectId);
-      await this.appSeeds.seedProject(projectId);
+      // Create the parent `projects/` folder separately and claim directory ownership only when
+      // a non-recursive leaf mkdir creates `default_project` itself (never from creating a parent).
+      await fs.mkdir(projectsDir(this.root), { recursive: true });
+      try {
+        await fs.mkdir(dir);
+        created = true;
+      } catch (mkdirErr) {
+        if ((mkdirErr as NodeJS.ErrnoException).code !== "EEXIST" || !(await dirExists(dir))) {
+          throw mkdirErr;
+        }
+      }
+      await this.provisionProjectDefaults(projectId);
+      await this.projectConfig.ensurePresetModels(projectId);
+      // Record fresh-Project migration markers atomically as the final rollback-covered step
+      // so a ledger write failure still rolls back the Project row before preinstall runs.
+      if (created) this.dataMigrations.recordMigrated(projectId, createdAt);
     } catch (err) {
-      this.projects.delete(projectId);
-      if (!adopted) {
-        await fs
-          .rm(projectDir(this.root, projectId), { recursive: true, force: true })
-          .catch(() => {});
+      // Compensate only what this call created so AuthService.seedAdmin() can delete the user
+      // row without hitting projects.owner_user_id FK and retries recover cleanly. Never delete
+      // any pre-existing file or directory, never delete files if the DB row could not be
+      // removed, and never let cleanup mask the original failure.
+      let deleted = false;
+      try {
+        this.projects.delete(projectId);
+        deleted = true;
+      } catch {
+        // Best-effort compensation: preserve the original failure below.
+      }
+      if (deleted && created) {
+        try {
+          this.agents.deleteByProject(projectId);
+        } catch {
+          // Best-effort compensation.
+        }
+        await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
       }
       throw err;
     }
-    // What undoes this step when a LATER first-admin step fails (the auth service unwinds
-    // the completed steps newest-first before it removes the seeded user): the row goes (so
-    // the user delete cannot hit the owner FK), and if this attempt created the directory
-    // fresh, removing it lets the retry re-seed both preset models and their promotions.
-    return inserted
-      ? async () => {
-          this.projects.delete(projectId);
-          if (!adopted) {
-            await fs
-              .rm(projectDir(this.root, projectId), { recursive: true, force: true })
-              .catch(() => {});
-          }
-        }
-      : undefined;
+    // Post-commit steps (matching createProject): defer the best-effort legacy link and run
+    // preinstall and app seeds after the Project and its fresh migration markers are committed.
+    await this.linkOldPlace(projectId);
+    await this.pluginModules.preinstall(projectId);
+    await this.appSeeds.seedProject(projectId);
   }
 
   /**

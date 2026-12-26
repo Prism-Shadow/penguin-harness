@@ -4,7 +4,7 @@
  * vocabulary), but every route and middleware on both sides speaks this shape, so it
  * belongs beside the HTTP pieces they share.
  */
-import type { SessionVia } from "@prismshadow/penguin-library-auth";
+import type { AuthContext, SessionVia } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 
 export type AppEnv = {
@@ -12,5 +12,7 @@ export type AppEnv = {
     user: UserRow;
     /** How the current session was established — see {@link SessionVia}. */
     sessionVia: SessionVia;
+    /** Verified identity context attached by `authMiddleware` (principal, AMR, authTime). */
+    authContext?: AuthContext;
   };
 };

@@ -7,14 +7,7 @@
  * and re-exports the moved shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Hmr,
-  Log,
-  ReassemblyChange,
-} from "../hmr/capabilities.js";
+import type { Channels, Clock, Config, Hmr, Log, ReassemblyChange } from "../hmr/capabilities.js";
 import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
 import { userChannelKey } from "../http/user-channel.js";
 import { assemblePluginModulesService } from "@prismshadow/penguin-library-plugin/plugin-modules-service";
