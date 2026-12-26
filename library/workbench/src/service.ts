@@ -492,10 +492,11 @@ export class WorkbenchService implements Workbenches {
       this.disposed = true;
       for (const t of this.pending.values()) clearTimeout(t);
       for (const w of this.watchers.values()) w.close();
-      for (const l of this.loaded.values()) l.tree?.dispose();
+      const live = [...this.loaded.values()];
       this.loaded.clear();
       this.pageIds.clear();
       this.loadToken.clear();
+      for (const l of live) l.tree?.dispose();
     });
   }
 
@@ -983,6 +984,7 @@ export class WorkbenchService implements Workbenches {
         (workbenchId) => this.building(key(projectId, agentId, workbenchId)),
         hidden ? "hidden" : "appCenter",
         unavailable,
+        (workbenchId) => this.pageIds.get(key(projectId, agentId, workbenchId)),
       );
       // The plugin that installed each, from its receipt; receipts that will not read name none,
       // and the tiles still list.
@@ -1036,6 +1038,8 @@ export class WorkbenchService implements Workbenches {
       base,
       (workbenchId) => this.building(key(projectId, agentId, workbenchId)),
       "sidebar",
+      undefined,
+      (workbenchId) => this.pageIds.get(key(projectId, agentId, workbenchId)),
     );
   }
 
@@ -1101,9 +1105,10 @@ export class WorkbenchService implements Workbenches {
       if (inflight.length === 0) break;
       await Promise.all(inflight.map((p) => p.catch(() => {})));
     }
+    const live: Loaded[] = [];
     for (const [k, l] of this.loaded) {
       if (!k.startsWith(prefix)) continue;
-      l.tree?.dispose();
+      live.push(l);
       this.loaded.delete(k);
     }
     for (const k of this.unrecorded.keys()) {
@@ -1112,6 +1117,7 @@ export class WorkbenchService implements Workbenches {
     for (const k of this.pageIds.keys()) {
       if (k.startsWith(prefix)) this.pageIds.delete(k);
     }
+    for (const l of live) l.tree?.dispose();
   }
 
   async whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T> {

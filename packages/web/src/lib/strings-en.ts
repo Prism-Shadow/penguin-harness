@@ -1266,6 +1266,8 @@ export const en: Strings = {
       "A workbench is a page an agent hosts beside the chat. The ones your agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "Failed to load",
+    /** A live tile whose latest reload failed: the prior instance keeps serving. */
+    brokenServing: "Reload failed (previous version running)",
     /** A tile whose app is still being built: it opens once the build is done. */
     building: "Building",
     /** A tile whose app is running behind the grid, its window minimized. */
@@ -1275,6 +1277,8 @@ export const en: Strings = {
       `${title}, from ${agent}. Building; it opens once the build is done`,
     failedTip: (title: string, agent: string) =>
       `${title}, from ${agent}. Failed to load; its menu shows the error`,
+    failedServingTip: (title: string, agent: string) =>
+      `${title}, from ${agent}. Reload failed; previous version still running. Its menu shows the error`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}, ${agent}` : `${title}, ${agent}, ${state}`,

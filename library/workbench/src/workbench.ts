@@ -193,6 +193,13 @@ export interface AppCenterShortcut {
   /** With build "failed": the load error `.build/status.json` records. */
   error?: string;
   /**
+   * Server-allocated ID of this workbench's live Page (`WorkbenchInfo.pageId`), when one is
+   * already running in this process; omitted for unopened workbenches and failed initial boots.
+   * With `build: "failed"`, its presence distinguishes a failed reload whose prior Page is still
+   * serving from a failure with no live Page.
+   */
+  pageId?: string;
+  /**
    * Whether the installation is listed in its Agent's sidebar (`WorkbenchInfo.showInSidebar`):
    * what a tile's checkable "Show in the sidebar" reads. Absent from a server that predates the
    * setting, which the Web reads as "no switch to show".
