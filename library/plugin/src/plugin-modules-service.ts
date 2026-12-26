@@ -6,7 +6,6 @@
  * (@Module in packages/server) injects the capabilities with @Use, composes the user
  * channel lookup over its own channel hub and the user channel key, and calls the factory.
  */
-import type { Db } from "@prismshadow/penguin-library-db";
 import type { Users } from "@prismshadow/penguin-library-auth";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {
@@ -19,6 +18,7 @@ import type {
   PluginClock,
   PluginHmr,
   PluginLog,
+  PluginMachineId,
   PluginProcessConfig,
   ReassemblyChange,
 } from "./ports.js";
@@ -32,7 +32,7 @@ export interface PluginModulesServiceDeps {
   hmr: PluginHmr;
   apply: (change: ReassemblyChange) => Promise<boolean>;
   projectConfig: ProjectConfigStore;
-  db: Db;
+  machineIdSource: PluginMachineId;
   library: PluginLibrary;
   ledger: PluginModuleRequests;
   /** Which Projects each preinstalled module was handled for (PRFC-0030). */
