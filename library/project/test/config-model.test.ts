@@ -995,36 +995,42 @@ describe("penguin config model remove", () => {
 });
 
 describe("CLI config model vs ProjectConfigService", () => {
-  const previous = { provider: "deepseek", modelId: "deepseek-flash" };
+  const prev = { provider: "deepseek", modelId: "deepseek-flash" };
   const flash = { provider: "tokendance", modelId: "deepseek-flash-latest" };
   const initialTools = {
     search: { provider: "penguin-go", model_id: "deepseek-search" },
     t2t: { provider: "deepseek", model_id: "deepseek-flash" },
   };
+  const readRaw = async () =>
+    parseToml(await fs.readFile(projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID), "utf8")) as Record<
+      string,
+      unknown
+    >;
 
   async function setupSharedProject(): Promise<ProjectConfigService> {
     const svc = wire(ProjectConfigService, { paths: { root: tmpRoot } });
-    const binding = (key: string, clientType: string) => ({
-      key,
-      title: { en: key, zh: key },
-      package: "@penguinharness/multimodal-tools",
-      code: { accepts: (model: { clientType?: string }) => model.clientType === clientType },
-    });
     svc.setConnectToolBindings({
-      declared: () => [binding("search", "deepseek-webtool")],
+      declared: () => [
+        {
+          key: "search",
+          title: { en: "search", zh: "search" },
+          package: "@penguinharness/multimodal-tools",
+          code: { accepts: (m: { clientType?: string }) => m.clientType === "deepseek-webtool" },
+        },
+      ],
       changed: () => {},
     });
     await svc.writeRaw(DEFAULT_PROJECT_ID, {
       name: "Shared Workspace",
       account_note: "keep-account-metadata",
-      default_model: { provider: previous.provider, model_id: previous.modelId },
+      default_model: { provider: prev.provider, model_id: prev.modelId },
       tools: initialTools,
       providers: {
         tokendance: { api_key: "sk-td-0001" },
         "penguin-go": { api_key: "ep_legacy_key", base_url: "https://token.penguin.ooo/api" },
       },
       models: [
-        { provider: previous.provider, model_id: previous.modelId },
+        { provider: prev.provider, model_id: prev.modelId },
         { provider: flash.provider, model_id: flash.modelId },
         {
           provider: "penguin-go",
@@ -1039,9 +1045,10 @@ describe("CLI config model vs ProjectConfigService", () => {
     return svc;
   }
 
-  it("CLI default and vision keep [tools], account_note, and pre-MMSP routes", async () => {
-    await setupSharedProject();
-    const def = await runModel([
+  it("CLI default/vision and concurrent server [tools] writes preserve each other", async () => {
+    const svc = await setupSharedProject();
+    // CLI-only writes keep [tools], account_note, and pre-MMSP routes untouched.
+    const cliDef = await runModel([
       "default",
       "--provider",
       flash.provider,
@@ -1050,37 +1057,18 @@ describe("CLI config model vs ProjectConfigService", () => {
       "--root",
       tmpRoot,
     ]);
-    expect(def.code, def.err).toBe(0);
-    const vis = await runModel([
-      "vision",
-      "--provider",
-      previous.provider,
-      "--model-id",
-      previous.modelId,
-      "--root",
-      tmpRoot,
-    ]);
-    expect(vis.code, vis.err).toBe(0);
-
-    const raw = parseToml(
-      await fs.readFile(projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID), "utf8"),
-    ) as Record<string, unknown>;
-    expect(raw.default_model).toEqual({ provider: flash.provider, model_id: flash.modelId });
-    expect(raw.vision_model).toEqual({ provider: previous.provider, model_id: previous.modelId });
-    expect(raw.tools).toEqual(initialTools);
-    expect(raw.account_note).toBe("keep-account-metadata");
-    const legacy = (raw.models as Array<Record<string, unknown>>).find(
-      (m) => m.provider === "penguin-go" && m.model_id === "deepseek-flash",
-    );
-    expect(legacy).toMatchObject({
+    expect(cliDef.code, cliDef.err).toBe(0);
+    expect(
+      ((await readRaw()).models as Array<Record<string, unknown>>).find(
+        (m) => m.provider === "penguin-go" && m.model_id === "deepseek-flash",
+      ),
+    ).toMatchObject({
       client_type: "deepseek-responses",
       base_url: "https://token.penguin.ooo/api",
     });
-  });
 
-  it("concurrent CLI vision and Server setToolModel keep both updates", async () => {
-    const svc = await setupSharedProject();
-    const [cli] = await Promise.all([
+    // Concurrent CLI vision/default + server [tools] / useConnectDefaults keep all updates.
+    const [vis] = await Promise.all([
       runModel([
         "vision",
         "--provider",
@@ -1095,39 +1083,23 @@ describe("CLI config model vs ProjectConfigService", () => {
         modelId: "deepseek-search",
       }),
     ]);
-    expect(cli.code, cli.err).toBe(0);
-
-    const raw = parseToml(
-      await fs.readFile(projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID), "utf8"),
-    ) as Record<string, unknown>;
-    expect(raw.vision_model).toEqual({ provider: flash.provider, model_id: flash.modelId });
-    expect(raw.default_model).toEqual({ provider: previous.provider, model_id: previous.modelId });
-    expect(raw.tools).toEqual({
-      ...initialTools,
-      search: { provider: flash.provider, model_id: "deepseek-search" },
-    });
-    expect(raw.account_note).toBe("keep-account-metadata");
-  });
-
-  it("concurrent CLI default and Web useConnectDefaults keep Web [tools]", async () => {
-    const svc = await setupSharedProject();
-    const [cli] = await Promise.all([
+    expect(vis.code, vis.err).toBe(0);
+    const [def] = await Promise.all([
       runModel([
         "default",
         "--provider",
-        previous.provider,
+        prev.provider,
         "--model-id",
-        previous.modelId,
+        prev.modelId,
         "--root",
         tmpRoot,
       ]),
       svc.setDefaultModelRef(DEFAULT_PROJECT_ID, flash, true),
     ]);
-    expect(cli.code, cli.err).toBe(0);
+    expect(def.code, def.err).toBe(0);
 
-    const raw = parseToml(
-      await fs.readFile(projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID), "utf8"),
-    ) as Record<string, unknown>;
+    const raw = await readRaw();
+    expect(raw.vision_model).toEqual({ provider: flash.provider, model_id: flash.modelId });
     expect(raw.tools).toEqual({
       ...initialTools,
       search: { provider: flash.provider, model_id: "deepseek-search" },

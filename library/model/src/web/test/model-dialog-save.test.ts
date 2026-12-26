@@ -68,6 +68,7 @@ import type {
   ModelTestRequest,
   ModelsResponse,
   ModelsPatchRequest,
+  ModelUpdateEntry,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "@prismshadow/penguin-server/model-catalog";
@@ -219,102 +220,56 @@ function modelsServer(
         refuse = false;
         return apiError(400, "invalid_models", "refused by the test");
       }
-      const nextModels = [...table.models];
+      const toModel = (e: Omit<ModelUpdateEntry, "renamedFrom">) =>
+        model({
+          provider: e.provider,
+          modelId: e.modelId,
+          ...(e.displayName !== undefined ? { displayName: e.displayName } : {}),
+          ...(e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {}),
+          ...(e.clientType !== undefined ? { clientType: e.clientType } : {}),
+          ...(e.pricing !== undefined ? { pricing: e.pricing } : {}),
+          ...(typeof e.baseUrl === "string" ? { credential: { baseUrl: e.baseUrl } } : {}),
+        });
+      const next = [...table.models];
       let defaultModel = table.defaultModel;
       if (body.op === "remove") {
-        const idx = nextModels.findIndex(
+        const i = next.findIndex(
           (m) => m.provider === body.ref.provider && m.modelId === body.ref.modelId,
         );
-        if (idx >= 0) nextModels.splice(idx, 1);
+        if (i >= 0) next.splice(i, 1);
       } else if (body.op === "removeGroup") {
-        for (let i = nextModels.length - 1; i >= 0; i--) {
-          if (nextModels[i]!.provider === body.provider) nextModels.splice(i, 1);
+        for (let i = next.length - 1; i >= 0; i--) {
+          if (next[i]!.provider === body.provider) next.splice(i, 1);
         }
       } else if (body.op === "add") {
-        const e = body.model;
-        nextModels.push(
-          model({
-            provider: e.provider,
-            modelId: e.modelId,
-            ...(e.displayName !== undefined ? { displayName: e.displayName } : {}),
-            ...(e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {}),
-            ...(e.clientType !== undefined ? { clientType: e.clientType } : {}),
-            ...(e.pricing !== undefined ? { pricing: e.pricing } : {}),
-            ...(typeof e.baseUrl === "string" ? { credential: { baseUrl: e.baseUrl } } : {}),
-          }),
-        );
+        next.push(toModel(body.model));
         if (body.defaultMode === "set" || (body.defaultMode === "ifUnset" && !defaultModel)) {
-          defaultModel = { provider: e.provider, modelId: e.modelId };
+          defaultModel = { provider: body.model.provider, modelId: body.model.modelId };
         }
       } else if (body.op === "createGroup") {
-        for (const e of body.models) {
-          nextModels.push(
-            model({
-              provider: e.provider,
-              modelId: e.modelId,
-              ...(e.displayName !== undefined ? { displayName: e.displayName } : {}),
-              ...(e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {}),
-              ...(e.clientType !== undefined ? { clientType: e.clientType } : {}),
-              ...(e.pricing !== undefined ? { pricing: e.pricing } : {}),
-              ...(typeof e.baseUrl === "string" ? { credential: { baseUrl: e.baseUrl } } : {}),
-            }),
-          );
-        }
+        next.push(...body.models.map(toModel));
       } else if (body.op === "update") {
-        const { ref, patch } = body;
-        const idx = nextModels.findIndex(
-          (m) => m.provider === ref.provider && m.modelId === ref.modelId,
+        const i = next.findIndex(
+          (m) => m.provider === body.ref.provider && m.modelId === body.ref.modelId,
         );
-        if (idx >= 0) {
-          const before = nextModels[idx]!;
-          const isRename =
-            (patch.provider !== undefined && patch.provider !== ref.provider) ||
-            (patch.modelId !== undefined && patch.modelId !== ref.modelId);
-          const keepsPromotion =
-            before.discount !== undefined &&
-            !isRename &&
-            (patch.pricing === undefined ||
-              JSON.stringify(patch.pricing) === JSON.stringify(before.pricing));
-          const merged: ModelInfo = {
-            ...before,
-            provider: patch.provider ?? before.provider,
-            modelId: patch.modelId ?? before.modelId,
-            ...(patch.displayName === null
-              ? {}
-              : patch.displayName !== undefined
-                ? { displayName: patch.displayName }
-                : {}),
-            ...(patch.contextWindow === null
-              ? {}
-              : patch.contextWindow !== undefined
-                ? { contextWindow: patch.contextWindow }
-                : {}),
-            ...(patch.clientType === null
-              ? {}
-              : patch.clientType !== undefined
-                ? { clientType: patch.clientType }
-                : {}),
-            ...(patch.pricing === null
-              ? {}
-              : patch.pricing !== undefined
-                ? { pricing: patch.pricing }
-                : {}),
-            ...(keepsPromotion ? { discount: before.discount } : {}),
-            ...(typeof patch.baseUrl === "string"
-              ? { credential: { baseUrl: patch.baseUrl } }
-              : {}),
+        if (i >= 0) {
+          const prev = next[i]!;
+          const p = body.patch;
+          next[i] = {
+            ...prev,
+            provider: p.provider ?? prev.provider,
+            modelId: p.modelId ?? prev.modelId,
+            ...(typeof p.displayName === "string" ? { displayName: p.displayName } : {}),
+            ...(typeof p.clientType === "string" ? { clientType: p.clientType } : {}),
           };
-          if (!keepsPromotion) delete merged.discount;
-          if (patch.displayName === null) delete merged.displayName;
-          if (patch.pricing === null) delete merged.pricing;
-          nextModels[idx] = merged;
-          if (body.setDefault)
-            defaultModel = { provider: merged.provider, modelId: merged.modelId };
+          if (body.setDefault) {
+            defaultModel = { provider: next[i]!.provider, modelId: next[i]!.modelId };
+          }
         }
       }
       table = {
         providers: table.providers,
-        models: nextModels,
+        models: next,
         ...(defaultModel !== undefined ? { defaultModel } : {}),
       };
       return json(table);

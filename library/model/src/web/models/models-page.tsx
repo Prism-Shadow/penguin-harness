@@ -858,23 +858,6 @@ export function connectionPlaceholders(
   return { apiKey, baseUrl };
 }
 
-function rowPricingOf(row: RowState): ModelUpdateEntry["pricing"] {
-  const cr = Number(row.cacheRead.trim());
-  const cwr = Number(row.cacheWrite.trim());
-  const out = Number(row.output.trim());
-  if (
-    row.cacheRead.trim() &&
-    row.cacheWrite.trim() &&
-    row.output.trim() &&
-    Number.isFinite(cr) &&
-    Number.isFinite(cwr) &&
-    Number.isFinite(out)
-  ) {
-    return { cacheRead: cr, cacheWrite: cwr, output: out, ...row.modalityPrices };
-  }
-  return undefined;
-}
-
 /**
  * Row edit state -> wire entry (exported for unit tests): used for creating new rows (`op: "add"`
  * / `op: "createGroup"`) and legacy full-table PUT. A model sends only what it sets of its own;
@@ -915,8 +898,19 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (row.fastMode) entry.fastMode = true;
   // No override travels as nothing (omitting clears the stored one).
   if (row.thinkingLevels !== null) entry.thinkingLevels = row.thinkingLevels;
-  const pricing = rowPricingOf(row);
-  if (pricing !== undefined) entry.pricing = pricing;
+  const cr = Number(row.cacheRead.trim());
+  const cwr = Number(row.cacheWrite.trim());
+  const out = Number(row.output.trim());
+  if (
+    row.cacheRead.trim() &&
+    row.cacheWrite.trim() &&
+    row.output.trim() &&
+    Number.isFinite(cr) &&
+    Number.isFinite(cwr) &&
+    Number.isFinite(out)
+  ) {
+    entry.pricing = { cacheRead: cr, cacheWrite: cwr, output: out, ...row.modalityPrices };
+  }
   // The promotion is never sent: the server keeps the stored one unless this entry renames
   // the row or changes its price.
   if (row.apiKeyInput.trim()) entry.apiKey = row.apiKeyInput.trim();
@@ -930,9 +924,8 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
 }
 
 /**
- * Serializes ONLY the fields the user explicitly touched (`dirty`) in the edit dialog, comparing
- * each directly against the raw opening row so creation defaults, background sync refreshes, and
- * untouched fields never leak into `PATCH /models`.
+ * Picks ONLY explicitly touched (`dirty`) fields from `rowToEntry(next, nextGroup)`, comparing
+ * against raw `opening` fields (never creation-defaulted `rowToEntry(opening)`).
  */
 export function buildModelFieldPatch(
   opening: RowState,
@@ -940,48 +933,27 @@ export function buildModelFieldPatch(
   dirty: ReadonlySet<keyof RowState>,
   nextGroup?: ProviderConnectionDto,
 ): ModelFieldPatch {
+  const e = rowToEntry(next, nextGroup);
   const patch: ModelFieldPatch = {};
-  if (dirty.has("provider") && next.provider !== opening.provider) patch.provider = next.provider;
-  if (dirty.has("modelId") && next.modelId !== opening.modelId) patch.modelId = next.modelId;
-  if (dirty.has("displayName")) {
-    const prevName = opening.displayName?.trim();
-    const nextName = next.displayName?.trim();
-    if (nextName !== prevName) patch.displayName = nextName ?? null;
+  if (dirty.has("provider") && e.provider !== opening.provider) patch.provider = e.provider;
+  if (dirty.has("modelId") && e.modelId !== opening.modelId) patch.modelId = e.modelId;
+  if (dirty.has("displayName") && e.displayName !== opening.displayName?.trim()) {
+    patch.displayName = e.displayName ?? null;
   }
-  if (dirty.has("contextWindow")) {
-    const parseCw = (s: string) => {
-      const n = Number(s.trim());
-      return s.trim() && Number.isFinite(n) ? n : undefined;
-    };
-    const prevCw = parseCw(opening.contextWindow);
-    const nextCw = parseCw(next.contextWindow);
-    if (nextCw !== prevCw) patch.contextWindow = nextCw ?? null;
+  if (dirty.has("contextWindow") && next.contextWindow.trim() !== opening.contextWindow.trim()) {
+    patch.contextWindow = e.contextWindow ?? null;
   }
   if (dirty.has("clientType") || dirty.has("provider")) {
-    const prevClient = opening.clientType.trim() || null;
-    const nextClient =
-      protocolForPersist(
-        next.provider,
-        next.clientType,
-        inheritedConnection(next.provider, next.modelId, nextGroup),
-      ) || null;
-    if (nextClient !== prevClient) patch.clientType = nextClient;
+    const nextClient = e.clientType ?? null;
+    if (nextClient !== (opening.clientType.trim() || null)) patch.clientType = nextClient;
   }
   if (dirty.has("vision") && next.vision !== opening.vision) {
     patch.vision = next.vision ? null : false;
   }
-  if (dirty.has("maxTokens")) {
-    const parseMt = (s: string) => {
-      const n = Number(s.trim());
-      return s.trim() && Number.isFinite(n) && n > 0 ? n : undefined;
-    };
-    const prevMt = parseMt(opening.maxTokens);
-    const nextMt = parseMt(next.maxTokens);
-    if (nextMt !== prevMt) patch.maxTokens = nextMt ?? null;
+  if (dirty.has("maxTokens") && next.maxTokens.trim() !== opening.maxTokens.trim()) {
+    patch.maxTokens = e.maxTokens ?? null;
   }
-  if (dirty.has("fastMode") && next.fastMode !== opening.fastMode) {
-    patch.fastMode = next.fastMode;
-  }
+  if (dirty.has("fastMode") && next.fastMode !== opening.fastMode) patch.fastMode = next.fastMode;
   if (
     dirty.has("thinkingLevels") &&
     JSON.stringify(next.thinkingLevels) !== JSON.stringify(opening.thinkingLevels)
@@ -995,19 +967,14 @@ export function buildModelFieldPatch(
     dirty.has("modalityInputs") ||
     dirty.has("modalityPrices")
   ) {
-    const prevPricing = rowPricingOf(opening);
-    const nextPricing = rowPricingOf(next);
-    if (JSON.stringify(nextPricing) !== JSON.stringify(prevPricing)) {
-      patch.pricing = nextPricing ?? null;
+    const prevPricing = rowToEntry(opening).pricing;
+    if (JSON.stringify(e.pricing) !== JSON.stringify(prevPricing)) {
+      patch.pricing = e.pricing ?? null;
     }
   }
-  if (dirty.has("apiKeyInput") && next.apiKeyInput.trim()) {
-    patch.apiKey = next.apiKeyInput.trim();
-  }
-  if (dirty.has("clearApiKey") && next.clearApiKey) patch.clearApiKey = true;
-  if (dirty.has("baseUrl") && next.baseUrl.trim() !== opening.originalBaseUrl.trim()) {
-    patch.baseUrl = next.baseUrl.trim() || null;
-  }
+  if (dirty.has("apiKeyInput") && e.apiKey) patch.apiKey = e.apiKey;
+  if (dirty.has("clearApiKey") && e.clearApiKey) patch.clearApiKey = true;
+  if (dirty.has("baseUrl") && e.baseUrl !== undefined) patch.baseUrl = e.baseUrl;
   return patch;
 }
 

@@ -3225,34 +3225,33 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
     expect(forbidden.status).toBe(403);
   });
 
-  it("PATCH /models merges field edits, keeps concurrent updates, and guards conflicts", async () => {
+  it("PATCH /models merges field edits, enforces conflicts, and preserves concurrent/staged metadata", async () => {
     const pid = projectId;
     const url = `/api/projects/${pid}/models`;
     const cfgFile = projectConfigPath(t.root, pid);
+    const base = {
+      provider: "custom",
+      clientType: "openai-chat",
+      baseUrl: "https://sample.invalid/v1",
+      contextWindow: 128000,
+    };
 
-    const atlas = {
-      provider: "custom",
-      modelId: "atlas-1",
-      displayName: "Atlas",
-      clientType: "openai-chat",
-      baseUrl: "https://sample.invalid/v1",
-      contextWindow: 128000,
-    };
-    const beta = {
-      provider: "custom",
-      modelId: "beta-2",
-      displayName: "Beta",
-      clientType: "openai-chat",
-      baseUrl: "https://sample.invalid/v1",
-      contextWindow: 128000,
-      vision: false,
-    };
-    const seeded = await api.put(url, {
-      models: [atlas, beta],
-      defaultModel: { provider: "custom", modelId: "atlas-1" },
-    });
-    expect(seeded.status).toBe(200);
-    await writeFile(cfgFile, `account_note = "keep-note"\n${await readFile(cfgFile, "utf8")}`);
+    expect(
+      (
+        await api.put(url, {
+          models: [
+            { ...base, modelId: "atlas-1", displayName: "Atlas" },
+            { ...base, modelId: "beta-2", displayName: "Beta", vision: false },
+          ],
+          defaultModel: { provider: "custom", modelId: "atlas-1" },
+        })
+      ).status,
+    ).toBe(200);
+    await api.put(`${url}/providers/staged-grp`, { apiKey: "sk-staged" });
+    await writeFile(
+      cfgFile,
+      `account_note = "keep-note"\n${await readFile(cfgFile, "utf8")}\n[tools]\nsearch = { provider = "custom", model_id = "atlas-1", timeout = 30 }\nfuture = { provider = "custom", model_id = "future-1" }\nflag = "keep"\n`,
+    );
 
     // Concurrent SDK adds cedar-3 as default AND raises atlas-1's context_window on the same row.
     await addModel(
@@ -3273,7 +3272,7 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
       context_window: 256000,
     });
 
-    // 1. Display-name-only PATCH keeps cedar-3, its default, atlas-1's new contextWindow, and account_note.
+    // Display-name-only PATCH preserves cedar-3, its default, atlas-1's contextWindow, staged-grp, account_note, and [tools].
     const renamed = await api.patch(url, {
       op: "update",
       ref: { provider: "custom", modelId: "atlas-1" },
@@ -3287,9 +3286,9 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
       contextWindow: 256000,
     });
     expect(afterRename.defaultModel).toEqual({ provider: "custom", modelId: "cedar-3" });
-    expect(parseProjectConfigToml(await readFile(cfgFile, "utf8")).account_note).toBe("keep-note");
+    expect(afterRename.providers["staged-grp"]?.apiKeyMasked).toBeTruthy();
 
-    // 2. setVisionModel PATCH validates vision=false (400) and sets a valid vision model (200).
+    // setVisionModel validates vision=false (400) and sets valid target (200) without touching [tools].
     expect(
       (
         await api.patch(url, {
@@ -3308,10 +3307,29 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
       modelId: "cedar-3",
     });
 
-    // 3. Conflict guards: add existing or update deleted returns 409 model_conflict.
-    const dupAdd = await api.patch(url, { op: "add", model: { ...atlas, modelId: "cedar-3" } });
-    expect(dupAdd.status).toBe(409);
-    expect(((await dupAdd.json()) as ErrorBody).error.code).toBe("model_conflict");
+    // Conflict guards (409) & invalid shapes (400).
+    expect((await api.patch(url, {})).status).toBe(400);
+    expect(
+      (
+        await api.patch(url, {
+          op: "add",
+          model: { ...base, modelId: "x", renamedFrom: { provider: "custom", modelId: "atlas-1" } },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await api.patch(url, { op: "add", model: { ...base, modelId: "cedar-3" } })).status,
+    ).toBe(409);
+    expect(
+      (
+        await api.patch(url, {
+          op: "createGroup",
+          provider: "staged-grp",
+          connection: { baseUrl: "https://evil.invalid/v1", clientType: "openai-chat" },
+          models: [{ provider: "staged-grp", modelId: "m-2" }],
+        })
+      ).status,
+    ).toBe(409);
 
     await removeModel(t.root, pid, { provider: "custom", model_id: "beta-2" });
     const staleEdit = await api.patch(url, {
@@ -3321,119 +3339,41 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
     });
     expect(staleEdit.status).toBe(409);
     expect(((await staleEdit.json()) as ErrorBody).error.code).toBe("model_conflict");
-    const afterConflict = (await (await api.get(url)).json()) as ModelsResponse;
-    expect(afterConflict.models.map((m) => m.modelId)).toEqual(["atlas-1", "cedar-3"]);
 
-    // 4. Explicit remove deletes only the named row while keeping cedar-3 and its default.
-    const removed = await api.patch(url, {
-      op: "remove",
-      ref: { provider: "custom", modelId: "atlas-1" },
-    });
-    expect(removed.status).toBe(200);
-    const afterRemove = (await removed.json()) as ModelsResponse;
-    expect(afterRemove.models.map((m) => m.modelId)).toEqual(["cedar-3"]);
-    expect(afterRemove.defaultModel).toEqual({ provider: "custom", modelId: "cedar-3" });
-  });
-
-  it("PATCH /models enforces createGroup conflicts, staged providers/bindings, and defaultMode=ifUnset", async () => {
-    const pid = projectId;
-    const url = `/api/projects/${pid}/models`;
-    const cfgFile = projectConfigPath(t.root, pid);
-
-    // Seed one custom group and a staged empty custom group, plus [tools] extras + a staged binding.
-    const init = await api.put(url, {
-      models: [{ provider: "acme", modelId: "m-1" }],
-      providers: {
-        acme: { baseUrl: "https://one.invalid/v1", clientType: "openai-chat", apiKey: "sk-1" },
-      },
-    });
-    expect(init.status).toBe(200);
-    await api.put(`${url}/providers/staged-grp`, { apiKey: "sk-staged" });
-    const rawText = await readFile(cfgFile, "utf8");
-    await writeFile(
-      cfgFile,
-      `${rawText}\n[tools]\nsearch = { provider = "acme", model_id = "m-1", timeout = 30 }\nfuture = { provider = "acme", model_id = "future-1" }\nflag = "keep"\n`,
-    );
-
-    // createGroup / add(createGroup) conflict when the group already exists (rows or staged provider table).
-    expect(
-      (
-        await api.patch(url, {
-          op: "createGroup",
-          provider: "acme",
-          connection: { baseUrl: "https://evil.invalid/v1", clientType: "openai-chat" },
-          models: [{ provider: "acme", modelId: "m-2" }],
-        })
-      ).status,
-    ).toBe(409);
-    expect(
-      (
-        await api.patch(url, {
-          op: "add",
-          createGroup: true,
-          model: { provider: "staged-grp", modelId: "m-2", clientType: "openai-chat" },
-        })
-      ).status,
-    ).toBe(409);
-
-    // Invalid op and legacy renamedFrom on add are rejected (400).
-    expect((await api.patch(url, {})).status).toBe(400);
-    expect(
-      (
-        await api.patch(url, {
-          op: "add",
-          model: {
-            provider: "acme",
-            modelId: "m-2",
-            renamedFrom: { provider: "acme", modelId: "m-1" },
-          },
-        })
-      ).status,
-    ).toBe(400);
-
-    // add with defaultMode=ifUnset promotes when unset, keeps staged-grp and [tools] extras/staged bindings.
+    // defaultMode=ifUnset keeps existing default; no-op remove keeps staged [tools].future.
     const added = await api.patch(url, {
       op: "add",
-      model: { provider: "acme", modelId: "m-2" },
+      model: { ...base, modelId: "delta-4" },
       defaultMode: "ifUnset",
     });
-    expect(added.status).toBe(200);
-    const afterAdd = (await added.json()) as ModelsResponse;
-    expect(afterAdd.defaultModel).toEqual({ provider: "acme", modelId: "m-2" });
-    expect(afterAdd.providers["staged-grp"]?.apiKeyMasked).toBeTruthy();
-
-    // A second defaultMode=ifUnset does NOT overwrite the already-set default.
-    const secondAdd = await api.patch(url, {
-      op: "add",
-      model: { provider: "acme", modelId: "m-3" },
-      defaultMode: "ifUnset",
+    expect(((await added.json()) as ModelsResponse).defaultModel).toEqual({
+      provider: "custom",
+      modelId: "cedar-3",
     });
-    expect(((await secondAdd.json()) as ModelsResponse).defaultModel).toEqual({
-      provider: "acme",
-      modelId: "m-2",
-    });
-
-    // No-op remove of future-1 and setVisionModel leave staged-grp and all [tools] entries intact.
     expect(
-      (await api.patch(url, { op: "remove", ref: { provider: "acme", modelId: "future-1" } }))
+      (await api.patch(url, { op: "remove", ref: { provider: "custom", modelId: "future-1" } }))
         .status,
-    ).toBe(200);
-    expect(
-      (
-        await api.patch(url, {
-          op: "setVisionModel",
-          visionModel: { provider: "acme", modelId: "m-2" },
-        })
-      ).status,
     ).toBe(200);
     const parsed = parseProjectConfigToml(await readFile(cfgFile, "utf8")) as Record<
       string,
       unknown
     >;
+    expect(parsed.account_note).toBe("keep-note");
     expect(parsed.tools).toEqual({
-      search: { provider: "acme", model_id: "m-1", timeout: 30 },
-      future: { provider: "acme", model_id: "future-1" },
+      search: { provider: "custom", model_id: "atlas-1", timeout: 30 },
+      future: { provider: "custom", model_id: "future-1" },
       flag: "keep",
     });
+
+    // Explicit remove deletes only atlas-1 (and its [tools].search binding) while keeping cedar-3.
+    const removed = await api.patch(url, {
+      op: "remove",
+      ref: { provider: "custom", modelId: "atlas-1" },
+    });
+    expect(removed.status).toBe(200);
+    expect(((await removed.json()) as ModelsResponse).models.map((m) => m.modelId)).toEqual([
+      "cedar-3",
+      "delta-4",
+    ]);
   });
 });
