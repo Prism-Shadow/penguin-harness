@@ -6,7 +6,7 @@
  * project LIFECYCLE (delete, destroy) depends on — the two cannot live in one module
  * without a cycle. Lifecycle stays in ProjectService and delegates its checks here.
  */
-import type { ProjectRole, Access, Members, ProjectConfigStore, Projects } from "./project.js";
+import type { ProjectRole, Access, ProjectConfigStore, Projects } from "./project.js";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
@@ -15,20 +15,16 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 @Component()
 export class ProjectAccess implements Access {
   @Use() private readonly projects!: Projects;
-  @Use() private readonly members!: Members;
   /** Display names come from each project's own config file. */
   @Use() private readonly projectConfig!: ProjectConfigStore;
 
   /**
-   * The sole implementation of the owner / member check: the row with a role when
-   * accessible, otherwise null. Every other member here is a wrapper around it.
+   * The sole implementation of the owner / member check: uses `Projects.findAccessible` so
+   * direct lookups share the listing visibility rule (including hiding unpublished reservations)
+   * without loading or sorting unrelated Projects.
    */
   find(userId: string, projectId: string): (ProjectRow & { role: ProjectRole }) | null {
-    const row = this.projects.findById(projectId);
-    if (!row) return null;
-    if (row.ownerUserId === userId) return { ...row, role: "owner" };
-    if (this.members.isMember(projectId, userId)) return { ...row, role: "member" };
-    return null;
+    return this.projects.findAccessible(userId, projectId);
   }
 
   /** Accessible by owner or member; otherwise 404 (does not leak Project existence). */

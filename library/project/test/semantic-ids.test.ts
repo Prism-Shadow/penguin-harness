@@ -20,7 +20,10 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { agentsDir } from "@prismshadow/penguin-core";
 import type { AgentCreateResponse } from "@prismshadow/penguin-library-agent/types";
-import type { ProjectCreateResponse } from "@prismshadow/penguin-library-project/projects-routes";
+import type {
+  ProjectCreateResponse,
+  ProjectsResponse,
+} from "@prismshadow/penguin-library-project/projects-routes";
 import { makeProjectHarness, type ApiClient, type ProjectHarness } from "./standalone-app.js";
 
 // "项目" stays Chinese on purpose: ids must reject CJK (ASCII lowercase only).
@@ -87,7 +90,21 @@ describe("semantic ids", () => {
     // clutter output). The app is shared, so the real writer goes back whatever happens.
     vi.spyOn(console, "error").mockImplementation(() => {});
     const original = t.projectConfigService.writeInitialConfig;
+    const listIds = async () =>
+      ((await (await admin.get("/api/projects")).json()) as ProjectsResponse).projects.map(
+        (p) => p.projectId,
+      );
+    let duringIds: string[] = [];
+    let duringDeleteStatus = 0;
+    let duringMembersStatus = 0;
+    let duringDuplicateStatus = 0;
     t.projectConfigService.writeInitialConfig = async () => {
+      t.projects.setup(); // Simulate a reload while the reservation is still pending.
+      duringIds = await listIds();
+      duringMembersStatus = (await admin.get("/api/projects/flaky/members")).status;
+      duringDeleteStatus = (await admin.delete("/api/projects/flaky")).status;
+      duringDuplicateStatus = (await admin.post("/api/projects", { projectId: "flaky", name: "y" }))
+        .status;
       throw new Error("config write blew up");
     };
     try {
@@ -97,12 +114,23 @@ describe("semantic ids", () => {
     } finally {
       t.projectConfigService.writeInitialConfig = original;
     }
+    expect(duringIds).not.toContain("flaky");
+    expect(duringMembersStatus).toBe(404);
+    expect(duringDeleteStatus).toBe(404);
+    expect(duringDuplicateStatus).toBe(409);
     // No leftovers: neither the directory nor the DB row exist, so the id isn't held by an orphaned directory.
     await expect(fs.access(path.join(t.root, "projects", "flaky"))).rejects.toThrow();
     expect(
       t.db.prepare("SELECT 1 AS x FROM projects WHERE project_id = ?").get("flaky"),
     ).toBeUndefined();
+    expect(
+      t.db.prepare("SELECT 1 FROM scope_dentries WHERE name = ?").get("flaky"),
+    ).toBeUndefined();
+    expect(t.db.prepare("SELECT 1 FROM scope_trash WHERE name = ?").get("flaky")).toBeUndefined();
+    expect(await listIds()).not.toContain("flaky");
     expect((await admin.post("/api/projects", { projectId: "flaky", name: "x" })).status).toBe(201);
+    expect(await listIds()).toContain("flaky");
+    expect((await admin.get("/api/projects/flaky/members")).status).toBe(200);
   });
 
   it("rolls back a Project creation whose built-in Agents cannot be written, so the same id can be retried", async () => {
@@ -125,6 +153,9 @@ describe("semantic ids", () => {
     await expect(fs.access(path.join(t.root, "projects", "flaky_agents"))).rejects.toThrow();
     expect(
       t.db.prepare("SELECT 1 AS x FROM projects WHERE project_id = ?").get("flaky_agents"),
+    ).toBeUndefined();
+    expect(
+      t.db.prepare("SELECT 1 FROM scope_trash WHERE name = ?").get("flaky_agents"),
     ).toBeUndefined();
     expect(
       (await admin.post("/api/projects", { projectId: "flaky_agents", name: "x" })).status,
