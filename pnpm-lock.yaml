@@ -2191,6 +2191,9 @@ importers:
       '@penguinharness/default-rsi-toolkit':
         specifier: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz
+      '@penguinharness/onboarding':
+        specifier: workspace:*
+        version: link:../../plugins/onboarding
       '@penguinharness/rsi-workbench':
         specifier: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz
@@ -3020,7 +3023,10 @@ importers:
     devDependencies:
       '@prismshadow/penguin-core':
         specifier: workspace:*
-        version: file:packages/core(ws@8.23.1)
+        version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
 
   plugins/penguin-support:
     devDependencies:

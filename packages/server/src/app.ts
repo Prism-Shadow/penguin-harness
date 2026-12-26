@@ -251,7 +251,7 @@ export async function bootAppDeps(
   appPluginsDir?: string,
   appPluginsOptions?: Pick<
     AppPluginsRoot,
-    "required" | "allowCoreBoot" | "coreOnly" | "onboardingPlugins"
+    "required" | "allowCoreBoot" | "coreOnly" | "coreSpecifiers" | "onboardingPlugins"
   >,
 ): Promise<ServerBoot> {
   const db = openBareDatabase(config.dbPath);
@@ -407,6 +407,9 @@ export async function bootAppDeps(
         : {}),
       ...(appPluginsOptions?.coreOnly !== undefined
         ? { coreOnly: appPluginsOptions.coreOnly }
+        : {}),
+      ...(appPluginsOptions?.coreSpecifiers !== undefined
+        ? { coreSpecifiers: appPluginsOptions.coreSpecifiers }
         : {}),
       ...(appPluginsOptions?.onboardingPlugins !== undefined
         ? { onboardingPlugins: appPluginsOptions.onboardingPlugins }

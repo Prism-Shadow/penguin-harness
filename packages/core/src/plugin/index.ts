@@ -76,6 +76,8 @@ export type {
  * it builds a path from it. Like the writer above it reaches nothing beyond its own file.
  */
 export { isValidId } from "../state/ids.js";
+export { readPluginIcon } from "./icon.js";
+export { workbenchesDir } from "../state/paths.js";
 
 export type * from "./sandbox.js";
 export type * from "./agent-state.js";

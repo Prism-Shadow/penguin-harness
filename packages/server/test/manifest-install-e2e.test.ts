@@ -9,7 +9,7 @@
  * 1. Invalid/unsupported `manifest.main` (e.g. a library role) fails loudly at cold start.
  * 2. Empty `PENGUIN_HOME` reaches Onboarding through the single `#2239` listener / `HmrHost`
  *    (no duplicate server, no `HMR_TEST_PLUGINS_RESOURCE_ID`, no `PENGUIN_ALLOW_CORE_BOOT`).
- * 3. Ordinary auth holds (`/api/onboarding/status` -> 401 without cookie, real `/api/auth/claim`
+ * 3. Ordinary auth holds (`/api/workbenches/onboarding/api/status` -> 401 without cookie, real `/api/auth/claim`
  *    mints `HttpOnly` cookie, cross-origin retry -> 403, same-origin retry -> 202 after 503).
  * 4. In-place `reassemble()` promotes to full `PlatformModule` on the same PID, port, Home,
  *    and session cookie, provisioning `default_project` and serving the installed Web App.
@@ -23,8 +23,14 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { serve } from "@hono/node-server";
+import type { Auth } from "@prismshadow/penguin-library-auth";
 import { describe, expect, it } from "vitest";
+import { bootAppDeps, createApp } from "../src/app.js";
+import { resolveServerConfig } from "../src/config.js";
 import { packageTarballUrl } from "../src/install/fetch.js";
+import { ONBOARDING_WORKBENCH_PREFIX, prepareManifestInstall } from "../src/install/run.js";
 import { libraryPluginPackages } from "../../../scripts/lib/app-plugins.mjs";
 import { packHarnessRelease } from "../../../scripts/pack-harness-release.mjs";
 
@@ -371,7 +377,7 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       const portBefore = new URL(baseUrl).port;
 
       // Ordinary auth holds before claim.
-      expect((await fetch(`${baseUrl}/api/onboarding/status`)).status).toBe(401);
+      expect((await fetch(`${baseUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/status`)).status).toBe(401);
 
       // Real /api/auth/claim mints real HttpOnly session cookie and redirects to `/`.
       const claimRes = await fetch(claimUrl, { redirect: "manual" });
@@ -379,19 +385,31 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       expect(claimRes.headers.get("location")).toBe("/");
       const cookie = cookieFrom(claimRes);
 
-      // `/` serves Onboarding UI from the manifest-pinned @penguinharness/onboarding package.
-      const onboardingRes = await fetch(`${baseUrl}/`, { headers: { cookie } });
+      // `/` redirects to the standard workbench mount `/api/workbenches/onboarding/ui/index.html`
+      // from the manifest-pinned `@penguinharness/onboarding` package, carrying `x-penguin-page-id`.
+      const rootRes = await fetch(`${baseUrl}/`, { headers: { cookie }, redirect: "manual" });
+      expect(rootRes.status).toBe(302);
+      const uiLocation = rootRes.headers.get("location");
+      expect(uiLocation).toBe(`${ONBOARDING_WORKBENCH_PREFIX}/ui/index.html`);
+      const onboardingPageId = rootRes.headers.get("x-penguin-page-id");
+      expect(onboardingPageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
+
+      const onboardingRes = await fetch(`${baseUrl}${uiLocation}`, { headers: { cookie } });
       expect(onboardingRes.status).toBe(200);
+      expect(onboardingRes.headers.get("x-penguin-page-id")).toBe(onboardingPageId);
       const onboardingHtml = await onboardingRes.text();
       expect(onboardingHtml).toContain("Install Penguin Harness");
-      expect(onboardingHtml).toContain("/api/onboarding/");
+      expect(onboardingHtml).toContain('"../api/"');
 
       // Wait for transient 503 error on real npm-pack @prismshadow/penguin-library-setting.
       const deadline = Date.now() + 60_000;
       let sawError = false;
       while (Date.now() < deadline) {
-        const sRes = await fetch(`${baseUrl}/api/onboarding/status`, { headers: { cookie } });
+        const sRes = await fetch(`${baseUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/status`, {
+          headers: { cookie },
+        });
         if (sRes.ok) {
+          expect(sRes.headers.get("x-penguin-page-id")).toBe(onboardingPageId);
           const body = (await sRes.json()) as { phase: string; name: string };
           if (body.phase === "error") {
             sawError = true;
@@ -404,7 +422,7 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       expect(sawError).toBe(true);
 
       // Cross-origin retry is rejected by ordinary same-origin guard.
-      const crossOrigin = await fetch(`${baseUrl}/api/onboarding/retry`, {
+      const crossOrigin = await fetch(`${baseUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/retry`, {
         method: "POST",
         headers: {
           cookie,
@@ -416,7 +434,7 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       expect(crossOrigin.status).toBe(403);
 
       // Same-origin authenticated retry resumes installation and promotes in-place.
-      const retryRes = await fetch(`${baseUrl}/api/onboarding/retry`, {
+      const retryRes = await fetch(`${baseUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/retry`, {
         method: "POST",
         headers: {
           cookie,
@@ -426,12 +444,15 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
         body: "{}",
       });
       expect(retryRes.status).toBe(202);
+      expect(retryRes.headers.get("x-penguin-page-id")).toBe(onboardingPageId);
 
-      // Poll until promotion removes /api/onboarding/status (404).
+      // Poll until promotion removes `/api/workbenches/onboarding/api/status` (404).
       let promoted = false;
       const promoteDeadline = Date.now() + 90_000;
       while (Date.now() < promoteDeadline) {
-        const sRes = await fetch(`${baseUrl}/api/onboarding/status`, { headers: { cookie } });
+        const sRes = await fetch(`${baseUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/status`, {
+          headers: { cookie },
+        });
         if (sRes.status === 404) {
           promoted = true;
           break;
@@ -483,7 +504,11 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       const restartPort = await waitForPortFile(restarted, restartPortFile);
       const restartUrl = `http://${new URL(baseUrl).hostname}:${restartPort}`;
       expect(
-        (await fetch(`${restartUrl}/api/onboarding/status`, { headers: { cookie } })).status,
+        (
+          await fetch(`${restartUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/status`, {
+            headers: { cookie },
+          })
+        ).status,
       ).toBe(404);
       const restartMe = await fetch(`${restartUrl}/api/me`, { headers: { cookie } });
       expect(restartMe.status).toBe(200);
@@ -514,7 +539,11 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       const staleUrl = `http://${new URL(baseUrl).hostname}:${stalePort}`;
       expect((await fetch(`${staleUrl}/api/me`, { headers: { cookie } })).status).toBe(200);
       expect(
-        (await fetch(`${staleUrl}/api/onboarding/status`, { headers: { cookie } })).status,
+        (
+          await fetch(`${staleUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/status`, {
+            headers: { cookie },
+          })
+        ).status,
       ).toBe(404);
       expect(restarted.output()).toContain("skipping PENGUIN_RELEASE_MANIFEST");
       expect(registryRequests).toBe(requestsBeforeRestart);
@@ -555,7 +584,7 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
         const offDeadline = Date.now() + 60_000;
         let sawBootError = false;
         while (Date.now() < offDeadline) {
-          const sRes = await fetch(`${offUrl}/api/onboarding/status`, {
+          const sRes = await fetch(`${offUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/status`, {
             headers: { cookie: offCookie },
           });
           if (sRes.ok) {
@@ -582,7 +611,7 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
         await new Promise<void>((resolve) => registryServer.close(() => resolve()));
         await fsp.rmdir(markerBlocker);
 
-        const offRetry = await fetch(`${offUrl}/api/onboarding/retry`, {
+        const offRetry = await fetch(`${offUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/retry`, {
           method: "POST",
           headers: {
             cookie: offCookie,
@@ -596,7 +625,7 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
         let offPromoted = false;
         const offPromoteDeadline = Date.now() + 60_000;
         while (Date.now() < offPromoteDeadline) {
-          const sRes = await fetch(`${offUrl}/api/onboarding/status`, {
+          const sRes = await fetch(`${offUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/status`, {
             headers: { cookie: offCookie },
           });
           if (sRes.status === 404) {
@@ -643,5 +672,269 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       });
       await fsp.rm(work, { recursive: true, force: true }).catch(() => {});
     }
+  });
+
+  it("rejects an in-flight POST /retry with 409 once close() clears the waiter", async () => {
+    const work = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-m3-retry-close-"));
+    const tarballsDir = path.join(work, "tarballs");
+    const releaseDir = path.join(work, "release");
+    const homeDir = path.join(work, "home");
+    const installDir = path.join(homeDir, "install");
+    await fsp.mkdir(tarballsDir, { recursive: true });
+    await fsp.mkdir(releaseDir, { recursive: true });
+    await fsp.mkdir(homeDir, { recursive: true });
+
+    const target = `${process.platform}-${process.arch}`;
+    const runtimePkgName = `@prismshadow/penguin-runtime-node-${target}`;
+    const dummyHash = `sha512-${createHash("sha512").update("placeholder").digest("base64")}`;
+    const prefetchNames = new Set([
+      "@prismshadow/penguin-library-db",
+      "@prismshadow/penguin-library-scope",
+      "@prismshadow/penguin-library-workbench",
+    ]);
+    const tarballMap = new Map<string, Buffer>();
+    const packages: Array<{ role: string; name: string; version: string; integrity: string }> = [
+      {
+        role: "runtime",
+        name: runtimePkgName,
+        version: process.versions.node,
+        integrity: dummyHash,
+      },
+      {
+        role: "host",
+        name: "@prismshadow/penguin-server",
+        version: "0.2.23",
+        integrity: dummyHash,
+      },
+    ];
+    const addPacked = (role: string, packed: PackedResult) => {
+      packages.push({
+        role,
+        name: packed.name,
+        version: packed.version,
+        integrity: packed.integrity,
+      });
+      const pathname = new URL(
+        packageTarballUrl("http://127.0.0.1", { name: packed.name, version: packed.version }),
+      ).pathname;
+      tarballMap.set(pathname, packed.bytes);
+    };
+    addPacked("plugin", npmPack(path.join(REPO_ROOT, "plugins", "onboarding"), tarballsDir));
+    for (const lib of libraryPluginPackages(REPO_ROOT)) {
+      if (!prefetchNames.has(lib.name)) continue;
+      addPacked("library", npmPack(lib.dir, tarballsDir));
+    }
+    packages.push({
+      role: "web",
+      name: "@prismshadow/penguin-web",
+      version: "0.2.23",
+      integrity: dummyHash,
+    });
+
+    let webFetches = 0;
+    const registryServer = http.createServer((req, res) => {
+      const reqPath = req.url ?? "/";
+      if (reqPath.includes("penguin-web")) {
+        webFetches += 1;
+        res.writeHead(503, { "content-type": "text/plain" });
+        res.end("Upstream 503");
+        return;
+      }
+      const bytes = tarballMap.get(reqPath);
+      if (!bytes) {
+        res.writeHead(404);
+        res.end("not found");
+        return;
+      }
+      res.writeHead(200, {
+        "content-type": "application/gzip",
+        "content-length": String(bytes.length),
+      });
+      res.end(bytes);
+    });
+    await new Promise<void>((resolve) => registryServer.listen(0, "127.0.0.1", resolve));
+    const registryUrl = `http://127.0.0.1:${(registryServer.address() as AddressInfo).port}`;
+
+    const manifestPath = path.join(releaseDir, "manifest.json");
+    await fsp.writeFile(
+      manifestPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        version: "0.2.23",
+        target,
+        main: "@penguinharness/onboarding",
+        packages,
+      }),
+      "utf8",
+    );
+
+    let prepared: Awaited<ReturnType<typeof prepareManifestInstall>> | undefined;
+    let deps: Awaited<ReturnType<typeof bootAppDeps>> | undefined;
+    let server: ReturnType<typeof serve> | undefined;
+    try {
+      prepared = await prepareManifestInstall({
+        manifestPath,
+        registry: registryUrl,
+        homeDir,
+        installDir,
+      });
+      expect(prepared.needsInstall).toBe(true);
+
+      const config = {
+        ...resolveServerConfig({ PENGUIN_HOME: homeDir }),
+        root: homeDir,
+        host: "127.0.0.1",
+        port: 0,
+        dbPath: path.join(homeDir, "web.db"),
+        webDist: prepared.webDistDir,
+        seedAdminPassword: null,
+      };
+      deps = await bootAppDeps(
+        config,
+        [],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        prepared.appPluginsDir,
+        prepared.appPluginsOptions,
+      );
+      const app = createApp(deps);
+      const auth = deps.tree.api<Auth>("IdentityModule", "Auth");
+      await auth.seedAdmin();
+      const claimToken = auth.mintFirstLogin();
+      expect(claimToken).toBeTruthy();
+
+      server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
+      await new Promise<void>((resolve, reject) => {
+        server!.once("listening", () => resolve());
+        server!.once("error", reject);
+      });
+      const port = (server.address() as AddressInfo).port;
+      config.port = port;
+      const baseUrl = `http://localhost:${port}`;
+
+      prepared.start(async () => false);
+
+      const claimRes = await fetch(
+        `${baseUrl}/api/auth/claim?token=${encodeURIComponent(claimToken!)}`,
+        { redirect: "manual" },
+      );
+      expect(claimRes.status).toBe(302);
+      const cookie = cookieFrom(claimRes);
+
+      const deadline = Date.now() + 15_000;
+      let sawError = false;
+      while (Date.now() < deadline) {
+        const sRes = await fetch(`${baseUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/status`, {
+          headers: { cookie },
+        });
+        if (sRes.ok) {
+          const body = (await sRes.json()) as { phase: string };
+          if (body.phase === "error") {
+            sawError = true;
+            break;
+          }
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(sawError).toBe(true);
+      expect(webFetches).toBe(1);
+
+      // Hold the second body byte of POST /retry so it is in flight inside workbenchApiRouter
+      // when prepared.close() clears retryWake while status.phase remains "error".
+      const retryResponse = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+        const req = http.request(
+          `${baseUrl}${ONBOARDING_WORKBENCH_PREFIX}/api/retry`,
+          {
+            method: "POST",
+            headers: {
+              cookie,
+              origin: baseUrl,
+              "content-type": "application/json",
+              "content-length": "2",
+            },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (c: Buffer) => chunks.push(c));
+            res.on("end", () => {
+              resolve({
+                status: res.statusCode ?? 0,
+                body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
+              });
+            });
+          },
+        );
+        req.on("error", reject);
+        req.write("{", () => {
+          void (async () => {
+            try {
+              await new Promise((r) => setTimeout(r, 50));
+              prepared!.close();
+              await prepared!.completed;
+              req.end("}");
+            } catch (err) {
+              reject(err);
+            }
+          })();
+        });
+      });
+
+      const res = await retryResponse;
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ error: "retry_unavailable" });
+      expect(webFetches).toBe(1);
+    } finally {
+      prepared?.close();
+      if (server) {
+        await new Promise<void>((resolve) => server!.close(() => resolve()));
+      }
+      try {
+        deps?.hmr.dispose();
+        deps?.channels.dispose();
+        deps?.db.close();
+      } catch {}
+      await new Promise<void>((resolve) => registryServer.close(() => resolve()));
+      await fsp.rm(work, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  it("propagates unrelated host.setState faults instead of returning 409", async () => {
+    const distEntry = path.join(
+      REPO_ROOT,
+      "plugins",
+      "onboarding",
+      "workbenches",
+      "onboarding",
+      "dist",
+      "index.js",
+    );
+    const mod = (await import(pathToFileURL(distEntry).href)) as {
+      default: {
+        modules: {
+          Workbench: {
+            create(ctx: {
+              use: { host: { getState(): unknown; setState(next: unknown): Promise<void> } };
+            }): {
+              api: { main: { handle(req: unknown): Promise<{ status: number; body: unknown }> } };
+            };
+          };
+        };
+      };
+    };
+    const { api } = mod.default.modules.Workbench.create({
+      use: {
+        host: {
+          getState: () => ({ phase: "error" }),
+          setState: async () => {
+            throw new Error("unexpected host fault");
+          },
+        },
+      },
+    });
+    await expect(
+      api.main.handle({ method: "POST", path: "/retry", query: {}, headers: {}, body: {} }),
+    ).rejects.toThrow("unexpected host fault");
   });
 });

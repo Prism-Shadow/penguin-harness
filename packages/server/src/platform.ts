@@ -194,6 +194,7 @@ import {
   SessionOrigins,
 } from "@prismshadow/penguin-library-session/session";
 import { Workbenches } from "@prismshadow/penguin-library-workbench/mechanism";
+import { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import {
@@ -295,6 +296,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     SystemClock,
     ConfigPaths,
     RootDataLayout,
+    WorkbenchPlatformTableProvider,
   ],
   exports: [
     Config,
@@ -312,6 +314,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     Clock,
     Paths,
     DataLayout,
+    WorkbenchPlatformTable,
   ],
 })
 export class RuntimeModule {}
@@ -616,12 +619,7 @@ export class RsiWorkbenchMigrationInitializer {
 
 /** Agent-owned Workbenches runtime and workbench HTTP routes over the Workbench plugin's AgentStateHistoryModule engines. */
 @Module({
-  children: [
-    RsiWorkbenchMigrationInitializer,
-    WorkbenchPlatformTableProvider,
-    WorkbenchService,
-    WorkbenchRoutes,
-  ],
+  children: [RsiWorkbenchMigrationInitializer, WorkbenchService, WorkbenchRoutes],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}
@@ -790,10 +788,14 @@ export function platformDef(
   ]);
   for (const [cls, instance] of inherited) instances.set(cls, instance);
   for (const [cls, instance] of caps.replacements) instances.set(cls, instance);
+  // `CorePlatformModule` mounts `ScopeSchema` directly for DB-only minimal-core boots; drop a
+  // duplicate `ScopeSchema` contributed by `@prismshadow/penguin-library-scope` when `coreSpecifiers`
+  // loads the Scope plugin alongside it.
+  const extra = coreOnly ? plugins.filter((p) => p.manifest.name !== "ScopeSchema") : [...plugins];
   return moduleDefOf(coreOnly ? CorePlatformModule : PlatformModule, {
     manifests: table.modules as ManifestTable,
     instances,
-    extra: [...plugins],
+    extra,
     replace,
   });
 }

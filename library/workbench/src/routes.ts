@@ -53,6 +53,7 @@ import { zipSync } from "fflate";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { agentDir } from "@prismshadow/penguin-core";
+import { isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 import type {
   AppCenterLayoutResponse,
   AppCenterResponse,
@@ -98,6 +99,7 @@ import { withUiRuntime } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
+import type { WorkbenchPage } from "./page.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 
 const MIME: Record<string, string> = {
@@ -215,7 +217,7 @@ async function readCapped(body: ReadableStream<Uint8Array> | null): Promise<Uint
   return out;
 }
 
-function respond(response: WorkbenchResponse): Response {
+function respond(response: WorkbenchResponse, extraHeaders?: Record<string, string>): Response {
   const status = response.status ?? 200;
   const headers = new Headers();
   for (const [name, value] of Object.entries(response.headers ?? {})) {
@@ -227,6 +229,9 @@ function respond(response: WorkbenchResponse): Response {
     } catch {
       continue;
     }
+  }
+  for (const [name, value] of Object.entries(extraHeaders ?? {})) {
+    headers.set(name, value);
   }
   // The statuses fetch forbids a body on: constructing a Response with one throws, which
   // would reach the client as a bare 500 instead of the answer the handler meant.
@@ -285,6 +290,26 @@ function streamOf(chunks: AsyncIterable<Uint8Array | string>): ReadableStream<Ui
       await iterator?.return?.();
     },
   });
+}
+
+async function readWorkbenchRequest(c: Context, subPath: string): Promise<WorkbenchRequest> {
+  const request: WorkbenchRequest = {
+    method: c.req.method,
+    path: subPath === "" ? "/" : subPath,
+    query: c.req.query(),
+    headers: forwardedHeaders(c.req.raw.headers),
+    body: null,
+  };
+  if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+    const declared = Number(c.req.header("content-length"));
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw tooLarge();
+    const bytes = await readCapped(c.req.raw.body);
+    // JSON stays what it always was — parsed, and `null` when it does not parse. Anything
+    // else reaches the handler as the bytes that were sent.
+    if (isJson(c.req.header("content-type"))) request.body = parseJson(bytes);
+    else if (bytes.byteLength > 0) request.bytes = bytes;
+  }
+  return request;
 }
 
 export interface WorkbenchRouteDeps {
@@ -744,22 +769,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
     const sub = c.req.path.split(`/workbenches/${id}/api`)[1] ?? "/";
-    const request: WorkbenchRequest = {
-      method: c.req.method,
-      path: sub === "" ? "/" : sub,
-      query: c.req.query(),
-      headers: forwardedHeaders(c.req.raw.headers),
-      body: null,
-    };
-    if (c.req.method !== "GET" && c.req.method !== "HEAD") {
-      const declared = Number(c.req.header("content-length"));
-      if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw tooLarge();
-      const bytes = await readCapped(c.req.raw.body);
-      // JSON stays what it always was — parsed, and `null` when it does not parse. Anything
-      // else reaches the handler as the bytes that were sent.
-      if (isJson(c.req.header("content-type"))) request.body = parseJson(bytes);
-      else if (bytes.byteLength > 0) request.bytes = bytes;
-    }
+    const request = await readWorkbenchRequest(c, sub);
     const response = await deps.workbenches
       .dispatch(projectId, agentId, id, request)
       .catch(notFound);
@@ -808,4 +818,42 @@ export function appCenterRoutes(deps: AppCenterRouteDeps) {
     return c.json({ layout } satisfies AppCenterLayoutResponse);
   });
   return app;
+}
+
+/** Extracts the first safe relative `renderer.iframe.src` declared in `WebModule.sessionTabs`. */
+export function workbenchUiEntryPath(page: WorkbenchPage): string | null {
+  for (const manifest of page.manifests) {
+    const tabs = manifest.contributes["WebModule.sessionTabs"];
+    if (!Array.isArray(tabs)) continue;
+    for (const tab of tabs) {
+      const src = (tab as { renderer?: { iframe?: { src?: unknown } } } | null)?.renderer?.iframe
+        ?.src;
+      if (typeof src !== "string") continue;
+      const rel = src.trim().replace(/^\.\//, "");
+      if (isSafeRelPath(rel)) return rel;
+    }
+  }
+  return null;
+}
+
+/**
+ * Single-page API Hono router (`<base>/api/*`) over a live `WorkbenchPage`, sharing this module's
+ * sanitized `readWorkbenchRequest` and `respond` encoder (static `ui/*` belongs to standard static middleware).
+ */
+export function workbenchApiRouter(page: WorkbenchPage, apiPrefix: string): Hono {
+  const cleanPrefix = apiPrefix.replace(/\/+$/, "");
+  const api = new Hono();
+  api.all("/*", async (c) => {
+    const sub = c.req.path.startsWith(`${cleanPrefix}/`)
+      ? c.req.path.slice(cleanPrefix.length)
+      : "/";
+    const request = await readWorkbenchRequest(c, sub);
+    if (page.disposed) return c.json({ error: "workbench_disposed" }, 503);
+    const main = page.main;
+    if (main === null) return c.json({ error: "workbench_has_no_main" }, 404);
+    return respond(await main.handle(request), {
+      "x-penguin-page-id": page.pageId,
+    });
+  });
+  return api;
 }
