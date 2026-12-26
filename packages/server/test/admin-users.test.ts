@@ -77,6 +77,21 @@ describe("admin users backend", () => {
     expect(list.users[1]!.isAdmin).toBe(false);
   });
 
+  it("user list: includes nicknames set on /api/me/profile, but omits avatars", async () => {
+    const bob = await provisionUser(t.app, "bob");
+    const png1x1 =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+    await apiClient(t.app, bob.cookie).put("/api/me/profile", {
+      displayName: "Bob Loblaw",
+      avatar: png1x1,
+    });
+    const list = (await (await admin.get("/api/admin/users")).json()) as AdminUsersResponse;
+    const row = list.users.find((u) => u.userId === "bob");
+    expect(row?.displayName).toBe("Bob Loblaw");
+    expect(row?.avatar).toBeUndefined();
+    expect(list.users.find((u) => u.userId === "admin")?.displayName).toBeUndefined();
+  });
+
   it("password reset: clears the user's sessions, new password keeps initial flag", async () => {
     const rex = await provisionUser(t.app, "rex");
     const rexApi = apiClient(t.app, rex.cookie);

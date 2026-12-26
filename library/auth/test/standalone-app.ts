@@ -1,14 +1,13 @@
 /**
  * Standalone auth-domain test harness: the auth routes mounted the way the server's
- * HttpModule assembles them, over a wired AuthService/AdminService and a real SQLite
- * database — no server host, no createTestApp.
+ * HttpModule assembles them, over a wired AuthService and a real SQLite database — no
+ * server host, no createTestApp.
  *
  * Migrated tests (from packages/server/test/) mount, in the server's own order
  * (http/app.ts assemble): onError(handleError), the origin guards on /api/*, then the
- * three groups — /api/auth ungated, /api/me and /api/admin behind the real
- * authMiddleware. The server-side middlewares a migrated test never asserts on (the
- * error recorder, the body limit, the JSON compression/validators) are left out; the
- * server's own assembly keeps covering them.
+ * two groups — /api/auth ungated, /api/me behind the real authMiddleware. The server-side
+ * middlewares a migrated test never asserts on (the error recorder, the body limit, the
+ * JSON compression/validators) are left out; the server's own assembly keeps covering them.
  *
  * Cross-domain values arrive exactly as the server's MeRoutes component injects them:
  * the real setting-domain repos and validators, the real workspace draft validators and
@@ -20,7 +19,6 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -32,10 +30,7 @@ import {
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { authRoutes } from "../src/auth-routes.js";
 import { meRoutes } from "../src/me-routes.js";
-import { adminUsersRoutes } from "../src/admin-routes.js";
 import { AuthService } from "../src/service.js";
-import { AdminService } from "../src/admin-service.js";
-import { LiveStreamRegistry } from "../src/live-streams.js";
 import { newAuthRuntimeState } from "../src/runtime-state.js";
 import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
@@ -52,8 +47,6 @@ import {
   MAX_ATTACHMENT_MB,
   MIN_ATTACHMENT_MB,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
-import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import {
   DRAFTS_MAX_COUNT,
   DRAFTS_MAX_TOTAL_CHARS,
@@ -114,8 +107,6 @@ export interface AuthTestApp {
   db: DatabaseSync;
   config: AuthTestConfigCapability;
   authService: AuthService;
-  adminService: AdminService;
-  liveStreams: LiveStreamRegistry;
   root: string;
   /** Initial password of the seeded admin (null when seeding generated a random one). */
   adminPassword: string | null;
@@ -146,9 +137,6 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const db = openDatabase(
     options.durableDatabase === true ? path.join(root, "web.db") : ":memory:",
   );
-  db.exec(SCOPE_SCHEMA_SQL);
-  const scopeNodes = wire(ScopeNodesRepo, { db });
-  scopeNodes.setup();
 
   const users = wire(UsersRepo, { db });
   const authSessions = wire(AuthSessionsRepo, { db });
@@ -156,33 +144,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const draftsRepo = wire(UserDraftsRepo, { db });
   const backgroundImages = wire(BackgroundImagesRepo, { db });
   const serverSettingsRepo = wire(ServerSettingsRepo, { db });
-  const liveStreams = new LiveStreamRegistry();
   const clock = { now: options.now ?? (() => new Date()) };
-  // A project stand-in: no migrated test asserts on Projects, but seeding and account
-  // creation call provisionInitialProject, which succeeds as a no-op here.
-  const projects = wire(ProjectsRepo, { db, scopeNodes });
-  const unused = (name: string): never => {
-    throw new Error(`ProjectLifecycle.${name} is not wired in auth standalone-app`);
-  };
-  const projectService: ProjectLifecycle = {
-    requireProjectAccess: () => unused("requireProjectAccess"),
-    canAccess: () => unused("canAccess"),
-    requireProjectOwner: () => unused("requireProjectOwner"),
-    accessibleProjectIds: () => [],
-    listProjects: async () => [],
-    createProject: async () => unused("createProject"),
-    takenProjectIds: async () => [],
-    provisionInitialProject: async () => {},
-    renameProject: async () => unused("renameProject"),
-    deleteProject: async () => unused("deleteProject"),
-    destroyProject: async (projectId: string) => {
-      projects.delete(projectId);
-      return [];
-    },
-    listMembers: () => [],
-    addMember: () => unused("addMember"),
-    removeMember: () => unused("removeMember"),
-  };
 
   const authService = wire(AuthService, {
     users,
@@ -190,15 +152,6 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     state: newAuthRuntimeState(),
     provisioner: { provisionInitialProject: async () => {} },
     config,
-    clock,
-    hasher: { hash: (password: string) => hashPassword(password, TEST_PASSWORD_HASH_COST) },
-  });
-  const adminService = wire(AdminService, {
-    users,
-    authSessions,
-    liveStreams,
-    projects,
-    projectService,
     clock,
     hasher: { hash: (password: string) => hashPassword(password, TEST_PASSWORD_HASH_COST) },
   });
@@ -240,14 +193,6 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   );
   app.route("/api/me", meGated);
 
-  // The users group answers /api/admin/users (its routes sit on the group's root); the
-  // server's component composes it under that prefix beside the settings/plugin-config
-  // groups, all behind one cookie gate — this mount keeps the gate and the prefix.
-  const adminGated = new Hono<AppEnv>();
-  adminGated.use("*", authMiddleware(authService, config.trustProxy));
-  adminGated.route("/users", adminUsersRoutes({ adminService }));
-  app.route("/api/admin", adminGated);
-
   // The seed hashes and discards; tests know the password only because the config injects it.
   await authService.seedAdmin();
 
@@ -256,8 +201,6 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     db,
     config,
     authService,
-    adminService,
-    liveStreams,
     root,
     adminPassword: config.seedAdminPassword,
     /** Closes the database; a root the harness created is removed with it. */

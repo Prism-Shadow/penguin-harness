@@ -1042,12 +1042,27 @@ export type {
 
 export type { BackgroundSettingsDto } from "@prismshadow/penguin-library-auth/account-settings";
 
-export type {
-  AdminPasswordResetRequest,
-  AdminUserCreateRequest,
-  AdminUserCreateResponse,
-  AdminUsersResponse,
-} from "@prismshadow/penguin-library-auth/admin-routes";
+/** GET /api/admin/users. */
+export interface AdminUsersResponse {
+  users: UserInfo[];
+}
+
+export interface AdminUserCreateRequest {
+  /** Username, i.e. user_id: `^[a-z][a-z0-9_]{1,31}$`. */
+  userId: string;
+  /** Initial password (at least 8 characters), flagged as an initial password. */
+  password: string;
+}
+
+/** POST /api/admin/users. */
+export interface AdminUserCreateResponse {
+  user: UserInfo;
+}
+
+export interface AdminPasswordResetRequest {
+  /** New initial password (at least 8 characters); resets invalidate all of the user's sessions. */
+  password: string;
+}
 
 export type { AuthLoginRequest, AuthResponse } from "@prismshadow/penguin-library-auth/auth-routes";
 

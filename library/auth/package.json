@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-auth",
   "version": "0.2.23",
-  "description": "The auth domain: the AuthSessions, Auth and Admin mechanisms, the SessionVia vocabulary, the auth_sessions repo, and account data (UserDraftsStore and BackgroundImageStore). User identity lives in @prismshadow/penguin-library-principal.",
+  "description": "The auth domain: the AuthSessions and Auth mechanisms, the SessionVia vocabulary, the auth_sessions repo, and account data (UserDraftsStore and BackgroundImageStore). User identity and the Admin contract live in @prismshadow/penguin-library-principal.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -31,14 +31,6 @@
     "./account-settings": {
       "types": "./dist/account-settings.d.ts",
       "import": "./dist/account-settings.js"
-    },
-    "./admin-routes": {
-      "types": "./dist/admin-routes.d.ts",
-      "import": "./dist/admin-routes.js"
-    },
-    "./admin-service": {
-      "types": "./dist/admin-service.d.ts",
-      "import": "./dist/admin-service.js"
     },
     "./auth-routes": {
       "types": "./dist/auth-routes.d.ts",
@@ -79,10 +71,6 @@
     "./api-token": {
       "types": "./dist/api-token.d.ts",
       "import": "./dist/api-token.js"
-    },
-    "./live-streams": {
-      "types": "./dist/live-streams.d.ts",
-      "import": "./dist/live-streams.js"
     },
     "./middleware": {
       "types": "./dist/middleware.d.ts",
@@ -131,7 +119,6 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-principal": "workspace:*",
-    "@prismshadow/penguin-library-trace": "workspace:*",
     "hono": "^4.13.24"
   },
   "devDependencies": {

@@ -1,29 +1,31 @@
 /**
  * Admin user backend: user list / create / reset password / delete.
  *
- * - Create: username is the user_id (^[a-z][a-z0-9_-]{1,31}$); admin sets the initial
- *   password, flagged with password_is_initial; a default Project `proj-<username>` is
- *   auto-created, rolling back the user row on failure.
- * - Reset password: also flags the password as initial and clears all of the user's
- *   login sessions (forcing re-login).
- * - Delete: the built-in admin cannot be deleted; Projects owned by the user are
- *   deleted along with it (including data directories), with sessions/memberships/UI
- *   preferences cascade-deleted via foreign keys.
+ * Orchestrates user-directory records (`@prismshadow/penguin-library-principal`), password
+ * hashing and session revocation (`@prismshadow/penguin-library-auth`), live SSE stream
+ * teardown (`@prismshadow/penguin-library-trace`), and default/owned Project lifecycle
+ * (`@prismshadow/penguin-library-project`).
  *
- * Both of those end sessions, so both go through `signOutEverywhere`: dropping the rows
- * alone leaves the connections those rows authorised still open.
+ * - Create: username is the user_id (^[a-z][a-z0-9_]{1,31}$); admin sets the initial
+ *   password, flagged with password_is_initial; a default Project `<username>-default_project`
+ *   is auto-created, rolling back the user row on failure.
+ * - Reset password: also flags the password as initial (except admin self-reset) and clears
+ *   all of the user's login sessions and live SSE streams.
+ * - Delete: the built-in admin cannot be deleted; Projects owned by the user are deleted
+ *   along with it (including data directories), with sessions/memberships/UI preferences
+ *   cascade-deleted via foreign keys.
  */
-import type { Admin, AuthSessions } from "./auth.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { ADMIN_USER_ID, MIN_PASSWORD_LENGTH } from "./service.js";
-import type { PasswordHasher } from "./password.js";
-import { toUserInfo } from "@prismshadow/penguin-library-principal";
-import type { UserInfo, UserRow, Users } from "@prismshadow/penguin-library-principal";
-import { SEMANTIC_ID_RULE, USERNAME_PATTERN } from "@prismshadow/penguin-library-http/ids";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { ADMIN_USER_ID, toUserInfo } from "@prismshadow/penguin-library-principal";
+import type { Admin, UserInfo, UserRow, Users } from "@prismshadow/penguin-library-principal";
+import type { AuthSessions } from "@prismshadow/penguin-library-auth";
+import type { PasswordHasher } from "@prismshadow/penguin-library-auth/password";
+import { MIN_PASSWORD_LENGTH } from "@prismshadow/penguin-library-auth/service";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Clock } from "@prismshadow/penguin-library-http/host-ports";
-import type { LiveStreams } from "./live-streams.js";
+import { SEMANTIC_ID_RULE, USERNAME_PATTERN } from "@prismshadow/penguin-library-http/ids";
 import type { ProjectLifecycle, Projects } from "@prismshadow/penguin-library-project";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 
 @Component()
 export class AdminService implements Admin {
@@ -74,7 +76,7 @@ export class AdminService implements Admin {
     try {
       await this.projectService.provisionInitialProject(user, false);
     } catch (err) {
-      // Compensation: roll back the user row if default Project creation fails (e.g. proj-<username> already taken).
+      // Compensation: roll back the user row if default Project creation fails (e.g. default project id already taken).
       this.users.delete(user.userId);
       throw err;
     }

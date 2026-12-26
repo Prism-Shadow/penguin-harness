@@ -37,7 +37,7 @@ import {
   ResourceGroups,
 } from "./hmr/capabilities.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
-import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
@@ -83,7 +83,7 @@ import {
 import { UpdateJobService } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { DocsModule } from "./services/docs-sync.js";
-import { Users, UsersRepo } from "@prismshadow/penguin-library-principal";
+import { Admin, Users, UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
@@ -119,7 +119,7 @@ import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
 import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
-import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import { AdminService } from "./services/admin-service.js";
 import {
   Scheduler,
   ScheduleSessionCreator,
@@ -246,7 +246,6 @@ import {
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
-  Admin,
   Auth,
   AuthSessions,
   BackgroundImageStore,
@@ -395,20 +394,19 @@ export class Startup {
 })
 export class RuntimeModule {}
 
-/** User identity, password hashing, auth sessions, live streams, and admin/me/auth/remote routes. */
+/** User identity, password hashing, auth sessions, and admin/me/auth/remote routes. */
 @Module({
   children: [
     UsersRepo,
     AuthSessionsRepo,
     ScryptHasher,
-    LiveStreamRegistry,
     AuthServiceProvider,
     AdminService,
     AdminRoutes,
     MeRoutes,
     AuthRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams],
+  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher],
 })
 export class IdentityModule {}
 
@@ -561,10 +559,10 @@ export class AgentStateHistorySettingsModule {}
 })
 export class ObservabilityModule {}
 
-/** Session trace indexing and trace history read services. */
+/** Session trace indexing, trace history read services, and live SSE stream tracking. */
 @Module({
-  children: [TraceIndexRepo, TraceIndexServiceProvider, TraceServiceProvider],
-  exports: [TraceIndexStore, TraceIndex, Traces],
+  children: [TraceIndexRepo, TraceIndexServiceProvider, TraceServiceProvider, LiveStreamRegistry],
+  exports: [TraceIndexStore, TraceIndex, Traces, LiveStreams],
 })
 export class TracesModule {}
 

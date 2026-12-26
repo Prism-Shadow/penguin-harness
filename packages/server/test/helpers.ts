@@ -24,7 +24,7 @@ import {
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
-import type { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import type { AdminService } from "../src/services/admin-service.js";
 import type { ProjectService } from "../src/services/project-service.js";
 import type { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import type { ProjectConfigService } from "../src/services/project-config-service.js";
