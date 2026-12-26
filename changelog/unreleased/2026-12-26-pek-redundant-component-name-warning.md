@@ -3,6 +3,7 @@
 - **Date:** 2026-12-26
 - **Type:** feature
 - **Scope:** `toolchain`
+- **PR:** [#2542](https://github.com/Prism-Shadow/penguin-harness/pull/2542)
 
 [中文版](2026-12-26-pek-redundant-component-name-warning.zh.md)
 
