@@ -177,6 +177,7 @@ import {
 } from "@prismshadow/penguin-library-session/agent";
 import {
   SessionService,
+  invalidAgentConfigError,
   type ArchivedRow,
   type SessionListOrder,
   type SessionListPaging,
@@ -458,15 +459,6 @@ export function createCoreSessionLoader(
       }
     },
   };
-}
-
-/** Actionable host error for a damaged Agent `system_config.yaml`, without internal paths. */
-function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
-  return new HttpError(
-    409,
-    "invalid_agent_config",
-    `Agent config is invalid or corrupted for ${projectId}/${agentId}. Repair or reset system_config.yaml and try again.`,
-  );
 }
 
 /** Canonical model-config fingerprint shared by snapshot and raw-table edit detection. */
