@@ -8,6 +8,7 @@ import path from "node:path";
 import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { openExistingDatabase } from "@prismshadow/penguin-library-db";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import { AuthSessionsRepo } from "./repos/auth-sessions.js";
 import type { SessionViaValue } from "./repos/auth-sessions.js";
 import { UsersRepo } from "./repos/users.js";
@@ -98,7 +99,7 @@ export interface SeedWait {
 }
 
 const REAL_WAIT: SeedWait = {
-  now: () => Date.now(),
+  now: () => systemClock.now().getTime(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 

@@ -11,7 +11,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import type { BrowserDriver } from "./driver.js";
 import { sendPipelined } from "./paced.js";
-import type { Clock } from "./paced.js";
+import type { PaceClock } from "./paced.js";
 import { pointerPath, pressTiming, wheelSteps } from "./pointer-path.js";
 import type { Point, Rng } from "./pointer-path.js";
 
@@ -20,7 +20,7 @@ export type PointerGesture = BuiltinBrowserPointer;
 
 export interface PointerDeps {
   driver: BrowserDriver;
-  clock: Clock;
+  clock: PaceClock;
   rng: Rng;
   onGesture?: (tabId: number, gesture: PointerGesture) => void;
 }
@@ -94,9 +94,9 @@ export class TabPointers {
     const at = this.last.get(tabId);
     if (at === undefined) throw new Error("The pointer has not been moved to a target.");
     const { beforePressMs, holdMs } = pressTiming(this.deps.rng);
-    const started = this.deps.clock.now();
+    const started = this.deps.clock.now().getTime();
     if (beforePress !== undefined) await beforePress();
-    const left = beforePressMs - (this.deps.clock.now() - started);
+    const left = beforePressMs - (this.deps.clock.now().getTime() - started);
     if (left > 0) await this.deps.clock.sleep(left);
     this.tell(tabId, "click", [{ x: at.x, y: at.y, at: 0 }]);
     const button = { x: at.x, y: at.y, button: "left", clickCount: 1 };

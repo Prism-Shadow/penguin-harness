@@ -245,7 +245,7 @@ describe("the seeded-price migration", () => {
         projectId: P,
         table,
         write: () => Promise.reject(new Error("disk full")),
-        now: () => "2026-12-10T00:00:00.000Z",
+        clock: { now: () => new Date("2026-12-10T00:00:00.000Z") },
       }),
     ).rejects.toThrow("disk full");
     expect(ledger.get(SEEDED_PRICES_MIGRATION, P)).toEqual({

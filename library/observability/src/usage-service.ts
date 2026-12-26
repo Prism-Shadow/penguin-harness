@@ -39,9 +39,9 @@ import type {
   UsageToolRow,
   ErrorLog,
   UsageQueries,
-  UsageClock,
   UsageStore,
 } from "./observability.js";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { CostParts } from "@prismshadow/penguin-library-trace";
 import type { ErrorFilter } from "./repos/errors.js";
 import { offPeakScheduledRefs } from "@prismshadow/penguin-library-model/model-catalog/catalog";
@@ -125,7 +125,7 @@ export class UsageService implements UsageQueries {
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly errors!: ErrorLog;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly clock!: UsageClock;
+  @Use() private readonly clock!: Clock;
   /** The platform schedules Penguin Go's sync stored; optional for narrow service tests. */
   @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   private lookupPricing: PricingLookup = (projectId, provider, modelId) =>

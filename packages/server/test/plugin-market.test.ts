@@ -167,9 +167,21 @@ describe("the plugin market", () => {
       seed?: MarketSnapshot | null;
     } = {},
   ) => {
-    const pictures = marketPictures({ dir, proxy: () => proxy, fetchImpl: remote.fetch, now });
+    const testClock = { now: () => new Date(now()) };
+    const pictures = marketPictures({
+      dir,
+      proxy: () => proxy,
+      fetchImpl: remote.fetch,
+      clock: testClock,
+    });
     cache.push(pictures);
-    const source = marketSource({ url, proxy: () => proxy, fetchImpl: remote.fetch, now, seed });
+    const source = marketSource({
+      url,
+      proxy: () => proxy,
+      fetchImpl: remote.fetch,
+      clock: testClock,
+      seed,
+    });
     return pluginMarketRoutes({ source, pictures });
   };
   const listing = async (routes: ReturnType<typeof market>) => {

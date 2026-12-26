@@ -18,6 +18,8 @@ import { verifyAccountPassword, verifyPassword } from "./password.js";
 import type { PasswordHasher } from "./password.js";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
 
+import type { Clock } from "@prismshadow/penguin-library-sys";
+
 /** The auth session's settings (the server's `Config` capability satisfies it). */
 @Interface()
 export abstract class AuthConfig {
@@ -27,12 +29,6 @@ export abstract class AuthConfig {
   abstract authSessionTtlMs: number;
   /** The window a session's own span must reach before its use slides the expiry. */
   abstract authSessionRenewMs: number;
-}
-
-/** What the service reads of the clock (the server's `Clock` capability satisfies it). */
-@Interface()
-export abstract class AuthClock {
-  abstract now(): Date;
 }
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -101,7 +97,7 @@ export class AuthService implements Auth {
   /** Provisions the initial Project at signup — declared at the consumer, below. */
   @Use() private readonly provisioner!: InitialProjectProvisioner;
   @Use() private readonly config!: AuthConfig;
-  @Use() private readonly clock!: AuthClock;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly hasher!: PasswordHasher;
   /** Session lifetime, for the cookie that must expire WITH the session, not before it. */
   get sessionTtlMs(): number {

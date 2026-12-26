@@ -153,7 +153,6 @@ const history = (agent: string, id = "demo") =>
   new AgentStateRepo({
     gitdir: agentStateRepoDir(agent),
     engine: testEngine!,
-    now: () => new Date(),
     log: () => {},
   }).history(`workbenches/${id}`);
 const missing = (file: string) => expect(fs.stat(file)).rejects.toMatchObject({ code: "ENOENT" });

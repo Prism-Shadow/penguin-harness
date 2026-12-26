@@ -8,7 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Config, Db, Hmr, ReassemblyChange } from "../../hmr/capabilities.js";
+import type { Clock, Config, Db, Hmr, ReassemblyChange } from "../../hmr/capabilities.js";
 import { pluginBases } from "@prismshadow/penguin-library-plugin/loader";
 import type { Machines } from "../../machines/service.js";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
@@ -67,6 +67,7 @@ export class InstalledPluginRoutes {
   @Use() private readonly db!: Db;
   @Use() private readonly packages!: PluginPackages;
   @Use() private readonly pluginModules!: PluginModules;
+  @Use() private readonly clock!: Clock;
   @Bind("InstalledPluginRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     const hmr = this.hmr;
@@ -94,7 +95,11 @@ export class InstalledPluginRoutes {
       // read per lookup: the plugin-index settings group's document, changed without a restart.
       // One attempt per address, 10 s each: the install has already waited on npm, and a source
       // that does not answer must not hold the answer for the three tries a listing gives it.
-      channelOf: indexChannelLookup(() => this.sources.urls(), { attempts: 1, timeoutMs: 10_000 }),
+      channelOf: indexChannelLookup(() => this.sources.urls(), {
+        clock: this.clock,
+        attempts: 1,
+        timeoutMs: 10_000,
+      }),
       // The plugin list rides the same trip the model config takes to a Project's machines.
       syncFleet: (projectId) => void this.machines.syncConfigEverywhere(projectId),
       // `penguin plugin link`: the npm prefix is this server's own disk, so a local directory

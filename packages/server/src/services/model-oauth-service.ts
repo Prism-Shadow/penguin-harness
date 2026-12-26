@@ -8,6 +8,7 @@
  * shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import type { Clock } from "../hmr/capabilities.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import { ModelOAuth } from "@prismshadow/penguin-library-model";
 import { ModelOAuthService } from "@prismshadow/penguin-library-model/model-oauth-service";
@@ -35,10 +36,12 @@ export type {
 @Module()
 export class ModelOAuthProvider {
   @Use() private readonly projectConfig!: ProjectConfigStore;
+  @Use() private readonly clock!: Clock;
   @Provide() oauth!: ModelOAuth;
 
   setup() {
     this.oauth = new ModelOAuthService({
+      clock: this.clock,
       applyGroupKey: (projectId, provider, apiKey) =>
         this.projectConfig.setGroupApiKey(projectId, provider, apiKey),
     });

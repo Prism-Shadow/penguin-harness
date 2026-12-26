@@ -190,7 +190,6 @@ export async function migrateWorkbenchesIntoState(
       const resolved = typeof opts.engine === "function" ? opts.engine() : opts.engine;
       repo = new AgentStateRepo({
         gitdir: agentStateRepoDir(agentDir),
-        now: () => new Date(),
         log: (line) => log(`[workbenches] ${line}`),
         engine: resolved,
       });

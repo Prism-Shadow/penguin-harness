@@ -20,6 +20,7 @@
  * the running program ships, so after an upgrade the new body names a new directory and the
  * old one is never read again — it is removed when the new one is laid down.
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { layCarriedStore } from "./carried-store.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -45,7 +46,7 @@ export class ShippedImage {
     private readonly baseVersion: string,
     /** The shipped body: `<program>/dist/install-image.gz`. */
     private readonly body: string,
-    private readonly now: () => Date = () => new Date(),
+    private readonly clock: Clock = systemClock,
     /** The server's own store writer (hmr/pushed-build.ts); null where none runs, and a body then fails to lay. */
     private readonly writeBuild: MachineBuildWriter | null = null,
   ) {}
@@ -113,7 +114,7 @@ export class ShippedImage {
       if (this.writeBuild === null) {
         return { ok: false, detail: "this server cannot lay a build's store down (no push seam)." };
       }
-      await this.writeBuild(path.join(staging, "hmr"), build, this.now());
+      await this.writeBuild(path.join(staging, "hmr"), build, this.clock.now());
       await fsp.rm(path.join(this.dir, id), { recursive: true, force: true });
       await fsp.rename(staging, path.join(this.dir, id));
       // Every other image is an older release's, or a lay-down that died with its process:

@@ -187,7 +187,7 @@ describe("flow store", () => {
         return { applied: 6 };
       },
       fetchImpl: exchange.fetch,
-      now: () => clock,
+      clock: { now: () => new Date(clock) },
     });
   });
 
@@ -259,7 +259,7 @@ describe("flow store", () => {
     service = new ModelOAuthService({
       applyGroupKey: async () => ({ applied: 6 }),
       fetchImpl: fakeFetch(() => jsonResponse({}, 403)).fetch,
-      now: () => clock,
+      clock: { now: () => new Date(clock) },
     });
     const { flowId } = start();
     expect(await service.complete({ flowId, userId: "u1", projectId: "p1", code: "c" })).toEqual({
@@ -276,7 +276,7 @@ describe("flow store", () => {
         throw new Error("disk full");
       },
       fetchImpl: fakeFetch(() => jsonResponse({ key: "sk-minted" })).fetch,
-      now: () => clock,
+      clock: { now: () => new Date(clock) },
     });
     const { flowId } = start();
     expect(await service.complete({ flowId, userId: "u1", projectId: "p1", code: "c" })).toEqual({

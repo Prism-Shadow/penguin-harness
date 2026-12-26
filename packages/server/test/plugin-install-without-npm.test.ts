@@ -1489,7 +1489,7 @@ describe("installing without npm", () => {
       sleep: async (ms) => {
         clock += ms;
       },
-      now: () => clock,
+      clock: { now: () => new Date(clock) },
     };
     await placePackage(
       root,
@@ -1524,7 +1524,7 @@ describe("installing without npm", () => {
       sleep: async (ms) => {
         clock += ms;
       },
-      now: () => clock,
+      clock: { now: () => new Date(clock) },
     };
     const err = await refusedWith(
       placePackage(root, "@acme/notes", filesOf(skillsPlugin("@acme/notes", "2.0.0")), "^2.0.0", {

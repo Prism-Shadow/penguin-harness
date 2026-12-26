@@ -14,9 +14,9 @@ import type {
   PluginModuleRequests,
 } from "@prismshadow/penguin-library-setting";
 import type { PluginLibrary } from "./library-module.js";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type {
   PluginChannels,
-  PluginClock,
   PluginHmr,
   PluginLog,
   PluginProcessConfig,
@@ -43,7 +43,7 @@ export interface PluginModulesServiceDeps {
   /** One user's live channel, by user id — the server composes this over its channel hub and the user channel key. */
   channels: PluginChannels;
   log: PluginLog;
-  clock: PluginClock;
+  clock: Clock;
 }
 
 /** Builds the service: keeps `apply` private on the instance, writes the remaining ports, then runs setup. */

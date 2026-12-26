@@ -346,7 +346,9 @@ describe("the WeChat scan service", () => {
     vi.useFakeTimers();
     try {
       let now = 1_000_000;
-      const service = new WeChatScanService(new FakeScanTransport(), { now: () => now });
+      const service = new WeChatScanService(new FakeScanTransport(), {
+        clock: { now: () => new Date(now) },
+      });
       const abandoned = await service.start(SID);
       now += WECHAT_SCAN_TASK_TTL_MS + 1;
       await vi.advanceTimersByTimeAsync(WECHAT_SCAN_TASK_TTL_MS + 1);

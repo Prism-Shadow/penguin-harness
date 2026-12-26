@@ -18,6 +18,7 @@
 import { randomBytes } from "node:crypto";
 import { userAgent } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { MODELSCOPE_PROVIDER_ID } from "./model-catalog/catalog.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import type { ModelProviderAuthToken, ModelProviderAuthTokens } from "./model.js";
@@ -85,7 +86,7 @@ interface ModelScopeAuthDeps {
   /** Reads the server-side refresh metadata for the group. */
   readStoredCredential?: (projectId: string) => ModelProviderAuthToken | undefined;
   fetchImpl?: typeof fetch;
-  now?: () => number;
+  clock?: Clock;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -211,11 +212,15 @@ export class ModelScopeAuthService {
     { refreshToken: string; count: number; retryAt: number }
   >();
   private readonly fetchImpl: typeof fetch;
-  private readonly now: () => number;
+  private readonly clock: Clock;
 
   constructor(private readonly deps: ModelScopeAuthDeps) {
     this.fetchImpl = deps.fetchImpl ?? ((...args) => fetch(...args));
-    this.now = deps.now ?? (() => Date.now());
+    this.clock = deps.clock ?? systemClock;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
   }
 
   private url(path: string): string {

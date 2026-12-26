@@ -30,6 +30,7 @@
  * the platform replays it; the durable watermark is written only once an input is processed,
  * so a replay that does come runs normally.
  */
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { MessagingInboundMessage } from "./connector.js";
 
 /**
@@ -61,7 +62,7 @@ interface Pending {
 export interface InboundBundlesOptions {
   quietMs: number;
   openMaxMs: number;
-  now: () => number;
+  clock: Clock;
   /** A message whose quiet period ended: its parts, in arrival order, as one input. */
   flush: (parts: MessagingInboundMessage[]) => void;
 }
@@ -150,7 +151,7 @@ export class InboundBundles {
   }
 
   private open(key: string, msg: MessagingInboundMessage, groupId: string | undefined): void {
-    const now = this.opts.now();
+    const now = this.opts.clock.now().getTime();
     this.pending.set(key, {
       parts: [msg],
       groupId,
@@ -164,7 +165,7 @@ export class InboundBundles {
     waiting.parts.push(msg);
     if (hasTextOf(msg)) waiting.hasText = true;
     clearTimeout(waiting.timer);
-    const left = waiting.openedAt + this.opts.openMaxMs - this.opts.now();
+    const left = waiting.openedAt + this.opts.openMaxMs - this.opts.clock.now().getTime();
     waiting.timer = this.arm(key, Math.max(0, Math.min(this.opts.quietMs, left)));
   }
 

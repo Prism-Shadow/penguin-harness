@@ -34,7 +34,7 @@ import { createDecipheriv, randomBytes } from "node:crypto";
 import { userAgent } from "@prismshadow/penguin-core";
 import { Bind, Component, Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Opaque } from "@prismshadow/penguin-core/kernel";
-import type { MessagingClock } from "./ports.js";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { ScanFlow, ScanFlowPoll } from "./scan-flow.js";
 
 /** Host serving the three bind-task calls (not the bot OpenAPI host). */
@@ -293,7 +293,7 @@ export interface QQScanPoll extends ScanFlowPoll {
 }
 
 export interface QQScanServiceOpts {
-  now?: () => number;
+  clock?: Clock;
 }
 
 /**
@@ -315,7 +315,7 @@ export interface QQScanServiceOpts {
  */
 export class QQScanService implements ScanFlow {
   private readonly tasks = new Map<string, QQScanTask>();
-  private readonly now: () => number;
+  private readonly clock: Clock;
   /** The self-re-arming sweep, alive only while a task is remembered (see `armSweep`). */
   private sweepTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -323,7 +323,11 @@ export class QQScanService implements ScanFlow {
     private readonly transport: QQScanTransport,
     opts: QQScanServiceOpts = {},
   ) {
-    this.now = opts.now ?? (() => Date.now());
+    this.clock = opts.clock ?? systemClock;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
   }
 
   /** Starts a scan: a fresh key, a task registered under it, and the URL for the QR. */
@@ -477,11 +481,11 @@ export class QQScanTransportProvider {
 })
 export class QqScanFlow {
   @Use() private readonly qqScanTransport!: QQScanTransportHandle;
-  @Use() private readonly clock!: MessagingClock;
+  @Use() private readonly clock!: Clock;
   @Bind("messaging-qq.scan-flow") flow!: ScanFlow;
   setup() {
     this.flow = new QQScanService(this.qqScanTransport.transport, {
-      now: () => this.clock.now().getTime(),
+      clock: this.clock,
     });
   }
 }

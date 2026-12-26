@@ -30,6 +30,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import {
   ensurePrefix,
   installedPackageDir,
@@ -64,14 +65,14 @@ export interface PrefixOps {
   /** Whether a rename answered EPERM, EACCES or EBUSY is tried again (Windows). */
   retryBusy: boolean;
   sleep(ms: number): Promise<void>;
-  now(): number;
+  clock: Clock;
 }
 
 const SYSTEM_OPS: PrefixOps = {
   rename: (from, to) => fs.rename(from, to),
   retryBusy: process.platform === "win32",
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  now: () => Date.now(),
+  clock: systemClock,
 };
 
 const codeOf = (err: unknown): string | undefined => (err as NodeJS.ErrnoException | null)?.code;
@@ -85,7 +86,7 @@ const said = (err: unknown): string => {
 
 /** A rename, tried again while Windows answers that something holds the file (see the header). */
 async function renameEventually(from: string, to: string, ops: PrefixOps): Promise<void> {
-  const deadline = ops.now() + RENAME_RETRY_MS;
+  const deadline = ops.clock.now().getTime() + RENAME_RETRY_MS;
   let wait = 10;
   for (;;) {
     try {
@@ -94,7 +95,7 @@ async function renameEventually(from: string, to: string, ops: PrefixOps): Promi
     } catch (err) {
       const code = codeOf(err);
       const busy = code === "EPERM" || code === "EACCES" || code === "EBUSY";
-      if (!ops.retryBusy || !busy || ops.now() >= deadline) throw err;
+      if (!ops.retryBusy || !busy || ops.clock.now().getTime() >= deadline) throw err;
       await ops.sleep(wait);
       wait = Math.min(wait * 2, 1000);
     }
@@ -121,7 +122,8 @@ export function serialized<T>(prefix: string, write: () => Promise<T>): Promise<
 }
 
 /** Removes staging entries older than STAGING_SWEEP_AGE_MS, never a kept one; nothing here fails a write. */
-async function sweep(prefix: string, now = Date.now()): Promise<void> {
+async function sweep(prefix: string, clock: Clock = systemClock): Promise<void> {
+  const now = clock.now().getTime();
   const staging = path.join(prefix, STAGING_DIR);
   let entries: string[];
   try {

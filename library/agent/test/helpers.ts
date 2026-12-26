@@ -390,7 +390,7 @@ export class AgentWorld {
       snapshots: this.snapshots,
       traces: this.traces,
       workbenches,
-      now: opts.now ?? (() => new Date()),
+      clock: { now: opts.now ?? (() => new Date()) },
       migrateWorkbenches: async () => {},
       ensureWorkbenchLinkTarget: async () => {},
     };
@@ -409,7 +409,7 @@ export class AgentWorld {
         Settings,
         "getAgentApiEnabled"
       >,
-      now: () => new Date(),
+      clock: { now: () => new Date() },
       mint: mintAgentApiKey,
       approvalModes: ["always-ask", "read-only", "allow-all", "deny-all"],
     };

@@ -74,7 +74,7 @@ export function manualClock() {
   let next = 0;
   const timers = new Map<number, { at: number; fn: () => void }>();
   return {
-    now: () => now,
+    now: () => new Date(now),
     setTimeout: (fn: () => void, ms: number) => {
       next += 1;
       timers.set(next, { at: now + ms, fn });

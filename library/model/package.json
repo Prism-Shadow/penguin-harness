@@ -159,11 +159,12 @@
     "build": "tsup"
   },
   "dependencies": {
+    "@prismshadow/mmsp": "^0.6.1",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/mmsp": "^0.6.1",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "hono": "4.13.24",
     "react": "^19.1.0",

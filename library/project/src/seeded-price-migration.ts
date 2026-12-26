@@ -32,6 +32,7 @@ import {
   PENGUIN_GO_PROVIDER_ID,
   catalogEntryFor,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 type RawTable = Record<string, unknown>;
@@ -148,7 +149,7 @@ export interface SeededPriceMigrationDeps {
   table: RawTable | null;
   /** Writes the migrated config back. */
   write: (table: RawTable) => Promise<void>;
-  now: () => string;
+  clock?: Clock;
 }
 
 /**
@@ -156,15 +157,16 @@ export interface SeededPriceMigrationDeps {
  * and unfinished, for the next start to try again; the error reaches the caller.
  */
 export async function migrateSeededPricesOnce(deps: SeededPriceMigrationDeps): Promise<void> {
-  const { ledger, projectId, now } = deps;
+  const { ledger, projectId } = deps;
+  const clock = deps.clock ?? systemClock;
   const progress = ledger.get(SEEDED_PRICES_MIGRATION, projectId);
   if (progress !== null && progress.finishedAt !== null) return;
   if (deps.table !== null) {
     const next = structuredClone(deps.table);
     if (migrateSeededPrices(next) > 0) {
-      ledger.begin(SEEDED_PRICES_MIGRATION, projectId, now());
+      ledger.begin(SEEDED_PRICES_MIGRATION, projectId, clock.now().toISOString());
       await deps.write(next);
     }
   }
-  ledger.finish(SEEDED_PRICES_MIGRATION, projectId, now());
+  ledger.finish(SEEDED_PRICES_MIGRATION, projectId, clock.now().toISOString());
 }

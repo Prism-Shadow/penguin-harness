@@ -17,7 +17,8 @@ import { isEventMessage, isSessionMeta } from "@prismshadow/penguin-core";
 import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
 import { formatLocalDate } from "./dates.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { UsageContext, UsageClock, UsageRecording, UsageStore } from "./observability.js";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { UsageContext, UsageRecording, UsageStore } from "./observability.js";
 import type { Projects } from "@prismshadow/penguin-library-project";
 
 /** Attribution context for one record (top-level Session scope). */
@@ -38,7 +39,7 @@ export class UsageRecorder implements UsageRecording {
   private readonly compacting = new Set<string>();
 
   @Use() private readonly usage!: UsageStore;
-  @Use() private readonly clock!: UsageClock;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly projects!: Projects;
 
   /**

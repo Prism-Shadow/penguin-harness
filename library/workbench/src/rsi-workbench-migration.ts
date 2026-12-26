@@ -54,6 +54,7 @@
  * links it left; see
  * changelog/0.2.21/2026-11-26-backward-compatibility.md.
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
@@ -134,7 +135,7 @@ function installsWhereMissing(): boolean {
 export interface RsiWorkbenchMigrationDeps {
   ledger: ProjectDataMigrations;
   root: string;
-  now: () => string;
+  clock?: Clock;
   log: (line: string) => void;
   /** The plugin's library entry; the library this generation reads, unless a suite hands its own. */
   plugin?: () => LibraryPlugin | undefined;
@@ -186,7 +187,8 @@ async function migrateProject(
   projectId: string,
   plugin: LibraryPlugin,
 ): Promise<void> {
-  const { root, ledger, log, now } = deps;
+  const { root, ledger, log } = deps;
+  const now = () => (deps.clock ?? systemClock).now().toISOString();
   if (!(await hasDefaultAgent(root, projectId))) {
     try {
       await provisionProjectAgents({ root, projectId });
@@ -319,7 +321,8 @@ async function installOnce(
   projectId: string,
   plugin: LibraryPlugin,
 ): Promise<boolean> {
-  const { root, ledger, log, now } = deps;
+  const { root, ledger, log } = deps;
+  const now = () => (deps.clock ?? systemClock).now().toISOString();
   if (finished(ledger, INSTALL, projectId)) return true;
   const home = agentDir(root, projectId, DEFAULT_AGENT_ID);
   // As the install route does: a folder in the layout before Agent State moves first.
@@ -368,7 +371,8 @@ async function moveBenchmarks(
   deps: RsiWorkbenchMigrationDeps,
   projectId: string,
 ): Promise<boolean> {
-  const { root, ledger, log, now } = deps;
+  const { root, ledger, log } = deps;
+  const now = () => (deps.clock ?? systemClock).now().toISOString();
   const source = await resolveBenchmarksDir(root, projectId);
   const target = workbenchDataDir(root, projectId, DEFAULT_AGENT_ID, WORKBENCH);
   const at = await lstatOrNull(source);

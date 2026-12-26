@@ -79,7 +79,6 @@ export class MessagingModule {
   @Bind("messaging.session-routes") sessionRoutesRoutes!: Hono<AppEnv>;
   async setup({ contributions, effect }: ClassCtx) {
     const { lineDelayMs, inboundImageBudgetBytes, inboundQuietMs } = this.tuning;
-    const now = () => this.clock.now().getTime();
     const messagingRepo = this.messagingRepo;
     const sessionsRepo = this.sessionsRepo;
     const messaging = new MessagingBridge({
@@ -95,7 +94,7 @@ export class MessagingModule {
       connectors: (contributions.connectors ?? []).map((c) => c.code as MessagingChannelConnector),
       errors: this.errors,
       log: (line) => this.log.line(line),
-      now,
+      clock: this.clock,
       ...(lineDelayMs !== undefined ? { lineDelayMs } : {}),
       ...(inboundImageBudgetBytes !== undefined ? { inboundImageBudgetBytes } : {}),
       ...(inboundQuietMs !== undefined ? { inboundQuietMs } : {}),

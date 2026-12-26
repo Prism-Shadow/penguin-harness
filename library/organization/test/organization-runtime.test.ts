@@ -274,7 +274,7 @@ describe("organization runtime", () => {
       errors: { record: (e) => void errors.push(e) },
       notifyProject: (_p, event) => void events.push(event),
       companyModeEnabled: () => companyMode,
-      now: () => nowMs,
+      clock: { now: () => new Date(nowMs) },
       log: (line: string) => logs.push(line),
       // The semantic-id vocabulary is the server's own; bound exactly as the boot binds it
       // (src/runtime/organization/module.ts), with the test's completion queue feeding it.

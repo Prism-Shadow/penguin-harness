@@ -77,6 +77,7 @@
  * messagingFilesNotSentRecords).
  */
 import { imageUrlMessage, scratchpadDir, userText } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import type {
@@ -1045,7 +1046,7 @@ export interface MessagingBridgeDeps {
   connectors: readonly MessagingChannelConnector[];
   errors: ErrorSink;
   log?: (line: string) => void;
-  now?: () => number;
+  clock?: Clock;
   /** Test hook: the pace between a per-line reply's messages (default MESSAGING_LINE_DELAY_MS; tests collapse it to zero). */
   lineDelayMs?: number;
   /** Test hook: one binding's inbound image budget (default MESSAGING_INBOUND_IMAGE_BUDGET_BYTES). */
@@ -1202,7 +1203,7 @@ export class MessagingBridge {
   /** Inbound image budgets, keyed like recentInbound: per BINDING, surviving a reconnect. */
   private readonly imageBudgets = new Map<string, InboundImageBudget>();
   private readonly connectors: ReadonlyMap<string, MessagingChannelConnector>;
-  private readonly now: () => number;
+  private readonly clock: Clock;
   private readonly log: (line: string) => void;
   private readonly lineDelayMs: number;
   private readonly inboundImageBudgetBytes: number;
@@ -1210,12 +1211,16 @@ export class MessagingBridge {
 
   constructor(private readonly deps: MessagingBridgeDeps) {
     this.connectors = new Map(deps.connectors.map((c) => [c.channel, c]));
-    this.now = deps.now ?? (() => Date.now());
+    this.clock = deps.clock ?? systemClock;
     this.log = deps.log ?? (() => {});
     this.lineDelayMs = deps.lineDelayMs ?? MESSAGING_LINE_DELAY_MS;
     this.inboundImageBudgetBytes =
       deps.inboundImageBudgetBytes ?? MESSAGING_INBOUND_IMAGE_BUDGET_BYTES;
     this.inboundQuietMs = deps.inboundQuietMs ?? MESSAGING_INBOUND_QUIET_MS;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
   }
 
   /**
@@ -1362,7 +1367,7 @@ export class MessagingBridge {
     const bundles = new InboundBundles({
       quietMs: this.inboundQuietMs,
       openMaxMs: Math.max(this.inboundQuietMs, MESSAGING_INBOUND_OPEN_MAX_MS),
-      now: this.now,
+      clock: this.clock,
       flush: (parts) => {
         if (!this.live(entry)) return;
         void this.processInbound(entry, parts);

@@ -10,7 +10,7 @@ import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Config, Log } from "../../hmr/capabilities.js";
+import type { Clock, Config, Log } from "../../hmr/capabilities.js";
 import {
   marketSource,
   parseMarketDocument,
@@ -57,6 +57,7 @@ function reseed(parked: unknown): MarketSnapshot | null {
 export class PluginMarketRoutes {
   @Use() private readonly config!: Config;
   @Use() private readonly log!: Log;
+  @Use() private readonly clock!: Clock;
   @Bind("PluginMarketRoutes.routes") routes!: Hono<AppEnv>;
   private source: MarketSource | null = null;
 
@@ -73,12 +74,18 @@ export class PluginMarketRoutes {
     this.source = marketSource({
       url,
       proxy,
+      clock: this.clock,
       seed: reseed((context as { market?: unknown } | null)?.market),
       onFailure: (message) => log(`[plugin-market] ${message}`),
     });
     this.routes = pluginMarketRoutes({
       source: this.source,
-      pictures: marketPictures({ dir: marketPictureDir(this.config.root), proxy, log }),
+      pictures: marketPictures({
+        dir: marketPictureDir(this.config.root),
+        proxy,
+        clock: this.clock,
+        log,
+      }),
     });
   }
 
