@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { Authenticator } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { HttpModule } from "../src/http/app.js";
 import { WebModule } from "../src/http/routes/contributions.js";
@@ -22,7 +23,38 @@ import {
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 
 const TOKEN = "good-token";
-const USER = { userId: "u1", isAdmin: false };
+const USER: UserRow = {
+  userId: "u1",
+  isAdmin: false,
+  passwordHash: "",
+  passwordIsInitial: false,
+  displayName: null,
+  avatar: null,
+  createdAt: "",
+};
+
+function authenticatorStub(
+  asks: { apiTokens: string[]; cookies: string[] },
+  onBearer?: () => void,
+): Authenticator {
+  return {
+    verifyRequest: (creds) => {
+      if (creds.bearer !== undefined && creds.bearer !== null) {
+        onBearer?.();
+        return asks.apiTokens.includes(creds.bearer)
+          ? { user: USER, context: { principalId: USER.userId, isAdmin: false, amr: ["token"] }, via: "token" }
+          : null;
+      }
+      if (creds.apiTokenOnly) return null;
+      const hit = creds.cookies?.some((c) => asks.cookies.includes(c.token));
+      return hit
+        ? { user: USER, context: { principalId: USER.userId, isAdmin: false, amr: ["remote"] }, via: "remote" }
+        : null;
+    },
+    authenticate: () => Promise.reject(new Error("unused")),
+    logout: () => {},
+  };
+}
 
 interface Group {
   id: string;
@@ -51,16 +83,10 @@ function assemble(groups: Group[]): {
   const http = wire(HttpModule, {
     config: { trustProxy: false },
     log: { line: () => {} },
-    auth: {
-      sessionTtlMs: 1000,
-      authenticateApiToken: (token: string) => {
-        authentications += 1;
-        return token === TOKEN ? { user: USER, via: "token" } : null;
-      },
-      authenticateWithMeta: (token: string) =>
-        token === "remote-cookie" ? { user: USER, via: "remote", renewed: false } : null,
-      sessionIsLive: (token: string) => token === "remote-cookie",
-    },
+    authenticator: authenticatorStub({ apiTokens: [TOKEN], cookies: ["remote-cookie"] }, () => {
+      authentications += 1;
+    }),
+    users: { findById: (id: string) => (id === USER.userId ? USER : null) } as never,
     errors: { record: () => {} },
     settings: {
       getAttachmentLimitsMb: () => ({

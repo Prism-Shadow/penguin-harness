@@ -251,6 +251,9 @@ import {
   Admin,
   Auth,
   AuthSessions,
+  Authenticator,
+  Authorizer,
+  AuthorizerService,
   Users,
   BackgroundImageStore,
   UserDraftsStore,
@@ -407,13 +410,14 @@ export class RuntimeModule {}
     AuthSessionsRepo,
     ScryptHasher,
     LiveStreamRegistry,
+    AuthorizerService,
     AuthServiceProvider,
     AdminService,
     AdminRoutes,
     MeRoutes,
     AuthRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams],
+  exports: [Users, AuthSessions, Auth, Authenticator, Authorizer, Admin, PasswordHasher, LiveStreams],
 })
 export class IdentityModule {}
 

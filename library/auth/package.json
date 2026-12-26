@@ -52,6 +52,18 @@
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"
     },
+    "./authenticator": {
+      "types": "./dist/authenticator.d.ts",
+      "import": "./dist/authenticator.js"
+    },
+    "./authorizer": {
+      "types": "./dist/authorizer.d.ts",
+      "import": "./dist/authorizer.js"
+    },
+    "./factors/password": {
+      "types": "./dist/factors/password.d.ts",
+      "import": "./dist/factors/password.js"
+    },
     "./cli": {
       "types": "./dist/cli/index.d.ts",
       "import": "./dist/cli/index.js"

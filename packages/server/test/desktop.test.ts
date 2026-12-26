@@ -47,7 +47,7 @@ const errorCode = async (res: Response): Promise<string> =>
 function desktopCookieFor(t: TestApp, userId: string): string {
   const { token } = wire(AuthSessionsRepo, { db: t.deps.db }).issue({
     userId,
-    via: "desktop",
+    amr: ["desktop"],
     now: new Date(),
     ttlMs: 60 * 60 * 1000,
   });

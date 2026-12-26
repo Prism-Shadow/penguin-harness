@@ -8,15 +8,45 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { AuthSessions } from "../auth.js";
 
-/** How a session was established, as stored. NULL on rows formed before the column existed. */
+/** Legacy single-value session origins (still valid AMR tags). */
 export type SessionViaValue = "password" | "desktop" | "setup" | "cli" | "remote";
+
+const AMR_TAG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
+
+/** Validates a single RFC 8176 AMR identifier (lowercase ASCII, no commas or whitespace). */
+export function assertValidAmrTag(tag: string): string {
+  if (!AMR_TAG_PATTERN.test(tag)) {
+    throw new Error(`Invalid AMR tag: ${JSON.stringify(tag)}`);
+  }
+  return tag;
+}
+
+/** Encodes an AMR factor list into the `via` column (`["password", "totp"]` -> `"password,totp"`). */
+export function encodeSessionAmr(amr: readonly string[]): string {
+  const unique: string[] = [];
+  for (const raw of amr) {
+    const tag = assertValidAmrTag(raw);
+    if (!unique.includes(tag)) unique.push(tag);
+  }
+  if (unique.length === 0) throw new Error("Session AMR must be non-empty.");
+  return unique.join(",");
+}
+
+/** Decodes the `via` column into an ordered AMR list; legacy `NULL` rows read as `["password"]`. */
+export function decodeSessionAmr(via: string | null): readonly string[] {
+  if (via === null) return ["password"];
+  if (via === "") return [];
+  const parts = via.split(",");
+  return parts.every((p) => AMR_TAG_PATTERN.test(p)) ? parts : [];
+}
 
 export interface AuthSessionRow {
   tokenHash: string;
   userId: string;
   createdAt: string;
   expiresAt: string;
-  via: SessionViaValue | null;
+  /** Authentication Methods References (RFC 8176) recorded on the session. */
+  amr: readonly string[];
 }
 
 /** sha256 hex of a raw session token — the only form the database ever holds. */
@@ -30,13 +60,11 @@ export class AuthSessionsRepo implements AuthSessions {
 
   /**
    * Mints a session and returns the raw token for a cookie or the terminal. `maxTtlMs` caps a
-   * caller-supplied lifetime (`--ttl-seconds`): one longer than an ordinary session would make
-   * a leaked token file outlive every other credential, sliding forever. Expired rows are
-   * swept here too, so a cron that only mints does not accumulate them.
+   * caller-supplied lifetime (CLI `--ttl`).
    */
   issue(opts: {
     userId: string;
-    via: SessionViaValue;
+    amr: readonly string[];
     now: Date;
     ttlMs: number;
     maxTtlMs?: number;
@@ -45,13 +73,13 @@ export class AuthSessionsRepo implements AuthSessions {
     const token = randomBytes(32).toString("base64url");
     const createdAt = opts.now.toISOString();
     const expiresAt = new Date(opts.now.getTime() + ttlMs).toISOString();
-    this.deleteExpired(createdAt);
+    this.deleteExpired(opts.now);
     this.insert({
       tokenHash: sessionTokenHash(token),
       userId: opts.userId,
       createdAt,
       expiresAt,
-      via: opts.via,
+      amr: opts.amr,
     });
     return { token, expiresAt };
   }
@@ -61,22 +89,24 @@ export class AuthSessionsRepo implements AuthSessions {
       .prepare(
         "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at, via) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(row.tokenHash, row.userId, row.createdAt, row.expiresAt, row.via);
+      .run(row.tokenHash, row.userId, row.createdAt, row.expiresAt, encodeSessionAmr(row.amr));
   }
 
   findByTokenHash(tokenHash: string): AuthSessionRow | null {
-    const r = this.db.prepare("SELECT * FROM auth_sessions WHERE token_hash = ?").get(tokenHash);
+    const r = this.db
+      .prepare("SELECT token_hash, user_id, created_at, expires_at, via FROM auth_sessions WHERE token_hash = ?")
+      .get(tokenHash);
     if (!r) return null;
     return {
       tokenHash: r.token_hash as string,
       userId: r.user_id as string,
       createdAt: r.created_at as string,
       expiresAt: r.expires_at as string,
-      via: (r.via as SessionViaValue | null) ?? null,
+      amr: decodeSessionAmr((r.via as string | null) ?? null),
     };
   }
 
-  /** Sliding renewal: update the expiration time. */
+  /** Sliding renewal: extends a session's expiry in place without changing its token. */
   touch(tokenHash: string, expiresAt: string): void {
     this.db
       .prepare("UPDATE auth_sessions SET expires_at = ? WHERE token_hash = ?")
@@ -87,9 +117,9 @@ export class AuthSessionsRepo implements AuthSessions {
     this.db.prepare("DELETE FROM auth_sessions WHERE token_hash = ?").run(tokenHash);
   }
 
-  /** Opportunistically clean up expired sessions (called during login/validation). */
-  deleteExpired(nowIso: string): void {
-    this.db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").run(nowIso);
+  /** Opportunistically clean up expired sessions (called during boot and issue). */
+  deleteExpired(now: Date): void {
+    this.db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").run(now.toISOString());
   }
 
   /** Clear all sessions for a user (forces re-login after an admin resets the password). */
@@ -97,12 +127,14 @@ export class AuthSessionsRepo implements AuthSessions {
     this.db.prepare("DELETE FROM auth_sessions WHERE user_id = ?").run(userId);
   }
 
-  /**
-   * Clear a user's sessions of one kind. Used to end EVERY first-login session when a password
-   * is set: an earlier boot's link may still be live in someone's scrollback, and a `setup`
-   * session may change the password without knowing the old one.
-   */
-  deleteByUserAndVia(userId: string, via: SessionViaValue): void {
-    this.db.prepare("DELETE FROM auth_sessions WHERE user_id = ? AND via = ?").run(userId, via);
+  /** Clear a user's sessions containing an exact AMR tag (including legacy NULL -> "password"). */
+  deleteByUserAndAmr(userId: string, factor: string): void {
+    const tag = assertValidAmrTag(factor);
+    const match = "instr(',' || via || ',', ',' || ? || ',') > 0";
+    const sql =
+      tag === "password"
+        ? `DELETE FROM auth_sessions WHERE user_id = ? AND (via IS NULL OR ${match})`
+        : `DELETE FROM auth_sessions WHERE user_id = ? AND ${match}`;
+    this.db.prepare(sql).run(userId, tag);
   }
 }
