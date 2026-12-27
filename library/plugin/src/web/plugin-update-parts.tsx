@@ -27,7 +27,7 @@ export function PluginUpdateParts({
     <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
       {agents.map((agent) => (
         <li key={agent.key} className="px-3 py-1.5 text-xs">
-          <span className="block truncate">{agent.name}</span>
+          <span className="block [overflow-wrap:anywhere]">{agent.name}</span>
           {changedParts(plugin, agent.installs).map((part) => (
             <span
               key={`${part.kind}:${part.name}`}

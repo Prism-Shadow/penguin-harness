@@ -313,7 +313,7 @@ for (const lang of ["en", "zh"]) {
     // Namesakes carry their ids; beta is the one chosen when Install runs.
     for (const id of ["alpha", "beta"])
       await expect(flow.getByText(id, { exact: true })).toBeVisible();
-    await flow.getByRole("radio", { name: displayName + " beta", exact: true }).check();
+    await flow.getByRole("radio", { name: displayName + " (ID: beta)", exact: true }).check();
     await action.click();
     const installed = async (id) =>
       (await (await page.request.get(agents + "/" + id + "/plugins")).json()).skills.map(

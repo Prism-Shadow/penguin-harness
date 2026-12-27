@@ -110,7 +110,12 @@ import {
   readInstallHistory,
   recordInstall,
 } from "./install-history";
-import { InstallGuide, type GuideAdds, type GuideTarget } from "./plugin-install-guide";
+import {
+  InstallGuide,
+  targetLabel,
+  type GuideAdds,
+  type GuideTarget,
+} from "./plugin-install-guide";
 import type { RunLogLine } from "./install-run";
 import { PluginSourceLine, pluginSource } from "./plugin-source";
 import type { AppPrepared, ServerCancel, ServerOutcome, UndoneAgent } from "./use-install-run";
@@ -149,12 +154,6 @@ import {
 } from "./plugin-status";
 import { PluginUpdateParts } from "./plugin-update-parts";
 import { createBlankAgent, type BlankAgentSource } from "./blank-agent";
-
-/** The same target names the selected action and its confirmation. */
-function installTargetLabel(name: string, id: string | null, machine: string | null): string {
-  const label = id === null ? name : `${name} (${id})`;
-  return machine === null ? label : `${label} ${S.chat.machineTag(machine)}`;
-}
 
 /** The plugin's icon in the install flow's head, in px. */
 const FLOW_ICON_PX = 44;
@@ -491,27 +490,20 @@ export function PluginCard(props: PluginCardProps) {
   };
   // Agent whose Set up form is open (null = none).
   const [setUpAgent, setSetUpAgent] = useState<string | null>(null);
-  // Count names only for an open chooser or confirmation, not for every card in the market.
-  const duplicateNames = new Set<string>();
-  if (installOpen || pendingUpdate !== null) {
-    const seen = new Set<string>();
-    for (const { agent } of targets) {
-      const name = agentDisplayName(agent);
-      if (seen.has(name)) duplicateNames.add(name);
-      seen.add(name);
-    }
-  }
+  /** The guide's location: every Agent, whether it has the plugin, and why it may not. */
+  const guideTargets: GuideTarget[] = targets.map((t) => ({
+    key: t.key,
+    agentId: t.agent.agentId,
+    name: agentDisplayName(t.agent),
+    machine: t.machine?.label ?? null,
+    avatarSrc: avatarSrc(t.agent.agentId, t.machine?.machineId ?? null),
+    installed: usage?.usedBy.includes(t.key) ?? false,
+    held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
+  }));
   const targetOf = (key: string) => targets.find((t) => t.key === key);
-  /** An install target's name, its machine after it as the dialog lists it. */
   const nameOf = (key: string) => {
-    const target = targetOf(key);
-    if (target === undefined) return key;
-    const name = agentDisplayName(target.agent);
-    return installTargetLabel(
-      name,
-      duplicateNames.has(name) ? target.agent.agentId : null,
-      target.machine?.label ?? null,
-    );
+    const target = guideTargets.find((t) => t.key === key);
+    return target === undefined ? key : targetLabel(target, guideTargets);
   };
   /** Where an install on these targets runs commands: the one machine they share, or this server. */
   const machineOf = (keys: readonly string[]): string | undefined => {
@@ -681,11 +673,7 @@ export function PluginCard(props: PluginCardProps) {
   const openAction = (key: string | null): { hint: string; run: () => void } | null => {
     const target = key === null ? undefined : targetOf(key);
     if (plugin === undefined || target === undefined) return null;
-    const name = installTargetLabel(
-      agentDisplayName(target.agent),
-      null,
-      target.machine?.label ?? null,
-    );
+    const name = nameOf(target.key);
     const app = appOn(target.key);
     if (app !== null && props.onOpenApp !== undefined) {
       const openApp = props.onOpenApp;
@@ -1042,31 +1030,18 @@ export function PluginCard(props: PluginCardProps) {
           },
         }
       : null;
-  /** The guide's location: every Agent, whether it has the plugin, and why it may not. */
-  const guideTargets: GuideTarget[] = targets.map((t) => ({
-    key: t.key,
-    agentId: t.agent.agentId,
-    name: agentDisplayName(t.agent),
-    machine: t.machine?.label ?? null,
-    avatarSrc: avatarSrc(t.agent.agentId, t.machine?.machineId ?? null),
-    installed: usage?.usedBy.includes(t.key) ?? false,
-    held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
-  }));
   /** The detail's "Installed on" rows: the Agents that carry the plugin. */
   const installedOnRows =
-    plugin === undefined
+    !detailOpen || plugin === undefined
       ? []
-      : targets
-          .filter((t) => usage?.usedBy.includes(t.key) === true)
+      : guideTargets
+          .filter((t) => t.installed)
           .map((t) => ({
-            key: t.key,
-            agentId: t.agent.agentId,
-            name: agentDisplayName(t.agent),
-            machine: t.machine?.label ?? null,
-            avatarSrc: avatarSrc(t.agent.agentId, t.machine?.machineId ?? null),
+            ...t,
+            // The row renders its machine tag separately.
+            name: targetLabel(t, guideTargets, null),
             outdated: behind.includes(t.key),
             mcp: pluginMcpState(plugin, installed.get(t.key)),
-            held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
           }));
   // The action already announces the current step.
   const wrapTile =
@@ -1282,7 +1257,7 @@ export function PluginCard(props: PluginCardProps) {
           }}
           body={
             <>
-              <p className="text-balance">
+              <p className="text-balance [overflow-wrap:anywhere]">
                 {S.plugins.uninstallConfirmBody(
                   title,
                   nameOf(pendingUninstall),

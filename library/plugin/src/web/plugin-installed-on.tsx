@@ -82,7 +82,9 @@ export function InstalledOnSection({
                     className="shrink-0 rounded"
                     src={row.avatarSrc}
                   />
-                  <span className="min-w-0 flex-1 truncate text-fg">{row.name}</span>
+                  <span className="min-w-0 flex-1 text-fg [overflow-wrap:anywhere]">
+                    {row.name}
+                  </span>
                   {row.machine !== null && (
                     <span className="max-w-[35%] truncate text-xs text-fg-muted">
                       {S.chat.machineTag(row.machine)}

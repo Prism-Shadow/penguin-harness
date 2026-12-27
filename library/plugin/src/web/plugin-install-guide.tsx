@@ -387,7 +387,9 @@ export function InstallGuide(props: InstallGuideProps) {
                         className="shrink-0 rounded"
                         src={chosenTarget.avatarSrc}
                       />
-                      <span className="truncate">{targetLabel(chosenTarget, props.targets)}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
+                        {targetLabel(chosenTarget, props.targets)}
+                      </span>
                     </>
                   ) : (
                     <span className="text-fg-muted" data-guide-locating={locating ? "" : undefined}>
@@ -663,14 +665,18 @@ function GuideAddsLine({ adds }: { adds: GuideAdds | null }) {
   );
 }
 
-/** An Agent as the location names it: namesakes carry their id, and a machine's its machine. */
-function targetLabel(t: GuideTarget, all: readonly GuideTarget[]): string {
-  const twin = all.some((other) => other.agentId !== t.agentId && other.name === t.name);
-  return [
-    t.name,
-    ...(twin ? [t.agentId] : []),
-    ...(t.machine !== null ? [S.chat.machineTag(t.machine)] : []),
-  ].join(" ");
+/** One Agent on two machines is distinguished by the machine, not a repeated id. */
+function hasNamesake(t: GuideTarget, all: readonly GuideTarget[]): boolean {
+  return all.some((other) => other.agentId !== t.agentId && other.name === t.name);
+}
+
+export function targetLabel(
+  t: GuideTarget,
+  all: readonly GuideTarget[],
+  machine = t.machine,
+): string {
+  const name = hasNamesake(t, all) ? `${t.name} (ID: ${t.agentId})` : t.name;
+  return machine === null ? name : `${name} ${S.chat.machineTag(machine)}`;
 }
 
 /**
@@ -700,8 +706,7 @@ function GuideLocationList({
     >
       {targets.map((t) => {
         const label = targetLabel(t, targets);
-        // Namesakes (another Agent of the same name, not this one on another machine) show their id.
-        const twin = targets.some((other) => other.agentId !== t.agentId && other.name === t.name);
+        const twin = hasNamesake(t, targets);
         return (
           <label
             key={t.key}
@@ -717,7 +722,7 @@ function GuideLocationList({
               onChange={() => onChoose(t.key)}
             />
             <AgentAvatar id={t.agentId} size={22} className="shrink-0 rounded" src={t.avatarSrc} />
-            <span className="min-w-0 flex-1 truncate text-fg">
+            <span className="min-w-0 flex-1 text-fg [overflow-wrap:anywhere]">
               {t.name}
               {twin && <span className="ml-2 text-xs text-fg-muted">{t.agentId}</span>}
             </span>

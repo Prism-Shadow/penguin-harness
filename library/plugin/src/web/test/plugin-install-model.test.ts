@@ -1061,8 +1061,8 @@ describe("the guide's Agents of one name", () => {
     );
     // The same Agent on another machine is no namesake: its machine tells it apart.
     expect(names).toEqual([
-      "On-call alpha",
-      "On-call beta",
+      "On-call (ID: alpha)",
+      "On-call (ID: beta)",
       "writer",
       `writer ${en.chat.machineTag("gpu")}`,
     ]);
@@ -1088,6 +1088,33 @@ describe("the detail of a plugin an admin put on the server", () => {
     for (const button of [heading, row]) {
       expect(button.querySelector(`svg path[d="${ICONS.rotateCw}"]`)).not.toBeNull();
     }
+  });
+
+  it("keeps namesakes distinct when cancelling removal and confirming an update", async () => {
+    const p = props({
+      row: installedRow,
+      status: "update",
+      detailOpen: true,
+      targets: ["am", "pm", "relief_am"].map((key) => ({
+        key,
+        agent: { ...agent(key), name: key === "relief_am" ? "Relief am" : "Relief" },
+        machine: null,
+      })),
+      usage: { usedBy: ["am", "pm", "relief_am"], behind: ["pm"] },
+    });
+    await show(p);
+    const rows = dialog()!.querySelector("[data-installed-on]")!;
+    expect(buttonNamed(`${removal.fromAgent} · Relief am`, rows)).toBeDefined();
+    expect(rows.textContent).toContain("Relief (ID: am)");
+    await click(buttonNamed(`${removal.fromAgent} · Relief (ID: am)`, rows)!);
+    expect(dialog()!.textContent).toContain("Relief (ID: am)");
+    await click(buttonWithText(en.common.cancel, dialog()!)!);
+    expect(p.onToggleInstall).not.toHaveBeenCalled();
+
+    await click(buttonNamed(`${en.skills.updateAction} Relief (ID: pm)`, rows)!);
+    expect(dialog()!.textContent).toContain("Relief (ID: pm)");
+    await click(buttonWithText(en.skills.updateAction, dialog()!)!);
+    expect(p.onUpdateOutdated).toHaveBeenCalledExactlyOnceWith("computer-use", ["pm"]);
   });
 
   it("offers an admin its removal from the server, which the page confirms", async () => {
