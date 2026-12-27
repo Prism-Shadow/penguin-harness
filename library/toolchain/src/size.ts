@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Command } from "commander";
 import type { Metafile } from "esbuild";
 import { UsageError, type PenguinKitIo } from "./kit-context.js";
@@ -38,7 +38,9 @@ function analyze(dirs: string[], { why, buildRoot }: Options) {
   const largest = new Map<string, number>();
   const hashes = new Map<string, string>();
   const lines: string[] = [];
-  const prefix = why && (existsSync(why) ? realpathSync(why) : resolve(why));
+  // A build can preserve a symlink or resolve it. Never require the source to still exist.
+  const paths = why ? [resolve(why)] : [];
+  if (why && existsSync(why)) paths.push(realpathSync(why));
   const cwd = buildRoot ? realpathSync(buildRoot) : undefined;
   let total = 0;
   let identical = 0;
@@ -84,10 +86,10 @@ function analyze(dirs: string[], { why, buildRoot }: Options) {
         if (!n) continue;
         const key = resolve(root, input);
         const pkg = dependency(input);
-        const source = pkg ?? "." + sep + relative(process.cwd(), key);
-        if (prefix && (pkg ? pkg !== why : key !== prefix && !key.startsWith(join(prefix, sep)))) {
-          continue;
-        }
+        if (why && pkg && pkg !== why) continue;
+        if (why && !pkg && !paths.some((p) => key === p || key.startsWith(join(p, sep)))) continue;
+        const localPath = relative(process.cwd(), key);
+        const source = pkg ?? (isAbsolute(localPath) ? localPath : "." + sep + localPath);
         const row = rows.get(source) ?? { bytes: 0, extra: 0, files: new Set<string>() };
         const max = largest.get(key) ?? 0;
         row.bytes += n;
@@ -132,7 +134,7 @@ export function registerSizeCommand(program: Command, io: PenguinKitIo) {
     )
     .option(
       "-i, --why <package-or-path>",
-      "Filter by package or path; trace with esbuild from the calling project",
+      "Filter by package or path; trace with esbuild resolved from the current directory",
     )
     .addHelpText(
       "after",
