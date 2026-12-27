@@ -52,6 +52,7 @@ export * from "./hooks/index.js";
 // vocabulary a plugin compiles against is the `./plugin` subpath's (types only).
 export type {
   HookCommand,
+  HookSetting,
   HookPackageContribution,
   McpServerContribution,
   PluginCard,
@@ -200,6 +201,8 @@ export type {
   ControlEnvContext,
   CreateAgentOptions,
   CreateSessionOptions,
+  HostedHook,
+  HostedHooks,
   ResumeSessionOptions,
 } from "./agent.js";
 

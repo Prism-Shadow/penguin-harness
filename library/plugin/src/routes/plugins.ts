@@ -142,6 +142,8 @@ export interface PluginsRouteDeps {
   workbenches: PluginUninstallWorkbenches;
   /** Which engine records Agent State versions, once an older layout has moved into it; absent in standalone route tests. */
   engines?: Pick<AgentStateEngines, "current">;
+  /** The user's consent to the Agent's hooks (PRFC-0058); absent in standalone route tests. */
+  consent?: Pick<HookConsent, "agreeToFolder">;
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
   /** Refuses an install on the system Agent (409 `system_agent_closed`); the server binds it over its own AgentConfig. */
@@ -149,6 +151,8 @@ export interface PluginsRouteDeps {
   /** Hot-updates `$PENGUIN_HOME/docs` when agent plugins change; absent in standalone route tests. */
   docsSync?: { sync(): Promise<unknown> };
 }
+import type { HookConsent } from "../hook-consent.js";
+import { agreeIfPerson } from "./hook-consent.js";
 import { errorBody, HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   ICON_HEADERS,
@@ -342,6 +346,13 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
       });
     });
+    await agreeIfPerson(
+      c,
+      deps.consent,
+      projectId,
+      agentId,
+      plugins.filter((p) => p.hooks !== undefined).map((p) => p.name),
+    );
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime
     // re-reads them on its next idle access, so the plugin works from the next Task. MCP
@@ -452,6 +463,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         `The agent has no part of plugin ${name} to uninstall.`,
       );
     }
+    await agreeIfPerson(c, deps.consent, projectId, agentId, [name]);
     // Once, for every part: a conversation that is running is rebuilt on its next idle access
     // without the plugin's hooks, servers and Skills.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);

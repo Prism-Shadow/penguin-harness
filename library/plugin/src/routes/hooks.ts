@@ -35,6 +35,7 @@ import {
 import type { HookCommand, HookManifest } from "@prismshadow/penguin-core";
 import type { AgentHooksResponse, HookItem } from "../types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { agreeIfPerson } from "./hook-consent.js";
 import type { PluginsRouteDeps } from "./plugins.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -338,6 +339,7 @@ export function agentHooksRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // staged and swapped in, so no stale file survives and an interrupted import leaves no
     // half-written package behind.
     await replaceSkillDirectory(dir, hook.files);
+    await agreeIfPerson(c, deps.consent, projectId, agentId, [hook.name]);
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     return c.json(
       { hooks: await installedItems(projectId, agentId) } satisfies AgentHooksResponse,
@@ -397,6 +399,7 @@ export function agentHooksRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const name = requireValidId(c, "name");
     await requireInstalled(projectId, agentId, name);
     await removeHook(deps.config.root, projectId, agentId, name);
+    await agreeIfPerson(c, deps.consent, projectId, agentId, [name]);
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     return c.body(null, 204);
   });

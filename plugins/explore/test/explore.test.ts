@@ -1,0 +1,280 @@
+/**
+ * Exploration mode's scripts, run as the harness runs them: JSON on stdin, an answer on stdout,
+ * and the files of an Agent on disk around them.
+ *
+ * - A look starts after the conversation was compacted, or after the number of messages the user
+ *   set, and only with the mode on. None starts while another look or an evolution run is under way
+ *   on the Agent, nor after a Task that was cut off.
+ * - What a look found reaches the user as one line, once, and the Agent once, with the next message.
+ * - A habit takes two messages of the user or a rule they state; nothing personal is kept.
+ * - A search that names the user, their work or their words does not go out, and an address of
+ *   this machine or its network is not read.
+ * - A note has to cite pages that were seen.
+ */
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const HOOKS = path.join(import.meta.dirname, "..", "hooks");
+const SESSION = "2026-12-27-10-00-00-abcdef";
+
+let root: string;
+let agent: string;
+let workspace: string;
+let clock: number;
+
+const scratchpad = () => path.join(agent, "scratchpad", SESSION);
+const trace = (segment: number) =>
+  path.join(agent, "traces", "2026-12-27", `${SESSION}_00${segment}.jsonl`);
+
+function write(file: string, text: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+/** Appends records to a Trace file, each a second after the last; a new file opens with its meta. */
+function record(segment: number, ...payloads: Record<string, unknown>[]): void {
+  const lines = payloads.map((payload) => {
+    clock += 1000;
+    const type = payload.role ? "model_msg" : "event_msg";
+    return { type, timestamp: new Date(clock).toISOString(), payload };
+  });
+  const file = trace(segment);
+  if (!fs.existsSync(file)) {
+    write(file, "");
+    const meta = {
+      session_id: SESSION,
+      agent_state: path.join(agent, "agent_state"),
+      workspace,
+    };
+    lines.unshift({
+      type: "session_meta",
+      timestamp: new Date(clock).toISOString(),
+      payload: meta,
+    });
+  }
+  fs.appendFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+}
+
+/** One Task: what the user said, and the Agent's answer. */
+const task = (segment: number, text: string, end: Record<string, unknown> = {}) =>
+  record(
+    segment,
+    { type: "text", role: "user", text },
+    { type: "text", role: "assistant", text: `answer to ${text}` },
+    { type: "request_end", status: "completed", ...end },
+  );
+
+function run(script: string, input: Record<string, unknown>) {
+  const res = spawnSync(process.execPath, [path.join(HOOKS, script)], {
+    input: JSON.stringify({ session_id: SESSION, modes: ["explore"], ...input }),
+    encoding: "utf8",
+  });
+  expect(res.stderr).toBe("");
+  return res.stdout.trim() ? JSON.parse(res.stdout) : undefined;
+}
+const stop = (segment: number, input: Record<string, unknown> = {}) =>
+  run("stop.mjs", { hook: "stop", trace_path: trace(segment), ...input });
+const prompt = () =>
+  run("note.mjs", { hook: "user_prompt", scratchpad_dir: scratchpad(), prompt: "go on" });
+
+/** The background agent's command in the folder of look `n`. */
+function look(n: number, ...args: string[]) {
+  const dir = path.join(scratchpad(), "explore", `look-${n}`);
+  const res = spawnSync(process.execPath, [path.join(HOOKS, "look.mjs"), dir, ...args], {
+    encoding: "utf8",
+    // No server and no `penguin` to search with: what may go out is decided before either.
+    env: { ...process.env, PATH: "", PENGUIN_API_URL: "" },
+  });
+  return { ok: res.status === 0, text: `${res.stdout}${res.stderr}` };
+}
+
+/** A conversation that was just compacted, with look 1 under way. */
+function compacted(...said: string[]): void {
+  task(1, "first");
+  stop(1);
+  for (const text of said) task(2, text);
+  expect(stop(2).subagent).toBeDefined();
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "explore-"));
+  agent = path.join(root, "agents", "helper");
+  workspace = path.join(root, "acme-billing");
+  fs.mkdirSync(path.join(agent, "agent_state"), { recursive: true });
+  write(path.join(workspace, "package.json"), JSON.stringify({ name: "@globex/invoice-runner" }));
+  clock = Date.now() - 3600_000;
+});
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+describe("when a look starts", () => {
+  it("after a compaction, once, with limits on its time and tokens", () => {
+    task(1, "first");
+    expect(stop(1)).toBeUndefined();
+    task(1, "second");
+    expect(stop(1)).toBeUndefined();
+
+    task(2, "third");
+    const { subagent, decision } = stop(2);
+    expect(decision).toBeUndefined();
+    expect(subagent.max_seconds).toBeGreaterThan(0);
+    expect(subagent.max_tokens).toBeGreaterThan(0);
+    task(2, "fourth");
+    expect(stop(2).subagent).toBeUndefined();
+  });
+
+  it("after the number of messages the user set", () => {
+    const settings = { every_rounds: 2 };
+    task(1, "first");
+    expect(stop(1, { settings })).toBeUndefined();
+    task(1, "second");
+    expect(stop(1, { settings }).subagent).toBeDefined();
+  });
+
+  it("not with the mode off, nor after a Task that was cut off", () => {
+    task(1, "first");
+    stop(1);
+    task(2, "second", { status: "failed" });
+    expect(stop(2)).toBeUndefined();
+    record(2, { type: "abort" });
+    expect(stop(2)).toBeUndefined();
+    task(2, "third");
+    expect(stop(2, { modes: [] })).toBeUndefined();
+    expect(stop(2).subagent).toBeDefined();
+  });
+
+  it("not while an evolution run or another conversation's look is under way on the Agent", () => {
+    task(1, "first");
+    stop(1);
+    task(2, "second");
+    const evolve = path.join(agent, "scratchpad", "other", "EVOLVE.json");
+    write(evolve, JSON.stringify({ status: "running" }));
+    expect(stop(2)).toBeUndefined();
+    write(evolve, JSON.stringify({ status: "done" }));
+    const other = path.join(agent, "scratchpad", "other", "explore");
+    write(path.join(other, "state.json"), JSON.stringify({ looks: 1 }));
+    write(
+      path.join(other, "look-1", "look.json"),
+      JSON.stringify({ started: new Date().toISOString() }),
+    );
+    expect(stop(2)).toBeUndefined();
+    // Over there it is done, so here it is due still.
+    write(path.join(other, "look-1", "result.json"), JSON.stringify({ headline: "" }));
+    expect(stop(2).subagent).toBeDefined();
+  });
+});
+
+describe("what becomes of a look", () => {
+  it("tells the user in one line and gives the Agent the note, each once", () => {
+    compacted("which database");
+    const page = "https://sqlite.org/wal.html";
+    const dir = path.join(scratchpad(), "explore", "look-1");
+    const facts = JSON.parse(fs.readFileSync(path.join(dir, "look.json"), "utf8"));
+    write(path.join(dir, "look.json"), JSON.stringify({ ...facts, urls: [page] }));
+    write(path.join(dir, "note.md"), `WAL needs a local disk. ${page}`);
+    expect(stop(2, { wake: true })).toEqual({ wake_after_s: expect.any(Number) });
+    expect(
+      look(1, "done", "--headline", "SQLite's WAL needs a local disk", "--note", "note.md").ok,
+    ).toBe(true);
+
+    expect(stop(2, { wake: true }).output.notice).toBe("SQLite's WAL needs a local disk");
+    expect(stop(2, { wake: true })).toBeUndefined();
+    expect(prompt().context).toContain(`WAL needs a local disk. ${page}`);
+    expect(prompt()).toBeUndefined();
+  });
+
+  it("says nothing when nothing was found", () => {
+    compacted("hello");
+    expect(look(1, "done").ok).toBe(true);
+    expect(stop(2, { wake: true })).toBeUndefined();
+    expect(prompt()).toBeUndefined();
+  });
+
+  it("refuses a note without a source, or with one that was never seen", () => {
+    compacted("which database");
+    const dir = path.join(scratchpad(), "explore", "look-1");
+    for (const note of ["WAL is fast.", "WAL is fast. https://example.org/made-up"]) {
+      write(path.join(dir, "note.md"), note);
+      expect(look(1, "done", "--headline", "WAL", "--note", "note.md").ok, note).toBe(false);
+    }
+  });
+});
+
+describe("habits", () => {
+  const kept = () => {
+    const file = path.join(agent, "agent_state", "memory", "user", "habits.md");
+    return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  };
+
+  it("keeps what was seen in two messages, with where it was seen, and lists it in the index", () => {
+    compacted("shorter please", "too long again, shorter");
+    expect(look(1, "habit", "Likes answers of a few sentences.", "--from", "m3").ok).toBe(true);
+    expect(kept()).toBe("");
+    expect(look(1, "habit", "Likes answers of a few sentences.", "--from", "m3,m5").ok).toBe(true);
+    expect(kept()).toMatch(/- Likes answers of a few sentences\. \(seen in .*m3 .*m5 /);
+    const index = path.join(agent, "agent_state", "memory", "user", "MEMORY.md");
+    expect(fs.readFileSync(index, "utf8")).toContain("(habits.md)");
+
+    expect(look(1, "drop-habit", "1").ok).toBe(true);
+    expect(kept()).not.toContain("few sentences");
+  });
+
+  it("takes a rule the user states from one message, and the Agent's words from none", () => {
+    compacted("From now on always write tests first");
+    expect(look(1, "habit", "Writes tests first.", "--from", "m4").ok).toBe(false);
+    expect(look(1, "habit", "Writes tests first.", "--from", "m3").ok).toBe(true);
+    expect(kept()).toContain("Writes tests first.");
+  });
+
+  it("keeps nothing personal, and nothing for an Agent without a Memory", () => {
+    compacted("always", "always");
+    for (const text of [
+      "The API key is abc.",
+      "Is treated for depression.",
+      "用户的工资是两万。",
+    ]) {
+      expect(look(1, "habit", text, "--from", "m3,m5").ok, text).toBe(false);
+    }
+    write(path.join(agent, "agent_state", "system_config.yaml"), "memory:\n  enabled: false\n");
+    look(1, "habit", "Writes tests first.", "--from", "m3,m5");
+    expect(kept()).toBe("");
+  });
+});
+
+describe("what may leave the machine", () => {
+  it("sends no search that names the user, their work or their words", () => {
+    compacted("our nightly invoice export stops after the second customer every single time");
+    const refused = [
+      "acme-billing export fails",
+      "invoice-runner npm package",
+      `sqlite locked ${os.userInfo().username}`,
+      "nightly invoice export stops after the second customer",
+      "error in ~/work/billing/export.ts",
+      "why does run({ retries: 3 }) hang",
+      "contact jane@globex.example",
+      "customer 4815162342",
+    ];
+    for (const query of refused) {
+      const { ok, text } = look(1, "search", query);
+      expect(ok, query).toBe(false);
+      expect(text, query).toContain("not sent");
+    }
+  });
+
+  it("reads no address of this machine or its network, and none it made up with something in it", () => {
+    compacted("hello");
+    const refused = [
+      "http://127.0.0.1:7364/api/projects",
+      "http://localhost/",
+      "http://192.168.1.1/",
+      "http://169.254.169.254/latest/meta-data",
+      "http://[::1]/",
+      "file:///etc/passwd",
+      "https://example.org/?said=our+export+fails",
+      "https://example.org/acme-billing",
+    ];
+    for (const url of refused) expect(look(1, "read", url).ok, url).toBe(false);
+  });
+});

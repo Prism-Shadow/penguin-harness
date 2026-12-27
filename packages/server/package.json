@@ -104,6 +104,7 @@
     "@penguinharness/computer-use": "workspace:*",
     "@penguinharness/data-analysis": "workspace:*",
     "@penguinharness/evolve": "workspace:*",
+    "@penguinharness/explore": "workspace:*",
     "@penguinharness/goal": "workspace:*",
     "@penguinharness/model-development": "workspace:*",
     "@penguinharness/multimodal-tools": "workspace:*",

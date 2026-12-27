@@ -30,6 +30,7 @@ import type {
   AgentAssembly,
   ControlEnvContext,
   ProxyEnvPolicy,
+  HostedHooks,
   SpawnConfiner,
   ThinkingLevelName,
   createAgent,
@@ -284,6 +285,8 @@ export interface SessionServiceDeps {
   orgIdsOfProject?: (projectId: string) => ReadonlyMap<string, string>;
   /** Spawn-confinement getter (the sandbox module's), forwarded into core beside proxyEnv. */
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
+  /** The hook packages a context runs where the user's consent decides them, forwarded into core. */
+  hostedHooks?: HostedHooks;
   /** The server's Sandbox settings: what a new Session's policy is snapshotted from. */
   sandboxDefaults?: () => SandboxSettings;
   /** Host-owned model-request hooks, forwarded to core for every Session LLM. */
@@ -880,6 +883,7 @@ export class SessionService {
       ...(this.deps.controlEnv ? { controlEnv: this.deps.controlEnv } : {}),
       ...(this.deps.pathPrepend ? { pathPrepend: this.deps.pathPrepend } : {}),
       ...(this.deps.confineSpawn ? { confineSpawn: this.deps.confineSpawn } : {}),
+      ...(this.deps.hostedHooks ? { hostedHooks: this.deps.hostedHooks } : {}),
       ...(this.deps.assembly ? { assembly: this.deps.assembly } : {}),
     });
     let session;

@@ -241,6 +241,8 @@ import type {
   HostCommand,
   HostCommandsResponse,
   HookArchiveInstallRequest,
+  HookConsentView,
+  HookProposalItem,
   UsageErrorKind,
   UsageErrorsClearResponse,
   UsageErrorsPage,
@@ -2419,6 +2421,74 @@ export const installAgentHookArchive = (
       `/hooks/archive`,
     { method: "POST", body, server: machineId },
   ).then((r) => ({ ...r, hooks: iconsOn(r.hooks, machineId) }));
+
+const hookConsentPath = (projectId: string, agentId: string) =>
+  `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/hook-consent`;
+
+/** What the Agent's user agreed to of its hooks, and what waits for them. */
+export const getHookConsent = (projectId: string, agentId: string, machineId: string | null) =>
+  apiFetch<HookConsentView>(hookConsentPath(projectId, agentId), { server: machineId });
+
+/** Whether the Agent's hooks take the user's consent. */
+export const setHookConsent = (
+  projectId: string,
+  agentId: string,
+  guarded: boolean,
+  machineId: string | null,
+) =>
+  apiFetch<HookConsentView>(hookConsentPath(projectId, agentId), {
+    method: "PUT",
+    body: { guarded },
+    server: machineId,
+  });
+
+/** Agrees to the proposal as it was shown: its hashes go along, and another content is refused. */
+export const acceptHookProposal = (
+  projectId: string,
+  agentId: string,
+  { id, hash, baseHash }: Pick<HookProposalItem, "id" | "hash" | "baseHash">,
+  machineId: string | null,
+) =>
+  apiFetch<HookConsentView>(
+    `${hookConsentPath(projectId, agentId)}/proposals/${encodeURIComponent(id)}/accept`,
+    { method: "POST", body: { hash, baseHash }, server: machineId },
+  );
+
+export const declineHookProposal = (
+  projectId: string,
+  agentId: string,
+  id: string,
+  machineId: string | null,
+) =>
+  apiFetch<HookConsentView>(
+    `${hookConsentPath(projectId, agentId)}/proposals/${encodeURIComponent(id)}/decline`,
+    { method: "POST", server: machineId },
+  );
+
+/** Takes back the last change to a hook package; `hash` is the content on the screen. */
+export const undoHookChange = (
+  projectId: string,
+  agentId: string,
+  name: string,
+  hash: string,
+  machineId: string | null,
+) =>
+  apiFetch<HookConsentView>(
+    `${hookConsentPath(projectId, agentId)}/packages/${encodeURIComponent(name)}/undo`,
+    { method: "POST", body: { hash }, server: machineId },
+  );
+
+export const saveHookSettings = (
+  projectId: string,
+  agentId: string,
+  name: string,
+  settings: Record<string, number>,
+  machineId: string | null,
+) =>
+  apiFetch<HookConsentView>(
+    `${hookConsentPath(projectId, agentId)}/packages/${encodeURIComponent(name)}/settings`,
+    { method: "PUT", body: settings, server: machineId },
+  );
 
 /** Zip download URL for one installed hook package (server sets Content-Disposition attachment); the export round-trips through installAgentHookArchive. */
 export const agentHookArchiveUrl = (

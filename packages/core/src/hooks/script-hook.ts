@@ -15,8 +15,8 @@
  *         `modes`, the conversation modes in force (Session.modes), its own among them or not:
  *         a mode's hooks run while it is off too, and decide for themselves.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
- *         (`decision` continue/stop, `input`, `calls_only`, `reason`, `output`, `subagent`,
- *         `subagent_workspace`, `wake_after_s`, `hold_notices`: a list of `{ notices, until }`),
+ *         (`decision` continue/stop, `input`, `calls_only`, `reason`, `output`, `subagent` with its
+ *         optional `max_seconds` / `max_tokens`, `subagent_workspace`, `wake_after_s`, `hold_notices`: a list of `{ notices, until }`),
  *         a PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
  *         UserPromptHookResult (`context`).
  * exit:   non-zero = failure (stderr's tail becomes the reason).
@@ -184,9 +184,12 @@ function scalarRecord(value: unknown): Record<string, string | number | boolean>
   return output;
 }
 
+const isLimit = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0;
+
 /**
  * Narrows a script's answer to a StopHookResult: unknown fields are dropped, wrong-typed
- * ones ignored, `output` kept to scalars, `subagent.agent_id` mapped to `agentId`,
+ * ones ignored, `output` kept to scalars, `subagent`'s snake_case fields mapped,
  * `calls_only` to `callsOnly`, and
  * `hold_notices` read as a list of {@link NoticeHold}, an entry without either list left out.
  */
@@ -205,6 +208,8 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
     result.subagent = {
       prompt: subagent.prompt,
       ...(typeof subagent.agent_id === "string" ? { agentId: subagent.agent_id } : {}),
+      ...(isLimit(subagent.max_seconds) ? { maxSeconds: subagent.max_seconds } : {}),
+      ...(isLimit(subagent.max_tokens) ? { maxTokens: subagent.max_tokens } : {}),
     };
   }
   const holds = (Array.isArray(v.hold_notices) ? v.hold_notices : [])
@@ -250,6 +255,8 @@ export interface ScriptHookOptions {
    * `scope` below.
    */
   confineSpawn?: () => SpawnConfiner | null;
+  /** The host's say before every run (see {@link HostedHook.beforeRun}): a throw keeps the script from running and is the hook's failure. */
+  beforeRun?: () => Promise<Record<string, unknown>>;
   /** The Session's Workspace and scratchpad, the confiner's scope; absent = the package directory stands in for the Workspace. */
   scope?: { workspaceDir: string; scratchpadDir?: string };
 }
@@ -266,28 +273,33 @@ function scriptRunner(
   opts: ScriptHookOptions,
 ): (input: Record<string, unknown>, signal: AbortSignal | undefined) => Promise<unknown> {
   const script = path.resolve(dir, command);
-  return (input, signal) => {
+  return async (input, signal) => {
+    const fromHost = (await opts.beforeRun?.()) ?? {};
     // Re-read per call, like the command-spawn side: the host may point PATH somewhere
     // else, or change the Session's policy, without the Session being rebuilt.
     const confiner = opts.confineSpawn?.() ?? null;
-    return runHookScript(script, input, {
-      cwd: dir,
-      ...(opts.timeoutS !== undefined ? { timeoutS: opts.timeoutS } : {}),
-      ...(signal ? { signal } : {}),
-      ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend() } : {}),
-      ...(confiner !== null
-        ? {
-            confine: (argv: readonly string[]) =>
-              confiner(argv, {
-                cwd: dir,
-                workspaceDir: opts.scope?.workspaceDir ?? dir,
-                ...(opts.scope?.scratchpadDir !== undefined
-                  ? { scratchpadDir: opts.scope.scratchpadDir }
-                  : {}),
-              }),
-          }
-        : {}),
-    });
+    return runHookScript(
+      script,
+      { ...fromHost, ...input },
+      {
+        cwd: dir,
+        ...(opts.timeoutS !== undefined ? { timeoutS: opts.timeoutS } : {}),
+        ...(signal ? { signal } : {}),
+        ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend() } : {}),
+        ...(confiner !== null
+          ? {
+              confine: (argv: readonly string[]) =>
+                confiner(argv, {
+                  cwd: dir,
+                  workspaceDir: opts.scope?.workspaceDir ?? dir,
+                  ...(opts.scope?.scratchpadDir !== undefined
+                    ? { scratchpadDir: opts.scope.scratchpadDir }
+                    : {}),
+                }),
+            }
+          : {}),
+      },
+    );
   };
 }
 

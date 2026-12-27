@@ -340,6 +340,13 @@ export interface SubagentItem {
   model: StreamModel;
 }
 
+/** One line a stop hook has for the user (`output.notice`), such as what a background agent found. */
+export interface HookNoteItem {
+  kind: "hook_note";
+  id: number;
+  text: string;
+}
+
 export interface AbortItem {
   kind: "abort";
   id: number;
@@ -631,6 +638,7 @@ export type ChatItem =
   | ThinkingItem
   | ToolCallItem
   | SubagentItem
+  | HookNoteItem
   | AbortItem
   | LlmErrorItem
   | ReconnectItem
@@ -2055,6 +2063,10 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
         model.callsOnlyNext = p.output?.calls_only === true;
         // The hook has its own word about the notices it was asked about.
         model.unasked = [];
+      }
+      const notice = p.hook === "stop" ? p.output?.notice : undefined;
+      if (typeof notice === "string" && notice.trim() !== "") {
+        model.items.push({ kind: "hook_note", id: nextId(model), text: notice.trim() });
       }
       return;
     }

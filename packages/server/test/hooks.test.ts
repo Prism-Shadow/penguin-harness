@@ -16,7 +16,8 @@
  *   installed is a 404.
  * - In a real conversation, an every-prompt package's context follows the user's message,
  *   stamped harness, live and in the history; a package installed or removed through the
- *   routes reaches the open conversation on its next Task.
+ *   routes reaches the open conversation on its next Task. The background agent a stop hook
+ *   starts ends when the time or the tokens the hook gave it are used up.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -581,4 +582,58 @@ describe("hook packages in a conversation", { timeout: 30_000 }, () => {
       { sender: "user", text: "third" },
     ]);
   });
+
+  it.each([["max_tokens", 100] as const, ["max_seconds", 2] as const])(
+    "a stop hook's background agent that never finishes is stopped at its %s",
+    async (limit, value) => {
+      await mock.close();
+      // The conversation's own answer first; then the background agent, which goes on for ever.
+      mock = await startMockLLM((n) =>
+        n === 1
+          ? "done"
+          : { toolUse: { id: `call_${n}`, name: "exec_command", input: { command: "echo on" } } },
+      );
+      const models = await api.put(`/api/projects/${projectId}/models`, {
+        defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
+        models: [
+          {
+            provider: "custom",
+            modelId: MOCK_MODEL_ID,
+            apiKey: "sk-mock",
+            baseUrl: mock.url,
+            contextWindow: 200_000,
+          },
+        ],
+      });
+      expect(models.status).toBe(200);
+      const dir = path.join(hooksDir(t.root, projectId, "default_agent"), "wanderer");
+      const once = path.join(t.root, "started");
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(
+        path.join(dir, "hooks.json"),
+        JSON.stringify({ stop: [{ command: "stop.mjs" }] }),
+      );
+      await fs.writeFile(
+        path.join(dir, "stop.mjs"),
+        `import fs from "node:fs";
+const once = ${JSON.stringify(once)};
+if (!fs.existsSync(once)) {
+  fs.writeFileSync(once, "");
+  const subagent = { prompt: "wander", ${limit}: ${value} };
+  process.stdout.write(JSON.stringify({ subagent }));
+}
+`,
+      );
+      const { sessionId } = await openConversation();
+      await runTask(sessionId, "go");
+
+      await waitFor(() => mock.requests.length > 2, 20_000);
+      let [asked, since] = [0, Date.now()];
+      await waitFor(() => {
+        if (mock.requests.length !== asked) [asked, since] = [mock.requests.length, Date.now()];
+        return Date.now() - since > 1500;
+      }, 20_000);
+      expect(t.deps.manager.statusOf(sessionId)).toBe("idle");
+    },
+  );
 });

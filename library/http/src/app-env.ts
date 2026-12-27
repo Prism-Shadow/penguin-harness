@@ -12,5 +12,10 @@ export type AppEnv = {
     user: UserRow;
     /** How the current session was established — see {@link SessionVia}. */
     sessionVia: SessionVia;
+    /**
+     * Whether a person signed in themselves: false for the local API token and for every sign-in
+     * a program can make from it (see auth's requirePerson). Absent reads as false.
+     */
+    byPerson?: boolean;
   };
 };

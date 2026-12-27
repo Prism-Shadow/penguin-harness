@@ -15,6 +15,7 @@
  */
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
 import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/plugin-modules";
+import type { HookConsentChangedEvent } from "@prismshadow/penguin-library-plugin/types";
 import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
 
 // The machines domain's vocabulary moved to the machines package
@@ -359,6 +360,13 @@ export type {
   PluginIndexResponse,
   PluginReadmeResponse,
   PluginConfigActionResponse,
+  AgreedHookItem,
+  HookConsentChangedEvent,
+  HookConsentView,
+  HookProposalItem,
+  HookProposalResponse,
+  HookProposalStatus,
+  HookTouch,
 } from "@prismshadow/penguin-library-plugin/types";
 
 export type {
@@ -640,6 +648,7 @@ type ServerEvent =
   | CredentialsUpdatedEvent
   | ToolBindingsChangedEvent
   | PluginModulesChangedEvent
+  | HookConsentChangedEvent
   | CompanyServerEvent
   | BuiltinBrowserServerEvent
   | MachineServerEvent;
@@ -1287,7 +1296,8 @@ export {
 /**
  * Paths whose answer depends on the KIND of session behind the request — the desktop shell's
  * own window (`sessionVia === "desktop"`: its update, tray and privacy relays, folder access,
- * revealing a file) or a first-login link (a password change without the old password). The
+ * revealing a file), a first-login link (a password change without the old password), or whether a
+ * person signed in themselves (hook changes, and the installs that count as agreeing to one). The
  * socket's handshake does not say how the cookie behind it was minted, so these are made over
  * HTTP: the socket answers them 421 `not_on_socket` and the Web App never sends them there.
  */
@@ -1297,6 +1307,8 @@ export function sessionKindPath(pathname: string): boolean {
     pathname === "/api/desktop" ||
     pathname.startsWith("/api/desktop/") ||
     /^\/api\/projects\/[^/]+\/dirs\/access$/.test(pathname) ||
+    /^\/api\/projects\/[^/]+\/agents\/[^/]+\/(hook-consent|hooks|plugins)(\/|$)/.test(pathname) ||
+    pathname.startsWith("/api/admin/users") ||
     (pathname.startsWith("/api/") && pathname.endsWith("/reveal"))
   );
 }

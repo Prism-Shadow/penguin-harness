@@ -58,14 +58,18 @@ export function adminUsersRoutes(deps: AdminRouteDeps): Hono<AppEnv> {
     const body = await readJson(c);
     const userId = requireString(body, "userId", { label: "userId" });
     const password = requireString(body, "password", { label: "password" });
-    const user = await deps.adminService.createUser(userId, password);
+    const user = await deps.adminService.createUser(userId, password, c.var.byPerson !== true);
     return c.json({ user } satisfies AdminUserCreateResponse, 201);
   });
 
   app.post("/:userId/password", async (c) => {
     const body = await readJson(c);
     const password = requireString(body, "password", { label: "password" });
-    await deps.adminService.resetPassword(pathParam(c, "userId"), password);
+    await deps.adminService.resetPassword(
+      pathParam(c, "userId"),
+      password,
+      c.var.byPerson !== true,
+    );
     return c.body(null, 204);
   });
 

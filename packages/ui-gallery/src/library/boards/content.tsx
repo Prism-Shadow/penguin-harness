@@ -24,6 +24,7 @@
 import { useMemo, useState } from "react";
 import {
   A2uiActionsProvider,
+  ChangeReview,
   CodeBlock,
   CodeSurface,
   ComposerCard,
@@ -303,6 +304,20 @@ export function ContentBoard() {
           />
           <span className="lib-caption">{t.patch}</span>
           <DiffViewer patch={PATCH} language="ts" label={t.patchLabel} />
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.review} aside={t.reviewHint}>
+        <div className="lib-stack lib-stack-wide">
+          <ChangeReview
+            reason={t.reviewReason}
+            facts={t.reviewFacts}
+            files={[
+              { path: "src/greet.ts", after: CODE },
+              { path: "src/config.ts", before: BEFORE, after: AFTER },
+              { path: "package.json", before: "{}", after: "{}" },
+            ]}
+            labels={t.reviewLabels}
+          />
         </div>
       </BoardGroup>
       <BoardGroup title={t.composer} aside={t.composerHint}>

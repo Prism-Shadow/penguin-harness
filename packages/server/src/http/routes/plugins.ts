@@ -26,6 +26,8 @@ import { offlineArchives } from "@prismshadow/penguin-library-plugin/offline-arc
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
 import type { CachedRegistry, IndexSnapshot } from "@prismshadow/penguin-library-plugin/registry";
+import type { HookConsent } from "@prismshadow/penguin-library-plugin/hook-consent";
+import { agentHookConsentRoutes } from "@prismshadow/penguin-library-plugin/routes/hook-consent";
 import { agentHooksRoutes } from "@prismshadow/penguin-library-plugin/routes/hooks";
 import {
   agentMcpServersRoutes,
@@ -63,6 +65,12 @@ export type {
         order: 224,
       },
       {
+        id: "PluginRoutes.agent-hook-consent",
+        prefix: "/api/projects/:projectId/agents/:agentId/hook-consent",
+        auth: "user",
+        order: 225,
+      },
+      {
         id: "PluginRoutes.agent-mcp-servers",
         prefix: "/api/projects/:projectId/agents/:agentId/mcp-servers",
         auth: "user",
@@ -81,9 +89,11 @@ export class PluginRoutes {
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly pluginModules!: PluginModules;
   @Use() private readonly docsSync!: DocsSync;
+  @Use() private readonly consent!: HookConsent;
   @Bind("PluginRoutes.library") libraryRoutes!: Hono<AppEnv>;
   @Bind("PluginRoutes.agent-plugins") pluginRoutes!: Hono<AppEnv>;
   @Bind("PluginRoutes.agent-hooks") hookRoutes!: Hono<AppEnv>;
+  @Bind("PluginRoutes.agent-hook-consent") hookConsentRoutes!: Hono<AppEnv>;
   @Bind("PluginRoutes.agent-mcp-servers") mcpServerRoutes!: Hono<AppEnv>;
   setup() {
     const deps = {
@@ -96,12 +106,14 @@ export class PluginRoutes {
       workbenches: pluginUninstallWorkbenches(this.workbenches),
       modules: this.pluginModules,
       docsSync: this.docsSync,
+      consent: this.consent,
       refuseSystemAgentInstall: (projectId: string, agentId: string) =>
         refuseSystemAgentInstall(this.agentConfig, projectId, agentId),
     };
     this.libraryRoutes = pluginLibraryRoutes(this.library);
     this.pluginRoutes = agentPluginsRoutes(deps);
     this.hookRoutes = agentHooksRoutes(deps);
+    this.hookConsentRoutes = agentHookConsentRoutes(deps);
     this.mcpServerRoutes = agentMcpServersRoutes(deps);
   }
 }

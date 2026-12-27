@@ -102,4 +102,21 @@ export class UsersRepo implements Users {
   delete(userId: string): void {
     this.db.prepare("DELETE FROM users WHERE user_id = ?").run(userId);
   }
+
+  notePasswordSetBy(userId: string, program: boolean): void {
+    this.db
+      .prepare(
+        program
+          ? "INSERT OR IGNORE INTO program_set_passwords (user_id) VALUES (?)"
+          : "DELETE FROM program_set_passwords WHERE user_id = ?",
+      )
+      .run(userId);
+  }
+
+  passwordSetByProgram(userId: string): boolean {
+    return (
+      this.db.prepare("SELECT 1 FROM program_set_passwords WHERE user_id = ?").get(userId) !==
+      undefined
+    );
+  }
 }

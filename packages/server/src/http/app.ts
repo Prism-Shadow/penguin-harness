@@ -153,6 +153,7 @@ export class HttpModule {
           // demanding kind is assumed; the routes whose answer turns on the kind never reach
           // here, the socket declines them for HTTP (api/types.ts sessionKindPath).
           c.set("sessionVia", "password");
+          c.set("byPerson", false);
           await next();
         });
         asUser.set(userId, app);

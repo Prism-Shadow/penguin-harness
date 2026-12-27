@@ -4304,6 +4304,66 @@ export const en: Strings = {
     },
   },
 
+  /** The user's consent to an Agent's hooks: the line over the composer, the review dialog and the Hooks sub-page's section. */
+  hookConsent: {
+    guard: "Ask me before a hook changes",
+    guardInfo:
+      "Hooks are scripts that run by themselves around this agent's work. With this on, it runs only the versions you agreed to: a change made by an agent, a script or another program waits here until you accept it.",
+    offTitle: "Stop asking about hook changes?",
+    offBody:
+      "Whatever is in this agent's hooks folder will then run, whoever wrote it, the agent itself included.",
+    offConfirm: "Stop asking",
+    waitingList: "Waiting for you",
+    waiting: (title: string): string => `A hook change waits for you: ${title}`,
+    waitingMany: (n: number): string => `${n} hook changes wait for you`,
+    review: "Review",
+    later: "Not now",
+    foundTitle: (name: string): string => `The hook "${name}" was changed on disk`,
+    foundWhy:
+      "Nobody asked for this change: its files are in the hooks folder and differ from what you agreed to. The version you agreed to keeps running. Declining puts it back.",
+    says: (why: string): string => `The agent's reason: ${why}`,
+    package: "Hook",
+    what: "Change",
+    kinds: { add: "Adds a hook", change: "Changes a hook", remove: "Removes a hook" },
+    when: "Runs",
+    runs: {
+      userPrompt: "with each of your messages",
+      preToolUse: "before each tool call",
+      stop: "after each task",
+    },
+    never: "never",
+    can: "In its code",
+    touches: {
+      approvals: "approves tool calls for you",
+      programs: "starts other programs",
+      network: "uses the network",
+      writes: "writes or deletes files",
+      environment: "reads environment variables",
+      unseen: "runs code that is not shown here",
+    },
+    nothing: "no network, files or programs found",
+    join: "; ",
+    fromTo: (from: number, to: number): string => `${from} → ${to}`,
+    files: {
+      added: "New",
+      changed: "Changed",
+      removed: "Removed",
+      unchanged: "Stay as they are:",
+    },
+    caution:
+      "A hook runs on this machine without asking again. The summary is read off the code and can miss something, so accept only what you understand.",
+    accept: "Accept",
+    decline: "Decline",
+    changedList: "Changes you can undo",
+    changedAt: (time: string): string => `Last changed ${time}`,
+    problem: (why: string): string =>
+      `Another version is in the hooks folder and does not run: ${why}.`,
+    undo: "Undo",
+    undoTitle: (name: string): string => `Undo the last change to ${name}?`,
+    undoBody: "The version before it runs again from the next task.",
+    range: (min: number, max: number): string => `A whole number from ${min} to ${max}`,
+  },
+
   pluginRegistry: {
     empty: "No plugins yet",
     specifierHint: "Package name, as a Project's plugin list names it",
@@ -5554,6 +5614,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     goalPluginInstall: "Install on this Agent",
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */
     harnessInjected: "Injected by the harness",
+    /** The fixed phrase before the one line a stop hook has for the user. */
+    hookNote: "Found in the background",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "Goal",
     goalProgress: (rounds: number, tokens: string): string => `round ${rounds} · tokens ${tokens}`,

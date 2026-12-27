@@ -18,6 +18,7 @@ import type { YAMLSeq } from "yaml";
 import { libraryPluginPackage, loadPreinstalledPlugins } from "../plugin/library-reader.js";
 import type { HookManifest, LibraryPlugin } from "../plugin/library-reader.js";
 import type { HookCommand } from "../plugin/library.js";
+import { readHookSettings } from "../plugin/contributions.js";
 import { readInstalledIcon } from "../plugin/icon.js";
 import type { IconImage } from "../plugin/icon.js";
 import { iconFileName, isIconFileName } from "../plugin/icon-format.js";
@@ -529,7 +530,7 @@ function schedulesSection(
  * rejects empty, absolute, backslash-bearing, and any `..`-segment path so a file entry can never
  * escape `skills/<name>/`. Mirrors the archive route's zip-slip check for the library-install path.
  */
-function assertSafeSkillFile(rel: string): void {
+export function assertSafeSkillFile(rel: string): void {
   if (
     rel.length === 0 ||
     path.isAbsolute(rel) ||
@@ -1018,14 +1019,26 @@ function readHookCommands(dir: string, value: unknown): HookCommand[] {
  * finds the three lists as arrays.
  */
 async function readHookManifest(dir: string): Promise<HookManifest | null> {
+  let text: string;
+  try {
+    text = await fs.readFile(path.join(dir, "hooks.json"), "utf8");
+  } catch {
+    return null;
+  }
+  return parseHookManifest(dir, text);
+}
+
+/** {@link readHookManifest} for the text of a `hooks.json` whose package runs, or would run, in `dir`. */
+export function parseHookManifest(dir: string, text: string): HookManifest | null {
   let raw: unknown;
   try {
-    raw = JSON.parse(await fs.readFile(path.join(dir, "hooks.json"), "utf8"));
+    raw = JSON.parse(text);
   } catch {
     return null;
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const manifest = raw as Record<string, unknown>;
+  const settings = readHookSettings(manifest.settings);
   return {
     name: typeof manifest.name === "string" ? manifest.name : "",
     description: typeof manifest.description === "string" ? manifest.description : "",
@@ -1039,6 +1052,8 @@ async function readHookManifest(dir: string): Promise<HookManifest | null> {
     stop: readHookCommands(dir, manifest.stop),
     pre_tool_use: readHookCommands(dir, manifest.pre_tool_use),
     user_prompt: readHookCommands(dir, manifest.user_prompt),
+    ...(manifest.consent === true ? { consent: true as const } : {}),
+    ...(settings !== undefined ? { settings } : {}),
   };
 }
 

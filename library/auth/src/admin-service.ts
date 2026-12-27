@@ -46,7 +46,7 @@ export class AdminService implements Admin {
     });
   }
 
-  async createUser(userId: string, password: string): Promise<UserInfo> {
+  async createUser(userId: string, password: string, byProgram: boolean): Promise<UserInfo> {
     if (!USERNAME_PATTERN.test(userId)) {
       throw new HttpError(
         400,
@@ -70,6 +70,7 @@ export class AdminService implements Admin {
       createdAt: this.clock.now().toISOString(),
     };
     this.users.insert(user);
+    this.users.notePasswordSetBy(userId, byProgram);
     try {
       await this.projectService.provisionInitialProject(user, false);
     } catch (err) {
@@ -87,7 +88,7 @@ export class AdminService implements Admin {
    * first-login link exists for — so the initial flag stays off and no link is re-opened.
    * Every other user gets the flag, to be prompted to change the password their admin picked.
    */
-  async resetPassword(userId: string, password: string): Promise<void> {
+  async resetPassword(userId: string, password: string, byProgram: boolean): Promise<void> {
     if (!this.users.findById(userId)) {
       throw new HttpError(404, "user_not_found", `User does not exist: ${userId}.`);
     }
@@ -96,6 +97,7 @@ export class AdminService implements Admin {
     }
     const isSelfAdminReset = userId === ADMIN_USER_ID;
     this.users.updatePassword(userId, await this.hasher.hash(password), !isSelfAdminReset);
+    this.users.notePasswordSetBy(userId, byProgram);
     this.signOutEverywhere(userId);
   }
 

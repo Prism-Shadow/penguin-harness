@@ -14,6 +14,7 @@ import type { Paths } from "../hmr/capabilities.js";
 import type { DocsSync } from "./docs-sync.js";
 import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
+import type { HookConsent } from "@prismshadow/penguin-library-plugin/hook-consent";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import {
   migrateWorkbenches,
@@ -52,6 +53,7 @@ export class AgentServiceProvider {
   @Use() private readonly pluginModules!: PluginModules;
   @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly docsSync!: DocsSync;
+  @Use() private readonly hookConsent!: HookConsent;
   @Provide() AgentLifecycle!: AgentLifecycle;
   @Provide() AgentService!: AgentService;
 
@@ -121,7 +123,10 @@ export class AgentServiceProvider {
       directorySkills: {
         resolve: (dir: string, names: readonly string[]) => resolveDirectorySkills(dir, names),
       },
-      hostCreateAgent: createAgent,
+      hostCreateAgent: (opts: Parameters<typeof createAgent>[0]) => {
+        if (opts?.projectId && opts.agentId) this.hookConsent.forget(opts.projectId, opts.agentId);
+        return createAgent(opts);
+      },
     });
     this.AgentLifecycle = this.AgentService;
     // The service's own setup ran on its node before the move; its dispose effect (ending the

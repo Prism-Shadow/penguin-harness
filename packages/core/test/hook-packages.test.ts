@@ -6,6 +6,9 @@
  *
  * A package is any directory carrying a manifest, so one written by hand loads too: what it
  * leaves out reads as empty, and what it gets wrong is dropped entry by entry.
+ *
+ * A host may answer an Agent's packages itself. Sessions then run those and not the folder's,
+ * the host has its say before every run, and with its refusal nothing runs.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -247,6 +250,54 @@ describe("the Agent-level hook switch", () => {
       expect(await again.runUserPromptHook("expander", "hi")).toEqual({ context: "expanded" });
     } finally {
       again.dispose();
+    }
+  });
+});
+
+describe("an Agent whose hook packages its host answers", () => {
+  const ECHO = {
+    "expand.mjs": `let raw = "";
+for await (const chunk of process.stdin) raw += chunk;
+const { pace, prompt } = JSON.parse(raw);
+process.stdout.write(JSON.stringify({ context: prompt + " at " + pace }));
+`,
+  };
+
+  it("runs the host's packages with the host's fields, and none it refuses", async () => {
+    let refuse = false;
+    const elsewhere = path.join(tmpRoot, "agreed");
+    await fs.mkdir(elsewhere, { recursive: true });
+    await fs.writeFile(path.join(elsewhere, "expand.mjs"), ECHO["expand.mjs"]);
+    const hosted: HookManifest = {
+      ...MANIFEST,
+      user_prompt: [{ command: "expand.mjs", trigger: "host" }],
+    };
+    const agent = await createAgent({
+      hostedHooks: async () => [
+        {
+          ...hosted,
+          dir: elsewhere,
+          beforeRun: async () => {
+            if (refuse) throw new Error("not the content that was agreed to");
+            return { pace: "a walk", prompt: "from the host" };
+          },
+        },
+      ],
+    });
+    await installHook(tmpRoot, ...ids, { ...hosted, name: "in-the-folder" }, FILES);
+    const ws = path.join(tmpRoot, "ws");
+    await fs.mkdir(ws, { recursive: true });
+
+    const session = await agent.createSession({ workspaceDir: ws });
+    try {
+      expect(await session.runUserPromptHook("expander", "hi")).toEqual({
+        context: "hi at a walk",
+      });
+      expect(await session.runUserPromptHook("in-the-folder", "hi")).toBeNull();
+      refuse = true;
+      await expect(session.runUserPromptHook("expander", "hi")).rejects.toThrow(/agreed/);
+    } finally {
+      session.dispose();
     }
   });
 });

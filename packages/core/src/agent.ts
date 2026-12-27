@@ -109,6 +109,7 @@ import {
   withOrigin,
 } from "@prismshadow/amsp/records";
 import type {
+  EventPayload,
   MessageOrigin,
   AmspRecord,
   SessionMetaPayload,
@@ -182,6 +183,14 @@ export interface CreateAgentOptions {
    */
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   /**
+   * The hook packages the contexts of this Agent's Sessions run with, decided by the host
+   * instead of read from `agent_state/hooks/`: the server answers the content the user agreed
+   * to, for an Agent whose hooks take the user's consent. Asked when a context opens; null =
+   * read the folder. Host policy like `proxyEnv`, inherited by subagents' Agents (whose own
+   * Sessions run no hooks). Absent = the folder (SDK/CLI standalone use).
+   */
+  hostedHooks?: HostedHooks;
+  /**
    * What a host adds to every Session this Agent assembles — see {@link AgentAssembly}.
    * Host policy like
    * `proxyEnv`: inherited by subagents' Agents, re-read at every Session creation so a
@@ -189,6 +198,21 @@ export interface CreateAgentOptions {
    */
   assembly?: AgentAssembly;
 }
+
+/** A hook package a host answers with: `dir` is where its commands run from. */
+export interface HostedHook extends InstalledHook {
+  /**
+   * Asked right before each run of one of the package's commands. Its fields join the script's
+   * stdin (the harness's own win); a throw is recorded as the hook's failure and nothing runs.
+   */
+  beforeRun?: () => Promise<Record<string, unknown>>;
+}
+
+/** See {@link CreateAgentOptions.hostedHooks}. */
+export type HostedHooks = (agent: {
+  projectId: string;
+  agentId: string;
+}) => Promise<HostedHook[] | null>;
 
 /**
  * The host's contributions to Session assembly. Everything an Agent's own folder
@@ -403,7 +427,7 @@ interface AssembledContext {
    * subagent's work belongs to its parent's Trace, and a child could not spawn a subagent
    * anyway.
    */
-  hookPackages: InstalledHook[];
+  hookPackages: HostedHook[];
   /** The session_meta describing this context: the prompt and the model it runs with, and the Session-fixed facts. */
   meta: SessionMetaPayload;
 }
@@ -539,6 +563,7 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     opts.pathPrepend,
     opts.confineSpawn,
     opts.assembly,
+    opts.hostedHooks,
   );
 }
 
@@ -557,6 +582,8 @@ export class Agent {
     private readonly confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null,
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
     private readonly assembly?: AgentAssembly,
+    /** See {@link CreateAgentOptions.hostedHooks}; asked at every context open. */
+    private readonly hostedHooks?: HostedHooks,
   ) {}
 
   /**
@@ -638,7 +665,8 @@ export class Agent {
     const hookPackages =
       child || state.systemConfig.hooks?.enabled === false
         ? []
-        : await listInstalledHooks(root, projectId, agentId);
+        : ((await this.hostedHooks?.({ projectId, agentId })) ??
+          (await listInstalledHooks(root, projectId, agentId)));
     let systemPrompt = opts.systemPrompt;
     if (systemPrompt === undefined) {
       const installedSkills = await listInstalledSkills(root, projectId, agentId);
@@ -1328,6 +1356,7 @@ export class Agent {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
+                ...(parentAgent.hostedHooks ? { hostedHooks: parentAgent.hostedHooks } : {}),
               })
             : parentAgent;
         // The child Session follows the PARENT Session, never the Project default: with the
@@ -1387,6 +1416,7 @@ export class Agent {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
+                ...(parentAgent.hostedHooks ? { hostedHooks: parentAgent.hostedHooks } : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
         return subagentHandleFor(childSession, true);
@@ -1855,7 +1885,7 @@ export class Agent {
    */
   private sessionHooks(
     runner: SubagentRunner,
-    installed: readonly InstalledHook[],
+    installed: readonly HostedHook[],
     spec: SessionSpec,
   ): SessionHooks {
     const { root, projectId, agentId } = this.state;
@@ -1873,25 +1903,26 @@ export class Agent {
         scratchpadDir: sessionScratchpadDir(root, projectId, agentId, spec.sessionId),
       },
     };
-    const withTimeout = (timeoutS: number | undefined): ScriptHookOptions => ({
+    const optionsFor = (hook: HostedHook, timeoutS: number | undefined): ScriptHookOptions => ({
       ...options,
+      ...(hook.beforeRun ? { beforeRun: hook.beforeRun } : {}),
       ...(timeoutS !== undefined ? { timeoutS } : {}),
     });
     const stop = installed.flatMap((hook) =>
       hook.stop.map((cmd) =>
-        scriptStopHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        scriptStopHook(hook.name, hook.dir, cmd.command, optionsFor(hook, cmd.timeout)),
       ),
     );
     const preToolUse = installed.flatMap((hook) =>
       hook.pre_tool_use.map((cmd) =>
-        scriptPreToolUseHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        scriptPreToolUseHook(hook.name, hook.dir, cmd.command, optionsFor(hook, cmd.timeout)),
       ),
     );
     const userPrompt = installed.flatMap((hook) => {
       remindToUpdate(hook);
       return hook.user_prompt.map((cmd) =>
         scriptUserPromptHook(hook.name, hook.dir, cmd.command, {
-          ...withTimeout(cmd.timeout),
+          ...optionsFor(hook, cmd.timeout),
           trigger: userPromptTrigger(hook.version, cmd),
         }),
       );
@@ -1909,7 +1940,7 @@ export class Agent {
         // subagent listing) the way it does a tool-spawned one; the detached run then skips
         // its own meta forwarding.
         const meta = handle.takeMeta?.() ?? null;
-        runDetached(handle, [userText(request.prompt, "harness")], approve);
+        runDetached(handle, [userText(request.prompt, "harness")], request, approve);
         return { sessionId: handle.sessionId, meta };
       },
     };
@@ -1936,19 +1967,38 @@ function remindToUpdate(hook: InstalledHook): void {
   );
 }
 
-/** Drives a hook-spawned child to completion in the background, dropping its stream (its own Trace is the record), and releases it. */
-function runDetached(handle: SubagentHandle, messages: AmspRecord[], approve?: ApproveFn): void {
+/**
+ * Drives a hook-spawned child in the background, dropping its stream (its own Trace is the
+ * record), and releases it when it is done or has used up the time or the tokens it was given.
+ */
+function runDetached(
+  handle: SubagentHandle,
+  messages: AmspRecord[],
+  limits: Pick<HookSubagentRequest, "maxSeconds" | "maxTokens">,
+  approve?: ApproveFn,
+): void {
+  const cut = new AbortController();
+  const timer =
+    limits.maxSeconds === undefined
+      ? undefined
+      : setTimeout(() => cut.abort(new Error("time limit reached")), limits.maxSeconds * 1000);
   void (async () => {
+    let spent = 0;
     try {
-      const it = handle.run({ messages, ...(approve ? { approve } : {}) });
+      const it = handle.run({ messages, signal: cut.signal, ...(approve ? { approve } : {}) });
       for (;;) {
         const res = await it.next();
         if (res.done) break;
+        const event = res.value.type === "event_msg" ? (res.value.payload as EventPayload) : null;
+        if (limits.maxTokens === undefined || event?.type !== "token_usage") continue;
+        spent += Math.max(0, event.request.total - event.request.cache_read);
+        if (spent >= limits.maxTokens) cut.abort(new Error("token limit reached"));
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       process.stderr.write(`[hooks] subagent ${handle.sessionId} failed: ${message}\n`);
     } finally {
+      clearTimeout(timer);
       handle.dispose();
     }
   })();

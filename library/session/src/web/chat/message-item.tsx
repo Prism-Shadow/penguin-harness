@@ -21,6 +21,7 @@ import {
   AttachmentImage,
   AttachmentList,
   CountdownText,
+  ICONS,
   LinkedText,
   MessageAttachments,
   MessageBubble,
@@ -28,6 +29,7 @@ import {
   MessageRow,
   RetryActions,
   TextAction,
+  TranscriptNote,
   useCountdown,
 } from "@prismshadow/penguin-ui";
 import {
@@ -597,6 +599,15 @@ export function MessageItem({
         </div>
       );
     }
+    case "hook_note":
+      return (
+        <TranscriptNote
+          mark={ICONS.fishHook}
+          label={S.chat.hookNote}
+          subject={item.text}
+          className="anim-msg my-2"
+        />
+      );
     case "mcp_connect":
       return <McpConnectBanner item={item} />;
     case "task_stats":

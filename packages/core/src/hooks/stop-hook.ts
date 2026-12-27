@@ -62,6 +62,10 @@ export interface HookSubagentRequest {
   prompt: string;
   /** The child Agent's id; omitted = the Session's own Agent. */
   agentId?: string;
+  /** Stops the child after this many seconds, whatever it is doing. Absent = no limit. */
+  maxSeconds?: number;
+  /** Stops the child once it has spent this many tokens (input that missed the cache, plus output). Checked after each request. Absent = no limit. */
+  maxTokens?: number;
 }
 
 /**

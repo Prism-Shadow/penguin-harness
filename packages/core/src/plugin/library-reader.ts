@@ -37,7 +37,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { formatFrontmatter } from "@prismshadow/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
-import type { HookCommand, QuickStart } from "./library.js";
+import type { HookCommand, HookSetting, QuickStart } from "./library.js";
 import { COMPOSER_TEXTS, libraryContributions } from "./contributions.js";
 import { dirKey, fileStamp, stampSteps } from "./dir-stamp.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
@@ -91,6 +91,10 @@ export interface HookManifest {
   pre_tool_use: HookCommand[];
   /** User-prompt expansion commands: run on every Prompt the user submits, or — `trigger: "host"` — only when the host starts the flow the package owns (goal mode's start). */
   user_prompt: HookCommand[];
+  /** The package asks that this Agent's hooks run only as the user agreed to them (the host enforces it). */
+  consent?: true;
+  /** The settings the package declares, by name (see {@link HookSetting}). */
+  settings?: Record<string, HookSetting>;
 }
 
 /** A plugin's hook package as read from the library: the manifest to install and its directory's files (relative path → text). */
@@ -551,6 +555,8 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
           stop: declaredHooks.stop,
           pre_tool_use: declaredHooks.pre_tool_use,
           user_prompt: declaredHooks.user_prompt,
+          ...(declaredHooks.consent ? { consent: true as const } : {}),
+          ...(declaredHooks.settings !== undefined ? { settings: declaredHooks.settings } : {}),
         },
         files,
       };

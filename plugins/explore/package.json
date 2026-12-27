@@ -1,0 +1,38 @@
+{
+  "name": "@penguinharness/explore",
+  "version": "0.2.23",
+  "description": "Exploration mode: a background agent looks back over the conversation now and then, notes the user's habits, searches the web for the task at hand, and may propose a change to the Agent's hooks that runs only once the user agrees.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "hooks"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "plugins/explore"
+  },
+  "files": [
+    "icon.svg",
+    "hooks",
+    "ifaces.json",
+    "LICENSE",
+    "docs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "vitest": "^4.1.12"
+  }
+}

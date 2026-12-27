@@ -51,6 +51,7 @@ import { QQScanTransportProvider } from "@prismshadow/penguin-library-messaging/
 import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-connector";
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { PluginConfig, PluginConfigProvider } from "@prismshadow/penguin-library-plugin/config";
+import { HookConsent, HookConsentService } from "@prismshadow/penguin-library-plugin/hook-consent";
 import {
   PluginConfigAdmin,
   PluginConfigPage,
@@ -699,6 +700,10 @@ export class ThemesModule {}
 })
 export class PluginModulesModule {}
 
+/** The user's consent to what an Agent's hooks run (PRFC-0058): read by every context a Session opens. */
+@Module({ children: [HookConsentService], exports: [HookConsent] })
+export class HookConsentModule {}
+
 /** The root: provides nothing and requires nothing; it exists so the groups have a scope to see each other in. */
 @Module({
   children: [
@@ -720,6 +725,7 @@ export class PluginModulesModule {}
     ApiModule,
     PluginLibraryModule,
     PluginModulesModule,
+    HookConsentModule,
     DocsModule,
     SandboxModule,
     SandboxSettingsModule,

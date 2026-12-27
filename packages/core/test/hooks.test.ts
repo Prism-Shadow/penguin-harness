@@ -225,7 +225,7 @@ describe("script hooks", () => {
         input: "next",
         reason: "r",
         output: { a: 1, b: "x", c: true, d: { nested: 1 }, e: null },
-        subagent: { prompt: "p", agent_id: "b", extra: 1 },
+        subagent: { prompt: "p", agent_id: "b", max_seconds: 60, max_tokens: -1, extra: 1 },
         unknown: "dropped",
       }),
     ).toEqual({
@@ -233,7 +233,7 @@ describe("script hooks", () => {
       input: "next",
       reason: "r",
       output: { a: 1, b: "x", c: true },
-      subagent: { prompt: "p", agentId: "b" },
+      subagent: { prompt: "p", agentId: "b", maxSeconds: 60 },
     });
     expect(parseStopHookResult({ decision: "maybe", input: 5, subagent: { prompt: " " } })).toEqual(
       {},

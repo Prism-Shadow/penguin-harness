@@ -29,6 +29,7 @@ import {
 import { ChatDockProvider } from "../session/main-dock-context";
 import {
   ConversationCitedFiles,
+  HookConsentNotice,
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
@@ -293,6 +294,15 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                 stream retrying in silence. */}
                               {!draft && pageMachineId !== null && (
                                 <MachineRestartNotice machineId={pageMachineId} />
+                              )}
+                              {/* A change to the Agent's hooks that waits for the user: the
+                                conversation goes on, and the change does not run until then. */}
+                              {!draft && selected !== null && projectId !== null && (
+                                <HookConsentNotice
+                                  projectId={projectId}
+                                  agentId={selected.agentId}
+                                  machineId={pageMachineId}
+                                />
                               )}
                               {stream.goal && <GoalStatusBanner goal={stream.goal} />}
                               {input}

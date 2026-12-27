@@ -170,6 +170,7 @@ export * from "./components/content/typography/typography";
 export * from "./components/content/clamped-text/clamped-text";
 export * from "./components/content/linked-text/linked-text";
 export * from "./components/content/diff-viewer/diff-viewer";
+export * from "./components/content/change-review/change-review";
 
 export * from "./a2ui";
 

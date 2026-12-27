@@ -34,3 +34,23 @@ export function requireHuman(c: { var: { sessionVia: SessionVia } }): void {
     );
   }
 }
+
+/**
+ * The stricter check, for a decision that has to be the user's own (agreeing to a hook change):
+ * a sign-in a program can make with the local API token is refused as well — a Remote session, one
+ * minted by `penguin auth` (unless nobody signs in to this server itself: a machine reached from
+ * another server), and any sign-in of an account whose password a program set last.
+ *
+ * What it still cannot tell apart is a person and a program acting inside the person's own signed-in
+ * browser (a page of this origin, or one driving that browser), or a process outside the sandbox
+ * writing web.db.
+ */
+export function requirePerson(c: { var: { byPerson?: boolean } }): void {
+  if (c.var.byPerson !== true) {
+    throw new HttpError(
+      403,
+      "human_required",
+      "Only the user can decide this, signed in to the Web App or the desktop app with their own password.",
+    );
+  }
+}

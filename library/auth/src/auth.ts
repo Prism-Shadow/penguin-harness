@@ -18,6 +18,9 @@ export abstract class Users {
     patch: { displayName?: string | null; avatar?: string | null },
   ): void;
   abstract delete(userId: string): void;
+  /** Notes who set the account's password last: a program (the local API token, or a sign-in made from it) or a person. */
+  abstract notePasswordSetBy(userId: string, program: boolean): void;
+  abstract passwordSetByProgram(userId: string): boolean;
 }
 
 /** AuthSessions: the mechanism AuthSessionsRepo implements. */
@@ -35,6 +38,7 @@ export abstract class AuthSessions {
   abstract touch(tokenHash: string, expiresAt: string): void;
   abstract delete(tokenHash: string): void;
   abstract deleteExpired(nowIso: string): void;
+  abstract anyOfPerson(): boolean;
   abstract deleteByUser(userId: string): void;
   abstract deleteByUserAndVia(userId: string, via: SessionViaValue): void;
 }
@@ -60,7 +64,7 @@ export abstract class Auth {
   abstract authenticateApiToken(token: string): { user: UserRow; via: SessionVia } | null;
   abstract authenticateWithMeta(
     token: string,
-  ): { user: UserRow; via: SessionVia; renewed: boolean } | null;
+  ): { user: UserRow; via: SessionVia; byPerson: boolean; renewed: boolean } | null;
   abstract sessionIsLive(token: string): boolean;
   abstract isAdmin(userId: string): boolean;
 }
@@ -91,7 +95,8 @@ export interface UserInfo {
 @Interface()
 export abstract class Admin {
   abstract listUsers(): UserInfo[];
-  abstract createUser(userId: string, password: string): Promise<UserInfo>;
-  abstract resetPassword(userId: string, password: string): Promise<void>;
+  /** `byProgram` says that no person's sign-in is behind the call; the same for a reset. */
+  abstract createUser(userId: string, password: string, byProgram: boolean): Promise<UserInfo>;
+  abstract resetPassword(userId: string, password: string, byProgram: boolean): Promise<void>;
   abstract deleteUser(userId: string): Promise<void>;
 }

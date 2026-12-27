@@ -13,6 +13,7 @@ import path from "node:path";
 import { MCP_SERVER_NAME_PATTERN } from "../environment/mcp/config.js";
 import type {
   HookCommand,
+  HookSetting,
   PluginCard,
   PluginSetupKey,
   QuickStart,
@@ -42,6 +43,9 @@ export interface LibraryHooksContribution {
   stop: HookCommand[];
   pre_tool_use: HookCommand[];
   user_prompt: HookCommand[];
+  /** See {@link HookPackageContribution.consent}. */
+  consent?: true;
+  settings?: Record<string, HookSetting>;
 }
 
 /**
@@ -318,6 +322,43 @@ function hookCommands(value: unknown, at: string, warnings: string[]): HookComma
   return commands;
 }
 
+/**
+ * The settings a hook package declares: whole numbers with a range that holds the default, and a
+ * title. Read for a manifest on disk too, so an entry that fails is left out, with a warning when
+ * the caller collects them.
+ */
+export function readHookSettings(
+  value: unknown,
+  at = "settings",
+  warnings: string[] = [],
+): Record<string, HookSetting> | undefined {
+  if (value === undefined) return undefined;
+  const settings: Record<string, HookSetting> = {};
+  for (const [name, entry] of Object.entries(isRecord(value) ? value : {})) {
+    const { default: initial, min, max, title, titleZh } = isRecord(entry) ? entry : {};
+    if (
+      !/^[a-z][a-z0-9_]*$/.test(name) ||
+      !Number.isSafeInteger(initial) ||
+      !Number.isSafeInteger(min) ||
+      !Number.isSafeInteger(max) ||
+      (min as number) > (initial as number) ||
+      (initial as number) > (max as number) ||
+      typeof title !== "string"
+    ) {
+      warnings.push(`${at}.${name} must be a whole number setting with its range; ignored`);
+      continue;
+    }
+    settings[name] = {
+      default: initial as number,
+      min: min as number,
+      max: max as number,
+      title,
+      ...(typeof titleZh === "string" ? { titleZh } : {}),
+    };
+  }
+  return Object.keys(settings).length > 0 ? settings : undefined;
+}
+
 /** The hook package: at most one per package (it installs as `hooks/<plugin>/`); its dated version is what makes it one. */
 function readHooks(table: PluginTable, warnings: string[]): LibraryHooksContribution | undefined {
   const entries = entriesOf(table, LIBRARY_SLOTS.hooks);
@@ -338,12 +379,15 @@ function readHooks(table: PluginTable, warnings: string[]): LibraryHooksContribu
     );
     return undefined;
   }
+  const settings = readHookSettings(entry.settings, `${at}.settings`, warnings);
   return {
     version: entry.version,
     path: normalDir(entry.path),
     stop: hookCommands(entry.stop, `${at}.stop`, warnings),
     pre_tool_use: hookCommands(entry.pre_tool_use, `${at}.pre_tool_use`, warnings),
     user_prompt: hookCommands(entry.user_prompt, `${at}.user_prompt`, warnings),
+    ...(entry.consent === true ? { consent: true as const } : {}),
+    ...(settings !== undefined ? { settings } : {}),
   };
 }
 

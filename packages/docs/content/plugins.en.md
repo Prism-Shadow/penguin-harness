@@ -88,6 +88,7 @@ The plugins in this table come with PenguinHarness. They are already on your com
 | Model Development | `@penguinharness/model-development` | Yes |
 | Multimodal tools | `@penguinharness/multimodal-tools` | Yes |
 | Plan mode | `@penguinharness/plan` | Yes |
+| Exploration Mode | `@penguinharness/explore` | Yes |
 | Self-Evolution Mode | `@penguinharness/evolve` | Yes |
 | Self-Evolution Workbench | `@penguinharness/rsi-workbench` | Yes |
 | External Plugin Porting | `@penguinharness/skill-porting` | Yes |
