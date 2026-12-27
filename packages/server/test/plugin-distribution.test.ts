@@ -6,7 +6,7 @@ import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 import { parseManifest, type IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { parsePluginIfaceTable } from "@prismshadow/penguin-core";
-import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-plugin/iface-check";
+import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { APP_PLUGINS_DIR } from "../src/hmr/platform.js";
 import { declaredAppPluginNames } from "../../../scripts/lib/app-plugins.mjs";
 

@@ -97,7 +97,7 @@ export {
 } from "@prismshadow/penguin-library-terminal/web";
 export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web";
 // Moved in S20-S22 (messaging, observability, plugin, setting):
-export * from "@prismshadow/penguin-library-plugin/web";
+export * from "@penguinharness/plugin-webui/web";
 export { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
 export { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 export * from "@prismshadow/penguin-library-workbench/web";

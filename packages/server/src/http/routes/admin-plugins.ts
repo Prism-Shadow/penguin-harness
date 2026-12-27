@@ -1,8 +1,7 @@
 /**
- * The administrator's server-wide plugin verbs moved to the plugin domain package
- * (@prismshadow/penguin-library-plugin/routes/admin-plugins); this file keeps the component
- * that binds the moved routes to the server's capabilities, and re-exports the moved factory
- * so the server's own import paths keep working.
+ * The administrator's server-wide plugin verbs live in `@penguinharness/plugin-webui/routes/admin-plugins`;
+ * this file keeps the component that binds the moved routes to the server's capabilities, and
+ * re-exports the moved factory so the server's own import paths keep working.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
@@ -20,8 +19,8 @@ import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-plat
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
 import { PluginServerUninstall } from "@prismshadow/penguin-library-plugin/plugin-server-uninstall";
 
-import { adminPluginRoutes } from "@prismshadow/penguin-library-plugin/routes/admin-plugins";
-export { adminPluginRoutes } from "@prismshadow/penguin-library-plugin/routes/admin-plugins";
+import { adminPluginRoutes } from "@penguinharness/plugin-webui/routes/admin-plugins";
+export { adminPluginRoutes } from "@penguinharness/plugin-webui/routes/admin-plugins";
 
 @Component({
   contributes: {

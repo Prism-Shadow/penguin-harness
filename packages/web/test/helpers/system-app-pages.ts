@@ -9,7 +9,7 @@ import { AgentsWebModule } from "@prismshadow/penguin-library-agent/web/agents/m
 import { AppCenterModule } from "@prismshadow/penguin-library-workbench/web";
 import { MachinesModule } from "@prismshadow/penguin-library-machine/web";
 import { ModelsModule } from "@prismshadow/penguin-library-model/web/models/module";
-import { PluginsModule } from "@prismshadow/penguin-library-plugin/web";
+import { PluginsModule } from "@penguinharness/plugin-webui/web";
 import { UsageModule } from "@prismshadow/penguin-library-observability/web/usage/module";
 
 /** The pages the given modules contribute, as the shell's table holds them. */

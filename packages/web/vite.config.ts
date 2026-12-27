@@ -113,7 +113,6 @@ const LIBRARY_WEB_DOMAINS = [
   "model",
   "observability",
   "organization",
-  "plugin",
   "project",
   "sandbox",
   "session",
@@ -164,6 +163,16 @@ export const libraryWebAliases = [
       replacement: fileURLToPath(new URL(`../../library/${domain}/src/web/$1`, import.meta.url)),
     },
   ]),
+  {
+    find: /^@penguinharness\/plugin-webui\/web$/,
+    replacement: fileURLToPath(
+      new URL("../../plugins/webui/plugin/src/web/index.ts", import.meta.url),
+    ),
+  },
+  {
+    find: /^@penguinharness\/plugin-webui\/web\/(.*)$/,
+    replacement: fileURLToPath(new URL("../../plugins/webui/plugin/src/web/$1", import.meta.url)),
+  },
   ...LEGACY_WEB_FEATURES.map((feature) => ({
     find: new RegExp(`^@prismshadow/penguin-web/features/${feature}$`),
     replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),

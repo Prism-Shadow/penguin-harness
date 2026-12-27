@@ -16,7 +16,7 @@ import {
   checkIfaces,
   ifaceQuestions,
   renderDts,
-} from "@prismshadow/penguin-library-plugin/iface-check";
+} from "@prismshadow/penguin-library-http/iface-check";
 
 const platform = platformTable as unknown as IfaceTable;
 const LOG = "penguin#Log";

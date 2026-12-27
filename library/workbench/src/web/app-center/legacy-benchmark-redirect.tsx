@@ -31,7 +31,7 @@ import {
   useProject,
   DEFAULT_AGENT_ID,
 } from "@prismshadow/penguin-web/internal";
-import { installOnAgent } from "@prismshadow/penguin-library-plugin/web";
+import { installOnAgent } from "@prismshadow/penguin-web/internal-hub";
 
 /** The plugin that ships the workbench, and the workbench's folder on each Agent that has it. */
 const PLUGIN = "rsi-workbench";

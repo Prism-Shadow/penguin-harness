@@ -29,7 +29,7 @@ import {
   unavailableNetworks,
 } from "./status.js";
 import type { SandboxStatusCheck } from "./status.js";
-import { sandboxDefaultsFor } from "@prismshadow/penguin-library-plugin/registry";
+import { sandboxDefaultsFor } from "@prismshadow/penguin-library-plugin/builtin-index";
 import { sandboxPluginHostFrom, sandboxPluginTitleOf } from "./contract.js";
 import type { SandboxPluginHost, SandboxSettingsGroupStatus } from "./contract.js";
 import { prePresetNotice, prePresetStartOf } from "./settings-policy.js";

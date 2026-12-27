@@ -1,7 +1,6 @@
 /**
- * The plugin market's routes moved to the plugin library package
- * (@prismshadow/penguin-library-plugin/routes/plugin-market): the factory takes its document
- * source and picture cache as parameters. This file keeps the
+ * The plugin market's routes live in `@penguinharness/plugin-webui/routes/plugin-market`:
+ * the factory takes its document source and picture cache as parameters. This file keeps the
  * component that binds those to the platform's config and log — and the
  * parked document, which rides a hot push the way the plugin index's does — and re-exports
  * the moved factory so the server's own import paths keep working.
@@ -15,16 +14,13 @@ import {
   marketSource,
   parseMarketDocument,
   resolvePluginMarketUrl,
-} from "@prismshadow/penguin-library-plugin/market";
-import type { MarketSnapshot, MarketSource } from "@prismshadow/penguin-library-plugin/market";
-import {
-  marketPictureDir,
-  marketPictures,
-} from "@prismshadow/penguin-library-plugin/market-pictures";
+} from "@penguinharness/plugin-webui/market";
+import type { MarketSnapshot, MarketSource } from "@penguinharness/plugin-webui/market";
+import { marketPictureDir, marketPictures } from "@penguinharness/plugin-webui/market-pictures";
 import { indexMirrorRules } from "@prismshadow/penguin-library-plugin/mirror-settings";
-import { pluginMarketRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-market";
+import { pluginMarketRoutes } from "@penguinharness/plugin-webui/routes/plugin-market";
 
-export { pluginMarketRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-market";
+export { pluginMarketRoutes } from "@penguinharness/plugin-webui/routes/plugin-market";
 
 /** A parked document read again: the parser decides what a previous App left, as for any source. */
 function reseed(parked: unknown): MarketSnapshot | null {

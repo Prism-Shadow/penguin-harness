@@ -19,7 +19,10 @@ import {
   runningPluginModules,
 } from "../src/host.js";
 import { loadPluginHost, loadRootPluginHost } from "../src/loader.js";
-import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
+import {
+  bindPluginPlatformPorts,
+  type PluginPlatformPorts,
+} from "@prismshadow/penguin-library-http/plugin-ports";
 import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
 import type { LoadedPlugin } from "../src/host.js";
 

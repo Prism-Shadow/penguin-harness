@@ -19,7 +19,8 @@
     "./docs-schema": "./src/docs-schema.ts",
     "./gen-ifaces": "./src/gen-ifaces/index.ts",
     "./gen-docs": "./src/gen-docs/index.ts",
-    "./penguin-kit": "./src/penguin-kit.ts"
+    "./penguin-kit": "./src/penguin-kit.ts",
+    "./web-compile": "./src/web-compile.ts"
   },
   "files": [
     "src",
@@ -43,6 +44,7 @@
   "private": true,
   "dependencies": {
     "commander": "^13.1.0",
-    "comment-parser": "^1.4.1"
+    "comment-parser": "^1.4.1",
+    "parse5": "^8.0.1"
   }
 }

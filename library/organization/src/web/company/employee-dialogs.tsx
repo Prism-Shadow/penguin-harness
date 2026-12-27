@@ -77,7 +77,7 @@ import {
   toggleSkillName,
   type PickableItem,
 } from "@prismshadow/penguin-library-agent/web/skills";
-import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plugin/web";
+import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-web/internal-hub";
 
 import { useCompany } from "./company-state";
 

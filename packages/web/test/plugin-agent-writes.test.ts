@@ -34,13 +34,13 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { ApiError } from "../src/api/client";
-import { agentInstalls, installsKey } from "@prismshadow/penguin-library-plugin/web/agent-installs";
+import { agentInstalls, installsKey } from "@penguinharness/plugin-webui/web/agent-installs";
 import {
   installOnAgent,
   isOutdatedMachine,
   toastWriteError,
   uninstallFromAgent,
-} from "@prismshadow/penguin-library-plugin/web/agent-plugin-writes";
+} from "@penguinharness/plugin-webui/web/agent-plugin-writes";
 import { resetReadStores } from "../src/lib/read-store";
 import { S } from "../src/lib/strings";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";

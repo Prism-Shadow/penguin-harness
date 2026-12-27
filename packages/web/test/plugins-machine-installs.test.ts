@@ -20,7 +20,7 @@ import { createElement as h } from "react";
 import type { AgentSummary, PluginItem } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { PluginsPage } from "@penguinharness/plugin-webui/web/plugins-page";
 import { rememberMachineAgents } from "../src/lib/machine-cache";
 import {
   AGENT_ID,
