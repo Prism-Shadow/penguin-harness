@@ -219,8 +219,10 @@ export function packageTarball(arg: string): string | null {
 
 /** Do not let a checkout above TMPDIR silently supply a missing dependency. */
 function trialTempDir(): string {
-  const candidates = process.platform === "win32" ? [os.tmpdir()] : [os.tmpdir(), "/tmp"];
+  const candidates =
+    process.platform === "win32" ? [os.tmpdir()] : [os.tmpdir(), "/tmp", "/var/tmp"];
   for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
     for (let dir = fs.realpathSync(candidate); ; dir = path.dirname(dir)) {
       if (fs.existsSync(path.join(dir, "node_modules"))) break;
       if (dir === path.dirname(dir)) return candidate;
@@ -376,10 +378,12 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         const web = process.env.PENGUIN_WEB_DIST;
         const result = spawnSync(process.execPath, ["--no-global-search-paths", trial, file], {
           cwd: root,
-          encoding: "utf8",
-          stdio: ["ignore", "ignore", "pipe"],
+          stdio: "ignore",
           env: {
-            PATH: process.env.PATH,
+            PATH: process.env.PATH?.split(path.delimiter)
+              .filter((dir) => !dir.toLowerCase().split(path.sep).includes("node_modules"))
+              .join(path.delimiter),
+            npm_config_globalconfig: path.join(root, "global.npmrc"),
             SystemRoot: process.env.SystemRoot,
             HOME: root,
             USERPROFILE: root,
@@ -398,7 +402,9 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         // A plugin can print to stdout and exit(0) before the host finishes.
         const report = path.join(root, "result.txt");
         if (result.status !== 0 || !fs.existsSync(report)) {
-          const reason = result.stderr?.trim() || result.signal || "Plugin load did not finish";
+          const reason = fs.existsSync(report)
+            ? fs.readFileSync(report, "utf8")
+            : result.signal || "Plugin load did not finish";
           throw new Error(`${t.plugin.tryFailed(file)}: ${reason}`);
         }
         process.stdout.write(fs.readFileSync(report, "utf8"));

@@ -17,6 +17,7 @@ import { registerPlatformHostSharedModules } from "./hmr/host-shared.js";
 import { ensurePluginPlatformPorts } from "./plugin/platform-ports.js";
 
 const root = process.cwd();
+const report = path.join(root, "result.txt");
 
 async function tryPlugin(file: string): Promise<void> {
   const text = await readTarballPackageJson(file);
@@ -56,14 +57,14 @@ async function tryPlugin(file: string): Promise<void> {
   }
   if (admitted.library) entries.push("ifaces.json");
   if (!entries.length) entries.push("package.json (no runtime modules)");
-  fs.writeFileSync(path.join(root, "result.txt"), `${name}@${version}: ${entries.join(", ")}\n`);
+  fs.writeFileSync(report, `${name}@${version}: ${entries.join(", ")}\n`);
 }
 
 // Imports may leave watchers open. Only this disposable process owns them.
 tryPlugin(process.argv[2]!).then(
   () => process.exit(0),
   (err: unknown) => {
-    fs.writeSync(2, err instanceof Error ? err.message : String(err));
+    fs.writeFileSync(report, err instanceof Error ? err.message : String(err));
     process.exit(1);
   },
 );
