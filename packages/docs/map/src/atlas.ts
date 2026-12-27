@@ -18,6 +18,7 @@ import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
 import type { FoundPlace } from "./extract/found";
 import { readFolders, readSkills } from "./extract/skills";
+import { readSlots } from "./extract/slots";
 import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces";
 import type { Workspace } from "./extract/workspaces";
 import { buildFootprints, columns } from "./footprints";
@@ -63,8 +64,8 @@ export interface AtlasResult {
 const LINE_LIMIT = { zh: 30, en: 80 } as const;
 /** In columns of a tree; a Chinese character takes two. */
 const NOTE_LIMIT = { wide: 36, other: 24 } as const;
-/** In columns too: a capability's phrase, on one row of its tile. */
-const PHRASE_LIMIT = { zh: 30, en: 34 } as const;
+/** In columns too: a capability's phrase, on one row of its box. */
+const PHRASE_LIMIT = { zh: 26, en: 24 } as const;
 /** In characters: a caution or a step of `begin`, one sentence in the detail panel. */
 const SENTENCE_LIMIT = { zh: 45, en: 120 } as const;
 const MOST_STEPS = 3;
@@ -322,6 +323,7 @@ export function buildAtlas(
       wires,
       footprints,
       lines,
+      slots: readSlots([...data.modules, ...data.components]),
       guide,
       ...(content.repositories && { repositories: content.repositories }),
     },
@@ -502,7 +504,7 @@ function checkShape(
       const width = columns(node.line[language]);
       if (node.kind === "capability" && width > PHRASE_LIMIT[language])
         errors.push(
-          `${id}: the ${language} line takes ${width} columns, and a tile has room for ${PHRASE_LIMIT[language]}`,
+          `${id}: the ${language} line takes ${width} columns, and a box has room for ${PHRASE_LIMIT[language]}`,
         );
       const sentences = [
         ...(node.caution ? [["caution", node.caution] as const] : []),
