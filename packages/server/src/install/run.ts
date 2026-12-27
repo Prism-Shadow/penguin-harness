@@ -146,13 +146,14 @@ function installedPackagesMap(manifest: ReleaseManifest): Record<string, Install
   return out;
 }
 
-function readInstalledPackages(installDir: string): Record<string, InstalledPackageEntry> {
+function readInstalledMarker(installDir: string): Partial<InstalledMarker> {
   const markerPath = path.join(installDir, INSTALLED_MARKER);
   if (!fs.existsSync(markerPath)) return {};
   try {
     const marker = JSON.parse(fs.readFileSync(markerPath, "utf8")) as Partial<InstalledMarker>;
-    if (marker.schemaVersion !== 1 || !marker.packages || typeof marker.packages !== "object") {
-      return {};
+    if (marker.schemaVersion !== 1) return {};
+    if (!marker.packages || typeof marker.packages !== "object") {
+      return { manifestSha256: marker.manifestSha256 };
     }
     const out: Record<string, InstalledPackageEntry> = {};
     for (const [name, entry] of Object.entries(marker.packages)) {
@@ -165,7 +166,7 @@ function readInstalledPackages(installDir: string): Record<string, InstalledPack
         out[name] = { version: entry.version, integrity: entry.integrity };
       }
     }
-    return out;
+    return { manifestSha256: marker.manifestSha256, packages: out };
   } catch {
     return {};
   }
@@ -219,7 +220,7 @@ async function writeWebInstallReceipt(installDir: string, pkg: ReleasePackage): 
 
 function packageMatchesInstalled(
   pkg: ReleasePackage,
-  installed: Record<string, InstalledPackageEntry>,
+  installed: Record<string, InstalledPackageEntry> | null,
   installDir: string,
   appPluginsDir: string,
   webDistDir: string,
@@ -231,6 +232,8 @@ function packageMatchesInstalled(
   } else {
     return true;
   }
+  // Legacy markers with no package map only attest to presence for the exact manifest.
+  if (installed === null) return true;
   const receiptPath = receiptPathFor(pkg, installDir, appPluginsDir);
   const receipt = receiptPath !== null ? readReceiptFile(receiptPath) : null;
   if (receipt !== null) {
@@ -265,39 +268,6 @@ async function writeInstalledMarker(
     await fsp.rm(tmp, { force: true }).catch(() => {});
     throw err;
   }
-}
-
-function manifestMatchesMarker(
-  installDir: string,
-  appPluginsDir: string,
-  webDistDir: string,
-  manifestSha256: string,
-  manifest: ReleaseManifest,
-  manifestLibraries: readonly ReleasePackage[],
-): boolean {
-  const markerPath = path.join(installDir, INSTALLED_MARKER);
-  if (!fs.existsSync(markerPath)) return false;
-  try {
-    const marker = JSON.parse(fs.readFileSync(markerPath, "utf8")) as Partial<InstalledMarker>;
-    if (marker.schemaVersion !== 1 || marker.manifestSha256 !== manifestSha256) return false;
-  } catch {
-    return false;
-  }
-  if (!appPluginsManifestMatches(appPluginsDir, manifestLibraries)) return false;
-  const installed = readInstalledPackages(installDir);
-  for (const pkg of manifest.packages) {
-    if (pkg.role === "runtime" || pkg.role === "host") continue;
-    if (Object.keys(installed).length > 0) {
-      if (!packageMatchesInstalled(pkg, installed, installDir, appPluginsDir, webDistDir)) {
-        return false;
-      }
-    } else if (pkg.role === "web") {
-      if (!fs.existsSync(path.join(webDistDir, "index.html"))) return false;
-    } else if (!fs.existsSync(path.join(pkgDirAt(appPluginsDir, pkg.name), "package.json"))) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function hasBootableCoreDb(appPluginsDir: string): boolean {
@@ -511,16 +481,25 @@ export async function prepareManifestInstall(
     throw new Error(`Release manifest must include library ${CORE_DB_PKG}`);
   }
 
-  if (
-    manifestMatchesMarker(
-      cfg.installDir,
-      appPluginsDir,
-      webDistDir,
-      manifestSha256,
-      manifest,
-      manifestLibraries,
-    )
-  ) {
+  const marker = readInstalledMarker(cfg.installDir);
+  const current =
+    marker.manifestSha256 === manifestSha256 &&
+    appPluginsManifestMatches(appPluginsDir, manifestLibraries);
+  const installed = marker.packages ?? {};
+  const legacy = current && Object.keys(installed).length === 0;
+  const changedPackages = (records: Record<string, InstalledPackageEntry> | null) =>
+    manifest.packages.filter(
+      (pkg) => !packageMatchesInstalled(pkg, records, cfg.installDir, appPluginsDir, webDistDir),
+    );
+  // A legacy marker proves the whole set or nothing. On repair, check individual receipts.
+  const changed = legacy && changedPackages(null).length === 0 ? [] : changedPackages(installed);
+
+  if (changed.length === 0) {
+    if (!current) {
+      await writeAppPluginsManifest(appPluginsDir, manifestLibraries);
+      await writeInstalledMarker(cfg.installDir, manifestSha256, manifest);
+      await pruneRetiredAppPlugins(appPluginsDir, manifest);
+    }
     const readyStatus: OnboardingStatus = {
       phase: "ready",
       fetched: manifest.packages.length,
@@ -541,55 +520,9 @@ export async function prepareManifestInstall(
     };
   }
 
-  const installedPackages = readInstalledPackages(cfg.installDir);
-  const dbNeedsFetch = !packageMatchesInstalled(
-    dbPkg,
-    installedPackages,
-    cfg.installDir,
-    appPluginsDir,
-    webDistDir,
-  );
-  const onboardingNeedsFetch = !packageMatchesInstalled(
-    onboardingPkg,
-    installedPackages,
-    cfg.installDir,
-    appPluginsDir,
-    webDistDir,
-  );
-  const remaining: ReleasePackage[] = manifest.packages.filter(
-    (p) =>
-      p.name !== CORE_DB_PKG &&
-      p.name !== onboardingPkg.name &&
-      (p.role === "library" || p.role === "web" || p.role === "plugin" || p.role === "asset") &&
-      !packageMatchesInstalled(p, installedPackages, cfg.installDir, appPluginsDir, webDistDir),
-  );
-
-  // All installable packages already match version, integrity, and on-disk presence:
-  // refresh container/marker metadata and prune retired directories without any downloads.
-  if (!dbNeedsFetch && !onboardingNeedsFetch && remaining.length === 0) {
-    await writeAppPluginsManifest(appPluginsDir, manifestLibraries);
-    await writeInstalledMarker(cfg.installDir, manifestSha256, manifest);
-    await pruneRetiredAppPlugins(appPluginsDir, manifest);
-    const readyStatus: OnboardingStatus = {
-      phase: "ready",
-      fetched: manifest.packages.length,
-      total: manifest.packages.length,
-      name: "PenguinHarness is ready",
-      registry: cfg.registry,
-      homePath: cfg.homeDir,
-    };
-    return {
-      needsInstall: false,
-      appPluginsDir,
-      webDistDir,
-      appPluginsOptions: { required: libraryNames },
-      completed: Promise.resolve(),
-      getStatus: () => ({ ...readyStatus }),
-      start: () => {},
-      close: () => {},
-    };
-  }
-
+  const dbNeedsFetch = changed.includes(dbPkg);
+  const onboardingNeedsFetch = changed.includes(onboardingPkg);
+  const remaining = changed.filter((pkg) => pkg !== dbPkg && pkg !== onboardingPkg);
   const incomingRoot = path.join(stageDir, "incoming");
   const incomingAppPlugins = path.join(incomingRoot, "app-plugins");
   const incomingWebDist = path.join(incomingRoot, "web-dist");
