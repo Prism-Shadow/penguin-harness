@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** fix
 - **Scope:** `server`, `library/plugin`
+- **PR:** [#2556](https://github.com/Prism-Shadow/penguin-harness/pull/2556)
 
 [English](2026-12-27-task-request-receipts.md)
 
