@@ -33,15 +33,13 @@
   color: var(--map-ink);
   font-weight: 600;
 }
-.st-amount :is(a, button),
-.st-repos a {
+.st-amount :is(a, button) {
   color: var(--map-ink);
   text-decoration: underline;
   text-decoration-color: var(--map-line-strong);
   text-underline-offset: 4px;
 }
-.st-amount :is(a, button):hover,
-.st-repos a:hover {
+.st-amount :is(a, button):hover {
   text-decoration-color: currentColor;
 }
 .st-amount [aria-pressed="true"] {
@@ -138,8 +136,7 @@
 }
 .st-tree h3,
 .st-name,
-.st-size,
-.st-folders p {
+.st-size {
   font-family: var(--map-mono);
 }
 .st-tree h3 {
@@ -299,133 +296,6 @@
   background: var(--g);
 }
 
-/* ---------- Repositories ---------- */
-.st-repos {
-  min-height: 30rem;
-}
-.st-repos > ul > li {
-  border-bottom: 1px solid var(--map-line);
-}
-.st-repo-line {
-  display: grid;
-  align-items: baseline;
-  gap: 0.25rem 1.5rem;
-  padding: 0.75rem 0;
-  font-size: 0.875rem;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr) 9rem;
-}
-.st-repo-line:lang(en) {
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1fr) 6.75rem;
-}
-.st-repo-line p {
-  text-wrap: pretty;
-}
-.st-repo-head {
-  padding: 0 0 0.5rem;
-  border-bottom: 1px solid var(--map-line);
-  color: var(--map-muted);
-  font-size: 0.8125rem;
-}
-.st-repo-head span:first-child {
-  padding-left: 1.25rem;
-}
-.st-repo-name {
-  display: flex;
-  align-items: baseline;
-  gap: 0.375rem;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-align: left;
-}
-.st-repo-name svg {
-  /* In the middle of the first line. */
-  align-self: flex-start;
-  margin-top: 0.3125rem;
-}
-.st-repo-name:hover span {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.st-repo-name svg,
-.st-others summary svg {
-  width: 0.875rem;
-  height: 0.875rem;
-  flex-shrink: 0;
-  color: var(--map-muted);
-  transition: transform 0.15s;
-}
-.st-repo-name[aria-expanded="true"] svg,
-.st-others[open] summary svg {
-  transform: rotate(90deg);
-}
-.st-repo-name + p {
-  color: var(--map-muted);
-}
-.st-ways {
-  display: grid;
-  gap: 0.25rem 1rem;
-  padding: 0 0 0.75rem 1.25rem;
-  font-size: 0.875rem;
-  grid-template-columns: max-content minmax(0, 1fr);
-}
-.st-ways dt {
-  color: var(--map-muted);
-}
-.st-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--map-muted);
-  white-space: nowrap;
-}
-.st-copy:hover {
-  color: var(--map-ink);
-}
-.st-copy svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.st-label {
-  display: none;
-}
-.st-folders {
-  padding: 0 0 1.25rem 1.25rem;
-  font-size: 0.8125rem;
-  line-height: var(--st-row);
-}
-.st-folders p {
-  font-weight: 600;
-}
-.st-folders .st-note b {
-  font-weight: 600;
-}
-.st-others summary {
-  display: flex;
-  width: max-content;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 1rem 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  list-style: none;
-}
-.st-others summary::-webkit-details-marker {
-  display: none;
-}
-.st-others li {
-  display: grid;
-  gap: 0 2rem;
-  padding: 0.25rem 0 0.25rem 1.25rem;
-  font-size: 0.875rem;
-  grid-template-columns: 18rem minmax(0, 1fr);
-}
-.st-others li span {
-  color: var(--map-muted);
-}
-.st-others li[data-chosen] a {
-  font-weight: 600;
-}
-
 /* ---------- Narrow: no lines, a list to choose the feature from ---------- */
 @media (max-width: 899px) {
   .st-wired {
@@ -452,28 +322,6 @@
     background: var(--site-canvas);
     color: var(--map-ink);
     font-size: 1rem;
-  }
-  .st-repo-line {
-    display: block;
-  }
-  /* Its name and what it is; the rest once it is opened. */
-  .st-repo-head,
-  .st-repos li:not([data-open]) .st-repo-line > :is(p:not(.st-repo-name + p), .st-copy) {
-    display: none;
-  }
-  .st-repo-line > :is(p, .st-copy) {
-    margin: 0.625rem 0 0 1.25rem;
-  }
-  .st-repo-line > .st-repo-name + p {
-    margin-top: 0.125rem;
-  }
-  .st-ways {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .st-label {
-    display: block;
-    color: var(--map-muted);
-    font-size: 0.8125rem;
   }
 }
 @media (max-width: 639px) {
@@ -502,11 +350,5 @@
     min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-  .st-others li {
-    display: block;
-  }
-  .st-others li span {
-    display: block;
   }
 }

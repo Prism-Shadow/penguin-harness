@@ -55,6 +55,13 @@ describe("an address", () => {
     expect(read("/map/?run=chat-remote").run).toBe("chat");
   });
 
+  it("leads what named a repository in part 3 to the repository", () => {
+    expect(read("/map/?tree=repositories&mark=penguin-harness-apps")).toEqual(
+      read("/map/repositories/penguin-harness-apps/"),
+    );
+    expect(read("/map/?tree=repositories")).toEqual(read("/map/repositories/"));
+  });
+
   it("still leads to the place where an example stood, now that there are none", () => {
     expect(read("/map/capabilities/chat/?example=a&step=2")).toEqual(
       read("/map/capabilities/chat/"),

@@ -1,0 +1,525 @@
+/**
+ * The repositories. Three columns: the blocks, the arrows out of them, the product. The rows are
+ * the blocks', so an arrow leaves the last box of a block level and meets its port in the product.
+ */
+.rp {
+  --arrow: 6rem;
+  --exit: 15.5rem;
+  --inner-arrow: 4.5rem;
+  /* A block's edge and padding, which an arrow out of it passes. */
+  --pad: 0.8125rem;
+  --head: 1.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--arrow) 15.5rem;
+  row-gap: 0.75rem;
+}
+.rp :focus-visible,
+.rp-panel :focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+.rp-block {
+  --g: var(--map-muted);
+  position: relative;
+  display: grid;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--g) 22%, var(--map-line));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--g) 7%, var(--map-land));
+  gap: 0.5rem 0;
+  grid-column: 1;
+  grid-template-columns: minmax(0, 1fr) var(--inner-arrow) var(--exit);
+}
+.rp-block h3 {
+  height: 1.25rem;
+  padding: 0 0.25rem;
+  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  grid-column: 1 / -1;
+}
+
+/* ---------- A repository ---------- */
+.map .rp-repo {
+  display: flex;
+  min-width: 0;
+  min-height: 2.875rem;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--g) 16%, var(--map-line));
+  border-radius: 10px;
+  background: var(--map-raised);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease-out,
+    box-shadow 150ms ease-out;
+}
+.rp-repo:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--g);
+}
+.rp-repo:hover {
+  box-shadow: var(--map-shadow);
+}
+.rp-repo[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--g);
+}
+.rp-repo strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.rp-repo span {
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.rp-repo[data-size] strong {
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.rp-repo[data-size] span {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+/* ---------- The blocks ---------- */
+/* What the arrow to the index leaves as one. */
+.rp-listed {
+  display: grid;
+  padding: 0.5rem;
+  border: 1px dashed color-mix(in srgb, var(--g) 40%, var(--map-line));
+  border-radius: 14px;
+  gap: 0.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rp-block[data-block="extensions"] > .rp-repo,
+.rp-exit {
+  grid-area: 2 / 3 / 4 / 4;
+}
+.rp-alone {
+  display: grid;
+  gap: 0.5rem;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-row: 3;
+}
+.rp-block[data-block="evaluation"] .rp-alone {
+  grid-column: 1 / 3;
+  /* As far from the box beside them as from one another. */
+  margin-right: 0.5rem;
+}
+.rp-chain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--inner-arrow) var(--exit);
+}
+.rp-exit {
+  position: relative;
+  display: grid;
+}
+/* Protocols and community: one row each, its name before it. */
+.rp-block:is([data-block="protocols"], [data-block="community"]) {
+  align-items: center;
+  grid-template-columns: 6.5rem minmax(0, 1fr) var(--inner-arrow) var(--exit);
+}
+.rp-block:is([data-block="protocols"], [data-block="community"]) h3 {
+  height: auto;
+  padding-right: 0.75rem;
+  grid-column: 1;
+}
+.rp-block:is([data-block="protocols"], [data-block="community"]) > .rp-repo:last-child {
+  grid-column: 4;
+}
+
+/* ---------- The product ---------- */
+.rp-block[data-block="product"] {
+  grid-area: 1 / 3 / 5 / 4;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.map .rp-repo[data-size="product"] {
+  justify-content: flex-start;
+  padding: 0.5rem 0.75rem;
+}
+.rp-repo[data-size="product"] strong {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+.rp-into {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  margin-left: calc(-1 * var(--pad));
+  padding: var(--pad) 0;
+  grid-area: 1 / 2 / auto / 4;
+  grid-template-columns: calc(var(--arrow) + 2 * var(--pad)) minmax(0, 1fr);
+  pointer-events: none;
+}
+.rp-into[data-row="1"] {
+  grid-row: 2;
+}
+.rp-into[data-row="2"] {
+  grid-row: 3;
+}
+/* As high as the box it comes from, the first below the product's name. */
+.rp-into[data-row="0"] {
+  padding-top: calc(var(--pad) + var(--head) + 4rem);
+}
+.rp-into[data-row="1"] {
+  padding-top: calc(var(--pad) + var(--head));
+}
+.rp-port {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 calc(var(--pad) + 0.75rem) 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--g) 12%, var(--map-raised));
+}
+.rp-port strong {
+  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.rp-port span {
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+/* ---------- Arrows ---------- */
+.rp-arrow {
+  --line: var(--map-line-strong);
+  position: relative;
+  align-self: stretch;
+}
+.rp-arrow[data-lit] {
+  --line: var(--g);
+}
+.rp-arrow::before,
+.rp-arrow::after {
+  position: absolute;
+  top: 50%;
+  content: "";
+  transition: border-color 150ms ease-out;
+}
+.rp-arrow::before {
+  right: 6px;
+  left: 2px;
+  /* As a border both ways round are equally thick, whatever pixel they fall on. */
+  border-top: 1.5px solid var(--line);
+  margin-top: -0.5px;
+}
+.rp-arrow::after {
+  right: 1px;
+  margin-top: -4.5px;
+  border: 4.5px solid transparent;
+  border-right: 0;
+  border-left: 7px solid var(--line);
+}
+.rp-arrow > span {
+  position: absolute;
+  right: 0;
+  bottom: calc(50% + 0.25rem);
+  left: 0;
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-align: center;
+}
+.rp-arrow[data-lit] > span {
+  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
+}
+.rp-arrow[data-up] {
+  height: 2rem;
+  margin: -0.5rem 0;
+}
+.rp-arrow[data-up]::before {
+  top: 6px;
+  right: auto;
+  bottom: 2px;
+  left: calc(50% - 0.5px);
+  border-top: 0;
+  border-left: 1.5px solid var(--line);
+  margin: 0;
+}
+.rp-arrow[data-up]::after {
+  top: 1px;
+  right: auto;
+  left: calc(50% - 4.5px);
+  margin: 0;
+  border: 4.5px solid transparent;
+  border-top: 0;
+  border-bottom: 7px solid var(--line);
+}
+.rp-arrow[data-up] > span {
+  right: auto;
+  bottom: calc(50% - 0.5rem);
+  left: calc(50% + 0.5rem);
+  white-space: nowrap;
+}
+/* From the workbench's box over both blocks' edges to the index. */
+.rp-exit > .rp-arrow {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: calc(2 * var(--pad) + 0.75rem + var(--head));
+  margin: 0;
+}
+.rp-exit > .rp-arrow > span {
+  bottom: 0.625rem;
+}
+
+/* ---------- The chosen one ---------- */
+.rp-panel {
+  display: grid;
+  min-height: 18rem;
+  margin-top: 0.75rem;
+}
+.rp-details {
+  min-width: 0;
+  grid-area: 1 / 1;
+}
+.rp-details[aria-hidden="true"] {
+  visibility: hidden;
+}
+/* Without a guide there is a line to say: the room stays the page's, not an empty card. */
+.rp-details[data-short] {
+  align-self: start;
+}
+.rp-details header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+.rp-details h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
+.rp-details h3 a {
+  overflow-wrap: anywhere;
+}
+.rp-details h3 svg {
+  display: inline;
+  width: 1rem;
+  height: 1rem;
+  margin-left: 0.5rem;
+  color: var(--map-muted);
+  vertical-align: -0.0625rem;
+}
+.rp-details header p {
+  color: var(--map-muted);
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.rp-details a:not(.rp-action):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.map .rp-action {
+  display: inline-flex;
+  height: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0 1.25rem;
+  border-radius: 8px;
+  background: var(--map-ink);
+  color: var(--map-land);
+  font-weight: 500;
+  gap: 0.5rem;
+  transition: background-color 150ms ease-out;
+}
+.map .rp-action:hover {
+  background: color-mix(in srgb, var(--map-ink) 88%, var(--map-land));
+}
+.rp-action svg {
+  width: 1rem;
+  height: 1rem;
+}
+.rp-guide {
+  display: grid;
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--map-line);
+  gap: 1.5rem 2.5rem;
+  grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.25fr) minmax(0, 1.13fr);
+  line-height: 1.375rem;
+}
+.rp-guide :is(dt, h4) {
+  margin-bottom: 0.375rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+}
+.rp-guide dd {
+  text-wrap: pretty;
+}
+.rp-guide dd + dt {
+  margin-top: 1rem;
+}
+.rp-guide li {
+  display: grid;
+  align-items: baseline;
+  column-gap: 1rem;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+.rp-guide ul {
+  display: grid;
+  gap: 0.375rem 1rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.rp-guide li a {
+  font-weight: 500;
+}
+.rp-tree li a {
+  font-family: var(--map-mono);
+  font-size: 0.8125rem;
+}
+.rp-guide li span {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 1100px) {
+  .rp {
+    --arrow: 4rem;
+    --exit: 12rem;
+    --inner-arrow: 3.25rem;
+    grid-template-columns: minmax(0, 1fr) var(--arrow) 12.5rem;
+  }
+  .rp-repo[data-size="product"] strong {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+  .rp-guide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rp-guide dl {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .rp-guide dt {
+    grid-row: 1;
+  }
+  .rp-guide dd + dt {
+    margin-top: 0;
+  }
+}
+
+/* ---------- Narrow: below each other, the arrows pointing down ---------- */
+@media (max-width: 899px) {
+  .rp,
+  .rp-block[data-block],
+  .rp-chain {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .rp {
+    gap: 0.75rem;
+  }
+  .rp-chain {
+    gap: 0.5rem;
+  }
+  .rp-block[data-block="evaluation"] .rp-alone {
+    margin: 0;
+  }
+  /* First, so that the arrow out of the block leaves the box it belongs to. */
+  .rp-block > :not(h3, .rp-alone) {
+    order: 1;
+  }
+  .rp-listed,
+  .rp-alone {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* A small one is a line: what it is, and its name at the end. */
+  .rp-repo:not([data-size]) {
+    min-height: 2.75rem;
+    flex-flow: row wrap;
+    align-items: baseline;
+    align-content: center;
+    justify-content: space-between;
+    column-gap: 0.75rem;
+  }
+  .rp-into[data-row] {
+    display: block;
+    padding: 0;
+    margin: 0;
+  }
+  .rp-port {
+    margin: 0;
+    text-align: center;
+  }
+  .rp-arrow:not([data-up]) {
+    display: block;
+    height: 2.25rem;
+    margin: -0.25rem 0;
+  }
+  .rp-into .rp-arrow:not([data-up]) {
+    margin: -0.5rem 0 0.25rem;
+  }
+  .rp-arrow:not([data-up])::before {
+    top: 2px;
+    right: auto;
+    bottom: 6px;
+    left: calc(50% - 0.5px);
+    border-top: 0;
+    border-left: 1.5px solid var(--line);
+    margin: 0;
+  }
+  .rp-arrow:not([data-up])::after {
+    top: auto;
+    right: auto;
+    bottom: 1px;
+    left: calc(50% - 4.5px);
+    margin: 0;
+    border: 4.5px solid transparent;
+    border-top: 7px solid var(--line);
+    border-bottom: 0;
+  }
+  .rp-arrow:not([data-up]) > span {
+    right: auto;
+    bottom: calc(50% - 0.5rem);
+    left: calc(50% + 0.625rem);
+    white-space: nowrap;
+  }
+  /* The index stands above the block before; the panel says how methods reach people. */
+  .rp-exit > .rp-arrow {
+    display: none;
+  }
+  .rp-details[aria-hidden="true"] {
+    display: none;
+  }
+  .rp-guide,
+  .rp-guide dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rp-guide dt {
+    grid-row: auto;
+  }
+  .rp-guide dd + dt {
+    margin-top: 1rem;
+  }
+  .rp-guide ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .rp-details header {
+    flex-direction: column;
+  }
+  .map .rp-action {
+    width: 100%;
+    justify-content: center;
+  }
+}
