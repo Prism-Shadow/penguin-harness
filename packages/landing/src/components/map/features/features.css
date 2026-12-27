@@ -1,4 +1,4 @@
-/** The block diagram: tinted blocks, white boxes in them; the last group stands at the side. */
+/** The block diagram: tinted blocks, white boxes in them; the fourth group stands at the side. */
 .ft {
   display: grid;
   gap: 0.75rem;
@@ -6,7 +6,7 @@
 }
 .ft-group,
 .ft-base {
-  padding: 0.75rem;
+  padding: 0.625rem 0.75rem 0.75rem;
   border: 1px solid color-mix(in srgb, var(--g) 22%, var(--map-line));
   border-radius: 16px;
   background: color-mix(in srgb, var(--g) 7%, var(--map-land));
@@ -20,7 +20,7 @@
   grid-area: 1 / 2 / 4 / 3;
 }
 .ft h3 {
-  padding: 0 0.25rem 0.5rem;
+  padding: 0 0.25rem 0.375rem;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.25rem;
@@ -93,7 +93,26 @@
 }
 
 .ft-group:not(:nth-of-type(4)) .ft-tile {
-  min-height: 4.5rem;
+  min-height: 4rem;
+}
+/* One feature by its parts: across the whole width, many small boxes. */
+.ft-group[data-parts] {
+  grid-column: 1 / -1;
+}
+.ft-group h3 button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ft-group h3 button:is(:hover, [aria-pressed="true"]) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ft-group h3 svg {
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 /* ---------- What all features share ---------- */
@@ -157,15 +176,19 @@
   .ft {
     grid-template-columns: minmax(0, 1fr) 14rem;
   }
-  .ft-group:not(:nth-of-type(1), :nth-of-type(4)) ul {
+  .ft-group:is(:nth-of-type(2), :nth-of-type(3)) ul {
     grid-auto-flow: row;
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-  .ft-group:not(:nth-of-type(1), :nth-of-type(4)) li {
+  .ft-group:is(:nth-of-type(2), :nth-of-type(3)) li {
     grid-column: span 2;
   }
+  .ft-group[data-parts] ul {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   /* Five boxes: three, and two that share the row beneath. */
-  .ft-group:not(:nth-of-type(1), :nth-of-type(4)) li:nth-child(n + 4) {
+  .ft-group:is(:nth-of-type(2), :nth-of-type(3)) li:nth-child(n + 4) {
     grid-column: span 3;
   }
 }
@@ -184,7 +207,7 @@
   .ft-group:nth-of-type(n) li:nth-child(n) {
     grid-column: auto;
   }
-  .ft-group:nth-of-type(n) li:nth-child(5) {
+  .ft-group:nth-of-type(n):not([data-parts]) li:nth-child(5) {
     grid-column: 1 / -1;
   }
   .map .ft-tile {

@@ -21,6 +21,7 @@ describe("an address", () => {
       tree: null,
       mark: null,
       run: null,
+      modules: null,
     };
     for (const address of [
       nothing,
@@ -29,6 +30,8 @@ describe("an address", () => {
       { ...nothing, tree: "code" as const },
       { ...nothing, tree: "cli" as const, mark: "session" },
       { ...nothing, run: "chat" as const },
+      { ...nothing, modules: "plug-in" as const, mark: "HttpModule.routes" },
+      { ...nothing, modules: "update" as const },
     ])
       expect(read(writeAddress(address))).toEqual(address);
   });
@@ -40,9 +43,10 @@ describe("an address", () => {
     });
   });
 
-  it("names no tree or route that is not there, and marks nothing without a tree", () => {
+  it("names no tree or route that is not there, and marks nothing without a view", () => {
     expect(read("/map/?run=moon").run).toBeNull();
     expect(read("/map/?tree=moon&mark=chat")).toMatchObject({ tree: null, mark: null });
+    expect(read("/map/?modules=moon&mark=goal")).toMatchObject({ modules: null, mark: null });
     expect(read("/map/libraries/session/?tree=cli&mark=chat")).toMatchObject({
       id: "libraries/session",
       tree: null,
@@ -53,6 +57,13 @@ describe("an address", () => {
   it("leads the two routes that are gone to those that tell the same now", () => {
     expect(read("/map/?run=remote").run).toBe("page");
     expect(read("/map/?run=chat-remote").run).toBe("chat");
+  });
+
+  it("leads what named a repository in part 3 to the repository", () => {
+    expect(read("/map/?tree=repositories&mark=penguin-harness-apps")).toEqual(
+      read("/map/repositories/penguin-harness-apps/"),
+    );
+    expect(read("/map/?tree=repositories")).toEqual(read("/map/repositories/"));
   });
 
   it("still leads to the place where an example stood, now that there are none", () => {

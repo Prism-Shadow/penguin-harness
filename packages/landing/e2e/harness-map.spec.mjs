@@ -71,9 +71,9 @@ test("the page stands on the same edge as the navigation bar", async ({ page }) 
 test("the first screen holds the whole diagram, each phrase on one row", async ({ page }) => {
   for (const locale of ["zh", "en"]) {
     await open(page, "/map/", { locale });
-    await expect(features(page).locator(".ft-tile")).toHaveCount(17);
+    await expect(features(page).locator(".ft-tile")).toHaveCount(25);
     const diagram = await page.locator(".ft").boundingBox();
-    expect(diagram.y + diagram.height, locale).toBeLessThanOrEqual(820);
+    expect(diagram.y + diagram.height, locale).toBeLessThanOrEqual(900);
     for (const width of [1440, 1024]) {
       await page.setViewportSize({ width, height: 900 });
       for (const line of await features(page).locator(".ft-line").all())
@@ -86,7 +86,7 @@ test("a number under the diagram leads to what it counts", async ({ page }) => {
   await open(page);
   const numbers = features(page).locator(".ft-numbers");
   for (const [name, tab] of [
-    [/^17 ?features$/, "By feature"],
+    [/^18 ?features$/, "By feature"],
     [/lines of code$/, "Code"],
     [/CLI commands$/, "CLI"],
     [/Skills$/, "Skills"],
@@ -216,12 +216,6 @@ test("the search button opens the same search", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Find a feature/ })).toBeFocused();
 });
 
-test("the head leads to the download", async ({ page }) => {
-  await open(page);
-  await page.locator(".map-top").getByRole("link", { name: "Download" }).click();
-  await expect(page).toHaveURL(/\/download\/$/);
-});
-
 test("a feature says what to know before relying on it, and how to begin", async ({ page }) => {
   await open(page, "/map/capabilities/chat/");
   await expect(drawer(page).locator(".map-caution")).toBeVisible();
@@ -238,20 +232,24 @@ test("a drawer that goes on below says so, until its end is in sight", async ({ 
   await expect(below).toBeHidden();
 });
 
-test("copies the setup prompt", async ({ page, context }) => {
+test("hands an Agent the whole map as text", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await open(page);
-  await page
-    .locator(".map-top")
-    .getByRole("button", { name: /copy setup prompt/ })
-    .click();
-  await expect(page.locator(".map-top .map-copy")).toContainText("Copied");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
-    "https://github.com/Prism-Shadow/penguin-harness",
-  );
+  for (const [locale, name] of [
+    ["en", "Chat"],
+    ["zh", "多模态工具"],
+  ]) {
+    await open(page, "/map/", { locale });
+    await page.locator(".map-top .map-copy").click();
+    await expect(page.locator(".map-top .site-copy-done")).toBeVisible();
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    const [address] = /http\S+\.md/.exec(prompt);
+    const answer = await page.request.get(address);
+    expect(answer.ok(), address).toBe(true);
+    expect(await answer.text()).toContain(`**${name}**`);
+  }
 });
 
-test("copies the setup prompt where the browser has no Clipboard API", async ({ page }) => {
+test("copies where the browser has no Clipboard API", async ({ page }) => {
   // A page served over plain http from another computer has none.
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
@@ -260,26 +258,36 @@ test("copies the setup prompt where the browser has no Clipboard API", async ({ 
     });
   });
   await open(page);
-  await page
-    .locator(".map-top")
-    .getByRole("button", { name: /copy setup prompt/ })
-    .click();
+  await page.locator(".map-top .map-copy").click();
   await expect(page.locator(".map-top .map-copy")).toContainText("Copied");
-  expect(await page.evaluate(() => window.copiedText)).toContain(
-    "https://github.com/Prism-Shadow/penguin-harness",
-  );
+  expect(await page.evaluate(() => window.copiedText)).toContain("/harness-map.md");
 });
 
-test("what is good to know is closed until it is asked for", async ({ page }) => {
+test("the multimodal tools stand each in a box, and open like a feature", async ({ page }) => {
   await open(page);
-  const parts = page.locator("#know details");
-  await expect(parts).toHaveCount(3);
-  for (const part of await parts.all()) {
-    await expect(part).not.toHaveAttribute("open");
-    await part.locator("summary").click();
-    await expect(part).toHaveAttribute("open", "");
+  const block = features(page).locator("[data-parts]");
+  await expect(block.locator(".ft-tile")).toHaveCount(8);
+  await block.getByRole("button", { name: "Search the web" }).click();
+  await expect(page).toHaveURL(/\/map\/capabilities\/multimodal\/search\/$/);
+  await expect(title(page)).toContainText("Search the web");
+  await block.getByRole("button", { name: "Multimodal tools" }).click();
+  await expect(title(page)).toContainText("Multimodal tools");
+});
+
+test("the tables of what is good to know stand one at a time; a default opens its reasons", async ({
+  page,
+}) => {
+  await open(page);
+  const part = page.locator("#know");
+  for (const tab of await part.getByRole("tab").all()) {
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(await untidy(page)).toEqual([]);
   }
-  expect(await untidy(page)).toEqual([]);
+  await part.getByRole("tab").first().click();
+  await part.getByRole("listitem").getByRole("button").first().click();
+  await expect(page).toHaveURL(/\/map\/rules\/defaults\//);
+  await expect(drawer(page).getByRole("heading", { level: 2 })).toBeVisible();
 });
 
 test("the text of a place stays when it cannot be formatted", async ({ page }) => {

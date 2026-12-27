@@ -1,6 +1,5 @@
 /**
- * Part 3 of the Harness Map: the table of the features, one tree at a time wired to them, and the
- * repositories.
+ * Part 3 of the Harness Map: the table of the features, and one tree at a time wired to them.
  */
 import { expect, test } from "@playwright/test";
 
@@ -134,11 +133,11 @@ for (const width of [1920, 1440, 1024, 390])
       page,
     }) => {
       await open(page, "/map/?tree=features", { locale, width });
-      await expect(table(page).locator("[data-row]")).toHaveCount(17);
+      await expect(table(page).locator("[data-row]")).toHaveCount(18);
       expect(await untidy(page)).toEqual([]);
       // Each row, open with all it folds.
       const names = table(page).locator("[data-row] button");
-      for (let at = 0; at < 17; at++) {
+      for (let at = 0; at < 18; at++) {
         await names.nth(at).press("Enter");
         await expect(names.nth(at)).toHaveAttribute("aria-expanded", "true");
         const folds = table(page).locator('.sf-fold[aria-expanded="false"]');
@@ -269,7 +268,9 @@ test("the arrow keys go from feature to feature, Enter opens one", async ({ page
   await expect(a2ui).toHaveAttribute("aria-expanded", "true");
   await expect(a2ui).toBeFocused();
   await page.keyboard.press("End");
-  await expect(table(page).getByRole("button", { name: "World", exact: true })).toBeFocused();
+  await expect(
+    table(page).getByRole("button", { name: "Multimodal tools", exact: true }),
+  ).toBeFocused();
 });
 
 for (const width of [1920, 1440, 1024])
@@ -309,10 +310,6 @@ test("shows one tree at a time, and the address says which", async ({ page }) =>
   await expect(page).toHaveURL(/\/map\/\?tree=cli$/);
   await expect(part(page).locator("[data-tree]")).toHaveCount(1);
   await expect(entry(page, "entrances/cli/run")).toBeVisible();
-  await tab(page, "Repositories").click();
-  await expect(part(page).locator("[data-tree]")).toHaveCount(0);
-  await page.goBack();
-  await expect(tab(page, "CLI")).toHaveAttribute("aria-selected", "true");
   await page.reload();
   await expect(tab(page, "CLI")).toHaveAttribute("aria-selected", "true");
   await page.goBack();
@@ -423,11 +420,6 @@ test("an address of a place switches to its tree and marks its row", async ({ pa
     "aria-pressed",
     "true",
   );
-  await page.goto("/map/repositories/penguin-harness-apps/");
-  await expect(tab(page, "Repositories")).toHaveAttribute("aria-selected", "true");
-  await expect(
-    part(page).getByRole("button", { name: "penguin-harness-apps", exact: true }),
-  ).toHaveAttribute("aria-expanded", "true");
 });
 
 test("works from the keyboard: tabs, features and tree are one stop each", async ({ page }) => {
@@ -437,7 +429,7 @@ test("works from the keyboard: tabs, features and tree are one stop each", async
   await expect(tab(page, "CLI")).toBeFocused();
   await expect(tab(page, "CLI")).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("End");
-  await expect(tab(page, "Repositories")).toBeFocused();
+  await expect(tab(page, "Skills")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(tab(page, "By feature")).toBeFocused();
   await page.keyboard.press("ArrowRight");
@@ -472,32 +464,11 @@ test("works from the keyboard: tabs, features and tree are one stop each", async
   await expect(agent).toHaveAttribute("aria-expanded", "false");
 });
 
-test("one repository opens at a time, and its prompt can be copied", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await open(page, "/map/?tree=repositories");
-  const rows = part(page).locator(".st-repos > ul > li");
-  await expect(rows).toHaveCount(7);
-  await rows.nth(1).getByRole("button").first().click();
-  await expect(page).toHaveURL(/tree=repositories&mark=penguin-harness-plugins$/);
-  await expect(rows.nth(1).getByRole("link", { name: "CONTRIBUTING.md" })).toBeVisible();
-  await expect(rows.nth(1)).toContainText("How it reaches users");
-  await rows.nth(2).getByRole("button").first().click();
-  await expect(part(page).locator(".st-folders")).toHaveCount(1);
-  await rows.nth(2).getByRole("button", { name: /Copy/ }).click();
-  await expect(rows.nth(2)).toContainText("Copied");
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toContain("penguin-harness-apps");
-  await part(page).getByText("12 other public repositories").click();
-  await expect(part(page).getByRole("link", { name: "penguin-harness-pet" })).toBeVisible();
-  expect(await untidy(page)).toEqual([]);
-});
-
 test("on a phone the feature comes from a list, and nothing is cut or covered", async ({
   page,
 }) => {
   for (const locale of ["zh", "en"])
-    for (const tree of [...TREES, "repositories"]) {
+    for (const tree of TREES) {
       await open(page, `/map/?tree=${tree}`, { locale, width: 390, height: 844 });
       await expect(part(page).locator("[data-wire]")).toHaveCount(0);
       expect(await untidy(page), `${tree} ${locale}`).toEqual([]);

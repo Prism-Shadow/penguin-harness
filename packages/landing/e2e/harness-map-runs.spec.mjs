@@ -222,7 +222,8 @@ test("a place opened from the drawing leaves the route as it was", async ({ page
   await open(page);
   await route(page, "Write in Feishu").click();
   await drawing(page).getByRole("button", { name: "AI model" }).click();
-  await expect(page.locator(".map-panel")).toBeVisible();
+  // It hears Escape from the moment it takes the keyboard.
+  await expect(page.locator(".map-panel")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/map\/\?run=chat$/);
   await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
@@ -251,7 +252,7 @@ test("on a phone the next part follows each route closely", async ({ page }) => 
     await expect(tab).toHaveAttribute("aria-selected", "true");
     const gap = await page.evaluate(() => {
       const end = document.querySelector(".runs-steps").getBoundingClientRect().bottom;
-      return document.querySelector("#structure").getBoundingClientRect().top - end;
+      return document.querySelector("#modules").getBoundingClientRect().top - end;
     });
     expect(gap).toBeLessThan(120);
   }

@@ -5,21 +5,16 @@
  */
 import type { MapNode, Text } from "../../../../docs/map/src/types";
 import type { NodeIndex } from "./data";
+import { grouped } from "./wiring";
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
 /** The heads of the tables. */
 export const RULE_WORDS = {
-  setting: t("默认情况", "By default"),
-  value: t("现在的值", "Value today"),
-  why: t("为什么要留意", "Why it matters"),
-  where: t("在哪里改", "Where to change it"),
   version: t("版本号", "Version of"),
   comparedBy: t("谁会比较它", "Who compares it"),
   form: t("写法", "Form"),
   example: t("例子", "Example"),
-  /** Before the pages of the documentation, for a default that no setting changes. */
-  see: t("见文档：", "In the docs: "),
   none: t("无", "None"),
   docs: t("文档", "Documents"),
   reader: t("给谁看", "For whom"),
@@ -75,16 +70,15 @@ export function defaultGroups(nodes: NodeIndex): DefaultGroup[] {
   }));
 }
 
-const WHERE = { zh: "在哪里改：", en: "Where to change it: " };
+/** The defaults whose first value answers their name; beside any other name it would mislead. */
+const ANSWERED = new Set(
+  defaults("context", "output", "approvals", "network", "updates", "waiting", "uploads"),
+);
 
-/** What a default's own text says about changing it, or null when it says nothing. */
-export function whereToChange(node: MapNode, locale: "zh" | "en"): string | null {
-  const paragraph = node.more?.[locale]
-    .split(/\n{2,}/)
-    .find((part) => part.startsWith(WHERE[locale]));
-  if (!paragraph) return null;
-  const text = paragraph.slice(WHERE[locale].length);
-  return text.charAt(0).toUpperCase() + text.slice(1);
+/** Today's value of a default, to stand beside its name. */
+export function valueBeside(node: MapNode | undefined, locale: "zh" | "en"): string | undefined {
+  if (!node || !ANSWERED.has(node.id)) return undefined;
+  return node.facts?.[0]?.value[locale].replace(/\d{5,}/, (digits) => grouped(Number(digits)));
 }
 
 export interface VersionRow {

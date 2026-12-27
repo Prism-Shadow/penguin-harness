@@ -1,0 +1,599 @@
+/**
+ * Modules and hot update. Both drawings are grids whose cells hold the boxes and the arrows, so
+ * that no line crosses anything. What a choice lights is in the colour of its block.
+ */
+.mo {
+  container-type: inline-size;
+  --mo-dim: color-mix(in srgb, var(--map-muted) 85%, var(--map-raised));
+}
+.mo-block {
+  --g: var(--map-muted);
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--g) 22%, var(--map-line));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--g) 7%, var(--map-land));
+}
+.mo-block h3 {
+  padding: 0 0.25rem 0.5rem;
+  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+/* ---------- An arrow ---------- */
+.mo-arrow {
+  --line: var(--map-line-strong);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  color: var(--map-muted);
+}
+.mo-arrow[data-lit] {
+  --line: var(--mo-lit, var(--map-lit));
+}
+.mo-arrow::before {
+  position: absolute;
+  content: "";
+  border: 0 solid var(--line);
+}
+.mo-arrow[data-broken]::before {
+  border-style: dashed;
+}
+.mo-arrow::after {
+  position: absolute;
+  width: 8px;
+  height: 9px;
+  background: var(--line);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  content: "";
+}
+.mo-arrow:is([data-to="right"], [data-to="left"])::before {
+  right: 6px;
+  left: 0;
+  border-top-width: 1.5px;
+}
+.mo-arrow[data-to="left"]::before {
+  right: 0;
+  left: 6px;
+}
+.mo-arrow[data-to="right"]::after {
+  right: 0;
+}
+.mo-arrow[data-to="left"]::after {
+  left: 0;
+  rotate: 180deg;
+}
+.mo-arrow:is([data-to="down"], [data-to="up"])::before {
+  top: 0;
+  bottom: 6px;
+  border-left-width: 1.5px;
+}
+.mo-arrow[data-to="up"]::before {
+  top: 6px;
+  bottom: 0;
+}
+.mo-arrow[data-to="down"]::after {
+  bottom: 0;
+  rotate: 90deg;
+}
+.mo-arrow[data-to="up"]::after {
+  top: 0;
+  rotate: -90deg;
+}
+.mo-arrow-label {
+  position: absolute;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+.mo-arrow[data-lit] .mo-arrow-label {
+  color: var(--map-ink);
+}
+
+/* ---------- How a module plugs in ---------- */
+.mo-plug {
+  display: grid;
+  grid-template-columns: 15rem 3.25rem 11rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  row-gap: 0.75rem;
+}
+.mo-plugins {
+  display: flex;
+  flex-direction: column;
+}
+.mo-plugins ul {
+  display: grid;
+  flex: 1;
+  gap: 0.375rem;
+  grid-auto-rows: 1fr;
+}
+.mo-plugins li {
+  display: flex;
+}
+.mo-in,
+.mo-in-own {
+  grid-column: 2;
+}
+.mo-own {
+  grid-column: 1;
+}
+.mo .mo-kernel {
+  display: flex;
+  grid-area: 1 / 3 / 3 / 4;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 16px;
+  background: var(--map-raised);
+  text-align: center;
+  cursor: pointer;
+}
+.mo-kernel > svg:first-child {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-bottom: 0.5rem;
+}
+.mo-tree {
+  width: 100%;
+  margin-block: 1.75rem;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mo-tree .mo-ways {
+  stroke: var(--map-line-strong);
+  stroke-width: 1.5;
+}
+.mo-tree rect {
+  fill: var(--map-tile);
+  stroke: var(--map-line-strong);
+}
+.mo-tree rect[data-plugin] {
+  fill: color-mix(in srgb, var(--map-lit) 14%, var(--map-raised));
+  stroke: var(--map-lit);
+  stroke-width: 1.5;
+}
+.mo-tree g path {
+  stroke: var(--wt-g2);
+  stroke-width: 2;
+}
+.mo-kernel b {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.mo-kernel > span {
+  margin-top: 0.25rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  text-wrap: balance;
+}
+.mo-kernel .mo-checks {
+  display: grid;
+  margin-top: 0;
+  gap: 0.5rem;
+  text-align: left;
+}
+.mo-checks > span {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.mo-checks svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: var(--wt-g2);
+}
+.mo-slots {
+  display: grid;
+  grid-area: 1 / 4 / 3 / 5;
+  align-content: space-between;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  row-gap: 0.75rem;
+}
+.mo-slots ul {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(var(--in-row), minmax(0, 1fr));
+}
+.mo-block[data-count="6"] {
+  --in-row: 3;
+}
+.mo-block[data-count="4"] {
+  --in-row: 4;
+}
+.mo-block[data-count="2"] {
+  --in-row: 2;
+}
+.mo .mo-tile {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--map-line);
+  border-radius: 10px;
+  background: var(--map-raised);
+  color: var(--mo-dim);
+  cursor: pointer;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  transition:
+    border-color 150ms ease-out,
+    background-color 150ms ease-out;
+}
+.mo :is(.mo-plugins, .mo-own) .mo-tile {
+  min-height: 2.375rem;
+  justify-content: flex-start;
+  padding-inline: 0.75rem;
+  text-align: left;
+}
+.mo-stacked {
+  display: none;
+}
+.mo-g0 {
+  --mo-lit: var(--wt-g0);
+}
+.mo-g1 {
+  --mo-lit: var(--wt-g1);
+}
+.mo-g2 {
+  --mo-lit: var(--wt-g2);
+}
+.mo-g3 {
+  --mo-lit: var(--wt-g3);
+}
+.mo-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mo-tile svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+.mo .mo-tile:is([data-lit], [aria-pressed="true"]) {
+  border-color: var(--g);
+  color: var(--map-ink);
+}
+.mo .mo-tile[data-lit] {
+  background: color-mix(in srgb, var(--g) 14%, var(--map-raised));
+}
+.mo-tile[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--g);
+}
+.mo-tile[aria-pressed="true"] svg {
+  color: var(--g);
+}
+:is(.mo-plugins, .mo-own) {
+  --g: var(--map-lit);
+}
+/* On the corner, so that a name never moves. */
+.mo-count {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.375rem;
+  min-width: 1.25rem;
+  padding: 0 0.3125rem;
+  border-radius: 0.625rem;
+  background: var(--g);
+  color: var(--map-land);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.mo-about {
+  display: flex;
+  min-height: 1.5rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: 1.25rem;
+  gap: 0.25rem 1rem;
+}
+.mo-about b {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.mo-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.mo-codes code {
+  color: var(--map-muted);
+  font-family: var(--map-mono);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.mo-point {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--map-line);
+  color: var(--map-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* ---------- The hot update ---------- */
+.mo-update {
+  display: grid;
+  align-items: center;
+  gap: 2.5rem;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+}
+.mo-drawing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem minmax(0, 1fr);
+}
+.mo-requests,
+.mo-line-requests-old,
+.mo-old,
+.mo-line-old-layer {
+  grid-column: 1;
+}
+.mo-push,
+.mo-line-push-new,
+.mo-new,
+.mo-line-layer-new {
+  grid-column: 3;
+}
+.mo-requests,
+.mo-push {
+  grid-row: 1;
+}
+.mo-line-requests-old,
+.mo-line-push-new {
+  grid-row: 2;
+}
+.mo-old,
+.mo-new,
+.mo-between {
+  grid-row: 3;
+}
+.mo-line-old-layer,
+.mo-line-layer-new {
+  grid-row: 4;
+}
+.mo-layer {
+  grid-column: 1 / -1;
+}
+.mo-drawing > .mo-arrow {
+  height: 3.75rem;
+}
+.mo .mo-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 12px;
+  background: var(--map-raised);
+  text-align: center;
+  transition: border-color 150ms ease-out;
+}
+.mo button.mo-box {
+  cursor: pointer;
+}
+.mo .mo-box:is([data-lit], [aria-pressed="true"]),
+.mo button.mo-box:hover {
+  border-color: var(--map-lit);
+}
+.mo .mo-box:is([data-lit], [aria-pressed="true"]) {
+  box-shadow: 0 0 0 1px var(--map-lit);
+}
+.mo-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mo-title svg {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.mo-title b {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+.mo-box small {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.mo-push small {
+  font-family: var(--map-mono);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.mo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 0.625rem;
+  gap: 0.375rem;
+}
+.mo-chips > span {
+  padding: 0.1875rem 0.625rem;
+  border: 1px solid var(--map-line);
+  border-radius: 8px;
+  background: var(--map-tile);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  white-space: nowrap;
+}
+.mo .mo-old {
+  background: var(--map-tile);
+}
+.mo .mo-layer {
+  border-color: color-mix(in srgb, var(--map-lit) 45%, transparent);
+  background: color-mix(in srgb, var(--map-lit) 7%, var(--map-land));
+}
+.mo-layer .mo-chips > span {
+  background: var(--map-raised);
+}
+.mo-between {
+  display: grid;
+  align-content: center;
+  gap: 1.25rem;
+}
+.mo-between .mo-arrow {
+  height: 2.5rem;
+}
+.mo-between .mo-arrow-label {
+  top: -0.6875rem;
+}
+.mo-drawing > .mo-arrow .mo-arrow-label {
+  left: calc(50% + 1.125rem);
+}
+.mo-number {
+  z-index: 1;
+  display: grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--map-lit);
+  color: var(--map-land);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+}
+.mo-arrow .mo-number {
+  box-shadow: 0 0 0 3px var(--map-raised);
+}
+.mo-arrow .mo-number[data-lit] {
+  box-shadow:
+    0 0 0 3px var(--map-raised),
+    0 0 0 6px color-mix(in srgb, var(--map-lit) 35%, var(--map-raised));
+}
+.mo .mo-number[data-way="back"],
+.mo-steps [data-way="back"] .mo-number {
+  background: var(--map-muted);
+}
+.mo-number svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.mo-steps button {
+  display: grid;
+  width: 100%;
+  padding: 0.625rem;
+  border-radius: 8px;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75rem;
+  text-align: left;
+}
+.mo-steps button:is(:hover, [data-pointed], [aria-pressed="true"]) {
+  background: var(--map-tile);
+}
+.mo-steps b {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.375rem;
+}
+.mo-steps button > span:last-child {
+  color: var(--map-muted);
+  grid-column: 2;
+}
+.mo-steps [data-way="back"] {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--map-line-strong);
+}
+
+@container (max-width: 1100px) {
+  .mo-plug {
+    grid-template-columns: 12.5rem 2.25rem 8.5rem minmax(0, 1fr);
+  }
+  .mo-slots {
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+  }
+  .mo-block[data-count] {
+    --in-row: 2;
+  }
+  .mo-update {
+    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr) 16.5rem;
+  }
+  .mo-drawing {
+    grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1fr);
+  }
+}
+@container (max-width: 740px) {
+  .mo-plug {
+    display: block;
+  }
+  .mo-in,
+  .mo-in-own,
+  .mo-slots > .mo-arrow {
+    display: none;
+  }
+  .mo-own {
+    margin-top: 0.5rem;
+  }
+  .mo-stacked {
+    display: flex;
+    height: 2rem;
+  }
+  .mo .mo-kernel {
+    width: 100%;
+  }
+  .mo-tree {
+    display: none;
+  }
+  .mo-kernel .mo-checks {
+    margin-top: 0.75rem;
+  }
+  .mo-plugins ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mo :is(.mo-plugins, .mo-own) .mo-tile {
+    gap: 0.375rem;
+    padding-inline: 0.5rem;
+    font-size: 0.875rem;
+  }
+  .mo-about {
+    min-height: 5.5rem;
+    align-content: flex-start;
+  }
+  .mo-slots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mo-update {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mo-drawing {
+    grid-template-columns: minmax(0, 1fr) 3.5rem minmax(0, 1fr);
+  }
+  .mo .mo-box {
+    padding: 0.625rem 0.375rem;
+  }
+  .mo-title {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .mo-title b {
+    line-height: 1.25rem;
+  }
+  .mo-drawing > .mo-line-layer-new .mo-arrow-label {
+    right: calc(50% + 1.125rem);
+    left: auto;
+  }
+}
