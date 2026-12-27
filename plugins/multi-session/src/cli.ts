@@ -90,7 +90,7 @@ export const newCommand = (workers: Workers): CliCommandCode =>
       return [
         `Worker ready in ${folder}. It does not work yet.`,
         `1. Start it, ${run(id, "<the whole request: the worker sees nothing of this conversation>")}`,
-        `2. Begin your reply with one line: what has started, in which folder (${folder}), with this link: ${link(id, title)}`,
+        `2. Begin your reply with a line of its own for it: what has started, in which folder (${folder}), with this link: ${link(id, title)}`,
         ...(first
           ? [
               "3. End that reply with the board, on a line of its own. It keeps itself up to date, so this is the only time you write it:",
@@ -138,7 +138,7 @@ export const listCommand = (workers: Workers): CliCommandCode =>
     async ({ sessionId }) => {
       const list = await workers.list(sessionId);
       if (list.length === 0) return "This conversation has no workers.";
-      return list
+      const lines = list
         .map((worker) =>
           [
             `${worker.title === undefined ? worker.id : link(worker.id, worker.title)}${worker.folder === undefined ? "" : ` in ${worker.folder}`}`,
@@ -147,6 +147,7 @@ export const listCommand = (workers: Workers): CliCommandCode =>
           ].join("\n"),
         )
         .join("\n");
+      return `${lines}\n\nA link works in the text of a reply, not in a code block.`;
     },
   );
 

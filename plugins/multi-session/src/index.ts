@@ -40,7 +40,7 @@ import { MultiSessionModule } from "./server/module.js";
     "PluginLibraryModule.hooks": [
       {
         id: "multi-session.hooks",
-        version: "2026.12.27.1",
+        version: "2026.12.27.2",
         path: "hooks",
         user_prompt: [
           { command: "start.mjs", timeout: 15, trigger: "host" },
