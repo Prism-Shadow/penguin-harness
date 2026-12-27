@@ -1,7 +1,8 @@
 /**
  * What it does, as a block diagram: a block to a group, the side panel standing beside the others
- * as it does in the app, and beneath them what all features share. A box opens its details. Under
- * the diagram, how big it all is; each number leads to the view that breaks it down.
+ * as it does in the app, a group of one feature as that feature's parts, and beneath them what all
+ * features share. A box opens its details. Under the diagram, how big it all is; each number leads
+ * to the view that breaks it down.
  */
 import type { CSSProperties } from "react";
 import { Link } from "react-router";
@@ -46,6 +47,41 @@ function Tile({ node }: { node: NodeSummary }) {
         {node.line[locale]}
       </span>
     </button>
+  );
+}
+
+/** The name of a block and its boxes. The one feature of a block is its name, its parts the boxes. */
+function Group({ id, features: own }: { id: string; features: readonly string[] }) {
+  const { locale } = useSiteLocale();
+  const { nodes, selected, toggle } = useMapState();
+  const single = own.length === 1 ? nodes.get(own[0]!) : undefined;
+  const boxes = single
+    ? [...nodes.values()].filter(({ parent, weight }) => parent === single.id && weight === 1)
+    : own.map((feature) => nodes.get(feature)!);
+  return (
+    <>
+      <h3 id={`ft-${id}`}>
+        {single ? (
+          <button
+            type="button"
+            aria-pressed={selected === single.id}
+            onClick={() => toggle(single.id)}
+          >
+            {single.title[locale]}
+            <MapIcon name="chevronRight" />
+          </button>
+        ) : (
+          nodes.get(id)!.title[locale]
+        )}
+      </h3>
+      <ul>
+        {boxes.map((node) => (
+          <li key={node.id}>
+            <Tile node={node} />
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -100,8 +136,6 @@ function Numbers() {
 }
 
 export function Features() {
-  const { locale } = useSiteLocale();
-  const { nodes } = useMapState();
   return (
     <>
       <div className="ft">
@@ -109,17 +143,11 @@ export function Features() {
           <section
             key={group.id}
             className="ft-group"
+            data-parts={group.features.length === 1 ? "" : undefined}
             aria-labelledby={`ft-${group.id}`}
             style={{ "--g": `var(--wt-g${index})` } as CSSProperties}
           >
-            <h3 id={`ft-${group.id}`}>{nodes.get(group.id)!.title[locale]}</h3>
-            <ul>
-              {group.features.map(({ id }) => (
-                <li key={id}>
-                  <Tile node={nodes.get(id)!} />
-                </li>
-              ))}
-            </ul>
+            <Group id={group.id} features={group.features.map(({ id }) => id)} />
           </section>
         ))}
         <Base />

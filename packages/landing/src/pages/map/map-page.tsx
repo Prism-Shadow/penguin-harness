@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import {
   SiteSearchButton,
   SiteSearchDialog,
@@ -29,7 +29,7 @@ import { Structure } from "../../components/map/structure/structure";
 import { TakePart } from "../../components/map/take-part/take-part";
 import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
-import { readAddress, REPOSITORIES, writeAddress } from "../../lib/map/address";
+import { readAddress, REPOSITORIES, siteHref, writeAddress } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
 import { MAP_ITEMS } from "../../lib/map/items";
 import { untilMoved } from "../../lib/map/in-sight";
@@ -45,6 +45,10 @@ let index: AtlasIndex | null = null;
 interface PlaceResult extends SiteSearchResult {
   id: string;
 }
+
+/** The map as one text (scripts/map-plugin.ts), on whichever host the page is read. */
+const textUrl = (locale: "zh" | "en") =>
+  new URL(siteHref(locale === "zh" ? "/harness-map.zh.md" : "/harness-map.md"), location.href).href;
 
 type PartName = "features" | "runs" | "structure" | "repositories" | "takePart" | "know";
 
@@ -197,12 +201,9 @@ export function MapPage() {
             />
             <CopyButton
               className="map-copy"
-              label={S.map.setup}
-              text={atlas?.repositories?.setupPrompt[locale] ?? null}
+              label={S.map.forAgent.copy}
+              text={S.map.forAgent.prompt(textUrl(locale))}
             />
-            <Link className="map-download" to="/download/">
-              {S.map.download}
-            </Link>
           </div>
         </header>
         <Part name="features">

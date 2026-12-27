@@ -133,11 +133,11 @@ for (const width of [1920, 1440, 1024, 390])
       page,
     }) => {
       await open(page, "/map/?tree=features", { locale, width });
-      await expect(table(page).locator("[data-row]")).toHaveCount(17);
+      await expect(table(page).locator("[data-row]")).toHaveCount(18);
       expect(await untidy(page)).toEqual([]);
       // Each row, open with all it folds.
       const names = table(page).locator("[data-row] button");
-      for (let at = 0; at < 17; at++) {
+      for (let at = 0; at < 18; at++) {
         await names.nth(at).press("Enter");
         await expect(names.nth(at)).toHaveAttribute("aria-expanded", "true");
         const folds = table(page).locator('.sf-fold[aria-expanded="false"]');
@@ -268,7 +268,9 @@ test("the arrow keys go from feature to feature, Enter opens one", async ({ page
   await expect(a2ui).toHaveAttribute("aria-expanded", "true");
   await expect(a2ui).toBeFocused();
   await page.keyboard.press("End");
-  await expect(table(page).getByRole("button", { name: "World", exact: true })).toBeFocused();
+  await expect(
+    table(page).getByRole("button", { name: "Multimodal tools", exact: true }),
+  ).toBeFocused();
 });
 
 for (const width of [1920, 1440, 1024])

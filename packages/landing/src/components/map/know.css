@@ -1,38 +1,65 @@
-/** Good to know: folded lines, plain tables, and the way of a release as names between arrows. */
-.know details + details {
-  border-top: 1px solid var(--map-line);
+/** Good to know: plain tables, and the way of a release as names between arrows. */
+.know-risks {
+  display: grid;
+  gap: 1.5rem 3rem;
 }
-.know summary {
+.know-risks h3 {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 1rem 0;
-  list-style: none;
-  cursor: pointer;
-}
-.know summary::-webkit-details-marker {
-  display: none;
-}
-.know summary svg {
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-  color: var(--map-muted);
-  transition: transform 150ms ease-out;
-}
-.know details[open] > summary svg {
-  transform: rotate(90deg);
-}
-.know summary h3 {
+  gap: 0.5rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid var(--map-line-strong);
   font-size: 1rem;
   font-weight: 600;
-  white-space: nowrap;
+}
+.know-risks svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  color: var(--map-muted);
+}
+.know-risks li + li {
+  border-top: 1px solid var(--map-line);
+}
+.know .know-risks button {
+  display: flex;
+  width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  text-decoration: none;
+}
+.know-risks button:hover {
+  color: var(--map-lit-ink);
+}
+.know .know-risks button[aria-pressed="true"] {
+  font-weight: 600;
+}
+.know-risks button span {
+  flex: 1;
+}
+.know-risks button b {
+  color: var(--map-muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: right;
+}
+.know-risks button svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+@media (min-width: 900px) {
+  /* The two long lists beside each other, the two short ones under them. */
+  .know-risks {
+    align-items: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .know-run h3 {
   font-weight: 600;
-}
-.know summary:hover {
-  background: var(--map-tile);
 }
 .know button {
   color: inherit;
@@ -50,8 +77,7 @@
   text-underline-offset: 3px;
 }
 .know-table {
-  width: calc(100% - 1.75rem);
-  margin: 0 0 1.75rem 1.75rem;
+  width: 100%;
   border-collapse: collapse;
   font-size: 0.875rem;
   table-layout: fixed;
@@ -95,7 +121,7 @@
 }
 .know-run,
 .know-rule {
-  margin: 0 0 1.75rem 1.75rem;
+  margin: 0 0 1.75rem;
 }
 .know-rule {
   color: var(--map-muted);
@@ -128,15 +154,6 @@
 }
 
 @media (max-width: 760px) {
-  .know summary p {
-    display: none;
-  }
-  .know-table,
-  .know-run,
-  .know-rule {
-    width: 100%;
-    margin-left: 0;
-  }
   .know-table :is(tbody, tr, th, td) {
     display: block;
     padding: 0.0625rem 0;
