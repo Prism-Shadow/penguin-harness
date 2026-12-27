@@ -32,7 +32,7 @@ import {
   readPluginTable,
 } from "@prismshadow/penguin-core/plugin-host";
 import type { PluginDeclaration } from "@prismshadow/penguin-core/plugin-host";
-import { findPackageJSON, registerHooks } from "node:module";
+import { findPackageJSON } from "node:module";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -51,6 +51,11 @@ import { pluginPlatformPorts } from "./ports.js";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import type { LoadedPlugin } from "./host.js";
 import { PluginHost, pluginHostFrom } from "./host.js";
+import {
+  enrollHostSharedUrl,
+  ensurePluginModuleHooks,
+  hostSharedGeneration,
+} from "./host-shared.js";
 import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
 import { isInsideRoot, resolveConfinedPackageEntry } from "./vet.js";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
@@ -375,59 +380,76 @@ function entryStamp(file: string): number | null {
   }
 }
 
-const RELATIVE_BUST_HOOK_KEY = Symbol.for("penguin.plugin.relativeCacheBustHook");
-
-/**
- * Propagates `?v=<stamp>` from a versioned plugin entry import to its relative (`./` / `../`)
- * ESM sub-modules so multi-file / splitting plugins updated in place under `<root>/plugins/`
- * evaluate fresh chunks while keeping one shared module graph per generation.
- */
-function ensureRelativeCacheBustHook(): void {
-  const g = globalThis as Record<symbol, boolean | undefined>;
-  if (g[RELATIVE_BUST_HOOK_KEY]) return;
-  g[RELATIVE_BUST_HOOK_KEY] = true;
-  if (typeof registerHooks !== "function") return;
-  registerHooks({
-    resolve(specifier, context, nextResolve) {
-      const resolved = nextResolve(specifier, context);
-      if (
-        context.parentURL &&
-        (specifier.startsWith("./") || specifier.startsWith("../")) &&
-        resolved.url.startsWith("file://")
-      ) {
-        const version = new URL(context.parentURL).searchParams.get("v");
-        if (version !== null) {
-          const url = new URL(resolved.url);
-          if (!url.searchParams.has("v")) {
-            url.searchParams.set("v", version);
-            return { ...resolved, url: url.href };
-          }
-        }
+/** Whether a resolved plugin's `package.json` explicitly opts into the host-shared runtime bridge. */
+function packageOptsIntoHostShared(entryFile: string): boolean {
+  for (let dir = path.dirname(entryFile); ;) {
+    const manifest = path.join(dir, "package.json");
+    if (existsSync(manifest)) {
+      try {
+        const parsed = JSON.parse(readFileSync(manifest, "utf8")) as {
+          penguinHostShared?: unknown;
+        };
+        return parsed.penguinHostShared === true;
+      } catch {
+        return false;
       }
-      return resolved;
-    },
-  });
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return false;
+    dir = parent;
+  }
 }
 
 /**
  * Process-local module cache for content-addressed built-in archive installs
- * (`file:archives/builtin-<slug>-<digest>.tgz`). Keeps at most one entry per package name so
- * separate data roots running the exact same immutable built-in build share one evaluated ESM
- * module graph instead of duplicating megabytes of immortal V8 bytecode per root, while any
- * digest change (e.g. a hot-pushed generation) misses and evaluates fresh.
+ * (`file:archives/builtin-<slug>-<digest>.tgz`). Keyed by archive spec and host-shared generation
+ * so separate data roots running the exact same immutable built-in build on the same platform
+ * generation share one evaluated ESM module graph, while any archive digest or platform generation
+ * change misses and evaluates fresh.
  */
-const builtinModuleCache = new Map<string, { spec: string; module: unknown }>();
+const builtinModuleCache = new Map<
+  string,
+  { spec: string; gen: number | undefined; module: unknown }
+>();
+
+/** Tracks the last platform interface table a `LoadedPlugin` was verified compatible against. */
+const checkedPlatformIfaces = new WeakMap<LoadedPlugin, IfaceTable>();
+
+function currentPlatformIfaceTable(): IfaceTable | null {
+  try {
+    return pluginPlatformPorts().platformIfaceTable;
+  } catch {
+    return null;
+  }
+}
+
+function packageManifestAbove(entryFile: string): string | null {
+  for (let dir = path.dirname(entryFile); ;) {
+    const manifest = path.join(dir, "package.json");
+    if (existsSync(manifest)) return manifest;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
 
 /**
- * Resolved against the data root and the installation, never the bundle's location. The
- * import URL carries the entry's stamp, and the relative-import hook propagates that stamp to
- * split chunks so a multi-file package rewritten in place is evaluated fresh on reload.
+ * Resolved against the data root and the installation, never the bundle's location.
+ * Only plugins whose `package.json` explicitly sets `"penguinHostShared": true` are enrolled
+ * in the host-shared runtime bridge for `targetGen`; operator plugins stay on native resolution.
  */
 async function importPlugin(
   specifier: string,
   bases: readonly PluginBase[],
   strict = false,
-): Promise<{ module: unknown; file: string | null; stamp: number | null }> {
+  targetGen?: number,
+): Promise<{
+  module: unknown;
+  file: string | null;
+  stamp: number | null;
+  hostSharedGen?: number;
+  builtinSpec: string | null;
+}> {
   const resolved = resolvePlugin(specifier, bases);
   if (resolved !== null) {
     if ("error" in resolved) {
@@ -437,28 +459,48 @@ async function importPlugin(
       throw new Error(`the package's entry file does not exist: ${resolved.file}`);
     }
     const stamp = entryStamp(resolved.file);
+    const hostShared = packageOptsIntoHostShared(resolved.file);
+    const gen = hostShared ? (targetGen ?? hostSharedGeneration()) : undefined;
     const builtinSpec =
       resolved.base.flat === true || resolved.base.program === true
         ? null
         : builtinArchiveSpecInManifest(resolved.base.file, specifier);
     if (builtinSpec !== null) {
       const cached = builtinModuleCache.get(specifier);
-      if (cached !== undefined && cached.spec === builtinSpec) {
-        return { module: cached.module, file: resolved.file, stamp };
+      if (cached !== undefined && cached.spec === builtinSpec && cached.gen === gen) {
+        return {
+          module: cached.module,
+          file: resolved.file,
+          stamp,
+          ...(gen !== undefined ? { hostSharedGen: gen } : {}),
+          builtinSpec,
+        };
       }
     }
-    if (stamp !== null) ensureRelativeCacheBustHook();
-    const url = pathToFileURL(resolved.file).href + (stamp === null ? "" : `?v=${stamp}`);
+    if (hostShared || stamp !== null || builtinSpec !== null) ensurePluginModuleHooks();
+    const params = new URLSearchParams();
+    if (stamp !== null) params.set("v", String(stamp));
+    if (builtinSpec !== null) params.set("b", builtinSpec);
+    if (gen !== undefined) params.set("g", String(gen));
+    const query = params.toString();
+    const url = pathToFileURL(resolved.file).href + (query === "" ? "" : `?${query}`);
+    if (gen !== undefined) enrollHostSharedUrl(url, gen);
     const module = await import(url);
     if (builtinSpec !== null) {
-      builtinModuleCache.set(specifier, { spec: builtinSpec, module });
+      builtinModuleCache.set(specifier, { spec: builtinSpec, gen, module });
     }
-    return { module, file: resolved.file, stamp };
+    return {
+      module,
+      file: resolved.file,
+      stamp,
+      ...(gen !== undefined ? { hostSharedGen: gen } : {}),
+      builtinSpec,
+    };
   }
   if (strict) {
     throw new Error(`cannot resolve '${specifier}' from the selected plugin base`);
   }
-  return { module: await import(specifier), file: null, stamp: null };
+  return { module: await import(specifier), file: null, stamp: null, builtinSpec: null };
 }
 
 /** The generated table a plugin package ships beside its package.json (core plugin/table.ts reads it). */
@@ -643,12 +685,16 @@ export async function loadPluginSpecifiers(
     reuse?: ReadonlyMap<string, LoadedPlugin>;
     /** When true, refuse ambient `import(specifier)` fallback if `bases` does not resolve it. */
     strict?: boolean;
+    /** Pinned host-shared generation for this platform load (prevents cross-generation mixing). */
+    hostSharedGen?: number;
   } = {},
 ): Promise<PluginLoadResult> {
   const failed = new Map<string, string>();
   const pushedAssets = options.assetsDir ?? null;
   const reuse = options.reuse ?? new Map<string, LoadedPlugin>();
   const strict = options.strict === true;
+  const pinnedGen = options.hostSharedGen ?? hostSharedGeneration();
+  const currentTable = currentPlatformIfaceTable();
   const loaded: LoadedPlugin[] = [];
   for (const specifier of specifiers) {
     // Reused only when the SAME FILE is behind the name. A push writes the builtin plugins to
@@ -663,19 +709,61 @@ export async function loadPluginSpecifiers(
     const heldFile = held?.file;
     const resolved =
       held !== undefined && heldFile != null ? resolvePlugin(specifier, bases) : null;
+    const currentBuiltinSpec =
+      resolved !== null &&
+      "file" in resolved &&
+      resolved.base.flat !== true &&
+      resolved.base.program !== true
+        ? builtinArchiveSpecInManifest(resolved.base.file, specifier)
+        : null;
+    const expectedGen =
+      resolved !== null && "file" in resolved && packageOptsIntoHostShared(resolved.file)
+        ? pinnedGen
+        : undefined;
     if (
       held !== undefined &&
       heldFile != null &&
       resolved !== null &&
       "file" in resolved &&
       heldFile === resolved.file &&
-      held.stamp === entryStamp(heldFile)
+      held.stamp === entryStamp(heldFile) &&
+      (held.builtinSpec ?? null) === currentBuiltinSpec &&
+      held.hostSharedGen === expectedGen
     ) {
+      if (
+        held.ifaces !== undefined &&
+        currentTable !== null &&
+        checkedPlatformIfaces.get(held) !== currentTable
+      ) {
+        try {
+          const manifest = packageManifestAbove(heldFile);
+          const misfits = await interfaceMisfits(
+            specifier,
+            held.ifaces,
+            [...held.modules, ...held.replaces],
+            pushedAssets,
+            manifest !== null ? packageNameOf(manifest) : null,
+          );
+          if (misfits.length > 0) {
+            failed.set(specifier, misfits.join("\n"));
+            continue;
+          }
+          checkedPlatformIfaces.set(held, currentTable);
+        } catch (err) {
+          failed.set(specifier, err instanceof Error ? err.message : String(err));
+          continue;
+        }
+      }
       loaded.push(held);
       continue;
     }
     try {
-      const { module, file, stamp } = await importPlugin(specifier, bases, strict);
+      const { module, file, stamp, hostSharedGen, builtinSpec } = await importPlugin(
+        specifier,
+        bases,
+        strict,
+        pinnedGen,
+      );
       const read = await readPackageTable(file);
       if (read === null) {
         failed.set(specifier, `no package.json above ${file}`);
@@ -718,7 +806,18 @@ export async function loadPluginSpecifiers(
         packageNameOf(read.where),
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      loaded.push({ specifier, file, stamp, modules, replaces, ifaces: read.ifaces });
+      const entry: LoadedPlugin = {
+        specifier,
+        file,
+        stamp,
+        ...(hostSharedGen !== undefined ? { hostSharedGen } : {}),
+        builtinSpec,
+        modules,
+        replaces,
+        ifaces: read.ifaces,
+      };
+      if (currentTable !== null) checkedPlatformIfaces.set(entry, currentTable);
+      loaded.push(entry);
     } catch (err) {
       failed.set(specifier, err instanceof Error ? err.message : String(err));
     }
@@ -772,6 +871,14 @@ export async function loadPlugins(
  * commit: state, not a capability. An entry the closure no longer asks for is simply not in
  * the new host; its modules leave the tree with the App that had them.
  */
+function reuseMapFrom(resources: Resources): ReadonlyMap<string, LoadedPlugin> {
+  const inherited = pluginHostFrom(resources);
+  if (typeof inherited.allEntries === "function") return inherited.allEntries();
+  return typeof inherited.entries === "function"
+    ? inherited.entries()
+    : new Map<string, LoadedPlugin>();
+}
+
 export async function loadPluginHost(
   resources: Resources,
   root: string,
@@ -780,47 +887,82 @@ export async function loadPluginHost(
   /** This server's own machine id (see loadPlugins). */
   machineId: string | null = null,
 ): Promise<PluginHost> {
-  const inherited = pluginHostFrom(resources);
-  // An older generation's host may predate `entries()`; then nothing is reused and every
-  // specifier is imported again, which the ESM cache makes cheap.
-  const reuse =
-    typeof inherited.entries === "function" ? inherited.entries() : new Map<string, LoadedPlugin>();
-  const result = await loadPlugins(root, assetsDir, reuse, machineId);
-  return buildPluginHost(result);
+  const result = await loadPlugins(root, assetsDir, reuseMapFrom(resources), machineId);
+  return populatePluginHost(new PluginHost(), result);
 }
 
 /**
- * Loads an explicit list of plugin specifiers strictly from `<root>/plugins/node_modules/`
- * (reusing unchanged entries from `resources` across hot swaps).
+ * Loads required platform library plugins and optional active plugins into ONE unified
+ * `PluginHost` strictly from `<root>/plugins/node_modules/`, sharing one cross-generation `reuse`
+ * map from `resources`. Required and optional plugins differ by policy only: required plugins
+ * fail closed on any load error, may not declare `replaces`, and are marked `required: true`.
  */
 export async function loadRootPluginHost(
   resources: Resources,
   root: string,
   specifiers: readonly string[],
   assetsDir?: string | null,
+  options: { required?: readonly string[]; hostSharedGen?: number } = {},
 ): Promise<PluginHost> {
-  const inherited = pluginHostFrom(resources);
-  const reuse =
-    typeof inherited.entries === "function" ? inherited.entries() : new Map<string, LoadedPlugin>();
+  const reuse = reuseMapFrom(resources);
   const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
+  const hostSharedGen = options.hostSharedGen ?? hostSharedGeneration();
   const rootBase: PluginBase = {
     file: path.join(pluginsPrefix(root), "package.json"),
     builtin: false,
   };
-  const result = await loadPluginSpecifiers(specifiers, [rootBase], {
+  const host = new PluginHost();
+  const required = options.required ?? [];
+  if (required.length > 0) {
+    const requiredResult = await loadPluginSpecifiers(required, [rootBase], {
+      assetsDir: pushedAssets,
+      reuse,
+      strict: true,
+      hostSharedGen,
+    });
+    if (requiredResult.failed.size > 0) {
+      const details = [...requiredResult.failed.entries()]
+        .map(([s, r]) => `'${s}': ${r}`)
+        .join("; ");
+      throw new Error(`App plugin failed to load: ${details}`);
+    }
+    for (const entry of requiredResult.loaded) {
+      if (entry.replaces.length > 0) {
+        throw new Error(
+          `App plugin '${entry.specifier}' must provide modules directly, not replacements`,
+        );
+      }
+      const reqEntry: LoadedPlugin = entry.required === true ? entry : { ...entry, required: true };
+      const checked = checkedPlatformIfaces.get(entry);
+      if (checked !== undefined && reqEntry !== entry) checkedPlatformIfaces.set(reqEntry, checked);
+      host.use(reqEntry);
+    }
+  }
+  const requiredSet = new Set(required);
+  const optionalSpecifiers = specifiers.filter((s) => !requiredSet.has(s));
+  const optionalResult = await loadPluginSpecifiers(optionalSpecifiers, [rootBase], {
     assetsDir: pushedAssets,
     reuse,
     strict: true,
+    hostSharedGen,
   });
-  return buildPluginHost(result);
+  return populatePluginHost(host, optionalResult);
 }
 
-function buildPluginHost(result: PluginLoadResult): PluginHost {
-  const host = new PluginHost();
+function populatePluginHost(host: PluginHost, result: PluginLoadResult): PluginHost {
   for (const entry of result.loaded) {
+    // Strip any carried `required` policy flag when reusing an entry on the optional path,
+    // while keeping object identity when already optional.
+    let optionalEntry = entry;
+    if (entry.required === true) {
+      const { required: _drop, ...rest } = entry;
+      optionalEntry = rest;
+      const checked = checkedPlatformIfaces.get(entry);
+      if (checked !== undefined) checkedPlatformIfaces.set(optionalEntry, checked);
+    }
     // A module name clash is a LOAD failure, isolated per entry like an import failure.
     try {
-      host.use(entry);
+      host.use(optionalEntry);
     } catch (err) {
       result.failed.set(entry.specifier, err instanceof Error ? err.message : String(err));
     }

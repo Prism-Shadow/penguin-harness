@@ -1,22 +1,25 @@
 import fs from "node:fs";
-import { createRequire, isBuiltin } from "node:module";
+import { isBuiltin } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 import { buildGitDefine } from "./scripts/build-git-stamp.mjs";
 import { ESM_CJS_BANNER } from "./scripts/esm-cjs-banner.mjs";
+import { isHostSharedSpecifier } from "./library/plugin/src/host-shared.js";
 
-const REPO_ROOT = path.dirname(fileURLToPath(import.meta.url));
-const CORE_SRC_INDEX = path.join(REPO_ROOT, "packages", "core", "src", "index.ts");
-const { buildSync } = createRequire(import.meta.url)("esbuild") as typeof import("esbuild");
 /** Private source-only workspace packages with no built JS in node_modules. */
 const PRIVATE_SOURCE_PKG = /^@prismshadow\/penguin-(?:ui|library-toolchain|theme-pack)(?:\/|$)/;
 
 /**
- * Shared single-graph tsup config for Penguin library packages exposing Modules via their standard
- * ESM root default export: one splitting graph keeps root, subpaths, and Module children
- * reference-identical, keeps `dist/index.js` self-contained without bundling unrelated subpath
- * dependencies, and emits declarations only for public `package.json#exports` entries.
+ * Shared tsup config for Penguin library packages exposing Modules via their standard ESM root
+ * default export:
+ * - Config 1 compiles ALL `package.json#exports` entries (`src/index.ts` + subpaths) on ONE shared
+ *   splitting graph with workspace/npm deps kept external (except private source-only packages),
+ *   so ordinary Node imports work without any runtime bridge and root/subpath constructors stay
+ *   reference-identical (`instanceof` intact).
+ * - Config 2 compiles the standalone slim runtime plugin artifact (`dist/app-plugin.js`) from
+ *   `src/index.ts` as one non-splitting file with only ESM imports in `HOST_SHARED_SPECIFIERS`
+ *   externalized (leaving CJS `require` edges bundled) and whitespace/syntax minified while
+ *   keeping class/function names intact for `moduleDefOf` and readable stack traces.
  */
 export function libraryPluginTsupConfig() {
   const pkgDir = process.cwd();
@@ -38,64 +41,63 @@ export function libraryPluginTsupConfig() {
     throw new Error(`${path.join(pkgDir, "package.json")} must export "." -> "./dist/index.js"`);
   }
 
-  // Ask esbuild which bare imports must be bundled for a self-contained root `dist/index.js`.
-  const scan = buildSync({
-    absWorkingDir: pkgDir,
-    entryPoints: ["src/index.ts"],
-    bundle: true,
-    write: false,
-    metafile: true,
-    format: "esm",
-    platform: "node",
-    target: "node24",
-    packages: "external",
-    tsconfigRaw: "{}",
-    logLevel: "silent",
-  });
-  const needed = new Set(
-    Object.values(scan.metafile.outputs).flatMap((out) =>
-      out.imports.filter((i) => i.kind === "import-statement").map((i) => i.path),
-    ),
-  );
-  const srcPrefix = path.join(pkgDir, "src") + path.sep;
-  return defineConfig({
-    entry: entries,
-    format: ["esm"],
-    platform: "node",
-    target: "node24",
-    splitting: true,
-    noExternal: [/.*/],
-    dts: { entry: entries },
-    clean: true,
-    sourcemap: true,
-    onSuccess: async () => {
-      // Keep sourcemaps on disk for local debugging while excluding them from stock npm/pnpm packs.
-      await fs.promises.writeFile(path.join(pkgDir, "dist", ".npmignore"), "*.map\n");
-    },
-    banner: { js: ESM_CJS_BANNER },
-    define: buildGitDefine(),
-    esbuildPlugins: [
-      {
-        name: "root-imports",
-        setup(build) {
-          build.onResolve({ filter: /^[^./]/ }, ({ path: spec, importer, kind }) => {
-            if (isBuiltin(spec)) return undefined;
-            if (
-              importer.startsWith(srcPrefix) &&
-              !needed.has(spec) &&
-              !PRIVATE_SOURCE_PKG.test(spec)
-            ) {
-              return { path: spec, external: true };
-            }
-            if (spec === "@prismshadow/penguin-core") {
-              return kind === "dynamic-import"
-                ? { path: spec, external: true }
-                : { path: CORE_SRC_INDEX };
-            }
-            return undefined;
-          });
-        },
+  // Clean dist once up front so the package and slim app-plugin configs never race on cleanup.
+  fs.rmSync(path.join(pkgDir, "dist"), { recursive: true, force: true });
+
+  return defineConfig([
+    {
+      entry: entries,
+      format: ["esm"],
+      platform: "node",
+      target: "node24",
+      splitting: true,
+      noExternal: [PRIVATE_SOURCE_PKG],
+      dts: { entry: entries },
+      clean: false,
+      sourcemap: true,
+      banner: { js: ESM_CJS_BANNER },
+      define: buildGitDefine(),
+      onSuccess: async () => {
+        // Keep sourcemaps on disk for local debugging while excluding them from stock npm/pnpm packs.
+        await fs.promises.writeFile(path.join(pkgDir, "dist", ".npmignore"), "*.map\n");
       },
-    ],
-  });
+    },
+    {
+      entry: { "app-plugin": "src/index.ts" },
+      format: ["esm"],
+      platform: "node",
+      target: "node24",
+      splitting: false,
+      noExternal: [/.*/],
+      dts: false,
+      clean: false,
+      sourcemap: true,
+      esbuildOptions(opts) {
+        opts.minifyWhitespace = true;
+        opts.minifySyntax = true;
+        opts.minifyIdentifiers = false;
+      },
+      banner: { js: ESM_CJS_BANNER },
+      define: buildGitDefine(),
+      esbuildPlugins: [
+        {
+          name: "library-app-plugin-externals",
+          setup(build) {
+            build.onResolve({ filter: /^[^./]/ }, ({ path: spec, kind }) => {
+              if (isBuiltin(spec)) return undefined;
+              // Externalize host-shared specifiers on ESM import edges only; keep CJS require()
+              // edges bundled so CommonJS callers never receive an ESM namespace object.
+              if (
+                (kind === "import-statement" || kind === "dynamic-import") &&
+                isHostSharedSpecifier(spec)
+              ) {
+                return { path: spec, external: true };
+              }
+              return undefined;
+            });
+          },
+        },
+      ],
+    },
+  ]);
 }

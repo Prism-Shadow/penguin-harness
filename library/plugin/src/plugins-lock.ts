@@ -19,14 +19,14 @@
  * never prune them, operator overrides are preserved, and boot loads exclusively from
  * `<root>/plugins/node_modules/` without querying `web.db`.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import * as tar from "tar";
-import { atomicWriteFile } from "@prismshadow/penguin-core";
+import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
 import { packageEntry } from "@prismshadow/penguin-core/plugin-host";
 import {
   ARCHIVES_DIR,
@@ -48,13 +48,6 @@ export const PLUGINS_LOCK_VERSION = 1;
 
 /** Fixed tarball timestamp so identical staged trees pack to identical bytes. */
 const PACK_MTIME = new Date("1985-10-26T08:15:00.000Z");
-
-/**
- * Latest deterministic `.tgz` bytes per built-in package name, keyed by full directory SHA-512
- * integrity. Keeps at most one entry per package name so repeated cold boots of the same
- * immutable built-in build skip re-tarring and re-gzipping unchanged trees.
- */
-const builtinArchiveCache = new Map<string, { integrity: string; bytes: Buffer }>();
 
 export interface PluginsLockEntry {
   readonly name: string;
@@ -169,38 +162,51 @@ function builtinArchiveName(name: string, integrity: string): string {
   return `builtin-${slug}-${digest}.tgz`;
 }
 
-/**
- * Prepares deterministic `.tgz` bytes for a built-in `sourceDir` outside the prefix lock so
- * parallel `installBuiltinPackage` calls compress archives concurrently across CPU cores.
- */
-async function packBuiltinArchiveBytes(
-  name: string,
-  sourceDir: string,
-  sourceIntegrity: string,
-): Promise<Buffer> {
-  const cached = builtinArchiveCache.get(name);
-  if (cached !== undefined && cached.integrity === sourceIntegrity) {
-    return cached.bytes;
+async function renameArchive(tmpFile: string, destFile: string): Promise<void> {
+  const maxAttempts = process.platform === "win32" ? 6 : 1;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await fs.rename(tmpFile, destFile);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (attempt < maxAttempts && (code === "EPERM" || code === "EACCES" || code === "EBUSY")) {
+        await new Promise((r) => setTimeout(r, 25 * attempt));
+        continue;
+      }
+      throw err;
+    }
   }
+}
+
+/**
+ * Packs a deterministic `.tgz` directly to `destArchive` (via a sibling temp file + rename)
+ * without retaining `.tgz` buffers in process memory.
+ */
+async function packBuiltinArchiveToFile(sourceDir: string, destArchive: string): Promise<void> {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-builtin-pack-"));
   try {
     const staged = path.join(tmp, "package");
     await fs.cp(sourceDir, staged, { recursive: true, dereference: true });
     await sanitizeBuiltinManifest(path.join(staged, "package.json"));
-    const archiveFile = path.join(tmp, "pkg.tgz");
-    await tar.c(
-      {
-        gzip: { level: 1 },
-        cwd: tmp,
-        file: archiveFile,
-        portable: true,
-        mtime: PACK_MTIME,
-      },
-      ["package"],
-    );
-    const bytes = await fs.readFile(archiveFile);
-    builtinArchiveCache.set(name, { integrity: sourceIntegrity, bytes });
-    return bytes;
+    await fs.mkdir(path.dirname(destArchive), { recursive: true });
+    const tmpArchive = `${destArchive}.${process.pid}.${randomUUID()}.tmp`;
+    try {
+      await tar.c(
+        {
+          gzip: { level: 1 },
+          cwd: tmp,
+          file: tmpArchive,
+          portable: true,
+          mtime: PACK_MTIME,
+        },
+        ["package"],
+      );
+      await renameArchive(tmpArchive, destArchive);
+    } catch (err) {
+      await fs.rm(tmpArchive, { force: true }).catch(() => {});
+      throw err;
+    }
   } finally {
     await fs.rm(tmp, { recursive: true, force: true }).catch(() => {});
   }
@@ -208,7 +214,7 @@ async function packBuiltinArchiveBytes(
 
 /**
  * Installs a built-in or required app plugin directory into `<root>/plugins/` via `placePackage`,
- * packing a local tarball under `<root>/plugins/archives/` and recording it in
+ * writing a deterministic local tarball under `<root>/plugins/archives/` and recording it in
  * `<root>/plugins/package.json` so subsequent `npm install` runs reconcile it without pruning.
  *
  * Skips work when the recorded archive spec already matches `sourceDir`'s digest. Preserves
@@ -218,7 +224,7 @@ export async function installBuiltinPackage(
   root: string,
   name: string,
   sourceDir: string,
-  options: { overwriteUser?: boolean } = {},
+  options: { overwriteUser?: boolean; lockHeld?: boolean } = {},
 ): Promise<PluginsLockEntry> {
   const prefix = pluginsPrefix(root);
   const destDir = installedPackageDir(prefix, name);
@@ -228,21 +234,12 @@ export async function installBuiltinPackage(
   ]);
   const archive = builtinArchiveName(name, sourceIntegrity);
   const spec = `file:${ARCHIVES_DIR}/${archive}`;
+  const destArchive = path.join(prefix, ARCHIVES_DIR, archive);
 
-  // Fast-path check outside the lock avoids packing when the same digest is already installed.
-  const preExistingSpec = (await prefixDependencies(prefix))[name];
-  const needsPack = !(
-    existsSync(destDir) &&
-    ((preExistingSpec !== undefined &&
-      !isBuiltinArchiveSpec(preExistingSpec) &&
-      options.overwriteUser !== true) ||
-      (preExistingSpec === spec && existsSync(path.join(prefix, ARCHIVES_DIR, archive))))
-  );
-  const prepacked = needsPack
-    ? await packBuiltinArchiveBytes(name, sourceDir, sourceIntegrity)
-    : null;
-
-  return withPrefixLock(prefix, async () => {
+  // Always check and mutate installed state under the prefix lock so concurrent rollback or
+  // sibling installs never race past an in-flight replacement. Callers already holding the lock
+  // (e.g. a transactional platform boot) pass `lockHeld: true` to avoid re-entering it.
+  const run = async (): Promise<PluginsLockEntry> => {
     const existingSpec = (await prefixDependencies(prefix))[name];
     const hasDir = existsSync(destDir);
     if (
@@ -257,12 +254,10 @@ export async function installBuiltinPackage(
         integrity: await computePackageIntegrity(destDir),
       };
     }
-    if (hasDir && existingSpec === spec && existsSync(path.join(prefix, ARCHIVES_DIR, archive))) {
+    if (hasDir && existingSpec === spec && existsSync(destArchive)) {
       return { name, version: sourceVersion, integrity: sourceIntegrity };
     }
 
-    const archiveBytes =
-      prepacked ?? (await packBuiltinArchiveBytes(name, sourceDir, sourceIntegrity));
     const prevEntry = hasDir ? packageEntry(destDir) : null;
     const prevStamp = prevEntry !== null ? entryMtimeMs(prevEntry) : null;
 
@@ -276,9 +271,9 @@ export async function installBuiltinPackage(
       spec,
       {
         beforeSwap: async () => {
-          const archivesDir = path.join(prefix, ARCHIVES_DIR);
-          await fs.mkdir(archivesDir, { recursive: true });
-          await fs.writeFile(path.join(archivesDir, archive), archiveBytes);
+          // Always atomically republish from the trusted source on a miss so an interrupted
+          // or truncated archive left behind at `destArchive` is never committed to package.json.
+          await packBuiltinArchiveToFile(sourceDir, destArchive);
         },
       },
     );
@@ -293,7 +288,8 @@ export async function installBuiltinPackage(
     }
 
     return { name, version: sourceVersion, integrity: sourceIntegrity };
-  });
+  };
+  return options.lockHeld === true ? run() : withPrefixLock(prefix, run);
 }
 
 /**
@@ -319,13 +315,14 @@ export async function installActiveBuiltins(
   root: string,
   specifiers: readonly string[],
   builtinBases: readonly PluginBase[],
+  options: { lockHeld?: boolean } = {},
 ): Promise<void> {
   const onlyBuiltins = builtinBases.filter((b) => b.builtin);
   if (onlyBuiltins.length === 0 || specifiers.length === 0) return;
   for (const name of specifiers) {
     const found = resolvePluginPackage(name, onlyBuiltins);
     if (found === null) continue;
-    await installBuiltinPackage(root, name, found.dir);
+    await installBuiltinPackage(root, name, found.dir, { lockHeld: options.lockHeld });
   }
 }
 

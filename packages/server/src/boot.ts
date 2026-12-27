@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { HmrHost, hmrMain, type Hmr } from "@prismshadow/penguin-hmr";
+import { readManifest } from "@prismshadow/penguin-hmr/manifest";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { openExistingDatabase } from "@prismshadow/penguin-library-db";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -22,17 +23,23 @@ import { loadRootPluginHost } from "@prismshadow/penguin-library-plugin/loader";
 import { readPluginsLock } from "@prismshadow/penguin-library-plugin/plugins-lock";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
-import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
+import { bootAppDeps, createApp, defaultAppPluginsDir, type ServerBoot } from "./app.js";
 import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
 import type { BoundServer } from "./hmr/listener.js";
 import { liveNode } from "./hmr/live-node.js";
-import { packagedPlatform, type PlatformApi, type ServerHmrHost } from "./hmr/platform.js";
+import {
+  packagedPlatform,
+  readAppPluginNames,
+  type PlatformApi,
+  type ServerHmrHost,
+} from "./hmr/platform.js";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
 import { ensurePluginPlatformPorts } from "./plugin/platform-ports.js";
+import { registerPlatformHostSharedModules } from "./hmr/host-shared.js";
 import { docsSyncSettled } from "./services/docs-sync.js";
 import type { StartProgress } from "./start-progress.js";
 
@@ -226,13 +233,23 @@ class PenguinProduct {
     this.progress.step("load-plugins");
     this.host = host;
     ensurePluginPlatformPorts();
+    // Skip pre-loading when a pushed platform is committed in harness.json: `HmrHost.restore()`
+    // registers the pushed generation's host-shared modules and loads its own plugin set directly.
+    const manifest = await readManifest(this.config.root);
+    if (manifest?.platform !== undefined) return;
+    registerPlatformHostSharedModules();
     const lock = await readPluginsLock(this.config.root);
     if (lock !== null) {
-      this.plugins = await loadRootPluginHost(
-        host.resources,
-        this.config.root,
-        lock.plugins.map((p) => p.name),
-      );
+      let requiredSet: ReadonlySet<string> = new Set();
+      try {
+        requiredSet = new Set(readAppPluginNames(defaultAppPluginsDir()));
+      } catch {
+        // Fallback when running without staged app-plugins.
+      }
+      const optional = lock.plugins.map((p) => p.name).filter((name) => !requiredSet.has(name));
+      if (optional.length > 0) {
+        this.plugins = await loadRootPluginHost(host.resources, this.config.root, optional);
+      }
     }
   }
 

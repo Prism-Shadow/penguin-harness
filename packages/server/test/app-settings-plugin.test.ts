@@ -73,9 +73,9 @@ describe("app-root settings plugin", () => {
     const appPluginsDir = path.join(workDir, APP_PLUGINS_DIR);
     await stageAppPlugins(appPluginsDir, REQUIRED_PLUGINS);
 
-    // Boot Setting from the actual npm tarball. A missing chunk must not survive from dev staging.
+    // Boot Setting from an actual npm tarball of the staged plugin artifact.
     const settingDir = path.join(appPluginsDir, SETTING_PKG.name);
-    const archive = await packPackageDirectory(SETTING_PKG.dir, workDir);
+    const archive = await packPackageDirectory(settingDir, workDir);
     await fsp.rm(settingDir, { recursive: true });
     await fsp.mkdir(settingDir, { recursive: true });
     await tar.x({ file: archive, cwd: settingDir, strip: 1 });

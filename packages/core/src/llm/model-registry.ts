@@ -3,6 +3,8 @@ import { listSupportedModels, type SupportedModel } from "@prismshadow/mmsp";
 import { CLIENT_CREDENTIALS, routedClientType } from "@prismshadow/mmsp/credentials";
 import { sameEndpoint } from "../state/model-connection.js";
 
+export { listSupportedModels, type SupportedModel };
+
 const registry: SupportedModel[] = listSupportedModels();
 
 /** The client a request to this model goes through, or undefined where nothing routes it. */

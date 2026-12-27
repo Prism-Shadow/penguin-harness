@@ -118,6 +118,30 @@ export default defineConfig({
         ),
       },
       {
+        find: "@prismshadow/penguin-core/plugin-categories",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/plugin/category-manifest.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/context-limits",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/llm/context-limits.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/model-registry",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/llm/model-registry.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/state",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/state/index.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@prismshadow/penguin-core/plugin-host",
         replacement: fileURLToPath(
           new URL("../../packages/core/src/plugin/host.ts", import.meta.url),

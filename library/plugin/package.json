@@ -69,6 +69,10 @@
       "types": "./dist/host.d.ts",
       "import": "./dist/host.js"
     },
+    "./host-shared": {
+      "types": "./dist/host-shared.d.ts",
+      "import": "./dist/host-shared.js"
+    },
     "./iface-check": {
       "types": "./dist/iface-check.d.ts",
       "import": "./dist/iface-check.js"

@@ -28,12 +28,18 @@ export interface LoadedPlugin {
    * entry, which is then imported again.
    */
   stamp?: number | null;
+  /** Host-shared runtime generation active when this entry was imported (for opt-in slim plugins). */
+  hostSharedGen?: number;
+  /** Built-in archive dependency spec active when this entry was imported (guarding coarse mtimes). */
+  builtinSpec?: string | null;
   /** Nodes the plugin adds under the root. */
   modules: ModuleDef[];
   /** Nodes the plugin stands in for, by the replaced node's name. */
   replaces: ModuleDef[];
   /** The interfaces and types the package's `ifaces.json` carries; absent for a module built in code. */
   ifaces?: IfaceTable;
+  /** Policy flag: required platform library plugin (strict boot, no replacements, hidden from optional Plugins UI). */
+  required?: true;
 }
 
 /** One host per server process; load order is the order the modules join the tree. */
@@ -44,9 +50,11 @@ export class PluginHost {
   /** specifier → a loaded plugin the generation holding this host could not fully run. */
   private unmet = new Map<string, UnsatisfiedPlugin>();
 
-  /** Registers a plugin; a module name already taken by an earlier plugin is refused. */
+  /** Registers a plugin; a module name already taken within the same policy group is refused. */
   use(plugin: LoadedPlugin): void {
-    const taken = new Set(this.modules().map((m) => m.manifest.name));
+    const isReq = plugin.required === true;
+    const sameGroup = this.plugins.filter((p) => (p.required === true) === isReq);
+    const taken = new Set(sameGroup.flatMap((p) => p.modules).map((m) => m.manifest.name));
     for (const m of plugin.modules) {
       if (taken.has(m.manifest.name)) {
         throw new Error(
@@ -68,6 +76,11 @@ export class PluginHost {
   /** Every plugin module, in load order — what the platform adds to its tree. */
   modules(): readonly ModuleDef[] {
     return this.plugins.flatMap((e) => e.modules);
+  }
+
+  /** Required platform library modules, in load order. */
+  requiredModules(): readonly ModuleDef[] {
+    return this.plugins.filter((e) => e.required === true).flatMap((e) => e.modules);
   }
 
   /** The nodes plugins stand in for, by name — what the platform builds instead of its own. */
@@ -92,8 +105,13 @@ export class PluginHost {
     return { ifaces, types };
   }
 
-  /** What is loaded, by specifier — how the next App reuses these objects instead of importing again. */
+  /** Optional/operator-loaded plugins, by specifier — what Plugins UI and contribution routes read. */
   entries(): ReadonlyMap<string, LoadedPlugin> {
+    return new Map(this.plugins.filter((e) => e.required !== true).map((e) => [e.specifier, e]));
+  }
+
+  /** Every loaded plugin (required and optional), by specifier — the shared cross-generation reuse map. */
+  allEntries(): ReadonlyMap<string, LoadedPlugin> {
     return new Map(this.plugins.map((e) => [e.specifier, e]));
   }
 
@@ -147,9 +165,11 @@ export function runningPluginModules(host: PluginHost): string[] {
  * the plugin's page).
  */
 export function pluginPackageOf(host: PluginHost, module: string): string | undefined {
+  const unmet = typeof host.unsatisfied === "function" ? host.unsatisfied() : new Map();
   const declares = (def: ModuleDef): boolean =>
     def.manifest.name === module || (def.children ?? []).some(declares);
   for (const plugin of host.entries().values()) {
+    if (unmet.get(plugin.specifier)?.disabled === true) continue;
     if ([...plugin.modules, ...plugin.replaces].some(declares)) return plugin.specifier;
   }
   return undefined;

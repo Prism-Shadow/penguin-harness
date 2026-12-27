@@ -36,6 +36,8 @@ export { PLUGIN_CATEGORIES, groupPlugins, loadPluginGroups } from "./categories.
 export type { PluginCategory, ResolvedPluginGroup } from "./categories.js";
 export { IFACES_FILE, packageEntry, readPluginTable } from "./table.js";
 export type { PluginDeclaration, PluginTable } from "./table.js";
+export { readPackageJson } from "./package-json.js";
+export type { NpmPackage } from "./package-json.js";
 export type { IconImage } from "./icon.js";
 export {
   PLUGIN_MACHINE_ID,

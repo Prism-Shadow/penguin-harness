@@ -12,8 +12,13 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { HotResources } from "@prismshadow/penguin-hmr";
-import { PLUGINS_RESOURCE_ID, PluginHost, pluginHostFrom } from "../src/host.js";
-import { loadPluginHost } from "../src/loader.js";
+import {
+  PLUGINS_RESOURCE_ID,
+  PluginHost,
+  pluginHostFrom,
+  runningPluginModules,
+} from "../src/host.js";
+import { loadPluginHost, loadRootPluginHost } from "../src/loader.js";
 import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
 import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
 import type { LoadedPlugin } from "../src/host.js";
@@ -153,6 +158,38 @@ describe("loadPluginHost", () => {
       const resources = new HotResources();
       const host = await loadPluginHost(resources, root);
       expect([...host.entries().keys()]).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("loads required and optional plugins into one host, hides required from UI lists, and reuses both across generations", async () => {
+    const root = await rootAsking([]);
+    try {
+      const reqDir = path.join(root, "plugins", "node_modules", "@acme", "req");
+      const optDir = path.join(root, "plugins", "node_modules", "@acme", "opt");
+      await writeClassPackage(reqDir, { name: "@acme/req", module: "ReqMod" });
+      await writeClassPackage(optDir, { name: "@acme/opt", module: "OptMod" });
+
+      const resources = new HotResources();
+      const first = await loadRootPluginHost(resources, root, ["@acme/opt"], null, {
+        required: ["@acme/req"],
+      });
+      // Optional plugins appear in UI surfaces; required plugins do not.
+      expect([...first.entries().keys()]).toEqual(["@acme/opt"]);
+      expect(runningPluginModules(first)).toEqual(["OptMod"]);
+      expect(first.requiredModules().map((m) => m.manifest.name)).toEqual(["ReqMod"]);
+      expect([...first.allEntries().keys()]).toEqual(["@acme/req", "@acme/opt"]);
+
+      // Both required and optional entries are reused by identity on the next generation.
+      const heldReq = first.allEntries().get("@acme/req");
+      const heldOpt = first.allEntries().get("@acme/opt");
+      resources.register(PLUGINS_RESOURCE_ID, first);
+      const second = await loadRootPluginHost(resources, root, ["@acme/opt"], null, {
+        required: ["@acme/req"],
+      });
+      expect(second.allEntries().get("@acme/req")?.modules).toBe(heldReq?.modules);
+      expect(second.allEntries().get("@acme/opt")).toBe(heldOpt);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

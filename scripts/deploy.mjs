@@ -66,7 +66,7 @@ import { archiveName, packArchive, packStagedArchive, prefixPackages } from "./a
 import { nodeTypesPayload, typescriptPayload } from "./typescript-payload.mjs";
 import { deployRipgrepArchiveEntries } from "./ripgrep-payload.mjs";
 import { libraryPayload } from "./library-payload.mjs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { buildPointers, committedBuildMatches } from "./deploy-same-build.mjs";
 
 const require = createRequire(import.meta.url);
@@ -475,30 +475,89 @@ function ask(question) {
   });
 }
 
+const APP_PLUGINS_ARCHIVE_CACHE = path.join(ROOT, "node_modules", ".cache", "penguin-app-plugins");
+const APP_PLUGINS_ARCHIVE_CACHE_FORMAT = "v1";
+
+/** Hash the regular files under `dir` so unchanged library plugins reuse cached `.tgz` bytes. */
+async function hashStagedTree(dir, files) {
+  const hash = createHash("sha256");
+  for (const rel of files) {
+    const buf = await fsp.readFile(path.join(dir, ...rel.split("/")));
+    hash.update(rel).update("\0").update(String(buf.length)).update("\0").update(buf);
+  }
+  return hash.digest("hex").slice(0, 16);
+}
+
+/**
+ * Pack ONE deterministic `.tgz` archive per library plugin (`archives/plugins.<scope>__<name>.tgz`,
+ * plus `archives/plugins.app-manifest.tgz` for the container manifest) from prebuilt `plugins` with
+ * per-package content-hash caching, so `POST /api/hmr/assets/probe` deduplicates unchanged libraries
+ * individually rather than re-uploading a monolithic tarball.
+ */
+export async function packAppPluginArchives(
+  plugins = libraryPluginPackages(ROOT),
+  cacheDir = APP_PLUGINS_ARCHIVE_CACHE,
+) {
+  const temp = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-app-plugins-"));
+  try {
+    const dir = path.join(temp, "plugins", APP_PLUGINS_DIR);
+    await stageAppPlugins(dir, plugins);
+    await fsp.mkdir(cacheDir, { recursive: true });
+    const archives = {};
+    archives["archives/plugins.app-manifest.tgz"] = await packStagedArchive(temp, [
+      `plugins/${APP_PLUGINS_DIR}/package.json`,
+    ]);
+    for (const plugin of plugins) {
+      const pkgDir = path.join(dir, ...plugin.name.split("/"));
+      const relFiles = [];
+      for (const entry of await fsp.readdir(pkgDir, { recursive: true, withFileTypes: true })) {
+        if (entry.isDirectory()) continue;
+        const file = path.join(entry.parentPath, entry.name);
+        const rel = path.relative(temp, file).split(path.sep);
+        if (rel.some((part) => part === "node_modules" || part.endsWith(".tmp"))) continue;
+        if (!entry.isFile()) throw new Error(`Expected a regular app plugin file: ${file}`);
+        relFiles.push(rel.join("/"));
+      }
+      relFiles.sort();
+      const key = `${APP_PLUGINS_ARCHIVE_CACHE_FORMAT}-${archiveName("plugins.", plugin.name)}.${await hashStagedTree(temp, relFiles)}`;
+      const cachedPath = path.join(cacheDir, key);
+      let bytes = null;
+      if (fs.existsSync(cachedPath)) {
+        try {
+          const candidate = await fsp.readFile(cachedPath);
+          zlib.gunzipSync(candidate);
+          bytes = candidate;
+        } catch {
+          await fsp.rm(cachedPath, { force: true }).catch(() => {});
+        }
+      }
+      if (bytes === null) {
+        bytes = await packStagedArchive(temp, relFiles);
+        const tmpCache = `${cachedPath}.${process.pid}.${randomUUID()}.tmp`;
+        try {
+          await fsp.writeFile(tmpCache, bytes);
+          await fsp.rename(tmpCache, cachedPath);
+        } catch (err) {
+          await fsp.rm(tmpCache, { force: true }).catch(() => {});
+          if (!fs.existsSync(cachedPath)) throw err;
+        }
+      }
+      archives[`archives/${archiveName("plugins.", plugin.name)}`] = bytes;
+    }
+    return archives;
+  } finally {
+    await fsp.rm(temp, { recursive: true, force: true });
+  }
+}
+
 /** Rebuild checkout libraries before reading their generated declarations; never clean a live server dist. */
-async function standaloneAppPlugins() {
+async function standaloneAppPluginArchives() {
   execFileSync(
     process.execPath,
     [path.join(ROOT, "scripts", "ci-build.mjs"), "@prismshadow/penguin-library-*..."],
     { cwd: ROOT, stdio: "inherit" },
   );
-  const temp = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-app-plugins-"));
-  try {
-    const dir = path.join(temp, "plugins", APP_PLUGINS_DIR);
-    await stageAppPlugins(dir, libraryPluginPackages(ROOT));
-    const files = [];
-    for (const entry of await fsp.readdir(dir, { recursive: true, withFileTypes: true })) {
-      if (entry.isDirectory()) continue;
-      const file = path.join(entry.parentPath, entry.name);
-      const rel = path.relative(temp, file).split(path.sep);
-      if (rel.some((part) => part === "node_modules" || part.endsWith(".tmp"))) continue;
-      if (!entry.isFile()) throw new Error(`Expected a regular app plugin file: ${file}`);
-      files.push(rel.join("/"));
-    }
-    return await packStagedArchive(temp, files.sort());
-  } finally {
-    await fsp.rm(temp, { recursive: true, force: true });
-  }
+  return packAppPluginArchives(libraryPluginPackages(ROOT));
 }
 
 function buildWeb() {
@@ -559,9 +618,10 @@ export async function buildImage(webDist = WEB_DIST, extraFiles = {}) {
 
 async function main() {
   buildWeb();
-  const { platform, cli, files, assets, source, body } = await buildImage(webDist, {
-    "archives/app-plugins.tgz": await standaloneAppPlugins(),
-  });
+  const { platform, cli, files, assets, source, body } = await buildImage(
+    webDist,
+    await standaloneAppPluginArchives(),
+  );
 
   if (outFile !== null) {
     // Every part inline: whoever reads the file has no store to resolve a name from.

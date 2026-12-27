@@ -14,6 +14,7 @@ import path from "node:path";
 export const APP_PLUGINS_DIR = "app-plugins";
 export const APP_PLUGINS_MANIFEST = path.join("packages", "server", "package.json");
 export const REQUIRED_APP_PLUGINS_DEFINE = "__PENGUIN_REQUIRED_APP_PLUGINS__";
+const SLIM_APP_PLUGIN_ENTRY = "dist/app-plugin.js";
 
 const LIBRARY_PREFIX = "@prismshadow/penguin-library-";
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -67,7 +68,7 @@ export function libraryPluginPackages(root) {
     const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"));
     if (pkg.name !== name) throw new Error(`Expected ${name} at ${pkgFile}, found ${pkg.name}`);
     if (!declaresRuntimeModules(dir, pkg)) continue;
-    out.push({ name: pkg.name, version: pkg.version, dir, entry: "dist/index.js" });
+    out.push({ name: pkg.name, version: pkg.version, dir, entry: SLIM_APP_PLUGIN_ENTRY });
   }
   return out;
 }
@@ -90,10 +91,10 @@ export function appPluginsContainerManifest(plugins) {
   return { private: true, dependencies };
 }
 
-/** Verifies every plugin in `plugins` has its built manifest, entry, and `ifaces.json` on disk. */
+/** Verifies every plugin in `plugins` has its built manifest, slim entry, and `ifaces.json` on disk. */
 export function assertAppPluginsBuilt(plugins) {
   for (const plugin of plugins) {
-    const entry = plugin.entry ?? "dist/index.js";
+    const entry = plugin.entry ?? SLIM_APP_PLUGIN_ENTRY;
     for (const rel of ["package.json", entry, "ifaces.json"]) {
       if (rel.split(/[\\/]/).includes("node_modules")) {
         throw new Error(`${plugin.name} artifact '${rel}' must not reference node_modules`);
@@ -108,34 +109,51 @@ export function assertAppPluginsBuilt(plugins) {
   }
 }
 
-/** Verify the complete set before replacing the host's installed app plugins. */
+/**
+ * Verify the complete set before replacing the host's installed app plugins.
+ * Stages strictly 3 deterministic files per library plugin (`package.json`, `ifaces.json`, and
+ * single-file `dist/index.js` copied from `dist/app-plugin.js`) so runtime plugins carry zero
+ * orphan chunks, advertise only the files they actually ship, and opt into the host-shared bridge.
+ */
 export async function stageAppPlugins(destDir, plugins) {
   assertAppPluginsBuilt(plugins);
   await fsp.rm(destDir, { recursive: true, force: true });
   await fsp.mkdir(destDir, { recursive: true });
   for (const plugin of plugins) {
+    const entryRel = plugin.entry ?? SLIM_APP_PLUGIN_ENTRY;
     const target = path.join(destDir, ...plugin.name.split("/"));
-    await fsp.mkdir(target, { recursive: true });
+    await fsp.mkdir(path.join(target, "dist"), { recursive: true });
     const rawPkg = JSON.parse(await fsp.readFile(path.join(plugin.dir, "package.json"), "utf8"));
-    // Bundled app-plugins carry their runtime code inside `dist/index.js`; omit workspace/private
-    // dependency tables so installing them into `<root>/plugins/` never asks npm for `workspace:*`.
+    // Slim staged plugins carry only their runtime module entry (`dist/index.js`) + `ifaces.json`
+    // and resolve host-shared runtime specifiers via the host bridge. Strip workspace/private
+    // dependency tables and unshipped subpath exports so staged manifests never advertise missing files.
     delete rawPkg.dependencies;
     delete rawPkg.devDependencies;
     delete rawPkg.optionalDependencies;
     delete rawPkg.peerDependencies;
-    await fsp.writeFile(path.join(target, "package.json"), `${JSON.stringify(rawPkg, null, 2)}\n`);
-    await fsp.copyFile(path.join(plugin.dir, "ifaces.json"), path.join(target, "ifaces.json"));
-    await fsp.cp(path.join(plugin.dir, "dist"), path.join(target, "dist"), {
-      recursive: true,
-      // Runtime plugins need JS only: omit sourcemaps, declaration files, and pack markers.
-      filter: (src) =>
-        !src.endsWith(".map") && !src.endsWith(".d.ts") && path.basename(src) !== ".npmignore",
-    });
+    delete rawPkg.types;
+    delete rawPkg.typesVersions;
+    rawPkg.main = "./dist/index.js";
+    rawPkg.exports = {
+      ".": "./dist/index.js",
+      "./package.json": "./package.json",
+      "./ifaces.json": "./ifaces.json",
+    };
+    rawPkg.files = ["dist/index.js", "ifaces.json"];
+    rawPkg.penguinHostShared = true;
+    const manifestDest = path.join(target, "package.json");
+    await fsp.writeFile(manifestDest, `${JSON.stringify(rawPkg, null, 2)}\n`);
+    await fsp.chmod(manifestDest, 0o644);
+    const ifacesDest = path.join(target, "ifaces.json");
+    await fsp.copyFile(path.join(plugin.dir, "ifaces.json"), ifacesDest);
+    await fsp.chmod(ifacesDest, 0o644);
+    const entryDest = path.join(target, "dist", "index.js");
+    await fsp.copyFile(path.join(plugin.dir, ...entryRel.split("/")), entryDest);
+    await fsp.chmod(entryDest, 0o644);
   }
   const container = appPluginsContainerManifest(plugins);
-  await fsp.writeFile(
-    path.join(destDir, "package.json"),
-    `${JSON.stringify(container, null, 2)}\n`,
-  );
+  const containerPath = path.join(destDir, "package.json");
+  await fsp.writeFile(containerPath, `${JSON.stringify(container, null, 2)}\n`);
+  await fsp.chmod(containerPath, 0o644);
   return container.dependencies;
 }

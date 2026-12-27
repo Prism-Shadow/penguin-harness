@@ -4,7 +4,8 @@
 import path from "node:path";
 import { Component, Module } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
-import { Agent, readExistingAgentDirState } from "@prismshadow/penguin-core";
+import { Agent } from "@prismshadow/penguin-core";
+import { readExistingAgentDirState } from "@prismshadow/penguin-core/state";
 import {
   AgentNotFoundError,
   AgentOpener,
