@@ -459,13 +459,6 @@ describe("penguin plugin install and try <file.tgz>", () => {
     expect(server.requests).toHaveLength(0);
   }, 30_000);
 
-  it("reports installed Workbenches without claiming to launch their handlers", async () => {
-    const files = Object.fromEntries(Object.entries(DESK).map(([k, v]) => [`package/${k}`, v]));
-    expect(await trial(await packed(files))).toBe(0);
-    expect(out()).toContain("workbenches/desk@2026.11.28.1 (installed, not launched)");
-    expect(server.requests).toHaveLength(0);
-  }, 30_000);
-
   it("names a declared Workbench missing from the archive", async () => {
     const file = await packed({
       "package/package.json": DESK["package.json"],
@@ -473,6 +466,39 @@ describe("penguin plugin install and try <file.tgz>", () => {
     });
     expect(await trial(file)).toBe(1);
     expect(stderr.join("")).toContain("workbenches/desk: Workbench not installed");
+  }, 30_000);
+
+  it("reports a Workbench even when its update owner has changed", async () => {
+    const name = "agent-evaluation";
+    const file = await packed({
+      "package/package.json": JSON.stringify({ name, version: "1.0.0" }),
+      "package/ifaces.json": table(name, {
+        "PluginLibraryModule.workbenches": [
+          { id: "eval.desk", name: "benchmark", path: "workbenches/benchmark" },
+        ],
+      }),
+      "package/workbenches/benchmark/package.json": DESK["workbenches/desk/package.json"],
+    });
+    expect(await trial(file)).toBe(0);
+    expect(out()).toContain("workbenches/benchmark@2026.11.28.1 (installed, not launched)");
+    expect(server.requests).toHaveLength(0);
+  }, 30_000);
+
+  it("keeps a valid skill and shows why the library skipped a Workbench", async () => {
+    const file = await packed({
+      ...NOTES,
+      "package/ifaces.json": table("@acme/notes", {
+        "PluginLibraryModule.skills": [
+          { id: "notes.skill.notes", name: "notes", path: "skills/notes" },
+        ],
+        "PluginLibraryModule.workbenches": [
+          { id: "notes.slides", name: "slides", path: "workbenches/slides-v2" },
+        ],
+      }),
+    });
+    expect(await trial(file)).toBe(0);
+    expect(out()).toContain('name "slides" is not the name of its directory workbenches/slides-v2');
+    expect(out()).not.toContain("installed, not launched");
   }, 30_000);
 
   it("admits data packages without pretending to load a server module", async () => {

@@ -1,13 +1,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import {
-  libraryContributions,
-  packageEntry,
-  parsePackageJson,
-  readLibraryPackage,
-  readPluginTable,
-} from "@prismshadow/penguin-core";
+import { inspectLibraryPackage, packageEntry, parsePackageJson } from "@prismshadow/penguin-core";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import { listInstalledWorkbenches, loadAgentState } from "@prismshadow/penguin-core/state";
 import { HotResources } from "@prismshadow/penguin-hmr";
@@ -50,23 +44,24 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
   const admitted = vetPluginDirectory(dir);
   if (!admitted.ok) throw new Error(`${entry}: ${admitted.reason}`);
   const entries: string[] = [];
+  let diagnostics = "";
   if (admitted.library) {
-    const library = readLibraryPackage(dir);
-    const table = readPluginTable(dir);
-    if (!table) throw new Error("Missing ifaces.json");
-    // The library skips broken contributions. Compare declarations to actual Agent receipts.
-    const { workbenches } = libraryContributions(table, []);
+    const { plugin, contributions, warnings } = inspectLibraryPackage(dir);
+    diagnostics = warnings.map((warning) => `\nWarning: ${warning}`).join("");
+    const { workbenches } = contributions;
     if (workbenches.length) {
       const { projectId, agentId } = await loadAgentState({
         root,
         projectId: "trial",
         agentId: "reader",
-        init: { preset: { plugins: [library] } },
+        init: { preset: { plugins: [plugin] } },
       });
       const installed = await listInstalledWorkbenches(root, projectId, agentId);
       for (const desk of workbenches) {
-        const receipt = installed.find((w) => w.plugin === library.name && w.name === desk.name);
-        if (!receipt?.version) throw new Error(`${desk.path}: Workbench not installed`);
+        // Only one preset in this fresh Agent. Update ownership can point to a successor.
+        const receipt = installed.find((w) => w.name === desk.name);
+        if (!receipt?.version)
+          throw new Error(`${desk.path}: Workbench not installed${diagnostics}`);
         entries.push(`${desk.path}@${receipt.version} (installed, not launched)`);
       }
     }
@@ -95,5 +90,5 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
   }
   if (admitted.library) entries.push("ifaces.json");
   if (!entries.length) entries.push("package.json (no runtime modules)");
-  return `${name}@${version}: ${entries.join(", ")}\n`;
+  return `${name}@${version}: ${entries.join(", ")}${diagnostics}\n`;
 }
