@@ -84,7 +84,8 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
 
   const openMenu = async (label) => {
     const block = groupBlock(sidebar, label);
-    await block.hover();
+    // The heading shows its menu while the pointer is on it, not on the rows below.
+    await block.getByText(label, { exact: true }).hover();
     await block.getByRole("button", { name: "工作区选项" }).click();
   };
 

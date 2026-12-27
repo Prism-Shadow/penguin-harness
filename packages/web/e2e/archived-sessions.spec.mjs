@@ -139,7 +139,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await archiveRow("Scratch notes");
   await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(
-    page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
+    page.getByText("这个对话已归档，不会再运行。取消归档后可以查看内容并继续，它会回到左侧列表。"),
   ).toHaveCount(0);
 
   // Settings › 已归档对话.
@@ -280,7 +280,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await page.goto(`${BASE}/chat/${digest}`);
   await expect(page.getByRole("heading", { name: "Weekly digest", level: 2 })).toBeVisible();
   await expect(
-    page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
+    page.getByText("这个对话已归档，不会再运行。取消归档后可以查看内容并继续，它会回到左侧列表。"),
   ).toBeVisible();
   await expect(page.getByPlaceholder(/输入消息/).filter({ visible: true })).toHaveCount(0);
   await page.getByRole("button", { name: "取消归档" }).click();

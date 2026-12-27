@@ -393,7 +393,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // Its URL shows the archived stub, which deletes it after asking.
   await page.goto(`${BASE}/chat/${throwawayId}`);
   await expect(
-    page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
+    page.getByText("这个对话已归档，不会再运行。取消归档后可以查看内容并继续，它会回到左侧列表。"),
   ).toBeVisible();
   await page.getByRole("button", { name: "删除对话" }).click();
   await page.getByRole("button", { name: "删除", exact: true }).click();
