@@ -56,7 +56,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 1.75rem 0 1.5rem;
+  padding: 1.5rem 0 1.25rem;
   text-align: center;
 }
 .map-ground {

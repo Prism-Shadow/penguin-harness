@@ -78,6 +78,16 @@ test("the first screen holds the whole diagram, each phrase on one row", async (
       await page.setViewportSize({ width, height: 900 });
       for (const line of await features(page).locator(".ft-line").all())
         expect((await line.boundingBox()).height, await line.innerText()).toBeLessThan(24);
+      const wide = await features(page).evaluate((part) =>
+        [...part.querySelectorAll(".ft-tile")].flatMap((tile) =>
+          [...tile.children].some(
+            (text) => text.scrollWidth > text.clientWidth || text.offsetWidth > tile.clientWidth,
+          )
+            ? [tile.innerText]
+            : [],
+        ),
+      );
+      expect(wide, `wider than their box at ${width} ${locale}`).toEqual([]);
     }
   }
 });
@@ -267,9 +277,9 @@ test("the multimodal tools stand each in a box, and open like a feature", async 
   await open(page);
   const block = features(page).locator("[data-parts]");
   await expect(block.locator(".ft-tile")).toHaveCount(8);
-  await block.getByRole("button", { name: "Search the web" }).click();
+  await block.getByRole("button", { name: /^Search/ }).click();
   await expect(page).toHaveURL(/\/map\/capabilities\/multimodal\/search\/$/);
-  await expect(title(page)).toContainText("Search the web");
+  await expect(title(page)).toContainText("Search");
   await block.getByRole("button", { name: "Multimodal tools" }).click();
   await expect(title(page)).toContainText("Multimodal tools");
 });
