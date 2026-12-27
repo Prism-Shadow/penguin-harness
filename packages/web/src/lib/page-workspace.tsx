@@ -234,7 +234,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     let to = next.pages.find((entry) => entry.id === next.focus)?.path ?? fallback;
     if (pair) {
       const target = new URL(pair.app.path, window.location.origin);
-      target.searchParams.set("beside", pageSessionId(pair.session));
+      const sessionId = pageSessionId(pair.session);
+      target.searchParams.set("beside", sessionId);
       if (pair.app.catalogDock) {
         target.searchParams.set("fromCatalog", "1");
         const owner = pair.session.sessionHost;
@@ -246,6 +247,13 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
           if (source.has("project") && source.has("machine")) {
             target.searchParams.set("besideProject", source.get("project")!);
             target.searchParams.set("besideMachine", source.get("machine")!);
+          } else if (
+            projectId &&
+            sessions.some((row) => row.sessionId === sessionId && row.projectId === projectId)
+          ) {
+            // A sidebar visit restores the dock on an ordinary /chat/:id page.
+            target.searchParams.set("besideProject", projectId);
+            target.searchParams.set("besideMachine", machineForSession(sessionId) ?? "");
           }
         }
       }

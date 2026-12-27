@@ -113,7 +113,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
             )
           }
         >
-          <div data-dock-bottom-area className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div
+            data-dock-bottom-area
+            data-beside-project={selected?.projectId}
+            data-beside-machine={selected ? (pageMachineId ?? "") : undefined}
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+          >
             {/* The chat area, and the only region a dragged file may be dropped on (#311): it
                 covers the conversation and the composer in both branches below, and nothing else
                 — the sidebar, the mobile top bar, the toolbar above and the docked panels beside
