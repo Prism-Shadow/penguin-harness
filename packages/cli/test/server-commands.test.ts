@@ -150,7 +150,7 @@ describe("penguin run", () => {
         type: "approval_request",
         toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
       });
-      return [assistantText("listed")];
+      return streamedText("listed");
     };
     vi.stubEnv("PENGUIN_SESSION_ID", "session-2026-08-25-10-00-00-ca11e400");
     try {
