@@ -372,7 +372,7 @@ npm 标准字段：
 | `defaultInstall` | 设为 `true` 的插件标记为插件库默认推荐：创建对话框里默认勾选，`penguin agent create --default-plugins` 显式选择安装（省略该参数或传入 `--no-default-plugins` 均不装）；已有的 Agent 不变。管理员装进服务端的插件忽略此字段 |
 | `composerMode` | 设为 `true` 时，插件成为一种[对话模式](/chat#打开对话模式)：装有其钩子包的 Agent 在输入框的**对话模式**菜单里多出一个开关，没有装的则列出并带**添加**。开着时，人每发一条消息都会运行钩子包里 `"trigger": "host"` 的 `user_prompt` 命令（如果有），其 context 紧随这条消息；所有钩子都能从 stdin 的 `modes` 得知哪些模式开着。钩子包没有任何命令时忽略 |
 | `composerTitle`、`composerTitleZh` | 模式在菜单里的名称，与卡片的 `title` 不同时填写 |
-| `composerDescription`、`composerDescriptionZh` | 模式在菜单里的一句说明；不填时用 `shortDescription` |
+| `composerDescription`、`composerDescriptionZh` | 模式的说明：收在菜单的“?”里，Agent 还没有这个模式时直接写在“添加”那一行；不填时用 `shortDescription` |
 | `quickStart` | 插件页「快速开始」预填进新对话草稿的演示：`{ prompt: "…", promptZh: "…", skills: ["…"], goal: true }`——一条发出后就能看到插件工作的提示词、要预选的本插件 Skill，以及草稿是否以目标模式打开。页面从不代为发送；不填时，快速开始预选第一个 Skill |
 | `references` | 原始论文或上游实现的链接，官网的插件页会列出 |
 

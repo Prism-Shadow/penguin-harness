@@ -2,8 +2,8 @@
 /**
  * The mode menu (src/components/chat/mode-menu) on a real page.
  *
- * - The button names the modes that are on. A press on a row anywhere flips its switch once, and
- *   the menu stays open for the next.
+ * - The button names the modes that are on. A press on a mode's name flips its switch once, and
+ *   the menu stays open for the next. What a mode does shows from the "?" beside its name.
  * - An offer is added by a press on its row, and cannot be pressed again while on its way.
  * - Held, the button names no mode, the menu opens and nothing in it changes.
  */
@@ -41,17 +41,27 @@ async function openMenu(props: Partial<ModeMenuProps>) {
   return { onToggle, onAdd };
 }
 const text = (words: string) =>
-  [...document.querySelectorAll<HTMLElement>("span")].find((el) => el.textContent === words)!;
+  [...document.querySelectorAll<HTMLElement>("span, label")].find(
+    (el) => el.textContent === words,
+  )!;
 const switches = () => [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
 
-it("says what is on, and flips a mode from anywhere on its row with the menu left open", async () => {
+it("says what is on, and flips a mode from its name with the menu left open", async () => {
   const { onToggle } = await openMenu({});
   expect(document.querySelector("button")!.getAttribute("aria-label")).toBe("Modes: Plan");
   expect(switches().map((s) => s.getAttribute("aria-checked"))).toEqual(["true", "false"]);
-  await click(text("What Review does"));
+  await click(text("Review"));
   expect(onToggle.mock.calls).toEqual([["review"]]);
   await click(switches()[0]!);
   expect(onToggle.mock.calls).toEqual([["review"], ["plan"]]);
+});
+
+it('explains a mode from the "?" beside its name, without flipping it', async () => {
+  const { onToggle } = await openMenu({});
+  expect(document.body.textContent).not.toContain("What Review does");
+  await click(document.querySelector<HTMLElement>('button[aria-label*="Review"]:not([role])')!);
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toBe("What Review does");
+  expect(onToggle).not.toHaveBeenCalled();
 });
 
 it("adds an offer from its row, once", async () => {

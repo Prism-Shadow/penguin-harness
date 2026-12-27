@@ -19,18 +19,20 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Self-Evolution Mode",
         titleZh: "自进化模式",
         descriptionZh:
-          "交给智能体一件真实的工作：先打分，再改进，再重考。后台子智能体完成任务、复核、把失分原因写成经验，再带着经验从头重做；两名不知情的评委都判新版更高，智能体才升级版本，否则保持原样。",
+          "交给 Agent 一件真实的工作。后台子 Agent 先按现在的水平做出初版并打分，再改进，然后用没见过的新情况重考。确认更好的结果归你。有效的做法写成经验，换一道题检验，确有帮助，Agent 才升级一个版本，否则保持原样。",
         shortDescription:
-          "Scores the task, learns from it, does it again, and upgrades only for a higher score. Takes several times as long and costs several times as much as a normal answer.",
-        shortDescriptionZh: "先打分，再改进，再重考，考得更好才升级。耗时和花费是普通回答的数倍。",
+          "Scores the result, improves it and tests it again; the agent upgrades only if the new result does better. Much slower than a normal answer, at many times the cost.",
+        shortDescriptionZh:
+          "结果会打分、改进、重考，考得更好 Agent 才升级。比普通回答慢得多，花费高出许多倍。",
         category: "rsi",
         icon: "icon.svg",
         composerMode: true,
         composerTitle: "Self-evolution mode",
         composerTitleZh: "自进化模式",
         composerDescription:
-          "Runs an RSI Loop and upgrades only for a better score. Takes and costs several times a normal answer.",
-        composerDescriptionZh: "跑一次 RSI Loop，考得更好才升级。耗时和花费是普通回答的数倍。",
+          "Runs an RSI Loop: scores the result, improves it and tests it again; the agent upgrades only if the new result does better. Much slower than a normal answer, at many times the cost.",
+        composerDescriptionZh:
+          "运行 RSI Loop：结果会打分、改进、重考，考得更好 Agent 才升级。比普通回答慢得多，花费高出许多倍。",
         composerCommand: "evolve",
         quickStart: {
           prompt:

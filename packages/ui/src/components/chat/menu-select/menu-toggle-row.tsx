@@ -12,6 +12,10 @@
  * "?" stands outside that label, because a label names its first labelable descendant and would
  * otherwise retarget onto the disclosure button. A flip keeps the menu open (a setting, not an
  * action) and commits at once.
+ *
+ * `size="row"` is the same row where the switches are the menu itself, not settings under its
+ * rule (the composer's mode menu): the name in the body size and full ink, on a menu row's
+ * padding, with the caller's own mark.
  */
 import { useId } from "react";
 import type { ReactNode } from "react";
@@ -20,6 +24,11 @@ import { Switch } from "../../forms/switch/switch";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { InfoPopover } from "../../overlays/info-popover/info-popover";
 
+const SIZE = {
+  footer: { row: "py-1 text-xs", name: "text-fg-muted" },
+  row: { row: "py-1.5 text-sm", name: "text-fg" },
+} as const;
+
 export function MenuToggleRow({
   glyph,
   label,
@@ -27,26 +36,32 @@ export function MenuToggleRow({
   checked,
   onChange,
   disabled,
+  size = "footer",
 }: {
-  /** The leading mark: a registry path, drawn muted like a menu row's glyph. */
-  glyph?: string;
+  /** The leading mark: a registry path, drawn muted like a menu row's glyph, or a mark the caller sized. */
+  glyph?: string | ReactNode;
   label: string;
   /** What the setting means and changes, disclosed by the "?" beside the name. */
   info?: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  size?: keyof typeof SIZE;
 }) {
   const switchId = useId();
   return (
-    <div className="flex w-full items-center gap-2 px-3 py-1 text-xs">
+    <div className={`flex w-full items-center gap-2 px-3 ${SIZE[size].row}`}>
       {/* Not marked decorative: the footer's other rows keep their glyphs in every theme, and
           this one must stay in their column. */}
-      {glyph !== undefined && <GlyphIcon d={glyph} className="text-fg-subtle" />}
+      {typeof glyph === "string" ? (
+        <GlyphIcon d={glyph} className="text-fg-subtle" />
+      ) : (
+        glyph !== undefined && <span className="shrink-0 text-fg-muted">{glyph}</span>
+      )}
       <span className={`flex min-w-0 flex-1 items-center ${ICON_GAP.row}`}>
         <label
           htmlFor={switchId}
-          className={`min-w-0 truncate text-fg-muted ${disabled ? "" : "cursor-pointer"}`}
+          className={`min-w-0 truncate ${SIZE[size].name} ${disabled ? "opacity-60" : "cursor-pointer"}`}
         >
           {label}
         </label>
