@@ -174,11 +174,11 @@ describe("an install a stopped server left behind", () => {
 
   it("can replay a restore interrupted before its journal closed", async () => {
     const { root, prefix } = await installedRoot();
-    const marker = path.join(prefix, "installed-manifest.json");
-    await fs.writeFile(marker, "previous");
+    const manifest = path.join(prefix, "package.json");
+    await fs.writeFile(manifest, "previous");
     await beginInstallTransaction(root, "replay");
-    await fs.unlink(marker);
-    await fs.writeFile(marker, "candidate");
+    await fs.unlink(manifest);
+    await fs.writeFile(manifest, "candidate");
     await restoreSnapshot(
       prefix,
       path.join(prefix, INSTALL_DIR, "replay", "tree"),
@@ -186,7 +186,7 @@ describe("an install a stopped server left behind", () => {
     );
     await leftByAnotherProcess(prefix, "replay");
     await recoverInterruptedInstalls(root);
-    expect(await fs.readFile(marker, "utf8")).toBe("previous");
+    expect(await fs.readFile(manifest, "utf8")).toBe("previous");
   });
 
   it("only has its directory cleared when it had committed", async () => {
