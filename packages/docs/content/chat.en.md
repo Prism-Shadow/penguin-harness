@@ -98,9 +98,25 @@ Type `/` to open the slash menu. Press Enter or Tab to run the highlighted entry
 | `/agent` | Hands the conversation to another agent; see [Hand off to another agent](#hand-off-to-another-agent) |
 | `/model` | Opens a new conversation on another model; see [Switch the model](#switch-the-model) |
 | `/goal` | Turns on goal mode; see [Set a goal](#set-a-goal) |
+| `/plan`, `/evolve` | Switches that mode on or off; see [Switch modes on](#switch-modes-on) |
 | A Skill's name | Selects or clears an installed Skill; selected Skills are sent with the message |
 
 `/compact`, `/agent` and `/model` appear only in a started conversation: a draft has no context to compact, and it picks its agent and model up front.
+
+### Switch modes on
+
+A mode changes how the agent works in one conversation. Open **Conversation modes**, the button beside `+` in the composer, and switch on the ones you want:
+
+- **Plan mode**: the agent settles the goal, the alternatives and the trade-offs with you before it does the work.
+- **Self-evolution mode**: background subagents score the result and improve it, and what worked becomes a lesson. See [Self-Evolution Mode](/self-evolution-mode).
+
+Good to know:
+
+- A new conversation starts with every mode off. What you switch on stays on for that conversation, and shows as a chip above the text; × switches it off.
+- The conversation keeps its modes, so they are the same after a reload, on another device, in `penguin chat` and for messages sent through the API.
+- A change while a Task runs takes effect with your next message.
+- A mode the agent does not have is at the end of the list. **Add** installs its plugin on the agent and switches the mode on.
+- A goal runs without modes.
 
 ### Set a goal
 

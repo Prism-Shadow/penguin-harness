@@ -60,6 +60,7 @@ penguin run -m <message> [options]
 | `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
 | `--timeout <duration>` | Soft-yield wait budget; see [Global conventions](#global-conventions). Cannot be combined with `--background`. | Wait indefinitely |
 | `--goal [budget]` | Goal mode: the message is the objective, and the server loops until the goal reaches a terminal state. The optional value is a token budget, such as `500k`. | — |
+| `--mode <name>` | Switches a [conversation mode](/chat#switch-modes-on) of the agent on for the Session, by its plugin's name, such as `plan`. Repeatable. With `--session` it adds to the modes that are on. | None |
 | `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `status` is `completed`, `aborted` or `failed`; a failed Task adds `error: {code, message}` from the record that ended it. `text` joins the main Session's assistant text messages, a compaction's summary excluded; when the run went on to a background report's Task, `text` is that last Task's. | — |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
@@ -112,6 +113,7 @@ On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences
 | --- | --- |
 | Any text while a Task runs, typed or pasted | Mid-run steering. Enter sends it, a multi-line paste as one message; the text is queued and reaches the model between turns as a `[user_steering]` user message, and a `»` acknowledgment echoes the text. Rendering pauses while you type, so streamed output does not overwrite the line. If the Task finishes first, the text is sent as the next normal prompt: a line already entered at once, a paste not yet entered by the next Enter. |
 | `/goal[:<budget>] <objective>` | Runs goal mode on the objective. The optional budget is a token budget, such as `/goal:500k`. Ctrl-C aborts the whole goal. See [Goal mode](/goal-mode). |
+| `/plan`, `/evolve`, … | Switches that [conversation mode](/chat#switch-modes-on) of the agent on or off for the conversation, as the Web App's menu does. With text after it, the mode is switched on and the text is sent. |
 | `/compact` | Compacts the current context now. |
 | `/clear` | Starts a fresh blank Session in place, on the same Workspace and model; your next message creates it. The old Session stays on the server and can be resumed with `--resume`. |
 | `/thinking` | Shows this Session's thinking level: the level pinned by `--thinking` or `/thinking`, else the agent's configured level. It lists the levels the conversation's model tells apart, and names the level a level the model does not list applies as. |

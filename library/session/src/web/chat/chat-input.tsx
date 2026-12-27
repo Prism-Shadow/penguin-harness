@@ -128,7 +128,7 @@ import {
   ProviderLogo,
   SendButton,
   SlashMenuRows,
-  ToolbarToggle,
+  ModeMenu,
   noAutofill,
   toastError,
   toastInfo,
@@ -201,7 +201,7 @@ import { matchSlash, removeSlashToken } from "./slash-token";
 import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
-import { toggled, type ComposerSwitches } from "./prompt-modes";
+import { toggled, type ComposerSwitches, type PromptMode } from "./prompt-modes";
 import { mergeRecalledDraft, mergeRestoredSkills } from "./recall-draft";
 import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
@@ -400,6 +400,11 @@ function SkillSelect({
   );
 }
 
+/** A mode's own mark, for its row in the menu. */
+const modeGlyph = (mode: PromptMode): ReactNode => (
+  <SkillIcon icon={mode.icon} fallback={ICONS.fishHook} size={ICON_SIZE.iconButton} />
+);
+
 /** One entry of the composer's "+" extension menu. */
 interface PlusMenuItem {
   key: string;
@@ -411,10 +416,6 @@ interface PlusMenuItem {
   active: boolean;
   /** Grayed out and inert (e.g. goal mode while a run is in progress); the menu still opens. */
   disabled?: boolean;
-  /** Drawn greyed but still picked: an offer whose pick does what `trailing` names (an install). */
-  offer?: boolean;
-  /** Words at the row's end: what picking an offer does. */
-  trailing?: ReactNode;
   onSelect: () => void;
 }
 
@@ -444,10 +445,9 @@ function PlusMenu({
       options={items.map((item) => ({
         value: item.key,
         glyph: item.icon,
-        label: item.offer ? <span className="text-fg-subtle">{item.label}</span> : item.label,
+        label: item.label,
         detail: item.desc,
         disabled: item.disabled ?? false,
-        ...(item.trailing !== undefined ? { trailing: item.trailing } : {}),
       }))}
       value={items.filter((item) => item.active).map((item) => item.key)}
       multiple
@@ -979,9 +979,9 @@ export function ChatInput({
    */
   goalPlugin?: GoalPluginGate | null;
   /**
-   * The composer's switches (prompt-modes.ts): each one the Agent offers is a "+" menu entry, and
-   * each one on is a chip. The caller owns which are on and sends them with every Task but a goal,
-   * so a goal engaged here grays the entries out and hides the chips.
+   * The conversation's modes (prompt-modes.ts): each one the Agent has is a switch in the menu
+   * beside "+", and each one on is a chip. The caller owns which are on; a goal takes none, so one
+   * engaged here holds the switches and hides the chips. Without them there is no menu.
    */
   switches?: ComposerSwitches;
   /** A notice drawn as the composer card's top band (`ComposerBanner`): what Send waits for. */
@@ -1139,30 +1139,33 @@ export function ChatInput({
       ? S.chat.goalBudgetValue(humanizeTokens(goalBudget))
       : S.chat.goalBudgetUnlimited;
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
-  /** The switches with a button of their own under the text box (`PromptMode.button`). */
-  const buttonModes = switches?.modes.filter((mode) => mode.button) ?? [];
-  /**
-   * The switches on, as their chips show them: none while a goal is engaged, which takes none, and
-   * none for a switch whose button already says so.
-   */
-  const switchesOn =
+  /** The modes on, as their chips show them: none while a goal is engaged, which takes none. */
+  const modesOn =
     switches === undefined || goalOn
       ? []
-      : switches.modes.filter((mode) => !mode.button && switches.on.includes(mode.name));
-  const flipSwitch = (name: string) => {
-    if (switches) switches.onChange(toggled(switches.on, name));
+      : switches.modes.filter((mode) => switches.on.includes(mode.name));
+  /** A mode was changed during the run under way, which goes on as it began. */
+  const inRun = running || compacting;
+  const [changedInRun, setChangedInRun] = useState(false);
+  if (changedInRun && !inRun) setChangedInRun(false);
+  const changeModes = (names: string[]) => {
+    if (inRun) setChangedInRun(true);
+    switches?.onChange(names);
   };
-  /** The switches as of the latest render, for an install that answers after it. */
-  const latestSwitches = useRef(switches);
-  latestSwitches.current = switches;
+  const flipMode = (name: string) => {
+    if (switches) changeModes(toggled(switches.on, name));
+  };
+  /** The modes as of the latest render, for an install that answers after it. */
+  const latestModes = useRef(switches);
+  latestModes.current = switches;
   /**
    * A mode the Agent lacks, picked from its offer: installed on the Agent, then switched on, as
    * picking an installed one would. A refused install says why in a toast and turns nothing on.
    */
-  const installSwitch = (name: string) => {
+  const addMode = (name: string) => {
     void switches?.install?.(name).then((installed) => {
-      const now = latestSwitches.current;
-      if (installed && now && !now.on.includes(name)) now.onChange([...now.on, name]);
+      const now = latestModes.current;
+      if (installed && now && !now.on.includes(name)) changeModes([...now.on, name]);
     });
   };
   /**
@@ -2744,7 +2747,7 @@ export function ChatInput({
           selectedSkills.length > 0 ||
           references.length > 0 ||
           goalOn ||
-          switchesOn.length > 0 ? (
+          modesOn.length > 0 ? (
             <ChipRow
               leading={
                 // Goal-mode chip: the budget stays compact as a value button; its editor is a
@@ -2760,8 +2763,8 @@ export function ChatInput({
                     control={goalBudgetPicker}
                   />
                 ) : (
-                  // A switch's chip stays after a send: it holds until it is removed.
-                  switchesOn.map((mode) => (
+                  // A mode's chip stays after a send: it holds until it is removed.
+                  modesOn.map((mode) => (
                     <Chip
                       key={mode.name}
                       label={mode.title}
@@ -2775,8 +2778,8 @@ export function ChatInput({
                       }
                       tooltip={mode.description}
                       tooltipExtra
-                      removeLabel={S.chat.switchOff(mode.title)}
-                      onRemove={() => flipSwitch(mode.name)}
+                      removeLabel={S.chat.modeOff(mode.title)}
+                      onRemove={() => flipMode(mode.name)}
                     />
                   ))
                 )
@@ -2819,7 +2822,7 @@ export function ChatInput({
             const prefix = /^(\/[a-z][a-z0-9-]*)(\s+)/.exec(value);
             const mode = prefix && commands.find((item) => item.cmd === prefix[1])?.modeName;
             if (mode && switches && prefix) {
-              if (!switches.on.includes(mode)) switches.onChange([...switches.on, mode]);
+              if (!switches.on.includes(mode)) changeModes([...switches.on, mode]);
               value = value.slice(prefix[0].length);
               caretNow = Math.max(0, caretNow - prefix[0].length);
             }
@@ -2916,50 +2919,6 @@ export function ChatInput({
                     disabled: running || compacting || busy,
                     onSelect: () => toggleGoal(!goalOn),
                   },
-                  // A switch holds for the messages that follow, so it stays reachable mid-run.
-                  ...(switches?.modes ?? []).map((mode) => ({
-                    key: `switch:${mode.name}`,
-                    // Drawn like the entries above, whose path glyphs the menu sets in the
-                    // muted subtle ink at the inline size: a plugin's mark takes the same.
-                    icon: (
-                      <SkillIcon
-                        icon={mode.icon}
-                        fallback={ICONS.fishHook}
-                        size={ICON_SIZE.inlineGlyph}
-                        className="text-fg-subtle"
-                      />
-                    ),
-                    label: mode.title,
-                    desc: mode.description,
-                    active: switches?.on.includes(mode.name) === true,
-                    disabled: goalOn,
-                    onSelect: () => flipSwitch(mode.name),
-                  })),
-                  // The composer modes the Agent lacks, greyed, each picked to install it.
-                  ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
-                    (mode) => ({
-                      key: `offer:${mode.name}`,
-                      icon: (
-                        <SkillIcon
-                          icon={mode.icon}
-                          fallback={ICONS.fishHook}
-                          size={ICON_SIZE.inlineGlyph}
-                          className="text-fg-subtle"
-                        />
-                      ),
-                      label: mode.title,
-                      desc: mode.description,
-                      active: false,
-                      offer: true,
-                      trailing: mode.installing ? (
-                        S.chat.switchInstalling
-                      ) : (
-                        <span className="text-link">{S.chat.switchInstall}</span>
-                      ),
-                      disabled: goalOn || mode.installing,
-                      onSelect: () => installSwitch(mode.name),
-                    }),
-                  ),
                 ]}
                 footer={
                   <>
@@ -2970,6 +2929,38 @@ export function ChatInput({
                 direction={models && onChangeModel ? "down" : "up"}
               />
             )}
+            {/* What stays on in this conversation, beside what is added to one message. */}
+            {variant === "session" &&
+              switches !== undefined &&
+              (switches.modes.length > 0 || (switches.offers ?? []).length > 0) && (
+                <ModeMenu
+                  label={S.chat.modes}
+                  modes={switches.modes.map((mode) => ({
+                    name: mode.name,
+                    glyph: modeGlyph(mode),
+                    label: mode.title,
+                    description: mode.description,
+                    on: switches.on.includes(mode.name),
+                  }))}
+                  onToggle={flipMode}
+                  offers={(switches.offers ?? []).map((mode) => ({
+                    name: mode.name,
+                    glyph: modeGlyph(mode),
+                    label: mode.title,
+                    description: mode.description,
+                    adding: mode.installing,
+                  }))}
+                  onAdd={addMode}
+                  words={{ add: S.chat.modeAdd, adding: S.chat.modeAdding }}
+                  held={goalOn}
+                  {...(goalOn
+                    ? { note: S.chat.modesGoal }
+                    : changedInRun
+                      ? { note: S.chat.modesNextMessage }
+                      : {})}
+                  direction={models && onChangeModel ? "down" : "up"}
+                />
+              )}
             <PermissionSelect
               approvalMode={approvalMode}
               approvalModes={approvalModes}
@@ -2987,26 +2978,6 @@ export function ChatInput({
               disabled={running || compacting || busy}
               direction={models && onChangeModel ? "down" : "up"}
             />
-            {/* Like the "+" menu's entries they stay reachable mid-run: a switch holds for the
-                messages that follow. A goal takes none. */}
-            {buttonModes.map((mode) => (
-              <ToolbarToggle
-                key={mode.name}
-                glyph={
-                  <SkillIcon
-                    icon={mode.icon}
-                    fallback={ICONS.fishHook}
-                    size={ICON_SIZE.iconButton}
-                    className="shrink-0"
-                  />
-                }
-                label={mode.title}
-                tooltip={mode.description}
-                on={!goalOn && switches?.on.includes(mode.name) === true}
-                disabled={goalOn}
-                onToggle={() => flipSwitch(mode.name)}
-              />
-            ))}
           </>
         }
         // Help text: shown only when the card is wide enough; it never competes for space on

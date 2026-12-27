@@ -16,10 +16,10 @@ A run takes much longer than a normal answer and costs many times as much: 20 to
 
 **Before you begin**
 
-- The agent has the `evolve` plugin installed. A new agent gets it by default; an existing one installs it from the composer's `+` menu or the plugin library.
+- The agent has the `evolve` plugin installed. A new `default_agent` has it; on any other agent, select **Add** in the composer's **Conversation modes** menu, or install it from the plugin library.
 - The conversation can write to the agent's own directory. With the Agent Sandbox set to **Workspace**, a run cannot save a lesson, and the agent says so before it starts.
 
-1. In the composer, turn on **Self-Evolution Mode**, the button under the text box, or type `/evolve`.
+1. In the composer, open **Conversation modes**, the button beside `+`, and switch on **Self-evolution mode**, or type `/evolve`. It stays on in this conversation until you switch it off.
 2. Send the task. If you have rules for judging the result, put them in the message: they come first.
 
 The agent decides whether the message is a task. A greeting or a question about the conversation gets a normal answer and starts nothing.

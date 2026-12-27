@@ -128,7 +128,8 @@ let projectModels: ModelsResponse = MODELS;
  * default), or what each server answers (null for this one: a block, a refusal, or a promise
  * the test settles); `models` its model table ({@link MODELS} by default); `role` the signed-in
  * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
- * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
+ * Agent starts with; without it the plugin routes are not there. `beforeModes` is a server that keeps no conversation
+ * modes on a Session. `account` is the signed-in
  * user's preferences as GET /api/me/prefs answers them (none by default). `extra` answers what
  * this world does not (another surface's routes, on any server), or passes with undefined.
  */
@@ -140,6 +141,7 @@ export function draftWorld(
     models?: ModelsResponse;
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
+    beforeModes?: boolean;
     account?: UiPrefs;
     extra?: (request: FetchRequest) => Response | Promise<Response> | undefined;
   } = {},
@@ -267,8 +269,11 @@ export function draftWorld(
       if (refusal !== null) return refusal;
       seq += 1;
       const sessionId = `session-${seq}`;
-      const body = request.body as { workspace?: string };
-      const info = row(sessionId, body.workspace ?? `/tmp/workspaces/${sessionId}`);
+      const body = request.body as { workspace?: string; modes?: string[] };
+      const info = {
+        ...row(sessionId, body.workspace ?? `/tmp/workspaces/${sessionId}`),
+        ...(options.beforeModes ? {} : { modes: body.modes ?? [] }),
+      };
       sessions.set(sessionId, { info, machine });
       if (machine === null) {
         push({

@@ -175,6 +175,19 @@ describe("penguin run", () => {
     expect("thinkingLevel" in (session.tasks[0] as object)).toBe(false);
   });
 
+  it("--mode switches modes on in the Session it creates, and adds to those of one it reuses", async () => {
+    await cli(["run", "-m", "q", "--mode", "plan", "--mode", "review"]);
+    const [created] = [...server.sessions.values()];
+    expect(created!.modes).toEqual(["plan", "review"]);
+
+    const held = server.addSession({ sessionId: "session-2026-08-25-10-00-00-feed0002" });
+    held.modes = ["plan"];
+    await cli(["run", "-m", "q", "--session", "feed0002", "--mode", "review"]);
+    expect(held.modes).toEqual(["plan", "review"]);
+    await cli(["run", "-m", "q", "--session", "feed0002"]);
+    expect(held.modes).toEqual(["plan", "review"]);
+  });
+
   it("--title names the new Session with a PATCH (the manual rename; nothing else is affected)", async () => {
     await cli(["run", "-m", "q", "--title", "Quarterly report"]);
     const session = [...server.sessions.values()][0]!;

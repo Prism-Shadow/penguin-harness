@@ -140,7 +140,7 @@ Session 咨询的钩子，就是安装在 Agent 的 `agent_state/hooks/` 目录�
 ### Stop hook
 
 ```text
-stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl" }
+stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl", "modes": [] }
         // plus "wake": true when the hook is asked again after its `wake_after_s`
 stdout  nothing = no opinion; otherwise
         { "decision": "continue" | "stop",   // continue: `input` becomes the next Task's user message
@@ -183,7 +183,7 @@ continual-learning 的窗口就是 Task 本身：Trace 里自它的输入消息�
 钩子包还可以声明 `pre_tool_use` 命令，写在它的 `hooks.json` 里（由插件的 `hooks.pre_tool_use` 生成）。引擎在每个完整的工具调用上、审批回调**之前**咨询一次，沿用同一套子进程契约，调用本身随 stdin 给出：
 
 ```text
-stdin   { "hook": "pre_tool_use", "session_id", "trace_path",
+stdin   { "hook": "pre_tool_use", "session_id", "trace_path", "modes",
           "tool_name": "exec_command", "tool_call_id": "…", "arguments": "<raw argument JSON>" }
 stdout  nothing = no opinion; otherwise
         { "decision": "allow" | "deny",   // deny: refuse the call; allow: approve it without asking
@@ -204,7 +204,7 @@ stdout  nothing = no opinion; otherwise
 第三个钩子点 `user_prompt` 在**用户每次提交 Prompt 时**运行：`run` 的输入含用户本人的文本（`sender` 缺省或为 `"user"` 的 user 文本）即触发。别人写下的输入不触发：定时任务、公司模式触发这类 `server` 输入，子 Agent 收到的 `parent_agent` 输入，stop hook 的续跑输入，后台任务的完成回报，以及运行中插话。引擎在 Prompt 写入 Trace 之后、Task 的首个请求之前咨询一次，钩子包按包名顺序执行，同一个包的命令按清单顺序执行。
 
 ```text
-stdin   { "hook": "user_prompt", "session_id", "trace_path", "scratchpad_dir", "prompt" }
+stdin   { "hook": "user_prompt", "session_id", "trace_path", "scratchpad_dir", "modes", "prompt" }
 stdout  nothing = nothing to add; otherwise
         { "context": "<text sent right behind the user's message>" }
 exit    non-zero = failure (stderr's tail becomes the reason); a timeout (default 60 s) kills it
@@ -218,7 +218,9 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 
 **宿主触发的命令。** `user_prompt` 命令可以在 `hooks.json` 里带 `"trigger": "host"`，缺省为 `"prompt"`。这样的命令不参与上述咨询，只在宿主按包名启动该包自己的流程时，经 `Session.runUserPromptHook(name, prompt, extras)` 运行：Session 自己补上 id、Trace 路径与 scratchpad 目录，宿主的 `extras` 并入 stdin 字段。调用返回钩子的回答（空回答为 `{}`）；包未安装、或没有宿主触发的命令时返回 `null`。随后由宿主自己把 `context` 以 `sender: "harness"` 标记紧随用户消息、作为普通的 Task 输入发出；这条路径同样不记 `hook` 事件。进程内的 `UserPromptHook` 也有同一个可选字段 `trigger`。
 
-输入框的开关是 `host` 的一种内置用途。卡片设了 `composerMode` 的插件，会出现在装有其钩子包的每个 Agent 的对话输入框 **+** 菜单里；开关开着时，Web App 发出的每个 Task 都在 `promptHooks` 里带上包名，服务端经 `runUserPromptHook` 以用户的原话运行该命令，并把 context 紧随这条消息发出。`plan` 插件的计划模式就是这样的开关。卡片同时设了 `composerButton` 时，开关还会作为按钮常驻在文本框下方，`evolve` 插件的[自进化模式](/self-evolution-mode)就是如此。排队或打断发出的消息带着各自的 context，插话不带。
+对话模式是 `host` 的一种内置用途。卡片设了 `composerMode` 的插件，会作为开关出现在装有其钩子包的每个 Agent 的输入框**对话模式**菜单里。哪些模式开着保存在 Session 上；人每发出一条消息，服务端经 `runUserPromptHook` 以用户的原话运行这些模式的命令，并按名称顺序把各自的 context 紧随这条消息发出。`plan` 插件的计划模式和 `evolve` 插件的[自进化模式](/self-evolution-mode)都是这样的模式。排队或打断发出的消息带着各自的 context，插话不带。
+
+三个时机的钩子都会在 stdin 里收到 `modes`，即开着的模式的名称。模式插件的钩子包在模式关闭时同样会被咨询，因此它的 `stop` 和 `pre_tool_use` 命令要先确认列表里有自己的名称再行动。列表在运行开始时确定，一次运行里始终是同一份。子 Agent 收到的是空列表。
 
 [目标模式](/goal-mode)是另一种：goal 插件的 `start.mjs` 标记为 `"trigger": "host"`。服务端收到 `goal: { budget }` 时经 `runUserPromptHook` 运行它，并在 stdin 里附上 `budget`；脚本写下 `GOAL.json`，并以第 1 轮的协议消息作答。启动目标的那条 Prompt 仍是用户提交的 Prompt，因此其他钩子包的 `user_prompt` 钩子照常运行，它们的 context 排在 goal 的协议消息之后。
 

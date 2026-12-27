@@ -154,7 +154,7 @@ describe("starting penguin chat and leaving it", () => {
     });
   }
 
-  it("selects an installed plugin command without creating a Session and carries it on subsequent messages", async () => {
+  it("switches an installed mode on without creating a Session, creates it with the mode, and switches the mode off there", async () => {
     server.plugins.library = [{ name: "discuss", composerMode: true, composerCommand: "outline" }];
     server.plugins.agentHooks.set("default_project/default_agent", ["discuss"]);
     const bare = await driveChat(["/outline", "/exit"]);
@@ -163,11 +163,19 @@ describe("starting penguin chat and leaving it", () => {
     await driveChat(["/outline first draft", "second draft", "/outline", "plain", "/exit"]);
     const [session] = [...server.sessions.values()];
     expect(taskTexts(session!)).toEqual(["first draft", "second draft", "plain"]);
-    expect(session!.tasks.map((task) => task.promptHooks)).toEqual([
-      ["discuss"],
-      ["discuss"],
-      undefined,
-    ]);
+    // The Session holds the modes, so the messages name none.
+    expect(creates().at(-1)!.body).toMatchObject({ modes: ["discuss"] });
+    expect(session!.patches).toEqual([{ modes: [] }]);
+    expect(session!.tasks.every((task) => !("promptHooks" in task))).toBe(true);
+  });
+
+  it("goes by the modes the conversation has, whoever switched them on", async () => {
+    server.plugins.library = [{ name: "discuss", composerMode: true, composerCommand: "outline" }];
+    server.plugins.agentHooks.set("default_project/default_agent", ["discuss"]);
+    const held = server.addSession({ modes: ["discuss", "review"] });
+    const out = await driveChat(["/outline", "/exit"], ["--resume", held.sessionId]);
+    expect(out).toContain(t.composerModeState("outline", false));
+    expect(held.modes).toEqual(["review"]);
   });
 
   it("writes nothing when left with Ctrl-C twice on a terminal", async () => {

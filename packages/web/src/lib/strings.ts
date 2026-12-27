@@ -5840,11 +5840,16 @@ export const zh = {
     goalBudgetInvalid: "无效预算：应为正数，可带 k/m 后缀（500k、2m）",
     goalBudgetSave: "保存预算",
     goalRemove: "退出目标模式",
-    /** The remove label of a composer switch's chip (a plugin's mode, e.g. Plan mode). */
-    switchOff: (title: string): string => `关闭${title}`,
-    /** The end of a "+" menu row for a composer mode the Agent lacks: picking it installs the plugin on the Agent, then turns the mode on. */
-    switchInstall: "安装",
-    switchInstalling: "正在安装…",
+    /** The button beside "+" and the menu it opens: what stays on in a conversation. */
+    modes: "对话模式",
+    /** The remove label of a mode's chip above the text. */
+    modeOff: (title: string): string => `关闭${title}`,
+    /** The end of a row for a mode the Agent lacks: picking it installs the plugin on the Agent and turns the mode on. */
+    modeAdd: "添加",
+    modeAdding: "正在添加…",
+    /** The menu's note after a change during a run, and while a goal is engaged. */
+    modesNextMessage: "下一条消息起生效。",
+    modesGoal: "目标模式不使用对话模式。",
     /** The notice above the composer when goal mode is engaged on an Agent without the goal plugin, and its install button. */
     goalPluginMissing: "目标模式需要 goal 插件：安装到此 Agent 后即可发起目标。",
     goalPluginInstall: "安装到此 Agent",

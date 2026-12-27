@@ -34,6 +34,8 @@ export interface ToolbarTriggerProps {
   /** The tooltip, when it says more than the name (the name with its value). */
   tooltip?: string;
   disabled?: boolean;
+  /** Something behind the button is switched on: it keeps the accent's tint and a thin outline, as a chosen option has. */
+  on?: boolean;
   /** How far a pill may grow before its words truncate. */
   width?: "sm" | "md";
   /** Whether the picker it opens is open. */
@@ -45,9 +47,11 @@ export interface ToolbarTriggerProps {
   [data: `data-${string}`]: string | number | boolean | undefined;
 }
 
-/** The ink, fill and motion both shapes share. */
+/** What both shapes share, and their ink and fill at rest and while something is on. */
 const LOOK =
-  "rounded-md text-fg-muted transition-colors duration-150 hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-50";
+  "rounded-md transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
+const REST = "text-fg-muted hover:bg-surface-muted hover:text-fg";
+const ON = "bg-accent-muted text-fg ring-1 ring-accent/30 ring-inset";
 
 /** The wide pill holds a name of any length, so it also gives way when the toolbar runs short. */
 const PILL_WIDTH = { sm: "max-w-36 shrink-0", md: "max-w-44 min-w-0 shrink" } as const;
@@ -66,6 +70,7 @@ export function ToolbarTrigger({
   ariaLabel,
   tooltip,
   disabled = false,
+  on = false,
   width = "sm",
   expanded,
   ariaHaspopup,
@@ -73,6 +78,7 @@ export function ToolbarTrigger({
   ...data
 }: ToolbarTriggerProps) {
   const pill = label !== undefined && label !== null;
+  const look = `${LOOK} ${on ? ON : REST}`;
   const mark =
     typeof glyph === "string" ? (
       <GlyphIcon d={glyph} {...(pill ? {} : { size: ICON_SIZE.iconButton })} className="shrink-0" />
@@ -91,8 +97,8 @@ export function ToolbarTrigger({
       onClick={onClick}
       className={
         pill
-          ? `flex h-8 ${PILL_WIDTH[width]} items-center gap-1.5 px-2 text-xs @max-xs:px-1.5 ${LOOK}`
-          : `relative flex h-8 w-8 shrink-0 @max-xs:w-7 items-center justify-center ${LOOK}`
+          ? `flex h-8 ${PILL_WIDTH[width]} items-center gap-1.5 px-2 text-xs @max-xs:px-1.5 ${look}`
+          : `relative flex h-8 w-8 shrink-0 @max-xs:w-7 items-center justify-center ${look}`
       }
     >
       {mark}

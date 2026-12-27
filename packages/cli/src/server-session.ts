@@ -65,6 +65,8 @@ export interface CreateSessionArgs {
   modelId?: string;
   provider?: string;
   approvalMode?: string;
+  /** The conversation modes the Session starts with; absent is none. */
+  modes?: readonly string[];
   /** `cli` for a Session `penguin run` creates; absent (`penguin chat`) is a person's conversation, `user`. */
   source?: "cli";
 }
@@ -106,6 +108,15 @@ export async function pinThinkingLevel(
   level: string,
 ): Promise<void> {
   await client.request("PATCH", `/api/sessions/${enc(sessionId)}`, { thinkingLevel: level });
+}
+
+/** PATCHes the conversation modes that are on: the whole list, applied from the next message. */
+export async function setSessionModes(
+  client: ServerClient,
+  sessionId: string,
+  modes: readonly string[],
+): Promise<void> {
+  await client.request("PATCH", `/api/sessions/${enc(sessionId)}`, { modes });
 }
 
 /**

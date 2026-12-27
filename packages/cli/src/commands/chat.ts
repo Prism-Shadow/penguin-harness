@@ -91,6 +91,7 @@ import {
   createServerSession,
   getSessionInfo,
   pinThinkingLevel,
+  setSessionModes,
   projectModels,
   resolveWorkspace,
 } from "../server-session.js";
@@ -120,6 +121,8 @@ interface PendingSession {
   provider?: string;
   approvalMode?: string;
   thinkingLevel?: ThinkingLevelName;
+  /** The conversation modes switched on before the first message. */
+  modes?: string[];
 }
 
 export type SigintAction = "deny" | "abort" | "clear" | "confirm-exit" | "exit";
@@ -337,7 +340,6 @@ export function registerChatCommand(chat: Command, t: Messages): void {
        * every run is shown, whoever started it. Joined when there is a Session — at once on
        * --resume, at the first message otherwise — and replaced when the chat moves to another.
        */
-      const composerModes = new Set<string>();
       let view: SessionView | null = null;
       const viewOptions = (sessionId: string): SessionViewOptions => ({
         client,
@@ -552,10 +554,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
        * in the queue for the compaction to end. The run it starts or waits behind is followed by
        * the view, so nothing here waits for it.
        */
-      const postMessage = async (
-        text: string,
-        promptHooks: string[] = [],
-      ): Promise<TaskCreateResponse> => {
+      const postMessage = async (text: string): Promise<TaskCreateResponse> => {
         // Its echo, should it start a run, is on the screen already: the typed line.
         renderer.expectInput(text);
         try {
@@ -565,7 +564,6 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             {
               input: [{ type: "text", text }],
               steerIfBusy: true,
-              ...(promptHooks.length ? { promptHooks } : {}),
             },
           );
           if (response.steered === true) {
@@ -929,6 +927,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               ? { modelId: held.modelId, provider: held.provider }
               : {}),
             ...(held.approvalMode !== undefined ? { approvalMode: held.approvalMode } : {}),
+            ...(held.modes !== undefined ? { modes: held.modes } : {}),
           });
           session = current;
           pending = null;
@@ -1089,7 +1088,6 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             // /thinking or the calling session's context). Nothing is created now. The old
             // Session stays on the server (resumable), so its resume command is printed first.
             const previous = live();
-            composerModes.clear();
             const level = previous.thinkingLevel ?? pinAfterCreate ?? undefined;
             if (resumable) out.write(`${dim(t.resumeHint(resumeCommand(previous.sessionId)))}\n`);
             pending = {
@@ -1172,9 +1170,19 @@ export function registerChatCommand(chat: Command, t: Messages): void {
                 text,
               );
               if (mode) {
-                const enabled = mode.body.length > 0 || !composerModes.has(mode.name);
-                if (enabled) composerModes.add(mode.name);
-                else composerModes.delete(mode.name);
+                // Read now: the conversation's modes may have changed on another surface.
+                const on =
+                  session !== null
+                    ? ((await getSessionInfo(client, session.sessionId)).modes ?? [])
+                    : (pending?.modes ?? []);
+                const enabled = mode.body.length > 0 || !on.includes(mode.name);
+                if (enabled !== on.includes(mode.name)) {
+                  const modes = enabled
+                    ? [...on, mode.name]
+                    : on.filter((name) => name !== mode.name);
+                  if (session !== null) await setSessionModes(client, session.sessionId, modes);
+                  else if (pending !== null) pending.modes = modes;
+                }
                 out.write(`${t.composerModeState(mode.command, enabled)}\n`);
                 if (!mode.body) continue;
                 text = mode.body;
@@ -1184,7 +1192,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
                 failed = true;
               } else {
                 resumable = true;
-                await runTurn(() => postMessage(text, [...composerModes]));
+                await runTurn(() => postMessage(text));
               }
             }
           } catch (err) {

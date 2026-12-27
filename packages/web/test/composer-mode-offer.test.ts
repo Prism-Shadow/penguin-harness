@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 /**
- * A composer mode the Agent lacks, offered in the "+" menu (features/chat/prompt-modes.ts and
- * chat-input.tsx), on the new-chat page against the draft world's server.
+ * The conversation's modes on the new-chat page (features/chat/prompt-modes.ts, the mode menu of
+ * chat-input.tsx), against the draft world's server.
  *
- * - Given an Agent without the Plan mode plugin, the "+" menu lists Plan mode greyed with
- *   Install; picking it installs the plugin on that Agent and turns the mode on, and the first
- *   send carries it.
- * - Given an Agent that has it, the menu lists it as a switch and offers no install.
- * - Given a mode whose card asks for a button, the button stands under the text box, off; pressed
- *   it is on, shows no chip, and the first send carries the mode; pressed again it is off.
- * - Given the install refused, the reason is toasted, the mode stays off and is still offered.
+ * - The menu beside "+" lists each mode the Agent has as a switch, off; "+" lists none. Switched
+ *   on, a mode shows a chip above the text, the menu stays open for the next, and the Session is
+ *   created with it; its chip switches it off again.
+ * - A mode the Agent lacks is in the same menu with one press to add it: that installs the plugin
+ *   on the Agent and switches the mode on. Refused, the reason is toasted and it stays an offer.
+ * - A goal takes no modes: the switches are held while one is set.
+ * - A server from before modes were kept on the Session gets them with the first message.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
@@ -48,59 +48,120 @@ afterEach(async () => {
 });
 
 const composer = () => document.querySelector("textarea")!;
-const planChip = () => S.chat.switchOff("Plan mode");
-/** The "+" menu's Plan mode row (the menu's rows are plain buttons), or undefined. */
-const planRow = () =>
-  [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Plan mode"));
+const planChip = () => S.chat.modeOff("Plan mode");
+const menuButton = () =>
+  [...document.querySelectorAll("button")].find((b) =>
+    b.getAttribute("aria-label")?.startsWith(S.chat.modes),
+  );
+/** The menu's switch for Plan mode, or undefined while it is not listed as one. */
+const planSwitch = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
+    (b) => b.getAttribute("aria-label") === "Plan mode",
+  );
+/** The menu's row that adds Plan mode, or undefined. */
+const planOffer = () =>
+  [...document.querySelectorAll("button")].find(
+    (b) => b.textContent?.includes("Plan mode") && b.textContent.endsWith(S.chat.modeAdd),
+  );
 
-/** The draft page with its library read, and the "+" menu open. */
-async function openPlusMenu() {
+/** The draft page with its library read, and the mode menu open. */
+async function openMenu() {
   await mountDraft();
   await waitFor(() => composer() !== null);
-  await waitFor(() => hasButton(S.chat.plusMenu), 40);
-  await click(button(S.chat.plusMenu));
+  await waitFor(() => menuButton() !== undefined, 40);
+  await click(menuButton()!);
 }
 
-describe("a composer mode the Agent lacks", () => {
-  it("is offered greyed with Install, installed on the Agent when picked, turned on, and sent", async () => {
-    const world = draftWorld({ plugins: { library: [PLAN], hooks: [] } });
-    await openPlusMenu();
-    await waitFor(() => planRow()?.textContent?.endsWith(S.chat.switchInstall) === true, 40);
-    await click(planRow()!);
+async function send(text: string) {
+  await type(composer(), text);
+  await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
+  await click(button(S.chat.send));
+}
 
-    await waitFor(() => hasButton(planChip()), 40);
-    expect(world.installs().map((r) => [r.machine, r.body])).toEqual([[null, { names: ["plan"] }]]);
+describe("the mode menu of a new conversation", () => {
+  it("switches a mode the Agent has on and off, and the Session is created with what is on", async () => {
+    const world = draftWorld({ plugins: { library: [PLAN], hooks: ["plan"] } });
+    await openMenu();
+    expect(planSwitch()!.getAttribute("aria-checked")).toBe("false");
+    expect(planOffer()).toBeUndefined();
 
-    await type(composer(), "Plan the migration");
-    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
-    await click(button(S.chat.send));
-    await waitFor(() => world.tasks().length === 1, 40);
-    expect(world.tasks()[0]!.body).toMatchObject({ promptHooks: ["plan"] });
-  });
-
-  it("with a button of its own is turned on and off there, and sent while on", async () => {
-    const world = draftWorld({
-      plugins: { library: [{ ...PLAN, composerButton: true }], hooks: ["plan"] },
-    });
-    await mountDraft();
-    await waitFor(() => composer() !== null);
-    await waitFor(() => hasButton("Plan mode"), 40);
-    const pressed = () => button("Plan mode").getAttribute("aria-pressed");
-    expect(pressed()).toBe("false");
-    await click(button("Plan mode"));
-    expect(pressed()).toBe("true");
+    await click(planSwitch()!);
+    expect(planSwitch()!.getAttribute("aria-checked")).toBe("true");
+    expect(menuButton()!.getAttribute("aria-label")).toContain("Plan mode");
+    await click(button(planChip()));
+    expect(planSwitch()!.getAttribute("aria-checked")).toBe("false");
     expect(hasButton(planChip())).toBe(false);
-    await click(button("Plan mode"));
-    expect(pressed()).toBe("false");
-    await click(button("Plan mode"));
+    await click(planSwitch()!);
 
-    await type(composer(), "Plan the migration");
-    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
-    await click(button(S.chat.send));
+    await send("Plan the migration");
+    await waitFor(() => world.tasks().length === 1, 40);
+    expect(world.creates()[0]!.body).toMatchObject({ modes: ["plan"] });
+    expect(world.tasks()[0]!.body).not.toHaveProperty("promptHooks");
+    expect(world.installs()).toEqual([]);
+  });
+
+  it('is the one place for them: "+" lists none', async () => {
+    draftWorld({ plugins: { library: [PLAN], hooks: ["plan"] } });
+    await openMenu();
+    await click(menuButton()!);
+    await click(button(S.chat.plusMenu));
+    expect(document.body.textContent).toContain(S.chat.goalMode);
+    expect(document.body.textContent).not.toContain("Plan mode");
+  });
+
+  it("adds a mode the Agent lacks: installed there, switched on, and part of the Session", async () => {
+    const world = draftWorld({ plugins: { library: [PLAN], hooks: [] } });
+    await openMenu();
+    expect(planSwitch()).toBeUndefined();
+    await click(planOffer()!);
+
+    await waitFor(() => planSwitch()?.getAttribute("aria-checked") === "true", 40);
+    expect(world.installs().map((r) => [r.machine, r.body])).toEqual([[null, { names: ["plan"] }]]);
+    await send("Plan the migration");
+    await waitFor(() => world.creates().length === 1, 40);
+    expect(world.creates()[0]!.body).toMatchObject({ modes: ["plan"] });
+  });
+
+  it("keeps the offer when the install is refused, saying why", async () => {
+    const world = draftWorld({ plugins: { library: [PLAN], hooks: [] } });
+    world.refuseNext("install", { status: 403, code: "forbidden" });
+    await openMenu();
+    await click(planOffer()!);
+
+    await waitFor(() => toastStore.getState().items.some((t) => t.kind === "error"), 40);
+    await waitFor(() => planOffer() !== undefined, 40);
+    expect(planSwitch()).toBeUndefined();
+    expect(hasButton(planChip())).toBe(false);
+  });
+
+  it("holds the switches while a goal is set", async () => {
+    draftWorld({ plugins: { library: [PLAN], hooks: ["plan", "goal"] } });
+    await openMenu();
+    await click(planSwitch()!);
+    await click(button(S.chat.plusMenu));
+    const goal = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.startsWith(S.chat.goalMode),
+    );
+    await click(goal!);
+    expect(hasButton(planChip())).toBe(false);
+    if (planSwitch() === undefined) await click(menuButton()!);
+    expect(planSwitch()!.disabled).toBe(true);
+  });
+
+  it("sends them with the first message to a server that keeps none on the Session", async () => {
+    const world = draftWorld({
+      plugins: { library: [PLAN], hooks: ["plan"] },
+      beforeModes: true,
+    });
+    await openMenu();
+    await click(planSwitch()!);
+    await send("Plan the migration");
     await waitFor(() => world.tasks().length === 1, 40);
     expect(world.tasks()[0]!.body).toMatchObject({ promptHooks: ["plan"] });
   });
+});
 
+describe("a mode's slash command", () => {
   it("selects its installed slash command without sending, then preserves the text of a pasted command", async () => {
     const world = draftWorld({ plugins: { library: [PLAN], hooks: ["plan"] } });
     await mountDraft();
@@ -112,46 +173,23 @@ describe("a composer mode the Agent lacks", () => {
     await click(command()!);
     await waitFor(() => hasButton(planChip()), 40);
     expect(composer().value).toBe("");
-    expect(world.tasks()).toEqual([]);
+    expect(world.creates()).toEqual([]);
     await type(composer(), "/plan draft the migration");
     expect(composer().value).toBe("draft the migration");
     await click(button(S.chat.send));
     await waitFor(() => world.tasks().length === 1, 40);
+    expect(world.creates()[0]!.body).toMatchObject({ modes: ["plan"] });
     expect(world.tasks()[0]!.body).toMatchObject({
-      promptHooks: ["plan"],
       input: [{ type: "text", text: "draft the migration" }],
     });
   });
 
   it("keeps a slash prefix as ordinary draft text when the Agent has no matching mode", async () => {
     const world = draftWorld({ plugins: { library: [PLAN], hooks: [] } });
-    await openPlusMenu();
-    await waitFor(() => planRow() !== undefined, 40);
-    await click(button(S.chat.plusMenu));
+    await openMenu();
     await type(composer(), "/plan draft the migration");
     expect(composer().value).toBe("/plan draft the migration");
     expect(hasButton(planChip())).toBe(false);
     expect(world.installs()).toEqual([]);
-  });
-
-  it("is a plain switch on an Agent that has it, with nothing to install", async () => {
-    const world = draftWorld({ plugins: { library: [PLAN], hooks: ["plan"] } });
-    await openPlusMenu();
-    await waitFor(() => planRow() !== undefined, 40);
-    expect(planRow()!.textContent).not.toContain(S.chat.switchInstall);
-    expect(world.installs()).toEqual([]);
-  });
-
-  it("stays off and offered when the install is refused, saying why", async () => {
-    const world = draftWorld({ plugins: { library: [PLAN], hooks: [] } });
-    world.refuseNext("install", { status: 403, code: "forbidden" });
-    await openPlusMenu();
-    await waitFor(() => planRow()?.textContent?.endsWith(S.chat.switchInstall) === true, 40);
-    await click(planRow()!);
-
-    await waitFor(() => toastStore.getState().items.some((t) => t.kind === "error"), 40);
-    expect(hasButton(planChip())).toBe(false);
-    await click(button(S.chat.plusMenu));
-    expect(planRow()?.textContent?.endsWith(S.chat.switchInstall)).toBe(true);
   });
 });

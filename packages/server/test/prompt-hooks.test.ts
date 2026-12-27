@@ -1,5 +1,6 @@
 /**
- * The composer's switches: POST /api/sessions/:id/tasks with `promptHooks`.
+ * Hook packages named for one message: POST /api/sessions/:id/tasks with `promptHooks`. (The
+ * modes kept on a Session: session-modes.test.ts.)
  *
  * - Each named hook package answers on the user's own words, and its context follows the user's
  *   message, stamped `sender: "harness"`, in the order named.

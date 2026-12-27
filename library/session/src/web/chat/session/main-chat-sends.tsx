@@ -17,7 +17,6 @@ import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
 
 import { discardUnstartedSession } from "../unstarted-session";
 import { handoffMessage, modelSwitchMessage } from "../agent-handoff";
-import { promptHooksField } from "../prompt-modes";
 import type { useMainChatLifecycle } from "./main-chat-lifecycle";
 
 /** Exact consecutive main ChatPage statements 129..135; called once, in original order. */
@@ -36,18 +35,19 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     syncHealedSessionId,
     switches,
   } = scope;
-  /** The composer's switches that are on (prompt-modes.ts): every Task but a goal names them. */
-  const switchesOn = switches.on;
+  /** The server takes the Session's modes along, so a change just made has to be there first. */
+  const modesSettled = switches?.settled;
 
   const onSend = useCallback(
     async (input: TaskInputPart[], goal: { budget: number } | null): Promise<boolean> => {
       if (!selected) return false;
+      if ((await modesSettled?.()) === false) return false;
       try {
         // No thinking level rides a task: the level belongs to the model context (pinned on
         // the Session through PATCH, see applyTurnThinkingLevel).
         const res = await api.postTask(selected.sessionId, {
           input,
-          ...(goal ? { goal } : promptHooksField(switchesOn)),
+          ...(goal ? { goal } : {}),
         });
         discardSessionDraft();
         await syncHealedSessionId(selected.sessionId, res.sessionId);
@@ -58,7 +58,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return false;
       }
     },
-    [selected, turnThinkingLevel, discardSessionDraft, syncHealedSessionId, switchesOn],
+    [selected, turnThinkingLevel, discardSessionDraft, syncHealedSessionId, modesSettled],
   );
 
   // /model switch (handoff-style, mirroring onHandoff exactly): opens a NEW session for the
@@ -261,11 +261,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   const onQueueFollowUp = useCallback(
     async (input: TaskInputPart[]): Promise<boolean> => {
       if (!selected) return false;
+      if ((await modesSettled?.()) === false) return false;
       try {
         const res = await api.postTask(selected.sessionId, {
           input,
           queueIfBusy: true,
-          ...promptHooksField(switchesOn),
         });
         discardSessionDraft();
         await syncHealedSessionId(selected.sessionId, res.sessionId);
@@ -275,7 +275,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return false;
       }
     },
-    [selected, turnThinkingLevel, discardSessionDraft, syncHealedSessionId, switchesOn],
+    [selected, turnThinkingLevel, discardSessionDraft, syncHealedSessionId, modesSettled],
   );
 
   // Mid-run steering: the message is queued on the server and delivered between turns as a
@@ -349,11 +349,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   const onInterruptSend = useCallback(
     async (input: TaskInputPart[]): Promise<boolean> => {
       if (!selected) return false;
+      if ((await modesSettled?.()) === false) return false;
       try {
         const res = await api.postTask(selected.sessionId, {
           input,
           interrupt: true,
-          ...promptHooksField(switchesOn),
         });
         discardSessionDraft();
         await syncHealedSessionId(selected.sessionId, res.sessionId);
@@ -363,7 +363,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return false;
       }
     },
-    [selected, discardSessionDraft, syncHealedSessionId, switchesOn],
+    [selected, discardSessionDraft, syncHealedSessionId, modesSettled],
   );
   return {
     ...scope,

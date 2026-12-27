@@ -21,7 +21,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     replace,
     modeSaving,
     setModeSaving,
-    setFetchedSession,
+    applySessionRow,
     selected,
     stream,
     selectedSessionId,
@@ -68,19 +68,6 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   const addComposerReference = useCallback((reference: ComposerReference) => {
     composerRef.current?.addReference(reference);
   }, []);
-
-  // A fresh Session row from the server, applied wherever the page reads the row from: the
-  // paged list, and the direct lookup's copy for a row the list does not hold (see
-  // resolveRoutedSession).
-  const applySessionRow = useCallback(
-    (session: SessionInfo) => {
-      replace(session);
-      setFetchedSession((cur) =>
-        cur !== null && cur.sessionId === session.sessionId ? session : cur,
-      );
-    },
-    [replace],
-  );
 
   // Pins a picked level on the Session so it outlives this tab: PATCH, then swap the
   // returned row into the session store (the picker reads it back from there); it applies
@@ -214,7 +201,6 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     locale,
     a2uiActions,
     addComposerReference,
-    applySessionRow,
     applyTurnThinkingLevel,
     onRecallSteering,
     onInterruptSteering,

@@ -1,13 +1,12 @@
 /**
- * The composer's switches (features/chat/prompt-modes.ts).
+ * Which modes the composer offers (features/chat/prompt-modes.ts).
  *
- * - The composer offers a switch for each library plugin whose card is a composer mode and
- *   whose hook package the Agent has, in library order; a plugin with hooks but no composer
- *   mode, or one the Agent lacks, offers none.
- * - The composer-mode plugins the Agent lacks are offered for install instead, in library order;
- *   a plugin with hooks but no composer mode is never offered.
- * - A switch the Agent no longer offers is neither shown as on nor sent; with none on, a Task
- *   names no `promptHooks` at all.
+ * - The menu has a switch for each library plugin whose card is a composer mode and whose hook
+ *   package the Agent has, in library order; a plugin with hooks but no composer mode, or one the
+ *   Agent lacks, has none.
+ * - The composer-mode plugins the Agent lacks are offered to add instead, in library order; a
+ *   plugin with hooks but no composer mode is never offered.
+ * - A mode the Agent no longer has is not shown as on.
  */
 import { describe, expect, it } from "vitest";
 import type {
@@ -17,7 +16,6 @@ import type {
 } from "@prismshadow/penguin-library-plugin/types";
 import {
   offered,
-  promptHooksField,
   promptModeOffers,
   promptModeSources,
   toggled,
@@ -81,15 +79,11 @@ describe("the composer modes offered for install", () => {
   });
 });
 
-describe("the switches a Task names", () => {
-  it("leave out a switch the Agent no longer offers", () => {
+describe("the modes shown as on", () => {
+  it("leave out one the Agent no longer has", () => {
     const on = toggled(toggled([], "plan"), "review");
     expect(on).toEqual(["plan", "review"]);
     expect(offered(on, [mode("plan")])).toEqual(["plan"]);
-    expect(promptHooksField(offered(on, [mode("plan")]))).toEqual({ promptHooks: ["plan"] });
-  });
-
-  it("are no field at all once every switch is off", () => {
-    expect(promptHooksField(toggled(["plan"], "plan"))).toEqual({});
+    expect(toggled(on, "plan")).toEqual(["review"]);
   });
 });

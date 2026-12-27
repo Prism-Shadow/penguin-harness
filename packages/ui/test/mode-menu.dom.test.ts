@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+/**
+ * The mode menu (src/components/chat/mode-menu) on a real page.
+ *
+ * - The button names the modes that are on. A press on a row anywhere flips its switch once, and
+ *   the menu stays open for the next.
+ * - An offer is added by a press on its row, and cannot be pressed again while on its way.
+ * - Held, the menu opens and nothing in it changes.
+ */
+import { createElement as h } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { ModeMenu, type ModeMenuProps } from "../src/components/chat/mode-menu/mode-menu";
+import { click, mount, unmountAll } from "./helpers/dom";
+
+afterEach(unmountAll);
+
+const item = (name: string, label: string) => ({
+  name,
+  label,
+  glyph: null,
+  description: `What ${label} does`,
+});
+
+async function openMenu(props: Partial<ModeMenuProps>) {
+  const onToggle = vi.fn();
+  const onAdd = vi.fn();
+  await mount(
+    h(ModeMenu, {
+      label: "Modes",
+      modes: [
+        { ...item("plan", "Plan"), on: true },
+        { ...item("review", "Review"), on: false },
+      ],
+      words: { add: "Add", adding: "Adding" },
+      onToggle,
+      onAdd,
+      ...props,
+    }),
+  );
+  await click(document.querySelector<HTMLElement>("button")!);
+  return { onToggle, onAdd };
+}
+const text = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>("span")].find((el) => el.textContent === words)!;
+const switches = () => [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
+
+it("says what is on, and flips a mode from anywhere on its row with the menu left open", async () => {
+  const { onToggle } = await openMenu({});
+  expect(document.querySelector("button")!.getAttribute("aria-label")).toBe("Modes: Plan");
+  expect(switches().map((s) => s.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+  await click(text("What Review does"));
+  expect(onToggle.mock.calls).toEqual([["review"]]);
+  await click(switches()[0]!);
+  expect(onToggle.mock.calls).toEqual([["review"], ["plan"]]);
+});
+
+it("adds an offer from its row, once", async () => {
+  const offers = [
+    { ...item("explore", "Explore"), adding: false },
+    { ...item("evolve", "Evolve"), adding: true },
+  ];
+  const { onAdd } = await openMenu({ modes: [], offers });
+  await click(text("Explore"));
+  await click(text("Evolve"));
+  expect(onAdd.mock.calls).toEqual([["explore"]]);
+});
+
+it("changes nothing while held, and says why", async () => {
+  const { onToggle, onAdd } = await openMenu({
+    held: true,
+    note: "A goal runs without modes.",
+    offers: [{ ...item("explore", "Explore"), adding: false }],
+  });
+  expect(document.querySelector('[role="status"]')!.textContent).toBe("A goal runs without modes.");
+  await click(switches()[1]!);
+  await click(text("Explore"));
+  expect(onToggle).not.toHaveBeenCalled();
+  expect(onAdd).not.toHaveBeenCalled();
+});

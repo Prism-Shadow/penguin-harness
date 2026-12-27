@@ -4,7 +4,7 @@
  *   penguin run -m <msg> [--project-id <id>] [--agent-id <id>] [--workspace <path>]
  *               [--model-id <id> --provider <group>] [--approve <mode>]
  *               [--thinking <level>] [--session <session_id>] [--title <title>]
- *               [--background] [--goal [budget]] [--json] [--server <url>]
+ *               [--background] [--goal [budget]] [--mode <name>]... [--json] [--server <url>]
  *
  * The CLI is a thin client: it creates a Session over the API (or reuses `--session`),
  * POSTs the task, subscribes to the SSE stream and renders records until the task
@@ -23,6 +23,9 @@
  * - `--title` names the Session (the manual rename the Web App's "Rename chat" does —
  *   the auto-title generator never overwrites it); with `--session` it renames the
  *   reused Session instead. Checked client-side (checkSessionTitle) before any request.
+ * - `--mode` (repeatable) switches a conversation mode of the agent's on for the Session, as
+ *   the Web App's menu beside "+" does; with `--session` it adds to the ones already on. A
+ *   mode the agent does not have is refused by the server.
  * - `--background`: POST the task and exit immediately, printing the session id
  *   (`{"sessionId"}` under `--json`) — the task keeps running on the server.
  * - `--json` (non-background): suppress rendering; print `{sessionId, status, text}`
@@ -61,6 +64,7 @@ import {
   pinThinkingLevel,
   renameSession,
   resolveWorkspace,
+  setSessionModes,
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
@@ -85,6 +89,12 @@ export function registerRunCommand(run: Command, t: Messages): void {
     .option("--background", t.run.background)
     .option("--timeout <duration>", t.common.timeout)
     .option("--goal [budget]", t.run.goal)
+    .option(
+      "--mode <name>",
+      t.run.mode,
+      (name: string, names: string[]) => [...names, name],
+      [] as string[],
+    )
     .option("--json", t.common.json)
     .option("--server <url>", t.common.server)
     .action(async (opts) => {
@@ -147,6 +157,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
         timeoutMs = parsed;
       }
       const mode = resolveApprovalMode(opts.approve, t);
+      const conversationModes = opts.mode as string[];
       const thinking = resolveThinkingLevel(opts.thinking, t);
       const json = opts.json === true;
       // The title is checked BEFORE the Session is created, so a bad title fails fast
@@ -167,6 +178,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
           await client.request("PATCH", `/api/sessions/${session.sessionId}`, {
             approvalMode: mode,
           });
+        }
+        if (conversationModes.length > 0) {
+          const modes = [...new Set([...(session.modes ?? []), ...conversationModes])];
+          await setSessionModes(client, session.sessionId, modes);
         }
       } else {
         // Inside a harness agent, unspecified fields default to the CALLING session's
@@ -190,6 +205,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
             : caller
               ? { approvalMode: caller.approvalMode }
               : {}),
+          ...(conversationModes.length > 0 ? { modes: conversationModes } : {}),
           source: "cli",
         });
         if (thinking === undefined && caller?.thinkingLevel !== undefined) {

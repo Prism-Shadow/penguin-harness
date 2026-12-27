@@ -140,7 +140,7 @@ An installed hook is a plain Node script, run as a subprocess the way Claude Cod
 ### Stop hooks
 
 ```text
-stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl" }
+stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl", "modes": [] }
         // plus "wake": true when the hook is asked again after its `wake_after_s`
 stdout  nothing = no opinion; otherwise
         { "decision": "continue" | "stop",   // continue: `input` becomes the next Task's user message
@@ -183,7 +183,7 @@ The continual-learning window is the Task itself: its records in the Trace, star
 A hook package can also name `pre_tool_use` commands: they appear in its `hooks.json`, generated from the plugin's `hooks.pre_tool_use`. The engine consults them once per complete tool call, **before** the approval callback. They use the same subprocess contract, with the call itself inline:
 
 ```text
-stdin   { "hook": "pre_tool_use", "session_id", "trace_path",
+stdin   { "hook": "pre_tool_use", "session_id", "trace_path", "modes",
           "tool_name": "exec_command", "tool_call_id": "…", "arguments": "<raw argument JSON>" }
 stdout  nothing = no opinion; otherwise
         { "decision": "allow" | "deny",   // deny: refuse the call; allow: approve it without asking
@@ -204,7 +204,7 @@ No built-in plugin ships one. The point exists for custom guards: a project-spec
 The third point, `user_prompt`, runs **every time the user submits a prompt**, that is, for a `run` whose input carries text of the user's own: a user text whose `sender` is absent or `"user"`. Input someone else wrote does not fire it: a `server` input such as a scheduled task or a company-mode trigger, a subagent's `parent_agent` input, a stop hook's continuation, a background-task report, or mid-run steering. The engine consults the hooks once, after the Prompt is written to the Trace and before the Task's first request. Packages run in name order, and each package's commands in manifest order.
 
 ```text
-stdin   { "hook": "user_prompt", "session_id", "trace_path", "scratchpad_dir", "prompt" }
+stdin   { "hook": "user_prompt", "session_id", "trace_path", "scratchpad_dir", "modes", "prompt" }
 stdout  nothing = nothing to add; otherwise
         { "context": "<text sent right behind the user's message>" }
 exit    non-zero = failure (stderr's tail becomes the reason); a timeout (default 60 s) kills it
@@ -218,7 +218,9 @@ The scripts run on the hot path of every prompt. Keep them fast, set a tight `ti
 
 **Host-triggered commands.** A `user_prompt` command can carry `"trigger": "host"` in `hooks.json`; the default is `"prompt"`. Such a command stays out of the consult above and runs only when a host starts the package's own flow by name, through `Session.runUserPromptHook(name, prompt, extras)`. The Session supplies its own id, Trace path and scratchpad directory, and the host's `extras` join the stdin fields. The call returns the hook's answer, `{}` for an empty one, or `null` when the package is not installed or has no host-triggered command. The host then sends the `context` itself, stamped `sender: "harness"` right behind the user's message, as ordinary Task input; this path records no `hook` event either. An in-process `UserPromptHook` takes the same optional `trigger` field.
 
-The composer's switches are one shipped `host` use. A plugin whose card sets `composerMode` appears as a switch in the chat composer's **+** menu of every Agent that has its hook package; while the switch is on, each Task the Web App sends names the package in `promptHooks`, and the Server runs the command on the user's words through `runUserPromptHook` and sends its context right behind the message. The `plan` plugin's Plan mode is such a switch. A card that also sets `composerButton` shows its switch as a button under the text box as well, as the `evolve` plugin's [Self-Evolution Mode](/self-evolution-mode) does. A queued or interrupting message carries its contexts with it; a steered one carries none.
+Conversation modes are one shipped `host` use. A plugin whose card sets `composerMode` appears as a switch in the composer's **Conversation modes** menu on every Agent that has its hook package. Which modes are on is kept on the Session; with each message a person sends, the Server runs the commands of those modes on the user's words through `runUserPromptHook` and sends their contexts right behind the message, in the order of their names. The `plan` plugin's Plan mode and the `evolve` plugin's [Self-Evolution Mode](/self-evolution-mode) are modes. A queued or interrupting message carries its contexts with it; a steered one carries none.
+
+Every hook's stdin, at all three points, has `modes`: the names of the modes that are on. A package that is a mode is consulted while it is switched off too, so its `stop` and `pre_tool_use` commands check for their own name before they act. The list is fixed when a run starts, so one run is told one list. A subagent is told none.
 
 [Goal mode](/goal-mode) is the other: the goal plugin's `start.mjs` is marked `"trigger": "host"`. The Server runs it through `runUserPromptHook` for `goal: { budget }`, with `budget` added to its stdin; the script writes `GOAL.json` and answers with round 1's protocol message. The prompt that starts a goal is still a prompt the user submitted, so other packages' `user_prompt` hooks run on it as usual, and their contexts follow the goal's protocol message.
 
