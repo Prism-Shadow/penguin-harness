@@ -4,6 +4,16 @@
  * - Given an idle Session the flag is a no-op (`queued: false`, the task starts at once);
  *   given a busy one the input is held server-side (`queued: true`, where a plain POST is a
  *   409) and auto-starts as an ordinary task once the current run finishes.
+ * - Given a numbered start, retries get the same 202 while busy and after completion.
+ *   Changing the input or queue flag under that number is refused without queuing anything.
+ * - Given a busy Session, when two copies of one numbered follow-up arrive together, only
+ *   one queues. Replaying it after recall cannot put it back.
+ * - Given a busy refusal, when the caller retries once idle, the same number can start a Task.
+ * - Given identical text, when the caller uses different numbers or none, each send queues.
+ * - Given a recorded send, when another Session uses the number, it gets its own result.
+ * - Given two members using one number, when one loses access, only the other can replay.
+ * - Given the admin's browser and local API token, the same number can start one Task each.
+ * - Given an invalid request number, when the caller sends it, nothing starts.
  * - A queued follow-up can be recalled with its content, and then never starts; one already
  *   started (or recalled) answers 409 `follow_up_started`.
  * - The SSE subscribe snapshot carries the queued list, so a reloaded page can still recall.
@@ -21,18 +31,27 @@ import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "../src/api/types.js";
 import type { RecallStore } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  provisionUser,
+  tokenClient,
+  waitFor,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 describe("follow-up queue route", () => {
   let t: TestApp;
   let api: ReturnType<typeof apiClient>;
+  let member: ReturnType<typeof apiClient>;
   let SID: string;
   let runs: string[][];
 
   beforeAll(async () => {
     t = await createTestApp();
     api = apiClient(t.app, (await provisionUser(t.app, "queuer")).cookie);
+    member = apiClient(t.app, (await provisionUser(t.app, "colleague")).cookie);
   });
   afterAll(async () => {
     await t.cleanup();
@@ -42,10 +61,11 @@ describe("follow-up queue route", () => {
   // run's input.
   beforeEach(() => {
     SID = uniqueSessionId();
-    runs = [];
+    const sessionRuns: string[][] = [];
+    runs = sessionRuns;
     const session = fakeSession(SID, {
       async *run(input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
-        runs.push(input.map((m) => (m.payload as { text?: string }).text ?? ""));
+        sessionRuns.push(input.map((m) => (m.payload as { text?: string }).text ?? ""));
         const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-fu" });
         yield tc;
         yield approvalDecision(await opts.approve(tc), "tc-fu");
@@ -89,6 +109,126 @@ describe("follow-up queue route", () => {
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
     t.deps.manager.decideApproval(SID, "tc-fu", "allow");
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
+  });
+
+  const input = [{ type: "text", text: "same message" }];
+  const numbered = { input, clientRequestId: "task.A_b:1-".padEnd(128, "x") };
+
+  async function finishRun() {
+    await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
+    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
+  }
+
+  it("replays a start even after completion and refuses changed input or flags", async () => {
+    const path = `/api/sessions/${SID}/tasks`;
+    const first = await api.post(path, numbered);
+    expect(first.status).toBe(202);
+    const replay = await api.post(path, numbered);
+    expect(replay.status).toBe(202);
+    expect(await replay.json()).toEqual(await first.json());
+    const changed = { ...numbered, input: [{ type: "text", text: "different" }] };
+    expect((await api.post(path, changed)).status).toBe(400);
+    expect((await api.post(path, { ...numbered, queueIfBusy: true })).status).toBe(400);
+    expect(t.deps.manager.pendingFollowUpCount(SID)).toBe(0);
+    await finishRun();
+    expect((await api.post(path, numbered)).status).toBe(202);
+    expect(t.deps.manager.statusOf(SID)).toBe("idle");
+    expect(runs).toEqual([["same message"]]);
+  });
+
+  it("concurrent retries queue once and a later replay cannot undo recall", async () => {
+    const path = `/api/sessions/${SID}/tasks`;
+    await api.post(path, { input });
+    const send = () => api.post(path, { ...numbered, queueIfBusy: true });
+    const copies = await Promise.all([send(), send()]);
+    const pending = t.deps.manager.pendingFollowUpsOf(SID);
+    expect(pending).toHaveLength(1);
+    expect((await api.delete(`/api/sessions/${SID}/follow-ups/${pending[0]!.id}`)).status).toBe(
+      200,
+    );
+    for (const res of [...copies, await send()]) {
+      expect(res.status).toBe(202);
+      expect(await res.json()).toEqual({ sessionId: SID, queued: true });
+    }
+    expect(t.deps.manager.pendingFollowUpCount(SID)).toBe(0);
+    await finishRun();
+    expect(runs).toHaveLength(1);
+  });
+
+  it("a busy refusal leaves the request number free to start once idle", async () => {
+    const path = `/api/sessions/${SID}/tasks`;
+    await api.post(path, { input });
+    expect((await api.post(path, numbered)).status).toBe(409);
+    await finishRun();
+    expect((await api.post(path, numbered)).status).toBe(202);
+    await finishRun();
+    expect(runs).toHaveLength(2);
+  });
+
+  it("identical follow-ups with distinct or absent numbers each queue", async () => {
+    const path = `/api/sessions/${SID}/tasks`;
+    await api.post(path, { input });
+    for (const clientRequestId of ["a", "b", undefined, undefined]) {
+      expect((await api.post(path, { input, queueIfBusy: true, clientRequestId })).status).toBe(
+        202,
+      );
+    }
+    const pending = t.deps.manager.pendingFollowUpsOf(SID);
+    expect(pending).toHaveLength(4);
+    for (const { id } of pending) await api.delete(`/api/sessions/${SID}/follow-ups/${id}`);
+    await finishRun();
+  });
+
+  it("the same number in another Session returns that Session's own result", async () => {
+    const other = uniqueSessionId();
+    adoptSession(t.deps, fakeSession(other), { projectId: "queuer-default_project" });
+    for (const id of [SID, other]) {
+      const res = await api.post(`/api/sessions/${id}/tasks`, numbered);
+      expect(res.status).toBe(202);
+      expect(await res.json()).toMatchObject({ sessionId: id });
+    }
+    await waitFor(() => t.deps.manager.statusOf(other) === "idle");
+    await finishRun();
+  });
+
+  it("members get their own receipts and cannot replay one after losing access", async () => {
+    const members = "/api/projects/queuer-default_project/members";
+    expect((await api.post(members, { userId: "colleague" })).status).toBe(201);
+    const path = `/api/sessions/${SID}/tasks`;
+    const body = { ...numbered, queueIfBusy: true };
+    const first = await api.post(path, body);
+    const second = await member.post(path, body);
+    expect((await api.delete(members + "/colleague")).status).toBe(204);
+    expect(await first.json()).toMatchObject({ queued: false });
+    expect(await second.json()).toMatchObject({ queued: true });
+    expect((await member.post(path, body)).status).toBe(404);
+    const replay = await api.post(path, body);
+    expect(await replay.json()).toMatchObject({ queued: false });
+    const [queued] = t.deps.manager.pendingFollowUpsOf(SID);
+    await api.delete(`/api/sessions/${SID}/follow-ups/${queued!.id}`);
+    await finishRun();
+  });
+
+  it("the admin's browser and local API token use independent request numbers", async () => {
+    const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    const token = tokenClient(t.app, t.deps.authService.localApiToken()!);
+    const id = uniqueSessionId();
+    adoptSession(t.deps, fakeSession(id));
+    const path = `/api/sessions/${id}/tasks`;
+    expect((await admin.post(path, numbered)).status).toBe(202);
+    await waitFor(() => t.deps.manager.statusOf(id) === "idle");
+    const body = { ...numbered, input: [{ type: "text", text: "agent task" }] };
+    expect((await token.post(path, body)).status).toBe(202);
+    await waitFor(() => t.deps.manager.statusOf(id) === "idle");
+  });
+
+  it("refuses invalid request numbers without starting a Task", async () => {
+    for (const clientRequestId of [null, 1, "", "bad id", "a/b", "x".repeat(129)]) {
+      const res = await api.post(`/api/sessions/${SID}/tasks`, { input, clientRequestId });
+      expect(res.status).toBe(400);
+    }
+    expect(runs).toEqual([]);
   });
 
   it("recall (#287): DELETE withdraws a queued follow-up with its content; the rest auto-start", async () => {

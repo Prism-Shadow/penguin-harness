@@ -5,6 +5,8 @@
  * - An image staged on its own reaches the run as the very bytes that were uploaded, and the
  *   staged copy is gone once the message is accepted.
  * - A staged file lands in the Session scratchpad as an attached file, exactly as an inline one.
+ * - Given a staged file consumed by a numbered send, when the same request arrives again,
+ *   it gets the original 202 without a second file or run.
  * - A refused message keeps its staged uploads, so sending the same draft again works.
  * - A steering message names staged images and files the same way.
  * - An image over the image ceiling is refused while it uploads, with nothing left staged.
@@ -140,6 +142,26 @@ describe("staged uploads", () => {
     const file = path.join(scratchpadDir(t.root, PROJECT_ID, "default_agent"), SID, "results.csv");
     expect(await fs.readFile(file, "utf8")).toBe("col1,col2\n1,2\n");
     expect(promptText(runs[0]!)).toContain("[attached file: ");
+  });
+
+  it("replays a send after its upload is consumed without another file or run", async () => {
+    const bytes = new TextEncoder().encode("notes");
+    const { uploadId } = await stage(api, bytes, "file", "notes.txt", "text/plain");
+    const body = {
+      clientRequestId: "with-file",
+      input: [{ type: "file", fileName: "notes.txt", uploadId }],
+    };
+    const pathToTask = `/api/sessions/${SID}/tasks`;
+    const first = await api.post(pathToTask, body);
+    expect(first.status).toBe(202);
+    await waitFor(() => runs.length === 1);
+    expect(await stagedFiles()).toEqual([]);
+    const replay = await api.post(pathToTask, body);
+    expect(replay.status).toBe(202);
+    expect(await replay.json()).toEqual(await first.json());
+    const dir = path.join(scratchpadDir(t.root, PROJECT_ID, "default_agent"), SID);
+    expect(await fs.readdir(dir)).toEqual(["notes.txt"]);
+    expect(runs).toHaveLength(1);
   });
 
   it("keeps the staged uploads of a refused message, so the same draft sends on retry", async () => {

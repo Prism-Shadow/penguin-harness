@@ -785,6 +785,13 @@ export interface QuickStartItem {
 export interface TaskCreateRequest {
   input: TaskInputPart[];
   /**
+   * Use a fresh ID for each intentional send. For two minutes after acceptance, the same
+   * server process answers a repeat of the same JSON request with its original 202 result.
+   * Scoped to user, sign-in method and Session. Reusing an ID with changed input is a 400.
+   * Use 1–128 ASCII letters, digits, dots, underscores, colons or hyphens.
+   */
+  clientRequestId?: string;
+  /**
    * Queue instead of 409 when a Task/compaction is already in progress: the input is held
    * server-side and auto-starts as an ordinary next task once the session returns to idle
    * (in queue order, one at a time). The response then carries `queued: true`.

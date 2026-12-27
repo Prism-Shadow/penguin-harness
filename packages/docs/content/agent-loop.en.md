@@ -527,6 +527,10 @@ Closing the span is what keeps the conversation that follows visible: every read
 - Within a Session: only one Task or one compaction runs at a time. The Server answers a new Task with `409` while one is running or compacting, unless the request sets `queueIfBusy`, which queues it as a follow-up.
 - A [Subagent](/tools) is an independent Session with its own Trace and loop. Its messages are forwarded to the parent tagged with `origin`.
 
+When a client calls `POST /api/sessions/:sessionId/tasks`, it can send a fresh `clientRequestId` for each deliberate send. If the connection drops, repeat the same JSON body with that ID. The same server process checks access again and returns the original `202` result for the same user, sign-in method and Session, even if the queued message has since been recalled. A changed request with that ID gets `400`.
+
+The receipt lasts two minutes after acceptance. After that, after a server restart or when sending without an ID, check the conversation and the follow-up queue before resending. A second request can start another Task.
+
 ## Side channels
 
 - **Session titles**: `session.generateTitle()` is a one-shot out-of-band LLM call — no tools, no system Prompt, thinking off. It never enters history or Trace.

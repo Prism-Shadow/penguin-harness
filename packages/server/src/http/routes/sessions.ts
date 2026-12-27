@@ -95,6 +95,7 @@ import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/s
 import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { sseEndpoint, streamRevocation } from "../sse.js";
+import { TaskReceipts } from "../task-receipts.js";
 import {
   badRequest,
   listingViewOfRequest,
@@ -1307,9 +1308,24 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     });
   });
 
+  const receipts = new TaskReceipts();
   app.post("/:sessionId/tasks", async (c) => {
+    // Check current access on every request, including a replay of an accepted send.
     const row = resolveSession(c);
     const body = await readJson(c);
+    const result = await receipts.submit(
+      { userId: c.var.user.userId, via: c.var.sessionVia, sessionId: row.sessionId },
+      body,
+      () => submitTask(c, row, body),
+    );
+    return c.json(result, 202);
+  });
+
+  async function submitTask(
+    c: Context<AppEnv>,
+    row: SessionRow,
+    body: Record<string, unknown>,
+  ): Promise<TaskCreateResponse> {
     // Staged uploads (`{uploadId}` parts) become the inline parts they stand for before anything
     // validates them, so every rule below reads one shape. The staged copies are deleted only
     // once the input is accepted: a refused send keeps them for the composer's retry.
@@ -1374,7 +1390,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       });
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
-      return c.json({ sessionId } satisfies TaskCreateResponse, 202);
+      return { sessionId };
     }
     const parsed = parseTaskInput(body, limits);
     // Follow-up queue: with queueIfBusy, a busy session enqueues the input instead of 409
@@ -1425,10 +1441,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         if (sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       }
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
-      return c.json(
-        { sessionId, queued, ...(steered ? { steered } : {}) } satisfies TaskCreateResponse,
-        202,
-      );
+      return { sessionId, queued, ...(steered ? { steered } : {}) };
     } catch (err) {
       // The Task never started, so nothing references these files and nothing will ever clean
       // them up — and the Web keeps the chips on failure, so the user's retry would otherwise
@@ -1436,7 +1449,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       await removeAttachments(written);
       throw err;
     }
-  });
+  }
 
   // Mid-run steering: queue a user message for the running Task; core delivers it between
   // turns as a standalone `[user_steering]` user message, with any images following it as
