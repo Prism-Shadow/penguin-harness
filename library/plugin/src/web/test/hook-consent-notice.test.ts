@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { HookConsentView, HookProposalItem } from "@prismshadow/penguin-library-plugin/types";
 import { HookConsentNotice } from "@prismshadow/penguin-library-plugin/web/hook-consent/hook-consent-notice";
 import { hookConsentEvents } from "@prismshadow/penguin-library-plugin/web/hook-consent/store";
-import { S } from "@prismshadow/penguin-web/internal";
+import { LocaleProvider, S } from "@prismshadow/penguin-web/internal";
 import {
   button,
   click,
@@ -48,7 +48,7 @@ const view = (...proposals: HookProposalItem[]): HookConsentView => ({
   packages: [],
 });
 
-const notice = () => mount(h(HookConsentNotice, TARGET));
+const notice = () => mount(h(LocaleProvider, null, h(HookConsentNotice, TARGET)));
 const changed = () =>
   hookConsentEvents.event(
     { type: "hook_consent_changed", projectId: "p1", agentId: "helper" },
