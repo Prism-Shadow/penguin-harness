@@ -217,6 +217,18 @@ export function packageTarball(arg: string): string | null {
   }
 }
 
+/** Do not let a checkout above TMPDIR silently supply a missing dependency. */
+function trialTempDir(): string {
+  const candidates = process.platform === "win32" ? [os.tmpdir()] : [os.tmpdir(), "/tmp"];
+  for (const candidate of candidates) {
+    for (let dir = fs.realpathSync(candidate); ; dir = path.dirname(dir)) {
+      if (fs.existsSync(path.join(dir, "node_modules"))) break;
+      if (dir === path.dirname(dir)) return candidate;
+    }
+  }
+  throw new Error("Choose a temporary directory outside a node_modules search path");
+}
+
 /**
  * Unpacks a package tarball into a fresh scratch directory and hands that directory to `use`; the
  * scratch directory is removed after, whatever `use` did. The tarball's one top-level directory
@@ -353,30 +365,46 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
     .action(async (tarball: string) => {
       const file = packageTarball(tarball);
       if (!file) throw new Error(t.plugin.tryFailed(tarball));
-      await withUnpackedTarball(t, file, async (dir) => {
-        // Keep npm, module hooks and the plugin's imports out of this CLI process.
-        const root = path.dirname(dir);
-        const trial = fileURLToPath(import.meta.resolve("@prismshadow/penguin-server/try-plugin"));
-        const result = spawnSync(process.execPath, [trial, file, dir], {
+      let trial: string;
+      try {
+        trial = fileURLToPath(import.meta.resolve("@prismshadow/penguin-server/try-plugin"));
+      } catch {
+        throw new Error(t.plugin.tryUnavailable);
+      }
+      const root = fs.mkdtempSync(path.join(trialTempDir(), "penguin-try-"));
+      try {
+        const web = process.env.PENGUIN_WEB_DIST;
+        const result = spawnSync(process.execPath, ["--no-global-search-paths", trial, file], {
           cwd: root,
           encoding: "utf8",
+          stdio: ["ignore", "ignore", "pipe"],
           env: {
-            ...process.env,
+            PATH: process.env.PATH,
+            SystemRoot: process.env.SystemRoot,
             HOME: root,
             USERPROFILE: root,
+            TMPDIR: root,
+            TEMP: root,
+            TMP: root,
             PENGUIN_HOME: root,
+            PENGUIN_WEB_DIST: web ? path.resolve(web) : undefined,
+            npm_config_offline: process.env.npm_config_offline,
+            npm_config_registry: process.env.npm_config_registry,
             npm_config_cache: path.join(root, ".npm"),
-            PENGUIN_WEB_DB: path.join(root, "web.db"),
             ELECTRON_RUN_AS_NODE: "1",
           },
         });
         if (result.error) throw result.error;
-        if (result.status !== 0 || !result.stdout.trim()) {
-          throw new Error(`${t.plugin.tryFailed(file)}: ${result.stderr.trim()}`);
+        // A plugin can print to stdout and exit(0) before the host finishes.
+        const report = path.join(root, "result.txt");
+        if (result.status !== 0 || !fs.existsSync(report)) {
+          const reason = result.stderr?.trim() || result.signal || "Plugin load did not finish";
+          throw new Error(`${t.plugin.tryFailed(file)}: ${reason}`);
         }
-        if (result.stderr) process.stderr.write(result.stderr);
-        process.stdout.write(result.stdout);
-      });
+        process.stdout.write(fs.readFileSync(report, "utf8"));
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
     });
 
   plugin

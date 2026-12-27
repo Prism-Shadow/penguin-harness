@@ -17,6 +17,7 @@ export interface PluginText {
     /** `penguin plugin build`: write a package directory's ifaces.json with this harness's own generator. */
     buildDesc: string;
     tryDesc: string;
+    tryUnavailable: string;
     tryFailed(file: string): string;
     linkDesc: string;
     /** `link --overwrite`: replace the name's installed package or earlier link. */
@@ -122,6 +123,7 @@ export const pluginEn: PluginText = {
       "Replace the package already on the server: another version, or the same version again for a package without server modules (a package directory or .tgz only)",
     tryDesc:
       "Install and load a trusted npm tarball in a temporary Home. Runs npm scripts and plugin code",
+    tryUnavailable: "Run plugin try with the full PenguinHarness installation, not a pushed CLI",
     tryFailed: (file) => `Could not load ${file}`,
     buildDesc:
       "Build a local plugin package directory: write its ifaces.json with this PenguinHarness's own generator (penguin-kit build; no npm, no network), then read it the way the plugin library will",
@@ -213,6 +215,7 @@ export const pluginZh: PluginText = {
     overwriteOpt:
       "替换服务端上已安装的该包：其他版本，或不含服务端模块的包的同一版本（仅用于插件包目录或 .tgz）",
     tryDesc: "在临时 Home 中试装并加载可信的 npm 包。会运行 npm 脚本和插件代码",
+    tryUnavailable: "请使用完整安装的 PenguinHarness 运行 plugin try，推送的单文件 CLI 不支持试装",
     tryFailed: (file) => `无法加载 ${file}`,
     buildDesc:
       "构建本机的插件包目录：用本 PenguinHarness 自带的生成器（penguin-kit build）写出它的 ifaces.json（不需要 npm，也不联网），再按插件库的方式读取一遍",

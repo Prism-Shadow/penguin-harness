@@ -445,6 +445,28 @@ describe("penguin plugin install and try <file.tgz>", () => {
     expect(server.requests).toHaveLength(0);
   }, 30_000);
 
+  it("admits data packages without pretending to load a server module", async () => {
+    const file = await packed({
+      "package/package.json": JSON.stringify({ name: "native-bin", version: "1.0.0" }),
+    });
+    expect(await cli(["plugin", "try", file])).toBe(0);
+    expect(out()).toContain("native-bin@1.0.0: package.json (no runtime modules)");
+  }, 30_000);
+
+  it("does not treat a plugin exiting with help text as a successful load", async () => {
+    const file = await packed({
+      "package/package.json": JSON.stringify({
+        name: "@acme/notes",
+        version: "1.0.0",
+        main: "./index.js",
+      }),
+      "package/index.js": 'console.log("usage"); process.exit(0);',
+      "package/ifaces.json": table("@acme/notes", {}),
+    });
+    expect(await cli(["plugin", "try", file])).toBe(1);
+    expect(stderr.join("")).toContain("Plugin load did not finish");
+  }, 30_000);
+
   it("names the server entry and the file it imports only from the checkout", async () => {
     await fs.writeFile(path.join(work, "database.js"), "export default 1;");
     const file = await packed({
