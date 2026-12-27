@@ -477,7 +477,6 @@ export const footprints: Record<string, Footprint> = {
     },
     owns: [
       "library/model",
-      "plugins/multimodal-tools",
       ...under(
         PROJECT,
         "audio-detect.ts",
@@ -539,15 +538,29 @@ export const footprints: Record<string, Footprint> = {
       [
         `${CONFIG}#Models`,
         `${CONFIG}#Group connection`,
-        "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md",
         "plugins/model-development/skills/ollama/SKILL.md#Register with PenguinHarness",
         "plugins/model-development/skills/vllm/SKILL.md#Register with PenguinHarness",
       ],
       [
         ".agents/skills/penguin-harness-dev/reference/model-catalog.md",
         ".agents/skills/penguin-harness-dev/SKILL.md#Core never special-cases a model, provider or gateway",
-        "plugins/multimodal-tools/README.md",
       ],
+    ),
+  },
+
+  multimodal: {
+    usage: {
+      person: t("应用中心 → 图像工作室", "App Center → Image Studio"),
+      agent: t("penguin tools search", "penguin tools search"),
+    },
+    owns: ["plugins/multimodal-tools"],
+    documents: documents(
+      ["models#Default model settings"],
+      [
+        "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md",
+        "plugins/multimodal-tools/skills/deep-research/SKILL.md",
+      ],
+      ["plugins/multimodal-tools/README.md"],
     ),
   },
 
