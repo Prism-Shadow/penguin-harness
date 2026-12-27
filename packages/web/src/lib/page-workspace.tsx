@@ -176,10 +176,10 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   }
   const lastScope = useRef(lifetime.scope);
   useLayoutEffect(() => {
-    if (lastScope.current === lifetime.scope) return;
     lastScope.current = lifetime.scope;
-    clearDockPages();
-  }, [lifetime.scope]);
+    // Release transient dock tabs on scope change and when sign-out unmounts the shell.
+    return clearDockPages;
+  }, [lifetime.scope, clearDockPages]);
   const currentId = current?.id;
   const title = current?.title;
   const nativeFullScreen =
