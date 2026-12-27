@@ -155,14 +155,12 @@ class PenguinProduct {
         ?.isFile() === true;
     const manifestPath = process.env.PENGUIN_RELEASE_MANIFEST?.trim();
     const harnessManifest = path.join(this.config.root, "hmr", "harness.json");
-    // Reopening an installed Home never requires its original release inputs.
-    if (hasInstalledManifest) {
-      this.installedPlugins = path.join(installDir, "app-plugins");
-      this.config.webDist = path.join(installDir, "web-dist");
-    }
+    const pushed = fs.existsSync(harnessManifest);
+    if (!hasInstalledManifest && (!manifestPath || pushed)) return;
+    this.installedPlugins = path.join(installDir, "app-plugins");
+    this.config.webDist = path.join(installDir, "web-dist");
     if (!manifestPath) return;
     const resolvedManifest = path.resolve(manifestPath);
-    const pushed = fs.existsSync(harnessManifest);
     if (pushed || (hasInstalledManifest && !fs.existsSync(resolvedManifest))) {
       const reason = pushed ? "existing hmr/harness.json found" : "manifest file is absent";
       console.warn(
@@ -175,19 +173,29 @@ class PenguinProduct {
       throw new Error("PENGUIN_RELEASE_REGISTRY is required when PENGUIN_RELEASE_MANIFEST is set");
     }
     await this.runTracked(async () => {
-      const prepared = await prepareManifestInstall({
+      this.manifestInstall = await prepareManifestInstall({
         manifestPath: resolvedManifest,
         registry,
         homeDir: this.config.root,
         installDir,
       });
-      this.manifestInstall = prepared;
-      this.config.webDist = prepared.webDistDir;
     });
   }
 
+  private async stopManifestInstall(): Promise<void> {
+    const installer = this.manifestInstall;
+    this.manifestInstall = undefined;
+    if (installer !== undefined) {
+      installer.close();
+      await Promise.race([
+        installer.completed,
+        new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
+      ]);
+    }
+  }
+
   private startManifestInstall(): void {
-    if (this.manifestInstall === undefined || !this.manifestInstall.needsInstall) return;
+    if (this.manifestInstall === undefined) return;
     if (this.reassemble === undefined) {
       throw new Error("Harness reassemble handle not available for manifest promotion");
     }
@@ -195,7 +203,7 @@ class PenguinProduct {
   }
 
   private async startPlatform(): Promise<void> {
-    const bundle = this.manifestInstall?.needsInstall
+    const bundle = this.manifestInstall
       ? {
           ...packagedPlatform,
           iface: PlatformIface,
@@ -258,10 +266,7 @@ class PenguinProduct {
 
   private reportWebDist(): void {
     console.log(`Web dist: ${this.config.webDist}`);
-    if (
-      !this.manifestInstall?.needsInstall &&
-      !fs.existsSync(path.join(this.config.webDist, "index.html"))
-    ) {
+    if (!this.manifestInstall && !fs.existsSync(path.join(this.config.webDist, "index.html"))) {
       console.warn(
         `[server] Web dist has no index.html; the Web App answers 404 unless a pushed web ` +
           `version is restored. Build packages/web or point PENGUIN_WEB_DIST at a build.`,
@@ -270,7 +275,7 @@ class PenguinProduct {
   }
 
   private async syncCarriedImage(): Promise<void> {
-    if (this.manifestInstall !== undefined || this.installedPlugins !== undefined) return;
+    if (this.installedPlugins !== undefined) return;
     this.progress.step("sync-harness-image");
     await this.runTracked(async () => {
       const outcome = await syncCarriedImage(this.config.root, carriedBody());
@@ -317,12 +322,11 @@ class PenguinProduct {
     // Skip pre-loading when a pushed platform is committed in harness.json or when first-launch /
     // delta manifest installation is booting CorePlatformModule first.
     const manifest = await readManifest(this.config.root);
-    if (manifest?.platform !== undefined || this.manifestInstall?.needsInstall) return;
+    if (manifest?.platform !== undefined || this.manifestInstall) return;
     registerPlatformHostSharedModules();
     const lock = await readPluginsLock(this.config.root);
     if (lock !== null) {
-      const activeAppPluginsDir =
-        this.manifestInstall?.appPluginsDir ?? this.installedPlugins ?? defaultAppPluginsDir();
+      const activeAppPluginsDir = this.installedPlugins ?? defaultAppPluginsDir();
       let requiredSet: ReadonlySet<string> = new Set();
       try {
         requiredSet = new Set(readAppPluginNames(activeAppPluginsDir));
@@ -345,7 +349,7 @@ class PenguinProduct {
       undefined,
       this.host,
       hmr,
-      this.manifestInstall?.appPluginsDir ?? this.installedPlugins,
+      this.installedPlugins,
       this.manifestInstall?.appPluginsOptions ??
         (this.installedPlugins !== undefined
           ? { required: readAppPluginNames(this.installedPlugins) }
@@ -447,15 +451,7 @@ class PenguinProduct {
    * channels, docs sync, SQLite DB, and plugins.
    */
   private async teardown(): Promise<void> {
-    const installer = this.manifestInstall;
-    this.manifestInstall = undefined;
-    if (installer !== undefined) {
-      installer.close();
-      await Promise.race([
-        installer.completed,
-        new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
-      ]);
-    }
+    await this.stopManifestInstall();
     const host = this.host;
     this.host = undefined;
     if (host !== undefined) {
@@ -511,13 +507,7 @@ class PenguinProduct {
   private async shutdown(signal: string, exitCode?: number): Promise<void> {
     this.progress.done();
     console.log(`Received ${signal}, shutting down…`);
-    if (this.manifestInstall !== undefined) {
-      this.manifestInstall.close();
-      await Promise.race([
-        this.manifestInstall.completed,
-        new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
-      ]);
-    }
+    await this.stopManifestInstall();
     if (this.activeStartup !== undefined) {
       await this.activeStartup.catch(() => {});
     }

@@ -66,14 +66,10 @@ export interface ManifestInstallConfig {
   readonly registry: string;
   readonly homeDir: string;
   readonly installDir: string;
-  readonly requiredAppPlugins?: readonly string[];
   readonly fetchImpl?: typeof fetch;
 }
 
 export interface PreparedManifestInstall {
-  readonly needsInstall: boolean;
-  readonly appPluginsDir: string;
-  readonly webDistDir: string;
   readonly appPluginsOptions: Pick<AppPluginsRoot, "required" | "coreOnly" | "onboardingPlugins">;
   readonly completed: Promise<void>;
   getStatus(): OnboardingStatus;
@@ -313,12 +309,11 @@ async function fetchBootstrapPackage(
 
 /**
  * Resolves `PENGUIN_RELEASE_MANIFEST` + `PENGUIN_RELEASE_REGISTRY` for `boot.ts`.
- * When all manifest packages are already verified on disk, returns `needsInstall: false`
- * so normal full `PlatformModule` boot proceeds without mounting Onboarding.
+ * Return an installer only when work remains. An installed Home boots normally.
  */
 export async function prepareManifestInstall(
   cfg: ManifestInstallConfig,
-): Promise<PreparedManifestInstall> {
+): Promise<PreparedManifestInstall | undefined> {
   if (!fetchableAddress(cfg.registry)) {
     throw new Error(`Refused release registry address: ${cfg.registry}`);
   }
@@ -332,15 +327,6 @@ export async function prepareManifestInstall(
   const stageDir = path.join(cfg.installDir, ".stage");
   const manifestLibraries = manifest.packages.filter((p) => p.role === "library");
   const libraryNames = manifestLibraries.map((p) => p.name);
-
-  if (cfg.requiredAppPlugins && cfg.requiredAppPlugins.length > 0) {
-    const missing = cfg.requiredAppPlugins.filter((name) => !libraryNames.includes(name));
-    if (missing.length > 0) {
-      throw new Error(
-        `Release manifest is missing required library packages: ${missing.join(", ")}`,
-      );
-    }
-  }
 
   const dbPkg = manifest.packages.find((p) => p.role === "library" && p.name === CORE_DB_PKG);
   if (!dbPkg) {
@@ -370,28 +356,9 @@ export async function prepareManifestInstall(
       await publishMetadata();
       await pruneRetiredAppPlugins(appPluginsDir, manifest);
     }
-    const readyStatus: OnboardingStatus = {
-      phase: "ready",
-      fetched: manifest.packages.length,
-      total: manifest.packages.length,
-      name: "PenguinHarness is ready",
-      registry: cfg.registry,
-      homePath: cfg.homeDir,
-    };
-    return {
-      needsInstall: false,
-      appPluginsDir,
-      webDistDir,
-      appPluginsOptions: { required: libraryNames },
-      completed: Promise.resolve(),
-      getStatus: () => ({ ...readyStatus }),
-      start: () => {},
-      close: () => {},
-    };
+    return undefined;
   }
 
-  const dbNeedsFetch = changed.includes(dbPkg);
-  const onboardingNeedsFetch = changed.includes(onboardingPkg);
   const remaining = changed.filter((pkg) => pkg !== dbPkg && pkg !== onboardingPkg);
   const incomingRoot = path.join(stageDir, "incoming");
   const incomingAppPlugins = path.join(incomingRoot, "app-plugins");
@@ -404,32 +371,20 @@ export async function prepareManifestInstall(
     ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}),
   };
 
-  const stagedPackages: ReleasePackage[] = [];
-  const liveCoreReady = hasBootableCoreDb(appPluginsDir);
-  if (!liveCoreReady) {
-    // Brand-new or incomplete Home: place minimal Core DB so CorePlatformModule can boot, and list
-    // only CORE_DB_PKG in app-plugins/package.json until full promotion commits in change.write().
-    if (dbNeedsFetch) {
-      await fetchBootstrapPackage(dbPkg, destFor(appPluginsDir, webDistDir, dbPkg), fetchOpts);
-    }
-    await writeAppPluginsManifest(appPluginsDir, [dbPkg]);
-  } else if (dbNeedsFetch) {
-    // Existing Home upgrading DB: keep V1's live app-plugins untouched until change.write().
-    await fetchBootstrapPackage(
-      dbPkg,
-      destFor(incomingAppPlugins, incomingWebDist, dbPkg),
-      fetchOpts,
-    );
-    stagedPackages.push(dbPkg);
+  // Only an empty Home needs a live DB before promotion. All other replacements
+  // (including an existing DB) stay in incoming until reassemble owns the swap.
+  const newHome = !hasBootableCoreDb(appPluginsDir);
+  const stagedPackages = changed.filter((pkg) => !newHome || pkg !== dbPkg);
+  for (const pkg of [dbPkg, onboardingPkg]) {
+    if (!changed.includes(pkg)) continue;
+    const dir = newHome && pkg === dbPkg ? appPluginsDir : incomingAppPlugins;
+    await fetchBootstrapPackage(pkg, pkgDirAt(dir, pkg.name), fetchOpts);
   }
-
-  let onboardingLoadDir = destFor(appPluginsDir, webDistDir, onboardingPkg);
-  if (onboardingNeedsFetch) {
-    const incomingOnboardingDir = destFor(incomingAppPlugins, incomingWebDist, onboardingPkg);
-    await fetchBootstrapPackage(onboardingPkg, incomingOnboardingDir, fetchOpts);
-    stagedPackages.push(onboardingPkg);
-    onboardingLoadDir = incomingOnboardingDir;
-  }
+  if (newHome) await writeAppPluginsManifest(appPluginsDir, [dbPkg]);
+  const onboardingLoadDir = pkgDirAt(
+    changed.includes(onboardingPkg) ? incomingAppPlugins : appPluginsDir,
+    onboardingPkg.name,
+  );
 
   let status: OnboardingStatus = {
     phase: "installing",
@@ -442,11 +397,7 @@ export async function prepareManifestInstall(
   let retryWake: (() => void) | null = null;
   let closed = false;
   let mode: "core" | "full" = "core";
-  let started = false;
-  let resolveCompleted!: () => void;
-  const completed = new Promise<void>((resolve) => {
-    resolveCompleted = resolve;
-  });
+  let running: Promise<void> | undefined;
 
   const controller: OnboardingController = {
     getStatus: () => ({ ...status }),
@@ -475,127 +426,117 @@ export async function prepareManifestInstall(
     });
   };
 
+  async function install(reassemble: (change?: ReassemblyChange) => Promise<boolean>) {
+    let index = 0;
+    while (index < remaining.length) {
+      if (closed) return;
+      const pkg = remaining[index]!;
+      status = {
+        ...status,
+        phase: "installing",
+        fetched: index + 1,
+        name: `${pkg.name}@${pkg.version}`,
+        error: undefined,
+      };
+      const dest = destFor(incomingAppPlugins, incomingWebDist, pkg);
+      try {
+        await fetchAndExtractPackage(pkg, dest, fetchOpts);
+        index += 1;
+      } catch (err) {
+        if (closed) return;
+        await waitForRetry("installing", `${pkg.name}@${pkg.version}`, err);
+      }
+    }
+
+    while (!closed) {
+      status = {
+        ...status,
+        phase: "booting",
+        fetched: remaining.length + 1,
+        name: "Starting PenguinHarness…",
+        error: undefined,
+      };
+      const backupRoot = path.join(
+        stageDir,
+        `rollback-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      );
+      const undo: Array<() => Promise<void>> = [];
+      const restore = async () => {
+        mode = "core";
+        // The old tree can already be disposed: never wait for its HTTP retry route.
+        let failures = 0;
+        while (undo.length) {
+          try {
+            await undo[undo.length - 1]!();
+            undo.pop();
+          } catch (err) {
+            const delay = RETRY_DELAYS_MS[failures++];
+            if (delay === undefined) throw err;
+            status = { ...status, name: "Restoring previous installation" };
+            await new Promise((resolve) => setTimeout(resolve, delay));
+          }
+        }
+        await fsp.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
+      };
+      try {
+        const ok = await reassemble({
+          write: async () => {
+            try {
+              for (const [idx, pkg] of stagedPackages.entries()) {
+                const live = destFor(appPluginsDir, webDistDir, pkg);
+                const incoming = destFor(incomingAppPlugins, incomingWebDist, pkg);
+                if (fs.existsSync(live)) {
+                  await moveForPromotion(live, path.join(backupRoot, String(idx)), undo);
+                }
+                await moveForPromotion(incoming, live, undo);
+              }
+              await snapshotFile(path.join(appPluginsDir, "package.json"), undo);
+              await snapshotFile(markerPath, undo);
+              await publishMetadata();
+              mode = "full";
+            } catch (err) {
+              await restore();
+              throw err;
+            }
+          },
+          undo: restore,
+        });
+        if (!ok) throw new Error("Harness failed to promote to full PlatformModule");
+        await fsp.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
+        await fsp.rm(incomingRoot, { recursive: true, force: true }).catch(() => {});
+        await pruneRetiredAppPlugins(appPluginsDir, manifest).catch(() => {});
+        status = { ...status, phase: "ready", name: "PenguinHarness is ready" };
+        return;
+      } catch (err) {
+        // A failed rollback or an ambiguous activation must not delete the last good copy.
+        if (undo.length) {
+          console.error("[install] backups retained at", backupRoot, err);
+          status = { ...status, phase: "error", failedAt: "booting", error: String(err) };
+          return;
+        }
+        if (closed) return;
+        await waitForRetry("booting", "PenguinHarness", err);
+      }
+    }
+  }
+
   return {
-    needsInstall: true,
-    appPluginsDir,
-    webDistDir,
     appPluginsOptions: {
       required: libraryNames,
       coreOnly: () => mode === "core",
       onboardingPlugins: [onboardingPlugin],
     },
-    completed,
-    getStatus: () => ({ ...status }),
-    start(reassemble: (change?: ReassemblyChange) => Promise<boolean>): void {
-      if (started || closed) return;
-      started = true;
-      void (async () => {
-        try {
-          let index = 0;
-          while (index < remaining.length) {
-            if (closed) return;
-            const pkg = remaining[index]!;
-            status = {
-              ...status,
-              phase: "installing",
-              fetched: index + 1,
-              name: `${pkg.name}@${pkg.version}`,
-              error: undefined,
-            };
-            const dest = destFor(incomingAppPlugins, incomingWebDist, pkg);
-            try {
-              await fetchAndExtractPackage(pkg, dest, fetchOpts);
-              stagedPackages.push(pkg);
-              index += 1;
-            } catch (err) {
-              if (closed) return;
-              await waitForRetry("installing", `${pkg.name}@${pkg.version}`, err);
-            }
-          }
-
-          while (!closed) {
-            status = {
-              ...status,
-              phase: "booting",
-              fetched: remaining.length + 1,
-              name: "Starting PenguinHarness…",
-              error: undefined,
-            };
-            const backupRoot = path.join(
-              stageDir,
-              `rollback-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            );
-            const undo: Array<() => Promise<void>> = [];
-            const restore = async () => {
-              mode = "core";
-              // The old tree can already be disposed: never wait for its HTTP retry route.
-              let failures = 0;
-              while (undo.length) {
-                try {
-                  await undo[undo.length - 1]!();
-                  undo.pop();
-                } catch (err) {
-                  const delay = RETRY_DELAYS_MS[failures++];
-                  if (delay === undefined) throw err;
-                  status = { ...status, name: "Restoring previous installation" };
-                  await new Promise((resolve) => setTimeout(resolve, delay));
-                }
-              }
-              await fsp.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
-            };
-            try {
-              const ok = await reassemble({
-                write: async () => {
-                  try {
-                    for (const [idx, pkg] of stagedPackages.entries()) {
-                      const live = destFor(appPluginsDir, webDistDir, pkg);
-                      const incoming = destFor(incomingAppPlugins, incomingWebDist, pkg);
-                      if (fs.existsSync(live)) {
-                        await moveForPromotion(live, path.join(backupRoot, String(idx)), undo);
-                      }
-                      await moveForPromotion(incoming, live, undo);
-                    }
-                    await snapshotFile(path.join(appPluginsDir, "package.json"), undo);
-                    await snapshotFile(markerPath, undo);
-                    await publishMetadata();
-                    mode = "full";
-                  } catch (err) {
-                    await restore();
-                    throw err;
-                  }
-                },
-                undo: restore,
-              });
-              if (!ok) throw new Error("Harness failed to promote to full PlatformModule");
-              await fsp.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
-              await fsp.rm(incomingRoot, { recursive: true, force: true }).catch(() => {});
-              await pruneRetiredAppPlugins(appPluginsDir, manifest).catch(() => {});
-              status = { ...status, phase: "ready", name: "PenguinHarness is ready" };
-              return;
-            } catch (err) {
-              // A failed rollback or an ambiguous activation must not delete the last good copy.
-              if (undo.length) {
-                console.error("[install] backups retained at", backupRoot, err);
-                status = { ...status, phase: "error", failedAt: "booting", error: String(err) };
-                return;
-              }
-              if (closed) return;
-              await waitForRetry("booting", "PenguinHarness", err);
-            }
-          }
-        } finally {
-          resolveCompleted();
-        }
-      })();
+    get completed() {
+      return running ?? Promise.resolve();
     },
-    close(): void {
+    getStatus: controller.getStatus,
+    start(reassemble) {
+      if (!closed) running ??= install(reassemble);
+    },
+    close() {
       closed = true;
-      if (retryWake !== null) {
-        const wake = retryWake;
-        retryWake = null;
-        wake();
-      }
-      if (!started) resolveCompleted();
+      retryWake?.();
+      retryWake = null;
     },
   };
 }

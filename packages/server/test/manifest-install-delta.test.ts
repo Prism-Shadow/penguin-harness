@@ -24,7 +24,7 @@ import path from "node:path";
 import * as tar from "tar";
 import { describe, expect, it } from "vitest";
 import { packageTarballUrl } from "../src/install/fetch.js";
-import { prepareManifestInstall } from "../src/install/run.js";
+import { prepareManifestInstall, type PreparedManifestInstall } from "../src/install/run.js";
 
 const TARGET = `${process.platform}-${process.arch}`;
 const RUNTIME_PKG = `@prismshadow/penguin-runtime-node-${TARGET}`;
@@ -206,7 +206,7 @@ function testRegistry(homeDir: string, installDir: string) {
   return state;
 }
 
-async function promote(install: Awaited<ReturnType<typeof prepareManifestInstall>>) {
+async function promote(install: PreparedManifestInstall) {
   install.start(async (change) => {
     await change?.write();
     return true;
@@ -257,8 +257,8 @@ describe("manifest installer unified staging and package delta", () => {
         assetV1,
       ]);
 
-      const first = await prepare(v1Path);
-      expect(first.needsInstall).toBe(true);
+      const first = (await prepare(v1Path))!;
+      expect(first).toBeDefined();
       await promote(first);
       expect(first.getStatus().phase).toBe("ready");
       expect(requestedUrls).toHaveLength(5); // db, onboarding, web, setting, asset
@@ -307,7 +307,7 @@ describe("manifest installer unified staging and package delta", () => {
       expect(marker.packages).toBeUndefined();
       expect(fs.existsSync(path.join(installDir, ".web-install.json"))).toBe(false);
       requestedUrls.length = 0;
-      expect((await prepare(v1Path)).needsInstall).toBe(false);
+      expect(await prepare(v1Path)).toBeUndefined();
       expect(requestedUrls).toEqual([]);
       const mtimesBefore = unchangedPaths.map((p) => fs.statSync(p).mtimeMs);
 
@@ -324,8 +324,8 @@ describe("manifest installer unified staging and package delta", () => {
       ]);
 
       requestedUrls.length = 0;
-      const second = await prepare(v2Path);
-      expect(second.needsInstall).toBe(true);
+      const second = (await prepare(v2Path))!;
+      expect(second).toBeDefined();
       await promote(second);
       expect(second.getStatus().phase).toBe("ready");
       expect(requestedUrls).toEqual([packageTarballUrl(registry, settingV2)]);
@@ -335,7 +335,7 @@ describe("manifest installer unified staging and package delta", () => {
       );
 
       // If rollback stays blocked, preserve the only copy of the last good Setting.
-      const blocked = await prepare(v1Path);
+      const blocked = (await prepare(v1Path))!;
       const stage = path.join(installDir, ".stage");
       const busy = path.join(stage, "incoming", "app-plugins", SETTING_PKG);
       blocked.start(async (change) => {
@@ -402,7 +402,7 @@ describe("manifest installer unified staging and package delta", () => {
         settingV1,
         onboardingV1,
       ]);
-      const p1 = await prepare(v1Path);
+      const p1 = (await prepare(v1Path))!;
       await promote(p1);
 
       // Upgrade db + onboarding only: must NOT silently skip either bootstrap package!
@@ -415,8 +415,8 @@ describe("manifest installer unified staging and package delta", () => {
         settingV1,
         onboardingV2,
       ]);
-      const p2 = await prepare(v2Path);
-      expect(p2.needsInstall).toBe(true);
+      const p2 = (await prepare(v2Path))!;
+      expect(p2).toBeDefined();
       expect(requestedUrls).toEqual([
         packageTarballUrl(registry, dbV2),
         packageTarballUrl(registry, onboardingV2),
@@ -434,7 +434,7 @@ describe("manifest installer unified staging and package delta", () => {
         ),
       ).toContain("db-v2");
 
-      // Host-only bump (0.2.25): 0 downloads, needsInstall: false, marker updated to 0.2.25.
+      // Host-only bump (0.2.25): 0 downloads, no installer, marker updated to 0.2.25.
       requestedUrls.length = 0;
       const v3Path = await release("0.2.25", [
         runtimeV1,
@@ -445,7 +445,7 @@ describe("manifest installer unified staging and package delta", () => {
         onboardingV2,
       ]);
       const p3 = await prepare(v3Path);
-      expect(p3.needsInstall).toBe(false);
+      expect(p3).toBeUndefined();
       expect(requestedUrls).toEqual([]);
       const marker = JSON.parse(
         fs.readFileSync(path.join(installDir, "installed-manifest.json"), "utf8"),
@@ -506,7 +506,7 @@ describe("manifest installer unified staging and package delta", () => {
         onboardingV1,
         retiredAssetV1,
       ]);
-      const p1 = await prepare(v1Path);
+      const p1 = (await prepare(v1Path))!;
       await promote(p1);
       expect(p1.getStatus().phase).toBe("ready");
 
@@ -520,8 +520,8 @@ describe("manifest installer unified staging and package delta", () => {
         settingV2,
         onboardingV1,
       ]);
-      const p2 = await prepare(v2Path);
-      expect(p2.needsInstall).toBe(true);
+      const p2 = (await prepare(v2Path))!;
+      expect(p2).toBeDefined();
       const onboardingCreated =
         await p2.appPluginsOptions.onboardingPlugins![0]!.modules[0]!.create(
           { use: {}, contributions: {}, resources: {} as never, effect: () => {} },
@@ -620,7 +620,7 @@ describe("manifest installer unified staging and package delta", () => {
         "0.2.23",
       );
       const verifyV1Intact = await prepare(v1Path);
-      expect(verifyV1Intact.needsInstall).toBe(false);
+      expect(verifyV1Intact).toBeUndefined();
 
       // Go offline and trigger Retry: staged .stage/incoming packages were preserved by undo(),
       // so V2 promotes with zero network hits and prunes retired directories + empty scope dir.
