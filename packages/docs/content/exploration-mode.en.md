@@ -45,9 +45,12 @@ A [hook](/agent-loop#hooks) is a small program that runs at fixed moments of you
 
 Good to know:
 
-- Only you, signed in to the app, can accept. An agent cannot, and neither can a command it runs, `penguin plugin install` included.
+- Accepting takes your own sign-in to the app. The API token an agent holds is refused, and what a command installs with it, `penguin plugin install` included, waits for you.
 - Your decision counts for the content you saw. If the files change after that, there is a new proposal.
 - An accepted change runs from the next task on, in open conversations too. What you undo or uninstall stops at once, also during a running task.
 - This applies to every agent that has Exploration Mode. For another agent, switch on **Ask me before a hook changes** on the same page.
 
-**This is not a sandbox.** A command that runs outside the [Agent Sandbox](/settings#sandbox), under the account the server runs as, can change the server's own files, and with them what counts as agreed.
+**This is not a sandbox.** Two things can still get round it:
+
+- A Workbench the agent wrote. Its server code runs inside the server, and its page acts with your sign-in while you have it open. Look at a Workbench's code before you open it, as you would with a hook.
+- A command that runs outside the [Agent Sandbox](/settings#sandbox), under the account the server runs as. It can change the server's own files, and with them what counts as agreed.
