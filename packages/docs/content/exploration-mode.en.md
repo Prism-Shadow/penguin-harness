@@ -52,5 +52,5 @@ Good to know:
 
 **This is not a sandbox.** Two things can still get round it:
 
-- A Workbench the agent wrote. Its server code runs inside the server, and its page acts with your sign-in while you have it open. Look at a Workbench's code before you open it, as you would with a hook.
+- A Workbench the agent wrote. Its server code runs inside the server, from the moment the agent's Workbenches are listed and without asking you. Its page acts with your sign-in while you have it open.
 - A command that runs outside the [Agent Sandbox](/settings#sandbox), under the account the server runs as. It can change the server's own files, and with them what counts as agreed.
