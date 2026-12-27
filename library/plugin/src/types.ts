@@ -787,7 +787,8 @@ export interface TaskCreateRequest {
   /**
    * Use a fresh ID for each intentional send. For two minutes after acceptance, the same
    * server process answers a repeat of the same JSON request with its original 202 result.
-   * Scoped to user, sign-in method and Session. Reusing an ID with changed input is a 400.
+   * Object key order does not matter. Scoped to user, sign-in method and Session. Reusing
+   * an ID with changed input is a 400. Each user may hold 256 recent numbered sends.
    * Use 1–128 ASCII letters, digits, dots, underscores, colons or hyphens.
    */
   clientRequestId?: string;

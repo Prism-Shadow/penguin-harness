@@ -6,6 +6,7 @@
  *   409) and auto-starts as an ordinary task once the current run finishes.
  * - Given a numbered start, retries get the same 202 while busy and after completion.
  *   Changing the input or queue flag under that number is refused without queuing anything.
+ *   The same fields in another JSON key order still replay the original receipt.
  * - Given a busy Session, when two copies of one numbered follow-up arrive together, only
  *   one queues. Replaying it after recall cannot put it back.
  * - Given a busy refusal, when the caller retries once idle, the same number can start a Task.
@@ -45,12 +46,14 @@ describe("follow-up queue route", () => {
   let t: TestApp;
   let api: ReturnType<typeof apiClient>;
   let member: ReturnType<typeof apiClient>;
+  let cookie: string;
   let SID: string;
   let runs: string[][];
 
   beforeAll(async () => {
     t = await createTestApp();
-    api = apiClient(t.app, (await provisionUser(t.app, "queuer")).cookie);
+    cookie = (await provisionUser(t.app, "queuer")).cookie;
+    api = apiClient(t.app, cookie);
     member = apiClient(t.app, (await provisionUser(t.app, "colleague")).cookie);
   });
   afterAll(async () => {
@@ -135,6 +138,24 @@ describe("follow-up queue route", () => {
     expect((await api.post(path, numbered)).status).toBe(202);
     expect(t.deps.manager.statusOf(SID)).toBe("idle");
     expect(runs).toEqual([["same message"]]);
+  });
+
+  it("replays a numbered send whose JSON keys arrive in another order", async () => {
+    const path = `/api/sessions/${SID}/tasks`;
+    const first = await api.post(path, numbered);
+    expect(first.status).toBe(202);
+    const replay = await t.app.request(path, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        clientRequestId: numbered.clientRequestId,
+        input: numbered.input,
+      }),
+    });
+    expect(replay.status).toBe(202);
+    expect(await replay.json()).toEqual(await first.json());
+    expect(runs).toEqual([["same message"]]);
+    await finishRun();
   });
 
   it("concurrent retries queue once and a later replay cannot undo recall", async () => {
