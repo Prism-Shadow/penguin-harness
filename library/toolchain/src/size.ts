@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { findPackageJSON } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -31,7 +31,7 @@ function dependency(file: string) {
 function buildRoot(dir: string, output: string) {
   const dist = resolve(dir, "dist") + sep;
   let root = dir;
-  while (!resolve(root, output).startsWith(dist)) {
+  while (!resolve(root, output).startsWith(dist) || !existsSync(resolve(root, output))) {
     if (root === dirname(root)) throw new Error("Cannot locate build root for " + output);
     root = dirname(root);
   }
@@ -41,15 +41,23 @@ function buildRoot(dir: string, output: string) {
 // A chunk may have several importers. Only start from entries that reach this output.
 function parents(meta: Meta, name: string, refs: Map<string, Set<string>>) {
   const from = new Map<string, string | undefined>();
+  const included = new Set<string>();
   const pending = new Set([name]);
   for (const output of pending) {
-    const entry = meta.outputs[output]?.entryPoint;
+    const out = meta.outputs[output]!;
+    for (const input of Object.keys(out.inputs)) included.add(input);
+    const entry = out.entryPoint;
     if (entry) from.set(entry, undefined);
     else for (const parent of refs.get(output) ?? []) pending.add(parent);
   }
-  for (const file of from.keys()) {
-    for (const edge of meta.inputs[file]?.imports ?? []) {
-      if (!edge.external && !from.has(edge.path)) from.set(edge.path, file);
+  // Prefer edges retained in this output. A re-export can disappear entirely, so
+  // fill in missing paths from the input graph without replacing retained paths.
+  for (const retainedOnly of [true, false]) {
+    for (const file of from.keys()) {
+      for (const edge of meta.inputs[file]?.imports ?? []) {
+        if (edge.external || from.has(edge.path)) continue;
+        if (!retainedOnly || included.has(edge.path)) from.set(edge.path, file);
+      }
     }
   }
   return from;
@@ -102,7 +110,7 @@ function analyze(dirs: string[], why?: string) {
         const key = resolve(root, input);
         let pkg = dependency(input);
         if (!pkg) {
-          const manifest = findPackageJSON(pathToFileURL(key));
+          const manifest = existsSync(key) && findPackageJSON(pathToFileURL(key));
           pkg = manifest ? relative(process.cwd(), dirname(manifest)) || "." : local;
         }
         if (why && why !== pkg) continue;
@@ -118,7 +126,8 @@ function analyze(dirs: string[], why?: string) {
           for (let p = from?.get(input); p; p = from?.get(p)) chain.unshift(p);
           paths.add(label);
           const names = chain.map((p) => dependency(p) ?? p);
-          lines.push(label + ": " + names.filter((n, i) => n !== names[i - 1]).join(" -> "));
+          const trace = names.filter((n, i) => n !== names[i - 1]).join(" -> ");
+          lines.push(label + (from?.has(input) ? " (candidate path): " + trace : ": " + input));
         }
       }
     }
@@ -149,7 +158,7 @@ export function registerSizeCommand(program: Command, io: PenguinKitIo) {
   program
     .command("size [dirs...]")
     .description("Show what contributes to JavaScript bundle size")
-    .option("-i, --why <package>", "Show one import path per matching output")
+    .option("-i, --why <package>", "Show a candidate import path per matching output")
     .addHelpText(
       "after",
       "\nReads dist/metafile-esm.json from tsup --metafile (default: current package)." +
