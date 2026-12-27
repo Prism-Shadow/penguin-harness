@@ -222,7 +222,8 @@ test("a place opened from the drawing leaves the route as it was", async ({ page
   await open(page);
   await route(page, "Write in Feishu").click();
   await drawing(page).getByRole("button", { name: "AI model" }).click();
-  await expect(page.locator(".map-panel")).toBeVisible();
+  // It hears Escape from the moment it takes the keyboard.
+  await expect(page.locator(".map-panel")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/map\/\?run=chat$/);
   await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
