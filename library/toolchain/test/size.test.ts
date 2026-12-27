@@ -1,45 +1,41 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join, normalize } from "node:path";
+import { basename, join } from "node:path";
 import { build } from "tsup";
 import { expect, it } from "vitest";
 import { runPenguinKit, type GenIfacesHost } from "../src/penguin-kit.js";
 
-it("traces each output back to its own entry when built from a parent directory", async () => {
+it("compares nested outputs using the build cwd even after sibling sources are removed", async () => {
   mkdirSync("dist", { recursive: true });
-  const dir = mkdtempSync("dist/pek-size-");
+  const root = mkdtempSync("dist/pek-size-");
   try {
-    mkdirSync(join(dir, "src/generated/src"), { recursive: true });
-    writeFileSync(join(dir, "package.json"), '{"type":"module","sideEffects":false}');
-    writeFileSync(join(dir, "a.ts"), 'export { value } from "./shared";');
-    writeFileSync(join(dir, "b.ts"), 'import "./a"; export { value } from "./via";');
-    writeFileSync(join(dir, "via.ts"), 'export { value } from "./src/generated/src/bridge";');
-    writeFileSync(
-      join(dir, "src/generated/src/bridge.ts"),
-      'export { value } from "../../../shared";',
-    );
-    writeFileSync(join(dir, "shared.ts"), "export const value = 42;");
+    const dir = join(root, "p");
+    const nested = basename(root) + "/p/dist/a";
+    const dep = join(root, "q");
+    mkdirSync(dir, { recursive: true });
+    mkdirSync(dep);
+    writeFileSync(join(dep, "package.json"), '{"type":"module"}');
+    writeFileSync(join(dep, "shared.ts"), "export const value = 42;");
+    writeFileSync(join(root, "a.ts"), 'export { value } from "./q/shared";');
+    writeFileSync(join(root, "b.ts"), 'export { value } from "./via";');
+    writeFileSync(join(root, "via.ts"), 'export { value } from "./q/shared";');
     await build({
       config: false,
-      entry: [join(dir, "a.ts"), join(dir, "b.ts")],
+      entry: { a: join(root, "a.ts"), [nested]: join(root, "b.ts") },
       outDir: join(dir, "dist"),
       format: ["esm"],
       splitting: false,
       metafile: true,
       silent: true,
     });
-    rmSync(join(dir, "shared.ts"));
+    rmSync(join(dep, "shared.ts"));
     let output = "";
     const write = (s: string) => (output += s);
-    const code = runPenguinKit(["size", dir, "-i", normalize(dir)], {} as GenIfacesHost, {
-      stdout: write,
-      stderr: write,
-    });
+    const args = ["size", dir, "--build-root", ".", "-i", dep];
+    const code = runPenguinKit(args, {} as GenIfacesHost, { stdout: write, stderr: write });
     expect(code, output).toBe(0);
-    expect(output).toContain(`${dir}/a.ts -> ${dir}/shared.ts`);
-    expect(output).toContain(
-      `${dir}/b.ts -> ${dir}/via.ts -> ${dir}/src/generated/src/bridge.ts -> ${dir}/shared.ts`,
-    );
+    expect(output).toContain(" | 2 | " + join(dep, "shared.ts"));
+    expect(output).toContain(root + "/via.ts");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });
