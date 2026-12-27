@@ -2111,7 +2111,7 @@ const multimodal: MapNodeInput[] = [
   tool("s2t", t("转写录音", "Transcribe"), t("语音转文字", "Speech to text"), {
     more: t("对话里的语音输入用的也是它。", "Voice input in a chat uses it too."),
   }),
-  tool("t2t", t("生成文字", "Write text"), t("交给另一个模型写", "By another model")),
+  tool("t2t", t("生成文字", "Write text"), t("交给另一个模型写", "By another AI")),
 ];
 
 const planned = (id: string, title: Text, line: Text, why: Text): MapNodeInput =>
