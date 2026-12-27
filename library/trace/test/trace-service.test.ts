@@ -1011,7 +1011,7 @@ describe("trace-service", () => {
     await writeTraceFile(root, P, A, "2026-07-07", s3, 1, [userText("c")]);
     await writeTraceFile(root, P, A, "2026-07-08", s4, 1, [userText("d")]);
     const sources = new SessionSources();
-    sources.set(s2, "cli"); // a program opened it and nobody kept it: archived by rule
+    sources.set(s2, "cli"); // a program opened it and nobody kept it: in the background by rule
     sources.set(s3, "user"); // meta seen, a person's conversation
     sources.set(s4, "subagent"); // its parent's Agent panel opens it: in no category
     const h = makeTraceHarness(root, {
@@ -1028,11 +1028,11 @@ describe("trace-service", () => {
     const byId = new Map(res.sessions!.map((x) => [x.sessionId, x]));
     expect(byId.get(S)!.category).toBe("archived");
     expect(byId.get(S)!.workspace).toBe("/ws/one");
-    expect(byId.get(s2)!.category).toBe("archived"); // untracked but registry-known
+    expect(byId.get(s2)!.category).toBe("background"); // untracked but registry-known
     expect(byId.get(s3)!.category).toBe("active");
     expect(byId.has(s4)).toBe(false);
-    expect(res.counts).toEqual({ active: 1, archived: 2 });
-    expect(res.workspaceCounts!["/ws/one"]).toEqual({ active: 0, archived: 1 });
+    expect(res.counts).toEqual({ active: 1, background: 1, archived: 1 });
+    expect(res.workspaceCounts!["/ws/one"]).toEqual({ active: 0, background: 0, archived: 1 });
     expect(res.workspaceCounts!["/ws/two"]).toEqual({ active: 1, background: 0, archived: 0 });
 
     // The category filter pages within one bucket; totalSessions is the bucket's count.
@@ -1044,14 +1044,14 @@ describe("trace-service", () => {
     );
     expect(active.sessions!.map((x) => x.sessionId)).toEqual([s3]);
     expect(active.totalSessions).toBe(1);
-    expect(active.counts).toEqual({ active: 1, archived: 2 });
+    expect(active.counts).toEqual({ active: 1, background: 1, archived: 1 });
     const archived = await h.service.agentTraces(
       P,
       A,
       { offset: 0, limit: 10 },
       { category: "archived" },
     );
-    expect(archived.sessions!.map((x) => x.sessionId)).toEqual([s2, S]);
+    expect(archived.sessions!.map((x) => x.sessionId)).toEqual([S]);
     h.close();
   });
 
@@ -1065,21 +1065,21 @@ describe("trace-service", () => {
     ]);
 
     const first = await service.agentTraces(P, A, { offset: 0, limit: 10 });
-    expect(first.sessions![0]!.category).toBe("archived");
+    expect(first.sessions![0]!.category).toBe("background");
     expect(first.sessions![0]!.workspace).toBe("/ws/run");
-    expect(first.counts).toEqual({ active: 0, archived: 1 });
+    expect(first.counts).toEqual({ active: 0, background: 1, archived: 0 });
     // The observation landed in the shared registry (single source of truth) at registration.
     expect(harness.sources.get(S)).toBe("cli");
     const reads = harness.traceIndex.counters.headReads;
 
     const second = await service.agentTraces(P, A, { offset: 0, limit: 10 });
-    expect(second.sessions![0]!.category).toBe("archived");
+    expect(second.sessions![0]!.category).toBe("background");
     expect(harness.traceIndex.counters.headReads).toBe(reads); // classification never re-reads
   });
 
   it("Agent-level paging: every Session is listed whichever client created it (no CLI filter)", async () => {
     const cliSid = "session-2026-07-06-09-00-00-11112222"; // untracked, user-created meta (a legacy CLI-direct run)
-    const childSid = "session-2026-07-07-08-00-00-33334444"; // untracked, a scheduled run -> archived by rule
+    const childSid = "session-2026-07-07-08-00-00-33334444"; // untracked, a scheduled run -> in the background by rule
     await writeTraceFile(root, P, A, "2026-07-06", cliSid, 1, [
       sessionMeta(metaPayload({ session_id: cliSid })),
       userText("cli run"),
@@ -1100,7 +1100,7 @@ describe("trace-service", () => {
     const listed = await h.service.agentTraces(P, A, { offset: 0, limit: 10 });
     expect(listed.sessions!.map((x) => x.sessionId)).toEqual([childSid, cliSid, webSid]);
     expect(listed.totalSessions).toBe(3);
-    expect(listed.counts).toEqual({ active: 2, archived: 1 });
+    expect(listed.counts).toEqual({ active: 2, background: 1, archived: 0 });
     h.close();
   });
 

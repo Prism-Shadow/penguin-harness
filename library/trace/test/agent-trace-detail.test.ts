@@ -142,7 +142,7 @@ describe("agent-trace-detail", () => {
     expect((await get(`${base()}?offset=1`, "owner")).status).toBe(400);
 
     // Category filter: pages within one bucket (totalSessions = the bucket's count);
-    // unknown values (the retired `background` among them) and category-without-limit are
+    // unknown values (the retired `subagent` among them) and category-without-limit are
     // client errors.
     const filtered = (await (
       await get(`${base()}?limit=10&category=archived`, "owner")
@@ -150,7 +150,7 @@ describe("agent-trace-detail", () => {
     expect(filtered.sessions).toEqual([]);
     expect(filtered.totalSessions).toBe(0);
     expect((await get(`${base()}?limit=10&category=bogus`, "owner")).status).toBe(400);
-    expect((await get(`${base()}?limit=10&category=background`, "owner")).status).toBe(400);
+    expect((await get(`${base()}?limit=10&category=subagent`, "owner")).status).toBe(400);
     expect((await get(`${base()}?category=active`, "owner")).status).toBe(400);
   });
 

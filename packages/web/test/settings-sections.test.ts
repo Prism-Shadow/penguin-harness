@@ -102,6 +102,7 @@ describe("contributed pages", () => {
       "general",
       "appearance",
       "shortcuts",
+      "background",
       "archived",
       "account",
       "browser",

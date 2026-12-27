@@ -10,10 +10,10 @@ describe("mergeCounts", () => {
   it("sums each category across the sources that reported", () => {
     expect(
       mergeCounts([
-        { active: 2, archived: 1 },
-        { active: 3, background: 0, archived: 0 },
+        { active: 2, background: 4, archived: 1 },
+        { active: 3, background: 1, archived: 0 },
       ]),
-    ).toEqual({ active: 5, archived: 1 });
+    ).toEqual({ active: 5, background: 5, archived: 1 });
   });
 
   it("a source that could not answer contributes nothing — and nobody counting is not zero", () => {

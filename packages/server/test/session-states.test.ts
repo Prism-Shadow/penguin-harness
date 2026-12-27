@@ -33,9 +33,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  assistantText,
   requestBegin,
+  requestEnd,
   sessionMeta,
   subagentEvent,
+  taskEnd,
   toolCall,
   userText,
 } from "@prismshadow/penguin-core";
@@ -43,6 +46,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type {
   ArchivedSessionsBatchResponse,
+  MessagesResponse,
   ServerEvent,
   SessionInfo,
   SessionResponse,
@@ -80,9 +84,13 @@ describe("session states", () => {
   });
 
   /** A Session with a Trace whose head records `source`, then the `extra` records. */
-  async function seed(source: SessionSource = "user", extra: AmspRecord[] = []): Promise<string> {
+  async function seed(
+    source: SessionSource = "user",
+    extra: AmspRecord[] = [],
+    fields: Parameters<typeof sessionRow>[1] = {},
+  ): Promise<string> {
     const sessionId = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(sessionId, { hasTrace: true }));
+    t.deps.sessionsRepo.insert(sessionRow(sessionId, { hasTrace: true, ...fields }));
     const meta = {
       session_id: sessionId,
       model_id: "m1",
@@ -152,7 +160,7 @@ describe("session states", () => {
 
       const starts: Record<string, () => Response | Promise<Response>> = {
         message: () => say(id, "go on"),
-        goal: () => say(id, "reach it", { goal: { budget: null } }),
+        goal: () => say(id, "reach it", { goal: { budget: -1 } }),
         "steer or queue": () => say(id, "and this", { steerIfBusy: true }),
         steer: () => api.post(`/api/sessions/${id}/steer`, { text: "left" }),
         retry: () => api.post(`/api/sessions/${id}/retry`, {}),
@@ -196,11 +204,18 @@ describe("session states", () => {
     });
 
     it("can still be read, renamed and forked", async () => {
-      const id = await seed();
+      const id = await seed("user", [
+        requestBegin(),
+        assistantText("done"),
+        requestEnd("completed"),
+        taskEnd(),
+      ]);
       await archive(id);
-      expect((await api.get(`/api/sessions/${id}/messages`)).status).toBe(200);
+      const read = await api.get(`/api/sessions/${id}/messages`);
+      const { messages } = (await read.json()) as MessagesResponse;
+      const position = messages.findLast((m) => m.payload.type === "text")!.tracePosition;
       expect((await api.patch(`/api/sessions/${id}`, { title: "Put away" })).status).toBe(200);
-      const fork = await api.post(`/api/sessions/${id}/fork`, {});
+      const fork = await api.post(`/api/sessions/${id}/fork`, { position });
       expect(fork.status, await fork.clone().text()).toBe(201);
       const made = ((await fork.json()) as SessionResponse).session;
       expect(made).toMatchObject({ archived: false, attachment: "attached" });
@@ -241,7 +256,10 @@ describe("session states", () => {
 
     it("takes its subagents with it, by the parent's route or their own", async () => {
       const child = await seed("subagent");
-      const parent = await seed("user", [subagentEvent(child)]);
+      // The conversation was there before the subagent it spawned.
+      const parent = await seed("user", [subagentEvent(child)], {
+        createdAt: `${DAY}T08:00:00.000Z`,
+      });
       await archive(parent);
       const { runs } = stage(child);
       const viaParent = () =>

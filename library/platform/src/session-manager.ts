@@ -2465,6 +2465,8 @@ export class SessionManager {
    * and the content itself is what a recall (recallSteering) hands back to the composer.
    */
   steer(sessionId: string, input: AmspRecord[], recall: RecallStore, driver?: string): void {
+    // Asked before `not_running`, which tells the caller to send a task: that is refused as well.
+    if (this.archive.markedArchived(sessionId)) throw sessionArchived();
     const entry = this.entries.get(sessionId);
     if (entry && this.steerRunning(entry, input, recall, driver)) {
       return;
