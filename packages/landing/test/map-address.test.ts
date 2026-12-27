@@ -21,6 +21,7 @@ describe("an address", () => {
       tree: null,
       mark: null,
       run: null,
+      modules: null,
     };
     for (const address of [
       nothing,
@@ -29,6 +30,8 @@ describe("an address", () => {
       { ...nothing, tree: "code" as const },
       { ...nothing, tree: "cli" as const, mark: "session" },
       { ...nothing, run: "chat" as const },
+      { ...nothing, modules: "plug-in" as const, mark: "HttpModule.routes" },
+      { ...nothing, modules: "update" as const },
     ])
       expect(read(writeAddress(address))).toEqual(address);
   });
@@ -40,9 +43,10 @@ describe("an address", () => {
     });
   });
 
-  it("names no tree or route that is not there, and marks nothing without a tree", () => {
+  it("names no tree or route that is not there, and marks nothing without a view", () => {
     expect(read("/map/?run=moon").run).toBeNull();
     expect(read("/map/?tree=moon&mark=chat")).toMatchObject({ tree: null, mark: null });
+    expect(read("/map/?modules=moon&mark=goal")).toMatchObject({ modules: null, mark: null });
     expect(read("/map/libraries/session/?tree=cli&mark=chat")).toMatchObject({
       id: "libraries/session",
       tree: null,

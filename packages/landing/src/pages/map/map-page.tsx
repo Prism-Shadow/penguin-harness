@@ -20,6 +20,7 @@ import { CopyButton } from "../../components/map/copy-button";
 import { Drawer } from "../../components/map/drawer";
 import { Features } from "../../components/map/features/features";
 import { Know } from "../../components/map/know";
+import { Modules } from "../../components/map/modules/modules";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
 import { Runs } from "../../components/map/runs/runs";
 import { MapStateContext } from "../../components/map/state";
@@ -45,7 +46,7 @@ interface PlaceResult extends SiteSearchResult {
   id: string;
 }
 
-type PartName = "features" | "runs" | "structure" | "takePart" | "know";
+type PartName = "features" | "runs" | "modules" | "structure" | "takePart" | "know";
 
 function Part({ name, children }: { name: PartName; children: ReactNode }) {
   return (
@@ -118,7 +119,10 @@ export function MapPage() {
   const still = location.state?.still === true;
   useEffect(() => {
     if (selected === null || still) return;
-    const chosen = inPlace ? '.runs-steps [aria-expanded="true"]' : '[aria-pressed="true"]';
+    // `data-choice`: what a part has chosen for itself, whichever place is open.
+    const chosen = inPlace
+      ? '.runs-steps [aria-expanded="true"]'
+      : '[aria-pressed="true"]:not([data-choice])';
     const reveal = () => {
       const boxes = [...root.current!.querySelectorAll<HTMLElement>(chosen)].filter(
         (box) => box.getClientRects().length > 0,
@@ -204,6 +208,9 @@ export function MapPage() {
         </Part>
         <Part name="runs">
           <Runs nodes={nodes} selected={selected} onSelect={choose} />
+        </Part>
+        <Part name="modules">
+          <Modules />
         </Part>
         <Part name="structure">
           <Structure repositories={atlas?.repositories ?? null} />

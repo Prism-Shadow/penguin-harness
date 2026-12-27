@@ -847,6 +847,48 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         model: { title: "AI model", note: "you choose" },
       },
     },
+    modules: {
+      title: "Modules and hot update",
+      views: "Choose a view",
+      view: { "plug-in": "How a module plugs in", update: "Hot update" },
+      plugins: "Plugins",
+      own: "Built-in modules",
+      kernel: {
+        name: "Kernel",
+        note: "checks the whole module tree before it starts",
+        checks: ["needs met", "slots exist", "data fits"],
+      },
+      about: "About this plugin",
+      filled: (own, plugins) =>
+        [
+          own > 0 && `${own} from built-in modules`,
+          plugins > 0 && `${plugins} ${plugins === 1 ? "plugin" : "plugins"}`,
+        ]
+          .filter(Boolean)
+          .join(", ") || "Nothing in this repository uses it yet",
+      times: (n) => (n === 1 ? "once" : `${n} times`),
+      drawing: "What happens as the version changes",
+      steps: "Steps",
+      requests: { name: "New requests", note: "from the page and the CLI" },
+      push: { name: "Code of the new version" },
+      old: "Old version",
+      new: "New version",
+      parts: ["Server", "CLI", "Page"],
+      layer: {
+        name: "HMR layer",
+        note: "stays all the time",
+        keeps: ["Open terminals", "SSH connections", "Database", "Running Tasks"],
+      },
+      lines: {
+        "old>layer": "hands over",
+        "layer>new": "takes over",
+        "old>new": "switch",
+        "new>old": "back",
+      },
+      held: "waiting",
+      tasks:
+        "If the new version cannot take over a running Task, the Task stops and is started again.",
+    },
     takePart: {
       title: "Take part",
       paste: "Paste it into Claude Code or the like",

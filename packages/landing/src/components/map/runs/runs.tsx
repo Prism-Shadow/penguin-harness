@@ -136,7 +136,7 @@ export function Runs({ nodes, selected, onSelect }: RunsProps) {
     () => readAddress(location.pathname, location.search),
     [location.pathname, location.search],
   );
-  const bare = [address.id, address.at, address.tree, address.run].every((one) => one === null);
+  const bare = Object.values(address).every((one) => one === null);
   const view = useMemo((): View => {
     const named = routeOf(address.at);
     if (named) return { route: named, step: address.at };

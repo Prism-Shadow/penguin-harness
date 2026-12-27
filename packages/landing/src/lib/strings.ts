@@ -857,6 +857,40 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         model: { title: "AI 模型", note: "由你选" },
       },
     },
+    /** How a module plugs in, and the hot update; names and steps are in lib/map/{modules,update}.ts. */
+    modules: {
+      title: "模块与热更新",
+      views: "选一种看法",
+      view: { "plug-in": "模块怎样接入", update: "热更新" },
+      plugins: "插件",
+      own: "自带模块",
+      kernel: {
+        name: "内核",
+        note: "启动前检查整棵模块树",
+        checks: ["需要的都有", "接口存在", "数据格式对"],
+      },
+      about: "了解这个插件",
+      filled: (own: number, plugins: number) =>
+        [own > 0 && `自带模块 ${own} 处`, plugins > 0 && `插件 ${plugins} 个`]
+          .filter(Boolean)
+          .join("，") || "这个仓库里还没有谁用",
+      times: (n: number) => `${n} 处`,
+      drawing: "换版本时发生什么",
+      steps: "步骤",
+      requests: { name: "新请求", note: "来自页面和 CLI" },
+      push: { name: "新版本的代码" },
+      old: "旧版本",
+      new: "新版本",
+      parts: ["服务端", "CLI", "页面"],
+      layer: {
+        name: "HMR 层",
+        note: "不换，一直在",
+        keeps: ["打开的终端", "SSH 连接", "数据库", "正在做的 Task"],
+      },
+      lines: { "old>layer": "交出", "layer>new": "接上", "old>new": "切换", "new>old": "退回" },
+      held: "等着",
+      tasks: "新版本接不上正在做的 Task 时，它会先停下，再自动接着做。",
+    },
     /** Part 4: how to take part, and which Skill for what. */
     takePart: {
       title: "参与开发",
