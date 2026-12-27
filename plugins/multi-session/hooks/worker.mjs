@@ -14,7 +14,7 @@ writeJson(recordOf(scratchpad, "turn.json"), { at: new Date().toISOString() });
 
 emit({
   context: `[worker]
-The user handed you this from another conversation and sees how you stand on a board there. When the work is over, and only then, say what came of it in one line in the user's language, in plain words (the shell reads backticks and $), then give your reply:
+The user handed you the message above from another conversation and sees how you stand on a board there. When the work is over, and only then, say what came of it in one line, in the language of the message above, in plain words (the shell reads backticks and $), then give your reply:
 
 penguin worker report done "<what is there now>"
 penguin worker report failed "<what stopped you, and what would help>"
