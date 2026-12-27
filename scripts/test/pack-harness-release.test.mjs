@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
+import { parseReleaseManifest } from "../lib/release-manifest.mjs";
 import { libraryPluginPackages, stageAppPlugins } from "../lib/app-plugins.mjs";
 import { packAppPluginArchives } from "../deploy.mjs";
 import { composeManifest, packHarnessRelease, packHostPackage } from "../pack-harness-release.mjs";
@@ -362,4 +363,13 @@ it("packHostPackage rejects invalid, universal, mismatched, or unbuilt host targ
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it("requires explicit release pins and target on the installation side", () => {
+  const doc = JSON.parse(composeManifest(RELEASE, INDEX));
+  assert.deepEqual(parseReleaseManifest(doc), doc);
+  assert.throws(() => parseReleaseManifest({ ...doc, target: undefined }), /target/);
+  assert.throws(() => parseReleaseManifest({ ...doc, schemaVersion: undefined }), /schemaVersion/);
+  doc.packages[0].integrity = undefined;
+  assert.throws(() => parseReleaseManifest(doc), /sha512/);
 });

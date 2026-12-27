@@ -162,12 +162,11 @@ class PenguinProduct {
     }
     if (!manifestPath) return;
     const resolvedManifest = path.resolve(manifestPath);
-    if (
-      fs.existsSync(harnessManifest) ||
-      (hasInstalledManifest && !fs.existsSync(resolvedManifest))
-    ) {
+    const pushed = fs.existsSync(harnessManifest);
+    if (pushed || (hasInstalledManifest && !fs.existsSync(resolvedManifest))) {
+      const reason = pushed ? "existing hmr/harness.json found" : "manifest file is absent";
       console.warn(
-        `[server] skipping PENGUIN_RELEASE_MANIFEST (${resolvedManifest}) and continuing with the existing Home`,
+        `[server] ${reason}; skipping PENGUIN_RELEASE_MANIFEST (${resolvedManifest}) and continuing with the existing Home`,
       );
       return;
     }

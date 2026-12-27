@@ -15,7 +15,7 @@ import {
 } from "@prismshadow/penguin-library-plugin/registry-fetch";
 import { extractTarballToDirectory } from "@prismshadow/penguin-library-plugin/tarball";
 import { stageAppPlugin } from "../../../../scripts/lib/app-plugins.mjs";
-import type { ReleasePackage } from "./manifest.js";
+import type { ReleasePackage } from "../../../../scripts/lib/release-manifest.mjs";
 
 export const INSTALL_RECEIPT_FILE = ".penguin-install.json";
 

@@ -27,27 +27,22 @@ import {
   parseReleaseManifest,
   type ReleaseManifest,
   type ReleasePackage,
-} from "./manifest.js";
+} from "../../../../scripts/lib/release-manifest.mjs";
 
 const CORE_DB_PKG = "@prismshadow/penguin-library-db";
 const ONBOARDING_PKG = "@penguinharness/onboarding";
 const INSTALLED_MARKER = "installed-manifest.json";
-const WEB_INSTALL_RECEIPT = ".web-install.json";
 const HOST_PKG = "@prismshadow/penguin-server";
 const RETRY_DELAYS_MS = [250, 750] as const;
 const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
 
-interface InstalledPackageEntry {
-  readonly version: string;
-  readonly integrity: string;
-}
-
+// Libraries carry their own receipt through a directory swap. The web root is public,
+// so its pin lives only in the Home marker. Older markers kept a map of every pin.
 interface InstalledMarker {
-  readonly schemaVersion: 1;
-  readonly manifestSha256: string;
-  readonly version: string;
-  readonly main: string;
-  readonly packages?: Record<string, InstalledPackageEntry>;
+  schemaVersion: 1;
+  manifestSha256: string;
+  web?: ReleasePackage;
+  packages?: Record<string, Pick<ReleasePackage, "version" | "integrity">>;
 }
 
 export interface OnboardingStatus {
@@ -123,143 +118,44 @@ async function writeAppPluginsManifest(
   await atomicWriteFile(pkgJsonPath, content);
 }
 
-function installedPackagesMap(manifest: ReleaseManifest): Record<string, InstalledPackageEntry> {
-  const out: Record<string, InstalledPackageEntry> = {};
-  for (const pkg of manifest.packages) {
-    if (
-      pkg.role === "library" ||
-      pkg.role === "web" ||
-      pkg.role === "plugin" ||
-      pkg.role === "asset"
-    ) {
-      out[pkg.name] = { version: pkg.version, integrity: pkg.integrity };
-    }
-  }
-  return out;
-}
-
-function readInstalledMarker(installDir: string): Partial<InstalledMarker> {
-  const markerPath = path.join(installDir, INSTALLED_MARKER);
-  if (!fs.existsSync(markerPath)) return {};
+function readJson<T>(file: string): T | undefined {
   try {
-    const marker = JSON.parse(fs.readFileSync(markerPath, "utf8")) as Partial<InstalledMarker>;
-    if (marker.schemaVersion !== 1) return {};
-    if (!marker.packages || typeof marker.packages !== "object") {
-      return { manifestSha256: marker.manifestSha256 };
-    }
-    const out: Record<string, InstalledPackageEntry> = {};
-    for (const [name, entry] of Object.entries(marker.packages)) {
-      if (
-        entry !== null &&
-        typeof entry === "object" &&
-        typeof entry.version === "string" &&
-        typeof entry.integrity === "string"
-      ) {
-        out[name] = { version: entry.version, integrity: entry.integrity };
-      }
-    }
-    return { manifestSha256: marker.manifestSha256, packages: out };
+    return JSON.parse(fs.readFileSync(file, "utf8")) as T;
   } catch {
-    return {};
+    return undefined;
   }
-}
-
-function readReceiptFile(receiptPath: string): InstallReceipt | null {
-  if (!fs.existsSync(receiptPath)) return null;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(receiptPath, "utf8")) as Partial<InstallReceipt>;
-    if (
-      typeof parsed.name === "string" &&
-      typeof parsed.version === "string" &&
-      typeof parsed.integrity === "string"
-    ) {
-      return { name: parsed.name, version: parsed.version, integrity: parsed.integrity };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function receiptPathFor(
-  pkg: ReleasePackage,
-  installDir: string,
-  appPluginsDir: string,
-): string | null {
-  if (pkg.role === "web") return path.join(installDir, WEB_INSTALL_RECEIPT);
-  if (pkg.role === "library" || pkg.role === "plugin" || pkg.role === "asset") {
-    return path.join(pkgDirAt(appPluginsDir, pkg.name), INSTALL_RECEIPT_FILE);
-  }
-  return null;
-}
-
-async function writeWebInstallReceipt(installDir: string, pkg: ReleasePackage): Promise<void> {
-  const target = path.join(installDir, WEB_INSTALL_RECEIPT);
-  const receipt: InstallReceipt = {
-    name: pkg.name,
-    version: pkg.version,
-    integrity: pkg.integrity,
-  };
-  await atomicWriteFile(target, `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o644 });
 }
 
 function packageMatchesInstalled(
   pkg: ReleasePackage,
-  installed: Record<string, InstalledPackageEntry> | null,
-  installDir: string,
+  marker: InstalledMarker | undefined,
+  current: boolean,
   appPluginsDir: string,
   webDistDir: string,
 ): boolean {
-  if (pkg.role === "web") {
-    if (!fs.existsSync(path.join(webDistDir, "index.html"))) return false;
-  } else if (pkg.role === "library" || pkg.role === "plugin" || pkg.role === "asset") {
-    if (!fs.existsSync(path.join(pkgDirAt(appPluginsDir, pkg.name), "package.json"))) return false;
-  } else {
-    return true;
-  }
-  // Legacy markers with no package map only attest to presence for the exact manifest.
-  if (installed === null) return true;
-  const receiptPath = receiptPathFor(pkg, installDir, appPluginsDir);
-  const receipt = receiptPath !== null ? readReceiptFile(receiptPath) : null;
-  if (receipt !== null) {
-    return (
-      receipt.name === pkg.name &&
-      receipt.version === pkg.version &&
-      receipt.integrity === pkg.integrity
-    );
-  }
-  const prev = installed[pkg.name];
-  return prev !== undefined && prev.version === pkg.version && prev.integrity === pkg.integrity;
-}
-
-async function writeInstalledMarker(
-  installDir: string,
-  manifestSha256: string,
-  manifest: ReleaseManifest,
-): Promise<void> {
-  const target = path.join(installDir, INSTALLED_MARKER);
-  const body: InstalledMarker = {
-    schemaVersion: 1,
-    manifestSha256,
-    version: manifest.version,
-    main: manifest.main,
-    packages: installedPackagesMap(manifest),
-  };
-  await atomicWriteFile(target, `${JSON.stringify(body, null, 2)}\n`);
+  if (pkg.role === "runtime" || pkg.role === "host") return true;
+  const web = pkg.role === "web";
+  const dir = destFor(appPluginsDir, webDistDir, pkg);
+  if (!fs.existsSync(path.join(dir, web ? "index.html" : "package.json"))) return false;
+  const receipt = web
+    ? marker?.web
+    : readJson<InstallReceipt>(path.join(dir, INSTALL_RECEIPT_FILE));
+  if (receipt && receipt.name !== pkg.name) return false;
+  const pin = receipt ?? marker?.packages?.[pkg.name];
+  if (pin) return pin.version === pkg.version && pin.integrity === pkg.integrity;
+  // Before receipts, only an exact whole-release match was reusable.
+  return current && !marker?.packages && !marker?.web;
 }
 
 function hasBootableCoreDb(appPluginsDir: string): boolean {
-  if (!fs.existsSync(path.join(pkgDirAt(appPluginsDir, CORE_DB_PKG), "package.json"))) return false;
-  try {
-    const deps = (
-      JSON.parse(fs.readFileSync(path.join(appPluginsDir, "package.json"), "utf8")) as {
-        dependencies?: Record<string, unknown>;
-      }
-    ).dependencies;
-    return typeof deps?.[CORE_DB_PKG] === "string" && deps[CORE_DB_PKG].length > 0;
-  } catch {
-    return false;
-  }
+  const file = path.join(appPluginsDir, "package.json");
+  const deps = readJson<{ dependencies?: Record<string, unknown> }>(file)?.dependencies;
+  const db = deps?.[CORE_DB_PKG];
+  return (
+    typeof db === "string" &&
+    db.length > 0 &&
+    fs.existsSync(path.join(appPluginsDir, CORE_DB_PKG, "package.json"))
+  );
 }
 
 async function pruneRetiredAppPlugins(
@@ -451,23 +347,27 @@ export async function prepareManifestInstall(
     throw new Error(`Release manifest must include library ${CORE_DB_PKG}`);
   }
 
-  const marker = readInstalledMarker(cfg.installDir);
+  const markerPath = path.join(cfg.installDir, INSTALLED_MARKER);
+  const saved = readJson<InstalledMarker>(markerPath);
+  const marker = saved?.schemaVersion === 1 ? saved : undefined;
   const current =
-    marker.manifestSha256 === manifestSha256 &&
+    marker?.manifestSha256 === manifestSha256 &&
     appPluginsManifestMatches(appPluginsDir, manifestLibraries);
-  const installed = marker.packages ?? {};
-  const legacy = current && Object.keys(installed).length === 0;
-  const changedPackages = (records: Record<string, InstalledPackageEntry> | null) =>
-    manifest.packages.filter(
-      (pkg) => !packageMatchesInstalled(pkg, records, cfg.installDir, appPluginsDir, webDistDir),
-    );
-  // A legacy marker proves the whole set or nothing. On repair, check individual receipts.
-  const changed = legacy && changedPackages(null).length === 0 ? [] : changedPackages(installed);
+  const changed = manifest.packages.filter(
+    (pkg) => !packageMatchesInstalled(pkg, marker, current, appPluginsDir, webDistDir),
+  );
+
+  async function publishMetadata() {
+    await writeAppPluginsManifest(appPluginsDir, manifestLibraries);
+    const { schemaVersion, version, main } = manifest;
+    const web = manifest.packages.find((pkg) => pkg.role === "web");
+    const next = { schemaVersion, version, main, manifestSha256, web };
+    await atomicWriteFile(markerPath, `${JSON.stringify(next, null, 2)}\n`);
+  }
 
   if (changed.length === 0) {
     if (!current) {
-      await writeAppPluginsManifest(appPluginsDir, manifestLibraries);
-      await writeInstalledMarker(cfg.installDir, manifestSha256, manifest);
+      await publishMetadata();
       await pruneRetiredAppPlugins(appPluginsDir, manifest);
     }
     const readyStatus: OnboardingStatus = {
@@ -655,15 +555,9 @@ export async function prepareManifestInstall(
                       }
                       await moveForPromotion(incoming, live, undo);
                     }
-                    const web = stagedPackages.find((pkg) => pkg.role === "web");
-                    if (web) {
-                      await snapshotFile(path.join(cfg.installDir, WEB_INSTALL_RECEIPT), undo);
-                      await writeWebInstallReceipt(cfg.installDir, web);
-                    }
                     await snapshotFile(path.join(appPluginsDir, "package.json"), undo);
-                    await writeAppPluginsManifest(appPluginsDir, manifestLibraries);
-                    await snapshotFile(path.join(cfg.installDir, INSTALLED_MARKER), undo);
-                    await writeInstalledMarker(cfg.installDir, manifestSha256, manifest);
+                    await snapshotFile(markerPath, undo);
+                    await publishMetadata();
                     mode = "full";
                   } catch (err) {
                     await restore();

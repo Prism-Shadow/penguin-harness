@@ -12,7 +12,7 @@
  *   a host/runtime-only manifest bump refreshes `installed-manifest.json` with zero downloads.
  * - Given an installed V1 Home, staging V2 leaves live `app-plugins/` and `web-dist/` untouched
  *   before `change.write()`, `change.undo()` atomically restores all swapped packages, container
- *   `package.json`, `.web-install.json`, and `installed-manifest.json` while keeping retired
+ *   `package.json` and `installed-manifest.json` while keeping retired
  *   packages intact, and an offline Retry promotes V2 with zero extra downloads and prunes retired
  *   packages only after commit.
  */
@@ -300,6 +300,13 @@ describe("manifest installer unified staging and package delta", () => {
       for (const p of unchangedPaths) {
         await fsp.utimes(p, fixedPast, fixedPast);
       }
+      const marker = JSON.parse(fs.readFileSync(path.join(installDir, "installed-manifest.json"), "utf8"));
+      expect(marker.web.integrity).toBe(webV1.integrity);
+      expect(marker.packages).toBeUndefined();
+      expect(fs.existsSync(path.join(installDir, ".web-install.json"))).toBe(false);
+      requestedUrls.length = 0;
+      expect((await prepare(v1Path)).needsInstall).toBe(false);
+      expect(requestedUrls).toEqual([]);
       const mtimesBefore = unchangedPaths.map((p) => fs.statSync(p).mtimeMs);
 
       // Upgrade ONLY setting to 0.2.24: strictly 1 download (1.00x delta), unchanged mtimes intact.
