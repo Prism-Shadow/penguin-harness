@@ -74,7 +74,7 @@ test.beforeAll(async () => {
     return session.sessionId;
   };
   await create(LONG, { workspace });
-  // A CLI Session is archived until kept: unarchiving keeps it in the sidebar, glyph and all.
+  // A CLI Session is in the background until kept: unarchiving keeps it in the sidebar, glyph and all.
   const kept = await create(LONG_BACKGROUND, { workspace, source: "cli" });
   const keep = await ctx.patch(`${BASE}/api/sessions/${kept}`, { data: { archived: false } });
   expect(keep.ok(), "keep").toBeTruthy();

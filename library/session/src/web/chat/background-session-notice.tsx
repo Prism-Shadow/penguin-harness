@@ -31,7 +31,7 @@ export function BackgroundSessionNotice({
   };
   return (
     <Notice
-      tone="muted"
+      tone="neutral"
       className="mb-2"
       action={{ label: S.chat.keepInSidebar, onClick: () => void keep(), disabled: busy }}
     >

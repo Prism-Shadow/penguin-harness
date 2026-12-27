@@ -323,7 +323,7 @@ function session(sessionId: string, over: Partial<SessionInfo> = {}): SessionInf
 const row = (sessionId: string, createdAt: string, agentId = "a1") =>
   session(sessionId, { agentId, createdAt, lastActiveAt: createdAt });
 
-const COUNTS = { active: 1, archived: 1 };
+const COUNTS = { active: 1, background: 0, archived: 1 };
 
 const page = (
   sessions: SessionInfo[],

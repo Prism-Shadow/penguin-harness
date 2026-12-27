@@ -37,6 +37,7 @@ const APP_PAGES: Record<HostSettingsSectionKey, true> = {
   general: true,
   appearance: true,
   shortcuts: true,
+  background: true,
   archived: true,
   account: true,
   proxy: true,

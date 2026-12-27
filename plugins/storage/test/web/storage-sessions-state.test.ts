@@ -36,7 +36,7 @@ function row(sessionId: string, running = false): StorageSessionRow {
     title: sessionId,
     createdAt: "2026-09-01T00:00:00.000Z",
     lastActiveAt: "2026-09-02T00:00:00.000Z",
-    archived: true,
+    listing: "archived",
     running,
     traceBytes: 1000,
   };

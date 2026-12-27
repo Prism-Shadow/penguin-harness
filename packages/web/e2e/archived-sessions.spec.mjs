@@ -1,15 +1,18 @@
 /**
- * Archived chats: the sidebar lists the user's active conversations only, and the Settings
- * dialog's archive page lists the rest — the conversations archived by hand, and the Sessions a
- * program opened (`penguin run`, here) that nobody kept.
+ * Background chats and archived chats: the sidebar lists the user's active conversations only,
+ * and the Settings dialog has a page for the Sessions a program opened (`penguin run`, here) and
+ * one for the conversations that were archived.
  *
  * Seeded through the API: eleven older `penguin run` Sessions ("Backfill 01" to "Backfill 11"),
  * then three conversations of the user and three more `penguin run` Sessions, every one titled.
  *
  * - The `penguin run` Sessions never reach the sidebar; the conversations do.
+ * - The background page lists the program's Sessions and no conversation; a title opens the
+ *   Session as a conversation that says it is a background one, and archiving the chosen ones
+ *   moves them to the archive page.
  * - Archiving a conversation from its row takes it out of the sidebar; archiving the one on
  *   screen lands on New chat, not on its stub.
- * - The archive page lists the archived conversations and the program's Sessions, each program's
+ * - The archive page lists the archived conversations and the archived Sessions of programs, each program's
  *   with a CLI pill and each conversation with a User pill; the search and the source filter
  *   narrow the list.
  * - A row's box shows while the row is hovered, and only then: one ticked and unticked again does
@@ -84,10 +87,37 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   const sidebar = page.getByRole("complementary");
   await expect(sidebar.getByText("Quarterly report")).toBeVisible();
   await expect(sidebar.getByText("Release checklist")).toBeVisible();
-  // What `penguin run` opened is archived until kept: never in the sidebar.
+  // What `penguin run` opened is in the background until kept: never in the sidebar.
   for (const title of ["Nightly batch", "Index rebuild", "Weekly digest"]) {
     await expect(sidebar.getByText(title)).toHaveCount(0);
   }
+
+  const openSettings = async (pageName) => {
+    // The account menu (the Project switcher beside it carries the same name, and no popup).
+    await sidebar.getByRole("button", { name: new RegExp(U), expanded: false }).click();
+    await page.getByRole("menuitem", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: pageName }).click();
+    return page.getByRole("dialog");
+  };
+
+  // Settings › 后台对话: a title opens the Session, which says where it is listed.
+  let background = await openSettings("后台对话");
+  await expect(background.getByText("Nightly batch", { exact: true })).toBeVisible();
+  await expect(background.getByText("Release checklist")).toHaveCount(0);
+  await background.getByRole("button", { name: "Weekly digest", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(digest));
+  await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
+  await expect(page.getByText("后台对话，不在左侧列表中")).toBeVisible();
+  await expect(sidebar.getByText("Weekly digest")).toHaveCount(0);
+
+  // Archived together: the background page is empty then.
+  background = await openSettings("后台对话");
+  await background.getByRole("button", { name: "全选", exact: true }).click();
+  await background.getByText("已选 14 项").waitFor();
+  await background.getByRole("button", { name: "归档", exact: true }).first().click();
+  await expect(background.getByText("没有后台对话")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(background).toHaveCount(0);
 
   // Archive a conversation from its row.
   const archiveRow = async (title) => {
@@ -113,11 +143,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   ).toHaveCount(0);
 
   // Settings › 已归档对话.
-  // The account menu (the Project switcher beside it carries the same name, and no popup).
-  await sidebar.getByRole("button", { name: new RegExp(U), expanded: false }).click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  await page.getByRole("button", { name: "已归档对话" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openSettings("已归档对话");
   for (const title of [
     "Quarterly report",
     "Scratch notes",
