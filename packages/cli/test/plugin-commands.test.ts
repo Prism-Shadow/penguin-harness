@@ -459,6 +459,22 @@ describe("penguin plugin install and try <file.tgz>", () => {
     expect(server.requests).toHaveLength(0);
   }, 30_000);
 
+  it("reports installed Workbenches without claiming to launch their handlers", async () => {
+    const files = Object.fromEntries(Object.entries(DESK).map(([k, v]) => [`package/${k}`, v]));
+    expect(await trial(await packed(files))).toBe(0);
+    expect(out()).toContain("workbenches/desk@2026.11.28.1 (installed, not launched)");
+    expect(server.requests).toHaveLength(0);
+  }, 30_000);
+
+  it("names a declared Workbench missing from the archive", async () => {
+    const file = await packed({
+      "package/package.json": DESK["package.json"],
+      "package/ifaces.json": DESK["ifaces.json"],
+    });
+    expect(await trial(file)).toBe(1);
+    expect(stderr.join("")).toContain("workbenches/desk: Workbench not installed");
+  }, 30_000);
+
   it("admits data packages without pretending to load a server module", async () => {
     const file = await packed({
       "package/package.json": JSON.stringify({ name: "native-bin", version: "1.0.0" }),
