@@ -1,0 +1,33 @@
+{
+  "name": "browser-first",
+  "version": "0.1.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.25.1",
+    "appCenter": {
+      "colorIcon": "ui/aurora.webp"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "penguin#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "browser-first.main",
+              "key": "main",
+              "title": "Browser-First",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

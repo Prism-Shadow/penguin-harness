@@ -21,7 +21,8 @@
  * as it always was. Its sound counts for its app, and its app's mute reaches it
  * (lib/frame-audio.ts).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AppWindow, useWindowShown } from "@prismshadow/penguin-ui";
 import {
   forwardFrameKeys,
   PAGE_FRAME_SANDBOX,
@@ -40,6 +41,8 @@ import {
   useFrameAudio,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
+import { useAppPageTab } from "./use-app-page-tab";
+import { WorkbenchPageStatus } from "./workbench-page-status";
 
 /** How long a page that never finishes loading stays hidden before it is shown as it is. */
 const FRAME_REVEAL_TIMEOUT_MS = 4000;
@@ -52,7 +55,94 @@ interface FrameProps extends FrameLocation {
   onFillApp?: () => void;
 }
 
-export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
+export function WorkbenchFrame(props: FrameProps) {
+  const [outlet, setOutlet] = useState<HTMLElement | null>(null);
+  return (
+    <div className="relative h-full overflow-hidden">
+      <WorkbenchDocument {...props} onOutlet={setOutlet} />
+      {outlet && <WorkbenchViews outlet={outlet} parent={props} />}
+    </div>
+  );
+}
+
+// Only the outer document can offer places for other apps. Their documents are siblings in
+// this host, never frames inside that document. Positions are clipped to the offering app.
+function WorkbenchViews({ outlet, parent }: { outlet: HTMLElement; parent: FrameProps }) {
+  const [slots, setSlots] = useState<HTMLElement[]>([]);
+  useLayoutEffect(() => {
+    const read = () => {
+      const selector = ":scope > [data-workbench-id][data-agent-id]";
+      const nodes = outlet.querySelectorAll<HTMLElement>(selector);
+      setSlots(Array.from(nodes));
+    };
+    const observer = new MutationObserver(read);
+    observer.observe(outlet, { childList: true });
+    read();
+    return () => observer.disconnect();
+  }, [outlet]);
+  return slots.map((slot) => (
+    <WorkbenchView
+      key={locatedAppKey(slot.dataset.agentId!, slot.dataset.workbenchId!, parent.tab.machineId)}
+      slot={slot}
+      parent={parent}
+    />
+  ));
+}
+
+function WorkbenchView({ slot, parent }: { slot: HTMLElement; parent: FrameProps }) {
+  const projectId = parent.projectId;
+  const machineId = parent.tab.machineId ?? null;
+  const agentId = slot.dataset.agentId!;
+  const { tab, workbench, gone, off, failure } = useAppPageTab({
+    projectId,
+    machineId,
+    agentId,
+    workbenchId: slot.dataset.workbenchId!,
+    tabKey: slot.dataset.tab,
+    ownEvents: false,
+  });
+  const [box, setBox] = useState(() => slot.getBoundingClientRect());
+  useLayoutEffect(() => {
+    const measure = () => setBox(slot.getBoundingClientRect());
+    const observer = new ResizeObserver(measure);
+    observer.observe(slot);
+    measure();
+    return () => observer.disconnect();
+  }, [slot]);
+  const { left, top, width, height } = box;
+  const shown = useWindowShown() && width > 0 && height > 0;
+  return (
+    <AppWindow shown={shown} style={{ left, top, width, height }}>
+      {tab && !gone ? (
+        <WorkbenchDocument
+          projectId={projectId}
+          agentId={agentId}
+          tab={tab}
+          onNavigate={shown ? parent.onNavigate : undefined}
+        />
+      ) : (
+        <WorkbenchPageStatus
+          projectId={projectId}
+          agentId={agentId}
+          machineId={machineId}
+          workbench={workbench}
+          loading={tab === undefined && failure === null}
+          off={off}
+          failure={failure}
+        />
+      )}
+    </AppWindow>
+  );
+}
+
+function WorkbenchDocument({
+  projectId,
+  agentId,
+  tab,
+  onFillApp,
+  onOutlet,
+  ...location
+}: FrameProps & { onOutlet?: (root: HTMLElement | null) => void }) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -99,8 +189,14 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
     // The page's keys reach the app too, so the palette still answers after focus moves into it.
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
+    if (onOutlet) {
+      const root =
+        frameRef.current?.contentDocument?.querySelector<HTMLElement>("[data-penguin-views]");
+      if (root) root.dataset.penguinViews = "ready";
+      onOutlet(root ?? null);
+    }
     setShownKey(frameKey);
-  }, [applyTheme, frameKey]);
+  }, [applyTheme, frameKey, onOutlet]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
     return () => clearTimeout(id);

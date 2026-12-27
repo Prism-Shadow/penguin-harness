@@ -1,0 +1,192 @@
+.browser {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100dvh;
+  color: var(--ui-fg);
+  background-color: var(--ui-canvas);
+}
+.browser:has(.start:not([hidden])) {
+  background: var(--ui-canvas) url("./aurora.webp") 90% center / cover no-repeat;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 0.6rem;
+  background: var(--ui-surface-muted);
+}
+.brand,
+.switcher,
+.actions,
+.tab {
+  display: flex;
+  align-items: center;
+}
+.brand {
+  gap: 0.55rem;
+  padding: 0 0.5rem 0.8rem;
+  font-weight: 600;
+}
+.logo {
+  width: 1.6rem;
+  border-radius: var(--ui-radius-pill);
+}
+.pick,
+.tab > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.workspaces {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+.create {
+  padding-inline: 0.5rem;
+}
+.actions {
+  margin-top: 0.5rem;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  overflow: auto;
+}
+.tab {
+  position: relative;
+}
+.tab > :first-child {
+  min-height: 2rem;
+  height: auto;
+  padding-block: 0.25rem;
+  padding-inline-end: 2.25rem;
+}
+.tab > :last-child {
+  position: absolute;
+  inset-inline-end: 0.25rem;
+}
+@media (hover: hover) {
+  .tab:not(:hover, :focus-within) > :last-child {
+    opacity: 0;
+  }
+}
+.start {
+  width: min(34rem, 90%);
+  overflow: auto;
+  margin-inline: auto;
+  padding-block: clamp(2rem, 21dvh, 21rem) 3rem;
+  text-align: center;
+  color: white;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 45%);
+}
+.clock {
+  display: block;
+  font-size: 0.95rem;
+  letter-spacing: 0.05em;
+  margin-bottom: 2.25rem;
+}
+.clock > span {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(3.75rem, 7.5vw, 6rem);
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  margin-bottom: 0.6rem;
+}
+.search {
+  background: var(--ui-surface);
+  color: var(--ui-fg);
+  border-radius: var(--ui-radius-control);
+  box-shadow: var(--ui-shadow-overlay);
+  text-shadow: none;
+}
+.apps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 1.5rem;
+  gap: 0.5rem;
+}
+.launch {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 0.15rem;
+  width: 7rem;
+  padding: 0.75rem 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  border-radius: var(--ui-radius-md);
+  text-shadow: inherit;
+  cursor: pointer;
+}
+.launch:hover,
+.launch:focus-visible {
+  background: rgb(255 255 255 / 12%);
+}
+.launch > span,
+.launch > small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.launch > span {
+  margin-top: 0.35rem;
+}
+.owner {
+  display: block;
+  line-height: 1.25;
+}
+.space-name,
+.owner,
+.launch > small {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.owner,
+.launch > small {
+  opacity: 0.85;
+}
+@media (max-width: 46rem) {
+  .browser {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .sidebar {
+    padding: 0.4rem;
+    gap: 0.3rem;
+  }
+  .brand {
+    display: none;
+  }
+  .switcher {
+    align-items: flex-start;
+  }
+  /* The active Workbench is a sibling frame. Expand the rail rather than drawing over it. */
+  .workspaces {
+    position: static;
+    max-height: 40dvh;
+  }
+  .tabs {
+    display: flex;
+  }
+  .tabs > * {
+    flex: none;
+    width: max-content;
+    max-width: 60vw;
+  }
+  .start {
+    padding-top: 11dvh;
+  }
+  .apps {
+    gap: 0;
+  }
+  .launch {
+    width: 33.33%;
+  }
+}

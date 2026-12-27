@@ -112,7 +112,12 @@ export function useAppPageTab({
             onRecord: () => undefined,
             onServerEvent: (ev) => {
               if (ev.type !== "workbench_updated" && ev.type !== "workbench_removed") return;
-              if (ev.projectId === projectId && ev.agentId === agentId) void load();
+              // A full-page Host has one stream, even when it is showing several Workbenches.
+              window.dispatchEvent(
+                new CustomEvent<WorkbenchUpdatedDetail>(WORKBENCH_UPDATED_EVENT, {
+                  detail: { projectId: ev.projectId, agentId: ev.agentId, machineId },
+                }),
+              );
             },
           },
           machineId,
