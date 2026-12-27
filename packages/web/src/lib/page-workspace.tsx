@@ -179,11 +179,11 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   }
   const lastScope = useRef(lifetime.scope);
   useLayoutEffect(() => {
-    if (lastScope.current === lifetime.scope) return;
+    const switched = lastScope.current !== lifetime.scope;
     lastScope.current = lifetime.scope;
-    clearDockPages();
-    if (win) void navigate(catalog.path, { replace: true });
-  }, [lifetime.scope]);
+    if (switched && win) void navigate(catalog.path, { replace: true });
+    return clearDockPages;
+  }, [lifetime.scope, clearDockPages]);
   const currentId = current?.id;
   const title = current?.title;
   const nativeFullScreen =
