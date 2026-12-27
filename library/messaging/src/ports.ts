@@ -26,19 +26,6 @@ export abstract class MessagingClock {
   abstract now(): Date;
 }
 
-/**
- * The session event channels, as the bridge reaches them: one channel per Session key, to
- * observe run-state events (the server's hub satisfies it; `ChannelEvent` names the session
- * domain's event shape). Subscribing returns the unsubscribe half.
- */
-export interface MessagingChannels {
-  get(key: string): {
-    subscribe(
-      listener: (evt: import("@prismshadow/penguin-library-session").ChannelEvent) => void,
-    ): () => void;
-  };
-}
-
 /** What the bridge needs of the error recorder (the server's recorder satisfies it). */
 export interface MessagingErrorSink {
   record(args: ErrorRecordArgs): void;

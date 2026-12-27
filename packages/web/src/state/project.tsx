@@ -21,11 +21,16 @@ import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { apiSocket } from "../api/socket";
+import { openDomainEvents } from "../api/sse";
 import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/project-scope";
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
 import { rereadWhileEmpty } from "../lib/empty-project-reread";
 import { S } from "../lib/strings";
-import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
+import {
+  WORKBENCH_BUILDING_EVENT,
+  WORKBENCH_UPDATED_EVENT,
+  type WorkbenchUpdatedDetail,
+} from "../lib/workbench-tabs";
 
 const PROJECT_KEY = "penguin.lastProjectId";
 const agentKey = (projectId: string) => `penguin.lastAgentId.${projectId}`;
@@ -375,6 +380,52 @@ export function ProjectProvider({
     window.addEventListener(WORKBENCH_UPDATED_EVENT, changed);
     return () => window.removeEventListener(WORKBENCH_UPDATED_EVENT, changed);
   }, [store]);
+
+  useEffect(() => {
+    if (!currentProjectId) return;
+    let openedOnce = false;
+    const conn = openDomainEvents(
+      `/api/projects/${encodeURIComponent(currentProjectId)}/app-center/events`,
+      {
+        onEvent: (raw) => {
+          const ev = raw as {
+            type?: string;
+            projectId?: string;
+            agentId?: string;
+            workbenchId?: string;
+          };
+          if (ev.type === "workbench_updated" || ev.type === "workbench_removed") {
+            window.dispatchEvent(
+              new CustomEvent(WORKBENCH_UPDATED_EVENT, {
+                detail: { projectId: ev.projectId, agentId: ev.agentId },
+              }),
+            );
+          } else if (ev.type === "workbench_building") {
+            window.dispatchEvent(
+              new CustomEvent(WORKBENCH_BUILDING_EVENT, {
+                detail: {
+                  projectId: ev.projectId,
+                  agentId: ev.agentId,
+                  workbenchId: ev.workbenchId,
+                },
+              }),
+            );
+          }
+        },
+        onOpen: () => {
+          if (openedOnce) {
+            window.dispatchEvent(
+              new CustomEvent(WORKBENCH_UPDATED_EVENT, {
+                detail: { projectId: currentProjectId },
+              }),
+            );
+          }
+          openedOnce = true;
+        },
+      },
+    );
+    return () => conn.close();
+  }, [currentProjectId]);
 
   const value = useMemo<ProjectContextValue>(() => {
     const { currentProject, agents, currentAgent } = projectView(state);

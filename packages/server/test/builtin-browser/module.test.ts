@@ -7,7 +7,6 @@
  */
 import { describe, expect, it } from "vitest";
 import type { BuiltinBrowserStatus } from "../../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import {
   apiClient,
   createTestApp,
@@ -15,7 +14,7 @@ import {
   loginAdmin,
   provisionUser,
 } from "../helpers.js";
-import { browserPlugin, FakeShell, tab } from "./plugin.js";
+import { browserPlugin, FakeShell, subscribeBrowserEvents, tab } from "./plugin.js";
 
 async function until(ready: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 500; i++) {
@@ -58,30 +57,33 @@ describe("the built-in browser in the platform tree", () => {
     try {
       const cookie = desktopLoginCookie(t);
       const events: { type: string; tabs?: { title: string }[] }[] = [];
-      t.deps.channels
-        .get(userChannelKey("admin"))
-        .subscribe((evt) => events.push(JSON.parse(evt.data)));
-
-      const status = await apiClient(t.app, cookie).get("/api/builtin-browser/status");
-      expect((await status.json()) as BuiltinBrowserStatus).toEqual({
-        available: true,
-        backend: "builtin",
-        backends: [
-          { backend: "builtin", available: true },
-          { backend: "chrome", available: false, reason: "extension_not_paired" },
-        ],
-        tabs: [tab(3)],
-        activeTabId: 3,
-        // No agent's turn holds the browser.
-        leases: [],
-        links: "builtin",
-      });
-      shell.show(tab(3, { title: "Renamed" }));
-      await until(
-        () =>
-          events.some((e) => e.type === "builtin_browser_tabs" && e.tabs?.[0]?.title === "Renamed"),
-        "the tabs event",
-      );
+      const stopEvents = await subscribeBrowserEvents(t.app, cookie, events);
+      try {
+        const status = await apiClient(t.app, cookie).get("/api/builtin-browser/status");
+        expect((await status.json()) as BuiltinBrowserStatus).toEqual({
+          available: true,
+          backend: "builtin",
+          backends: [
+            { backend: "builtin", available: true },
+            { backend: "chrome", available: false, reason: "extension_not_paired" },
+          ],
+          tabs: [tab(3)],
+          activeTabId: 3,
+          // No agent's turn holds the browser.
+          leases: [],
+          links: "builtin",
+        });
+        shell.show(tab(3, { title: "Renamed" }));
+        await until(
+          () =>
+            events.some(
+              (e) => e.type === "builtin_browser_tabs" && e.tabs?.[0]?.title === "Renamed",
+            ),
+          "the tabs event",
+        );
+      } finally {
+        stopEvents();
+      }
     } finally {
       await t.cleanup();
     }

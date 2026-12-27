@@ -24,7 +24,6 @@ import {
   PENGUIN_FAMILY,
   HMR_INTERFACES,
   HMR_INTERFACES_RESOURCE_ID,
-  HMR_CHANNELS_RESOURCE_ID,
   HMR_CONFIG_RESOURCE_ID,
   HMR_DB_RESOURCE_ID,
   HMR_HOST_RESOURCE_ID,
@@ -318,7 +317,6 @@ describe("runtime capability handshake", () => {
     };
     r.register(HMR_CONFIG_RESOURCE_ID, carrying("config"));
     r.register(HMR_DB_RESOURCE_ID, carrying("db"));
-    r.register(HMR_CHANNELS_RESOURCE_ID, carrying("channels"));
     r.register(HMR_PROXY_RESOURCE_ID, () => {});
     r.register(HMR_HOST_RESOURCE_ID, carrying("hmr"));
     r.register(HMR_CONTROL_RESOURCE_ID, carrying("hmrControl"));
@@ -344,7 +342,7 @@ describe("runtime capability handshake", () => {
   it("refuses when one interface is missing a member the claimer names", () => {
     const r = new HotResources();
     stubCaps(r);
-    r.register(HMR_INTERFACES_RESOURCE_ID, { ...HMR_INTERFACES, channels: ["nope"] });
+    r.register(HMR_INTERFACES_RESOURCE_ID, { ...HMR_INTERFACES, db: ["nope"] });
     expect(claimHmrCapabilities(r)).toMatchObject({ kind: "refused" });
   });
 
@@ -374,11 +372,11 @@ describe("runtime capability handshake", () => {
     // What a member set buys over a number: the declaration is verified, not trusted.
     const r = new HotResources();
     stubCaps(r);
-    r.register(HMR_CHANNELS_RESOURCE_ID, { get: () => undefined }); // missing the rest
+    r.register(HMR_DB_RESOURCE_ID, { prepare: () => undefined }); // missing the rest
     r.register(HMR_INTERFACES_RESOURCE_ID, HMR_INTERFACES);
     expect(claimHmrCapabilities(r)).toMatchObject({
       kind: "refused",
-      reason: expect.stringContaining("channels lacks") as unknown,
+      reason: expect.stringContaining("db lacks") as unknown,
     });
   });
 

@@ -26,13 +26,7 @@ import {
   ScopeIdsRepo,
   type ScopeIds,
 } from "@prismshadow/penguin-library-scope";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Log,
-  Paths,
-} from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock, Config, Log, Paths } from "@prismshadow/penguin-library-http/host-ports";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
@@ -42,7 +36,6 @@ import { workbenchRoutes } from "../src/routes.js";
 import type {
   WorkbenchAccess,
   WorkbenchAgentIndex,
-  WorkbenchChannels,
   WorkbenchHmr,
   WorkbenchMembers,
   WorkbenchProjects,
@@ -273,16 +266,6 @@ export async function makeWorkbenchApp(opts: {
   const paths: Paths = { root };
   const clock: Clock = { now: () => new Date() };
   const log: Log = { line: () => undefined };
-  const channels: Channels = {
-    get: () => {
-      throw new Error("no channel in the standalone app");
-    },
-    peek: () => undefined,
-    broadcast: () => undefined,
-    dispose: () => undefined,
-    setActivityProbe: () => undefined,
-  };
-  const workbenchChannels: WorkbenchChannels = { peek: () => undefined };
   const hmr: WorkbenchHmr = { assetsDir: () => null, resolveWebSource: () => null };
   const agentIndex = new StubAgentIndex(projects);
   const agentConfig: AgentConfig = {
@@ -328,6 +311,9 @@ export async function makeWorkbenchApp(opts: {
     statusOf: () => "idle",
     isQuiescent: () => true,
     startTask: () => Promise.resolve({ sessionId: "", queued: false }),
+    subscribeSession: () => {
+      throw new Error("no session stream in the standalone app");
+    },
   };
   const engines: AgentStateEngines =
     opts.engines ?? new EngineChoice([], { root, log: () => undefined });
@@ -338,7 +324,6 @@ export async function makeWorkbenchApp(opts: {
     config,
     clock,
     log,
-    channels,
     members: new StubMembers(projects),
     projects,
     hmr,

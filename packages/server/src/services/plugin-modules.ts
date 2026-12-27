@@ -7,9 +7,8 @@
  * and re-exports the moved shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { Channels, Clock, Config, Hmr, Log, ReassemblyChange } from "../hmr/capabilities.js";
+import type { Clock, Config, Hmr, Log, ReassemblyChange } from "../hmr/capabilities.js";
 import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
-import { userChannelKey } from "../http/user-channel.js";
 import { assemblePluginModulesService } from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
@@ -41,13 +40,11 @@ export class PluginModulesServiceProvider {
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
   @Use() private readonly users!: Users;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly log!: Log;
   @Use() private readonly clock!: Clock;
   @Provide() pluginModules!: PluginModules;
 
   setup() {
-    const channels = this.channels;
     const machineId = this.machineId;
     this.pluginModules = assemblePluginModulesService({
       config: this.config,
@@ -66,9 +63,6 @@ export class PluginModulesServiceProvider {
       projects: this.projects,
       members: this.members,
       users: this.users,
-      channels: {
-        peekUser: (userId: string) => channels.peek(userChannelKey(userId)),
-      },
       log: this.log,
       clock: this.clock,
     });

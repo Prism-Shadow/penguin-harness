@@ -5,8 +5,8 @@
  * answers them.
  *
  * One read store over one key. The list is read at sign-in beside the account's preferences
- * (sync.ts), again when the Appearance page mounts, and whenever this server says it changed
- * (`themes_changed`) or the event stream lost events (`resync_required`). One read is in flight at
+ * (sync.ts), again when the Appearance page mounts, and whenever the event stream asks for a
+ * full refresh (`resync_required`). One read is in flight at
  * a time and a second reader joins it; an answer equal to the list held keeps the very same array,
  * so nothing on screen re-renders; a failed read leaves the last list standing. A write this tab
  * made hands its result over at once ({@link acceptThemePacks}).
@@ -120,7 +120,7 @@ export function useThemePacks(): ReadState<ThemePackDto[]> {
 }
 
 subscribeUserEvents((event) => {
-  if (event.type === "themes_changed" || event.type === "resync_required") {
+  if (event.type === "resync_required") {
     void refreshThemePacks();
   }
 });

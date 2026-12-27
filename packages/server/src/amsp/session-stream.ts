@@ -19,12 +19,12 @@
  */
 import type { Context } from "hono";
 import { sseEndpoint } from "../http/sse.js";
-import type { SseEndpointOptions, StreamedChannel } from "../http/sse.js";
+import type { SseEndpointOptions, StreamedSession } from "../http/sse.js";
 import { scratchpadImageUrlsInFrame } from "./image-urls.js";
 
 export function amspSessionStream(
   c: Context,
-  channel: StreamedChannel,
+  channel: StreamedSession,
   images: { sessionId: string; imageBase: string },
   access: Pick<SseEndpointOptions, "revocation" | "authorize"> = {},
 ): Response {

@@ -28,13 +28,13 @@ import { emptyTokenCounts, tokenUsage } from "@prismshadow/penguin-core";
 import { fallbackTitle } from "./fallback-title.js";
 
 export { fallbackTitle } from "./fallback-title.js";
-import type { ChannelHub } from "./channel.js";
 import type { RuntimeSession, SessionIndex } from "../session.js";
 import type { SessionTitleEvent } from "../ports.js";
 
 export interface TitleGeneratorDeps {
   sessions: SessionIndex;
-  channels: ChannelHub;
+  /** Publishes `session_title` onto the active Session's live stream (optional for tests). */
+  publishSessionEvent?: (sessionId: string, event: SessionTitleEvent) => void;
   recorder: UsageRecorderPort;
   /** Error persistence (optional: without it, only logs — same as before this was wired up). */
   errors?: ErrorSink;
@@ -206,7 +206,7 @@ export class TitleGenerator implements TitleNotifier {
   private persist(ctx: UsageContext, title: string, notifyOn: string | undefined): void {
     this.deps.sessions.updateTitle(ctx.sessionId, title);
     const event: SessionTitleEvent = { type: "session_title", sessionId: ctx.sessionId, title };
-    this.deps.channels.get(notifyOn ?? ctx.sessionId).publish(event, "server_event");
+    this.deps.publishSessionEvent?.(notifyOn ?? ctx.sessionId, event);
     this.deps.notifyProjectUsers?.(ctx.projectId, event);
   }
 }

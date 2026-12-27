@@ -37,7 +37,7 @@
 import { isValidId } from "@prismshadow/penguin-core";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
-import type { Channels, Log } from "../hmr/capabilities.js";
+import type { Log } from "../hmr/capabilities.js";
 import { HEARTBEAT_MS } from "../http/sse.js";
 import { badRequest, readJson } from "../http/validate.js";
 import { RunCollector } from "@prismshadow/amsp";
@@ -45,7 +45,7 @@ import type { AmspRecord } from "@prismshadow/amsp";
 import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { SessionIndex, ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionIndex, SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
@@ -67,12 +67,12 @@ export interface RunStreamDeps {
     | "activeCountForAgent"
     | "isQuiescent"
     | "watchQuiescence"
+    | "subscribeSession"
   >;
   sessionService: Pick<SessionService, "createSession">;
   sessions: Pick<SessionIndex, "findById">;
   agentApi: AgentApi;
   settings: Pick<Settings, "getAttachmentLimitsMb">;
-  channels: Pick<Channels, "get">;
   errors: Errors;
   log: Log;
   now: () => Date;
@@ -122,7 +122,7 @@ const QUIET = Symbol.for("penguin-harness.server.amsp.run-stream.quiet");
 const WAIT_ENDED = Symbol.for("penguin-harness.server.amsp.run-stream.wait-ended");
 
 /** The run state a `task_state` server event reports; null for any other channel event. */
-function taskState(evt: ChannelEvent): string | null {
+function taskState(evt: SessionStreamEvent): string | null {
   if (evt.event !== "server_event") return null;
   try {
     const data = JSON.parse(evt.data) as { type?: unknown; state?: unknown };
@@ -133,7 +133,7 @@ function taskState(evt: ChannelEvent): string | null {
 }
 
 /** A record frame's record; null when it does not parse. */
-function recordOf(evt: ChannelEvent): AmspRecord | null {
+function recordOf(evt: SessionStreamEvent): AmspRecord | null {
   try {
     return JSON.parse(evt.data) as AmspRecord;
   } catch {
@@ -186,7 +186,7 @@ export async function runStream(
     sessionId = row.sessionId;
   }
   const slot = reserveStart(deps, projectId, agentId, sessionId, limit);
-  const inbox = new Inbox<ChannelEvent | typeof PING | typeof QUIET | typeof WAIT_ENDED>();
+  const inbox = new Inbox<SessionStreamEvent | typeof PING | typeof QUIET | typeof WAIT_ENDED>();
   let unsubscribe = () => {};
   try {
     if (sessionId === undefined) {
@@ -208,7 +208,7 @@ export async function runStream(
       slot.reservation.sessionId = sessionId;
     }
     if (keyId !== null) deps.agentApi.touchKey(keyId, deps.now().toISOString());
-    unsubscribe = deps.channels.get(sessionId).subscribe((evt) => inbox.push(evt));
+    unsubscribe = deps.manager.subscribeSession(sessionId, (evt) => inbox.push(evt));
     await deps.manager.startTask(sessionId, input);
   } catch (err) {
     unsubscribe();

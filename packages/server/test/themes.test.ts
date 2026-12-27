@@ -43,7 +43,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { zipSync } from "fflate";
 import { readPackArchive, type ThemePackManifest } from "@prismshadow/penguin-theme-pack";
 import type { ServerEvent, ThemePackImportResponse, ThemePacksResponse } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import {
   apiClient,
   createTestApp,
@@ -181,14 +180,6 @@ describe("theme packs", () => {
     }
     return out;
   }
-  /** The server events a user's channel carries from now on. */
-  function inbox(userId: string): ServerEvent[] {
-    const events: ServerEvent[] = [];
-    t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-      if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
-    });
-    return events;
-  }
   async function imported(id: string, files = packFiles(id)): Promise<ThemePackImportResponse> {
     const res = await admin.upload("/api/themes", zipOf(files, `${id}/`));
     expect(res.status, await res.clone().text()).toBe(201);
@@ -226,15 +217,10 @@ describe("theme packs", () => {
     expect(await stored("paper-read")).toEqual(before);
   });
 
-  it("answers an import with the pack, serves its files with their headers, and tells every tab", async () => {
-    const adminEvents = inbox("admin");
-    const memberEvents = inbox(memberId);
+  it("answers an import with the pack and serves its files with their headers", async () => {
     const { theme } = await imported("paper-serve");
     expect(theme).toMatchObject({ id: "paper-serve", base: "modern", names: { en: "Paper" } });
     expect(theme.href).toBe(`/api/themes/paper-serve/files/index.css?v=${theme.v}`);
-    for (const events of [adminEvents, memberEvents]) {
-      expect(events.filter((e) => e.type === "themes_changed")).toHaveLength(1);
-    }
     const css = await admin.get(theme.href);
     expect(css.status).toBe(200);
     expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");

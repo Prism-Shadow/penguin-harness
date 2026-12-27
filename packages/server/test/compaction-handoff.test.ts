@@ -69,8 +69,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "./helpers.js";
@@ -115,10 +114,9 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
   let root: string;
   let mock: MockLLM;
   let db: DatabaseSync;
-  let channels: ChannelHub;
   let manager: SessionManager;
   let sessionId: string;
-  let events: ChannelEvent[];
+  let events: SessionStreamEvent[];
   /** What the model answers the compaction request with, given the scratchpad it was told. */
   let compactionReply: (scratchpad: string) => MockReply;
 
@@ -144,10 +142,8 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
     db = openDatabase(":memory:", [SESSION_SCHEMA]);
     const sessions = wire(SessionsRepo, { db: db });
     sessions.insert(row);
-    channels = new ChannelHub();
     manager = new SessionManager({
       sessions,
-      channels,
       sources: new SessionSources(),
       loader: { load: () => Promise.reject(new Error("unexpected cold load")) },
       recorder: { record: async () => {} },
@@ -155,7 +151,7 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
     });
     manager.adopt(row, session);
     events = [];
-    channels.get(sessionId).subscribe((e) => events.push(e));
+    manager.subscribeSession(sessionId, (e) => events.push(e));
   }
 
   beforeEach(async () => {
@@ -182,7 +178,6 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
   });
   afterEach(async () => {
     await manager.shutdown();
-    channels.dispose();
     db.close();
     await mock.close();
     await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -371,7 +366,7 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
   /** The records a Session's channel publishes from now on, as an SSE client reads them. */
   const listen = (sessionId: string): (() => AmspRecord[]) => {
     const records: AmspRecord[] = [];
-    t.deps.channels.get(sessionId).subscribe((e) => {
+    t.deps.manager.subscribeSession(sessionId, (e) => {
       if (e.event === undefined) records.push(JSON.parse(e.data) as AmspRecord);
     });
     return () => records;

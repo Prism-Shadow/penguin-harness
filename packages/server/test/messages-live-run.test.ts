@@ -36,9 +36,11 @@ import {
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { MessagesResponse, SessionStatus } from "../src/api/types.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import { LiveTailTracker } from "@prismshadow/penguin-library-session/runtime/live-tail";
-import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
+import {
+  SessionStreams,
+  type RuntimeSession,
+} from "@prismshadow/penguin-library-platform/session-manager";
 import { sessionMessages } from "@prismshadow/penguin-library-trace/session-history";
 import type { SessionHistoryDeps } from "@prismshadow/penguin-library-trace/session-history";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
@@ -306,7 +308,7 @@ describe("messages run form: a run that begins during the read", () => {
   it("is cut at its first record, and the client finds the run on the stream after the cursor", async () => {
     const S = uniqueSessionId();
     const tail = new LiveTailTracker();
-    const channel = new Channel();
+    const streams = new SessionStreams();
     let status: SessionStatus = "idle";
     const before = earlier();
     const runRecords = [taskBegin(), userText("next")];
@@ -317,15 +319,15 @@ describe("messages run form: a run that begins during the read", () => {
         liveRun: (id) => tail.run(id),
         pendingInputs: () => [],
         pendingBootstrap: () => [],
+        streamCursor: (id) => streams.cursor(id),
       },
-      channels: { get: () => channel },
       traceService: {
         // The run starts while the Trace is being read: its first records are published, and
         // the read already finds them written.
         readMessages: async () => {
           status = "running";
           tail.begin(S);
-          for (const msg of runRecords) tail.observe(S, msg, channel.publish(msg));
+          for (const msg of runRecords) tail.observe(S, msg, streams.publish(S, msg));
           return [...before, ...runRecords].map((m, ordinal) => ({
             ...m,
             tracePosition: { fileIndex: 1, ordinal },
@@ -350,9 +352,10 @@ describe("messages run form: a run that begins during the read", () => {
     expect(body.live!.status).toBe("idle");
     expect(body.live!.records).toEqual([]);
     // What the client renders next: the stream's records after the cursor — the run, once.
-    const after = channel
-      .replayAfter(body.live!.cursor)
+    const after = streams
+      .replayAfter(S, body.live!.cursor)
       .events.map((e) => JSON.parse(e.data) as AmspRecord);
     expect(after.map(shape)).toEqual(runRecords.map(shape));
+    streams.clear();
   });
 });

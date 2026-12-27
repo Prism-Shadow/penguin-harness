@@ -18,15 +18,14 @@ import type {
   ServerEvent,
   SessionCreateResponse,
 } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 /** A client that has GET /api/events open: what the publish side checks for. */
 function inbox(t: TestApp, userId: string): ServerEvent[] {
   const events: ServerEvent[] = [];
-  t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-    if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
+  t.deps.projectEvents.subscribeUser(userId, (evt) => {
+    events.push(evt as ServerEvent);
   });
   return events;
 }
@@ -90,9 +89,8 @@ describe("session_created on the user channel", () => {
 
   it("is published after the row is in place, so a reader who reloads on it finds the row", async () => {
     let seenAtPublish: boolean | null = null;
-    t.deps.channels.get(userChannelKey("owner")).subscribe((evt) => {
-      if (evt.event !== "server_event") return;
-      const ev = JSON.parse(evt.data) as ServerEvent;
+    t.deps.projectEvents.subscribeUser("owner", (evt) => {
+      const ev = evt as ServerEvent;
       if (ev.type === "session_created") {
         seenAtPublish = t.deps.sessionsRepo.findById(ev.sessionId) !== null;
       }

@@ -34,18 +34,6 @@ export interface ReassemblyChange {
   undo(): Promise<void>;
 }
 
-/** One live channel a module change notifies (the server's channel hub satisfies this structurally). */
-@Interface()
-export abstract class PluginChannel {
-  abstract publish(data: unknown, event?: string): unknown;
-}
-
-/** The channel hub, as far as `plugin-modules` reads it: one user's live channel, by user id (the server composes it over its own hub and the user channel key). */
-@Interface()
-export abstract class PluginChannels {
-  abstract peekUser(userId: string): PluginChannel | undefined;
-}
-
 /** The plugin domain's log surface: one line at a time (the server's `Log` satisfies it). */
 @Interface()
 export abstract class PluginLog {

@@ -55,7 +55,6 @@ import type {
   PluginModuleStatus,
 } from "./types.js";
 import type {
-  PluginChannels,
   PluginClock,
   PluginHmr,
   PluginLog,
@@ -90,16 +89,6 @@ interface Running {
 /** The requester of a row no person was behind (company mode's reconcile). */
 const NOBODY = "";
 
-/**
- * A library plugin's server module changed on this server, through an Agent install or the
- * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No
- * payload: a page re-reads what it shows (an Agent's plugins, the Plugins page, the
- * administrator's request list). To the administrator, and to the users of the Project the
- * row belongs to; never a toast.
- */
-export type PluginModulesChangedEvent = { type: "plugin_modules_changed" };
-const CHANGED: PluginModulesChangedEvent = { type: "plugin_modules_changed" };
-
 /** Why an enable that re-assembled did not take: the platform logs the boot error itself. */
 const BOOT_FAILED =
   "The server could not start with this module, so the change was undone and the previous plugins keep running.";
@@ -125,7 +114,6 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
   @Use() private readonly users!: Users;
-  @Use() private readonly channels!: PluginChannels;
   @Use() private readonly log!: PluginLog;
   @Use() private readonly clock!: PluginClock;
   private machineId = "";
@@ -199,7 +187,7 @@ export class PluginModulesService implements PluginModules {
         });
       }
     }
-    if (changed) this.announce(projectId);
+    void changed;
     return actions;
   }
 
@@ -210,7 +198,6 @@ export class PluginModulesService implements PluginModules {
     const projectId = projectIds[0];
     if (projectId === undefined) return false;
     await this.tables.edit(projectId, (tables) => withOwnListing(tables, this.machineId, [pkg]));
-    this.announce(projectId);
     return (await this.effective(projectId))[pkg] !== undefined;
   }
 
@@ -309,7 +296,6 @@ export class PluginModulesService implements PluginModules {
         via: null,
       });
       this.say(pkg, "requested", projectId, actor.userId, null);
-      this.announce(projectId);
     }
     return [{ plugin, action: "requested" }];
   }
@@ -379,7 +365,6 @@ export class PluginModulesService implements PluginModules {
       this.log.line(
         `[plugins] module ${pkg}: enabled for every Project by ${admin.userId} (admin)`,
       );
-      this.announce(...listed);
       return this.requests();
     }
     if (decision === "enable") {
@@ -406,13 +391,11 @@ export class PluginModulesService implements PluginModules {
       const via: PluginModuleVia = requester !== null && !requester.isAdmin ? "approval" : "admin";
       this.ledger.decide(pkg, "enabled", admin.userId, at, via);
       this.say(pkg, "enabled", projectId, admin.userId, via);
-      this.announce(projectId);
       return this.requests();
     }
-    const { stillListedBy, unlisted } = await this.unlistEverywhere(pkg);
+    const { stillListedBy } = await this.unlistEverywhere(pkg);
     this.ledger.decide(pkg, "declined", admin.userId, at, null);
     this.say(pkg, "declined", row.projectId, admin.userId, null);
-    this.announce(row.projectId, ...unlisted);
     return {
       ...(await this.requests()),
       ...(stillListedBy.length > 0 ? { stillListedBy } : {}),
@@ -727,30 +710,6 @@ export class PluginModulesService implements PluginModules {
       `[plugins] module ${pkg}: ${what} for ${projectId ?? "(no Project)"} by ${who === NOBODY ? "(system)" : who}${via !== null ? ` (${via})` : ""}`,
     );
   }
-
-  /**
-   * Tells the administrator, and everyone who can see the Projects named, to read again — each
-   * user once. Only to a user
-   * with GET /api/events open (`peek`, never `get`). Never throws: a page reads again on its
-   * next visit.
-   */
-  private announce(...projectIds: Array<string | null>): void {
-    try {
-      const audience = new Set<string>();
-      for (const user of this.users.list()) if (user.isAdmin) audience.add(user.userId);
-      for (const projectId of new Set(projectIds)) {
-        if (projectId === null) continue;
-        const owner = this.projects.findById(projectId)?.ownerUserId;
-        if (owner !== undefined) audience.add(owner);
-        for (const member of this.members.list(projectId)) audience.add(member.userId);
-      }
-      for (const userId of audience) {
-        this.channels.peekUser(userId)?.publish(CHANGED, "server_event");
-      }
-    } catch {
-      // Best effort.
-    }
-  }
 }
 
 /** `pkg` taken out of this server's own table. */
@@ -768,9 +727,8 @@ function stateOf(
 ): { state: PluginModuleState; reason?: string } {
   const unmet = running.unsatisfied.get(pkg);
   if (running.loaded.has(pkg)) {
-    return unmet !== undefined
-      ? { state: "unsatisfied", reason: unmet.reason }
-      : { state: "running" };
+    if (unmet?.disabled === true) return { state: "unsatisfied", reason: unmet.reason };
+    return unmet !== undefined ? { state: "running", reason: unmet.reason } : { state: "running" };
   }
   const failure = running.skipped.get(pkg);
   if (failure !== undefined) return { state: "failed", reason: failure };

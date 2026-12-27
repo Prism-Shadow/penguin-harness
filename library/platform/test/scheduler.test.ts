@@ -59,9 +59,6 @@ describe("scheduler", () => {
   let busy: Set<string>;
   let started: Array<{ sessionId: string; text: string }>;
   let created: Array<Parameters<ScheduleSessionCreator["createSession"]>[0]>;
-  let events: Array<{ userId: string; event: ScheduleNotification }>;
-  /** Runs inside the notification itself: what a client refetching on the event would see. */
-  let onNotify: ((event: ScheduleNotification) => void) | null;
   let errors: ErrorRecordArgs[];
   let scheduler: Scheduler;
 
@@ -95,8 +92,6 @@ describe("scheduler", () => {
     busy = new Set();
     started = [];
     created = [];
-    events = [];
-    onNotify = null;
     errors = [];
     let seq = 0;
     scheduler = wire(Scheduler, {
@@ -121,10 +116,6 @@ describe("scheduler", () => {
       },
       projectConfig: wire(ProjectConfigService, { paths: { root } }),
       errors: { record: (args: ErrorRecordArgs) => void errors.push(args) },
-      notify: (userId: string, event: ScheduleNotification) => {
-        onNotify?.(event);
-        events.push({ userId, event });
-      },
       now: () => nowMs,
     });
     await fs.mkdir(scheduleDir(root, P, A), { recursive: true });
@@ -300,8 +291,6 @@ describe("scheduler", () => {
     expect(started[0]?.text).toContain("[scheduled_task]");
     expect(started[0]?.text).toContain("schedule: report");
     expect(started[0]?.text).toContain("Write the daily report");
-    expect(events.map((e) => e.event.type)).toContain("schedule_fired");
-    expect(events[0]?.userId).toBe("owner_a");
 
     await scheduler.tickOnce(); // The same slot doesn't fire twice.
     expect(started).toHaveLength(1);
@@ -310,7 +299,7 @@ describe("scheduler", () => {
     expect(state?.lastFiredAt).toBe(iso(T0 + 30 * MIN));
   });
 
-  it("a fired one-shot is archived before schedule_fired reaches the user, gone from the listing and from SQLite", async () => {
+  it("a fired one-shot is archived immediately, gone from the listing and from SQLite", async () => {
     insertSession("session-1");
     const lines = [
       `prompt = "f"`,
@@ -322,20 +311,10 @@ describe("scheduler", () => {
     await scheduler.tickOnce();
     expect(await listed()).toEqual(["future"]);
 
-    // What a client refetching on the event would find at that very moment.
-    let seenAtEvent: { inSchedule: boolean; hasRunState: boolean } | null = null;
-    onNotify = (event) => {
-      if (event.type !== "schedule_fired") return;
-      seenAtEvent = {
-        inSchedule: inSchedule("future"),
-        hasRunState: repo.find(P, A, "future") !== null,
-      };
-    };
     nowMs = T0 + 11 * MIN;
     await scheduler.tickOnce();
     expect(started).toHaveLength(1);
-    expect(events.map((e) => e.event.type)).toEqual(["schedule_fired"]);
-    expect(seenAtEvent).toEqual({ inSchedule: false, hasRunState: false });
+    expect(inSchedule("future")).toBe(false);
     // Moved unchanged; the run state is dropped as for a deleted file.
     expect(await archived()).toEqual(["future.toml"]);
     expect(await fs.readFile(path.join(expiredDir(), "future.toml"), "utf8")).toBe(
@@ -401,7 +380,6 @@ describe("scheduler", () => {
     await scheduler.tickOnce();
     nowMs = T0 + 5 * MIN; // Due while the Session is busy: queued.
     await scheduler.tickOnce();
-    expect(events.map((e) => e.event.type)).toEqual(["schedule_queued"]);
 
     nowMs = T0 + 10 * MIN; // Past end_at, the fire still waiting: the task must not move yet.
     await scheduler.tickOnce();
@@ -412,7 +390,6 @@ describe("scheduler", () => {
     busy.delete("session-1");
     await scheduler.tickOnce();
     expect(started.map((s) => s.sessionId)).toEqual(["session-1"]);
-    expect(events.map((e) => e.event.type)).toEqual(["schedule_queued", "schedule_fired"]);
     expect(await archived()).toEqual(["late.toml"]);
     expect(repo.find(P, A, "late")).toBeNull();
   });
@@ -530,17 +507,17 @@ describe("scheduler", () => {
     nowMs = T0;
     await scheduler.tickOnce();
     expect(started).toHaveLength(0);
-    expect(events.map((e) => e.event.type)).toEqual(["schedule_queued"]);
+    expect((await scheduler.listAgent(P, A)).entries[0]?.queued).toBe(true);
 
     nowMs = T0 + 5 * MIN; // Another slot: still busy, so it's just consumed, not re-queued.
     await scheduler.tickOnce();
-    expect(events.map((e) => e.event.type)).toEqual(["schedule_queued"]);
+    expect(started).toHaveLength(0);
 
     busy.delete("session-1");
     nowMs = T0 + 6 * MIN;
     await scheduler.tickOnce();
     expect(started).toHaveLength(1);
-    expect(events.map((e) => e.event.type)).toEqual(["schedule_queued", "schedule_fired"]);
+    expect((await scheduler.listAgent(P, A)).entries[0]?.queued).toBe(false);
   });
 
   it("missing bound Session: records an error and marks invalid; recovers after the file is edited", async () => {

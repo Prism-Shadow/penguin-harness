@@ -399,7 +399,10 @@ export abstract class ProjectConfigStore {
  * publishes a Session's state flips and its generated title this way, and a route
  * publishes a change the list could not otherwise learn of (a rename, a new Session).
  */
+export type ProjectUserEventListener = (event: { type: string }) => void;
+
 @Interface()
 export abstract class ProjectEvents {
   abstract notifyProjectUsers<E extends { type: string }>(projectId: string, event: E): void;
+  abstract subscribeUser(userId: string, listener: ProjectUserEventListener): () => void;
 }

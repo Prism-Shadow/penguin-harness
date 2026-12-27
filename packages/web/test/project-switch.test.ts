@@ -272,13 +272,7 @@ async function mountShell() {
       h("p", null, `${now.projectId}: ${now.agentIds.join(",")} | ${now.rowAgentIds.join(",")}`),
     );
   }
-  await mount(
-    h(
-      AuthProvider,
-      null,
-      h(ProjectProvider, null, h(SessionsProvider, { userEvents: [], children: null }, h(Page))),
-    ),
-  );
+  await mount(h(AuthProvider, null, h(ProjectProvider, null, h(SessionsProvider, null, h(Page)))));
   await settle();
   return {
     seen,

@@ -231,8 +231,10 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
       "/api/projects/:projectId/models",
       modelsRoutes({
         machines,
-        channels: { peek: () => undefined },
-        manager: { invalidateProjectRuntimes: () => undefined },
+        manager: {
+          invalidateProjectRuntimes: () => undefined,
+          publishSessionEventIfActive: () => undefined,
+        },
         projectConfigService,
         access,
         sessionsRepo: sessions,

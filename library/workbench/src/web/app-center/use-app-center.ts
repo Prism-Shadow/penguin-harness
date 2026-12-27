@@ -34,6 +34,7 @@ import type {
 } from "@prismshadow/penguin-library-workbench";
 import {
   api,
+  openDomainEvents,
   SYSTEM_AGENT_ID,
   createCatalogStore,
   createReadStore,
@@ -197,6 +198,66 @@ export function useAppCenter(
       window.removeEventListener(WORKBENCH_BUILDING_EVENT, news);
     };
   }, [load, projectId]);
+
+  const liveRemoteIds = remote
+    ? remotes
+        .filter((r) => r.live)
+        .map((r) => r.machine.machineId)
+        .sort()
+        .join("\0")
+    : "";
+  useEffect(() => {
+    if (!remote || projectId === null || liveRemoteIds === "") return;
+    const machineIds = liveRemoteIds.split("\0");
+    const conns = machineIds.map((machineId) => {
+      let openedOnce = false;
+      return openDomainEvents(
+        `/api/projects/${encodeURIComponent(projectId)}/app-center/events`,
+        {
+          onEvent: (raw) => {
+            const ev = raw as {
+              type?: string;
+              projectId?: string;
+              agentId?: string;
+              workbenchId?: string;
+            };
+            if (ev.type === "workbench_updated" || ev.type === "workbench_removed") {
+              window.dispatchEvent(
+                new CustomEvent(WORKBENCH_UPDATED_EVENT, {
+                  detail: { projectId: ev.projectId, agentId: ev.agentId, machineId },
+                }),
+              );
+            } else if (ev.type === "workbench_building") {
+              window.dispatchEvent(
+                new CustomEvent(WORKBENCH_BUILDING_EVENT, {
+                  detail: {
+                    projectId: ev.projectId,
+                    agentId: ev.agentId,
+                    workbenchId: ev.workbenchId,
+                    machineId,
+                  },
+                }),
+              );
+            }
+          },
+          onOpen: () => {
+            if (openedOnce) {
+              window.dispatchEvent(
+                new CustomEvent(WORKBENCH_UPDATED_EVENT, {
+                  detail: { projectId, machineId },
+                }),
+              );
+            }
+            openedOnce = true;
+          },
+        },
+        machineId,
+      );
+    });
+    return () => {
+      for (const conn of conns) conn.close();
+    };
+  }, [remote, projectId, liveRemoteIds]);
 
   const current = loaded !== null && loaded.projectId === projectId ? loaded : null;
 

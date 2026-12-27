@@ -47,6 +47,7 @@ import type {
   WorkbenchAppCenter,
 } from "./workbench.js";
 import type { VersionAuthor } from "./git-identity.js";
+import type { WorkbenchServerEvent } from "./ports.js";
 
 /**
  * The approval modes a workbench may open a Session with, the levels its folders are shared at
@@ -389,4 +390,10 @@ export abstract class Workbenches {
     write: () => Promise<void>,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo>;
+
+  /** Project-scoped live workbench change notifications (`GET /api/projects/:projectId/app-center/events`). */
+  abstract subscribeEvents(
+    projectId: string,
+    listener: (ev: WorkbenchServerEvent) => void,
+  ): () => void;
 }

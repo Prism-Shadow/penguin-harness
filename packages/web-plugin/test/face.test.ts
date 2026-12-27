@@ -74,6 +74,10 @@ function standInHost(calls: unknown[][]): WebHost {
       calls.push(["subscribeUserEvents", typeof listener]);
       return () => undefined;
     },
+    openEventStream: (path) => {
+      calls.push(["openEventStream", path]);
+      return () => undefined;
+    },
     startDownload: async (request) => {
       calls.push(["startDownload", request]);
       return "download-1";

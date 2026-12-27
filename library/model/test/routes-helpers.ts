@@ -6,12 +6,11 @@ import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type {
   CredentialsUpdatedEvent,
-  ModelChannelEvent,
   ModelProjectAccess,
   ModelProjectRow,
   ModelRouteAccess,
-  ModelRouteChannels,
   ModelRouteConfigStore,
+  ModelRouteRuntimes,
 } from "../src/ports.js";
 
 /** The user the auth middleware would inject (each test mounts this middleware itself). */
@@ -52,8 +51,8 @@ export interface PublishedEvent {
   stream: string | undefined;
 }
 
-/** A channels port double: every publish lands in `published`. */
-export class FakeChannels implements ModelRouteChannels {
+/** A runtime double: records `publishSessionEventIfActive` calls in `published`. */
+export class FakeChannels implements Pick<ModelRouteRuntimes, "publishSessionEventIfActive"> {
   readonly published: PublishedEvent[] = [];
 
   constructor(sessions: string[] = []) {
@@ -61,21 +60,14 @@ export class FakeChannels implements ModelRouteChannels {
   }
 
   private readonly sessions: Set<string>;
-  private seq = 0;
 
-  peek(sessionId: string) {
-    if (!this.sessions.has(sessionId)) return undefined;
-    return {
-      publish: (event: CredentialsUpdatedEvent, stream?: string): ModelChannelEvent => {
-        this.published.push({ sessionId, event, stream });
-        this.seq += 1;
-        return {
-          id: `fake-${this.seq}`,
-          event: stream,
-          data: JSON.stringify(event),
-        };
-      },
-    };
+  publishSessionEventIfActive(
+    sessionId: string,
+    event: CredentialsUpdatedEvent,
+    stream?: string,
+  ): void {
+    if (!this.sessions.has(sessionId)) return;
+    this.published.push({ sessionId, event, stream });
   }
 }
 

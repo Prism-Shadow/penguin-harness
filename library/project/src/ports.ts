@@ -4,7 +4,6 @@
  * shapes so it never imports the server.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 
 /** Where the harness root is. The server's `Paths` capability satisfies this structurally. */
 @Interface()
@@ -35,25 +34,6 @@ export abstract class ProjectAppSeeds {
 export abstract class ProjectDataMigrationLedger {
   /** Records that the Project's data is already in the current shape, as of `at`. */
   abstract recordMigrated(projectId: string, at: string): void;
-}
-
-/**
- * One user's open user-channel stream, as the notifier publishes to it — the same surface
- * the server's hub hands out (server `Channel`).
- */
-export interface ProjectChannel {
-  publish(data: unknown, event?: string): ChannelEvent;
-}
-
-/**
- * The user channels, as the Project events notifier reaches them: one open stream per user
- * key, peeked at — never opened — so publishing reaches only a user who has the event stream
- * open (the server's `Channels` hub satisfies it).
- */
-@Interface()
-export abstract class ProjectChannels {
-  /** The user's open user-channel stream, or undefined when none is open. */
-  abstract peekUser(userId: string): ProjectChannel | undefined;
 }
 
 /** One line at a time, as the id-suggestion kinds and route log their findings (the server's `Log` satisfies this structurally; the assembly binds it). */

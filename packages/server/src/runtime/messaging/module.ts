@@ -8,7 +8,7 @@
 import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Slot, ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
-import type { Channels, Clock, Log, Paths } from "../../hmr/capabilities.js";
+import type { Clock, Log, Paths } from "../../hmr/capabilities.js";
 import type { Machines } from "../../machines/service.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import {
@@ -64,7 +64,6 @@ export type { Messaging, MessagingSlots };
 })
 export class MessagingModule {
   @Use() private readonly paths!: Paths;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly clock!: Clock;
   @Use() private readonly tuning!: MessagingTuning;
   @Use() private readonly log!: Log;
@@ -88,7 +87,6 @@ export class MessagingModule {
       files: this.workspaceFiles,
       root: this.paths.root,
       attachmentLimits: () => toAttachmentLimits(this.settings.getAttachmentLimitsMb()),
-      channels: this.channels,
       runner: this.runner,
       // Every connector arrives as a contribution — the built-in three from the child
       // modules, and any other through the same slot.

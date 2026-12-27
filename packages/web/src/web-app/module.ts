@@ -28,7 +28,6 @@ import {
   type Slot,
 } from "@prismshadow/penguin-core/kernel";
 
-import type { UserEventHandlers } from "../state/user-events";
 import { setServerModuleGates } from "../lib/module-gate";
 import { gatedPagesOf, gatesOf, layersOf, sessionProvidersOf } from "./gated-slots";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web";
@@ -90,7 +89,6 @@ function byOrder<P, D extends Ordered = Ordered>(
 @Module()
 export class WebAppModule {
   @Provide() webApp!: WebApp;
-  @Use() userEventHandlers!: UserEventHandlers;
   @Use() sidebar!: Sidebar;
   @Use() drafts!: ChatDrafts;
   setup({ contributions }: ClassCtx) {
@@ -116,14 +114,12 @@ export class WebAppModule {
       ),
       gates,
     );
-    const userEvents = this.userEventHandlers.all();
     this.webApp = {
       Root: webAppDeps.provide(
         {
           pages,
           sessionProviders,
           layers,
-          userEvents,
           sidebar: this.sidebar,
           drafts: this.drafts,
         },

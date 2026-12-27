@@ -194,7 +194,7 @@ describe("follow-up queue route", () => {
     const result: { recalled?: { recall: RecallStore }; err?: unknown } = {};
     let fired = false;
     let lastQueued = -1;
-    const unsubscribe = t.deps.channels.get(SID).subscribe((evt) => {
+    const unsubscribe = t.deps.manager.subscribeSession(SID, (evt) => {
       if (evt.event !== "server_event") return;
       const ev = JSON.parse(evt.data) as { type?: string; state?: string; queued?: number };
       if (ev.type !== "task_state") return;

@@ -263,7 +263,13 @@ export interface ArchiveStoreState extends ArchiveState {
  */
 export function touchesArchive(ev: ServerEvent): boolean {
   if (ev.type === "machine_event") return touchesArchive(ev.event);
-  if (ev.type === "session_archived" || ev.type === "session_deleted") return true;
+  if (
+    ev.type === "session_archived" ||
+    ev.type === "session_deleted" ||
+    ev.type === "resync_required"
+  ) {
+    return true;
+  }
   // What a program opens is archived from the start: it may be one of this page's rows now.
   return (
     ev.type === "session_created" &&

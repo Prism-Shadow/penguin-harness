@@ -23,6 +23,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type {
   ProjectScheduleItem,
   ProjectSchedulesResponse,
+  ThemePackDto,
 } from "@prismshadow/penguin-server/api";
 import { pendingScheduleSessions } from "@prismshadow/penguin-library-session/web/schedules/schedule-panel-state";
 import {
@@ -33,6 +34,7 @@ import {
   scheduleItems,
   scheduleItemsAcross,
 } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
+import { parseCachedThemePacks, publishUserEvent } from "@prismshadow/penguin-web/internal";
 import {
   apiError,
   json,
@@ -40,6 +42,7 @@ import {
   type FakeFetch,
   type FetchRequest,
 } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 /** A task as the Project-wide listing returns it: stamped with the agent whose directory holds it. */
 function task(name: string, over: Partial<ProjectScheduleItem> = {}): ProjectScheduleItem {
@@ -73,28 +76,39 @@ function deferred(): {
   return { promise, resolve };
 }
 
+const SCHEDULE_PATH = /^\/api\/projects\/([^/]+)\/schedules$/;
 const projectOf = (request: FetchRequest) =>
-  decodeURIComponent(/^\/api\/projects\/([^/]+)\/schedules$/.exec(request.path)?.[1] ?? "");
+  decodeURIComponent(SCHEDULE_PATH.exec(request.path)?.[1] ?? "");
 
-/** Answers queued for the next requests; with none queued, a Project's list is one task named after it. */
+/** Answers queued for schedule requests; with none queued, a Project's list is one task named after it. */
 const answers: Array<Response | Promise<Response>> = [];
+/** Answers queued for co-resident `/api/themes` refreshes so they never share the schedule queue. */
+const themeAnswers: Array<Response | Promise<Response>> = [];
 let fetch: FakeFetch;
 /** The Projects asked about, in request order. */
-const asked = () => fetch.requests.map(projectOf);
+const asked = () => fetch.requests.filter((r) => SCHEDULE_PATH.test(r.path)).map(projectOf);
 
 beforeEach(() => {
   answers.length = 0;
-  fetch = stubFetch(
-    (request) =>
-      answers.shift() ??
-      json(
-        response(
-          request.machine === null
-            ? projectOf(request)
-            : `${projectOf(request)}@${request.machine}`,
-        ),
-      ),
-  );
+  themeAnswers.length = 0;
+  fetch = stubFetch((request) => {
+    if (request.path === "/api/themes") {
+      return themeAnswers.shift() ?? json({ themes: [] });
+    }
+    if (SCHEDULE_PATH.test(request.path)) {
+      return (
+        answers.shift() ??
+        json(
+          response(
+            request.machine === null
+              ? projectOf(request)
+              : `${projectOf(request)}@${request.machine}`,
+          ),
+        )
+      );
+    }
+    throw new Error(`unexpected request: ${request.method} ${request.path}`);
+  });
 });
 
 describe("refreshSchedules", () => {
@@ -287,5 +301,75 @@ describe("a machine's list", () => {
       "s-here",
       "s-there",
     ]);
+  });
+
+  it("re-reads mounted lists on the affected machine after resync_required alongside theme-packs", async () => {
+    const storage = stubLocalStorage();
+    const sw = { canvas: "#fff", ink: "#111", accent: "#111" };
+    const pack: ThemePackDto = {
+      id: "paper",
+      names: { zh: "Paper", en: "Paper" },
+      version: "1.0.0",
+      api: 1,
+      base: "modern",
+      modes: ["light", "dark"],
+      swatches: { light: sw, dark: sw },
+      accent: { own: { light: "#111", dark: "#eee" }, presets: [] },
+      fonts: { sans: "s", ui: "s", mono: "m", cjk: "s", display: "s" },
+      href: "/api/themes/paper/files/index.css?v=5e1f0c2a",
+      v: "5e1f0c2a",
+    };
+    const relHere = retainSchedules("p12");
+    const relThere = retainSchedules("p12", MACHINE);
+    try {
+      answers.push(
+        json(response("before-local")),
+        json(response("before-remote")),
+        json(response("idle-local")),
+        json(response("idle-remote")),
+      );
+      await Promise.all([
+        refreshSchedules("p12"),
+        refreshSchedules("p12", MACHINE),
+        refreshSchedules("p13"),
+        refreshSchedules("p13", MACHINE),
+      ]);
+
+      fetch.requests.length = 0;
+      answers.push(json(response("after-local")));
+      themeAnswers.push(json({ themes: [pack] }));
+      publishUserEvent({ type: "resync_required" });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(fetch.requests.map((r) => [r.path, r.machine]).sort()).toEqual([
+        ["/api/projects/p12/schedules", null],
+        ["/api/themes", null],
+      ]);
+      expect(names("p12")).toEqual(["after-local"]);
+      expect(names("p13")).toEqual(["idle-local"]);
+      expect(scheduleItems("p12", MACHINE)?.map((i) => i.name)).toEqual(["before-remote"]);
+      expect(
+        parseCachedThemePacks(storage.getItem("penguin.themePacks"))?.map((p) => p.id),
+      ).toEqual(["paper"]);
+
+      fetch.requests.length = 0;
+      answers.push(json(response("after-remote")));
+      themeAnswers.push(json({ themes: [] }));
+      publishUserEvent({
+        type: "machine_event",
+        machineId: MACHINE,
+        event: { type: "resync_required" },
+      });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(fetch.requests.map((r) => [r.path, r.machine])).toEqual([
+        ["/api/projects/p12/schedules", MACHINE],
+      ]);
+      expect(scheduleItems("p12", MACHINE)?.map((i) => i.name)).toEqual(["after-remote"]);
+      expect(scheduleItems("p13", MACHINE)?.map((i) => i.name)).toEqual(["idle-remote"]);
+      expect(names("p12")).toEqual(["after-local"]);
+      expect(themeAnswers).toHaveLength(1);
+    } finally {
+      relHere();
+      relThere();
+    }
   });
 });

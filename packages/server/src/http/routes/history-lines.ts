@@ -19,7 +19,7 @@ import type { Access } from "@prismshadow/penguin-library-project";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import type { Sessions } from "@prismshadow/penguin-library-platform/session-manager";
-import type { Channels, Log } from "../../hmr/capabilities.js";
+import type { Log } from "../../hmr/capabilities.js";
 
 @Component({
   contributes: {
@@ -40,7 +40,6 @@ export class HistoryLinesRoutes {
   @Use() private readonly sessionsRepo!: SessionIndex;
   @Use() private readonly access!: Access;
   @Use() private readonly manager!: Sessions;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly log!: Log;
   @Bind("HistoryLinesRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
@@ -49,7 +48,6 @@ export class HistoryLinesRoutes {
       sessions: this.sessionsRepo,
       access: this.access,
       manager: this.manager,
-      channels: this.channels,
       log: (line) => this.log.line(line),
     });
   }

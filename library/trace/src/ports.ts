@@ -32,10 +32,10 @@ export abstract class HarnessHistoryLog {
   abstract line(text: string): void;
 }
 
-/** What the harness history notifies through: live clients reload once a version lands (the server's `Channels` satisfies it). */
+/** What the harness history notifies through: live clients reload once a version lands. */
 @Interface()
-export abstract class HarnessHistoryChannels {
-  abstract broadcast(prefix: string, data: unknown, event?: string): void;
+export abstract class HarnessHistoryNotifier {
+  abstract notifyWebUpdated(rev: string): void;
 }
 
 /**

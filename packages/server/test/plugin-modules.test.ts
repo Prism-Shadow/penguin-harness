@@ -33,15 +33,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { assistantText, toolCall, usePushedPluginLibrary } from "@prismshadow/penguin-core";
+import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type {
   AgentPluginsInstallResponse,
+  ContributionsResponse,
   InstalledPluginsResponse,
   PluginModuleAskResponse,
   PluginModuleRequestsResponse,
   ServerEvent,
 } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type {
   RuntimeSession,
   SessionManager,
@@ -149,15 +150,6 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
 
   const moduleOf = (body: { modules?: AgentPluginsInstallResponse["modules"] }, plugin: string) =>
     body.modules?.find((m) => m.plugin === plugin);
-
-  /** The server events a user's channel carries from now on. */
-  function inbox(userId: string): ServerEvent[] {
-    const events: ServerEvent[] = [];
-    t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-      if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
-    });
-    return events;
-  }
 
   async function currentManager(): Promise<SessionManager> {
     const instance = await t.deps.hmr.ensure();
@@ -297,7 +289,6 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
 
   it("a member's install of a non-built-in hybrid plugin whose module is off asks the administrator", async () => {
     await installOnServer(LINKED);
-    const adminEvents = inbox("admin");
 
     const body = await install(member, MEMBER_PROJECT, ["linked"]);
 
@@ -321,7 +312,6 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
         state: "off",
       }),
     ]);
-    expect(adminEvents).toContainEqual({ type: "plugin_modules_changed" });
   });
 
   it("a member's install of a non-built-in hybrid plugin whose module runs changes nothing", async () => {
@@ -535,5 +525,81 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
     const res = await decide(LINKED.name, "enable");
     expect(res.status).toBe(409);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("project_gone");
+  });
+
+  it("keeps a plugin running with its continuing contribution when one slot is dropped, leaves out a valid unmet dependency, and still rejects malformed manifests", async () => {
+    // Malformed manifest (`requires` entry as a string instead of `{ iface }`) stays rejected by parseManifest.
+    expect(() =>
+      parseManifest({ name: "Malformed", requires: { missing: "penguin.server#Nope" } }),
+    ).toThrow(/requires\.missing must be an object/);
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const partialPkg: HybridPackage = {
+        name: "@penguinharness/partial-slot",
+        module: "PartialSlot",
+        skills: ["partial-skill"],
+        contributes: {
+          "nowhere.slot": [{ id: "partial.missing" }],
+          "StartPageModule.metrics": [
+            { id: "partial.metric", key: "partial-metric", title: "Partial", order: 1, value: 42 },
+          ],
+        },
+      };
+      const unmetPkg: HybridPackage = {
+        name: "@penguinharness/unmet-dep",
+        module: "UnmetDep",
+        skills: ["unmet-skill"],
+        requires: { missing: { iface: "penguin.server#Nope" } },
+        index: lower(`import { Module, Use } from ${JSON.stringify(decorators)};
+          @Module() export class UnmetDep { @Use() missing!: unknown; }
+          export default { modules: [UnmetDep] };`),
+        contributes: {
+          "StartPageModule.metrics": [
+            { id: "unmet.metric", key: "unmet-metric", title: "Unmet", order: 2, value: 9 },
+          ],
+        },
+      };
+      await shipHybrids(t, HYBRID, partialPkg, unmetPkg);
+
+      const installedPartial = await install(admin, "default_project", ["partial-slot"]);
+      expect(installedPartial.moduleActions).toEqual([
+        { plugin: "partial-slot", action: "enabled" },
+      ]);
+
+      const installedUnmet = await install(admin, "default_project", ["unmet-dep"]);
+      expect(installedUnmet.moduleActions).toEqual([
+        expect.objectContaining({ plugin: "unmet-dep", action: "failed" }),
+      ]);
+
+      // Continuing contribution and running module survive the dropped slot; the left-out plugin contributes neither.
+      const contrib = (await (
+        await admin.get("/api/contributions")
+      ).json()) as ContributionsResponse;
+      expect(contrib.modules).toContain("PartialSlot");
+      expect(contrib.modules).not.toContain("UnmetDep");
+      expect(contrib.startMetrics?.map((m) => m.key)).toContain("partial-metric");
+      expect(contrib.startMetrics?.map((m) => m.key)).not.toContain("unmet-metric");
+
+      const body = await tables(admin, "default_project");
+      expect(body.plugins.find((p) => p.specifier === partialPkg.name)).toMatchObject({
+        active: true,
+        unsatisfied: { disabled: false, reason: expect.stringContaining("nowhere.slot") },
+      });
+      expect(body.plugins.find((p) => p.specifier === unmetPkg.name)).toMatchObject({
+        active: false,
+        unsatisfied: { disabled: true, reason: expect.stringContaining("penguin::server::Nope") },
+      });
+      expect(moduleOf(body, "partial-slot")).toMatchObject({
+        state: "running",
+        reason: expect.stringContaining("nowhere.slot"),
+      });
+      expect(moduleOf(body, "unmet-dep")).toMatchObject({
+        state: "unsatisfied",
+        reason: expect.stringContaining("penguin::server::Nope"),
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
