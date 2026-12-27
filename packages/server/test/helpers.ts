@@ -328,7 +328,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     serverSettingsRepo: api("SettingsModule", "Settings"),
     authService: api("IdentityModule", "Auth"),
     authenticator: api("IdentityModule", "Authenticator"),
-    adminService: api("IdentityModule", "Admin"),
+    adminService: api("ProjectsModule", "Admin"),
     projectService: api("ProjectsModule", "ProjectLifecycle"),
     access: api("ProjectsModule", "Access"),
     projectConfigService: api("ProjectsModule", "ProjectConfigStore"),
