@@ -321,6 +321,19 @@ export interface Wire {
   entry: string;
 }
 
+/**
+ * A slot of the module tree and who fills it, counted in contributions. The product's own modules
+ * and the plugins use the same ones.
+ */
+export interface SlotUse {
+  /** As a contribution names it, `<Module>.<slot>`: `HttpModule.routes`. */
+  slot: string;
+  /** From the modules under `library/` and `packages/`. */
+  own: number;
+  /** From the plugins of this repository, by folder: `{ goal: 1 }`. */
+  plugins: Record<string, number>;
+}
+
 /** Which Skill for what, by who reads it. */
 export interface SkillGuide {
   reader: Text;
@@ -382,6 +395,7 @@ export interface Atlas {
   footprints: Record<string, Footprint>;
   /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
   lines: { shared: number; all: number };
+  slots: SlotUse[];
   guide: SkillGuide[];
   /** Missing until the content has it. */
   repositories?: Repositories;
@@ -391,12 +405,12 @@ export interface Atlas {
 export type NodeSummary = Omit<MapNode, "more" | "caution" | "begin" | "facts" | "code" | "links">;
 
 /**
- * In the page's own chunk: the trees and their wires, what each capability consists of, every
- * region, the nodes named on it, and the parts a capability's tile shows.
+ * In the page's own chunk: the trees and their wires, what each capability consists of, who fills
+ * the slots, every region, the nodes named on it, and the parts a capability's tile shows.
  */
 export interface AtlasWorld extends Pick<
   Atlas,
-  "commit" | "date" | "version" | "budgets" | "trees" | "wires" | "footprints" | "lines"
+  "commit" | "date" | "version" | "budgets" | "trees" | "wires" | "footprints" | "lines" | "slots"
 > {
   nodes: NodeSummary[];
 }
