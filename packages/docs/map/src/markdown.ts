@@ -14,7 +14,7 @@ const WORDS = {
   zh: {
     title: "PenguinHarness 技术全览图",
     intro: (version: string, commit: string) =>
-      `由代码自动生成，对应版本 ${version}（提交 ${commit}）。文中的路径都相对仓库 ${GITHUB} 的根目录。给人看的页面：${SITE}/map/`,
+      `由代码自动生成，对应版本 ${version}${commit && `（提交 ${commit}）`}。文中的路径都相对仓库 ${GITHUB} 的根目录。给人看的页面：${SITE}/map/`,
     person: "人怎么用",
     agent: "Agent 怎么用",
     code: "代码",
@@ -31,7 +31,7 @@ const WORDS = {
   en: {
     title: "PenguinHarness technical map",
     intro: (version: string, commit: string) =>
-      `Generated from the code, version ${version} (commit ${commit}). Paths are relative to the root of ${GITHUB}. The page for people: ${SITE}/map/`,
+      `Generated from the code, version ${version}${commit && ` (commit ${commit})`}. Paths are relative to the root of ${GITHUB}. The page for people: ${SITE}/map/`,
     person: "A person",
     agent: "An Agent",
     code: "Code",
