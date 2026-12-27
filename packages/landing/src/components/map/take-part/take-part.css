@@ -11,23 +11,30 @@
 
 .take-steps {
   display: grid;
-  gap: 1rem 2rem;
+  gap: 1.75rem;
 }
 .take-steps li {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.875rem;
+  text-align: center;
 }
 .take-number {
   display: grid;
-  width: 1.75rem;
-  height: 1.75rem;
-  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
   place-items: center;
-  border: 1px solid var(--map-line-strong);
   border-radius: 50%;
-  font-size: 0.875rem;
+  background: color-mix(in srgb, var(--wt-g0) 12%, var(--map-raised));
+  color: var(--wt-g0);
   font-weight: 600;
+}
+.take-steps h3 {
+  margin: 0.625rem 0 0.75rem;
+}
+.take-steps p {
+  line-height: 2.75rem;
 }
 .take-skills > h3 {
   margin-bottom: 1rem;
@@ -38,19 +45,11 @@
   font-weight: 600;
   line-height: 1.75rem;
 }
-.take .take-copy {
-  border-color: var(--map-ink);
-  background: var(--map-ink);
-  color: var(--map-land);
-}
-.take .take-copy:hover {
-  opacity: 0.88;
-}
 .take-preview {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  margin: 0.75rem 0 0 2.625rem;
+  margin: 1rem auto 0;
   color: var(--map-muted);
   font-size: 0.875rem;
 }
@@ -138,8 +137,17 @@
 
 @container (min-width: 800px) {
   .take-steps {
-    justify-content: space-between;
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-top: 0.5rem;
+  }
+  /* The way from step to step, between their numbers. */
+  .take-steps li + li::before {
+    position: absolute;
+    top: 1rem;
+    right: calc(50% + 2rem);
+    left: calc(-50% + 0.25rem);
+    border-top: 1.5px dashed var(--map-line-strong);
+    content: "";
   }
   .take-tasks {
     display: grid;

@@ -1,7 +1,7 @@
 /**
  * The Harness Map's page: a title, its parts below each other, and the details over them. The
  * look of each part is in the css file beside it, that of the folded parts in know.css. Ink, lines and the accent
- * are the site's; the four colours are those of the feature groups.
+ * are the site's; the five colours are those of the feature groups.
  */
 .map {
   --map-land: var(--site-canvas);
@@ -22,6 +22,7 @@
   --wt-g1: #b8671b;
   --wt-g2: #1d8f6a;
   --wt-g3: #8b4fd0;
+  --wt-g4: #cc3d5e;
   max-width: 80rem;
   margin: 0 auto;
   padding: 0 1.5rem 6rem;
@@ -43,6 +44,7 @@
   --wt-g1: #cc8840;
   --wt-g2: #46ad86;
   --wt-g3: #ab80e4;
+  --wt-g4: #e06f86;
   --map-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.35);
 }
 .map button {
@@ -54,7 +56,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 2.25rem 0 2rem;
+  padding: 1.75rem 0 1.5rem;
   text-align: center;
 }
 .map-ground {
@@ -94,30 +96,19 @@
   margin: 0;
   background: var(--map-raised);
 }
-.map-copy,
-.map-download {
+.map-copy {
   display: inline-flex;
   height: 2.75rem;
   align-items: center;
   gap: 0.5rem;
   padding: 0 1.25rem;
   border-radius: 8px;
+  background: var(--map-ink);
+  color: var(--map-land);
   font-weight: 500;
   transition: background-color 150ms ease-out;
 }
-.map-copy {
-  padding: 0 0.75rem;
-  color: var(--map-muted);
-}
 .map-copy:hover {
-  background: var(--map-hover);
-  color: var(--map-ink);
-}
-.map-download {
-  background: var(--map-ink);
-  color: var(--map-land);
-}
-.map-download:hover {
   background: color-mix(in srgb, var(--map-ink) 88%, var(--map-land));
 }
 .map-copy-text {
@@ -162,6 +153,12 @@
   border: 1px solid var(--map-line);
   border-radius: 16px;
   background: var(--map-raised);
+  box-shadow:
+    0 1px 2px rgb(17 24 39 / 0.03),
+    0 8px 32px rgb(17 24 39 / 0.04);
+}
+:root.dark .map-card {
+  box-shadow: none;
 }
 @media (max-width: 767px) {
   .map-card {

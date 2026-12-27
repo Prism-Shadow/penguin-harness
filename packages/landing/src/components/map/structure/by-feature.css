@@ -27,7 +27,7 @@
   display: grid;
   gap: 1rem;
   margin-top: 1rem;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .sf-shares dt::before {
   display: inline-block;

@@ -21,6 +21,15 @@ const BY_ID: Record<string, IconName> = {
   "capabilities/trigger": "alarmClock",
   "capabilities/cost": "coin",
   "capabilities/resources": "gauge",
+  "capabilities/multimodal": "sparkles",
+  "capabilities/multimodal/search": "search",
+  "capabilities/multimodal/fetch": "bookOpen",
+  "capabilities/multimodal/i2t": "eye",
+  "capabilities/multimodal/t2i": "image",
+  "capabilities/multimodal/t2v": "play",
+  "capabilities/multimodal/t2s": "speaker",
+  "capabilities/multimodal/s2t": "microphone",
+  "capabilities/multimodal/t2t": "penLine",
 };
 
 const BY_KIND: Partial<Record<NodeKind, IconName>> = {

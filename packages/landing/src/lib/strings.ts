@@ -818,9 +818,16 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     title: "Harness Map",
     /** Between items on one line. */
     comma: "，",
-    description: "一页看懂 PenguinHarness：它会做什么、怎样运行、由什么组成，以及怎样参与开发。",
+    description:
+      "PenguinHarness 的技术全览图：它会做什么、怎样运行、由什么组成，以及怎样参与开发。让你的 Agent 快速了解项目全貌。",
     /** Beneath the title. */
-    lead: "一页看懂 PenguinHarness",
+    lead: "PenguinHarness 的技术全览图，让你的 Agent 快速了解项目全貌",
+    /** The head's button: a prompt that has an Agent read the whole map as text. */
+    forAgent: {
+      copy: "复制给 Agent",
+      prompt: (url: string) =>
+        `请先读完 ${url} ，这是 PenguinHarness 的技术全览图：功能、代码、命令、插件和仓库都在里面。\n\n读完后用几句话告诉我它由哪些部分组成，再问我想做什么。`,
+    },
     /** Part 1: the block diagram, and the numbers under it. */
     features: {
       title: "核心功能",
@@ -894,8 +901,10 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     /** Part 4: how to take part, and which Skill for what. */
     takePart: {
       title: "参与开发",
-      paste: "粘贴到 Claude Code 等工具",
-      say: "说说你想改什么",
+      steps: ["复制 Prompt", "粘贴给编程 Agent", "说说你想改什么"],
+      /** Under the second and the third step. */
+      tools: "Claude Code、Codex、Cursor",
+      example: "修一个问题，或者加一个应用",
       copy: "复制开发安装 Prompt",
       copied: "已复制",
       preview: "看看里面写了什么",
@@ -1005,13 +1014,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     know: {
       title: "值得知道",
+      views: "选一张表",
       byHand: "人来做",
       defaults: { title: "需要留意的默认情况" },
       versions: { title: "版本号与发布" },
       docs: { title: "三种文档" },
     },
-    download: "下载",
-    setup: "开发者：复制安装 Prompt",
     copied: "已复制",
     item: "发布中的一步",
     status: { shipped: "已发布", experimental: "实验性", planned: "规划中" },
