@@ -93,7 +93,7 @@ the plugin host (imported objects)        plugin lists read + imported, modules 
 
 ### 热替换语义
 
-**未寄存的状态在热替换时一律硬中止**：待审批全部拒绝，运行中的任务中止，调度器、消息桥和机器连接随旧 App 一起停止，由下一个 App 从认领的能力重建。旧 App 销毁之后、新 App 启动之前，内核会等已中止的运行收尾，最多 5 秒。
+**进行中的工作会跨过热替换**：运行中的 Task、待审批和排队的消息寄存在注册表里，原样继续。新构建的 Agent 状态形状不同时无法接管：旧 App 先停下这些运行，再由新 App 重新启动。调度器和消息桥随旧 App 一起停止，由下一个 App 按记录重建。
 
 跨热替换存续的有：
 
@@ -101,6 +101,7 @@ the plugin host (imported objects)        plugin lists read + imported, modules 
 | --- | --- |
 | 终端 pty | 寄存在注册表里，新 App 取回句柄 |
 | 机器隧道 | ssh 子进程，由后继 App 按 pid 接管 |
+| Agent 状态 | 运行中的 Task、待审批和已载入的 Session，以 `agent:state` 寄存在注册表里 |
 | 进程级单例 | 属于进程核心，在所有 App 之外 |
 
 ### 资源接口契约

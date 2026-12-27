@@ -20,3 +20,4 @@ The Harness Map has its text, written separately in Chinese and in English.
 - What a plugin can carry, and how it reaches a server and an Agent.
 - Four scenarios, each saying what is not possible yet, and three journeys through the product, each walked by a new user and kept by a browser test.
 - The public repositories and what each one holds.
+- The docs page on server boot says that running Tasks and pending approvals go on across a hot update; it still said that they are stopped.
