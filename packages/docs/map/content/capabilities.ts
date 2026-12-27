@@ -1,7 +1,7 @@
 import type { CodeRef, FactRef, MapNodeInput, Text } from "../src/types";
 import { footprints } from "./footprints";
 
-/** Capabilities: what a person can do with it, in four groups, in the order they are shown. */
+/** Capabilities: what a person can do with it, in five groups, in the order they are shown. */
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
@@ -1034,7 +1034,6 @@ const core: MapNodeInput[] = [
     ],
     wires: [
       "command:config model",
-      "command:tools",
       "file:projects/<project>/.project_config.toml",
       "skill:agent-development/penguin-config",
       "skill:agent-development/unified-llm-api",
@@ -2033,6 +2032,88 @@ const sidebar: MapNodeInput[] = [
 ];
 
 /** Not built yet: drawn dashed, and only with the "Planned" switch on. */
+/** The multimodal tools: each has a box of its own on the page, in this order. */
+const tool = (command: string, title: Text, line: Text, rest: Rest = {}): MapNodeInput =>
+  part(`multimodal/${command}`, title, line, {
+    weight: 1,
+    links: [doc("skills", "插件与 Skill", "Plugins and Skills")],
+    ...rest,
+    code: [
+      at(
+        "plugins/multimodal-tools/src/operations.ts",
+        `命令：penguin tools ${command}`,
+        `Command: penguin tools ${command}`,
+        "OPERATIONS",
+      ),
+    ],
+  });
+
+const multimodal: MapNodeInput[] = [
+  group(
+    "tools",
+    t("多模态", "Tools"),
+    t("能搜、能看、能画、能说。", "It can search, see, draw and speak."),
+  ),
+  capability(
+    "multimodal",
+    "tools",
+    t("多模态工具", "Multimodal tools"),
+    t("能搜、能看、能画、能说", "Search, see, draw, speak"),
+    {
+      more: t(
+        "聊天用的模型不一定会画图或联网。这组工具让它把这样的事交给另一个模型：每件事可以单独选一个，密钥和费用仍归同一个 Project。\n\n生成的图片、视频和语音随对话保存，也可以在「图像工作室」里直接画。",
+        "The model you chat with may not draw or go online. These tools let it hand such a job to another model: choose one for each job, with the keys and the bill in the same Project.\n\nThe images, videos and speech it makes are kept with the conversation. You can also draw directly in Image Studio.",
+      ),
+      caution: t(
+        "每次使用都单独计费，图片和视频通常比文字贵得多。",
+        "Each use is billed on its own, and images and video usually cost far more than text.",
+      ),
+      begin: [
+        t(
+          "打开「模型库」的「默认模型设置」，给要用的工具各选一个模型。",
+          "Open Models, then Default model settings, and pick a model for each tool you want.",
+        ),
+        t(
+          "在对话里直接说，比如「搜一下今天的新闻」或「画一只企鹅」。",
+          "Just ask in a chat: Search today's news, or Draw a penguin.",
+        ),
+      ],
+      wires: ["command:tools"],
+      code: [
+        at("plugins/multimodal-tools/src/tools.ts", "执行每个工具", "Runs each tool"),
+        at(
+          "library/model/src/tool-model-bindings.ts",
+          "每个工具用哪个模型",
+          "Which model each tool uses",
+        ),
+      ],
+      links: [doc("models", "模型与供应商", "Models and providers")],
+    },
+  ),
+  tool("search", t("搜索网页", "Search the web"), t("结果附来源", "With sources")),
+  tool("fetch", t("读取网页", "Read a page"), t("网页转文字", "Page to text")),
+  tool("i2t", t("看懂图片", "Read an image"), t("图生文", "Image to text")),
+  tool("t2i", t("生成图片", "Make an image"), t("文生图", "Text to image"), {
+    more: t(
+      "可以带上至多 8 张参考图，让它照着画。",
+      "Add up to 8 reference images for it to work from.",
+    ),
+  }),
+  tool("t2v", t("生成视频", "Make a video"), t("文生视频", "Text to video"), {
+    more: t(
+      "可以带上至多 8 张参考图。耗时长的会在后台继续，凭任务编号取回。",
+      "Add up to 8 reference images. A long one goes on in the background and is fetched by its run id.",
+    ),
+  }),
+  tool("t2s", t("合成语音", "Speak"), t("文字转语音", "Text to speech"), {
+    more: t("对话里的「朗读」用的也是它。", "Reading a reply aloud in a chat uses it too."),
+  }),
+  tool("s2t", t("转写录音", "Transcribe"), t("语音转文字", "Speech to text"), {
+    more: t("对话里的语音输入用的也是它。", "Voice input in a chat uses it too."),
+  }),
+  tool("t2t", t("生成文字", "Write text"), t("交给另一个模型写", "By another model")),
+];
+
 const planned = (id: string, title: Text, line: Text, why: Text): MapNodeInput =>
   part(id, title, line, { status: "planned", more: why });
 
@@ -2093,5 +2174,6 @@ export const nodes: MapNodeInput[] = [
   ...manage,
   ...core,
   ...sidebar,
+  ...multimodal,
   ...ideas,
 ];

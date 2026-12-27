@@ -221,8 +221,8 @@ export const nodes: MapNodeInput[] = [
     t("服务不退出，就能换成新版本。", "The program is replaced without stopping the server."),
     {
       more: t(
-        "底层只有一小块代码留在进程里，其余的都能通过一次 HTTP 请求更换。换的那一刻，新请求排队等待，不会失败。\n\n正在运行的 Task 会被停下，等待中的审批按拒绝处理；对话本身从 Trace 恢复。",
-        "A small piece of code stays in the process and everything above it can be replaced by one HTTP request. While that happens, new requests wait instead of failing.\n\nA Task that is running is stopped and a pending approval counts as refused. The conversation itself comes back from its Trace.",
+        "底层只有一小块代码留在进程里，其余的都能通过一次 HTTP 请求更换。换的那一刻，新请求排队等待，不会失败。\n\n正在做的 Task 和等待中的审批接着进行。新版本接不上时，Task 会先停下，再自动接着做；对话本身从 Trace 恢复。",
+        "A small piece of code stays in the process and everything above it can be replaced by one HTTP request. While that happens, new requests wait instead of failing.\n\nA running Task and a pending approval go on. If the new version cannot take them over, the Task stops and is started again, and the conversation comes back from its Trace.",
       ),
       code: [
         at("packages/hmr/src/host.ts", "更新的主流程", "The update itself", "HmrHost"),
@@ -267,7 +267,10 @@ export const nodes: MapNodeInput[] = [
   update(
     "update/survives",
     t("不会断的", "What survives"),
-    t("打开的终端和 SSH 连接都留着。", "Open terminals and SSH connections stay up."),
+    t(
+      "打开的终端、SSH 连接和正在做的 Task。",
+      "Open terminals, SSH connections and running Tasks.",
+    ),
     {
       code: [
         at(
