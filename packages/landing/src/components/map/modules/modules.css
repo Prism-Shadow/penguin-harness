@@ -569,6 +569,11 @@
     padding-inline: 0.5rem;
     font-size: 0.875rem;
   }
+  /* A name on two rows ends before the number on the corner. */
+  .mo-slots .mo-tile {
+    padding-inline: 0.9375rem;
+    font-size: 0.875rem;
+  }
   .mo-about {
     min-height: 5.5rem;
     align-content: flex-start;
