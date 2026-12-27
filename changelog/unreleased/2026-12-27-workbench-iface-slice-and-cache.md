@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** refactor
 - **Scope:** `library/workbench`, `server`
+- **PR:** [#2553](https://github.com/Prism-Shadow/penguin-harness/pull/2553)
 
 [中文版](2026-12-27-workbench-iface-slice-and-cache.zh.md)
 
