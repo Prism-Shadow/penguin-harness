@@ -267,7 +267,10 @@ export const nodes: MapNodeInput[] = [
   update(
     "update/survives",
     t("不会断的", "What survives"),
-    t("打开的终端、SSH 连接和正在做的 Task。", "Open terminals, SSH connections and running Tasks."),
+    t(
+      "打开的终端、SSH 连接和正在做的 Task。",
+      "Open terminals, SSH connections and running Tasks.",
+    ),
     {
       code: [
         at(
