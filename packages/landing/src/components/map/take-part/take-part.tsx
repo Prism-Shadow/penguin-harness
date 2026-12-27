@@ -86,14 +86,15 @@ export function TakePart({ guide, prompt }: TakePartProps) {
     <div className="take">
       <div className="map-card">
         <ol className="take-steps">
-          <li>
-            <span className="take-number">1</span>
-            <CopyButton className="map-copy take-copy" label={words.copy} text={prompt} />
-          </li>
-          {[words.paste, words.say].map((step, index) => (
-            <li key={step}>
-              <span className="take-number">{index + 2}</span>
-              <h3>{step}</h3>
+          {[
+            <CopyButton key="copy" className="map-copy" label={words.copy} text={prompt} />,
+            <p key="tools">{words.tools}</p>,
+            <p key="example">{words.example}</p>,
+          ].map((body, index) => (
+            <li key={words.steps[index]}>
+              <span className="take-number">{index + 1}</span>
+              <h3>{words.steps[index]}</h3>
+              {body}
             </li>
           ))}
         </ol>

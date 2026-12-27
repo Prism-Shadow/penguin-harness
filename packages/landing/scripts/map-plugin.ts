@@ -4,7 +4,8 @@
  * the page loads it (packages/docs/map/src/chunks.ts):
  *
  * - `virtual:harness-map` — the world level, plus `loadIndex()` and `loadRegion(id)`;
- * - `virtual:harness-map/index` and `virtual:harness-map/<region>` — each a chunk of its own.
+ * - `virtual:harness-map/index` and `virtual:harness-map/<region>` — each a chunk of its own;
+ * - `/harness-map.md` and `/harness-map.zh.md` — all of it as one text, for an Agent to read.
  *
  * A build stops at a reference into the code that no longer holds. The dev server shows the rest
  * and reloads the page when a content file changes.
@@ -17,15 +18,23 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { splitAtlas } from "../../docs/map/src/chunks";
 import type { AtlasChunks } from "../../docs/map/src/chunks";
+import { mapMarkdown } from "../../docs/map/src/markdown";
+import type { Atlas } from "../../docs/map/src/types";
 
 const MAIN = "virtual:harness-map";
 const DOCS = join(dirname(fileURLToPath(import.meta.url)), "../../docs");
 const CONTENT = join(DOCS, "map/content");
 
+const TEXTS = { "harness-map.md": "en", "harness-map.zh.md": "zh" } as const;
+
+interface HarnessMap extends AtlasChunks {
+  atlas: Atlas;
+}
+
 const json = (value: unknown) => JSON.stringify(value);
 
 /** Rebuilds `map/dist/atlas.json` when something it is read from has changed. */
-function readMap(strict: boolean): Promise<AtlasChunks> {
+function readMap(strict: boolean): Promise<HarnessMap> {
   const tsx = createRequire(join(DOCS, "package.json")).resolve("tsx/cli");
   const args = [tsx, join(DOCS, "map/src/build.ts"), ...(strict ? ["--strict"] : [])];
   return new Promise((resolve, reject) => {
@@ -33,16 +42,15 @@ function readMap(strict: boolean): Promise<AtlasChunks> {
     child.on("error", reject);
     child.on("exit", (code) => {
       if (code !== 0) return reject(new Error(`[harness-map] the map could not be read (${code})`));
-      resolve(
-        splitAtlas(JSON.parse(readFileSync(join(DOCS, "map/dist/atlas.json"), "utf8")).atlas),
-      );
+      const { atlas } = JSON.parse(readFileSync(join(DOCS, "map/dist/atlas.json"), "utf8"));
+      resolve({ ...splitAtlas(atlas), atlas });
     });
   });
 }
 
 export function harnessMap(): Plugin {
   let strict = false;
-  let chunks: Promise<AtlasChunks> | undefined;
+  let chunks: Promise<HarnessMap> | undefined;
   const read = () => (chunks ??= readMap(strict));
   return {
     name: "penguin:harness-map",
@@ -75,7 +83,21 @@ export function harnessMap(): Plugin {
       if (chunk === undefined) throw new Error(`[harness-map] no ${name}`);
       return `export default ${json(chunk)};`;
     },
+    async generateBundle() {
+      const { atlas } = await read();
+      for (const [fileName, locale] of Object.entries(TEXTS))
+        this.emitFile({ type: "asset", fileName, source: mapMarkdown(atlas, locale) });
+    },
     configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const file = request.url?.split("?")[0]!.split("/").at(-1);
+        const text = Object.entries(TEXTS).find(([name]) => name === file);
+        if (!text) return next();
+        read().then(({ atlas }) => {
+          response.setHeader("Content-Type", "text/markdown; charset=utf-8");
+          response.end(mapMarkdown(atlas, text[1]));
+        }, next);
+      });
       server.watcher.add(CONTENT);
       server.watcher.on("all", (_event, file) => {
         if (!file.startsWith(CONTENT)) return;

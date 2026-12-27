@@ -1,12 +1,12 @@
 /**
  * Good to know: the defaults that need attention, the version numbers with the way of a release,
- * and the kinds of documents. Three parts that stay folded until somebody asks.
+ * and the kinds of documents. One switch, one table at a time.
  */
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type { Fact, MapLink, Text } from "../../../../docs/map/src/types";
-import { siteHref } from "../../lib/map/address";
+import type { IconName } from "../../../../ui/src/components/icons/icons";
+import type { Fact, Text } from "../../../../docs/map/src/types";
 import { MAP_ITEMS } from "../../lib/map/items";
 import {
   DOC_KINDS,
@@ -14,7 +14,7 @@ import {
   VERSION_RULE,
   VERSIONS,
   defaultGroups,
-  whereToChange,
+  valueBeside,
 } from "../../lib/map/know";
 import { BY_HAND, RELEASE_RUNS } from "../../lib/map/release";
 import { S } from "../../lib/strings";
@@ -22,11 +22,8 @@ import { MapIcon } from "./map-icon";
 import { useDetails } from "./panel";
 import { SourceLink, sourceUrl } from "./source-link";
 import { useMapState } from "./state";
+import { Switch } from "./switch";
 import "./know.css";
-
-/** Text with its `code` set as code. */
-const inline = (text: string) =>
-  text.split("`").map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part));
 
 /** A place, or one of the page's own items, as a button that opens the panel. */
 function Name({ id }: { id: string }) {
@@ -67,22 +64,6 @@ function Values({ facts, bare }: { facts: readonly Fact[]; bare?: boolean }) {
   );
 }
 
-/** Pages of the documentation, for a row that says no more itself. */
-function DocLinks({ links }: { links: readonly MapLink[] }) {
-  const { locale } = useSiteLocale();
-  return (
-    <>
-      {RULE_WORDS.see[locale]}
-      {links.map(({ href, label }, index) => (
-        <span key={href}>
-          {index > 0 && S.map.comma}
-          <a href={siteHref(href)}>{label[locale]}</a>
-        </span>
-      ))}
-    </>
-  );
-}
-
 function Table({ heads, children }: { heads: readonly Text[]; children: ReactNode }) {
   const { locale } = useSiteLocale();
   return (
@@ -120,39 +101,43 @@ function TableRow({ id, cells }: { id: string; cells: readonly (readonly [Text, 
   );
 }
 
+const RISK_ICONS: Readonly<Record<string, IconName>> = {
+  money: "coin",
+  access: "keyOff",
+  loss: "archive",
+  other: "info",
+};
+
+/** The defaults by what is at stake: a name and today's value. Why and where to change it: a click. */
 function Defaults() {
   const { locale } = useSiteLocale();
-  const { nodes } = useMapState();
+  const { nodes, selected, toggle } = useMapState();
   const details = useDetails(["rules"]);
-  const { setting, value, why, where } = RULE_WORDS;
   return (
-    <Table heads={[setting, value, why, where]}>
+    <div className="know-risks">
       {defaultGroups(nodes).map(({ id, title, ids }) => (
-        <tbody key={id}>
-          <tr>
-            <th colSpan={4} scope="rowgroup">
-              {title[locale]}
-            </th>
-          </tr>
-          {ids.map((one) => {
-            const node = details.get(one);
-            const change = node && whereToChange(node, locale);
-            const docs = node?.links?.filter(({ href }) => href.startsWith("/")) ?? [];
-            return (
-              <TableRow
-                key={one}
-                id={one}
-                cells={[
-                  [value, node?.facts && <Values facts={node.facts} />],
-                  [why, nodes.get(one)?.line[locale]],
-                  [where, change ? inline(change) : docs.length > 0 && <DocLinks links={docs} />],
-                ]}
-              />
-            );
-          })}
-        </tbody>
+        <section key={id} aria-labelledby={`know-${id}`}>
+          <h3 id={`know-${id}`}>
+            <MapIcon name={RISK_ICONS[id] ?? "info"} />
+            {title[locale]}
+          </h3>
+          <ul>
+            {ids.map((one) => {
+              const value = valueBeside(details.get(one), locale);
+              return (
+                <li key={one}>
+                  <button type="button" aria-pressed={selected === one} onClick={() => toggle(one)}>
+                    <span>{nodes.get(one)!.title[locale]}</span>
+                    {value && <b>{value}</b>}
+                    <MapIcon name="chevronRight" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       ))}
-    </Table>
+    </div>
   );
 }
 
@@ -244,41 +229,28 @@ const PARTS = [
   { id: "versions", places: ["rules/versions", "rules/release", "release:"], Body: Versions },
   { id: "docs", places: ["rules/docs"], Body: Docs },
 ] as const;
+type PartId = (typeof PARTS)[number]["id"];
 
 export function Know() {
-  const { nodes, selected } = useMapState();
+  const { selected } = useMapState();
   const holder =
     selected && PARTS.find(({ places }) => places.some((place) => selected.startsWith(place)))?.id;
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  // An address in here opens the part it lies in.
+  const [chosen, setChosen] = useState<PartId>("defaults");
+  // An address in here shows the view it lies in.
   useEffect(() => {
-    if (holder) setOpen((before) => new Set([...before, holder]));
+    if (holder) setChosen(holder);
   }, [holder]);
   const words = S.map.know;
+  const { Body } = PARTS.find(({ id }) => id === chosen)!;
   return (
-    <div className="know map-card">
-      {PARTS.map(({ id, Body }) => (
-        <details
-          key={id}
-          open={open.has(id)}
-          onToggle={(event) => {
-            const now = event.currentTarget.open;
-            setOpen((before) => {
-              if (before.has(id) === now) return before;
-              const next = new Set(before);
-              if (now) next.add(id);
-              else next.delete(id);
-              return next;
-            });
-          }}
-        >
-          <summary>
-            <MapIcon name="chevronRight" />
-            <h3>{words[id].title}</h3>
-          </summary>
-          {open.has(id) && <Body />}
-        </details>
-      ))}
-    </div>
+    <Switch<PartId>
+      label={words.views}
+      options={PARTS.map(({ id }) => ({ id, title: words[id].title }))}
+      value={chosen}
+      onChange={setChosen}
+      className="know map-card"
+    >
+      <Body />
+    </Switch>
   );
 }
