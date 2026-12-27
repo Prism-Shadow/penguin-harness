@@ -3,7 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** feature
 - **Scope:** `landing`, `docs`, `ui-gallery`
-- **PR:** PRURL
+- **PR:** [#2565](https://github.com/Prism-Shadow/penguin-harness/pull/2565)
 
 [简体中文](2026-12-27-landing-open-rsi.zh.md)
 
