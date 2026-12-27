@@ -104,6 +104,7 @@ export default defineConfig({
     "harness-meta": "src/harness-meta.ts",
     "cli-shim": "src/services/cli-shim.ts",
     "version-report": "src/version-report.ts",
+    "published-sites": "src/published-sites-command.ts",
     // "./plugin": the surface plugin PACKAGES compile against. Plugins live outside
     // this bundle entirely — they are configuration resolved from the installation,
     // not platform capability.

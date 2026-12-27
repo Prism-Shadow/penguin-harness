@@ -36,6 +36,27 @@ pnpm --filter @prismshadow/penguin-server start   # node dist/index.js
 
 `pnpm typecheck / test` run tsc and vitest (tests use a temp root + in-memory DB; no ports, no live LLM calls).
 
+## Publish a Workbench site
+
+Give `published-sites` a **finished static directory** from a trusted app. Use a browser build such as Vite's `dist/` directly. For Slides, extract the trusted site ZIP into a fresh directory with your archive tool first. Check what you are publishing: every file, including `state.json` and hidden files, becomes public. Never pass a Project or source tree.
+
+Choose the directory containing `index.html`. Use only regular files and directories, without symlinks. Finish the build before deploying. Use relative URLs such as `./assets/main.js` (Vite: `base: "./"`). A URL like `/assets/main.js` points to the host root, outside the version directory. The command does not rewrite files.
+
+Give one trusted app a dedicated origin separate from the Harness. Map only the store's `public/` directory to the base URL, read-only, with `index.html` as the directory index. Disable directory listings, script execution on the server, proxying and SPA fallback. Return `Cache-Control: no-store` so a new visit checks the host after a withdrawal. Versions share an origin, including access to browser storage.
+
+From the repository root, after building the server package:
+
+```sh
+export PENGUIN_SITE_STORE=/srv/slides
+export PENGUIN_SITE_BASE=https://slides.example/exhibits/
+first=$(node packages/server/dist/published-sites.js deploy ./spring)
+second=$(node packages/server/dist/published-sites.js deploy ./autumn)
+printf '%s\n' "$first" "$second"
+node packages/server/dist/published-sites.js withdraw "$first"
+```
+
+Each deployment prints a new URL. Rebuilding the input directory does not change an existing version. Keep the store separate from the input, on one filesystem that supports hard links. Never edit deployed files in place: matching files share storage. Withdrawing a URL removes only that version from the host. Visitors keep their saved copies and downloads.
+
 ## Security notes (known MVP limits)
 
 - **CSRF**: session cookie is `SameSite=Lax` and writes accept only `Content-Type: application/json`; no CSRF token yet.
