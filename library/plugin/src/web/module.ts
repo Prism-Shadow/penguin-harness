@@ -8,7 +8,7 @@ import { PluginsPage } from "./plugins-page";
 
 @Module({
   contributes: {
-    "SessionsModule.userEvents": [{ id: "plugins.hook-consent", order: 20 }],
+    "SessionsModule.userEvents": [{ id: "plugins.hook-consent", order: 40 }],
     "WebAppModule.pages": [
       {
         id: "plugins.list",

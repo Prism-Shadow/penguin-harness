@@ -4,8 +4,10 @@ import path from "node:path";
 import { readText, writeText } from "./files.mjs";
 
 const MAX_HABITS = 30;
+// The Agent is shown only the index. It names no habit, so what the user takes out of the file is
+// gone, and asks for the file to be read, since a mere mention of it was passed over.
 const INDEX_LINE =
-  "- [Working habits](habits.md) — how the user likes things done, seen more than once";
+  "- [Working habits](habits.md) — read this before your first answer: how this user wants answers and work done";
 const HEAD = (today) => `---
 name: habits
 description: How the user likes things done: habits and taste seen more than once, each with where it was seen.

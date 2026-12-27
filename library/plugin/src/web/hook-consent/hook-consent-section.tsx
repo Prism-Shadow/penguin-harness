@@ -16,6 +16,7 @@ import {
   Pill,
   SettingsList,
   ToggleRow,
+  useFormDraft,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -115,7 +116,7 @@ export function HookConsentSection({
       )}
       {settings.map(({ package: name, setting }) => (
         <HookSettingForm
-          key={`${name}:${setting.name}:${setting.value}`}
+          key={`${name}:${setting.name}`}
           target={target}
           name={name}
           setting={setting}
@@ -177,7 +178,9 @@ function HookSettingForm({
   setting: AgreedHookItem["settings"][number];
 }) {
   const { locale } = useLocale();
-  const [draft, setDraft] = useState(String(setting.value));
+  const { draft, setDraft, dirty } = useFormDraft(String(setting.value), {
+    normalize: (text) => (text.trim() === "" ? text : Number(text)),
+  });
   const [busy, setBusy] = useState(false);
   const value = Number(draft);
   const valid =
@@ -194,7 +197,7 @@ function HookSettingForm({
       className="flex items-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid && value !== setting.value) void save();
+        if (valid && dirty) void save();
       }}
     >
       <div className="min-w-0 flex-1 sm:max-w-md">
@@ -211,13 +214,7 @@ function HookSettingForm({
           onChange={(e) => setDraft(e.target.value)}
         />
       </div>
-      <Button
-        size="sm"
-        variant="primary"
-        type="submit"
-        loading={busy}
-        disabled={!valid || value === setting.value}
-      >
+      <Button size="sm" variant="primary" type="submit" loading={busy} disabled={!valid || !dirty}>
         {S.common.save}
       </Button>
     </form>

@@ -97,6 +97,7 @@ import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortc
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
 import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
 import { scheduleUserEvents } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
+import { hookConsentEvents } from "@prismshadow/penguin-library-plugin/web/hook-consent/store";
 import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
@@ -341,8 +342,13 @@ describe("the booted shell slots", () => {
     ]);
   });
 
-  it("dispatches user events to company, the built-in browser and schedules, in that order", () => {
-    expect(userEvents).toEqual([companyUserEvents, builtinBrowserUserEvents, scheduleUserEvents]);
+  it("dispatches user events to company, the built-in browser, schedules and hook consent, in that order", () => {
+    expect(userEvents).toEqual([
+      companyUserEvents,
+      builtinBrowserUserEvents,
+      scheduleUserEvents,
+      hookConsentEvents,
+    ]);
   });
 });
 
