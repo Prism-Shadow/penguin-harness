@@ -55,7 +55,7 @@ interface AgreedPackage {
   content: HookContent | null;
   /** What the last decision replaced; absent when there is nothing to go back to. */
   previous?: HookContent | null;
-  /** The files an undo took back, by hash: conversations that opened with them run them no more. */
+  /** The files an undo took back, by hash: a Task that still has them runs them no more. */
   undone?: string;
   by: string | null;
   at: string;

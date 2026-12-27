@@ -47,7 +47,7 @@ Good to know:
 
 - Only you, signed in to the app, can accept. An agent cannot, and neither can a command it runs, `penguin plugin install` included.
 - Your decision counts for the content you saw. If the files change after that, there is a new proposal.
-- An accepted change runs in new conversations, and in open ones after their next compaction. What you undo or uninstall stops at once.
+- An accepted change runs from the next task on, in open conversations too. What you undo or uninstall stops at once, also during a running task.
 - This applies to every agent that has Exploration Mode. For another agent, switch on **Ask me before a hook changes** on the same page.
 
 **This is not a sandbox.** A command that runs outside the [Agent Sandbox](/settings#sandbox), under the account the server runs as, can change the server's own files, and with them what counts as agreed.

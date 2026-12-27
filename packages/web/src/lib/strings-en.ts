@@ -4360,8 +4360,7 @@ export const en: Strings = {
       `Another version is in the hooks folder and does not run: ${why}.`,
     undo: "Undo",
     undoTitle: (name: string): string => `Undo the last change to ${name}?`,
-    undoBody:
-      "This version stops at once, in open conversations too. The one before it runs in new conversations, and in open ones after their next compaction.",
+    undoBody: "The version before it runs again from the next task.",
     range: (min: number, max: number): string => `A whole number from ${min} to ${max}`,
   },
 
