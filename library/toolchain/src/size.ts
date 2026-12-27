@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { relative, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import type { Command } from "commander";
 import type { Metafile } from "esbuild";
 import { UsageError, type PenguinKitIo } from "./kit-context.js";
@@ -16,10 +16,21 @@ function dependency(file: string) {
 }
 
 // Leave the import graph intact. Ask esbuild to explain one contribution per output.
-function explain(meta: Metafile) {
+function explain(meta: Metafile, outputs: Metafile["outputs"]) {
+  // esbuild needs entry points even when only their shared chunk contributed bytes.
+  if (Object.values(outputs).some((out) => !out.entryPoint)) {
+    for (const [name, out] of Object.entries(meta.outputs)) {
+      if (out.entryPoint) outputs[name] ??= { ...out, inputs: {} };
+    }
+  }
   const require = createRequire(resolve("package.json"));
+  try {
+    require.resolve("esbuild");
+  } catch {
+    return "Import trace unavailable: install esbuild in the calling project.";
+  }
   const { analyzeMetafileSync } = require("esbuild") as typeof import("esbuild");
-  return analyzeMetafileSync(meta, { verbose: true, color: false }).trimEnd();
+  return analyzeMetafileSync({ ...meta, outputs }, { verbose: true, color: false }).trimEnd();
 }
 
 function analyze(dirs: string[], { why, buildRoot }: Options) {
@@ -27,7 +38,7 @@ function analyze(dirs: string[], { why, buildRoot }: Options) {
   const largest = new Map<string, number>();
   const hashes = new Map<string, string>();
   const lines: string[] = [];
-  const prefix = why && resolve(why);
+  const prefix = why && (existsSync(why) ? realpathSync(why) : resolve(why));
   const cwd = buildRoot ? realpathSync(buildRoot) : undefined;
   let total = 0;
   let identical = 0;
@@ -41,9 +52,8 @@ function analyze(dirs: string[], { why, buildRoot }: Options) {
     if (!outputs.length) throw new Error("No JavaScript outputs: " + path);
     const refs = new Map<string, number>();
     for (const [, out] of outputs) {
-      for (const edge of out.imports) {
-        if (!edge.external) refs.set(edge.path, (refs.get(edge.path) ?? 0) + 1);
-      }
+      const imports = out.imports.filter((e) => !e.external).map((e) => e.path);
+      for (const target of new Set(imports)) refs.set(target, (refs.get(target) ?? 0) + 1);
     }
     let shared = 0;
     let bytes = 0;
@@ -74,8 +84,8 @@ function analyze(dirs: string[], { why, buildRoot }: Options) {
         if (!n) continue;
         const key = resolve(root, input);
         const pkg = dependency(input);
-        const source = pkg ?? relative(process.cwd(), key);
-        if (prefix && (pkg ? pkg !== why : key !== prefix && !key.startsWith(prefix + sep))) {
+        const source = pkg ?? "." + sep + relative(process.cwd(), key);
+        if (prefix && (pkg ? pkg !== why : key !== prefix && !key.startsWith(join(prefix, sep)))) {
           continue;
         }
         const row = rows.get(source) ?? { bytes: 0, extra: 0, files: new Set<string>() };
@@ -95,7 +105,7 @@ function analyze(dirs: string[], { why, buildRoot }: Options) {
     lines.push(`${local}: ${bytes} B JS on disk; ${emitted} B from esbuild`);
     if (shared) lines.push(`${shared} B referenced multiple times, counted once`);
     if (why) {
-      if (Object.keys(matches).length) lines.push(explain({ ...meta, outputs: matches }));
+      if (Object.keys(matches).length) lines.push(explain(meta, matches));
       else lines.push(local + ": no emitted input for " + why);
     }
   }
@@ -122,7 +132,7 @@ export function registerSizeCommand(program: Command, io: PenguinKitIo) {
     )
     .option(
       "-i, --why <package-or-path>",
-      "Trace the largest matching input per output (requires local esbuild)",
+      "Filter by package or path; trace with esbuild from the calling project",
     )
     .addHelpText(
       "after",
