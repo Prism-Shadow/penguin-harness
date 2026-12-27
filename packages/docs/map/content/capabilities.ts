@@ -2051,7 +2051,7 @@ const tool = (command: string, title: Text, line: Text, rest: Rest = {}): MapNod
 const multimodal: MapNodeInput[] = [
   group(
     "tools",
-    t("多模态", "Multimodal"),
+    t("多模态", "Tools"),
     t("能搜、能看、能画、能说。", "It can search, see, draw and speak."),
   ),
   capability(
@@ -2090,11 +2090,7 @@ const multimodal: MapNodeInput[] = [
       links: [doc("models", "模型与供应商", "Models and providers")],
     },
   ),
-  tool(
-    "search",
-    t("搜索网页", "Search the web"),
-    t("结果附来源", "With sources"),
-  ),
+  tool("search", t("搜索网页", "Search the web"), t("结果附来源", "With sources")),
   tool("fetch", t("读取网页", "Read a page"), t("网页转文字", "Page to text")),
   tool("i2t", t("看懂图片", "Read an image"), t("图生文", "Image to text")),
   tool("t2i", t("生成图片", "Make an image"), t("文生图", "Text to image"), {
