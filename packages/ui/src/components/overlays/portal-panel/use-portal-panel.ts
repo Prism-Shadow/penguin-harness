@@ -24,6 +24,7 @@
  * never become one that no scroll dismisses.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 
 export interface PortalPanelPosition {
   topPx?: number;
@@ -71,6 +72,7 @@ export function usePortalPanel({
   onClose,
   estimatedHeight,
   panelWidth,
+  rowRef,
 }: {
   open: boolean;
   onClose: () => void;
@@ -78,6 +80,8 @@ export function usePortalPanel({
   estimatedHeight: number;
   /** Fixed panel width (px), used for left-edge clamping; if omitted, the panel width follows the trigger button. */
   panelWidth?: number;
+  /** The row the trigger stands in: the panel opens above or below all of it, so it covers no other control there. */
+  rowRef?: RefObject<HTMLElement | null>;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -90,17 +94,18 @@ export function usePortalPanel({
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
+    const row = rowRef?.current?.getBoundingClientRect() ?? rect;
+    const spaceBelow = window.innerHeight - row.bottom;
+    const spaceAbove = row.top;
     const height = Math.min(estimatedHeight, window.innerHeight * 0.7);
     const openUpward = spaceBelow < height && spaceAbove > spaceBelow;
     setPosition({
-      topPx: openUpward ? undefined : rect.bottom + PANEL_GAP,
-      bottomPx: openUpward ? window.innerHeight - rect.top + PANEL_GAP : undefined,
+      topPx: openUpward ? undefined : row.bottom + PANEL_GAP,
+      bottomPx: openUpward ? window.innerHeight - row.top + PANEL_GAP : undefined,
       left: clampLeft(rect.left, panelWidth ?? rect.width),
       triggerWidth: rect.width,
     });
-  }, [open, estimatedHeight, panelWidth]);
+  }, [open, estimatedHeight, panelWidth, rowRef]);
 
   // The clamp above trusts `panelWidth`, but a panel sized by its content, or by a class whose
   // length follows the theme's spacing unit or the app's root font size (`w-72` is 288px only in

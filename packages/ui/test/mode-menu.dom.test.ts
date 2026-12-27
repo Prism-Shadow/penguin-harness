@@ -3,7 +3,8 @@
  * The mode menu (src/components/chat/mode-menu) on a real page.
  *
  * - The button names the modes that are on. A press on a mode's name flips its switch once, and
- *   the menu stays open for the next. What a mode does shows from the "?" beside its name.
+ *   the menu stays open for the next. What a mode does shows from the "?" beside its name, clear
+ *   of the switch.
  * - An offer is added by a press on its row, and cannot be pressed again while on its way.
  * - Held, the button names no mode, the menu opens and nothing in it changes.
  */
@@ -41,7 +42,7 @@ async function openMenu(props: Partial<ModeMenuProps>) {
   return { onToggle, onAdd };
 }
 const text = (words: string) =>
-  [...document.querySelectorAll<HTMLElement>("span, label")].find(
+  [...document.querySelectorAll<HTMLElement>("label, button span")].find(
     (el) => el.textContent === words,
   )!;
 const switches = () => [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
@@ -62,6 +63,21 @@ it('explains a mode from the "?" beside its name, without flipping it', async ()
   await click(document.querySelector<HTMLElement>('button[aria-label*="Review"]:not([role])')!);
   expect(document.querySelector('[role="tooltip"]')!.textContent).toBe("What Review does");
   expect(onToggle).not.toHaveBeenCalled();
+});
+
+it("keeps the open explanation clear of the switch it explains", async () => {
+  await openMenu({});
+  const help = document.querySelector<HTMLElement>('button[aria-label*="Review"]:not([role])')!;
+  const own = switches()[1]!;
+  // The switch is taller than the "?", so text right under the "?" would lie over it.
+  const box = (top: number, bottom: number) => () => new DOMRect(20, top, 300, bottom - top);
+  help.getBoundingClientRect = box(108, 122);
+  let row: HTMLElement = own;
+  while (!row.contains(help)) row = row.parentElement!;
+  for (const el of [own, row]) el.getBoundingClientRect = box(100, 130);
+  await click(help);
+  const text = document.querySelector<HTMLElement>('[role="tooltip"]')!;
+  expect(Number.parseFloat(text.style.top)).toBeGreaterThanOrEqual(130);
 });
 
 it("adds an offer from its row, once", async () => {

@@ -31,7 +31,7 @@
  * exists for assistive technology only.
  */
 import { useId } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ICON_SIZE } from "../../../icon-scale";
 import { useUiStrings } from "../../../strings";
@@ -53,6 +53,7 @@ export function InfoPopover({
   label,
   size = ICON_SIZE.inlineGlyph,
   className = "",
+  rowRef,
 }: {
   /** The explanation. Plain text in almost every case; nodes are allowed for the rare inline code. */
   children: ReactNode;
@@ -65,6 +66,8 @@ export function InfoPopover({
   label?: string;
   size?: number;
   className?: string;
+  /** The row the "?" stands in, when it holds a control the open panel must not cover. */
+  rowRef?: RefObject<HTMLElement | null>;
 }) {
   const strings = useUiStrings();
   const { open, close, triggerProps, panelProps } = useHoverDisclosure();
@@ -75,6 +78,7 @@ export function InfoPopover({
     // Panel geometry: at most an 18rem column, whose height is two to six lines of text.
     estimatedHeight: 160,
     panelWidth: PANEL_WIDTH,
+    rowRef,
   });
   const name = label !== undefined ? strings.moreInfoAbout(label) : strings.moreInfo;
   return (

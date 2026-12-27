@@ -6,7 +6,8 @@
  * What the setting means and what it changes sit behind the "?", never on screen under the name:
  * a menu is opened many times and read once, and a paragraph under one row pushes every row
  * below it down on each visit. There is no description slot to put one in. A touch screen opens
- * the "?" with a tap, so nothing here depends on hover.
+ * the "?" with a tap, so nothing here depends on hover, and the open text keeps clear of the row,
+ * so the switch it explains stays in sight.
  *
  * The name is a `<label>` for the switch, so a tap on the words flips it as the switch does; the
  * "?" stands outside that label, because a label names its first labelable descendant and would
@@ -17,7 +18,7 @@
  * rule (the composer's mode menu): the name in the body size and full ink, on a menu row's
  * padding, with the caller's own mark.
  */
-import { useId } from "react";
+import { useId, useRef } from "react";
 import type { ReactNode } from "react";
 import { ICON_GAP } from "../../../icon-scale";
 import { Switch } from "../../forms/switch/switch";
@@ -49,8 +50,9 @@ export function MenuToggleRow({
   size?: keyof typeof SIZE;
 }) {
   const switchId = useId();
+  const rowRef = useRef<HTMLDivElement>(null);
   return (
-    <div className={`flex w-full items-center gap-2 px-3 ${SIZE[size].row}`}>
+    <div ref={rowRef} className={`flex w-full items-center gap-2 px-3 ${SIZE[size].row}`}>
       {/* Not marked decorative: the footer's other rows keep their glyphs in every theme, and
           this one must stay in their column. */}
       {typeof glyph === "string" ? (
@@ -65,7 +67,11 @@ export function MenuToggleRow({
         >
           {label}
         </label>
-        {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
+        {info !== undefined && (
+          <InfoPopover label={label} rowRef={rowRef}>
+            {info}
+          </InfoPopover>
+        )}
       </span>
       <Switch
         id={switchId}
