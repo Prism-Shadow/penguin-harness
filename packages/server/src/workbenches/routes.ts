@@ -12,7 +12,6 @@ import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import {
-  isPlainTableEnvelope,
   sliceWorkbenchTable,
   type HashedIfaceTable,
 } from "@prismshadow/penguin-library-workbench/harness-types";
@@ -99,30 +98,35 @@ async function manifestThroughMachine(deps: {
   return response;
 }
 
+const rawTable = table as unknown as IfaceTable;
+
 /** Provides the 3-key closed slice of this server's `ifaces.json` to `WorkbenchService`, expanding lazily on demand. */
 @Component()
 export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
   private cached: HashedIfaceTable | null = null;
   constructor() {
-    if (!isPlainTableEnvelope(table)) {
+    if (
+      typeof rawTable.ifaces !== "object" ||
+      rawTable.ifaces === null ||
+      typeof rawTable.types !== "object" ||
+      rawTable.types === null
+    ) {
       throw new Error("Server ifaces.json is missing required ifaces or types tables");
     }
   }
   table(extraIfaces?: readonly string[]): IfaceTable {
-    const base = (this.cached ??= sliceWorkbenchTable(table, {
-      ifaces: [HOST_IFACE, MAIN_IFACE],
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
+    const base = (this.cached ??= sliceWorkbenchTable(rawTable, [HOST_IFACE, MAIN_IFACE], {
+      [WEB_IFACE]: [TABS_SLOT],
     }));
     if (!extraIfaces || extraIfaces.every((key) => key === HOST_IFACE || key === MAIN_IFACE)) {
       return base;
     }
     const present = extraIfaces.filter(
-      (key) => key !== HOST_IFACE && key !== MAIN_IFACE && Object.hasOwn(table.ifaces, key),
+      (key) => key !== HOST_IFACE && key !== MAIN_IFACE && Object.hasOwn(rawTable.ifaces, key),
     );
     if (present.length === 0) return base;
-    return sliceWorkbenchTable(table, {
-      ifaces: [HOST_IFACE, MAIN_IFACE, ...present],
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
+    return sliceWorkbenchTable(rawTable, [HOST_IFACE, MAIN_IFACE, ...present], {
+      [WEB_IFACE]: [TABS_SLOT],
     });
   }
 }

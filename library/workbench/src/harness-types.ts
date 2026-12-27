@@ -41,276 +41,110 @@ const TYPES_FILE = "plugin.d.ts";
 const TABLE_FILE = "ifaces.json";
 const META_FILE = "harness.json";
 const MAX_VERIFIED_CACHE = 256;
-
-export interface WorkbenchSliceSpec {
-  readonly ifaces: readonly string[];
-  readonly slots?: Readonly<Record<string, readonly string[]>>;
-}
+const SLOT_CODE_ROOT = "\0slot";
 
 export type HashedIfaceTable = IfaceTable & { readonly hash: string };
 
 /**
  * Rendered `(ts.version, sliceHash, renderedDts, questions)` tuples already proven clean by
- * `checkIfaces` in this process. Never populated until the TypeScript compiler has accepted
- * the rendered declarations at least once, so invalid rendered identifiers (e.g. TS2457) can
- * never be skipped on first install.
+ * `checkIfaces` in this process. Populated only after TypeScript accepts the rendered pair.
  */
 const verifiedIfaceChecks = new Set<string>();
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-export function isPlainTableEnvelope(
-  value: unknown,
-): value is { readonly ifaces: Record<string, unknown>; readonly types: Record<string, unknown> } {
-  return isPlainRecord(value) && isPlainRecord(value.ifaces) && isPlainRecord(value.types);
-}
-
-function defineOwn<T>(target: Record<string, T>, key: string, value: T): void {
-  Object.defineProperty(target, key, {
-    value,
-    enumerable: true,
-    configurable: true,
-    writable: true,
-  });
-}
-
-function sortKeys<T>(record: Readonly<Record<string, T>>): Record<string, T> {
-  const out: Record<string, T> = {};
-  for (const key of Object.keys(record).sort()) {
-    defineOwn(out, key, record[key]!);
-  }
-  return out;
-}
-
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value))
-    return `[${value.map((item) => canonicalJson(item ?? null)).join(",")}]`;
-  if (isPlainRecord(value)) {
-    const entries = Object.keys(value)
-      .filter((key) => value[key] !== undefined)
+const sortKeys = <T>(record: Readonly<Record<string, T>>): Record<string, T> =>
+  Object.fromEntries(
+    Object.keys(record)
       .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
-    return `{${entries.join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-function hashTableBody(table: IfaceTable): string {
-  return createHash("sha256")
-    .update(canonicalJson({ ifaces: table.ifaces, types: table.types }))
-    .digest("hex");
-}
-
-interface SliceCollector {
-  readonly allIfaces: Record<string, unknown>;
-  readonly allTypes: Record<string, unknown>;
-  readonly outIfaces: Record<string, IfaceDecl>;
-  readonly outTypes: TypeTable;
-  readonly pendingIfaces: string[];
-  readonly queuedIfaces: Set<string>;
-  readonly pendingTypes: string[];
-  readonly queuedTypes: Set<string>;
-}
-
-function queueIfaceRef(ref: string, collector: SliceCollector): void {
-  if (!collector.queuedIfaces.has(ref)) {
-    collector.queuedIfaces.add(ref);
-    collector.pendingIfaces.push(ref);
-  }
-}
-
-function queueTypeRef(ref: string, collector: SliceCollector): void {
-  if (!collector.queuedTypes.has(ref)) {
-    collector.queuedTypes.add(ref);
-    collector.pendingTypes.push(ref);
-  }
-}
-
-/**
- * Validates one JSON value and queues single-key `{ "$ref": "<key>" }` references (matching
- * kernel `inlineRefs` in `packages/core/src/kernel/check.ts`, so multi-key objects carrying a
- * literal `$ref` property remain ordinary data objects).
- */
-function collectDataRefs(
-  value: unknown,
-  collector: SliceCollector,
-  active = new Set<object>(),
-): value is Json {
-  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
-  if (typeof value === "number") return Number.isFinite(value);
-  if (typeof value !== "object" || active.has(value)) return false;
-  active.add(value);
-  try {
-    if (Array.isArray(value)) {
-      return value.every((item) => collectDataRefs(item, collector, active));
-    }
-    if (!isPlainRecord(value)) return false;
-    const keys = Object.keys(value);
-    if (keys.length === 1 && keys[0] === "$ref" && typeof value.$ref === "string") {
-      queueTypeRef(value.$ref, collector);
-      return true;
-    }
-    return Object.values(value).every((child) => collectDataRefs(child, collector, active));
-  } finally {
-    active.delete(value);
-  }
-}
-
-function validateTypeExpr(value: unknown, collector: SliceCollector): boolean {
-  if (!isPlainRecord(value)) return false;
-  if ("data" in value) {
-    return collectDataRefs(value.data, collector);
-  }
-  if ("iface" in value) {
-    if (typeof value.iface !== "string") return false;
-    queueIfaceRef(value.iface, collector);
-    return true;
-  }
-  if ("opaque" in value) return typeof value.opaque === "string";
-  if ("void" in value) return value.void === true;
-  if ("fn" in value) return validateSig(value.fn, collector);
-  if ("promise" in value) return validateTypeExpr(value.promise, collector);
-  if ("stream" in value) {
-    return (
-      validateTypeExpr(value.stream, collector) &&
-      (value.returns === undefined || validateTypeExpr(value.returns, collector))
-    );
-  }
-  if ("array" in value) return validateTypeExpr(value.array, collector);
-  if ("set" in value) return validateTypeExpr(value.set, collector);
-  if ("maybe" in value) return validateTypeExpr(value.maybe, collector);
-  if ("map" in value) {
-    return (
-      Array.isArray(value.map) &&
-      value.map.length === 2 &&
-      validateTypeExpr(value.map[0], collector) &&
-      validateTypeExpr(value.map[1], collector)
-    );
-  }
-  if ("oneOf" in value) {
-    return Array.isArray(value.oneOf) && value.oneOf.every((b) => validateTypeExpr(b, collector));
-  }
-  if ("object" in value) {
-    return (
-      isPlainRecord(value.object) &&
-      Object.values(value.object).every((member) => validateTypeExpr(member, collector)) &&
-      (value.optional === undefined ||
-        (Array.isArray(value.optional) && value.optional.every((key) => typeof key === "string")))
-    );
-  }
-  return false;
-}
-
-function validateSig(value: unknown, collector: SliceCollector): boolean {
-  return (
-    isPlainRecord(value) &&
-    Array.isArray(value.params) &&
-    value.params.every((param) => validateTypeExpr(param, collector)) &&
-    validateTypeExpr(value.returns, collector)
+      .map((key) => [key, record[key]!]),
   );
-}
 
-function validateSlotDecl(value: unknown, collector: SliceCollector): boolean {
-  return (
-    isPlainRecord(value) &&
-    "data" in value &&
-    collectDataRefs(value.data, collector) &&
-    (value.code === undefined || validateTypeExpr(value.code, collector))
-  );
-}
-
-function validateIfaceDecl(value: unknown, collector: SliceCollector): value is IfaceDecl {
-  return (
-    isPlainRecord(value) &&
-    typeof value.name === "string" &&
-    isPlainRecord(value.methods) &&
-    Object.values(value.methods).every((sig) => validateSig(sig, collector)) &&
-    (value.fields === undefined ||
-      (isPlainRecord(value.fields) &&
-        Object.values(value.fields).every((field) => validateTypeExpr(field, collector)))) &&
-    isPlainRecord(value.slots) &&
-    Object.values(value.slots).every((slot) => validateSlotDecl(slot, collector))
-  );
-}
-
-function drainPending(collector: SliceCollector): void {
-  while (collector.pendingIfaces.length > 0 || collector.pendingTypes.length > 0) {
-    while (collector.pendingIfaces.length > 0) {
-      const key = collector.pendingIfaces.pop()!;
-      if (Object.hasOwn(collector.outIfaces, key)) continue;
-      const decl = Object.hasOwn(collector.allIfaces, key) ? collector.allIfaces[key] : undefined;
-      if (!validateIfaceDecl(decl, collector)) {
-        throw new Error(`Server ifaces.json is missing or has invalid interface '${key}'`);
-      }
-      defineOwn(collector.outIfaces, key, decl);
-    }
-    while (collector.pendingTypes.length > 0) {
-      const ref = collector.pendingTypes.pop()!;
-      if (Object.hasOwn(collector.outTypes, ref)) continue;
-      const def = Object.hasOwn(collector.allTypes, ref) ? collector.allTypes[ref] : undefined;
-      if (def === undefined || !collectDataRefs(def, collector)) {
+/** Collects single-key `{ "$ref": "<key>" }` types (matching kernel `inlineRefs`). */
+function collectSlotTypes(value: Json, allTypes: TypeTable, outTypes: TypeTable): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectSlotTypes(item, allTypes, outTypes);
+    return;
+  }
+  if (!isRecord(value)) return;
+  const keys = Object.keys(value);
+  if (keys.length === 1 && keys[0] === "$ref" && typeof value.$ref === "string") {
+    const ref = value.$ref;
+    if (!Object.hasOwn(outTypes, ref)) {
+      if (!Object.hasOwn(allTypes, ref)) {
         throw new Error(`Server ifaces.json is missing referenced type '${ref}'`);
       }
-      defineOwn(collector.outTypes, ref, def);
+      const def = allTypes[ref]!;
+      outTypes[ref] = def;
+      collectSlotTypes(def, allTypes, outTypes);
     }
+    return;
   }
+  for (const child of Object.values(value)) collectSlotTypes(child as Json, allTypes, outTypes);
 }
 
 /**
- * Validates and extracts only the requested interfaces, selected slots, and their transitive
- * `$ref` / `iface` closure from a raw `ifaces.json` object, tagged with a SHA-256 hash over
- * the slice alone so unrelated interface edits do not invalidate it.
+ * Extracts the closed `iface` and `$ref` slice reachable from `ifaces` and `slots` by reusing
+ * `renderDts`, tagged with a slice-scoped SHA-256 `hash` so unrelated platform edits do not
+ * invalidate workbench `.harness/` caches.
  */
-export function sliceWorkbenchTable(raw: unknown, spec: WorkbenchSliceSpec): HashedIfaceTable {
-  if (!isPlainTableEnvelope(raw)) {
+export function sliceWorkbenchTable(
+  raw: IfaceTable,
+  ifaces: readonly string[],
+  slots: Readonly<Record<string, readonly string[]>> = {},
+): HashedIfaceTable {
+  if (!isRecord(raw) || !isRecord(raw.ifaces) || !isRecord(raw.types)) {
     throw new Error("Server ifaces.json is missing required ifaces or types tables");
   }
-  const collector: SliceCollector = {
-    allIfaces: raw.ifaces,
-    allTypes: raw.types,
-    outIfaces: {},
-    outTypes: {},
-    pendingIfaces: [...spec.ifaces],
-    queuedIfaces: new Set(spec.ifaces),
-    pendingTypes: [],
-    queuedTypes: new Set(),
-  };
+  const { slice } = renderDts(raw, ifaces);
+  const outIfaces: Record<string, IfaceDecl> = { ...slice.ifaces };
+  const outTypes: TypeTable = { ...slice.types };
 
-  const slotOnly = new Map<string, IfaceDecl>();
-  for (const [key, slotNames] of Object.entries(spec.slots ?? {})) {
-    const decl = Object.hasOwn(collector.allIfaces, key) ? collector.allIfaces[key] : undefined;
-    if (!isPlainRecord(decl) || typeof decl.name !== "string" || !isPlainRecord(decl.slots)) {
-      throw new Error(`Server ifaces.json is missing or has invalid slot host '${key}'`);
+  const slotOnly: Array<[string, IfaceDecl]> = [];
+  for (const [hostKey, slotNames] of Object.entries(slots)) {
+    const decl = Object.hasOwn(raw.ifaces, hostKey) ? raw.ifaces[hostKey] : undefined;
+    if (!decl || !isRecord(decl.slots)) {
+      throw new Error(`${hostKey} is not in ifaces.json (regenerate it)`);
     }
     const picked: IfaceDecl["slots"] = {};
-    for (const slotName of slotNames) {
-      const slot = Object.hasOwn(decl.slots, slotName) ? decl.slots[slotName] : undefined;
-      if (!validateSlotDecl(slot, collector)) {
-        throw new Error(`Server ifaces.json is missing or has invalid slot '${key}.${slotName}'`);
+    for (const name of slotNames) {
+      const slot = Object.hasOwn(decl.slots, name) ? decl.slots[name] : undefined;
+      if (!slot) {
+        throw new Error(`${hostKey} declares no slot '${name}' (regenerate ifaces.json)`);
       }
-      defineOwn(picked, slotName, slot as IfaceDecl["slots"][string]);
+      collectSlotTypes(slot.data, raw.types, outTypes);
+      if (slot.code !== undefined) {
+        const codeSlice = renderDts(
+          {
+            ifaces: {
+              ...raw.ifaces,
+              [SLOT_CODE_ROOT]: {
+                name: "SlotCode",
+                methods: { code: { params: [slot.code], returns: { void: true } } },
+                slots: {},
+              },
+            },
+            types: raw.types,
+          },
+          [SLOT_CODE_ROOT],
+        ).slice;
+        delete codeSlice.ifaces[SLOT_CODE_ROOT];
+        Object.assign(outIfaces, codeSlice.ifaces);
+        Object.assign(outTypes, codeSlice.types);
+      }
+      picked[name] = slot;
     }
-    slotOnly.set(key, { name: decl.name, methods: {}, slots: picked });
+    slotOnly.push([hostKey, { name: decl.name, methods: {}, slots: picked }]);
   }
 
-  // Drain full interface and type closures before attaching slot-only projections so a slot
-  // `code` reference onto its own host interface preserves the full interface declaration.
-  drainPending(collector);
-
-  for (const [key, projected] of slotOnly) {
-    if (!Object.hasOwn(collector.outIfaces, key)) {
-      defineOwn(collector.outIfaces, key, projected);
-    }
+  for (const [hostKey, projected] of slotOnly) {
+    if (!Object.hasOwn(outIfaces, hostKey)) outIfaces[hostKey] = projected;
   }
 
-  const ifaces = sortKeys(collector.outIfaces);
-  const types = sortKeys(collector.outTypes);
-  const hash = hashTableBody({ ifaces, types });
-  return { hash, ifaces, types };
+  const body = { ifaces: sortKeys(outIfaces), types: sortKeys(outTypes) };
+  const hash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
+  return { hash, ...body };
 }
 
 /**
@@ -563,19 +397,16 @@ function verifiedCacheKey(
     written !== normalizedWritten ||
     questions.length === 0 ||
     typeof platform.hash !== "string" ||
-    !isPlainTableEnvelope(written) ||
+    !isRecord(written.ifaces) ||
+    !isRecord(written.types) ||
     readHarnessHash(dir) !== platform.hash
   ) {
     return null;
   }
   const allowed = new Set(allowedKeys);
-  if (!questions.every((q) => allowed.has(q.key))) {
-    return null;
-  }
+  if (!questions.every((q) => allowed.has(q.key))) return null;
   const keys = [...new Set(questions.map((q) => q.key))];
   try {
-    // Render live from both tables on every check so in-place table mutations and declaration
-    // rendering differences are never masked by object-identity or key-order hashes.
     const ours = renderDts(platform, keys);
     const theirs = renderDts(written, keys);
     if (
@@ -589,32 +420,6 @@ function verifiedCacheKey(
   } catch {
     return null;
   }
-}
-
-/**
- * True only when `written === normalizedWritten`, the exact rendered declarations and question
- * signature for `(ts, platform, written)` have already passed `checkIfaces` cleanly in this
- * process, `.harness/harness.json` matches `platform.hash`, and all keys stay within `allowedKeys`.
- */
-export function canSkipIfaceCheck(
-  ts: Pick<TypeScript, "version">,
-  dir: string,
-  platform: IfaceTable & { hash?: string },
-  written: IfaceTable,
-  allowedKeys: readonly string[],
-  questions: readonly IfaceQuestion[],
-  normalizedWritten: IfaceTable = written,
-): boolean {
-  const key = verifiedCacheKey(
-    ts.version,
-    dir,
-    platform,
-    written,
-    normalizedWritten,
-    allowedKeys,
-    questions,
-  );
-  return key !== null && verifiedIfaceChecks.has(key);
 }
 
 /**
@@ -655,8 +460,8 @@ export function readHarnessTable(dir: string): IfaceTable | string {
   const file = path.join(dir, HARNESS_DIR, TABLE_FILE);
   try {
     const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<IfaceTable>;
-    if (!isPlainRecord(parsed.ifaces)) throw new Error("no ifaces");
-    if (parsed.types !== undefined && !isPlainRecord(parsed.types)) throw new Error("bad types");
+    if (!isRecord(parsed.ifaces)) throw new Error("no ifaces");
+    if (parsed.types !== undefined && !isRecord(parsed.types)) throw new Error("bad types");
     return { ifaces: parsed.ifaces, types: parsed.types ?? {} };
   } catch (err) {
     return `${HARNESS_DIR}/${TABLE_FILE} cannot be read (${err instanceof Error ? err.message : String(err)}) — delete ${HARNESS_DIR}/ to take this harness's types afresh`;

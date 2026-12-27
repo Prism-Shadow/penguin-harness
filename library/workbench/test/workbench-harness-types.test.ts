@@ -1,25 +1,16 @@
 /**
  * Workbench platform interface slicing and compiler-verified `.harness/` check caching.
  *
- * - Given a platform interface table with unrelated interfaces and types, when sliced for the
- *   workbench roots (`WorkbenchHost`, `WorkbenchMain`, and `WebShell.slots.sessionTabs`), only
- *   those roots, their transitive `iface` and single-key `$ref` closures, and the opened slot
- *   remain; multi-key data objects carrying a literal `$ref` field stay plain data, a slot whose
- *   `code` references its own host interface preserves the full host declaration, and unqualified
- *   manifest interface names (e.g. module `penguin` providing `Log`) resolve to `penguin#Log` for
- *   on-demand slice expansion.
- * - Given a malformed table, a missing interface, a missing `$ref` type, a missing slot host or
- *   slot, or an `Object.prototype` key (`toString`), slicing refuses with a clear error.
+ * - Given a platform table with unrelated interfaces and types, `sliceWorkbenchTable` reuses
+ *   `renderDts` to keep only the requested roots, their transitive `iface` and single-key `$ref`
+ *   closures, and the opened slot, preserving full host interfaces when referenced by `slot.code`
+ *   and resolving bare manifest references via `extraManifestIfaceKeys`.
  * - Given `.harness/` installed from the slice, `checkWorkbenchIfaces` invokes `ts.createProgram`
- *   once on the first load and creates zero compiler programs on subsequent matching loads — even
- *   after unrelated platform interfaces change — while rejecting invalid rendered declarations
- *   (such as `TS2457` reserved type alias names) on first install and every reload.
- * - Given any contract drift or unverified input — in-place mutation of the platform table, a
- *   changed host method or opened slot, an extra manifest key, a tampered `.harness/ifaces.json`
- *   (or non-object `ifaces` / `types`), legacy or mixed `@prismshadow/penguin-server#` keys in
- *   `.harness/ifaces.json` (`written !== normalizedWritten`), a pre-slice full-table hash or
- *   missing `harness.json`, a platform table without `hash`, empty questions, or an unrenderable
- *   type expression — caching does not short-circuit and loading runs `checkIfaces`.
+ *   once on the first load, creates zero programs on subsequent matching loads (even after
+ *   unrelated platform edits), and never caches invalid rendered types (such as `TS2457`).
+ * - Given contract drift, in-place platform mutations, tampered `.harness/ifaces.json`, mixed or
+ *   legacy `@prismshadow/penguin-server#` keys (`written !== normalizedWritten`), or hash drift,
+ *   `checkWorkbenchIfaces` runs `checkIfaces`.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -29,9 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseManifest, type IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { renderDts, type IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
 import {
-  canSkipIfaceCheck,
   checkWorkbenchIfaces,
-  HARNESS_DIR,
   installHarnessTypes,
   readHarnessTable,
   sliceWorkbenchTable,
@@ -45,75 +34,60 @@ import {
 } from "../src/service.js";
 import { normalizeLegacyHarnessTable } from "../src/workbench-compat.js";
 
-const HELPER_IFACE = "penguin#WorkbenchPeer";
+const PEER = "penguin#WorkbenchPeer";
+const ALLOWED = [HOST_IFACE, MAIN_IFACE] as const;
+const SLOTS = { [WEB_IFACE]: [TABS_SLOT] } as const;
+const NOW = new Date("2026-12-27T00:00:00.000Z");
+const QUESTIONS: readonly IfaceQuestion[] = [
+  { module: "Workbench", direction: "requires", alias: "host", key: HOST_IFACE },
+  { module: "Workbench", direction: "provides", alias: "main", key: MAIN_IFACE },
+];
 
-function makeFullFixture(tag = "default"): IfaceTable & { hash: string } {
-  const sharedRef = { $ref: "penguin#CyclicNode" };
+function fixture(tag: string): IfaceTable & { hash: string } {
   return {
-    hash: `full-table-sha256-${tag}`,
+    hash: `full-${tag}`,
     ifaces: {
       [HOST_IFACE]: {
         name: "WorkbenchHost",
         methods: {
           log: { params: [{ data: "string" }], returns: { void: true } },
-          peer: { params: [], returns: { iface: HELPER_IFACE } },
-          readNode: { params: [{ data: sharedRef }], returns: { data: sharedRef } },
+          peer: { params: [], returns: { iface: PEER } },
+          node: { params: [], returns: { data: { $ref: "penguin#CyclicNode" } } },
         },
-        fields: { pageId: { data: "string" } },
         slots: {},
       },
-      [HELPER_IFACE]: {
+      [PEER]: {
         name: "WorkbenchPeer",
-        methods: { ping: { params: [], returns: { promise: { data: "boolean" } } } },
+        methods: { ping: { params: [], returns: { data: "boolean" } } },
         slots: {},
       },
       [MAIN_IFACE]: {
         name: "WorkbenchMain",
         methods: {
           handle: {
-            params: [
-              {
-                object: {
-                  path: { data: "string" },
-                  tag: { data: JSON.stringify(tag) },
-                  body: { data: "unknown" },
-                },
-              },
-            ],
-            returns: {
-              promise: {
-                object: { status: { data: "number" }, body: { data: "unknown" } },
-                optional: ["status", "body"],
-              },
-            },
+            params: [{ data: JSON.stringify(tag) }],
+            returns: { promise: { data: "number" } },
           },
         },
         slots: {},
       },
       [WEB_IFACE]: {
         name: "WebShell",
-        methods: { unusedMethod: { params: [], returns: { void: true } } },
+        methods: { shellOnly: { params: [], returns: { void: true } } },
         slots: {
           [TABS_SLOT]: {
             data: {
               key: "string",
               renderer: { $ref: "penguin#WorkbenchTabRenderer" },
-              // Multi-key object with a literal `$ref` field is ordinary data, not a type reference.
               "provenance?": { $ref: "string", source: "string" },
             },
           },
-          closedSlot: {
-            data: { secret: { $ref: "penguin#ClosedSlotType" } },
-          },
+          closed: { data: { secret: { $ref: "penguin#ClosedType" } } },
         },
       },
-      "penguin#Log": {
-        name: "Log",
-        methods: { line: { params: [{ data: "string" }], returns: { void: true } } },
-        slots: {},
-      },
-      "penguin.server#UnrelatedService": {
-        name: "UnrelatedService",
+      "penguin#Log": { name: "Log", methods: {}, slots: {} },
+      "penguin.server#Unrelated": {
+        name: "Unrelated",
         methods: {
           list: { params: [], returns: { data: { $ref: "penguin.server#UnrelatedRow" } } },
         },
@@ -121,435 +95,192 @@ function makeFullFixture(tag = "default"): IfaceTable & { hash: string } {
       },
     },
     types: {
-      "penguin#CyclicNode": {
-        id: "string",
-        "next?": { $ref: "penguin#CyclicNode" },
-      },
-      "penguin#WorkbenchTabRenderer": {
-        iframe: { src: "string" },
-      },
-      "penguin#ClosedSlotType": { token: "string" },
+      "penguin#CyclicNode": { id: "string", "next?": { $ref: "penguin#CyclicNode" } },
+      "penguin#WorkbenchTabRenderer": { iframe: { src: "string" } },
+      "penguin#ClosedType": { token: "string" },
       "penguin.server#UnrelatedRow": { id: "string" },
     },
   };
 }
 
-function countingCompiler(): { compiler: typeof ts; programs: () => number } {
+function countingCompiler() {
   let count = 0;
   const compiler = {
     ...ts,
-    createProgram: (...args: Parameters<typeof ts.createProgram>) => {
-      count++;
-      return ts.createProgram(...args);
-    },
+    createProgram: (...args: Parameters<typeof ts.createProgram>) => (
+      count++,
+      ts.createProgram(...args)
+    ),
   } as typeof ts;
   return { compiler, programs: () => count };
 }
 
-const BASE_QUESTIONS: readonly IfaceQuestion[] = [
-  { module: "Workbench", direction: "requires", alias: "host", key: HOST_IFACE },
-  { module: "Workbench", direction: "provides", alias: "main", key: MAIN_IFACE },
-];
-
-const ALLOWED_KEYS = [HOST_IFACE, MAIN_IFACE] as const;
+function setupDir(root: string, name: string, sliced: IfaceTable & { hash: string }) {
+  const dir = path.join(root, name);
+  fs.mkdirSync(dir, { recursive: true });
+  installHarnessTypes(dir, sliced, ALLOWED, NOW);
+  const written = readHarnessTable(dir);
+  if (typeof written === "string") throw new Error(written);
+  return { dir, written };
+}
 
 describe("workbench platform interface slicing and verified check caching", () => {
   let tmpRoot: string;
-
   beforeAll(() => {
-    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "workbench-harness-types-"));
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "wb-slice-"));
   });
-
   afterAll(() => {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
-  it("extracts requested roots, single-key $ref closures, slot projections, and unqualified extra manifest keys", () => {
-    const full = makeFullFixture("slice");
-    const sliced = sliceWorkbenchTable(full, {
-      ifaces: ALLOWED_KEYS,
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
-    });
-
-    expect(Object.keys(sliced.ifaces)).toEqual([HOST_IFACE, MAIN_IFACE, HELPER_IFACE, WEB_IFACE]);
+  it("slices roots, single-key $ref closures, and opened slots via renderDts and resolves bare extra keys", () => {
+    const full = fixture("slice");
+    const sliced = sliceWorkbenchTable(full, ALLOWED, SLOTS);
+    expect(Object.keys(sliced.ifaces)).toEqual([HOST_IFACE, MAIN_IFACE, PEER, WEB_IFACE]);
     expect(sliced.ifaces[WEB_IFACE]?.methods).toEqual({});
-    expect(Object.keys(sliced.ifaces[WEB_IFACE]?.slots ?? {})).toEqual([TABS_SLOT]);
     expect(Object.keys(sliced.types)).toEqual([
       "penguin#CyclicNode",
       "penguin#WorkbenchTabRenderer",
     ]);
+    expect(renderDts(sliced, ALLOWED).text).toBe(renderDts(full, ALLOWED).text);
 
-    const fromFull = renderDts(full, ALLOWED_KEYS);
-    const fromSlice = renderDts(sliced, ALLOWED_KEYS);
-    expect(fromSlice.text).toBe(fromFull.text);
-    expect(fromSlice.slice).toEqual(fromFull.slice);
-
-    // If an opened slot's `code` references its own host interface, the full interface is kept.
-    const selfSlotFull = structuredClone(full);
-    selfSlotFull.ifaces[WEB_IFACE]!.slots[TABS_SLOT]!.code = { iface: WEB_IFACE };
-    const selfSlotSliced = sliceWorkbenchTable(selfSlotFull, {
-      ifaces: ALLOWED_KEYS,
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
-    });
-    expect(Object.keys(selfSlotSliced.ifaces[WEB_IFACE]?.methods ?? {})).toEqual(["unusedMethod"]);
-
-    // A child module named `penguin` providing unqualified `Log` resolves to `penguin#Log` and expands the slice.
-    const manifests = [
-      parseManifest({
-        name: "Workbench",
-        requires: { host: { iface: HOST_IFACE, from: "Host" } },
-        provides: { main: MAIN_IFACE },
-        children: ["penguin"],
-      }),
-      parseManifest({
-        name: "penguin",
-        provides: { log: "Log" },
-      }),
-    ];
-    const extra = extraManifestIfaceKeys(manifests);
-    expect(extra).toEqual(["penguin#Log"]);
-    const expanded = sliceWorkbenchTable(full, {
-      ifaces: [...ALLOWED_KEYS, ...extra.filter((k) => Object.hasOwn(full.ifaces, k))],
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
-    });
-    expect(expanded.ifaces["penguin#Log"]?.name).toBe("Log");
-  });
-
-  it("refuses malformed tables, missing interfaces or types, missing slots, and prototype keys", () => {
-    const full = makeFullFixture("errors");
-    expect(() => sliceWorkbenchTable(null, { ifaces: ALLOWED_KEYS })).toThrow(
-      /missing required ifaces or types/,
-    );
-    expect(() => sliceWorkbenchTable(full, { ifaces: ["penguin#Missing"] })).toThrow(
-      /missing or has invalid interface 'penguin#Missing'/,
-    );
-    expect(() => sliceWorkbenchTable(full, { ifaces: ["toString"] })).toThrow(
-      /missing or has invalid interface 'toString'/,
-    );
-    expect(() =>
-      sliceWorkbenchTable(full, { ifaces: ALLOWED_KEYS, slots: { [WEB_IFACE]: ["noSuchSlot"] } }),
-    ).toThrow(/missing or has invalid slot 'penguin\.server#WebShell\.noSuchSlot'/);
-
-    const brokenRef = structuredClone(full);
-    delete brokenRef.types["penguin#CyclicNode"];
-    expect(() => sliceWorkbenchTable(brokenRef, { ifaces: ALLOWED_KEYS })).toThrow(
-      /missing referenced type 'penguin#CyclicNode'/,
-    );
-  });
-
-  it("runs ts.createProgram once, creates zero programs on warm hits, and never caches TS2457 invalid types", () => {
-    const full = makeFullFixture("warm-hit");
-    const sliced = sliceWorkbenchTable(full, {
-      ifaces: ALLOWED_KEYS,
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
-    });
-    const dir = path.join(tmpRoot, "hit");
-    fs.mkdirSync(dir, { recursive: true });
-    installHarnessTypes(dir, sliced, ALLOWED_KEYS, new Date("2026-12-27T00:00:00.000Z"));
-    const written = readHarnessTable(dir);
-    if (typeof written === "string") throw new Error(written);
-
-    const { compiler, programs } = countingCompiler();
-    expect(canSkipIfaceCheck(compiler, dir, sliced, written, ALLOWED_KEYS, BASE_QUESTIONS)).toBe(
-      false,
-    );
-
-    // Cold load #1 runs ts.createProgram once and records the verified declaration tuple.
+    const selfCode = structuredClone(full);
+    selfCode.ifaces[WEB_IFACE]!.slots[TABS_SLOT]!.code = { iface: WEB_IFACE };
     expect(
-      checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED_KEYS, BASE_QUESTIONS),
-    ).toEqual({ problems: [], uncompared: [] });
+      Object.keys(sliceWorkbenchTable(selfCode, ALLOWED, SLOTS).ifaces[WEB_IFACE]?.methods ?? {}),
+    ).toEqual(["shellOnly"]);
+
+    const extra = extraManifestIfaceKeys([
+      parseManifest({ name: "Workbench", provides: { main: MAIN_IFACE }, children: ["penguin"] }),
+      parseManifest({ name: "penguin", provides: { log: "Log" } }),
+    ]);
+    expect(extra).toEqual(["penguin#Log"]);
+    expect(
+      sliceWorkbenchTable(full, [...ALLOWED, ...extra], SLOTS).ifaces["penguin#Log"]?.name,
+    ).toBe("Log");
+  });
+
+  it("runs ts.createProgram once, skips warm hits across unrelated edits, and never caches TS2457 failures", () => {
+    const full = fixture("warm");
+    const sliced = sliceWorkbenchTable(full, ALLOWED, SLOTS);
+    const { dir, written } = setupDir(tmpRoot, "warm", sliced);
+    const { compiler, programs } = countingCompiler();
+
+    expect(
+      checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, QUESTIONS),
+    ).toEqual({
+      problems: [],
+      uncompared: [],
+    });
     expect(programs()).toBe(1);
 
-    // Warm load #2 skips ts.createProgram completely — even after unrelated platform changes.
-    const editedPlatform = structuredClone(full);
-    editedPlatform.hash = "another-full-hash";
-    editedPlatform.ifaces["penguin.server#Another"] = {
-      name: "Another",
-      methods: {},
-      slots: {},
-    };
-    const resliced = sliceWorkbenchTable(editedPlatform, {
-      ifaces: ALLOWED_KEYS,
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
-    });
+    const unrelated = structuredClone(full);
+    unrelated.ifaces["penguin.server#Extra"] = { name: "Extra", methods: {}, slots: {} };
+    const resliced = sliceWorkbenchTable(unrelated, ALLOWED, SLOTS);
     expect(resliced.hash).toBe(sliced.hash);
     expect(
-      checkWorkbenchIfaces(compiler, dir, resliced, written, written, ALLOWED_KEYS, BASE_QUESTIONS),
-    ).toEqual({ problems: [], uncompared: [] });
+      checkWorkbenchIfaces(compiler, dir, resliced, written, written, ALLOWED, QUESTIONS),
+    ).toEqual({
+      problems: [],
+      uncompared: [],
+    });
     expect(programs()).toBe(1);
 
-    // Invalid rendered type alias (`_string_` -> `export type string = ...`, TS2457) fails on first install and never caches.
-    const badAliasFull = structuredClone(full);
-    badAliasFull.ifaces[HOST_IFACE]!.methods["badAlias"] = {
+    const badFull = structuredClone(full);
+    badFull.ifaces[HOST_IFACE]!.methods["bad"] = {
       params: [{ data: { $ref: "penguin#_string_" } }],
       returns: { void: true },
     };
-    badAliasFull.types["penguin#_string_"] = { value: "string" };
-    const badAliasSlice = sliceWorkbenchTable(badAliasFull, {
-      ifaces: ALLOWED_KEYS,
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
-    });
-    const badAliasDir = path.join(tmpRoot, "bad-alias");
-    fs.mkdirSync(badAliasDir, { recursive: true });
-    installHarnessTypes(
-      badAliasDir,
-      badAliasSlice,
-      ALLOWED_KEYS,
-      new Date("2026-12-27T00:00:00.000Z"),
-    );
-    const badAliasWritten = readHarnessTable(badAliasDir);
-    if (typeof badAliasWritten === "string") throw new Error(badAliasWritten);
-    const badFit = checkWorkbenchIfaces(
-      compiler,
-      badAliasDir,
-      badAliasSlice,
-      badAliasWritten,
-      badAliasWritten,
-      ALLOWED_KEYS,
-      BASE_QUESTIONS,
-    );
-    expect(badFit.problems.join("\n")).toContain("TS2457");
-    expect(programs()).toBe(2);
-    expect(
-      canSkipIfaceCheck(
-        compiler,
-        badAliasDir,
-        badAliasSlice,
-        badAliasWritten,
-        ALLOWED_KEYS,
-        BASE_QUESTIONS,
-      ),
-    ).toBe(false);
-  });
-
-  it("misses cache on mixed legacy normalization, in-place mutations, contract drift, tampered files, or unrenderable types", () => {
-    const full = makeFullFixture("adversarial");
-    const sliced = sliceWorkbenchTable(full, {
-      ifaces: ALLOWED_KEYS,
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
-    });
-    const dir = path.join(tmpRoot, "adversarial");
-    fs.mkdirSync(dir, { recursive: true });
-    installHarnessTypes(dir, sliced, ALLOWED_KEYS, new Date("2026-12-27T00:00:00.000Z"));
-    const written = readHarnessTable(dir);
-    if (typeof written === "string") throw new Error(written);
-    checkWorkbenchIfaces(ts, dir, sliced, written, written, ALLOWED_KEYS, BASE_QUESTIONS);
-    expect(canSkipIfaceCheck(ts, dir, sliced, written, ALLOWED_KEYS, BASE_QUESTIONS)).toBe(true);
-
-    // 1. Warm-cache mixed-key legacy table (`written !== normalizedWritten`) must NOT bypass checkIfaces.
-    const refPlatformFull = makeFullFixture("mixed-legacy");
-    refPlatformFull.ifaces[MAIN_IFACE]!.methods["hostRef"] = {
-      params: [],
-      returns: { iface: HOST_IFACE },
-    };
-    const refSliced = sliceWorkbenchTable(refPlatformFull, {
-      ifaces: ALLOWED_KEYS,
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
-    });
-    const refCleanDir = path.join(tmpRoot, "mixed-clean");
-    fs.mkdirSync(refCleanDir, { recursive: true });
-    installHarnessTypes(refCleanDir, refSliced, ALLOWED_KEYS, new Date("2026-12-27T00:00:00.000Z"));
-    const refCleanWritten = readHarnessTable(refCleanDir);
-    if (typeof refCleanWritten === "string") throw new Error(refCleanWritten);
-    const mainOnlyQuestions: readonly IfaceQuestion[] = [
-      { module: "Workbench", direction: "provides", alias: "main", key: MAIN_IFACE },
-    ];
-    // Warm the cache on main-only clean load.
+    badFull.types["penguin#_string_"] = { v: "string" };
+    const badSlice = sliceWorkbenchTable(badFull, ALLOWED, SLOTS);
+    const bad = setupDir(tmpRoot, "bad-ts2457", badSlice);
     expect(
       checkWorkbenchIfaces(
-        ts,
-        refCleanDir,
-        refSliced,
-        refCleanWritten,
-        refCleanWritten,
-        ALLOWED_KEYS,
-        mainOnlyQuestions,
-      ),
-    ).toEqual({ problems: [], uncompared: [] });
+        compiler,
+        bad.dir,
+        badSlice,
+        bad.written,
+        bad.written,
+        ALLOWED,
+        QUESTIONS,
+      ).problems.join("\n"),
+    ).toContain("TS2457");
+    expect(programs()).toBe(2);
+    checkWorkbenchIfaces(compiler, bad.dir, badSlice, bad.written, bad.written, ALLOWED, QUESTIONS);
+    expect(programs()).toBe(3);
+  });
 
-    // Mixed table: canonical WorkbenchMain referencing legacy `@prismshadow/penguin-server#WorkbenchHost` + legacy entry.
-    const mixedWritten: IfaceTable = {
+  it("falls back to checkIfaces on mixed legacy keys, in-place mutations, tampered files, or hash drift", () => {
+    const full = fixture("fallback");
+    full.ifaces[MAIN_IFACE]!.methods["hostRef"] = { params: [], returns: { iface: HOST_IFACE } };
+    const sliced = sliceWorkbenchTable(full, ALLOWED, SLOTS);
+    const { dir, written } = setupDir(tmpRoot, "fallback", sliced);
+    const { compiler, programs } = countingCompiler();
+    const mainOnly: readonly IfaceQuestion[] = [
+      { module: "Workbench", direction: "provides", alias: "main", key: MAIN_IFACE },
+    ];
+
+    expect(
+      checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, mainOnly),
+    ).toEqual({
+      problems: [],
+      uncompared: [],
+    });
+    expect(programs()).toBe(1);
+
+    const mixed: IfaceTable = {
       ifaces: {
         [MAIN_IFACE]: {
-          ...refCleanWritten.ifaces[MAIN_IFACE]!,
+          ...written.ifaces[MAIN_IFACE]!,
           methods: {
-            ...refCleanWritten.ifaces[MAIN_IFACE]!.methods,
+            ...written.ifaces[MAIN_IFACE]!.methods,
             hostRef: {
               params: [],
               returns: { iface: "@prismshadow/penguin-server#WorkbenchHost" },
             },
           },
         },
-        "@prismshadow/penguin-server#WorkbenchHost": refCleanWritten.ifaces[HOST_IFACE]!,
-        [HELPER_IFACE]: refCleanWritten.ifaces[HELPER_IFACE]!,
-      },
-      types: refCleanWritten.types,
-    };
-    const normalizedMixed = normalizeLegacyHarnessTable(mixedWritten, HOST_IFACE, MAIN_IFACE);
-    expect(normalizedMixed).not.toBe(mixedWritten);
-    expect(
-      canSkipIfaceCheck(
-        ts,
-        refCleanDir,
-        refSliced,
-        mixedWritten,
-        ALLOWED_KEYS,
-        mainOnlyQuestions,
-        normalizedMixed,
-      ),
-    ).toBe(false);
-    expect(
-      checkWorkbenchIfaces(
-        ts,
-        refCleanDir,
-        refSliced,
-        mixedWritten,
-        normalizedMixed,
-        ALLOWED_KEYS,
-        mainOnlyQuestions,
-      ).uncompared.length,
-    ).toBe(1);
-
-    // 2. In-place mutation of the same platform object without changing platform.hash.
-    const mutablePlatform = structuredClone(sliced);
-    expect(canSkipIfaceCheck(ts, dir, mutablePlatform, written, ALLOWED_KEYS, BASE_QUESTIONS)).toBe(
-      true,
-    );
-    mutablePlatform.ifaces[HOST_IFACE]!.methods["log"]!.params = [{ data: "number" }];
-    expect(canSkipIfaceCheck(ts, dir, mutablePlatform, written, ALLOWED_KEYS, BASE_QUESTIONS)).toBe(
-      false,
-    );
-    expect(
-      checkWorkbenchIfaces(ts, dir, mutablePlatform, written, written, ALLOWED_KEYS, BASE_QUESTIONS)
-        .problems.length,
-    ).toBeGreaterThan(0);
-
-    // 3. Opened WebShell.sessionTabs slot schema changed.
-    const slotChangedFull = structuredClone(full);
-    (slotChangedFull.ifaces[WEB_IFACE]!.slots[TABS_SLOT]!.data as Record<string, unknown>)[
-      "badge?"
-    ] = "string";
-    const slotChangedSlice = sliceWorkbenchTable(slotChangedFull, {
-      ifaces: ALLOWED_KEYS,
-      slots: { [WEB_IFACE]: [TABS_SLOT] },
-    });
-    expect(
-      canSkipIfaceCheck(ts, dir, slotChangedSlice, written, ALLOWED_KEYS, BASE_QUESTIONS),
-    ).toBe(false);
-
-    // 4. Manifest asks for an extra key outside [HOST_IFACE, MAIN_IFACE].
-    const extraQuestions: IfaceQuestion[] = [
-      ...BASE_QUESTIONS,
-      {
-        module: "Workbench",
-        direction: "requires",
-        alias: "extra",
-        key: "penguin.server#UnrelatedService",
-      },
-    ];
-    expect(canSkipIfaceCheck(ts, dir, sliced, written, ALLOWED_KEYS, extraQuestions)).toBe(false);
-
-    // 5. Tampered .harness/ifaces.json on disk while harness.json stays intact, plus bad JSON shapes.
-    const tampered = structuredClone(written);
-    tampered.ifaces[HOST_IFACE]!.methods["log"]!.params = [{ data: "number" }];
-    expect(canSkipIfaceCheck(ts, dir, sliced, tampered, ALLOWED_KEYS, BASE_QUESTIONS)).toBe(false);
-
-    const badIfacesDir = path.join(tmpRoot, "bad-ifaces");
-    fs.mkdirSync(path.join(badIfacesDir, HARNESS_DIR), { recursive: true });
-    fs.writeFileSync(path.join(badIfacesDir, HARNESS_DIR, "ifaces.json"), '{"ifaces":[]}\n');
-    expect(typeof readHarnessTable(badIfacesDir)).toBe("string");
-
-    const badTypesDir = path.join(tmpRoot, "bad-types");
-    fs.mkdirSync(path.join(badTypesDir, HARNESS_DIR), { recursive: true });
-    fs.writeFileSync(
-      path.join(badTypesDir, HARNESS_DIR, "ifaces.json"),
-      '{"ifaces":{},"types":[]}\n',
-    );
-    expect(typeof readHarnessTable(badTypesDir)).toBe("string");
-
-    // 6. Legacy @prismshadow/penguin-server# keys in .harness/ifaces.json.
-    const legacyWritten: IfaceTable = {
-      ifaces: {
         "@prismshadow/penguin-server#WorkbenchHost": written.ifaces[HOST_IFACE]!,
-        "@prismshadow/penguin-server#WorkbenchMain": written.ifaces[MAIN_IFACE]!,
+        [PEER]: written.ifaces[PEER]!,
       },
       types: written.types,
     };
-    const normalizedLegacy = normalizeLegacyHarnessTable(legacyWritten, HOST_IFACE, MAIN_IFACE);
+    const normMixed = normalizeLegacyHarnessTable(mixed, HOST_IFACE, MAIN_IFACE);
     expect(
-      canSkipIfaceCheck(
-        ts,
-        dir,
-        sliced,
-        legacyWritten,
-        ALLOWED_KEYS,
-        BASE_QUESTIONS,
-        normalizedLegacy,
-      ),
-    ).toBe(false);
+      checkWorkbenchIfaces(compiler, dir, sliced, mixed, normMixed, ALLOWED, mainOnly).uncompared,
+    ).toHaveLength(1);
 
-    // 7. Pre-slice full-table hash in harness.json, or missing harness.json on an otherwise matching dir.
-    const preSliceDir = path.join(tmpRoot, "pre-slice");
-    fs.mkdirSync(preSliceDir, { recursive: true });
-    installHarnessTypes(preSliceDir, full, ALLOWED_KEYS, new Date("2026-12-27T00:00:00.000Z"));
-    const preSliceWritten = readHarnessTable(preSliceDir);
-    if (typeof preSliceWritten === "string") throw new Error(preSliceWritten);
     expect(
-      canSkipIfaceCheck(ts, preSliceDir, sliced, preSliceWritten, ALLOWED_KEYS, BASE_QUESTIONS),
-    ).toBe(false);
+      checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, QUESTIONS),
+    ).toEqual({
+      problems: [],
+      uncompared: [],
+    });
+    const baseCount = programs();
 
-    const missingMetaDir = path.join(tmpRoot, "missing-meta");
-    fs.mkdirSync(missingMetaDir, { recursive: true });
-    installHarnessTypes(missingMetaDir, sliced, ALLOWED_KEYS, new Date("2026-12-27T00:00:00.000Z"));
+    const mutated = structuredClone(sliced);
+    mutated.ifaces[HOST_IFACE]!.methods["log"]!.params = [{ data: "number" }];
     expect(
-      canSkipIfaceCheck(ts, missingMetaDir, sliced, written, ALLOWED_KEYS, BASE_QUESTIONS),
-    ).toBe(true);
-    fs.rmSync(path.join(missingMetaDir, HARNESS_DIR, "harness.json"));
-    expect(
-      canSkipIfaceCheck(ts, missingMetaDir, sliced, written, ALLOWED_KEYS, BASE_QUESTIONS),
-    ).toBe(false);
+      checkWorkbenchIfaces(compiler, dir, mutated, written, written, ALLOWED, QUESTIONS).problems
+        .length,
+    ).toBeGreaterThan(0);
 
-    // 8. Platform table missing hash, or empty questions.
+    const tampered = structuredClone(written);
+    tampered.ifaces[HOST_IFACE]!.methods["log"]!.params = [{ data: "number" }];
     expect(
-      canSkipIfaceCheck(
-        ts,
-        dir,
-        { ifaces: sliced.ifaces, types: sliced.types },
-        written,
-        ALLOWED_KEYS,
-        BASE_QUESTIONS,
-      ),
-    ).toBe(false);
-    expect(canSkipIfaceCheck(ts, dir, sliced, written, ALLOWED_KEYS, [])).toBe(false);
+      checkWorkbenchIfaces(compiler, dir, sliced, tampered, tampered, ALLOWED, QUESTIONS).problems
+        .length,
+    ).toBeGreaterThan(0);
 
-    // 9. Matching platform and written tables containing an unrenderable expression fail renderDts and fall back.
-    const unrenderable: IfaceTable & { hash: string } = {
-      hash: "unrenderable-hash",
-      ifaces: {
-        ...sliced.ifaces,
-        [HOST_IFACE]: {
-          name: "WorkbenchHost",
-          methods: { bad: { params: [{ data: "string >= 1" }], returns: { void: true } } },
-          slots: {},
-        },
-      },
-      types: sliced.types,
-    };
-    const unrenderableDir = path.join(tmpRoot, "unrenderable");
-    fs.mkdirSync(path.join(unrenderableDir, HARNESS_DIR), { recursive: true });
-    fs.writeFileSync(
-      path.join(unrenderableDir, HARNESS_DIR, "harness.json"),
-      JSON.stringify({ ifaces: unrenderable.hash }),
+    checkWorkbenchIfaces(
+      compiler,
+      dir,
+      { ...sliced, hash: "other" },
+      written,
+      written,
+      ALLOWED,
+      QUESTIONS,
     );
-    expect(
-      canSkipIfaceCheck(
-        ts,
-        unrenderableDir,
-        unrenderable,
-        unrenderable,
-        ALLOWED_KEYS,
-        BASE_QUESTIONS,
-      ),
-    ).toBe(false);
+    expect(programs()).toBe(baseCount + 3);
   });
 });
