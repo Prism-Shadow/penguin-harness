@@ -7,7 +7,7 @@ import path from "node:path";
 import { it } from "node:test";
 import { libraryPluginPackages, stageAppPlugins } from "../lib/app-plugins.mjs";
 import { packAppPluginArchives } from "../deploy.mjs";
-import { composeManifest, packHarnessRelease } from "../pack-harness-release.mjs";
+import { composeManifest, packHarnessRelease, packHostPackage } from "../pack-harness-release.mjs";
 
 const sri = (seed) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
 const SETTING = "@prismshadow/penguin-library-setting";
@@ -337,5 +337,29 @@ it("stages only slim single-file app-plugin entries and packs one content-addres
     );
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it("packHostPackage rejects invalid, universal, mismatched, or unbuilt host targets", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-pack-host-bad-"));
+  try {
+    for (const bad of ["universal", "linux-universal", "../evil", ""]) {
+      assert.throws(() => packHostPackage({ target: bad, outDir: dir }), /invalid host target/);
+    }
+    const other = process.platform === "darwin" ? "linux-x64" : "darwin-arm64";
+    assert.throws(() => packHostPackage({ target: other, outDir: dir }), /cannot pack host target/);
+
+    const fakeRepo = path.join(dir, "fake-repo");
+    fs.mkdirSync(path.join(fakeRepo, "packages", "server"), { recursive: true });
+    fs.writeFileSync(
+      path.join(fakeRepo, "packages", "server", "package.json"),
+      JSON.stringify({ name: SERVER, version: "0.2.23" }),
+    );
+    assert.throws(
+      () => packHostPackage({ repoRoot: fakeRepo, outDir: dir }),
+      /missing built server entry/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

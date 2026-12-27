@@ -18,6 +18,7 @@ import {
   pluginBases,
   readPluginClosure,
   readProjectPluginList,
+  resolvePluginPackage,
   listProjectIds,
 } from "../src/loader.js";
 import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
@@ -447,5 +448,79 @@ describe("builtin plugins", () => {
       JSON.stringify({ assets: { dir: "store/assets/x" } }),
     );
     expect(await committedAssetsDir(root)).toBe(path.join(root, "hmr", "store/assets/x"));
+  });
+
+  it("discovers @penguinharness/* code plugins from an installed server host package.json once, preserving override shadowing and plugins/ precedence", async () => {
+    const serverDir = path.join(root, "host", "server");
+    const entry = path.join(serverDir, "dist", "index.js");
+    await mkdir(path.dirname(entry), { recursive: true });
+    await writeFile(entry, "");
+    await writeFile(
+      path.join(serverDir, "package.json"),
+      JSON.stringify({
+        name: "@prismshadow/penguin-server",
+        dependencies: {
+          "@penguinharness/backup": "0.1.0",
+          "@penguinharness/plan": "0.1.0",
+          hono: "4.0.0",
+        },
+      }),
+    );
+    await writeClassPackage(path.join(serverDir, "node_modules", "@penguinharness", "backup"), {
+      name: "@penguinharness/backup",
+      module: "BackupModule",
+      main: "./dist/index.js",
+    });
+    const planDir = path.join(serverDir, "node_modules", "@penguinharness", "plan");
+    await mkdir(planDir, { recursive: true });
+    await writeFile(
+      path.join(planDir, "package.json"),
+      JSON.stringify({ name: "@penguinharness/plan" }),
+    );
+    const honoDir = path.join(serverDir, "node_modules", "hono");
+    await mkdir(honoDir, { recursive: true });
+    await writeFile(
+      path.join(honoDir, "package.json"),
+      JSON.stringify({ name: "hono", main: "./index.js" }),
+    );
+    await writeFile(path.join(honoDir, "index.js"), "");
+
+    const prevArgv1 = process.argv[1];
+    process.argv[1] = entry;
+    try {
+      const bases = pluginBases(root, null);
+      expect(await discoverBuiltinPlugins(bases)).toEqual(["@penguinharness/backup"]);
+      expect(resolvePluginPackage("hono", bases)?.base.builtin).toBe(false);
+      expect(resolvePluginPackage("@penguinharness/backup", bases)?.base.builtin).toBe(true);
+      const loaded = await loadPlugins(root, null);
+      expect([...loaded.failed.entries()]).toEqual([]);
+
+      // Operator override under <root>/plugins shadows the host-package builtin as non-builtin.
+      const overrideDir = path.join(root, "plugins", "node_modules", "@penguinharness", "backup");
+      await writeClassPackage(overrideDir, {
+        name: "@penguinharness/backup",
+        module: "OverrideBackupModule",
+        main: "./dist/index.js",
+      });
+      const shadowed = resolvePluginPackage("@penguinharness/backup", pluginBases(root, null));
+      expect(shadowed?.dir).toBe(overrideDir);
+      expect(shadowed?.base.builtin).toBe(false);
+
+      // When plugins/package.json exists, it takes precedence and the host base is not added.
+      const pluginsPrefixDir = path.join(serverDir, "plugins");
+      await mkdir(pluginsPrefixDir, { recursive: true });
+      await writeFile(
+        path.join(pluginsPrefixDir, "package.json"),
+        JSON.stringify({ name: "penguin-builtin-plugins", private: true, dependencies: {} }),
+      );
+      expect(pluginBases(root, null).some((b) => b.packagePrefix !== undefined)).toBe(false);
+      expect(await discoverBuiltinPlugins(pluginBases(root, null))).toEqual([]);
+    } finally {
+      if (prevArgv1 === undefined) {
+        process.argv.splice(1, 1);
+      } else {
+        process.argv[1] = prevArgv1;
+      }
+    }
   });
 });
