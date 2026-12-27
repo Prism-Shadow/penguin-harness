@@ -20,7 +20,7 @@ With Multi-session mode on, the agent of a conversation hands work out instead o
 2. Say what you need. Several tasks fit in one message.
 3. Pick a folder for each task and send the answer. The choices are the folders you worked in lately and **Another folder**. If your message already names the folder, the agent does not ask.
 
-Each task becomes an ordinary session, listed in the sidebar like any other. The link opens it in the app, and you can write to it there. To add something to work under way, you can also say so in the first conversation: the agent passes it on.
+Each task becomes a session of its own. It is not listed in the sidebar; the link and the board open it in the app, and you can write to it there. To add something to work under way, you can also say so in the first conversation: the agent passes it on.
 
 When a session ends, asks something or fails, the agent tells you once. A question comes to you as it was asked, and your answer goes back.
 
