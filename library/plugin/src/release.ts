@@ -153,18 +153,11 @@ export async function openRelease(
   const dir = path.join(prefix, "app-plugins");
   const web = path.join(prefix, "web");
   const webDist = path.join(web, "dist");
-  const legacyWeb = path.join(prefix, "web-dist");
-  const hasIndex = (root: string) =>
-    fs.statSync(path.join(root, "index.html"), { throwIfNoEntry: false })?.isFile();
-  // A missing Web entry needs repair, not a first install over the existing backend.
-  const webRoot = () => (!fs.existsSync(web) && hasIndex(legacyWeb) ? legacyWeb : webDist);
-  const installed =
-    fs.statSync(path.join(dir, "package.json"), { throwIfNoEntry: false })?.isFile() &&
-    (fs.existsSync(web) ||
-      hasIndex(legacyWeb) ||
-      Object.keys(await prefixDependencies(dir)).some((name) => name !== prerequisite));
-  const current = installed ? { dir, webDist: webRoot() } : undefined;
-  const usable = current && hasIndex(current.webDist);
+  // First boot stages only Core. Promotion writes the application dependencies.
+  const installed = Object.keys(await prefixDependencies(dir)).some(
+    (name) => name !== prerequisite,
+  );
+  const current = installed ? { dir, webDist } : undefined;
   const file = process.env.PENGUIN_RELEASE_MANIFEST?.trim();
   if (!file) return current;
   if (pushed || (installed && !fs.existsSync(file))) {
@@ -192,17 +185,15 @@ export async function openRelease(
   );
   for (const pkg of manifest.packages) {
     if (pkg.role === "host" || pkg.role === "runtime") continue;
-    const target = location(pkg);
     if (pkg.role !== "web") removed.delete(pkg.name);
-    const present = installed && (pkg.role !== "web" || hasIndex(webDist));
-    const local = present ? await readPackageIdentity(target) : null;
+    const local = installed ? await readPackageIdentity(location(pkg)) : null;
     if (local?.name !== pkg.name || local.version !== pkg.version) pending.push(pkg);
   }
   if (!pending.length && !removed.size) return current;
 
   const registry = process.env.PENGUIN_RELEASE_REGISTRY?.trim() ?? "";
   if (pending.length && (!registry || !fetchableAddress(registry))) {
-    if (usable) return current;
+    if (installed) return current;
     throw new Error("Invalid PENGUIN_RELEASE_REGISTRY");
   }
   // Downloads stay outside both managed prefixes. An activation retry needs no network.
@@ -245,11 +236,11 @@ export async function openRelease(
             await fsp.rm(path.join(dir, name), { recursive: true, force: true });
           for (const pkg of pending) {
             if (!installed && pkg === core) continue;
-            if (pkg.role === "web") {
-              if (!hasIndex(path.join(source(pkg), "dist")))
-                throw new Error("Missing Web dist/index.html");
-              await fsp.rm(legacyWeb, { recursive: true, force: true });
-            }
+            if (
+              pkg.role === "web" &&
+              !(await fsp.stat(path.join(source(pkg), "dist", "index.html"))).isFile()
+            )
+              throw new Error("Missing Web dist/index.html");
             const target = location(pkg);
             await fsp.rm(target, { recursive: true, force: true });
             await takeSnapshot(source(pkg), target, new Set());
@@ -259,7 +250,7 @@ export async function openRelease(
         },
       });
       if (accepted) return tx.commit();
-      if (!usable) throw new Error("Application activation rejected");
+      if (!installed) throw new Error("Application activation rejected");
       console.warn("[release] update rejected; serving the previous installation");
     } finally {
       if (!accepted) await tx.rollback();
@@ -276,7 +267,7 @@ export async function openRelease(
           try {
             await download();
           } catch (error) {
-            if (!usable) throw error;
+            if (!installed) throw error;
             console.warn(
               "[release] update download failed; serving the previous installation",
               error,
@@ -294,9 +285,7 @@ export async function openRelease(
   }
   return {
     dir,
-    get webDist() {
-      return webRoot();
-    },
+    webDist,
     update: {
       coreOnly: () => coreOnly,
       onboardingPlugins: app ? [app.plugin] : [],

@@ -115,7 +115,9 @@ class PenguinProduct {
           CORE_APP_PLUGIN,
           fs.existsSync(path.join(this.config.root, "hmr", "harness.json")),
         );
+        if (this.release) this.config.webDist = this.release.webDist;
       });
+      this.reportWebDist();
       if (this.signals.isShuttingDown()) return;
       await this.syncCarriedImage();
       if (this.signals.isShuttingDown()) return;
@@ -189,8 +191,6 @@ class PenguinProduct {
           await update.start(reassemble);
           this.checkOpen();
         }
-        if (this.release) this.config.webDist = this.release.webDist;
-        this.reportWebDist();
         this.server.serve(this.buildApp());
       });
     } catch (err) {
