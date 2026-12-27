@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** feature
 - **Scope:** `packages/cli`, `packages/server`, `library/plugin`
+- **PR:** [#2558](https://github.com/Prism-Shadow/penguin-harness/pull/2558)
 
 [中文版](2026-12-27-plugin-try.zh.md)
 
