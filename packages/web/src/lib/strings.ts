@@ -1319,7 +1319,7 @@ export const zh = {
     importDoneToast: "工作台已导入",
     importOverwriteTitle: "覆盖已有工作台",
     importOverwriteBody: (name: string): string =>
-      `工作台「${name}」已存在，覆盖将替换其源码；数据（state.json）保留。加载成功过的版本仍可从历史恢复，从未加载成功的本地改动会丢失。确认继续？`,
+      `覆盖会替换「${name}」的源码，保留现有数据。历史记录中不一定有当前版本。要保留源码，请取消并关闭导入窗口，再选该工作台的「更多」→「下载到本地（ZIP）」。`,
     /** An import whose files were written but did not load: the load's own error follows. */
     importLoadFailedToast: (error: string): string => `工作台已导入，但加载失败：${error}`,
     importOverwriteAction: "覆盖导入",

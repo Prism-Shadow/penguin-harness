@@ -1216,7 +1216,7 @@ export const en: Strings = {
     importDoneToast: "Workbench imported",
     importOverwriteTitle: "Overwrite existing workbench",
     importOverwriteBody: (name: string): string =>
-      `The workbench "${name}" already exists. Overwriting replaces its source; its data (state.json) stays. Versions that loaded can still be restored from History; local edits that never loaded are lost. Continue?`,
+      `Overwriting "${name}" replaces its source and keeps its data. History may not have this version. To keep a copy, cancel and close the import window, then choose More → Download ZIP on the workbench row.`,
     /** An import whose files were written but did not load: the load's own error follows. */
     importLoadFailedToast: (error: string): string =>
       `The workbench was imported, but it failed to load: ${error}`,
