@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
+import { says } from "./answer-rule.ts";
 
 /** The final program has to pass this many of 100 trials more than the first one. */
 const LEAST_GAIN = 8;
@@ -114,17 +115,6 @@ export const hashOf = (program: Program) =>
   sha256(JSON.stringify(Object.entries(program).sort(([a], [b]) => (a < b ? -1 : 1))));
 
 const plain = (value: string) => value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
-const numbersIn = (value: string) =>
-  (plain(value).match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?/g) ?? []).map((n) =>
-    Number(n.replaceAll(",", "")),
-  );
-
-/** Whether an output says a value: a number as a number of its own, words as they are. */
-function says(output: string, value: string): boolean {
-  return /^\d+(\.\d+)?$/.test(value)
-    ? numbersIn(output).some((n) => Math.abs(n - Number(value)) < 0.005)
-    : plain(output).includes(plain(value));
-}
 
 /** What the last line of the input added to the output of the lines before it. */
 function added({ all, before }: Output): string {
@@ -136,7 +126,7 @@ function added({ all, before }: Output): string {
 
 function passes(trial: Trial, output: Output): boolean {
   const said = trial.last_line_only && trial.stdin.length > 1 ? added(output) : output.all;
-  return trial.expect.every(({ value }) => [value].flat().some((v) => says(said, v)));
+  return trial.expect.every(({ value, what }) => [value].flat().some((v) => says(said, v, what)));
 }
 
 const inputKey = ({ command, stdin }: Omit<Input, "id">) =>
