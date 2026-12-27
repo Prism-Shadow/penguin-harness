@@ -3460,7 +3460,7 @@ export const zh = {
       invalid: "无效",
     } as Record<string, string>,
     /** An armed task whose bound conversation is archived: it does not fire until that is unarchived. */
-    sessionArchived: "对话已归档，暂不触发",
+    sessionArchived: "对话已归档",
     queued: "排队中",
     once: "一次性",
     newSession: "新建会话",

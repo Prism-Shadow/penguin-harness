@@ -3230,7 +3230,7 @@ export const en: Strings = {
       missed: "Missed",
       invalid: "Invalid",
     } as Record<string, string>,
-    sessionArchived: "Chat archived, not firing",
+    sessionArchived: "Chat archived",
     queued: "Queued",
     once: "One-off",
     newSession: "New session",

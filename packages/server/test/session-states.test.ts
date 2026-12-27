@@ -328,6 +328,35 @@ describe("session states", () => {
       expect(t.deps.manager.statusOf(id)).toBe("idle");
     });
 
+    it("starts no round for the report of a background command that ends afterwards", async () => {
+      const id = await seed();
+      const rounds: AmspRecord[][] = [];
+      const reports: AmspRecord[] = [];
+      let commandEnded = () => {};
+      t.deps.manager.adopt(
+        t.deps.sessionsRepo.findById(id)!,
+        fakeSession(id, {
+          onBackgroundNotice: (listener) => (commandEnded = listener),
+          takeBackgroundNotices: () => reports.splice(0),
+          async *run(input) {
+            rounds.push(input);
+            yield requestBegin();
+          },
+        }),
+      );
+      // While the Session may run, a report starts a round by itself.
+      reports.push(userText("the first command ended"));
+      commandEnded();
+      await waitFor(() => rounds.length === 1 && t.deps.manager.statusOf(id) === "idle");
+
+      expect((await archive(id, true)).status).toBe(200);
+      reports.push(userText("the second command ended"));
+      commandEnded();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(rounds).toHaveLength(1);
+      expect(await info(id)).toMatchObject({ category: "archived", status: "idle" });
+    });
+
     it("archives a batch whole or not at all", async () => {
       const [idle, working] = [await seed("cli"), await seed("cli")];
       stage(working, true);
