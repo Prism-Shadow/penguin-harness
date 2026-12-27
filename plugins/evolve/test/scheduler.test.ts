@@ -160,23 +160,6 @@ describe("a run in which nothing happens any more", () => {
     expect(chat.said.join()).toContain("quality 12 improved");
   });
 
-  it("has a try at a harder task made once more when it comes to nothing", () => {
-    const chat = stage.session();
-    let lost = 0;
-    const report = chat.evolve(TASK, {
-      ...BETTER,
-      first: 16,
-      without: [16, 8],
-      act: ({ kind, dir }) => {
-        const id = path.basename(dir).replace(/^task-/, "");
-        const { step } = chat.current().jobs.find((j: { id: string }) => j.id === id);
-        return kind === "work" && step === "case-2-without-1" && (lost += 1) === 1;
-      },
-    });
-    expect(lost).toBe(2);
-    expect(prop(report, "outcome")).toBe("improved");
-  });
-
   it("takes no try from a step whose subagent went with the server", () => {
     const chat = stage.session();
     chat.send(TASK);

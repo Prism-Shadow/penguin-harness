@@ -4,7 +4,7 @@ import { BETTER, SKILL, SLOW, STUCK, TASK, onStage, prop, sends, stage } from ".
 import { skillLesson, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("subagents that do not do their part", () => {
   it("one that ends without a result is started again, once", () => {

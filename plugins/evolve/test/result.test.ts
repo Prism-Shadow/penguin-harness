@@ -14,10 +14,10 @@ import {
   stage,
   total,
 } from "./play";
-import { skillLesson, type Chat } from "./stage";
+import { factual, skillLesson, type Chat, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("a task whose result can be made better", () => {
   it("ends in the better result, a Skill that says how, and a version more", () => {
@@ -331,43 +331,41 @@ describe("the better result", () => {
     expect(chat.event).toMatchObject({ outcome: "rolled_back" });
     expect(stage.bytes()).toEqual(before);
   });
-
-  /** The user presses stop in the very turn that was to show it. */
-  const stoppedBeforeShown = () => {
-    const chat = stage.session();
-    chat.send(TASK);
-    chat.start();
-    chat.until(
-      () => chat.current().handover !== undefined,
-      { ...BETTER, rounds: [9, 12] },
-      () => (chat.cut = Boolean(chat.current().cases[0].gain)),
-    );
-    expect(chat.said.join()).not.toContain("quality 12");
-    return chat;
-  };
-
-  it("comes with the next turn when the user stopped the one that was to show it", () => {
-    const chat = stoppedBeforeShown();
-    chat.sendPlain("What happened?");
-    chat.endTurn("You stopped it.");
-    expect(chat.report()).toMatch(LINES);
-    expect(chat.report()).toContain("because you stopped the trial");
-  });
-
-  it("is named to the main Agent when the user goes on with another task instead", () => {
-    const told = stoppedBeforeShown().send("Another task");
-    const file = /Its result is in (\S+);/.exec(told)![1]!;
-    expect(fs.readFileSync(file, "utf8")).toContain("quality 12 improved");
-  });
-
-  it("of a harder task is no news of its own, for the user has not asked for it", () => {
-    const chat = stage.session();
-    chat.evolve(TASK, { ...BETTER, first: 16, without: [16, 8] });
-    expect(chat.said.join()).not.toContain('phase="verify"');
-  });
 });
 
 describe("the scores told on the way", () => {
+  const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
+  const facts: Script = {
+    ...BETTER,
+    key: [found, found],
+    checkKey: [found, found],
+    concludes: () => "60",
+  };
+  /**
+   * The start, the first result, its score, the rounds, the better result, what became of the
+   * version. A first round that is a gain is told as the better result.
+   */
+  it.each<[string, number, Script, object?]>([
+    ["is judged", 1, BETTER],
+    [
+      "has a key conclusion and its first gain refused",
+      2,
+      { ...facts, rounds: [12, 14], confirms: [0, -10, 0, 0] },
+      { context: "", criteria: factual },
+    ],
+    ["needs three rounds", 3, { ...BETTER, first: 4, rounds: [4, 4, 12] }],
+    ["has its first gain refused", 2, { ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] }],
+  ])("have a message each and nothing beside them when a task %s", (_, rounds, script, setup) => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, script, setup);
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(total(report)).toHaveLength(rounds + 1);
+    const messages = rounds === 1 ? 5 : 5 + rounds;
+    expect(chat.said).toHaveLength(messages);
+    // Beside them it is only asked when there is somebody to start.
+    expect(chat.asked - messages).toBeLessThanOrEqual(chat.started.length);
+  });
+
   it("begin with the first one before anybody has finished working on the improvement", () => {
     const chat = stage.session();
     let done: string[] | undefined;

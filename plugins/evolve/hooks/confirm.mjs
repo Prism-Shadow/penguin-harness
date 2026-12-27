@@ -99,10 +99,9 @@ function preferred(criteria, { scores, ranking }, old, fresh, measured) {
   return measured && judged(fresh) >= judged(old);
 }
 
-/** By step, what the user asked of the form and both judges find kept less well than in the first result. */
-function worseIn(run, c, sheets, steps) {
+/** By step, what the user asked of the form and both judges (`seen`, as `keptWorse` has them) find kept less well than in the first result. */
+export function worseIn(run, c, seen, steps) {
   const wishes = graded(wishesFor(run, c));
-  const seen = sheets.map((s) => s.wish);
   return Object.fromEntries(
     steps.flatMap((step) => {
       const worse = keptWorse(wishes, seen, c.base, step).map(({ words, whys }) => ({
@@ -147,7 +146,12 @@ export function confirm(run, c, { step = c.best.step, early = false } = {}) {
   const counted = trials && tally(ids, passed(c.base), passed(step));
   // Whether a criterion that is measured has lost something is the tally's to say.
   const rest = criteria.map((k) => (k.trials ? { ...k, mandatory: false } : k));
-  const worse = worseIn(run, c, sheets, steps);
+  const worse = worseIn(
+    run,
+    c,
+    sheets.map((s) => s.wish),
+    steps,
+  );
   const better =
     (!counted || proven(counted)) &&
     !worse[step] &&

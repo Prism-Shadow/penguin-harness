@@ -6,7 +6,7 @@ import { evolve, own, program, standard } from "./program";
 import { criteria, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 /** A run of a task with something asked of the form. */
 const wishing = (said: string, wish: object, script: Script) => {

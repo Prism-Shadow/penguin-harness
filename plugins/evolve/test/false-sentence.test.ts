@@ -6,7 +6,7 @@ import { BETTER, details, onStage, prop, SLOW, stage, TASK } from "./play";
 import type { Chat, Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 /** Such a sentence costs points, and the answer is far better all the same. */
 const FAR: Script = { ...BETTER, first: 4, rounds: [16], with: 16 };

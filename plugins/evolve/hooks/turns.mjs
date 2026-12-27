@@ -16,6 +16,7 @@ import {
   stoppedByUser,
 } from "./report.mjs";
 import { workOf } from "./mend.mjs";
+import { MOMENT_PARTS, MOMENT_TITLES } from "./moment-report.mjs";
 import { partsOfStep } from "./order.mjs";
 import { figures } from "./score.mjs";
 import { doneJob, frozenDir } from "./steps.mjs";
@@ -50,6 +51,7 @@ const TITLES = {
     recount: () => "Check the tests of the other task",
     rework: () => "Check the tests of the other task",
     try: () => "Check whether the new way helps",
+    ...MOMENT_TITLES.en,
   },
   zh: {
     base: () => "完成任务",
@@ -79,6 +81,7 @@ const TITLES = {
     recount: () => "核对另一道题的测试",
     rework: () => "核对另一道题的测试",
     try: () => "检验新做法是否有帮助",
+    ...MOMENT_TITLES.zh,
   },
 };
 /**
@@ -102,6 +105,7 @@ const PARTS = {
     lesson: "Write down what worked",
     look: "Check statements in an answer",
     mend: "Correct statements in an answer",
+    ...MOMENT_PARTS.en,
   },
   zh: {
     trials: "为结果编写测试",
@@ -119,6 +123,7 @@ const PARTS = {
     lesson: "把有效的做法写成经验",
     look: "核查答案里的说法",
     mend: "改正答案里的说法",
+    ...MOMENT_PARTS.zh,
   },
 };
 const SEE = {
@@ -148,6 +153,12 @@ const KINDS = {
   recount: "count",
   rework: "solve",
   rule: "solve",
+  openread: "use",
+  openmark: "mark",
+  opensecond: "second",
+  sealedread: "use",
+  sealedmark: "mark",
+  sealedsecond: "second",
 };
 /**
  * What the subagent of a step is told. One that does the task gets the user's words as its message,

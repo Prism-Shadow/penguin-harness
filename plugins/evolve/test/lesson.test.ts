@@ -5,7 +5,7 @@ import { BETTER, SKILL, SLOW, TASK, above, onStage, prop, row, stage } from "./p
 import { factual, lessonMeta, skillLesson, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("a lesson", () => {
   it("that does worse on another task is not kept, and the user still gets the better result", () => {
