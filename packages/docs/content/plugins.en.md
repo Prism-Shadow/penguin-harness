@@ -87,6 +87,7 @@ The plugins in this table come with PenguinHarness. They are already on your com
 | Floe | `@penguinharness/floe` | Yes |
 | Goal Mode | `@penguinharness/goal` | Yes |
 | Model Development | `@penguinharness/model-development` | Yes |
+| Multi-session mode | `@penguinharness/multi-session` | Yes |
 | Multimodal tools | `@penguinharness/multimodal-tools` | Yes |
 | Plan mode | `@penguinharness/plan` | Yes |
 | Self-Evolution Workbench | `@penguinharness/rsi-workbench` | Yes |

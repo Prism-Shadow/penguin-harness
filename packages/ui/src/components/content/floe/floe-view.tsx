@@ -25,6 +25,7 @@ import { Evidence, hasEvidence } from "./evidence";
 import { flowGroups, holdsPlates } from "./flow";
 import type { FlowGroup } from "./flow";
 import { useFloeHost, useFloeMarkdown, useLaterResult } from "./host";
+import { useFloeLive } from "./live";
 import { Plate, useFloeDepth } from "./plate";
 import type { RevealArrival } from "../prose/stream-arrivals";
 import { useFloeScope } from "./scope";
@@ -234,9 +235,25 @@ function draw(
       return <FloeButton {...block.props} />;
     case "Evolution":
       return <Report {...block.props} busy={busy} belongs={belongs ?? []} />;
+    case "Sessions":
+      return <Live node={node} props={block.props} />;
     case "State":
       return null;
   }
+}
+
+/** A block of live data, drawn by who has the data; where nobody does it is read as text. */
+function Live({ node, props }: { node: FloeElement; props: object }) {
+  const Block = useFloeLive(node.name);
+  const Markdown = useFloeMarkdown();
+  const { scope } = useFloeScope();
+  const { lang } = useFloeHost();
+  if (Block !== undefined) return <Block props={props} lang={lang} />;
+  return (
+    <div className="floe-md">
+      <Markdown text={elementFallback(node, scope, lang)} streaming={false} />
+    </div>
+  );
 }
 
 /** A report and its buttons, the undo among them closed once the conversation shows it was done. */

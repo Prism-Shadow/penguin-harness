@@ -200,6 +200,22 @@ export interface ReplyBlocks {
   plain(text: string, lang: "zh" | "en"): string;
 }
 
+/**
+ * `ChatModule.liveBlocks`, code half: draws one block of the replies' language from data that
+ * changes after the reply was written. `name` in the contribution is the block's tag. While the
+ * contributor's server half does not run, the block reads as text.
+ */
+export type LiveBlock = ComponentType<LiveBlockProps>;
+
+export interface LiveBlockProps {
+  /** The conversation the reply is in. */
+  sessionId: string;
+  /** The tag's attributes, checked by the language that parsed them. */
+  props: unknown;
+  /** The reply's language. */
+  lang: "zh" | "en";
+}
+
 // ------------------------------------------------------------------ SessionsModule
 
 /** `SessionsModule.userEvents`, code half: a feature's share of the user event stream. */

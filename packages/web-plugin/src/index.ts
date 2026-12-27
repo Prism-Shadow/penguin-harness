@@ -61,6 +61,8 @@ export type {
   LinkAction,
   LinkRow,
   Ordered,
+  LiveBlock,
+  LiveBlockProps,
   ReplyBlocks,
   ReplyBodyProps,
   ServerModuleData,

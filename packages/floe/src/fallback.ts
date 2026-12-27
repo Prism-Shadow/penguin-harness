@@ -37,6 +37,7 @@ const MAX_ROWS = 24;
 const WORDS = {
   en: {
     colon: ": ",
+    sessions: "How the sessions stand is on the live board in the app.",
     was: (text: string) => `was ${text}`,
     source: "Source: ",
     note: (text: string) => ` (${text})`,
@@ -82,6 +83,7 @@ const WORDS = {
   },
   zh: {
     colon: "：",
+    sessions: "各会话的进度在应用里的实时看板上。",
     was: (text: string) => `之前 ${text}`,
     source: "来源：",
     note: (text: string) => `（${text}）`,
@@ -271,6 +273,8 @@ class Writer {
       }
       case "Evolution":
         return this.evolution(as<"Evolution">());
+      case "Sessions":
+        return paragraphs(bold(as<"Sessions">().title), this.words.sessions);
     }
   }
 

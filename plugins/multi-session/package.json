@@ -1,0 +1,66 @@
+{
+  "name": "@penguinharness/multi-session",
+  "version": "0.2.23",
+  "type": "module",
+  "description": "Multi-session mode: a conversation hands each task to a session of its own in the workspace it belongs to, links to it, and shows how all of them stand on one live board.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "hooks",
+    "sessions"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "plugins/multi-session"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js"
+    },
+    "./web": "./src/web/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/index.js",
+    "hooks",
+    "icon.svg",
+    "ifaces.json",
+    "LICENSE",
+    "docs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.server.json --sources src --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.server.json --project tsconfig.web.json --sources src --out docs"
+  },
+  "devDependencies": {
+    "@prismshadow/floe": "workspace:*",
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@prismshadow/penguin-web-plugin": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "commander": "^13.0.0",
+    "hono": "^4.13.24",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  }
+}

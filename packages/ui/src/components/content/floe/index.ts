@@ -3,3 +3,8 @@ export { FloeReply } from "./floe-reply";
 export type { FloeReplyProps } from "./floe-reply";
 export { FloeMarkdownProvider } from "./host";
 export type { FloeMarkdownProps } from "./host";
+export { FloeLiveProvider } from "./live";
+export type { FloeLiveBlocks, FloeLiveProps } from "./live";
+export { SessionBoard, SessionBoardJump } from "./sessions/session-board";
+export type { SessionBoardProps } from "./sessions/session-board";
+export type { BoardSession, SessionState } from "./sessions/board-model";

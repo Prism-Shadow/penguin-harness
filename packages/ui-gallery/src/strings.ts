@@ -617,6 +617,11 @@ export const zh = {
         description:
           "自进化模式的结果卡：已升级、已退回（两种原因）、未改动、先拒后采，以及进行中的各步。",
       },
+      sessions: {
+        title: "会话看板",
+        description:
+          "回复里实时更新的看板：一个对话启动的会话各自处于什么状态、能做什么，1 个、5 个和 20 个，以及读取中、没有更新成功和第二次提到它时的一行。",
+      },
       content: {
         title: "内容",
         description:
@@ -1584,6 +1589,35 @@ export const zh = {
       dropAttach: "松开以添加附件",
       dropAttachHint: "图片与文件将添加到输入框",
       dropUpload: (dir: string) => `松开即上传到 ${dir}`,
+    },
+    sessions: {
+      hint: "会话都是为本页编的示例。停止与标为已检查在本页内生效。",
+      one: "1 个会话",
+      five: "5 个会话，每种情况各一",
+      twenty: "20 个会话",
+      loading: "第一次读取",
+      stale: "上次更新没有成功",
+      again: "同一对话里再次提到看板",
+      minutes: (n: number) => `${n} 分钟前`,
+      tasks: [
+        {
+          title: "购物车满减算错",
+          folder: "~/work/shop",
+          line: "凑单满 200 减 30，部分退款后优惠要不要按比例收回？",
+        },
+        {
+          title: "整理九月会议记录",
+          folder: "~/Documents/meetings-2026",
+          line: "12 份记录已合并成一页，待办共 9 条。",
+        },
+        {
+          title: "升级登录页的依赖并修复类型错误",
+          folder: "~/work/web-login",
+          line: "安装依赖失败：registry 返回 403。",
+        },
+        { title: "数据备份脚本", folder: "/srv/backup/nightly" },
+        { title: "官网首页改版", folder: "~/work/site" },
+      ],
     },
     floe: {
       replies: "回复",

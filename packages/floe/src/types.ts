@@ -423,6 +423,16 @@ export interface FloeEvolutionProps {
 // ------------------------------------------------------------------ the catalog
 
 /** Every component and its props. `State` declares names and draws nothing. */
+/**
+ * A board of Sessions and how each stands now. The tag names them; what it shows is the host's
+ * live data, so a reader sees the present state in a reply written long ago.
+ */
+export interface FloeSessionsProps {
+  title?: string;
+  /** Absent: the ones the conversation started. */
+  ids?: readonly string[];
+}
+
 export interface FloePropsMap {
   Card: FloeCardProps;
   Row: FloeRowProps;
@@ -449,6 +459,7 @@ export interface FloePropsMap {
   Form: FloeFormProps;
   Button: FloeButtonProps;
   Evolution: FloeEvolutionProps;
+  Sessions: FloeSessionsProps;
 }
 
 export type FloeName = keyof FloePropsMap;

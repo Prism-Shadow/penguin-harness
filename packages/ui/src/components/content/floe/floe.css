@@ -552,3 +552,79 @@
     --_pad: calc(var(--ui-space-unit) * 3);
   }
 }
+
+/* The board of Sessions: a column for each way one can stand, entries ruled off, never boxed. */
+.floe-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: calc(var(--ui-space-unit) * 5);
+}
+.floe-board-column {
+  min-width: 0;
+}
+.floe-board-head {
+  margin: 0;
+  padding-bottom: calc(var(--ui-space-unit) * 1.5);
+  border-bottom: 1px solid var(--ui-line);
+  font-size: inherit;
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-fg-emphasis);
+}
+.floe-board-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.floe-board-entry {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--ui-space-unit) * 0.75);
+  margin: 0;
+  padding: calc(var(--ui-space-unit) * 2.5) 0;
+}
+.floe-board-entry + .floe-board-entry {
+  border-top: 1px solid var(--ui-line-muted);
+}
+.floe-board-title {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.floe-board-state,
+.floe-board-folder,
+.floe-board-line,
+.floe-board-jump {
+  font-size: var(--ui-text-small-size);
+  line-height: var(--ui-text-small-lh);
+}
+.floe-board-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: calc(var(--ui-space-unit) * 1.5);
+}
+.floe-board-line {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.floe-board-folder {
+  display: flex;
+  max-width: 100%;
+  gap: calc(var(--ui-space-unit) * 1.5);
+  color: var(--ui-fg-muted);
+}
+.floe-board-actions,
+.floe-board-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--ui-space-unit) * 1) calc(var(--ui-space-unit) * 3);
+}
+.floe-board-open {
+  font-size: var(--ui-text-small-size);
+  line-height: var(--ui-text-small-lh);
+}

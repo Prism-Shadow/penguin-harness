@@ -276,6 +276,16 @@ const PROPS: { [Name in FloeName]: Build<Name> } = {
     };
   },
   Evolution: (read) => evolutionProps(read),
+  Sessions: (read) => {
+    const written = read.value("ids", "sessions");
+    const ids = (Array.isArray(written) ? written : written === undefined ? [] : [written])
+      .map((id) => (typeof id === "string" ? id.trim() : ""))
+      .filter((id) => id !== "");
+    if (written !== undefined && ids.length === 0) {
+      read.problem("bad_value", '`ids` takes Session ids, as in ids={["…"]}', "warning");
+    }
+    return { ...read.text("title", "title", "label"), ...(ids.length > 0 ? { ids } : {}) };
+  },
 };
 
 function present<Key extends string, Value>(
