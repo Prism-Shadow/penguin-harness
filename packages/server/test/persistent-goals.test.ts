@@ -30,6 +30,9 @@
  * - Given a resting goal whose evaluation did not survive a restart, the user's next message
  *   ends it as `aborted` and runs as an ordinary Task that is told so, and the message after
  *   that does not revive it.
+ * - Given a goal that ended as `blocked`, the user's answer runs as an ordinary Task that is told
+ *   so. Whatever status the model writes from then on, the goal stays ended, and the evaluation it
+ *   starts then still reports.
  * - Given a Session that asks before every tool call, a persistent goal's tool call waits for
  *   the person like any other, and a denied one does not run.
  * - Given a background command the model polls until it exits, its outcome reaches the model
@@ -323,6 +326,28 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     expect(goal.requests).toHaveLength(4);
     expect(told(goal.requests[3]!)).toBe(2);
     expect(await goal.record()).toMatchObject({ status: "aborted", round: 1 });
+  });
+
+  it("the answer to a blocked goal runs as an ordinary Task that is told so, and what it starts reports", async () => {
+    goal.script.push(
+      { reply: "May I evaluate candidate A again?", status: "blocked" },
+      { reply: command(EVALUATION, { run_in_background: true }) },
+      { reply: "Waiting.", status: "resting" },
+      { reply: "Candidate A reaches 85%.", status: "complete" },
+    );
+    await goal.start();
+    await goal.ended();
+    await goal.say("Yes, please.");
+    await goal.idle();
+    expect(goal.requests).toHaveLength(3);
+    expect(goal.requests[1]).toMatch(/Yes, please\.[\s\S]*has ended as\\n`blocked`/);
+
+    await goal.release();
+    await waitFor(() => goal.requests.length === 4, 20_000);
+    await goal.idle();
+    expect(goal.requests[3]).toContain("accuracy 85%, tokens 1200");
+    expect(goal.requests[3]!.match(/has ended as/g)).toHaveLength(1);
+    expect(await goal.record()).toMatchObject({ status: "blocked", round: 1 });
   });
 
   it("a tool call waits for approval under always-ask, and a denied one does not run", async () => {

@@ -31,8 +31,8 @@
 //   "cancel"  — the user stopped the goal: it ends as `cancelled`; no context.
 //   "abandon" — the run that carried the goal is gone without a word (the server crashed): it
 //               ends as `aborted`; no context.
-//   "ended"   — a Task is about to start after the goal has ended. `context` says so, once, when
-//               the user stopped the goal or it broke off; none = the model knows.
+//   "ended"   — a Task is about to start after the goal has ended. `context` says so, once; none
+//               = it was said, or the goal is complete.
 // While its Task runs (the record alone is written — GOAL.json may be under the model's hands):
 //   "limit"   — a limit was reached: `limit` is `time` or `budget`. `context` tells the Task to
 //               wrap up; none = the model has already ended the goal.
@@ -102,9 +102,9 @@ if (action === "start") {
   else answer(tell(goal));
 }
 
-/** The word that a goal has ended without the model's doing; null when there is none to give, or it was given. */
+/** The word that a goal is over that ended short of `complete`; null when there is none to give, or it was given. */
 function tellEnding(goal) {
-  if (goal.told || (goal.status !== "cancelled" && goal.status !== "aborted")) return null;
+  if (goal.told || goal.status === "complete") return null;
   goal.told = true;
   saveRecord(scratchpadDir, goal);
   return endedMessage(goal);

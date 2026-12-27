@@ -758,7 +758,19 @@ describe("re-entry of a resting goal", () => {
     expect(tell("ended")).toEqual({});
   });
 
-  it("an ending the model gave the goal is not told", async () => {
+  it("a blocked goal is told once as over, and to go on when the user has answered", async () => {
+    start();
+    await ask("blocked");
+    await task([usage(10), requestEnd()]);
+    stop();
+    const { context } = tell("ended");
+    expect(context).toContain("has ended as\n`blocked`.\nNothing resumes it");
+    expect(context).toContain("Go on with the objective once the user has answered");
+    expect(context).not.toContain("do not go on");
+    expect(tell("ended")).toEqual({});
+  });
+
+  it("a goal that is complete is not told as over", async () => {
     start();
     await ask("complete");
     await task([usage(10), requestEnd()]);

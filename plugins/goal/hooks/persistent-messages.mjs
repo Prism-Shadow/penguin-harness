@@ -238,20 +238,32 @@ export function wrapUpMessage(goal, goalFile, now, { duringTask = false } = {}) 
   ].join("\n");
 }
 
-/** What the first Task after a goal that the user stopped, or that broke off, carries behind its own input: nothing else has told the model that it is over. */
+const HOW_IT_ENDED = {
+  cancelled: (goal) => ` The user stopped it at ${goal.ended_at}.`,
+  // When is not known: after a restart the ending is only written now.
+  aborted: () => " Its run was cut off.",
+};
+
+/** What the first Task after a goal that ended short of `complete` carries behind its own input. A model that is asked to go on would otherwise take the goal for live, and count on a round that never comes. */
 export function endedMessage(goal) {
-  // When it broke off is not known: after a restart the ending is only written now.
-  const how =
-    goal.status === "cancelled"
-      ? `The user stopped it at ${goal.ended_at}.`
-      : "Its run was cut off.";
   return [
     "This message was sent automatically by goal mode. The persistent goal has ended as",
-    `\`${goal.status}\`. ${how}`,
-    "Respond to the message above on its own. It may be something the goal was waiting for, but do",
-    "not go on with the goal unless that message, or the user later, asks you to. Background work",
-    "the goal started may still be running and no longer reports: check on it yourself if its",
-    "result is needed.",
+    `\`${goal.status}\`.${HOW_IT_ENDED[goal.status]?.(goal) ?? ""}`,
+    "Nothing resumes it: from here on this is an ordinary conversation. No round follows when you",
+    "end your turn, and the goal file has no effect any more.",
+    "",
+    ...(goal.status === "blocked"
+      ? [
+          "Go on with the objective once the user has answered what you asked for, in the message",
+          "above or later. Respond to any other message on its own.",
+        ]
+      : [
+          "Respond to the message above on its own. It may be something the goal was waiting for, but",
+          "do not go on with the goal unless that message, or the user later, asks you to.",
+        ]),
+    "",
+    "Background work the goal started may still be running and no longer reports: check on it",
+    "yourself if its result is needed. What you start from now on reports as usual.",
   ].join("\n");
 }
 

@@ -134,8 +134,7 @@ export async function readPersistentGoal(
     deadline: instant(r.deadline),
     endedAt,
     own: own.length > 0 ? own : [{ from: Date.parse(startedAt) || 0, to: Infinity }],
-    unheard:
-      r.ended === true && r.told !== true && (r.status === "cancelled" || r.status === "aborted"),
+    unheard: r.ended === true && r.told !== true && r.status !== "complete",
     wrapUp: r.wrap_up === "time" || r.wrap_up === "budget" ? r.wrap_up : null,
     awaiting: (Array.isArray(r.awaiting) ? r.awaiting : []).flatMap((w: unknown) => {
       if (w === null || typeof w !== "object") return [];
@@ -353,8 +352,8 @@ export class PersistentGoals {
   }
 
   /**
-   * What rides behind the input of an ordinary Task: once, that the goal has ended, when the model
-   * does not know. The Task may be a report from before the goal, with nobody there to say so.
+   * What rides behind the input of an ordinary Task: once, that a goal which is not complete has
+   * ended. The Task may be a report from before the goal, with nobody there to say so.
    */
   private async withEnding(entry: RuntimeEntry, input: readonly AmspRecord[]): Promise<Reentry> {
     const starts = input.length > 0 || (entry.session.hasPendingBackgroundNotices?.() ?? false);

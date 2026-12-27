@@ -194,11 +194,13 @@ If the deadline passes while a Task runs, every tool call that is waiting for yo
 
 The goal line then shows the ending and how long the goal ran. It stays there, after a page reload too, until you send the next message.
 
+Nothing resumes a goal that has ended. You can still ask the model to go on, as an answer to a `blocked` goal does. It then works as in any conversation, with no further rounds and outside the goal's limits. Unless the goal ended as `complete`, a note with your next message, or with the next report, tells the model so. To have the rest done as a goal, start a new one.
+
 To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. So does [**Interrupt**](/chat#steer-queue-or-interrupt): your message then runs as an ordinary Task. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
 
 When a persistent goal ends, in any of these ways, the background work it started keeps running but no longer reports, and its reports already queued are dropped, so nothing the goal leaves behind can start a Task. Read the output, or stop the work, from the background work list.
 
-Work that was already in the background when the goal started is not the goal's, and neither is work that a scheduled task's prompt starts while the goal rests, up to where a report or a message of yours reaches the same Task. Its report wakes a resting goal like any other, and still arrives once the goal has ended, starting an ordinary Task. If you stopped the goal, or it ended as `aborted`, the next message or report also tells the model that the goal is over, so it does not go on with it unless you ask.
+Work that was already in the background when the goal started is not the goal's, and neither is work that a scheduled task's prompt starts while the goal rests, up to where a report or a message of yours reaches the same Task. Its report wakes a resting goal like any other, and still arrives once the goal has ended, starting an ordinary Task.
 
 A [fork](/chat#fork-a-conversation) of the chat does not take the goal along. The goal goes on in the chat it was started in, and reads `aborted` in the copy.
 

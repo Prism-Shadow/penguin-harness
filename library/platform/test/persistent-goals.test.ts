@@ -812,7 +812,22 @@ describe("persistent goals in the session manager", () => {
       expect(await readRecord()).toMatchObject({ status: "cancelled", round: 1 });
     });
 
-    it("a report owed since before the goal starts a Task after an ending the model gave it, and says no more", async () => {
+    it.each([
+      ["blocked", ["the goal is over"]],
+      ["time_limited", ["the goal is over"]],
+      ["complete", []],
+    ])("the first message after a goal ended as %s says so: %j", async (ending, told) => {
+      runs.push(() => ends(ending));
+      await start();
+      await idle();
+      for (const text of ["go on", "and again"]) {
+        await manager.startTask(sessionId, [userText(text)]);
+        await idle();
+      }
+      expect(inputs.slice(1)).toEqual([["go on", ...told], ["and again"]]);
+    });
+
+    it("a report owed since before the goal starts a Task after it is complete, and says no more", async () => {
       const earlier = report();
       await vi.advanceTimersByTimeAsync(1000);
       runs.push(async function* () {

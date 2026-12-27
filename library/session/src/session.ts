@@ -340,7 +340,7 @@ export interface PersistentGoalState {
   awaiting: Array<Omit<BackgroundWorkInfo, "reports">>;
   /** When the background work that is its own was started (epoch ms; `to` Infinity while it goes on): since it began, but not by a Task that answered somebody else's message, such as a schedule's prompt. */
   own: Array<{ from: number; to: number }>;
-  /** It ended without the model's doing (the user stopped it, or it broke off), and no Task has been told. */
+  /** It has ended short of `complete`, and no Task has been told. */
   unheard: boolean;
 }
 
