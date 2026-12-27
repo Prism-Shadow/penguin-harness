@@ -9,7 +9,7 @@ import { parseManifest, type } from "@prismshadow/penguin-core/kernel";
 import { AddressError, fetchableAddress } from "./registry-fetch.js";
 import type { LoadedPlugin } from "./host.js";
 import { PACKAGE_NAME } from "./loader.js";
-import { digestOf, readPackageIdentity } from "./install.js";
+import { digestOf, prefixDependencies, readPackageIdentity } from "./install.js";
 import { unpackReleasePin } from "./direct-install.js";
 import valid from "semver/functions/valid.js";
 import type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
@@ -160,7 +160,9 @@ export async function openRelease(
   const webRoot = () => (!fs.existsSync(web) && hasIndex(legacyWeb) ? legacyWeb : webDist);
   const installed =
     fs.statSync(path.join(dir, "package.json"), { throwIfNoEntry: false })?.isFile() &&
-    (fs.existsSync(web) || hasIndex(legacyWeb));
+    (fs.existsSync(web) ||
+      hasIndex(legacyWeb) ||
+      Object.keys(await prefixDependencies(dir)).some((name) => name !== prerequisite));
   const current = installed ? { dir, webDist: webRoot() } : undefined;
   const usable = current && hasIndex(current.webDist);
   const file = process.env.PENGUIN_RELEASE_MANIFEST?.trim();
@@ -192,13 +194,9 @@ export async function openRelease(
     if (pkg.role === "host" || pkg.role === "runtime") continue;
     const target = location(pkg);
     if (pkg.role !== "web") removed.delete(pkg.name);
-    const local = installed ? await readPackageIdentity(target) : null;
-    if (
-      local?.name !== pkg.name ||
-      local.version !== pkg.version ||
-      (pkg.role === "web" && !hasIndex(webDist))
-    )
-      pending.push(pkg);
+    const present = installed && (pkg.role !== "web" || hasIndex(webDist));
+    const local = present ? await readPackageIdentity(target) : null;
+    if (local?.name !== pkg.name || local.version !== pkg.version) pending.push(pkg);
   }
   if (!pending.length && !removed.size) return current;
 
@@ -247,7 +245,11 @@ export async function openRelease(
             await fsp.rm(path.join(dir, name), { recursive: true, force: true });
           for (const pkg of pending) {
             if (!installed && pkg === core) continue;
-            if (pkg.role === "web") await fsp.access(path.join(source(pkg), "dist", "index.html"));
+            if (pkg.role === "web") {
+              if (!hasIndex(path.join(source(pkg), "dist")))
+                throw new Error("Missing Web dist/index.html");
+              await fsp.rm(legacyWeb, { recursive: true, force: true });
+            }
             const target = location(pkg);
             await fsp.rm(target, { recursive: true, force: true });
             await takeSnapshot(source(pkg), target, new Set());
