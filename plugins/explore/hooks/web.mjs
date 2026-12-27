@@ -71,12 +71,22 @@ const SOURCES = [
       about: `Wikipedia. ${i.snippet}`,
     })),
   async (q) =>
-    (await json(`https://api.crossref.org/works?rows=4&query=${q}`)).message.items.map((i) => ({
-      title: i.title?.[0] ?? i.DOI,
-      url: i.URL,
-      about: `Paper, ${i["container-title"]?.[0] ?? i.publisher}, ${i.issued?.["date-parts"]?.[0]?.[0] ?? "no date"}`,
-    })),
+    (await json(`https://api.crossref.org/works?rows=8&query=${q}`)).message.items
+      .map((i) => ({
+        title: i.title?.[0] ?? i.DOI,
+        url: i.URL,
+        about: `Paper, ${i["container-title"]?.[0] ?? i.publisher}, ${i.issued?.["date-parts"]?.[0]?.[0] ?? "no date"}`,
+      }))
+      // This one always answers with something: a title that shares few words is about something else.
+      .filter((i) => sharesWords(i.title, decodeURIComponent(q)))
+      .slice(0, 3),
 ];
+
+function sharesWords(title, query) {
+  const words = query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  const inTitle = words.filter((word) => title.toLowerCase().includes(word));
+  return inTitle.length >= Math.max(2, words.length / 2);
+}
 
 /** What a search found as text, or null when the Project has no web search model. */
 function projectSearch(query) {
@@ -164,9 +174,27 @@ export const plain = (html) =>
     .replace(/ *\n[ \n]*/g, "\n")
     .trim();
 
+/** A Stack Overflow question with its best answers. The site refuses programs its pages; its API does not. */
+async function stackOverflow(id) {
+  const api = `https://api.stackexchange.com/2.3/questions/${id}`;
+  const query = "site=stackoverflow&filter=withbody";
+  const [question] = (await json(`${api}?${query}`)).items;
+  if (question === undefined) throw new Error("there is no such question");
+  const { items } = await json(`${api}/answers?order=desc&sort=votes&pagesize=3&${query}`);
+  const day = (seconds) => new Date(seconds * 1000).toISOString().slice(0, 10);
+  const answers = items.map(
+    (a) =>
+      `Answer of ${day(a.last_activity_date)}, score ${a.score}${a.is_accepted ? ", accepted" : ""}:\n${plain(a.body)}`,
+  );
+  const asked = `${plain(question.title)} (asked ${day(question.creation_date)})\n${plain(question.body)}`;
+  return { url: question.link, text: [asked, ...answers].join("\n\n"), urls: [] };
+}
+
 /** `{ url, text, urls }` of a page, redirects followed one by one so that each is checked. */
 export async function read(address) {
   let url = new URL(address);
+  const question = /^\/(?:questions|q)\/(\d+)/.exec(url.pathname)?.[1];
+  if (url.hostname === "stackoverflow.com" && question) return stackOverflow(question);
   for (let hop = 0; hop < 6; hop += 1) {
     await assertPublic(url);
     const res = await get(url, { redirect: "manual", headers: { accept: "text/html,text/*,*/*" } });
