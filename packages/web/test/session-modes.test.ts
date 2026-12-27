@@ -11,8 +11,7 @@
  * - A mode that is on but whose plugin has left the Agent is not shown, and a change keeps it.
  * - A Session of a server from before modes were kept has none to show.
  */
-import { createElement as h, useState } from "react";
-import { act } from "react";
+import { act, createElement as h, useState } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";

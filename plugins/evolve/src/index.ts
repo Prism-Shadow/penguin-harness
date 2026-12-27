@@ -29,9 +29,8 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         composerTitle: "Self-evolution mode",
         composerTitleZh: "自进化模式",
         composerDescription:
-          "Runs an RSI Loop: scores the result, improves it in rounds, upgrades the agent only for a better score. Takes and costs several times a normal answer.",
-        composerDescriptionZh:
-          "跑一次 RSI Loop：先打分，再逐轮改进，考得更好才升级智能体。耗时和花费是普通回答的数倍。",
+          "Runs an RSI Loop and upgrades only for a better score. Takes and costs several times a normal answer.",
+        composerDescriptionZh: "跑一次 RSI Loop，考得更好才升级。耗时和花费是普通回答的数倍。",
         composerCommand: "evolve",
         quickStart: {
           prompt:

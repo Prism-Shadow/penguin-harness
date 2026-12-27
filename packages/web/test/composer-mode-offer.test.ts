@@ -89,8 +89,10 @@ describe("the mode menu of a new conversation", () => {
     expect(planSwitch()!.getAttribute("aria-checked")).toBe("true");
     expect(menuButton()!.getAttribute("aria-label")).toContain("Plan mode");
     await click(button(planChip()));
-    expect(planSwitch()!.getAttribute("aria-checked")).toBe("false");
     expect(hasButton(planChip())).toBe(false);
+    // The press on the chip was outside the menu, which closed it.
+    await click(menuButton()!);
+    expect(planSwitch()!.getAttribute("aria-checked")).toBe("false");
     await click(planSwitch()!);
 
     await send("Plan the migration");

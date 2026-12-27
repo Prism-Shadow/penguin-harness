@@ -562,8 +562,8 @@ describe("Session stop hooks", () => {
     expect(llm.inputs).toEqual(["hello", "again"]);
     // The hook is told where to look, nothing more.
     expect(seen).toEqual([
-      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl" },
-      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl" },
+      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl", modes: [] },
+      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl", modes: [] },
     ]);
     // The stream: the hook event, then the injected user input, then the second Task.
     const kinds = stream.map((m) =>

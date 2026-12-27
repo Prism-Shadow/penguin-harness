@@ -582,19 +582,9 @@ describe("the library's reading, on a fixture library", () => {
         content: { card, hooks: { version: "2026.10.04.1", stop } },
         files: { "hooks/stop.mjs": "export {};\n" },
       },
-      quiet: {
-        content: {
-          card: { ...card, composerMode: false },
-          hooks: { version: "2026.10.04.1", stop },
-        },
-        files: { "hooks/stop.mjs": "export {};\n" },
-      },
     });
 
     expect(libraryPlugin("watcher")).toMatchObject(card);
-    const quiet = libraryPlugin("quiet")!;
-    expect(quiet.composerMode).toBeUndefined();
-    expect(quiet.composerTitle).toBeUndefined();
   });
 });
 

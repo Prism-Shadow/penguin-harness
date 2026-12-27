@@ -3,7 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** feature
 - **Scope:** `web`, `server`, `session`, `core`, `cli`
-- **PR:** [#PRN](https://github.com/Prism-Shadow/penguin-harness/pull/PRN)
+- **PR:** [#2561](https://github.com/Prism-Shadow/penguin-harness/pull/2561)
 
 [中文版](2026-12-27-conversation-modes.zh.md)
 

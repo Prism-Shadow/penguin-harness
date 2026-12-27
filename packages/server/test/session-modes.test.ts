@@ -25,7 +25,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord, ApproveFn } from "@prismshadow/penguin-core";
-import { userChannelKey } from "@prismshadow/penguin-library-session/runtime/channel";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ServerEvent, SessionResponse } from "../src/api/types.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";

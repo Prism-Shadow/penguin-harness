@@ -35,7 +35,7 @@ export interface ModeMenuProps {
   onAdd?: (name: string) => void;
   /** The words at the end of an offer's row. */
   words: { add: string; adding: string };
-  /** The switches are held as they are; the menu still opens. */
+  /** The modes do not count now: the switches stay as they are, and the button shows none as on. The menu still opens. */
   held?: boolean;
   note?: string;
   direction?: "up" | "down";
@@ -67,7 +67,7 @@ export function ModeMenu({
   direction = "up",
 }: ModeMenuProps) {
   const [open, setOpen] = useState(false);
-  const on = modes.filter((mode) => mode.on).map((mode) => mode.label);
+  const on = (held ? [] : modes).filter((mode) => mode.on).map((mode) => mode.label);
   const name = on.length > 0 ? `${label}: ${on.join(", ")}` : label;
   return (
     <Dropdown

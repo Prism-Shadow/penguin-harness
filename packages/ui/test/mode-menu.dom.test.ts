@@ -5,7 +5,7 @@
  * - The button names the modes that are on. A press on a row anywhere flips its switch once, and
  *   the menu stays open for the next.
  * - An offer is added by a press on its row, and cannot be pressed again while on its way.
- * - Held, the menu opens and nothing in it changes.
+ * - Held, the button names no mode, the menu opens and nothing in it changes.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -71,6 +71,7 @@ it("changes nothing while held, and says why", async () => {
     note: "A goal runs without modes.",
     offers: [{ ...item("explore", "Explore"), adding: false }],
   });
+  expect(document.querySelector("button")!.getAttribute("aria-label")).toBe("Modes");
   expect(document.querySelector('[role="status"]')!.textContent).toBe("A goal runs without modes.");
   await click(switches()[1]!);
   await click(text("Explore"));
