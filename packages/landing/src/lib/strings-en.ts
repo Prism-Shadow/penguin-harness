@@ -368,8 +368,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     steps: [
       { name: "First try", note: "Done as the agent does it today" },
       { name: "Score", note: "By a standard fixed beforehand" },
-      { name: "Improve", note: "Round by round, each one scored" },
-      { name: "Retest", note: "Fresh judges score it again, then another task" },
+      { name: "Improve", note: "Starting with what fell short" },
+      { name: "Retest", note: "On new cases it has not seen, then another task" },
       { name: "Upgrade", note: "Only if it passes; if not, it stays" },
     ],
     exits: {
