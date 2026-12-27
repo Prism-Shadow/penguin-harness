@@ -49,8 +49,8 @@ const STATES: Readonly<
 /** How many of a column stand in sight; what is over is rarely read again. */
 export const COLUMN_FOLD: Readonly<Record<BoardColumn, number>> = {
   yours: 6,
-  working: 6,
-  check: 6,
+  working: 4,
+  check: 4,
   done: 3,
 };
 

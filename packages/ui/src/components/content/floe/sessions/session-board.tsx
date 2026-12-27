@@ -13,7 +13,7 @@ import { ICON_SIZE } from "../../../../icon-scale";
 import { GlyphIcon } from "../../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../../icons/icons";
 import { Spinner } from "../../../icons/spinner/spinner";
-import { Button } from "../../../actions/button/button";
+import { Button, buttonClass } from "../../../actions/button/button";
 import { useProseLinkResolver } from "../../prose/prose-links";
 import { useFloeHost } from "../host";
 import { Plate } from "../plate";
@@ -140,7 +140,12 @@ function Entry({
   const button = (action: BoardAction) => {
     if (action === "decide") {
       return (
-        <a key={action} className="floe-board-open" href={href(id)} {...linkTo(href(id))}>
+        <a
+          key={action}
+          className={buttonClass("secondary", "xs")}
+          href={href(id)}
+          {...linkTo(href(id))}
+        >
           {t.action.decide}
         </a>
       );
@@ -153,7 +158,7 @@ function Entry({
       check: () => run(() => onCheck(id)),
     }[action];
     return (
-      <Button key={action} variant="link" size="sm" disabled={busy} onClick={act}>
+      <Button key={action} size="xs" disabled={busy} onClick={act}>
         {t.action[action]}
       </Button>
     );
@@ -165,7 +170,11 @@ function Entry({
       {state === "gone" ? (
         <span className="floe-board-title text-fg-muted">{title}</span>
       ) : (
-        <a className="floe-board-title" href={href(id)} {...linkTo(href(id))}>
+        <a
+          className="floe-board-title text-link hover:text-link-hover"
+          href={href(id)}
+          {...linkTo(href(id))}
+        >
           {title}
         </a>
       )}
@@ -177,14 +186,14 @@ function Entry({
         )}
         <span>{t.state[state]}</span>
         {at !== undefined && <span className="text-fg-muted">{ago(at)}</span>}
+        {archived === true && <span className="text-fg-muted">{t.archived}</span>}
+        {folder !== undefined && (
+          <span className="floe-board-folder" title={workspace}>
+            {folderName(folder)}
+          </span>
+        )}
       </span>
       {line !== undefined && <span className="floe-board-line">{line}</span>}
-      {(folder !== undefined || archived === true) && (
-        <span className="floe-board-folder" title={workspace}>
-          {archived === true && <span className="shrink-0">{t.archived}</span>}
-          {folder !== undefined && <span className="truncate">{folderName(folder)}</span>}
-        </span>
-      )}
       {actions.some((action) => action !== null) && (
         <span className="floe-board-actions">{actions}</span>
       )}

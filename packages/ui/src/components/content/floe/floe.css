@@ -593,7 +593,6 @@
   font-weight: 500;
 }
 .floe-board-state,
-.floe-board-folder,
 .floe-board-line,
 .floe-board-jump {
   font-size: var(--ui-text-small-size);
@@ -613,18 +612,18 @@
   -webkit-line-clamp: 3;
 }
 .floe-board-folder {
-  display: flex;
+  overflow: hidden;
   max-width: 100%;
-  gap: calc(var(--ui-space-unit) * 1.5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ui-fg-muted);
+}
+.floe-board-actions {
+  margin-top: calc(var(--ui-space-unit) * 1);
 }
 .floe-board-actions,
 .floe-board-jump {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--ui-space-unit) * 1) calc(var(--ui-space-unit) * 3);
-}
-.floe-board-open {
-  font-size: var(--ui-text-small-size);
-  line-height: var(--ui-text-small-lh);
+  gap: calc(var(--ui-space-unit) * 1.5) calc(var(--ui-space-unit) * 1.5);
 }

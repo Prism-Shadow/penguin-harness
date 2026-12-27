@@ -8,6 +8,7 @@ import { SessionBoard, SessionBoardJump } from "@prismshadow/penguin-ui/floe";
 import type { BoardSession, SessionState } from "@prismshadow/penguin-ui/floe";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
+import type { GalleryStrings } from "../../strings";
 
 const fill = (text: string): void => {
   toastInfo(text);
@@ -36,28 +37,29 @@ const STATES: readonly SessionState[] = [
   "checked",
   "working",
 ];
-const SAYS: ReadonlySet<SessionState> = new Set(["question", "done", "failed", "checked"]);
+type Words = GalleryStrings["library"]["sessions"];
 
-type Task = { title: string; folder: string; line?: string };
-
-const sessionsOf = (tasks: readonly Task[], count: number): BoardSession[] =>
+const sessionsOf = (t: Words, count: number): BoardSession[] =>
   STATES.slice(0, count).map((state, i) => {
-    const { title, folder, line } = tasks[i % tasks.length]!;
+    const { title, folder } = t.tasks[i % t.tasks.length]!;
+    const line = { question: t.asks, done: t.finished, checked: t.finished, failed: t.broke }[
+      state as string
+    ];
     return {
       id: String(i),
       title,
       folder,
       workspace: folder,
       state,
-      ...(state === "new" ? {} : { at: String(i * 4 + 2).padStart(3, "0") }),
-      ...(line !== undefined && SAYS.has(state) ? { line } : {}),
+      ...(state === "new" ? {} : { at: String(999 - i * 4) }),
+      ...(line !== undefined ? { line } : {}),
     };
   });
 
 function Sample({ caption, count }: { caption: string; count: number }) {
   const { S } = useGallery();
   const t = S.library.sessions;
-  const made = useMemo(() => sessionsOf(t.tasks, count), [t, count]);
+  const made = useMemo(() => sessionsOf(t, count), [t, count]);
   const [sessions, setSessions] = useState(made);
   useEffect(() => setSessions(made), [made]);
   const become = (state: SessionState) => (id: string) => {
@@ -70,7 +72,7 @@ function Sample({ caption, count }: { caption: string; count: number }) {
       <SessionBoard
         sessions={sessions}
         href={(id) => `#session-${id}`}
-        ago={(at) => t.minutes(Number(at))}
+        ago={(at) => t.minutes(1001 - Number(at))}
         onStop={become("stopped")}
         onCheck={become("checked")}
       />
@@ -83,7 +85,7 @@ export function SessionsBoard() {
   const t = S.library.sessions;
   const edge = {
     href: (id: string) => `#session-${id}`,
-    ago: (at: string) => t.minutes(Number(at)),
+    ago: (at: string) => t.minutes(1001 - Number(at)),
     onStop: () => Promise.resolve(),
     onCheck: () => Promise.resolve(),
   };
@@ -97,7 +99,7 @@ export function SessionsBoard() {
             <Sample caption={t.twenty} count={20} />
             <div>
               <span className="lib-caption">{t.again}</span>
-              <SessionBoardJump sessions={sessionsOf(t.tasks, 5)} onJump={() => {}} />
+              <SessionBoardJump sessions={sessionsOf(t, 5)} onJump={() => {}} />
             </div>
             <div>
               <span className="lib-caption">{t.loading}</span>
@@ -105,7 +107,7 @@ export function SessionsBoard() {
             </div>
             <div>
               <span className="lib-caption">{t.stale}</span>
-              <SessionBoard {...edge} sessions={sessionsOf(t.tasks, 1)} stale onRetry={() => {}} />
+              <SessionBoard {...edge} sessions={sessionsOf(t, 1)} stale onRetry={() => {}} />
             </div>
           </div>
         </A2uiActionsProvider>

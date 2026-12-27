@@ -1630,21 +1630,21 @@ export const en: GalleryStrings = {
       stale: "The last update failed",
       again: "The board named again in the same conversation",
       minutes: (n: number) => `${n} min ago`,
+      asks: "After a partial refund, should the $30 discount be taken back in proportion?",
+      finished: "Fixed and tested, 3 files changed.",
+      broke: "Installing the dependencies failed: the registry answered 403.",
       tasks: [
         {
           title: "Discount wrong in the cart",
           folder: "~/work/shop",
-          line: "After a partial refund, should the $30 discount be taken back in proportion?",
         },
         {
           title: "Sort the September meeting notes",
           folder: "~/Documents/meetings-2026",
-          line: "12 notes merged into one page, 9 open tasks.",
         },
         {
           title: "Update the sign-in page's dependencies and fix the type errors",
           folder: "~/work/web-login",
-          line: "Installing the dependencies failed: the registry answered 403.",
         },
         { title: "Nightly backup script", folder: "/srv/backup/nightly" },
         { title: "New home page", folder: "~/work/site" },

@@ -1599,21 +1599,21 @@ export const zh = {
       stale: "上次更新没有成功",
       again: "同一对话里再次提到看板",
       minutes: (n: number) => `${n} 分钟前`,
+      asks: "凑单满 200 减 30，部分退款后优惠要不要按比例收回？",
+      finished: "已改好并跑过测试，共改 3 个文件。",
+      broke: "安装依赖失败：registry 返回 403。",
       tasks: [
         {
           title: "购物车满减算错",
           folder: "~/work/shop",
-          line: "凑单满 200 减 30，部分退款后优惠要不要按比例收回？",
         },
         {
           title: "整理九月会议记录",
           folder: "~/Documents/meetings-2026",
-          line: "12 份记录已合并成一页，待办共 9 条。",
         },
         {
           title: "升级登录页的依赖并修复类型错误",
           folder: "~/work/web-login",
-          line: "安装依赖失败：registry 返回 403。",
         },
         { title: "数据备份脚本", folder: "/srv/backup/nightly" },
         { title: "官网首页改版", folder: "~/work/site" },
