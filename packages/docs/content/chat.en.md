@@ -98,7 +98,7 @@ Type `/` to open the slash menu. Press Enter or Tab to run the highlighted entry
 | `/agent` | Hands the conversation to another agent; see [Hand off to another agent](#hand-off-to-another-agent) |
 | `/model` | Opens a new conversation on another model; see [Switch the model](#switch-the-model) |
 | `/goal` | Turns on goal mode; see [Set a goal](#set-a-goal) |
-| `/plan`, `/evolve` | Switches that mode on or off; see [Switch modes on](#switch-modes-on) |
+| `/plan`, `/evolve`, `/explore` | Switches that mode on or off; see [Switch modes on](#switch-modes-on) |
 | A Skill's name | Selects or clears an installed Skill; selected Skills are sent with the message |
 
 `/compact`, `/agent` and `/model` appear only in a started conversation: a draft has no context to compact, and it picks its agent and model up front.
@@ -109,6 +109,7 @@ A mode changes how the agent works in one conversation. Open **Conversation mode
 
 - **Plan mode**: the agent settles the goal, the alternatives and the trade-offs with you before it does the work.
 - **Self-evolution mode**: background subagents score the result and improve it, and what worked becomes a lesson. See [Self-Evolution Mode](/self-evolution-mode).
+- **Exploration mode**: a background agent remembers your habits and searches the web for what helps. See [Exploration Mode](/exploration-mode).
 
 Good to know:
 

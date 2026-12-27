@@ -55,6 +55,8 @@ interface AgreedPackage {
   content: HookContent | null;
   /** What the last decision replaced; absent when there is nothing to go back to. */
   previous?: HookContent | null;
+  /** The files an undo took back, by hash: conversations that opened with them run them no more. */
+  undone?: string;
   by: string | null;
   at: string;
 }
@@ -131,6 +133,8 @@ export abstract class HookConsent {
 
 const conflict = (code: string, message: string) => new HttpError(409, code, message);
 
+const filesHash = (content: HookContent) => hashOf({ ...content, settings: {} });
+
 @Component({ name: "HookConsentService" })
 export class HookConsentService implements HookConsent {
   @Use() private readonly db!: Db;
@@ -146,7 +150,7 @@ export class HookConsentService implements HookConsent {
     for (const [name, agreed] of Object.entries(guard.packages)) {
       if (agreed.content === null) continue;
       const { content } = agreed;
-      const files = hashOf({ ...content, settings: {} });
+      const files = filesHash(content);
       const dir = path.join(this.runDir(projectId, agentId, name), files.slice(0, 16));
       const manifest = manifestOf(name, content, dir);
       if (manifest === null) continue;
@@ -154,6 +158,10 @@ export class HookConsentService implements HookConsent {
         ...manifest,
         dir,
         beforeRun: async () => {
+          const now = this.guard(projectId, agentId)?.packages[name];
+          if (now?.content === null || now?.undone === files) {
+            throw new Error("the user took this hook back; it runs no more");
+          }
           await this.putBack(dir, content);
           return { settings: this.settingsNow(projectId, agentId, name) };
         },
@@ -300,7 +308,7 @@ export class HookConsentService implements HookConsent {
     if (hashOf(agreed.content) !== current) {
       throw conflict("hook_changed_since", "The hook has changed since the page was read.");
     }
-    await this.agree(projectId, agentId, name, agreed.previous, by, false);
+    await this.agree(projectId, agentId, name, agreed.previous, by, true);
   }
 
   async changeSettings(
@@ -510,7 +518,7 @@ export class HookConsentService implements HookConsent {
     name: string,
     content: HookContent | null,
     by: string,
-    undoable = true,
+    undoes = false,
   ): Promise<void> {
     const guard = this.guard(projectId, agentId);
     if (guard === null) return;
@@ -522,7 +530,10 @@ export class HookConsentService implements HookConsent {
     const next = content === null ? null : { ...content, settings };
     guard.packages[name] = {
       content: next,
-      ...(undoable && hashOf(before) !== hashOf(next) ? { previous: before } : {}),
+      ...(!undoes && hashOf(before) !== hashOf(next) ? { previous: before } : {}),
+      ...(undoes && before !== null && (next === null || filesHash(before) !== filesHash(next))
+        ? { undone: filesHash(before) }
+        : {}),
       by,
       at: this.now(),
     };

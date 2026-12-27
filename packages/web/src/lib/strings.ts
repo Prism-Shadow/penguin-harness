@@ -4539,7 +4539,8 @@ export const zh = {
     problem: (why: string): string => `钩子目录里有另一个版本，不会运行：${why}。`,
     undo: "撤销",
     undoTitle: (name: string): string => cjk`撤销对 ${name} 的上次改动？`,
-    undoBody: "从下一个任务起恢复运行改动之前的版本。",
+    undoBody:
+      "这个版本立即停止运行，已打开的对话也一样。改动之前的版本在新对话中运行，已打开的对话则从下一次压缩后开始。",
     range: (min: number, max: number): string => cjk`${min} 到 ${max} 的整数`,
   },
 

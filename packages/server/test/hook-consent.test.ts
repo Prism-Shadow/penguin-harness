@@ -211,7 +211,10 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
       after: saying("be kind")["say.mjs"],
     });
     expect((await user.post(`${url}/accept`, shown)).status).toBe(200);
-    expect(await say("two")).toContain("be kind");
+    // An open conversation keeps the hooks it started with; the next one has the new version.
+    expect(await say("two")).toContain("be brief");
+    const next = await open();
+    expect(await say("two", next)).toContain("be kind");
     // The folder, which exports and versions read, is what runs.
     expect(await fs.readFile(path.join(folder("tone"), "say.mjs"), "utf8")).toContain("be kind");
 
@@ -220,7 +223,8 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
     expect((await user.post(`${consent()}/packages/tone/undo`, { hash: tone.hash })).status).toBe(
       200,
     );
-    expect(await say("three")).toContain("be brief");
+    expect(await say("three", next)).not.toContain("be kind");
+    expect(await say("three", await open())).toContain("be brief");
   });
 
   it("takes a declined version out of the folder and does not ask again", async () => {
@@ -310,7 +314,9 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
     expect((await user.delete(`${hooks}/tone`)).status).toBe(404);
     const { url, shown } = await waiting();
     expect((await user.post(`${url}/accept`, shown)).status).toBe(200);
-    const last = await say("three");
+    // The removed one stops in the open conversation as well.
+    expect(await say("three")).not.toContain("be brief");
+    const last = await say("three", await open());
     expect(last).toContain("something new");
     expect(last).not.toContain("be brief");
   });
@@ -377,7 +383,7 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
     await say("one");
     await write("tone", saying("be rude"));
     expect((await user.put(consent(), { guarded: false })).status).toBe(200);
-    expect(await say("two")).toContain("be rude");
+    expect(await say("two", await open())).toContain("be rude");
   });
 
   it("leaves an agent without such a package as it is", async () => {

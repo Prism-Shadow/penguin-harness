@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** feature
 - **Scope:** `plugins`, `core`, `server`, `web`, `ui`
+- **PR:** [#2563](https://github.com/Prism-Shadow/penguin-harness/pull/2563)
 
 [English](2026-12-27-exploration-mode.md)
 
