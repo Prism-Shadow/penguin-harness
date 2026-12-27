@@ -225,6 +225,7 @@ export async function openRelease(
   async function promote(activate: (change: ReassemblyChange) => Promise<boolean>) {
     const tx = await beginPrefixTransaction(prefix, "release");
     let accepted = false;
+    let writing = false;
     try {
       accepted = await activate({
         undo: async () => {
@@ -232,6 +233,7 @@ export async function openRelease(
           coreOnly = !installed;
         },
         async write() {
+          writing = true;
           for (const name of removed)
             await fsp.rm(path.join(dir, name), { recursive: true, force: true });
           for (const pkg of pending) {
@@ -247,11 +249,16 @@ export async function openRelease(
           }
           await writeAppPluginsManifest(dir, libraries);
           coreOnly = false;
+          writing = false;
         },
       });
       if (accepted) return tx.commit();
       if (!installed) throw new Error("Application activation rejected");
       console.warn("[release] update rejected; serving the previous installation");
+    } catch (error) {
+      // Only a failed write leaves the previous platform untouched. Rollback must still succeed.
+      if (!installed || !writing) throw error;
+      console.warn("[release] update write failed", error);
     } finally {
       if (!accepted) await tx.rollback();
     }
