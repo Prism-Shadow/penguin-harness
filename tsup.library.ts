@@ -1,26 +1,14 @@
+import { buildSync } from "esbuild";
 import fs from "node:fs";
-import { isBuiltin } from "node:module";
 import path from "node:path";
 import { defineConfig } from "tsup";
 import { buildGitDefine } from "./scripts/build-git-stamp.mjs";
 import { ESM_CJS_BANNER } from "./scripts/esm-cjs-banner.mjs";
-import { isHostSharedSpecifier } from "./library/plugin/src/host-shared.js";
 
 /** Private source-only workspace packages with no built JS in node_modules. */
 const PRIVATE_SOURCE_PKG = /^@prismshadow\/penguin-(?:ui|library-toolchain|theme-pack)(?:\/|$)/;
 
-/**
- * Shared tsup config for Penguin library packages exposing Modules via their standard ESM root
- * default export:
- * - Config 1 compiles ALL `package.json#exports` entries (`src/index.ts` + subpaths) on ONE shared
- *   splitting graph with workspace/npm deps kept external (except private source-only packages),
- *   so ordinary Node imports work without any runtime bridge and root/subpath constructors stay
- *   reference-identical (`instanceof` intact).
- * - Config 2 compiles the standalone slim runtime plugin artifact (`dist/app-plugin.js`) from
- *   `src/index.ts` as one non-splitting file with only ESM imports in `HOST_SHARED_SPECIFIERS`
- *   externalized (leaving CJS `require` edges bundled) and whitespace/syntax minified while
- *   keeping class/function names intact for `moduleDefOf` and readable stack traces.
- */
+/** Keep normal exports on one graph. Only the staged entry consumes the platform's dependencies. */
 export function libraryPluginTsupConfig() {
   const pkgDir = process.cwd();
   const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8")) as {
@@ -40,6 +28,22 @@ export function libraryPluginTsupConfig() {
   if (!entries.includes("src/index.ts")) {
     throw new Error(`${path.join(pkgDir, "package.json")} must export "." -> "./dist/index.js"`);
   }
+
+  // Read the platform's imports without loading its dependencies into each library's build.
+  const { metafile } = buildSync({
+    absWorkingDir: path.resolve(pkgDir, "../../packages/server"),
+    entryPoints: ["src/hmr/host-shared.ts"],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    packages: "external",
+    write: false,
+    metafile: true,
+    tsconfigRaw: "{}",
+  });
+  const shared = new Set(
+    Object.values(metafile.outputs).flatMap((out) => out.imports.map((i) => i.path)),
+  );
 
   // Clean dist once up front so the package and slim app-plugin configs never race on cleanup.
   fs.rmSync(path.join(pkgDir, "dist"), { recursive: true, force: true });
@@ -77,27 +81,28 @@ export function libraryPluginTsupConfig() {
         opts.minifySyntax = true;
         opts.minifyIdentifiers = false;
       },
-      banner: { js: ESM_CJS_BANNER },
-      define: buildGitDefine(),
+      // Capture the platform once, so even a lazy import after a swap uses its own host.
+      banner: {
+        js:
+          ESM_CJS_BANNER +
+          ' const __app = globalThis[new URL(import.meta.url).searchParams.get("host")];',
+      },
       esbuildPlugins: [
         {
-          name: "library-app-plugin-externals",
+          name: "app-dependencies",
           setup(build) {
-            build.onResolve({ filter: /^[^./]/ }, ({ path: spec, kind }) => {
-              if (isBuiltin(spec)) return undefined;
-              // Externalize host-shared specifiers on ESM import edges only; keep CJS require()
-              // edges bundled so CommonJS callers never receive an ESM namespace object.
-              if (
-                (kind === "import-statement" || kind === "dynamic-import") &&
-                isHostSharedSpecifier(spec)
-              ) {
-                return { path: spec, external: true };
+            build.onResolve({ filter: /^[^./]/ }, ({ path, kind }) => {
+              if ((kind === "import-statement" || kind === "dynamic-import") && shared.has(path)) {
+                return { path, namespace: "app" };
               }
-              return undefined;
             });
+            build.onLoad({ filter: /.*/, namespace: "app" }, ({ path }) => ({
+              contents: `module.exports = __app[${JSON.stringify(path)}];`,
+            }));
           },
         },
       ],
+      define: buildGitDefine(),
     },
   ]);
 }

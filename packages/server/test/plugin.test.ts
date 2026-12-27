@@ -12,15 +12,6 @@ import {
   PLUGINS_RESOURCE_ID,
   pluginHostFrom,
 } from "@prismshadow/penguin-library-plugin/host";
-import {
-  HOST_SHARED_SPECIFIERS,
-  hostSharedGeneration,
-  registerHostSharedModules,
-} from "@prismshadow/penguin-library-plugin/host-shared";
-import {
-  PLATFORM_HOST_SHARED_MODULES,
-  registerPlatformHostSharedModules,
-} from "../src/hmr/host-shared.js";
 import { CreateIndex, CreateTable } from "@prismshadow/penguin-library-db";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { PENGUIN_FAMILY, HMR_INTERFACES_RESOURCE_ID } from "../src/hmr/capabilities.js";
@@ -107,30 +98,6 @@ describe("pluginHostFrom", () => {
     const host = pluginHostFrom(partial);
     expect(host.modules()).toEqual([m]);
     expect(host.replacements().size).toBe(0);
-  });
-});
-
-describe("host-shared plugin runtime bridge", () => {
-  it("keeps loader allowlist and platform module table in exact parity and restores on rollback", () => {
-    expect([...Object.keys(PLATFORM_HOST_SHARED_MODULES)].sort()).toEqual(
-      [...HOST_SHARED_SPECIFIERS].sort(),
-    );
-
-    const xterm = PLATFORM_HOST_SHARED_MODULES["@xterm/headless"] as {
-      default?: { Terminal?: unknown };
-      Terminal?: unknown;
-    };
-    expect(typeof xterm.default?.Terminal).toBe("function");
-
-    const g1 = registerPlatformHostSharedModules();
-    // Intra-generation re-registration is idempotent and keeps the same generation.
-    expect(registerPlatformHostSharedModules()).toBe(g1);
-    // Simulating a pushed generation G2 that later rolls back to G1 restores G1's original generation id.
-    const g2 = registerHostSharedModules({ "@prismshadow/penguin-core": {} });
-    expect(g2).toBeGreaterThan(g1);
-    const g3 = registerPlatformHostSharedModules();
-    expect(g3).toBe(g1);
-    expect(hostSharedGeneration()).toBe(g1);
   });
 });
 

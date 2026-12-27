@@ -657,15 +657,7 @@ async function bootTestApp(
   ];
   const host = new HmrHost<PlatformApi>(config.root, { ...packagedPlatform, impl });
   try {
-    boot = await bootAppDeps(
-      config,
-      replacements,
-      undefined,
-      plugins,
-      host,
-      undefined,
-      appPluginsDir,
-    );
+    boot = await bootAppDeps(config, replacements, plugins, host, undefined, appPluginsDir);
     if (assetsDir !== undefined) {
       (flattenForTests(boot).hmr as { assetsDir(): string | null }).assetsDir = () => assetsDir;
     }

@@ -39,7 +39,8 @@ import {
   withPrefixLock,
 } from "./install.js";
 import { resolvePluginPackage, type PluginBase } from "./loader.js";
-import { placePackage } from "./prefix-place.js";
+import { beginInstallTransaction, recoverInterruptedInstalls } from "./install-transaction.js";
+import { placePackage, renameEventually } from "./prefix-place.js";
 
 export { BUILTIN_ARCHIVE_PREFIX, isBuiltinArchiveSpec, isBuiltinStagedInPrefix };
 
@@ -63,6 +64,31 @@ export interface PluginsLock {
 
 export function pluginsLockPath(root: string): string {
   return path.join(root, PLUGINS_LOCK_FILE);
+}
+
+/** Keep the prefix and its sibling lockfile together until the platform accepts the boot. */
+export function withPluginBoot<T>(root: string, start: () => Promise<T>): Promise<T> {
+  return withPrefixLock(pluginsPrefix(root), async () => {
+    for (const { run, report } of await recoverInterruptedInstalls(root)) {
+      const undone = report === null ? [] : [...report.removed, ...report.restored];
+      console.log(
+        `[plugins] an interrupted install (${run}) was rolled back${undone.length > 0 ? `: ${undone.join(", ")}` : ""}`,
+      );
+    }
+    const file = pluginsLockPath(root);
+    const previous = existsSync(file) ? await fs.readFile(file) : null;
+    const tx = await beginInstallTransaction(root, `boot-${randomUUID()}`);
+    try {
+      const result = await start();
+      await tx.commit();
+      return result;
+    } catch (err) {
+      await tx.rollback().catch((error) => console.warn("[plugins] prefix rollback failed", error));
+      if (previous === null) await fs.rm(file, { force: true });
+      else await atomicWriteFile(file, previous);
+      throw err;
+    }
+  });
 }
 
 /** The single runtime plugin base for a data root (`<root>/plugins/package.json`). */
@@ -162,23 +188,6 @@ function builtinArchiveName(name: string, integrity: string): string {
   return `builtin-${slug}-${digest}.tgz`;
 }
 
-async function renameArchive(tmpFile: string, destFile: string): Promise<void> {
-  const maxAttempts = process.platform === "win32" ? 6 : 1;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await fs.rename(tmpFile, destFile);
-      return;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (attempt < maxAttempts && (code === "EPERM" || code === "EACCES" || code === "EBUSY")) {
-        await new Promise((r) => setTimeout(r, 25 * attempt));
-        continue;
-      }
-      throw err;
-    }
-  }
-}
-
 /**
  * Packs a deterministic `.tgz` directly to `destArchive` (via a sibling temp file + rename)
  * without retaining `.tgz` buffers in process memory.
@@ -202,7 +211,7 @@ async function packBuiltinArchiveToFile(sourceDir: string, destArchive: string):
         },
         ["package"],
       );
-      await renameArchive(tmpArchive, destArchive);
+      await renameEventually(tmpArchive, destArchive);
     } catch (err) {
       await fs.rm(tmpArchive, { force: true }).catch(() => {});
       throw err;
@@ -224,7 +233,7 @@ export async function installBuiltinPackage(
   root: string,
   name: string,
   sourceDir: string,
-  options: { overwriteUser?: boolean; lockHeld?: boolean } = {},
+  options: { overwriteUser?: boolean } = {},
 ): Promise<PluginsLockEntry> {
   const prefix = pluginsPrefix(root);
   const destDir = installedPackageDir(prefix, name);
@@ -236,10 +245,7 @@ export async function installBuiltinPackage(
   const spec = `file:${ARCHIVES_DIR}/${archive}`;
   const destArchive = path.join(prefix, ARCHIVES_DIR, archive);
 
-  // Always check and mutate installed state under the prefix lock so concurrent rollback or
-  // sibling installs never race past an in-flight replacement. Callers already holding the lock
-  // (e.g. a transactional platform boot) pass `lockHeld: true` to avoid re-entering it.
-  const run = async (): Promise<PluginsLockEntry> => {
+  return withPrefixLock(prefix, async () => {
     const existingSpec = (await prefixDependencies(prefix))[name];
     const hasDir = existsSync(destDir);
     if (
@@ -288,8 +294,7 @@ export async function installBuiltinPackage(
     }
 
     return { name, version: sourceVersion, integrity: sourceIntegrity };
-  };
-  return options.lockHeld === true ? run() : withPrefixLock(prefix, run);
+  });
 }
 
 /**
@@ -315,14 +320,13 @@ export async function installActiveBuiltins(
   root: string,
   specifiers: readonly string[],
   builtinBases: readonly PluginBase[],
-  options: { lockHeld?: boolean } = {},
 ): Promise<void> {
   const onlyBuiltins = builtinBases.filter((b) => b.builtin);
   if (onlyBuiltins.length === 0 || specifiers.length === 0) return;
   for (const name of specifiers) {
     const found = resolvePluginPackage(name, onlyBuiltins);
     if (found === null) continue;
-    await installBuiltinPackage(root, name, found.dir, { lockHeld: options.lockHeld });
+    await installBuiltinPackage(root, name, found.dir);
   }
 }
 
