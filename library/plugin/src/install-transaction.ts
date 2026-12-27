@@ -150,7 +150,10 @@ export async function recoverInterruptedInstalls(root: string): Promise<Recovere
   return recoverPrefixTransactions(pluginsPrefix(root));
 }
 
-export async function recoverPrefixTransactions(prefix: string): Promise<RecoveredInstall[]> {
+export async function recoverPrefixTransactions(
+  prefix: string,
+  beforeRestore?: () => Promise<void>,
+): Promise<RecoveredInstall[]> {
   const base = path.join(prefix, INSTALL_DIR);
   const runs = await fs.readdir(base).catch(() => [] as string[]);
   const out: RecoveredInstall[] = [];
@@ -160,6 +163,7 @@ export async function recoverPrefixTransactions(prefix: string): Promise<Recover
     if (journal?.process === processId) continue;
     let report: RestoreReport | null = null;
     if (journal?.state === "open") {
+      await beforeRestore?.();
       report = await restoreSnapshot(prefix, treeDir(dir), SKIP);
       await writeJournal(dir, { ...journal, state: "committed" });
     }

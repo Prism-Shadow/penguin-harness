@@ -15,6 +15,7 @@ import valid from "semver/functions/valid.js";
 import type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
 import { beginPrefixTransaction, recoverPrefixTransactions } from "./install-transaction.js";
 import { withInstallSignal } from "./install-cancel.js";
+import { pluginsLockPath } from "./plugins-lock.js";
 import { takeSnapshot } from "./prefix-snapshot.js";
 
 const pin = type({
@@ -147,7 +148,9 @@ export async function openRelease(
   pushed: boolean,
 ): Promise<HomeRelease | undefined> {
   const prefix = path.join(home, "install");
-  await recoverPrefixTransactions(prefix);
+  // A crash can leave the derived lock ahead of the release. Invalidate it
+  // while the journal is still open so boot rebuilds it from the restored selection.
+  await recoverPrefixTransactions(prefix, () => fsp.rm(pluginsLockPath(home), { force: true }));
   const marker = path.join(prefix, INSTALLED_MARKER);
   const coreOnly = () => !fs.statSync(marker, { throwIfNoEntry: false })?.isFile();
   const installed = !coreOnly();
@@ -267,7 +270,18 @@ export async function openRelease(
         if (!saved && (pkg === core || pkg === main)) continue;
         const download = () => unpackReleasePin(registry!, pkg, source(pkg));
         if (app) await app.step(pkg.name + "@" + pkg.version, download);
-        else await download();
+        else {
+          try {
+            await download();
+          } catch (error) {
+            if (!saved) throw error;
+            console.warn(
+              "[release] update download failed; serving the previous installation",
+              error,
+            );
+            return;
+          }
+        }
       }
       if (controller.signal.aborted) return;
       if (app) await app.step(null, () => promote(activate));
