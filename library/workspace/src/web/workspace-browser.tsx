@@ -482,7 +482,7 @@ export function WorkspaceBrowser({
   // rendered view and "open in new tab" through the preview origin; false downgrades
   // the new tab to the same-origin sandbox (which the link flags rather than failing
   // silently in the page) and the in-app rendered view to the srcDoc fallback.
-  const { previewIsolated: serverPreviewIsolated, sessionVia } = useAuth();
+  const { user, previewIsolated: serverPreviewIsolated, sessionVia } = useAuth();
   // The Markdown preview's reader: its outline and find buttons sit in the panel's header row,
   // and its find takes the find.open binding while it has the focus.
   const reader = useMarkdownReader(useReaderFind());
@@ -490,7 +490,7 @@ export function WorkspaceBrowser({
   // only one offered "show in folder" — see lib/account-menu.ts for why a browser signed into
   // the same server, even on this machine, must not be.
   const isShellWindow = isDesktopShellWindow({ sessionVia });
-  const scopeKey = filesScopeKey(scope);
+  const scopeKey = JSON.stringify([user?.userId, filesScopeKey(scope)]);
   // The Workspace's path, read when a failure is reported: no report the panel offers holds it.
   const workspaceRoot = scope.kind === "workspace" ? scope.workspace : workspacePath;
   const privacyRef = useRef<{ privatePaths: readonly string[] }>({ privatePaths: [] });

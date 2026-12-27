@@ -60,7 +60,7 @@ interface Disk {
   holdNextWrite(): () => void;
 }
 
-function disk(): Disk {
+function disk(me = () => ADMIN_ME): Disk {
   opened += 1;
   session = `session-${opened}`;
   let text = ORIGINAL;
@@ -70,7 +70,7 @@ function disk(): Disk {
   let hold: Promise<void> | null = null;
   const fetch = stubFetch(async (request) => {
     const { method, path, query } = request;
-    if (path === "/api/me") return json(ADMIN_ME);
+    if (path === "/api/me") return json(me());
     if (path === "/api/me/prefs") return json({ prefs: {} });
     const base = `/api/sessions/${session}/files`;
     if (path === base && method === "GET") {
@@ -150,8 +150,8 @@ async function openEditor(): Promise<void> {
   );
   await waitFor(() => document.querySelector(`[data-tree-path="${FILE}"]`) !== null);
   await click(document.querySelector(`[data-tree-path="${FILE}"]`)!);
-  await waitFor(() => preview().includes("first line"));
-  await click(button(S.common.edit));
+  await waitFor(() => editor() !== null || preview().includes("first line"));
+  if (!editor()) await click(button(S.common.edit));
   await waitFor(() => editor() !== null);
 }
 
@@ -183,6 +183,24 @@ afterEach(async () => {
 });
 
 describe("the Files panel editor's ✓ and ✗", () => {
+  it("restores an unsaved edit only for its author", async () => {
+    let userId = "alice";
+    const files = disk(() => ({ ...ADMIN_ME, user: { ...ADMIN_ME.user, userId } }));
+    await openEditor();
+    await type(editor()!, "in progress");
+    await unmountAll();
+
+    userId = "bob";
+    await openEditor();
+    expect(editor()?.value).toBe(ORIGINAL);
+    await unmountAll();
+
+    userId = "alice";
+    await openEditor();
+    expect(editor()?.value).toBe("in progress");
+    expect(files.writes()).toEqual([]);
+  });
+
   it("✓ writes the typed text at once against the opened version and goes back to the preview", async () => {
     const files = disk();
     await openEditor();
