@@ -93,72 +93,22 @@ export default defineConfig({
         find: "@prismshadow/penguin-library-platform",
         replacement: fileURLToPath(new URL("../../library/platform/src", import.meta.url)),
       },
-      {
-        find: "@prismshadow/penguin-core/plugin-index",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/usage-cost",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/state/usage-cost.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/pricing-table",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/state/pricing-table.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/model-connection",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/state/model-connection.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/plugin-categories",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/plugin/category-manifest.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/context-limits",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/llm/context-limits.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/model-registry",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/llm/model-registry.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/state",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/state/index.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/plugin-host",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/plugin/host.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/atomic-write",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/internal/atomic-write.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/version",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/internal/version.ts", import.meta.url),
-        ),
-      },
+      ...Object.entries({
+        "plugin-index": "plugin/index-document",
+        "usage-cost": "state/usage-cost",
+        "pricing-table": "state/pricing-table",
+        "model-connection": "state/model-connection",
+        "plugin-categories": "plugin/category-manifest",
+        "context-limits": "llm/context-limits",
+        "model-registry": "llm/model-registry",
+        state: "state/index",
+        "plugin-host": "plugin/host",
+        "atomic-write": "internal/atomic-write",
+        version: "internal/version",
+      }).map(([key, file]) => ({
+        find: `@prismshadow/penguin-core/${key}`,
+        replacement: fileURLToPath(new URL(`../core/src/${file}.ts`, import.meta.url)),
+      })),
       {
         find: "@prismshadow/penguin-core",
         replacement: fileURLToPath(new URL("../../packages/core/src", import.meta.url)),
