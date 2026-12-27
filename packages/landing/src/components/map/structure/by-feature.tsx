@@ -6,7 +6,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
-import type { Footprint, MapDocument, Reader } from "../../../../../docs/map/src/types";
+import type { FootprintSummary, MapDocument, Reader } from "../../../../../docs/map/src/types";
 import { siteHref } from "../../../lib/map/address";
 import { world } from "../../../lib/map/data";
 import type { NodeIndex } from "../../../lib/map/data";
@@ -17,18 +17,19 @@ import { S } from "../../../lib/strings";
 import { MapIcon } from "../map-icon";
 import { PlaceLink } from "../place-link";
 import { BrokenPath, sourceUrl } from "../source-link";
+import { useMapState } from "../state";
 import "./by-feature.css";
 
-const printOf = (id: string): Footprint | undefined => world.footprints[id];
+const printOf = (id: string): FootprintSummary | undefined => world.footprints[id];
 const prints = features.flatMap(({ id }) => printOf(id) ?? []);
 const missing = missingFor(prints);
 
 /** The four sizes of a feature, in the order of their columns. */
 const SIZES = {
-  code: ({ lines }: Footprint) => lines,
-  cli: ({ commands }: Footprint) => commands.length,
-  skills: ({ skills }: Footprint) => inContext(skills),
-  data: ({ data }: Footprint) => data.length,
+  code: ({ lines }: FootprintSummary) => lines,
+  cli: ({ commands }: FootprintSummary) => commands.length,
+  skills: ({ skills }: FootprintSummary) => inContext(skills),
+  data: ({ data }: FootprintSummary) => data.length,
 } as const;
 type Size = keyof typeof SIZES;
 const sizes = Object.keys(SIZES) as Size[];
@@ -131,7 +132,7 @@ function Branch({
   );
 }
 
-function MadeOf({ print, locale }: { print: Footprint; locale: SiteLocale }) {
+function MadeOf({ print, locale }: { print: FootprintSummary; locale: SiteLocale }) {
   const words = S.map.structure.byFeature;
   const branches: { title: string; leaves: Leaf[] }[] = [
     {
@@ -203,15 +204,17 @@ function DocumentLink({ page, locale }: { page: MapDocument; locale: SiteLocale 
 
 function DocumentsFor({
   reader,
+  id,
   print,
   locale,
 }: {
   reader: Reader;
-  print: Footprint;
+  id: string;
+  print: FootprintSummary;
   locale: SiteLocale;
 }) {
   const words = S.map.structure.byFeature;
-  const pages = print.documents[reader];
+  const pages = useMapState().documents?.[id]?.[reader] ?? [];
   // A Skill that has its own line in the tree is named here without its size.
   const inTree = (page: MapDocument) =>
     reader === "agent" && print.skills.some(({ name }) => name === page.title.en);
@@ -238,7 +241,7 @@ function DocumentsFor({
         </dd>
       ))}
       {button && <dd>{button}</dd>}
-      {pages.length === 0 && <dd className="sf-missing">{words.missing}</dd>}
+      {print.documents[reader] === 0 && <dd className="sf-missing">{words.missing}</dd>}
     </div>
   );
 }
@@ -249,7 +252,7 @@ function Usage({
   user,
   locale,
 }: {
-  print: Footprint;
+  print: FootprintSummary;
   user: "person" | "agent";
   locale: SiteLocale;
 }) {
@@ -263,9 +266,9 @@ function Usage({
   ));
 }
 
-function Document({ print, reader }: { print: Footprint; reader: Reader }) {
+function Document({ print, reader }: { print: FootprintSummary; reader: Reader }) {
   const words = S.map.structure.byFeature;
-  const there = print.documents[reader].length > 0;
+  const there = print.documents[reader] > 0;
   return (
     <td role="cell" className="sf-document" data-missing={there ? undefined : ""}>
       <span className="sf-label">
@@ -285,7 +288,7 @@ function Document({ print, reader }: { print: Footprint; reader: Reader }) {
 }
 
 /** A size as a number and a bar: the numbers end, and the bars begin, on one line each. */
-function Measure({ size, print }: { size: Size; print: Footprint }) {
+function Measure({ size, print }: { size: Size; print: FootprintSummary }) {
   const value = SIZES[size](print);
   return (
     <td
@@ -471,6 +474,7 @@ export function ByFeature({
                                 <DocumentsFor
                                   key={reader}
                                   reader={reader}
+                                  id={id}
                                   print={print}
                                   locale={locale}
                                 />

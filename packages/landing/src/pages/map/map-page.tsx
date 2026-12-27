@@ -116,10 +116,11 @@ export function MapPage() {
   const state = useMemo(
     (): MapState => ({
       nodes,
+      documents: atlas?.documents,
       selected,
       toggle: (id) => choose(id === selected ? null : id),
     }),
-    [nodes, selected, choose],
+    [nodes, atlas, selected, choose],
   );
 
   // ---- keeping the choice in sight ---------------------------------------------------------

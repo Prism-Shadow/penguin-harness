@@ -2,18 +2,17 @@
 import { describe, expect, it } from "vitest";
 import { commandGroups, inContext, missingFor, pathOf } from "../src/lib/map/footprint";
 import { arrange, Wiring } from "../src/lib/map/wiring";
-import type { Footprint, MapDocument, Tree } from "../../docs/map/src/types";
+import type { FootprintSummary, Tree } from "../../docs/map/src/types";
 
 const both = (text: string) => ({ zh: text, en: text });
-const page: MapDocument = { title: both("Chat"), href: both("/docs/chat/"), size: 1 };
-const print = (documents: Partial<Footprint["documents"]>): Footprint => ({
+const print = (documents: Partial<FootprintSummary["documents"]>): FootprintSummary => ({
   lines: 0,
   code: [],
   commands: [],
   skills: [],
   data: [],
   usage: { person: both("Sidebar"), agent: null },
-  documents: { person: [], agent: [], developer: [], ...documents },
+  documents: { person: 0, agent: 0, developer: 0, ...documents },
 });
 
 describe("what Skills put into the context", () => {
@@ -25,7 +24,7 @@ describe("what Skills put into the context", () => {
 
 describe("the documents that are missing", () => {
   it("counts the features without one, for each reader", () => {
-    const prints = [print({ person: [page, page] }), print({ person: [page], agent: [page] })];
+    const prints = [print({ person: 2 }), print({ person: 1, agent: 1 })];
     expect(missingFor(prints)).toEqual({ person: 0, agent: 1, developer: 2 });
   });
 });
