@@ -12,7 +12,7 @@
  * the server (randomHex8).
  */
 import { randomBytes } from "node:crypto";
-import { isWindowsReservedName } from "@prismshadow/penguin-core";
+import { isWindowsReservedName } from "@prismshadow/penguin-core/state-files";
 
 /** 8-character lowercase hex random string (used for server-generated ids like session_id / temporary workspace). */
 export function randomHex8(): string {

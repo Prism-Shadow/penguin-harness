@@ -22,7 +22,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
-import { readPluginIcon } from "@prismshadow/penguin-core";
+import { readPluginIcon } from "@prismshadow/penguin-core/plugin-host";
 
 export const STATE_FILE = "state.json";
 export const UI_DIR = "ui";
@@ -95,7 +95,7 @@ export interface WorkbenchFolder {
   iconSvg: { kind: "svg" | "png"; data: string } | null;
 }
 
-export { workbenchesDir } from "@prismshadow/penguin-core";
+export { workbenchesDir } from "@prismshadow/penguin-core/state-files";
 
 export function isSafeRelPath(rel: string): boolean {
   if (rel === "" || rel.startsWith("/") || rel.includes("\\")) return false;

@@ -14,8 +14,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { unzipSync } from "fflate";
-import { parseTraceFileName } from "@prismshadow/penguin-core";
-import type { ParsedTraceFileName } from "@prismshadow/penguin-core";
+import { parseTraceFileName } from "@prismshadow/penguin-core/state-files";
+import type { ParsedTraceFileName } from "@prismshadow/penguin-core/state-files";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
 import { isWorkbenchId } from "./agent-vocab.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";

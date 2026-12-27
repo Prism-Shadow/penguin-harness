@@ -66,6 +66,10 @@
       "types": "./dist/plugin/host.d.ts",
       "import": "./dist/plugin/host.js"
     },
+    "./state-files": {
+      "types": "./dist/state-files.d.ts",
+      "import": "./dist/state-files.js"
+    },
     "./atomic-write": {
       "types": "./dist/internal/atomic-write.d.ts",
       "import": "./dist/internal/atomic-write.js"

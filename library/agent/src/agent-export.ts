@@ -18,7 +18,7 @@ import {
   parseTraceLines,
   tracesDir,
   workbenchesDir,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/state-files";
 import type { AgentArchiveQuery } from "./types.js";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";

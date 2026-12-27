@@ -25,7 +25,7 @@ import {
   workbenchCacheDir,
   workbenchDataDir,
   workbenchStateDir,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/state-files";
 import { badRequest } from "@prismshadow/penguin-library-http";
 import { isTempName, isWorkbenchId } from "./agent-vocab.js";
 import { APP_DATA } from "./agent-zip.js";

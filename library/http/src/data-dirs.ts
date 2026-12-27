@@ -34,7 +34,7 @@ import {
   workbenchCacheDir,
   workbenchDataDir,
   workbenchStateDir,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/state-files";
 export type WorkbenchDataLevel = "agent" | "server" | "machine";
 
 export interface WorkbenchDataPaths {

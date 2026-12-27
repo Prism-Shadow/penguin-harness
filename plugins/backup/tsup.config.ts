@@ -26,8 +26,7 @@ export default defineConfig({
   sourcemap: true,
   metafile: true,
   noExternal: [/.*/],
-  // One file: the Agent export bundled here reaches core's root, whose dynamic imports would
-  // otherwise split into chunks that the package's `files` (and so the builtin prefix) leave out.
+  // The package ships only dist/index.js, not separate chunks.
   splitting: false,
   // A CommonJS file a bundled package brings requires Node's built-ins: the shared ESM/CJS banner
   // declares `require` for it, as it does for every builtin plugin.

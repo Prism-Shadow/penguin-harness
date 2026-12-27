@@ -19,7 +19,7 @@ import {
   migrateProjectConfigTable,
   parseProjectConfigToml,
   projectConfigFromTable,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/state-files";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
 import { HttpError } from "@prismshadow/penguin-server/plugin";
 import type { DataLayout, ProjectConfigStore, Projects } from "@prismshadow/penguin-server/plugin";

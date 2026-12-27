@@ -11,7 +11,8 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { formatTraceFileName, isValidId } from "@prismshadow/penguin-core";
+import { isValidId } from "@prismshadow/penguin-core/plugin";
+import { formatTraceFileName } from "@prismshadow/penguin-core/state-files";
 import { HttpError, badRequest } from "@prismshadow/penguin-server/plugin";
 import type {
   AgentConfig,
