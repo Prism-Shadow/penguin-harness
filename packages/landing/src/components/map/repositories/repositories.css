@@ -416,7 +416,7 @@
 }
 
 /* ---------- Narrow: below each other, the arrows pointing down ---------- */
-@media (max-width: 899px) {
+@media (max-width: 959px) {
   .rp,
   .rp-block[data-block],
   .rp-chain {
@@ -515,6 +515,10 @@
   }
 }
 @media (max-width: 767px) {
+  /* The longest name and the mark behind it on one row. */
+  .rp-details h3 {
+    font-size: 1.125rem;
+  }
   .rp-details header {
     flex-direction: column;
   }

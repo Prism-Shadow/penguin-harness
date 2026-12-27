@@ -198,7 +198,7 @@ const faults = (page) =>
     return found;
   });
 
-for (const width of [1440, 1024, 900, 768, 390])
+for (const width of [1440, 1024, 960, 768, 390])
   for (const locale of ["zh", "en"])
     test(`the diagram holds together, ${width} ${locale}`, async ({ page }) => {
       await open(page, "/map/repositories/penguin-harness-benchmark/", { locale, width });
