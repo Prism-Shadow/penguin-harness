@@ -2,9 +2,9 @@
  * A persistent goal (PRFC-0032) in a real browser against the real server and the shipped goal
  * plugin; the model is the shared mock ("persistent goal test" in mock-llm.mjs).
  *
- * - Given a persistent goal whose model starts a long evaluation in the background and asks to
- *   rest, the goal line reads resting and names the evaluation, and after a reload it still
- *   does.
+ * - Given a persistent goal whose model starts a service and a long evaluation in the background
+ *   and asks to rest, the goal line reads resting and names the evaluation, and after a reload it
+ *   still does. The hints on what it waits for and on the state name the service as well.
  * - Given the goal at rest, the goal line's stop ends it as cancelled, with no further model
  *   request; a reload still says so, until the person writes again.
  */
@@ -61,16 +61,27 @@ test("a persistent goal rests on its evaluation, survives a reload, and stops at
 
   const line = page.locator(".ui-frame", { hasText: OBJECTIVE }).first();
   await expect(line.getByText("休眠中")).toBeVisible({ timeout: 30_000 });
-  await expect(line.getByText("等待 sleep 30")).toBeVisible();
+  await expect(line.getByText("等待 sleep 120")).toBeVisible();
   await expect(line.getByText(/已用 .+ \/ 1h 00m/)).toBeVisible();
 
   await page.reload();
   const restored = page.locator(".ui-frame", { hasText: OBJECTIVE }).first();
   await expect(restored.getByText("休眠中")).toBeVisible({ timeout: 15_000 });
-  await expect(restored.getByText("等待 sleep 30")).toBeVisible();
+  await expect(restored.getByText("等待 sleep 120")).toBeVisible();
+
+  const hint = page.getByText("等待 sleep 120 · sleep 180");
+  for (const part of ["+1", "休眠中"]) {
+    await restored.getByText(part).hover();
+    await expect(hint).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(hint).toBeHidden();
+  }
 
   const goal = await (await page.request.get(`${BASE}/api/sessions/${sessionId}/goal`)).json();
-  expect(goal.goal).toMatchObject({ status: "resting", persistent: { awaiting: ["sleep 30"] } });
+  expect(goal.goal).toMatchObject({
+    status: "resting",
+    persistent: { awaiting: ["sleep 180", "sleep 120"] },
+  });
 
   await restored.getByRole("button", { name: "停止目标" }).click();
   await expect(restored.getByText("已取消")).toBeVisible();

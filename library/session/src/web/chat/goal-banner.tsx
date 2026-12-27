@@ -85,7 +85,7 @@ export function GoalStatusBanner({
       : S.chat.goalStatus[goal.status];
   // The work started last comes first: a server that runs all along was there before it.
   const awaited = goal.status === "resting" ? [...(persistent?.awaiting ?? [])].reverse() : [];
-  const waiting = awaited.length > 0 ? S.chat.goalWaitingFor(awaited.join("\n")) : null;
+  const waiting = awaited.length > 0 ? S.chat.goalWaitingFor(awaited.join(" · ")) : null;
   const stop = async (id: string) => {
     setStopping(true);
     try {
@@ -119,11 +119,12 @@ export function GoalStatusBanner({
               </span>
             )}
             {waiting !== null && (
-              // Shares the room with the objective: both truncate, the whole list in the tooltip.
+              // Shares the room with the objective: both truncate. The tooltip has the whole list.
               <span
                 data-slot="detail"
                 data-tooltip={waiting}
                 data-tooltip-content="text"
+                data-tooltip-extra={awaited.length > 1}
                 className="hidden min-w-0 max-w-[45%] text-fg-subtle @md:flex @2xl:max-w-[35%]"
               >
                 <span className="truncate">{S.chat.goalWaitingFor(awaited[0]!)}</span>

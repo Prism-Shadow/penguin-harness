@@ -444,17 +444,18 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // Persistent goal (persistent-goal.spec): round 1 starts a long evaluation in the
-    // background, sets the goal file's status to `resting` the way a model edits it, and ends
-    // its turn; the goal then rests on the running command.
+    // Persistent goal (persistent-goal.spec): round 1 starts a service and a long evaluation in
+    // the background, sets the goal file's status to `resting` the way a model edits it, and ends
+    // its turn; the goal then rests on both running commands.
     if (flat.includes("persistent goal test")) {
       const results = (flat.match(/"tool_result"/g) || []).length;
       const goalFile = /Goal file: (\S+?GOAL\.json)/.exec(flat)?.[1];
-      if (results < 2) {
-        const input =
-          results === 0
-            ? { cmd: "sleep 30", run_in_background: true }
-            : { cmd: `perl -pi -e 's/"status": "active"/"status": "resting"/' '${goalFile}'` };
+      const input = [
+        { cmd: "sleep 180", run_in_background: true },
+        { cmd: "sleep 120", run_in_background: true },
+        { cmd: `perl -pi -e 's/"status": "active"/"status": "resting"/' '${goalFile}'` },
+      ][results];
+      if (input) {
         block(
           res,
           0,
