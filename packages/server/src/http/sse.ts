@@ -101,6 +101,18 @@ export interface SseEndpointOptions {
    * Every other stream of a channel writes its records as published.
    */
   imageLinks?: { images: Pick<StreamImages, "linkedData">; sessionId: string };
+  /** Runs once the stream is open; what it returns runs when the stream has ended, however it did. */
+  onOpen?: () => () => void;
+}
+
+/** The registry's release and the route's own ({@link SseEndpointOptions.onOpen}), as one. */
+function claimStream(opts: SseEndpointOptions, finish: () => void): () => void {
+  const release = opts.revocation?.streams.add(opts.revocation.userId, finish) ?? (() => {});
+  const closed = opts.onOpen?.() ?? (() => {});
+  return () => {
+    release();
+    closed();
+  };
 }
 
 /** A channel event's data as this stream writes it. */
@@ -193,7 +205,6 @@ export function sseEndpoint(
   // (socket/stream-answer.ts); an HTTP reader gets the SSE text below, as ever.
   const answered = answerOf(c.req.raw);
   if (answered !== null) return channelAnswered(c, channel, opts, answered);
-  const revocation = opts.revocation;
   c.header("X-Accel-Buffering", "no");
   c.header("Cache-Control", "no-cache");
 
@@ -211,7 +222,7 @@ export function sseEndpoint(
     // Claimed before anything that can throw and released in the finally below, so the
     // registry holds an entry for exactly as long as the connection lives: one left
     // behind would name a stream nobody can close again.
-    const release = revocation?.streams.add(revocation.userId, finish) ?? (() => {});
+    const release = claimStream(opts, finish);
     let unsubscribe: (() => void) | null = null;
     let heartbeat: ReturnType<typeof setInterval> | null = null;
     try {
@@ -314,7 +325,6 @@ function channelAnswered(
   answer: StreamAnswer,
 ): Response {
   const lastEventId = c.req.header("Last-Event-ID") ?? c.req.query("lastEventId");
-  const revocation = opts.revocation;
   let closed = false;
   let unsubscribe: (() => void) | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
@@ -333,7 +343,7 @@ function channelAnswered(
   // could not do it, for this stream outlives the return: the registry holds an entry for
   // exactly as long as the connection lives, and one left behind would name a stream
   // nobody could close again.
-  const release = revocation?.streams.add(revocation.userId, finish) ?? (() => {});
+  const release = claimStream(opts, finish);
   void done.then(() => {
     release();
     answer.end("closed");

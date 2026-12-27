@@ -29,7 +29,7 @@ import type { StorageCleanupService } from "./cleanup.js";
 import type { StorageSessionsService } from "./sessions.js";
 import type { StorageCaller, StorageUsageService } from "./usage.js";
 
-const LISTINGS: readonly StorageSessionListing[] = ["all", "active", "archived"];
+const LISTINGS: readonly StorageSessionListing[] = ["all", "active", "background", "archived"];
 const SORTS: readonly StorageSessionSort[] = ["size", "age"];
 
 /** What the route group reaches. */

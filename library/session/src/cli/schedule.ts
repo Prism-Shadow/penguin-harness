@@ -127,7 +127,11 @@ export function registerScheduleCommand(schedule: Command, t: ScheduleMessages):
             s.period ?? t.schedule.oneShot(),
             s.sessionId !== undefined ? shortSessionId(s.sessionId) : t.schedule.newSession(),
             s.lastFiredAt ?? "-",
-            s.status === "active" ? "" : s.status,
+            s.blockedReason !== undefined
+              ? t.schedule.sessionArchived()
+              : s.status === "active"
+                ? ""
+                : s.status,
           ]);
         }
         for (const f of res.invalidFiles) {

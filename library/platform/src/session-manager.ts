@@ -49,6 +49,7 @@ import type {
   RuntimeEntry,
   RuntimeSession,
   SessionBackgroundTasks,
+  SessionHolder,
   SwitchModelOpts,
   SessionSandbox,
   ApprovalMode,
@@ -137,6 +138,8 @@ import type {
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import { ArchiveGuard, sessionArchived, sessionRunning } from "./archive-guard.js";
+import { SessionHolds } from "./session-holds.js";
 import { QuiescenceWatchers } from "./quiescence-watchers.js";
 import type { QuiescenceEvent } from "./quiescence-watchers.js";
 
@@ -472,6 +475,13 @@ export interface SessionManagerDeps {
   loader: SessionLoader;
   /** Session-origin registry (session_meta is the single source of truth; subagent registration records the forwarded meta's source here). */
   sources: SessionOrigins;
+  /**
+   * A Session's source where the registry above does not know it yet (after a restart), read
+   * through the Trace index. Optional: without it the registry alone answers.
+   */
+  sourceOf?: (row: SessionRow) => Promise<SessionSource | undefined>;
+  /** Tells the Project's users a Session's state anew (`session_attachment`); optional like `titles`. */
+  publishAttachment?: (sessionId: string) => Promise<void>;
   recorder: UsageRecorderLike;
   /**
    * The data root, for what is read off an Agent's state on disk before a Session is loaded
@@ -536,6 +546,25 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
+
+/** How long archiving waits for the work it stopped to write its last records. */
+const ARCHIVE_SETTLE_MS = 5000;
+/** How many Sessions of a batch are stopped at the same time. */
+const ARCHIVE_AT_ONCE = 8;
+
+/** Waits until every promise has settled, or `ms` have passed. */
+async function settleWithin(pending: readonly Promise<unknown>[], ms: number): Promise<void> {
+  if (pending.length === 0) return;
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    Promise.allSettled(pending),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms);
+      timer.unref?.();
+    }),
+  ]);
+  clearTimeout(timer);
+}
 
 /**
  * Queue depth cap per session. Every queued follow-up is a full model run waiting to
@@ -767,6 +796,10 @@ export class SessionManager {
    * only when the answer moved (see recheckQuiescence).
    */
   private readonly idleQuiescent = new WeakMap<RuntimeEntry, boolean>();
+  /** Refuses every start in an archived Session (archive-guard.ts). */
+  private readonly archive: ArchiveGuard;
+  /** The commands that wait for a Session right now (session-holds.ts). */
+  private readonly holds: SessionHolds;
   private readonly sweepTimer: NodeJS.Timeout;
   /** Clock for persisted timestamps (see SessionManagerDeps.now); wall clock unless injected. */
   private readonly now: () => Date;
@@ -779,6 +812,7 @@ export class SessionManager {
     state.current = {
       startQueuedFollowUp: (sessionId: string) => this.startQueuedFollowUp(sessionId),
       startBackgroundNoticeTask: (sessionId: string) => this.startBackgroundNoticeTask(sessionId),
+      holdChanged: (sessionId: string) => this.publishAttachment(sessionId),
     };
     this.entries = state.entries;
     this.childRoots = state.childRoots;
@@ -789,6 +823,17 @@ export class SessionManager {
     this.liveTail = state.liveTail;
     this.log = deps.log ?? ((line) => console.error(line));
     this.now = deps.now ?? (() => new Date());
+    this.holds = new SessionHolds(state);
+    this.archive = new ArchiveGuard({
+      sessions: deps.sessions,
+      sourceOf: async (row) => {
+        const known = deps.sources.get(row.sessionId);
+        if (known !== undefined && known !== null) return known;
+        return deps.sourceOf ? deps.sourceOf(row) : unrunSource(row.client);
+      },
+      rootOf: (sessionId) => this.rootSessionOf(sessionId),
+      ...(deps.traces ? { traces: deps.traces } : {}),
+    });
     this.sweepTimer = setInterval(() => this.sweepIdle(), ENTRY_SWEEP_INTERVAL_MS);
     this.sweepTimer.unref?.();
   }
@@ -1211,6 +1256,30 @@ export class SessionManager {
     return false;
   }
 
+  /**
+   * Holds a Session for a command that waits for it (`penguin run`), `holder` being the
+   * conversation the command belongs to, null for a person's own terminal. The answer lets go.
+   */
+  holdSession(sessionId: string, holder: SessionHolder | null): () => void {
+    return this.holds.hold(sessionId, holder);
+  }
+
+  isHeld(sessionId: string): boolean {
+    return this.holds.isHeld(sessionId);
+  }
+
+  holderOf(sessionId: string): SessionHolder | null {
+    return this.holds.holderOf(sessionId);
+  }
+
+  private publishAttachment(sessionId: string): void {
+    void this.deps.publishAttachment?.(sessionId).catch((err: unknown) => {
+      this.log(
+        `[session] attachment notice of ${sessionId} failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+  }
+
   /** Add a newly created Session to the active table (status idle), avoiding a redundant load on the next Task. */
   adopt(row: SessionRow, session: RuntimeSession): void {
     const entry: RuntimeEntry = {
@@ -1395,6 +1464,8 @@ export class SessionManager {
   ) {
     const id = target.sessionId;
     this.assertSessionNotDeleting(id);
+    // An abort alone starts nothing, and an archived Session has nothing to abort.
+    if (options.prompt.trim()) await this.archive.assertMayRun(id);
     let ownerId: string | undefined;
     let managed: RuntimeSession | undefined;
     for (const entry of this.entries.values()) {
@@ -1622,6 +1693,7 @@ export class SessionManager {
     this.assertOpen();
     this.assertAgentNotDeleting(sessionId);
     this.assertSessionNotDeleting(sessionId);
+    if (this.archive.markedArchived(sessionId)) throw sessionArchived();
     const entry = this.entries.get(sessionId);
     if (!opts?.queueIfBusy && !opts?.interrupt && !opts?.steerIfBusy) {
       if (entry) {
@@ -2179,6 +2251,7 @@ export class SessionManager {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
+      await this.archive.assertMayRun(sessionId);
       const active = this.entries.get(sessionId);
       if (whenIdle && active && (active.status !== "idle" || active.queuedModel)) {
         const nextModel = active.switchingModel ?? active;
@@ -2893,6 +2966,11 @@ export class SessionManager {
    */
   beginSessionDeletion(sessionId: string): Promise<void>[] {
     this.deletingSessions.add(sessionId);
+    return this.stopEntry(sessionId);
+  }
+
+  /** Stops everything a Session's runtime does and lets the runtime go; the settling promises. */
+  private stopEntry(sessionId: string): Promise<void>[] {
     const runnings = this.releasedFor((released) => released.sessionId === sessionId);
     const entry = this.entries.get(sessionId);
     if (!entry) return runnings;
@@ -2904,6 +2982,130 @@ export class SessionManager {
 
   endSessionDeletion(sessionId: string): void {
     this.deletingSessions.delete(sessionId);
+  }
+
+  /**
+   * Archives Sessions the user puts away. An archived Session never runs, so what they do is
+   * stopped: runs, waiting messages, subagents and background commands. While any of them is at
+   * work and `stop` is not set, nothing is archived (409 `session_running` with their number) —
+   * the caller has the person confirm first.
+   */
+  async archiveSessions(
+    sessionIds: readonly string[],
+    opts: { stop?: boolean } = {},
+  ): Promise<void> {
+    if (opts.stop !== true) {
+      const running = sessionIds.filter((id) => this.treeAtWork(id)).length;
+      if (running > 0) throw sessionRunning(running);
+    }
+    for (let i = 0; i < sessionIds.length; i += ARCHIVE_AT_ONCE) {
+      await Promise.all(
+        sessionIds
+          .slice(i, i + ARCHIVE_AT_ONCE)
+          .map((id) => this.archiveSession(id, opts.stop === true)),
+      );
+    }
+  }
+
+  private async archiveSession(sessionId: string, stop: boolean): Promise<void> {
+    await this.withLock(sessionId, async () => {
+      this.assertOpen();
+      this.assertAgentNotDeleting(sessionId);
+      this.assertSessionNotDeleting(sessionId);
+      const row = this.deps.sessions.findById(sessionId);
+      if (row === null) return;
+      if (!stop && this.treeAtWork(sessionId)) throw sessionRunning(1);
+      // The mark goes first: from here on nothing starts in the Session or its subagents
+      // (archive-guard.ts), so what is stopped below cannot be followed by a new round.
+      this.deps.sessions.setListing([sessionId], "archived", this.now().toISOString());
+      this.announceListing(row, true);
+      const entry = this.entries.get(sessionId);
+      if (entry) {
+        // Messages still waiting have nowhere to go: the run they wait behind is their last.
+        entry.followUps = [];
+        delete entry.queuedModel;
+      }
+      const children = await this.childrenOf(row);
+      await settleWithin(
+        [
+          ...this.stopEntry(sessionId),
+          // Under the child's own lock, so one that is just being loaded is waited for.
+          ...children.map((id) =>
+            this.withLock(id, async () => {
+              await Promise.allSettled(this.stopEntry(id));
+            }),
+          ),
+        ],
+        ARCHIVE_SETTLE_MS,
+      );
+      if (!entry) return;
+      // The open page and a waiting command hear the last word: idle, and nothing more to come.
+      this.publishState(entry, "idle", true);
+      const { processes, subagents } = entry.backgroundTasks;
+      if (processes > 0 || subagents > 0) {
+        this.deps.notifyProjectUsers?.(entry.projectId, {
+          type: "session_background",
+          sessionId,
+          processes: 0,
+          subagents: 0,
+        });
+      }
+    });
+  }
+
+  /** Takes Sessions back into the sidebar: archived ones, and background ones the user keeps. */
+  async unarchiveSessions(sessionIds: readonly string[]): Promise<void> {
+    for (const sessionId of sessionIds) {
+      await this.withLock(sessionId, async () => {
+        const row = this.deps.sessions.findById(sessionId);
+        if (row === null) return;
+        this.deps.sessions.setListing([sessionId], "kept", this.now().toISOString());
+        this.announceListing(row, false);
+      });
+    }
+  }
+
+  private announceListing(row: SessionRow, archived: boolean): void {
+    this.deps.notifyProjectUsers?.(row.projectId, {
+      type: "session_archived",
+      sessionId: row.sessionId,
+      projectId: row.projectId,
+      agentId: row.agentId,
+      archived,
+    });
+    this.publishAttachment(row.sessionId);
+  }
+
+  /** The Session's subagents: those its loaded runtime registered, and those its Trace names. */
+  private async childrenOf(row: SessionRow): Promise<string[]> {
+    const ids = new Set<string>();
+    for (const [child, root] of this.childRoots) if (root === row.sessionId) ids.add(child);
+    const owned = await this.deps.traces?.ownedSubagents(row).catch((err: unknown) => {
+      this.log(
+        `[session] subagents of ${row.sessionId} not read: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return [];
+    });
+    for (const child of owned ?? []) ids.add(child.sessionId);
+    ids.delete(row.sessionId);
+    return [...ids];
+  }
+
+  /** Whether the Session, or a subagent of it that runs on its own, does or is about to do something. */
+  private treeAtWork(sessionId: string): boolean {
+    const atWork = (id: string): boolean => {
+      const entry = this.entries.get(id);
+      if (!entry) return false;
+      return (
+        entryInUse(entry) ||
+        [...(entry.retired?.keys() ?? [])].some((old) => hasBackgroundWork(old))
+      );
+    };
+    if (atWork(sessionId)) return true;
+    for (const [child, root] of this.childRoots) {
+      if (root === sessionId && child !== root && atWork(child)) return true;
+    }
+    return false;
   }
 
   /**
@@ -3041,7 +3243,7 @@ export class SessionManager {
    * MCP connections) still happens on the first run. Under the Session lock, like startTask, so
    * a Task arriving mid-load waits for this load instead of starting a second one.
    *
-   * A Session that is gone or being deleted, alone or with its Agent, resolves quietly: there is
+   * A Session that is gone, archived or being deleted, alone or with its Agent, resolves quietly: there is
    * nothing to warm and the caller has nothing to do about it. One that never ran is rebuilt
    * under its own id (see createCoreSessionLoader), so the binding that asked keeps its Session.
    * Any other load failure rejects; the first Task meets the same failure and reports it where a
@@ -3058,7 +3260,9 @@ export class SessionManager {
         // A delete that began while the runtime was loading: ensureEntry re-checks after it.
         if (
           err instanceof HttpError &&
-          ["session_not_found", "session_deleting", "agent_deleting"].includes(err.code)
+          ["session_not_found", "session_deleting", "agent_deleting", "session_archived"].includes(
+            err.code,
+          )
         ) {
           return;
         }
@@ -3149,6 +3353,7 @@ export class SessionManager {
     sessionId: string,
     loadOpts?: { switchTo?: ModelRefDto },
   ): Promise<RuntimeEntry> {
+    await this.archive.assertMayRun(sessionId);
     const existing = this.entries.get(sessionId);
     /** Background-task counts the discarded runtime last reported (see the publish below). */
     let discardedBackgroundTasks: SessionBackgroundTasks | undefined;
@@ -3208,6 +3413,8 @@ export class SessionManager {
     try {
       this.assertSessionNotDeleting(row.sessionId);
       this.assertAgentNotDeleting(row.sessionId);
+      // A subagent's parent can be archived while the child loads: only its own lock is held here.
+      await this.archive.assertMayRun(row.sessionId);
     } catch (err) {
       this.release(row, session);
       throw err;
@@ -4439,6 +4646,18 @@ export abstract class Sessions {
    * so cleanup writes don't recreate the file.
    */
   abstract beginSessionDeletion(sessionId: string): Promise<void>[];
+  /**
+   * Archives Sessions: stops what they do (with `stop`; without it, 409 `session_running` when
+   * any is at work), marks them and says so to the Project's users. They never run again until
+   * {@link unarchiveSessions} takes them back into the sidebar.
+   */
+  abstract archiveSessions(sessionIds: readonly string[], opts?: { stop?: boolean }): Promise<void>;
+  /** Takes Sessions into the sidebar: archived ones, and background ones the user keeps. */
+  abstract unarchiveSessions(sessionIds: readonly string[]): Promise<void>;
+  /** Holds a Session for a command that waits for it; the answer lets go. */
+  abstract holdSession(sessionId: string, holder: SessionHolder | null): () => void;
+  abstract isHeld(sessionId: string): boolean;
+  abstract holderOf(sessionId: string): SessionHolder | null;
   abstract endSessionDeletion(sessionId: string): void;
   /**
    * Run a metadata operation at an idle Session boundary under the same mutex as Task and
@@ -4489,7 +4708,7 @@ export abstract class Sessions {
    * MCP connections) still happens on the first run. Under the Session lock, like startTask, so
    * a Task arriving mid-load waits for this load instead of starting a second one.
    *
-   * A Session that is gone or being deleted, alone or with its Agent, resolves quietly: there is
+   * A Session that is gone, archived or being deleted, alone or with its Agent, resolves quietly: there is
    * nothing to warm and the caller has nothing to do about it. One that never ran is rebuilt
    * under its own id (see createCoreSessionLoader), so the binding that asked keeps its Session.
    * Any other load failure rejects; the first Task meets the same failure and reports it where a
@@ -4612,13 +4831,15 @@ export abstract class SessionServiceIface {
    * listing rule files as archived — the rows `listSessions` serves with `category: "archived"`
    * and `excludeOrg`, classified the same way — with the source each was classified by and
    * whether it has a Trace. It builds no SessionInfo: the page makes one (toInfo) only for the
-   * rows a response carries, so a request costs a classification per archived row, not a full
-   * row view per archived row. `view` is who reads it, as for listSessions.
+   * rows a response carries, so a request costs a classification per row, not a full row view.
+   * `view` is who reads it, as for listSessions; `list` is the archive (default) or the
+   * background conversations.
    */
   abstract archivedRows(
     projectId: string,
     agentId: string,
     view?: ListingView,
+    list?: "archived" | "background",
   ): Promise<ArchivedRow[]>;
   /**
    * The sidebar's share of the Agent (services/workspace-archive.ts, the "delete workspace"
@@ -4871,6 +5092,9 @@ export class SessionsModule {
       sessions: sessionsRepo,
       traces: this.traces,
       access: this.access,
+      // The service is built right below; both are asked only once a Session is used.
+      sourceOf: (row) => sessionService.recordedSource(row),
+      publishAttachment: (sessionId) => sessionService.publishAttachment(sessionId),
       recordedChild: async (row) => {
         await this.traceIndex.reconcileAgent(row.projectId, row.agentId);
         const trace = this.traceStore.getSession(row.sessionId);
@@ -4905,7 +5129,7 @@ export class SessionsModule {
       },
       now: () => this.clock.now(),
     });
-    const sessionService = new SessionService({
+    const sessionService: SessionService = new SessionService({
       root: config.root,
       createAgent,
       sessions: sessionsRepo,

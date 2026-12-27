@@ -50,6 +50,8 @@ export interface FakeSessionState {
   thinkingLevel?: string;
   title?: string;
   archived: boolean;
+  /** The list it is in, when that is not the one `archived` says. */
+  category?: "background";
   /** The source its Trace head records (`SessionInfo.source`); absent reads as a person's. */
   source?: string;
   status: "idle" | "running" | "compacting";
@@ -646,6 +648,7 @@ export class FakeServer {
       pendingFollowUpCount: 0,
       hasTrace: s.tasks.length > 0,
       archived: s.archived,
+      category: s.category ?? (s.archived ? "archived" : "active"),
       ...(s.source !== undefined ? { source: s.source } : {}),
     };
   }
@@ -2255,9 +2258,9 @@ export class FakeServer {
           ...(typeof body?.modelId === "string" ? { modelId: body.modelId } : {}),
           ...(typeof body?.provider === "string" ? { provider: body.provider } : {}),
           ...(typeof body?.approvalMode === "string" ? { approvalMode: body.approvalMode } : {}),
-          // The server's listing rule: a Session `penguin run` opens is archived until someone
-          // keeps it, so `session ls` shows it only with -a.
-          ...(body?.source === "cli" ? { archived: true } : {}),
+          // The server's listing rule: a Session `penguin run` opens is in the background until
+          // someone keeps it, so `session ls` shows it only with -a.
+          ...(body?.source === "cli" ? { category: "background" as const } : {}),
           ...(typeof body?.source === "string" ? { source: body.source } : {}),
         });
         return this.json({ session: this.sessionInfo(s) }, 201);

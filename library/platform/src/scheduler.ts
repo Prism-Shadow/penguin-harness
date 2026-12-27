@@ -52,6 +52,7 @@ import type {
 } from "@prismshadow/penguin-library-session/schedules";
 import { Component, Interface, Opaque, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
+import { isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { Channels, Clock, Paths } from "@prismshadow/penguin-library-http/host-ports";
 import type {
@@ -149,6 +150,8 @@ export interface ScheduleEntryView {
   def: ScheduleDefinition;
   state: ScheduleStateRow;
   queued: boolean;
+  /** The Session it is bound to is archived (see ScheduleEntry). */
+  sessionArchived?: boolean;
 }
 
 @Component()
@@ -278,6 +281,7 @@ export class Scheduler implements Scheduling {
         def: file.parsed.def,
         state,
         queued: this.pending.has(this.keyOf(projectId, agentId, file.name)),
+        ...(this.targetArchived(file.parsed.def) ? { sessionArchived: true } : {}),
       });
     }
     this.cleanupMissing(
@@ -491,6 +495,20 @@ export class Scheduler implements Scheduling {
     await this.dispatch(projectId, agentId, def, state);
   }
 
+  /** Whether the task is bound to a Session the user archived: that one never runs. */
+  private targetArchived(def: ScheduleDefinition): boolean {
+    if (def.sessionId === undefined) return false;
+    return (this.sessions.findById(def.sessionId)?.archivedAt ?? null) !== null;
+  }
+
+  /**
+   * Skips a fire whose Session is archived. The task stays as it is and fires again at the first
+   * slot after the Session is unarchived; a one-shot's only slot is gone, so it counts as missed.
+   */
+  private skipFire(projectId: string, agentId: string, def: ScheduleDefinition): void {
+    if (def.periodMs === undefined) this.repo.markMissed(projectId, agentId, def.name);
+  }
+
   /** Send one fire: queue if the bound Session is busy; in new-Session mode, create and send immediately. */
   private async dispatch(
     projectId: string,
@@ -511,6 +529,10 @@ export class Scheduler implements Scheduling {
           ctx: { projectId, agentId, sessionId: def.sessionId },
         });
         this.repo.markInvalid(projectId, agentId, def.name, "session_missing");
+        return;
+      }
+      if (this.targetArchived(def)) {
+        this.skipFire(projectId, agentId, def);
         return;
       }
       if (this.runner.statusOf(def.sessionId) !== "idle") {
@@ -576,6 +598,11 @@ export class Scheduler implements Scheduling {
         state.creatorUserId ? { driver: state.creatorUserId } : undefined,
       );
     } catch (err) {
+      // Archived between the look at it and the send, or queued before it was.
+      if (isHttpError(err) && err.code === "session_archived") {
+        this.skipFire(projectId, agentId, def);
+        return;
+      }
       this.errors.record({
         source: "schedule",
         err,
@@ -615,6 +642,12 @@ export class Scheduler implements Scheduling {
       if (!row) {
         this.pending.delete(key);
         this.repo.markInvalid(fire.projectId, fire.agentId, fire.name, "session_missing");
+        continue;
+      }
+      // Archived while the fire waited: skipped, like one that comes due now.
+      if (this.targetArchived(file.parsed.def)) {
+        this.pending.delete(key);
+        this.skipFire(fire.projectId, fire.agentId, file.parsed.def);
         continue;
       }
       if (this.runner.statusOf(fire.sessionId) !== "idle") continue;

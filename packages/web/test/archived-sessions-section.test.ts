@@ -14,6 +14,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
+import { MemoryRouter } from "react-router";
 import type { SessionInfo, SessionSource } from "@prismshadow/penguin-server/api";
 import { ArchivedSessionsSection } from "@prismshadow/penguin-library-setting/web/archived-sessions-section";
 import { AuthProvider } from "../src/state/auth";
@@ -176,7 +177,7 @@ async function open(stub: () => unknown = serve) {
     h(
       LocaleProvider,
       null,
-      h(AuthProvider, null, h(ProjectProvider, null, h(ArchivedSessionsSection))),
+      h(AuthProvider, null, h(ProjectProvider, null, h(MemoryRouter, null, h(ArchivedSessionsSection)))),
     ),
   );
   await settle();

@@ -9,7 +9,9 @@ import type { SessionSource } from "@prismshadow/amsp";
 import type {
   ModelRefDto,
   RuntimeSession,
+  SessionAttachment,
   SessionBackgroundTasks,
+  SessionHolder,
   SessionStatus,
   ApprovalReason,
   PendingSteeringInfo,
@@ -33,6 +35,10 @@ export abstract class SessionRuntimes {
   abstract pendingFollowUpCount(sessionId: string): number;
   abstract backgroundTasksOf(sessionId: string): SessionBackgroundTasks | undefined;
   abstract pendingModel(sessionId: string): ModelRefDto | undefined;
+  /** Whether a command that waits for the Session holds it right now. */
+  abstract isHeld(sessionId: string): boolean;
+  /** The conversation whose command holds it; null when nobody does, or a person's own terminal. */
+  abstract holderOf(sessionId: string): SessionHolder | null;
   abstract noticeModelConfigEdit(projectId: string): Promise<void>;
 }
 
@@ -127,6 +133,7 @@ export type SessionServerEvent =
 export type SessionServiceEvent =
   | SessionCreatedEvent
   | SessionArchivedEvent
+  | SessionAttachmentEvent
   | SessionDeletedEvent
   | SessionTitleEvent
   | SessionStateEvent
@@ -158,6 +165,20 @@ export type SessionArchivedEvent = {
   projectId: string;
   agentId: string;
   archived: boolean;
+};
+
+/**
+ * A Session's state, or who holds it, changed: a waiting command took hold of it or let go, the
+ * user archived or unarchived it. The fields are the row's own as they stand after the change
+ * (`SessionInfo.attachment`, `heldBy`). To the Project's users.
+ */
+export type SessionAttachmentEvent = {
+  type: "session_attachment";
+  sessionId: string;
+  projectId: string;
+  agentId: string;
+  attachment: SessionAttachment;
+  heldBy?: SessionHolder;
 };
 
 /**

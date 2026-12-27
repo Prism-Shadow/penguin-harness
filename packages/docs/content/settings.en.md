@@ -1,11 +1,11 @@
 ---
 title: Settings
-description: Manage your profile, preferences, archived chats, storage and password, and, as an admin, users, the proxy, upload limits, company mode, the Agent API and plugins.
+description: Manage your profile, preferences, background and archived chats, storage and password, and, as an admin, users, the proxy, upload limits, company mode, the Agent API and plugins.
 ---
 
-**Settings** is one dialog for the settings that belong to neither a Project nor an agent: your profile, your interface preferences, your archived chats, the space your data takes and your password, and, for an admin, the server's users, proxy, upload limits, company mode, Agent API and plugins, the sandbox among them.
+**Settings** is one dialog for the settings that belong to neither a Project nor an agent: your profile, your interface preferences, your background and archived chats, the space your data takes and your password, and, for an admin, the server's users, proxy, upload limits, company mode, Agent API and plugins, the sandbox among them.
 
-- Your own settings: [Profile](#profile), [General](#general), [Appearance](#appearance), [Keyboard shortcuts](#keyboard-shortcuts), [Archived chats](#archived-chats), [Storage](#storage) and [Account](#account).
+- Your own settings: [Profile](#profile), [General](#general), [Appearance](#appearance), [Keyboard shortcuts](#keyboard-shortcuts), [Background chats](#background-chats), [Archived chats](#archived-chats), [Storage](#storage) and [Account](#account).
 - Server settings, for admins: [Users](#users), [Proxy options](#proxy-options), [Upload limits](#upload-limits), [Company mode](#company-mode), [Agent API](#agent-api) and [Plugins](#plugins).
 
 ## Open Settings
@@ -25,6 +25,7 @@ The rail is grouped into **Personal** and **Server**:
 | [General](#general) | Personal | Everyone |
 | [Appearance](#appearance) | Personal | Everyone |
 | [Keyboard shortcuts](#keyboard-shortcuts) | Personal | Everyone |
+| [Background chats](#background-chats) | Personal | Everyone |
 | [Archived chats](#archived-chats) | Personal | Everyone |
 | [Storage](#storage) | Personal | Everyone; an admin also sees the whole data root |
 | [Account](#account) | Personal | Only where a password exists to change |
@@ -152,15 +153,25 @@ As soon as a binding is set, the line under its row says what stands in its way:
 
 Bindings are shared by your browsers and the desktop app, so the browser's notes show in the desktop app too. No default sits on a combination the browser keeps. Save keeps Ctrl+S / ⌘S and takes over the browser's Save Page while an editor has focus, so its row carries a note; on a Mac so do the two rows whose defaults Chrome also uses, ⌥⌘P and ⌥⌘N.
 
+## Background chats
+
+The **Background chats** page is personal. It lists the conversations a program opened in the Projects you own or are a member of, while they run and after they end: Agent API conversations, the new Sessions of scheduled tasks and the Sessions `penguin run` creates. They run by themselves and stay out of the sidebar. See [Attached, detached and archived conversations](/chat#attached-detached-and-archived-conversations) in Chat.
+
+The page works like [Archived chats](#archived-chats) below, with these differences:
+
+- Select a row's title to open the conversation.
+- **Keep in sidebar** puts the conversation in the sidebar at once, where it stays through its later runs.
+- **Archive** puts the conversation away; it runs no more until it is unarchived. When one you archive is working, a dialog says how many are, and their runs are stopped once you confirm.
+
 ## Archived chats
 
-The **Archived chats** page is personal. It lists the archived conversations of every Project you own or are a member of: the ones you archived, and the ones a program opened that you have not unarchived, such as Agent API conversations, the new Sessions of scheduled tasks and the Sessions `penguin run` creates. See [Archived conversations](/chat#archived-conversations) in Chat. The page lists this server's conversations only, not those on connected machines.
+The **Archived chats** page is personal. It lists the conversations archived in every Project you own or are a member of. An archived conversation does not run. See [Attached, detached and archived conversations](/chat#attached-detached-and-archived-conversations) in Chat. The page lists this server's conversations only, not those on connected machines.
 
 At the top are **Search archived chats**, which matches titles regardless of case, and two filters:
 
 | Filter | Options |
 | --- | --- |
-| Source | **All sources**, **User** (the conversations you archived yourself), **API**, **Scheduled** or **CLI** |
+| Source | **All sources**, **User** (conversations a person started), **API**, **Scheduled** or **CLI** |
 | Project | **All projects**, or one Project by name |
 
 The conversations are grouped by Workspace under their Project. Each group's header names both, as **Project › Workspace**, and the group with the latest activity comes first; temporary workspaces form one group, as in the sidebar. The header also shows how many chats the group holds, such as **3 chats**, and **Select all**. Each row shows the title and the time of the last activity, with:
@@ -175,13 +186,13 @@ With no archived conversations the page reads **No archived chats**; when the se
 
 ### Unarchive or delete chats
 
-- **Unarchive** on a row puts the conversation back in the sidebar at once. A conversation a program opened then stays in the sidebar through its later runs.
+- **Unarchive** on a row puts the conversation back in the sidebar at once, and it can run again. A conversation a program opened then stays in the sidebar through its later runs.
 - To act on several, select their rows: a row's box shows when you point at the row or tab to the box, and always on a touch screen. A bar above the list then reads **N selected**, with **Unarchive**, **Delete** and **Clear selection**; it stays in view, with the search and the filters, while the list scrolls.
 - **Select all** in a group's header selects every chat in the group, including the ones not shown yet, and reads **Deselect all** while they all are. Unticking one row afterwards leaves the rest selected. What **Select all** chose covers the chats its header counted, and no other: a chat archived or opened after the count, or one that ran since, is left alone, and **Delete** skips a chat that is running.
 
 Unarchiving does not ask. Deleting always asks first, and a batch delete names how many chats it removes. Deleting removes the conversations' messages and Traces for good, along with their subagent Sessions.
 
-The page keeps up with changes made elsewhere: it updates when a conversation is archived, unarchived or deleted, or when a program opens a new one, and a row's running mark comes and goes with its run.
+The page keeps up with changes made elsewhere: it updates when a conversation is archived, unarchived or deleted, and on Background chats when a program opens a new one, and a row's running mark comes and goes with its run.
 
 ## Storage
 
@@ -220,7 +231,7 @@ Tick what to remove and select **Delete**; the confirmation names how many items
 
 ### Clean up old chats and manage chats
 
-**Manage chats** › **Review** lists the chats of your Projects by size or by last activity. Filter by agent, by **Archived** or **Not archived**, and by **Last active more than N days ago**. A chat's size is its Trace plus its scratchpad as last measured. A running chat is marked and cannot be chosen. The list shows up to 500 chats.
+**Manage chats** › **Review** lists the chats of your Projects by size or by last activity. Filter by agent, by list (**Sidebar**, **Background** or **Archived**), and by **Last active more than N days ago**. A chat's size is its Trace plus its scratchpad as last measured. A running chat is marked and cannot be chosen. The list shows up to 500 chats.
 
 **Clean up old chats** opens the same list with archived chats last active more than 30 days ago, all selected. Deleting removes the chats for good, with their Traces, scratchpads and subagent Sessions, the same way the [Archived chats](#archived-chats) page deletes them. **Archived chats** › **Open** switches to that page, where archived chats can also be restored.
 

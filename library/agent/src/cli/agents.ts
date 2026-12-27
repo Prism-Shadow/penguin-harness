@@ -29,7 +29,8 @@ export async function listAgents(client: ServerClient, projectId: string): Promi
  * the first row of which is what `chat --resume`, `session log`, `session input` and
  * `session rename` take when no session is named. A `subagent` or `company` Session is left
  * out: it is in no list of the person's (its parent's Agent panel and company mode open it),
- * so it is neither listed nor taken as the latest. Archived Sessions stay in, for `-a`.
+ * so it is neither listed nor taken as the latest. Archived Sessions stay in, for `-a`; the
+ * latest is taken from the others (`latestSession`).
  */
 export async function listAgentSessions(
   client: ServerClient,
@@ -42,6 +43,11 @@ export async function listAgentSessions(
     undefined,
   );
   return res.sessions.filter((s) => s.source !== "subagent" && s.source !== "company");
+}
+
+/** The Session a command that names none acts on: the most recent one that is not archived. */
+export function latestSession(sessions: readonly SessionInfo[]): SessionInfo | undefined {
+  return sessions.find((s) => s.category !== "archived");
 }
 
 /**

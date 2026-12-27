@@ -11,7 +11,7 @@ describe("mergeCounts", () => {
     expect(
       mergeCounts([
         { active: 2, archived: 1 },
-        { active: 3, archived: 0 },
+        { active: 3, background: 0, archived: 0 },
       ]),
     ).toEqual({ active: 5, archived: 1 });
   });

@@ -171,18 +171,13 @@ export class TaskManagerModule {
             return null;
           });
         if (listed === null) return [];
-        const archivedIds = new Set(
-          sessionsRepo
-            .listByAgent(projectId, agentId)
-            .filter((row) => row.archivedAt !== null && row.archivedAt !== undefined)
-            .map((row) => row.sessionId),
-        );
         const out: SessionSeed[] = [];
         for (const info of listed.sessions) {
-          if (archivedIds.has(info.sessionId)) continue;
+          if (info.archived) continue;
+          const background = info.category === "background";
           if (info.status === "idle") {
             if (info.source === "subagent") continue;
-            if (info.archived && !(info.source !== undefined && info.source.startsWith("page-"))) {
+            if (background && !(info.source !== undefined && info.source.startsWith("page-"))) {
               continue;
             }
           }
@@ -196,7 +191,7 @@ export class TaskManagerModule {
             createdAt: info.createdAt,
             lastActiveAt: info.lastActiveAt,
             ...(info.source !== undefined ? { source: info.source } : {}),
-            ...(info.archived ? { archived: true } : {}),
+            ...(background ? { background: true } : {}),
           });
         }
         return out;
@@ -232,9 +227,15 @@ export class TaskManagerModule {
         const row = sessionsRepo.findById(sessionId);
         return row !== null && access.canAccess(userId, row.projectId);
       },
-      killSession: (userId, sessionId) => {
+      killSession: async (userId, sessionId) => {
         const row = sessionsRepo.findById(sessionId);
         if (!row || !access.canAccess(userId, row.projectId)) return false;
+        if ((await sessionService.listingOf(row)) !== null) {
+          await sessions.archiveSessions([sessionId], { stop: true });
+          return true;
+        }
+        // A subagent or company Session is in no list, so it has nothing to be archived from: what
+        // it does is stopped, and that is all.
         for (const pending of sessions.pendingApprovals(sessionId)) {
           sessions.decideApproval(sessionId, pending.toolCall.payload.tool_call_id, "deny");
         }
@@ -245,15 +246,6 @@ export class TaskManagerModule {
         for (const sub of sessions.subagentsOf(sessionId)) {
           if (sub.running) sessions.abortSubagentRun(sessionId, sub.sessionId);
         }
-        const at = clock.now().toISOString();
-        sessionsRepo.setListing([sessionId], "archived", at);
-        channels.get(userChannelKey(userId)).publish({
-          type: "session_archived",
-          sessionId: row.sessionId,
-          projectId: row.projectId,
-          agentId: row.agentId,
-          archived: true,
-        });
         return true;
       },
       killProcess: (sessionId, processId) => sessions.killProcess(sessionId, processId),

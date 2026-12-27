@@ -1,13 +1,14 @@
 /**
- * The archive page (Settings › Archived chats, `/api/me/archived-sessions*`): every archived
- * Session of every Project the user can open, grouped by Workspace under its Project, and the
- * two batches that act on them — unarchive, and delete.
+ * The two pages of conversations that are not in the sidebar (`/api/me/archived-sessions*`):
+ * Settings › Archived chats, the ones the user archived, and Settings › Background chats, the
+ * ones a program opened (`api` / `schedule` / `cli` / `workbench`) that the user has not taken
+ * into the sidebar — every one of every Project the user can open, grouped by Workspace under its
+ * Project, and the batches that act on them: into the sidebar (`unarchive`), archive, delete.
+ * A query's `list` says which page asks; the archive is the default.
  *
- * "Archived" is the listing rule's answer (the listing rule's listCategory): a Session
- * the user archived, or one a program opened (`api` / `schedule` / `cli`) that the user has not
- * kept. Classification is the Session list's own (SessionService.archivedRows walks what
- * listSessions serves with `category: "archived"`), so the page and the sidebar can never
- * disagree about a row; an organization's rows are left out exactly as the sidebar leaves them
+ * Which list a Session is in is the listing rule's answer (listCategory). Classification is the
+ * Session list's own (SessionService.archivedRows walks what listSessions serves with that
+ * `category`), so the pages and the sidebar can never disagree about a row; an organization's rows are left out exactly as the sidebar leaves them
  * out (`excludeOrg`), and a `subagent` or `company` Session is in no list at all.
  *
  * The listing is computed on demand from the index rows the server already holds in SQLite and
@@ -32,7 +33,7 @@ import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors"
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { SessionIndex, SessionInfo, SessionStatus } from "./session.js";
-import type { ProjectSummary, SessionServiceEvent } from "./ports.js";
+import type { ProjectSummary } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import type { ListingView } from "./listing.js";
 import { compareActivityDesc } from "./session-service.js";
@@ -44,17 +45,22 @@ import {
 } from "@prismshadow/penguin-library-workspace/workspace-group";
 
 /**
- * The archive page's source filter: `user` is a conversation archived by hand (source
- * `user`, or a row whose Trace has not been read yet); the other three are what a program
- * opened. `subagent` and `company` Sessions are never archived, so never listed.
+ * The pages' source filter: `user` is a person's conversation (source `user`, or a row whose
+ * Trace has not been read yet), which only the archive holds; the others are what a program
+ * opened. `subagent` and `company` Sessions are in no list, so never here.
  */
 export type ArchivedSessionSource = "user" | "api" | "schedule" | "cli" | "workbench";
+
+/** Which conversations a query is about: those the user archived, or the background ones. */
+export type ArchivedSessionList = "archived" | "background";
 
 /** Query of GET /api/me/archived-sessions/groups, and the part every archive query shares. */
 export interface ArchivedSessionsQuery {
   /** Case-insensitive substring of the title (the DB title, else the Trace's first-prompt title); at most 200 characters. */
   q?: string;
   source?: ArchivedSessionSource;
+  /** Absent: `archived`. */
+  list?: ArchivedSessionList;
   /** One Project the user can open (404 `project_not_found` otherwise); absent = every Project they own or are a member of. */
   projectId?: string;
 }
@@ -85,7 +91,7 @@ export interface ArchivedSessionGroup {
   projectName: string;
   /** The Workspace path, as the sidebar groups it; `temp` for the merged temporary Workspaces. */
   workspace: string;
-  /** Archived Sessions in the group matching the query. */
+  /** Sessions of the asked list in the group matching the query. */
   count: number;
   /** The newest `lastActiveAt` in the group — the order the groups come in, newest first. */
   latest: string;
@@ -99,6 +105,8 @@ export interface ArchivedSessionGroup {
 
 /** GET /api/me/archived-sessions/groups. */
 export interface ArchivedSessionGroupsResponse {
+  /** The list the groups are of; a server that predates background conversations sends none. */
+  list?: ArchivedSessionList;
   groups: ArchivedSessionGroup[];
   /** Sum of the groups' counts. */
   total: number;
@@ -126,6 +134,13 @@ export type ArchivedSessionsBatch = (
   { sessionIds: string[] } | { filter: ArchivedSessionsBatchFilter }
 ) & { machineId?: string };
 
+/**
+ * POST /api/me/archived-sessions/archive: with `stop`, what the Sessions are doing is stopped
+ * first; without it, 409 `session_running` (`details.running` the number) when any is at work,
+ * and none is archived.
+ */
+export type ArchiveSessionsRequest = ArchivedSessionsBatch & { stop?: boolean };
+
 /** A batch's filter: the archive query, one group's Workspace, and the snapshot it was counted at. */
 export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
   workspace?: string;
@@ -138,10 +153,10 @@ export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
   exclude?: string[];
 }
 
-/** POST /api/me/archived-sessions/unarchive and /delete. */
+/** POST /api/me/archived-sessions/unarchive, /archive and /delete. */
 export interface ArchivedSessionsBatchResponse {
   /**
-   * Sessions acted on. Unarchive counts only the ones that were archived. Delete counts every
+   * Sessions acted on. Unarchive and archive count only the ones they moved. Delete counts every
    * named one; a filter's delete leaves a running Session alone (it is not aborted) and does not
    * count it.
    */
@@ -164,10 +179,18 @@ export interface ArchivedSessionsDeps {
   listProjects(userId: string): Promise<ProjectSummary[]>;
   /** Whether the user may open the Project (owner or member). */
   canAccess(userId: string, projectId: string): boolean;
-  sessions: Pick<SessionIndex, "listByProject" | "findById" | "setListing">;
+  sessions: Pick<SessionIndex, "listByProject" | "findById">;
+  /** Moves Sessions between the lists, and tells the Project's users (the SessionManager's). */
+  archive(sessionIds: readonly string[], opts: { stop?: boolean }): Promise<void>;
+  unarchive(sessionIds: readonly string[]): Promise<void>;
   sessionService: {
-    /** One Agent's archived rows, classified as the Session list classifies them for `view`. */
-    archivedRows(projectId: string, agentId: string, view: ListingView): Promise<ArchivedRow[]>;
+    /** One Agent's rows of one list, classified as the Session list classifies them for `view`. */
+    archivedRows(
+      projectId: string,
+      agentId: string,
+      view: ListingView,
+      list: ArchivedSessionList,
+    ): Promise<ArchivedRow[]>;
     /** One row as the Session list serves it: made only for the rows a page returns. */
     toInfo(row: SessionRow, hasTrace: boolean, view: ListingView): Promise<SessionInfo>;
     listingOf(row: SessionRow, view: ListingView): Promise<SessionCategory | null>;
@@ -181,8 +204,7 @@ export interface ArchivedSessionsDeps {
   deleteSession(row: SessionRow): Promise<SkippedPath[]>;
   /** A Session's run status: a filter's delete leaves a running one alone. */
   statusOf(sessionId: string): SessionStatus;
-  notifyProjectUsers(projectId: string, event: SessionServiceEvent): void;
-  /** The clock the keep mark and the groups' `asOf` are read from (tests pin it). */
+  /** The clock the groups' `asOf` is read from (tests pin it). */
   now?: () => string;
   /**
    * The machines a Project uses, as an admin's page asks them. Absent: this server lists its own
@@ -241,6 +263,7 @@ function queryParams(query: ArchivedSessionsQuery, extra: Record<string, string>
   const params = new URLSearchParams();
   if (query.q !== undefined) params.set("q", query.q);
   if (query.source !== undefined) params.set("source", query.source);
+  if (query.list !== undefined) params.set("list", query.list);
   if (query.projectId !== undefined) params.set("projectId", query.projectId);
   for (const [key, value] of Object.entries(extra)) params.set(key, value);
   return params.toString();
@@ -272,9 +295,9 @@ function archivedSourceOf(source: SessionSource | undefined): ArchivedSessionSou
 }
 
 /**
- * Whether a group's count taken at `until` saw this archived row, and nothing has happened to it
- * since: archived by then — by hand at `archivedAt`, or by the rule since it was created — and
- * not active after it. A Session archived, created or run after the snapshot is left alone.
+ * Whether a group's count taken at `until` saw this row, and nothing has happened to it since: in
+ * the list by then — archived at `archivedAt`, or in the background since it was created — and not
+ * active after it. A Session archived, created or run after the snapshot is left alone.
  */
 function countedBy(row: SessionRow, until: string): boolean {
   const at = Date.parse(until);
@@ -332,6 +355,7 @@ export class ArchivedSessionsService {
     });
     const total = entries.length + remote.groups.reduce((sum, group) => sum + group.count, 0);
     return {
+      list: query.list ?? "archived",
       groups,
       total,
       asOf,
@@ -380,6 +404,9 @@ export class ArchivedSessionsService {
           unreachable.set(machine.machineId, machine.alias);
           continue;
         }
+        // compat(1.0): an older version knows one list. Its groups are the archive's, the
+        // background conversations among them, and answer nothing about this one.
+        if (query.list === "background" && theirs.list !== "background") continue;
         for (const group of theirs.groups) {
           if (group.projectId !== project.projectId) continue;
           groups.push({
@@ -472,9 +499,10 @@ export class ArchivedSessionsService {
   }
 
   /**
-   * Unarchives what the target names: each one that is archived gets the keep mark (and loses
-   * its archive mark), so it is listed among the user's conversations from now on, through
-   * every later run. A named Session that is not archived is left alone and not counted.
+   * Takes what the target names into the sidebar: each one that is archived or in the background
+   * gets the keep mark (and loses its archive mark), so it is listed among the user's
+   * conversations from now on, through every later run. A named Session already there is left
+   * alone and not counted.
    */
   async unarchive(
     caller: ArchiveCaller,
@@ -482,30 +510,41 @@ export class ArchivedSessionsService {
   ): Promise<ArchivedSessionsBatchResponse> {
     if (target.machineId !== undefined) return this.onMachine(caller, target, "unarchive");
     const { rows, missing } = await this.resolve(caller, target);
-    const archived: SessionRow[] = [];
+    const ids = await this.listedAs(caller, rows, ["archived", "background"]);
+    await this.deps.unarchive(ids);
+    return { done: ids.length, missing };
+  }
+
+  /**
+   * Archives what the target names, as PATCH `archived: true` does one: what it does is stopped
+   * when `stop` says so, and it never runs again until it is unarchived. A named Session already
+   * archived is left alone and not counted.
+   */
+  async archive(
+    caller: ArchiveCaller,
+    target: ArchiveSessionsRequest,
+  ): Promise<ArchivedSessionsBatchResponse> {
+    if (target.machineId !== undefined) {
+      return this.onMachine(caller, target, "archive", target.stop ? { stop: true } : {});
+    }
+    const { rows, missing } = await this.resolve(caller, target);
+    const ids = await this.listedAs(caller, rows, ["active", "background"]);
+    await this.deps.archive(ids, { stop: target.stop === true });
+    return { done: ids.length, missing };
+  }
+
+  /** The ids of the rows that are in one of these lists. */
+  private async listedAs(
+    caller: ArchiveCaller,
+    rows: readonly SessionRow[],
+    lists: readonly SessionCategory[],
+  ): Promise<string[]> {
+    const ids: string[] = [];
     for (const row of rows) {
-      if ((await this.deps.sessionService.listingOf(row, caller.view)) === "archived") {
-        archived.push(row);
-      }
+      const list = await this.deps.sessionService.listingOf(row, caller.view);
+      if (list !== null && lists.includes(list)) ids.push(row.sessionId);
     }
-    if (archived.length > 0) {
-      const at = this.now();
-      this.deps.sessions.setListing(
-        archived.map((row) => row.sessionId),
-        "kept",
-        at,
-      );
-    }
-    for (const row of archived) {
-      this.deps.notifyProjectUsers(row.projectId, {
-        type: "session_archived",
-        sessionId: row.sessionId,
-        projectId: row.projectId,
-        agentId: row.agentId,
-        archived: false,
-      });
-    }
-    return { done: archived.length, missing };
+    return ids;
   }
 
   /**
@@ -542,15 +581,18 @@ export class ArchivedSessionsService {
   private async onMachine(
     caller: ArchiveCaller,
     target: ArchivedSessionsBatch,
-    action: "unarchive" | "delete",
+    action: "unarchive" | "archive" | "delete",
+    extra: { stop?: boolean } = {},
   ): Promise<ArchivedSessionsBatchResponse> {
     const projectId = "filter" in target ? target.filter.projectId : undefined;
     if ("filter" in target && projectId === undefined) {
       throw badRequest("A batch on a machine names its Project.");
     }
     const machine = await this.machineFor(caller, target.machineId!, projectId);
-    const body =
-      "sessionIds" in target ? { sessionIds: target.sessionIds } : { filter: target.filter };
+    const body = {
+      ...("sessionIds" in target ? { sessionIds: target.sessionIds } : { filter: target.filter }),
+      ...extra,
+    };
     return machineAnswer<ArchivedSessionsBatchResponse>(
       machine.alias,
       await machine.request("POST", `/api/me/archived-sessions/${action}`, body),
@@ -560,7 +602,7 @@ export class ArchivedSessionsService {
   /**
    * The rows a batch acts on. The ids form looks each one up and keeps the ones the user can
    * open, reporting the rest as missing (an id never says whether a Session the user cannot
-   * open exists). The filter form expands to the archived rows it matches, as the listing
+   * open exists). The filter form expands to the rows of its list it matches, as the listing
    * shows them — as its `until` count saw them, without the ones it `exclude`s.
    */
   private async resolve(
@@ -589,7 +631,7 @@ export class ArchivedSessionsService {
     return { rows, missing };
   }
 
-  /** Every archived Session the query matches, across the Projects it covers. */
+  /** Every Session of the query's list that it matches, across the Projects it covers. */
   private async matching(
     caller: ArchiveCaller,
     query: ArchivedSessionsBatchFilter,
@@ -598,7 +640,13 @@ export class ArchivedSessionsService {
     const out: ArchivedEntry[] = [];
     for (const project of await this.projectsFor(caller.userId, query.projectId)) {
       const projectName = project.name ?? project.projectId;
-      for (const entry of await this.archivedOf(project.projectId, projectName, caller.view)) {
+      const entries = await this.entriesOf(
+        project.projectId,
+        projectName,
+        caller.view,
+        query.list ?? "archived",
+      );
+      for (const entry of entries) {
         if (query.source !== undefined && archivedSourceOf(entry.source) !== query.source) {
           continue;
         }
@@ -634,28 +682,29 @@ export class ArchivedSessionsService {
   }
 
   /**
-   * One Project's archived Sessions, the user's own conversations only, each titled by its row
+   * One Project's Sessions of one list, the user's own conversations only, each titled by its row
    * or, when the row has no title, by its Trace's first prompt (the Agent Traces listing's
    * fallback), so a search can find an untitled conversation by what it asked.
    */
-  private async archivedOf(
+  private async entriesOf(
     projectId: string,
     projectName: string,
     view: ListingView,
+    list: ArchivedSessionList,
   ): Promise<ArchivedEntry[]> {
     const agentIds = new Set(this.deps.sessions.listByProject(projectId).map((r) => r.agentId));
     const out: ArchivedEntry[] = [];
     for (const agentId of agentIds) {
-      const archived = await this.deps.sessionService.archivedRows(projectId, agentId, view);
-      if (archived.length === 0) continue;
-      const titles = archived.some((a) => a.row.title === null)
+      const rows = await this.deps.sessionService.archivedRows(projectId, agentId, view, list);
+      if (rows.length === 0) continue;
+      const titles = rows.some((a) => a.row.title === null)
         ? new Map(
             this.deps.traceStore
               .listSessionsByAgent(projectId, agentId)
               .map((facts) => [facts.sessionId, facts.title]),
           )
         : null;
-      for (const entry of archived) {
+      for (const entry of rows) {
         out.push({
           ...entry,
           title: entry.row.title ?? titles?.get(entry.row.sessionId) ?? null,

@@ -48,7 +48,7 @@ import {
 } from "@prismshadow/penguin-server/cli";
 
 import { getSessionInfo, getSessionMessages, resolveSessionTarget } from "../server-session.js";
-import { SessionStream, watchTask } from "../server-task.js";
+import { SessionStream, commandHold, watchTask } from "../server-task.js";
 
 /**
  * The most recent complete assistant text of the main session (poll's snapshot); null when none
@@ -113,7 +113,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
           // Wait (silently — the snapshot is the output, not the stream) for the turn to
           // end, bounded by --timeout when given; unbounded like every waiting command
           // otherwise. A zero window skips the wait entirely: snapshot right away.
-          const stream = new SessionStream(client, sessionId, t);
+          const stream = new SessionStream(client, sessionId, t, commandHold());
           try {
             const state = await stream.waitReady();
             if (state !== "idle") {
@@ -168,7 +168,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
         return;
       }
 
-      const stream = new SessionStream(client, sessionId, t);
+      const stream = new SessionStream(client, sessionId, t, commandHold());
       const renderer = json ? undefined : new StreamRenderer(out, t);
       const texts: string[] = [];
       let interrupted = false;

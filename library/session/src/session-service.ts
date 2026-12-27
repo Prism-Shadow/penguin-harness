@@ -44,6 +44,8 @@ import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import type {
   ApprovalMode,
   MessagingChannel,
+  SessionAttachment,
+  SessionHolder,
   SessionIndex,
   SessionInfo,
   SessionOrigins,
@@ -57,6 +59,7 @@ import {
   listCategory,
   listingMarksOf,
   readRecordedSource,
+  sessionAttachment,
   sourceSeenBy,
   unrunSource,
   type ListingView,
@@ -388,13 +391,13 @@ export class SessionService {
    * Async because `source` is derived from session_meta: a registry miss (Session predating
    * this process) falls back to reading the Trace head once (see sourceOf). `traces` is the
    * list flow's one-walk discovery result; without it a miss locates the shard itself.
-   * `archived` is the listing rule's answer (listCategory), not the bare mark: a background
-   * Session the user never kept reads archived, and a subagent with a stray mark does not.
+   * `category` is the listing rule's answer (listCategory) and `archived` follows it, not the
+   * bare mark: a subagent with a stray mark reads neither.
    *
    * `orgIds` is the list flow's one-query organization map (see listSessions); without it the
    * organization is a point lookup, which is what the single-Session paths want. `view` is who
    * is reading (sourceSeenBy): a server that adopted this one sees its earlier Sessions as CLI
-   * tasks, in `source` and `archived` alike.
+   * tasks, in `source` and `category` alike.
    */
   async toInfo(
     row: SessionRow,
@@ -407,6 +410,7 @@ export class SessionService {
     const orgId = orgIds ? orgIds.get(row.sessionId) : this.deps.orgIdOfSession?.(row.sessionId);
     const backgroundTasks = this.deps.manager.backgroundTasksOf(row.sessionId);
     const pendingModel = this.deps.manager.pendingModel(row.sessionId);
+    const category = listCategory(source, listingMarksOf(row));
     return {
       sessionId: row.sessionId,
       projectId: row.projectId,
@@ -426,12 +430,49 @@ export class SessionService {
       pendingApprovalCount: this.deps.manager.pendingApprovalCount(row.sessionId),
       pendingFollowUpCount: this.deps.manager.pendingFollowUpCount(row.sessionId),
       hasTrace,
-      archived: listCategory(source, listingMarksOf(row)) === "archived",
+      archived: category === "archived",
+      ...(category !== null ? { category } : {}),
+      ...this.attachmentOf(row.sessionId, category, source),
       ...(messagingChannel !== null ? { messagingChannel } : {}),
       ...(orgId !== undefined ? { orgId } : {}),
       ...(row.client !== null && row.client !== undefined ? { client: row.client } : {}),
       ...(backgroundTasks !== undefined ? { backgroundTasks } : {}),
     };
+  }
+
+  /** The state of a Session listed at `category`, and the conversation that holds it, if one does. */
+  private attachmentOf(
+    sessionId: string,
+    category: SessionCategory | null,
+    source: SessionSource | undefined,
+  ): { attachment: SessionAttachment; heldBy?: SessionHolder } {
+    const held = this.deps.manager.isHeld(sessionId);
+    const attachment = sessionAttachment(category, source, held);
+    const heldBy = attachment === "attached" ? this.deps.manager.holderOf(sessionId) : null;
+    return { attachment, ...(heldBy !== null ? { heldBy } : {}) };
+  }
+
+  /** Publishes `session_attachment`: a Session's state as it stands now, to the Project's users. */
+  async publishAttachment(sessionId: string): Promise<void> {
+    const row = this.deps.sessions.findById(sessionId);
+    if (row === null) return;
+    const source = await this.recordedSource(row);
+    // Read again: the marks may have moved while the source was looked up.
+    const now = this.deps.sessions.findById(sessionId);
+    if (now === null) return;
+    this.deps.notifyProjectUsers?.(now.projectId, {
+      type: "session_attachment",
+      sessionId,
+      projectId: now.projectId,
+      agentId: now.agentId,
+      ...this.attachmentOf(sessionId, listCategory(source, listingMarksOf(now)), source),
+    });
+  }
+
+  /** A Session's source as recorded, for a caller holding just the row (see listingOf). */
+  async recordedSource(row: SessionRow): Promise<SessionSource | undefined> {
+    const known = this.deps.sources.get(row.sessionId) !== undefined;
+    return this.recordedSourceOf(row, known ? row.hasTrace === true : await this.hasTrace(row));
   }
 
   /**
@@ -475,7 +516,7 @@ export class SessionService {
   /**
    * The list category of a row (see listCategory): none for a `subagent` or `company` Session,
    * whatever its marks, which the list never serves; otherwise archived when the user archived
-   * it or when a program opened it and the user has not kept it, else active.
+   * it, background when a program opened it and the user has not kept it, else active.
    */
   private async categoryOf(
     row: SessionRow,
@@ -619,7 +660,7 @@ export class SessionService {
     }
 
     const want = paging ? skip + paging.limit : Infinity;
-    const counts: SessionCategoryCounts = { active: 0, archived: 0 };
+    const counts: SessionCategoryCounts = { active: 0, background: 0, archived: 0 };
     const workspaceCounts: Record<string, SessionCategoryCounts> = {};
     const workspaceLatest: Record<string, string> = {};
     const workspaceLatestActive: Record<string, string> = {};
@@ -636,7 +677,7 @@ export class SessionService {
       if (cat === null) continue;
       counts[cat] += 1;
       if (withCounts) {
-        const ws = (workspaceCounts[row.workspace] ??= { active: 0, archived: 0 });
+        const ws = (workspaceCounts[row.workspace] ??= { active: 0, background: 0, archived: 0 });
         ws[cat] += 1;
         // A path's newest Session by creation, whichever order the walk is in — and apart, its
         // newest active one: an archived Session must not move a sidebar group it is not in.
@@ -665,19 +706,19 @@ export class SessionService {
   }
 
   /**
-   * The archive page's walk (services/archived-sessions-service.ts): every row of the Agent the
-   * listing rule files as archived — the rows `listSessions` serves with `category: "archived"`
-   * and `excludeOrg`, classified the same way — with the source each was classified by and
-   * whether it has a Trace. It builds no SessionInfo: the page makes one (toInfo) only for the
-   * rows a response carries, so a request costs a classification per archived row, not a full
-   * row view per archived row. `view` is who reads it, as for listSessions.
+   * The walk of the archive and background pages (services/archived-sessions-service.ts): every
+   * row of the Agent the listing rule files under `list` — the rows `listSessions` serves with
+   * that `category` and `excludeOrg`, classified the same way — with the source each was
+   * classified by and whether it has a Trace. It builds no SessionInfo: the page makes one (toInfo) only for the
+   * rows a response carries, so a request costs a classification per row, not a full row view. `view` is who reads it, as for listSessions.
    */
   async archivedRows(
     projectId: string,
     agentId: string,
     view?: ListingView,
+    list: "archived" | "background" = "archived",
   ): Promise<ArchivedRow[]> {
-    return this.rowsInCategory(projectId, agentId, "archived", view);
+    return this.rowsInCategory(projectId, agentId, list, view);
   }
 
   /**

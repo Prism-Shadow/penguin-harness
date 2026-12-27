@@ -83,6 +83,10 @@ To bring a task back, edit the times in its file so it can fire again, then move
 
 A task that is switched off, or whose conversation was deleted, is not archived: turn it back on or change its target, and it fires again.
 
+## When the conversation is archived
+
+An [archived conversation](/chat#attached-detached-and-archived-conversations) never runs, so a task bound to one skips its runs. The task stays in the list, marked with the reason. Once the conversation is unarchived, a repeating task fires again at its next time; the runs it skipped are not made up, and a one-off task whose time passed meanwhile is missed.
+
 ## The alarm clock mark
 
 In the sidebar's conversation list, a conversation shows an alarm clock icon while it has a bound task that still has a next fire time. The mark appears whichever agent the conversation belongs to and however the list is grouped. It shows no count.

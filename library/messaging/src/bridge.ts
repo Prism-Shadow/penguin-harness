@@ -97,6 +97,7 @@ import {
   type AttachedFiles,
   type TaskAttachment,
 } from "./task-attachments.js";
+import { isHttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ChannelEvent, RecallStore, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { MessagingChannels } from "./ports.js";
 import {
@@ -188,6 +189,9 @@ export const MESSAGING_LINE_DELAY_MS = 1000;
 // accepts. It answers a message nothing of which can be delivered.
 export const MESSAGING_UNSUPPORTED_NOTICE =
   "Only text, images and files are supported for now. 目前仅支持文本、图片和文件。";
+/** Answers a message to a Session that is archived: it never runs, and only the app can unarchive it. */
+export const MESSAGING_ARCHIVED_NOTICE =
+  "This conversation is archived and cannot run. Unarchive it in PenguinHarness, then send the message again. 这个对话已归档，不能继续运行。请在 PenguinHarness 中取消归档后再发。";
 /**
  * The two ways an inbound image does not arrive, deliberately worded as two notices.
  *
@@ -1701,9 +1705,28 @@ export class MessagingBridge {
         newest === undefined ? null : newest.messageId,
       );
     } catch (err) {
+      if (isHttpError(err) && err.code === "session_archived") {
+        await this.answerArchived(entry, last);
+        return;
+      }
       // The chat hears nothing when this fires — a Session that cannot load, a Workspace that
       // is gone — so the status line is the only place the user can find out it happened.
       this.recordDeliveryFailure(entry, err, "inbound", "messaging_inbound_failed");
+    }
+  }
+
+  /**
+   * Tells the chat its Session is archived. The message is done with — unarchiving later does not
+   * run it — so the watermark moves past it as past any other.
+   */
+  private async answerArchived(entry: BridgeEntry, msg: MessagingInboundMessage): Promise<void> {
+    try {
+      await this.replyInbound(entry, msg, MESSAGING_ARCHIVED_NOTICE);
+      if (msg.messageId !== "") {
+        this.deps.repo.recordInboundWatermark(entry.sessionId, entry.channel, msg.messageId);
+      }
+    } catch (err) {
+      this.recordDeliveryFailure(entry, err, "send", "messaging_send_failed");
     }
   }
 

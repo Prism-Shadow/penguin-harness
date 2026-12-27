@@ -3,6 +3,7 @@
  */
 import { Interface, Opaque } from "@prismshadow/penguin-core/kernel";
 import type { SessionSource } from "@prismshadow/amsp";
+import type { SessionCategory } from "./contract.js";
 import type { SessionRow } from "./repos/sessions.js";
 import type {
   AmspRecord,
@@ -236,7 +237,12 @@ export abstract class SessionDrivers {
 export interface RunStarter {
   startQueuedFollowUp(sessionId: string): Promise<void>;
   startBackgroundNoticeTask(sessionId: string): Promise<void>;
+  /** Who holds the Session changed (a hold can end after the generation that took it is gone). */
+  holdChanged?(sessionId: string): void;
 }
+
+/** The holds on Sessions, by Session id: each open waiting stream's token and who it is. */
+export type SessionHoldTable = Map<string, Map<string, SessionHolder | null>>;
 
 /** AgentState: the mechanism AgentStateStore implements — the Session runtime's in-memory state, data only. */
 @Interface()
@@ -248,6 +254,8 @@ export abstract class AgentState {
   abstract readonly deletingAgents: Set<string>;
   abstract readonly deletingSessions: Set<string>;
   abstract readonly agentGenerations: Map<string, number>;
+  /** Who holds which Session (the platform library's session-holds.ts); absent on a state an older generation made. */
+  abstract holds?: SessionHoldTable;
   /** The live fragment log. */
   abstract readonly liveTail: LiveTail;
   /** The generation working on this state right now; every generation points it at itself when it takes the state over. */
@@ -344,6 +352,19 @@ export interface ModelRefDto {
  */
 export type MessagingChannel = "feishu" | "telegram" | "qq" | "wechat";
 
+/**
+ * A Session's state, by who holds it: `attached` — a conversation or a command that waits for it
+ * does (a person's conversation, one taken into the sidebar, a subagent under its parent);
+ * `detached` — it runs by itself, or did, and nobody holds it; `archived` — the user put it away,
+ * and it never runs.
+ */
+export type SessionAttachment = "attached" | "detached" | "archived";
+
+/** The conversation whose waiting command holds a Session. */
+export interface SessionHolder {
+  sessionId: string;
+}
+
 /** From packages/server (api/types.ts): one Session as the list and the single GET serve it. The contract names it, so the type lives with the contract. */
 export interface SessionInfo {
   sessionId: string;
@@ -379,9 +400,9 @@ export interface SessionInfo {
   /**
    * What kind of conversation this is, read from core session_meta — the single source of
    * truth (the DB stores no source). With the user's marks it decides where the Session is
-   * listed (`archived`): a `user` Session is in the sidebar until archived; an `api`,
-   * `schedule`, `cli` or `workbench` Session is archived until the user keeps it, and in the sidebar marked
-   * with its source once kept; a `subagent` or `company` Session is in no list — its parent's
+   * listed (`category`): a `user` Session is in the sidebar until archived; an `api`,
+   * `schedule`, `cli` or `workbench` Session is a background one until the user keeps it, and in
+   * the sidebar marked with its source once kept; a `subagent` or `company` Session is in no list — its parent's
    * Agent panel and company mode's own views open them. A Trace head that records no source
    * (written before it was required) reads as `company` for a row the organization runtime
    * opened (`client: "org"`), else as `user`; so does such a row before its first run. Absent
@@ -414,13 +435,27 @@ export interface SessionInfo {
   /** Whether a Trace record exists (a Task has been started). */
   hasTrace: boolean;
   /**
-   * Whether the Session is archived — the listing rule's answer, never the bare mark: the user
-   * archived it, or a program opened it (source `api`, `schedule`, `cli` or `workbench`) and the user has
-   * not kept it. An archived Session is left out of the sidebar and listed on the archive page
-   * (`/api/me/archived-sessions`). Always false for a `subagent` or `company` Session, which is
-   * in no list.
+   * Whether the user archived the Session: it is listed on the archive page and never runs
+   * (every start answers 409 `session_archived`). Always false for a `subagent` or `company`
+   * Session, which is in no list.
    */
   archived: boolean;
+  /**
+   * The list the Session is in, as the listing rule answers it (listing.ts). Absent for a
+   * `subagent` or `company` Session, which is in none, and from a server that predates the
+   * field (a machine's), where `archived` alone tells the sidebar's rows from the rest.
+   */
+  category?: SessionCategory;
+  /**
+   * Who holds the Session (see {@link SessionAttachment}); it says nothing about whether it
+   * works right now (`status`). Absent from a server that predates the field.
+   */
+  attachment?: SessionAttachment;
+  /**
+   * The conversation whose waiting command (`penguin run`, `penguin session input`) holds this
+   * Session. Absent when nobody holds it, or a person's own terminal does.
+   */
+  heldBy?: SessionHolder;
   /**
    * Absolute path of the session's latest Trace file (the current context shard); absent
    * when no Trace exists yet. Populated on the **single-session GET only** — list rows omit
@@ -774,6 +809,8 @@ export interface ScheduleEntry {
   def: ScheduleDefinition;
   state: ScheduleStateRow;
   queued: boolean;
+  /** The Session it is bound to is archived: its fires are skipped until that is unarchived. */
+  sessionArchived?: boolean;
 }
 
 /** SessionOrigins: the mechanism SessionSources implements. */

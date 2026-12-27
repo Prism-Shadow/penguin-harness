@@ -1,5 +1,6 @@
 /**
- * The archive page's routes (`/api/me/archived-sessions*`) and the archive marks behind them.
+ * The routes of the two pages of conversations outside the sidebar (`/api/me/archived-sessions*`):
+ * the archive, and with `list=background` the background conversations; and the marks behind them.
  *
  * Every scenario builds its own world with only the users it needs. The owner's own Project is P1.
  * A scenario that spans Projects adds the peer: a member of P1, whose own Project P2 has the owner
@@ -7,16 +8,18 @@
  * admin, a member of neither P1 nor P2, is the stranger.
  *
  * - Given Sessions of every kind, the groups count only the archived rows of the Projects the
- *   user can open — a hand-archived conversation, unkept api / schedule / cli Sessions, an api
- *   Session that never ran — by Workspace under Project, newest first; never a person's active
+ *   user can open — a person's conversation or a program's (api / schedule / cli, an api Session
+ *   that never ran) — by Workspace under Project, newest first; never an active or a background
  *   conversation, a subagent, or a Session of a Project the user cannot open.
+ * - Given programs' Sessions nobody archived, the background list counts and pages those and no
+ *   archived one, and the archive none of them.
  * - Given a group, its rows page newest first by cursor, each row exactly once.
  * - Given many archived Sessions, the counts build no Session's full view and a page builds one
  *   per row it returns.
  * - Given archived runs beside a conversation, the Session list stamps each Workspace's newest
  *   Session (the picker's) and, apart, its newest active one (the sidebar's order).
  * - Given a query, it matches a stored title and a first-prompt title; the source filter keeps
- *   one kind (`user` = archived by hand); a Project filter keeps one Project.
+ *   one kind (`user` = a person's own conversation); a Project filter keeps one Project.
  * - Given ids, unarchive keeps each archived one in the sidebar's list, through a later run;
  *   a named Session that is not archived is not counted, and an id the user cannot open is
  *   reported missing.
@@ -28,7 +31,7 @@
  *   count saw: one archived or created after it is left alone, and so is a running one, which a
  *   group's delete never aborts (deleting it by id still does); a row it excludes — unticked
  *   after Select all — stays where it is.
- * - Given a running archived Session, delete aborts its run before the files go.
+ * - Given a running background Session, delete aborts its run before the files go.
  * - Given a subagent or company Session, archiving or unarchiving it is a 409 that changes
  *   nothing.
  * - Given a change, the Project's owner and members hear `session_archived` /
@@ -121,6 +124,8 @@ describe("the archive page", () => {
       title?: string;
       prompt?: string;
       trace?: boolean;
+      /** The user archived it; without it a program's Session is in the background. */
+      archived?: boolean;
       extra?: AmspRecord[];
       /** When it was created and last active (ISO); by default each seed is a second newer. */
       at?: string;
@@ -146,6 +151,7 @@ describe("the archive page", () => {
       createdAt: stamp,
       lastActiveAt: stamp,
     });
+    if (opts.archived) t.deps.sessionsRepo.setListing([sessionId], "archived", stamp);
     if (traced) {
       const meta = {
         session_id: sessionId,
@@ -175,14 +181,33 @@ describe("the archive page", () => {
     const active = await seed(w.p1);
     const byHand = await seed(w.p1, { title: "Quarterly report" });
     expect((await w.owner.patch(`/api/sessions/${byHand}`, { archived: true })).status).toBe(200);
-    const cliA = await seed(w.p1, { source: "cli", prompt: "deploy the docs site" });
-    const cliB = await seed(w.p1, { source: "cli", workspace: "/tmp/arch-ws-b" });
-    const scheduled = await seed(w.p1, { source: "schedule", workspace: tempWorkspace(w.p1) });
-    const apiUnrun = await seed(w.p1, { client: "api", trace: false, workspace: "/tmp/arch-ws-b" });
+    const archived = true;
+    const cliA = await seed(w.p1, { source: "cli", prompt: "deploy the docs site", archived });
+    const cliB = await seed(w.p1, { source: "cli", workspace: "/tmp/arch-ws-b", archived });
+    const temp = tempWorkspace(w.p1);
+    const scheduled = await seed(w.p1, { source: "schedule", workspace: temp, archived });
+    const apiUnrun = await seed(w.p1, {
+      client: "api",
+      trace: false,
+      workspace: "/tmp/arch-ws-b",
+      archived,
+    });
     const subagent = await seed(w.p1, { source: "subagent" });
-    const peerCli = await seed(w.p2, { source: "cli", workspace: "/tmp/arch-ws-c" });
-    const hidden = await seed(w.p3, { source: "cli" });
-    return { active, byHand, cliA, cliB, scheduled, apiUnrun, subagent, peerCli, hidden };
+    const peerCli = await seed(w.p2, { source: "cli", workspace: "/tmp/arch-ws-c", archived });
+    const hidden = await seed(w.p3, { source: "cli", archived });
+    const background = await seed(w.p1, { source: "cli", workspace: "/tmp/arch-ws-bg" });
+    return {
+      active,
+      byHand,
+      cliA,
+      cliB,
+      scheduled,
+      apiUnrun,
+      subagent,
+      peerCli,
+      hidden,
+      background,
+    };
   }
 
   type Client = ReturnType<typeof apiClient>;
@@ -231,6 +256,25 @@ describe("the archive page", () => {
     expect(body.total).toBe(6);
   });
 
+  it("keeps the background conversations and the archive apart", async () => {
+    const w = await worldWithPeer();
+    const ids = await seedEveryKind(w);
+    const nightly = await seed(w.p1, { source: "schedule", workspace: "/tmp/arch-ws-bg" });
+    const body = await groups(w.owner, "?list=background");
+    expect(body.list).toBe("background");
+    expect(body.groups.map((g) => [g.projectId, g.workspace, g.count])).toEqual([
+      [w.p1, "/tmp/arch-ws-bg", 2],
+    ]);
+    const group = `list=background&projectId=${w.p1}&workspace=${enc("/tmp/arch-ws-bg")}&limit=10`;
+    const page = await rows(w.owner, group);
+    expect(page.sessions.map((s) => [s.sessionId, s.archived, s.attachment])).toEqual([
+      [nightly, false, "detached"],
+      [ids.background, false, "detached"],
+    ]);
+    expect((await rows(w.owner, `${group}&source=schedule`)).sessions).toHaveLength(1);
+    expect((await w.owner.get("/api/me/archived-sessions/groups?list=sidebar")).status).toBe(400);
+  });
+
   it("pages a group's rows newest first by cursor, each row exactly once", async () => {
     const w = await worldWithPeer();
     const ids = await seedEveryKind(w);
@@ -257,7 +301,7 @@ describe("the archive page", () => {
   it("builds a Session's full view only for the rows a page returns, however many are archived", async () => {
     const w = await world();
     for (let i = 0; i < 25; i += 1) {
-      await seed(w.p1, { source: "cli", workspace: "/tmp/arch-ws-many" });
+      await seed(w.p1, { source: "cli", workspace: "/tmp/arch-ws-many", archived: true });
     }
     const toInfo = vi.spyOn(t.deps.sessionService, "toInfo");
     try {
@@ -289,7 +333,7 @@ describe("the archive page", () => {
     const created = (id: string) => t.deps.sessionsRepo.findById(id)!.createdAt;
     expect(list.workspaceLatest?.["/tmp/arch-ws-stamp"]).toBe(created(run));
     expect(list.workspaceLatestActive?.["/tmp/arch-ws-stamp"]).toBe(created(conversation));
-    // A Workspace holding nothing but archived Sessions is recently used, but no sidebar group.
+    // A Workspace holding nothing but background Sessions is recently used, but no sidebar group.
     expect(list.workspaceLatest?.["/tmp/arch-ws-runs"]).toBe(created(onlyRuns));
     expect(list.workspaceLatestActive).not.toHaveProperty("/tmp/arch-ws-runs");
   });
@@ -308,7 +352,7 @@ describe("the archive page", () => {
         )
       ).sessions.map((s) => s.sessionId),
     ).toEqual([ids.cliA]);
-    // Archived by hand is its own kind: the program-opened rows beside it are not.
+    // A person's own conversation is its own kind: the program-opened rows beside it are not.
     expect(await counted("?source=user")).toEqual([[w.p1, "/tmp/arch-ws-a", 1]]);
     expect(await counted("?source=schedule")).toEqual([[w.p1, "temp", 1]]);
     expect(await counted("?source=api")).toEqual([[w.p1, "/tmp/arch-ws-b", 1]]);
@@ -395,10 +439,9 @@ describe("the archive page", () => {
     const w = await world();
     const ws = "/tmp/arch-ws-snapshot";
     const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
-    const counted = await seed(w.p1, { source: "cli", workspace: ws, at: ago(120) });
-    const byHand = await seed(w.p1, { workspace: ws, at: ago(110) });
-    expect((await w.owner.patch(`/api/sessions/${byHand}`, { archived: true })).status).toBe(200);
-    const running = await seed(w.p1, { source: "cli", workspace: ws, at: ago(100) });
+    const program = { source: "cli", workspace: ws } as const;
+    const counted = await seed(w.p1, { ...program, at: ago(120) });
+    const running = await seed(w.p1, { ...program, at: ago(100) });
     t.deps.manager.adopt(
       t.deps.sessionsRepo.findById(running)!,
       fakeSession(running, {
@@ -410,35 +453,38 @@ describe("the archive page", () => {
     );
     await t.deps.manager.startTask(running, [userText("long job")]);
     await waitFor(() => t.deps.manager.statusOf(running) === "running");
-    const laterByHand = await seed(w.p1, { workspace: ws, at: ago(90) });
+    const byHand = await seed(w.p1, { workspace: ws, at: ago(90), archived: true });
+    const laterByHand = await seed(w.p1, { workspace: ws, at: ago(80) });
 
-    const snapshot = await groups(w.owner, `?projectId=${w.p1}`);
-    expect(snapshot.groups.find((g) => g.workspace === ws)?.count).toBe(3);
+    const snapshot = await groups(w.owner, `?list=background&projectId=${w.p1}`);
+    expect(snapshot.groups.find((g) => g.workspace === ws)?.count).toBe(2);
     // After the count: a program opens another Session, and the user archives a conversation.
     await new Promise((resolve) => setTimeout(resolve, 5));
-    const arrived = await seed(w.p1, {
-      source: "api",
-      client: "api",
-      trace: false,
-      workspace: ws,
-      at: new Date().toISOString(),
-    });
+    const arrived = await seed(w.p1, { ...program, at: new Date().toISOString() });
     expect((await w.owner.patch(`/api/sessions/${laterByHand}`, { archived: true })).status).toBe(
       200,
     );
 
-    const filter = { projectId: w.p1, workspace: ws, until: snapshot.asOf };
-    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 2, missing: [] });
-    for (const gone of [counted, byHand]) expect(t.deps.sessionsRepo.findById(gone)).toBeNull();
-    expect(t.deps.manager.statusOf(running)).toBe("running");
-    for (const kept of [running, arrived, laterByHand]) {
-      expect(await archivedFlag(w.owner, kept), kept).toBe(true);
-    }
-    // Unarchiving the group as that count saw it reaches the running Session, and only it.
-    expect(await batch(w.owner, "unarchive", { filter })).toEqual({ done: 1, missing: [] });
-    expect(await archivedFlag(w.owner, running)).toBe(false);
-    expect(await archivedFlag(w.owner, arrived)).toBe(true);
+    const group = { projectId: w.p1, workspace: ws, until: snapshot.asOf };
+    const background = { ...group, list: "background" };
+    // The archive as that count saw it holds one, and none of the background's.
+    expect(await batch(w.owner, "delete", { filter: group })).toEqual({ done: 1, missing: [] });
+    expect(t.deps.sessionsRepo.findById(byHand)).toBeNull();
     expect(await archivedFlag(w.owner, laterByHand)).toBe(true);
+
+    expect(await batch(w.owner, "delete", { filter: background })).toEqual({
+      done: 1,
+      missing: [],
+    });
+    expect(t.deps.sessionsRepo.findById(counted)).toBeNull();
+    expect(t.deps.manager.statusOf(running)).toBe("running");
+    expect(t.deps.sessionsRepo.findById(arrived)).not.toBeNull();
+    // Keeping the group as that count saw it reaches the running Session, and only it.
+    expect(await batch(w.owner, "unarchive", { filter: background })).toEqual({
+      done: 1,
+      missing: [],
+    });
+    expect(await activeIds(w.owner, w.p1)).toEqual([running]);
     // Named by id, a running Session is still aborted and deleted.
     expect(await batch(w.owner, "delete", { sessionIds: [running] })).toEqual({
       done: 1,
@@ -451,8 +497,9 @@ describe("the archive page", () => {
     const w = await world();
     const ws = "/tmp/arch-ws-exclude";
     const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
-    const unticked = await seed(w.p1, { source: "cli", workspace: ws, at: ago(60) });
-    const chosen = await seed(w.p1, { source: "cli", workspace: ws, at: ago(50) });
+    const row = { source: "cli", workspace: ws, archived: true } as const;
+    const unticked = await seed(w.p1, { ...row, at: ago(60) });
+    const chosen = await seed(w.p1, { ...row, at: ago(50) });
     const snapshot = await groups(w.owner, `?projectId=${w.p1}`);
     const filter = { projectId: w.p1, workspace: ws, until: snapshot.asOf, exclude: [unticked] };
     expect(await batch(w.owner, "unarchive", { filter })).toEqual({ done: 1, missing: [] });

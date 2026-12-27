@@ -2,7 +2,7 @@
  * Clean up old chats and Manage chats (Settings › Storage): the conversations of the Projects
  * the user can open, by size or by last activity, to delete the ones chosen.
  *
- * - Filters on top: an Agent (every one, or one "Project › Agent"), archived or not, last active
+ * - Filters on top: an Agent (every one, or one "Project › Agent"), which list it is in, last active
  *   more than N days ago (blank for any time; applied once typing rests), and the order. Clean up
  *   old chats opens on archived, idle for a month, everything chosen; Manage chats with no filter
  *   and nothing chosen.
@@ -57,7 +57,7 @@ import { S } from "./strings";
 /** How long typing in the last-active field rests before the list is read again. */
 const DAYS_DEBOUNCE_MS = 400;
 
-const LISTINGS: readonly StorageSessionListing[] = ["all", "archived", "active"];
+const LISTINGS: readonly StorageSessionListing[] = ["all", "active", "background", "archived"];
 const SORTS: readonly StorageSessionSort[] = ["size", "age"];
 
 /** An Agent picked in the filter, as one option value: its Project and its id (neither holds a `/`). */
@@ -82,7 +82,7 @@ function parseOlderDays(text: string): number | null | undefined {
 
 /** A conversation as a review row. */
 function rowOf(row: StorageSessionRow): ReviewItem {
-  const marks = row.archived || row.running;
+  const marks = row.listing !== "active" || row.running;
   return {
     key: row.sessionId,
     title: row.title ?? S.storage.untitledChat,
@@ -90,7 +90,7 @@ function rowOf(row: StorageSessionRow): ReviewItem {
       ? {
           trail: (
             <>
-              {row.archived && <Pill>{S.storage.chats.archived}</Pill>}
+              {row.listing !== "active" && <Pill>{S.storage.chats.listing[row.listing]}</Pill>}
               {row.running && (
                 <span className="shrink-0" data-tooltip={S.storage.chats.running}>
                   <Spinner size="sm" tone="success" label={S.storage.chats.running} />

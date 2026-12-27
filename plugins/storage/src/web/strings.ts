@@ -108,8 +108,8 @@ const zh = {
     chats: {
       agentFilter: "Agent",
       allAgents: "全部 Agent",
-      listingFilter: "归档",
-      listing: { all: "全部", archived: "已归档", active: "未归档" },
+      listingFilter: "列表",
+      listing: { all: "全部", active: "左侧列表", background: "后台", archived: "已归档" },
       /** The last-active field sits in this sentence, between its two halves; blank means any time. */
       olderBefore: "最近活动早于",
       olderAfter: "天",
@@ -118,7 +118,6 @@ const zh = {
       sortFilter: "排序",
       sort: { size: "大小", age: "最近活动" },
       group: "对话",
-      archived: "已归档",
       running: "正在运行",
       truncated: (n: number): string => `只列出了前 ${n} 条`,
       empty: "没有符合条件的对话",
@@ -235,8 +234,8 @@ const en: typeof zh = {
     chats: {
       agentFilter: "Agent",
       allAgents: "All Agents",
-      listingFilter: "Archive",
-      listing: { all: "All", archived: "Archived", active: "Not archived" },
+      listingFilter: "List",
+      listing: { all: "All", active: "Sidebar", background: "Background", archived: "Archived" },
       olderBefore: "Last active more than",
       olderAfter: "days ago",
       olderDays: "Days since last activity",
@@ -244,7 +243,6 @@ const en: typeof zh = {
       sortFilter: "Sort",
       sort: { size: "Size", age: "Last activity" },
       group: "Chats",
-      archived: "Archived",
       running: "Running",
       truncated: (n: number): string => `Only the first ${n} are listed`,
       empty: "No chats match",

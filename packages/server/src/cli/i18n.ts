@@ -254,6 +254,8 @@ const en: Messages = {
       `Server error ${status} (${code})${message ? `: ${message}` : ""}`,
     noDefaultModel: () =>
       "This Project has no default model: pass --provider and --model-id, or set one with `penguin config model default --provider <group> --model-id <id>`.",
+    sessionArchived: () =>
+      "This session is archived, so it cannot run. Unarchive it first (Web App: Settings › Archived chats).",
     modelCredentialMissing: () =>
       "This model has no API key yet: set one with `penguin config model add --provider <group> --api-key <key>` (`penguin config model list` shows which models have one).",
     sessionNotFound: (ref, projectId) =>
@@ -353,6 +355,8 @@ const zh: Messages = {
       `服务器错误 ${status}（${code}）${message ? `：${message}` : ""}`,
     noDefaultModel: () =>
       "这个 Project 没有默认模型：请用 --provider 与 --model-id 指定模型，或用 `penguin config model default --provider <分组> --model-id <模型 id>` 设置默认模型。",
+    sessionArchived: () =>
+      "这个会话已归档，不能运行。请先取消归档（Web App：系统设置 › 已归档对话）。",
     modelCredentialMissing: () =>
       "这个模型还没有 API Key：请用 `penguin config model add --provider <分组> --api-key <key>` 设置（`penguin config model list` 可查看哪些模型已有）。",
     sessionNotFound: (ref, projectId) =>

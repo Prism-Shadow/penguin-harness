@@ -111,6 +111,23 @@ describe("penguin run", () => {
     expect(server.sessions.size).toBe(1);
   });
 
+  it("names the Session before it waits, and holds it under the conversation it runs in", async () => {
+    vi.stubEnv("PENGUIN_SESSION_ID", "session-2026-08-25-10-00-00-ca11e400");
+    try {
+      server.onTask = () => streamedText("the reply");
+      expect(await cli(["run", "-m", "q"])).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const { sessionId } = [...server.sessions.values()][0]!;
+    expect(out()).toContain(`session ${sessionId}\n`);
+    expect(out().indexOf(sessionId)).toBeLessThan(out().indexOf("the reply"));
+    const stream = server.requests.find((r) => r.path.endsWith("/stream"));
+    const query = new URLSearchParams(stream?.search);
+    expect(query.get("hold")).toBe("1");
+    expect(query.get("holder")).toBe("session-2026-08-25-10-00-00-ca11e400");
+  });
+
   it("--background posts and exits with the session id, no stream", async () => {
     const code = await cli(["run", "-m", "long job", "--background"]);
     expect(code).toBe(0);
@@ -230,7 +247,7 @@ describe("penguin session ls", () => {
     expect(out()).toContain("path"); // workspace tail, not the whole path column value
   });
 
-  it("leaves out the Sessions penguin run created, which are archived until kept; -a lists them", async () => {
+  it("leaves out the Sessions penguin run created, which are in the background until kept; -a lists them and says so", async () => {
     server.addSession({ sessionId: "session-2026-08-25-10-00-00-c4a70001", title: "Chat" });
     expect(await cli(["run", "-m", "batch job", "--background"])).toBe(0);
     const run = [...server.sessions.values()].find((s) => s.title !== "Chat")!;
@@ -241,7 +258,10 @@ describe("penguin session ls", () => {
 
     stdout.length = 0;
     await cli(["session", "ls", "-a"]);
-    expect(out()).toContain(run.sessionId.slice(-8));
+    const line = out()
+      .split("\n")
+      .find((l) => l.includes(run.sessionId.slice(-8)));
+    expect(line).toContain("background");
   });
 
   it("cuts a long title before an emoji that straddles the 40th character", async () => {
@@ -408,6 +428,17 @@ describe("penguin session input", () => {
     expect(code).toBe(0);
     expect(idle.tasks).toHaveLength(1);
     expect(JSON.parse(out())).toEqual({ sessionId: idle.sessionId, status: "running" });
+  });
+
+  it("to an archived Session fails, saying how to run it again", async () => {
+    const archived = server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-abcd0009",
+      archived: true,
+    });
+    server.refuseTasks.push("session_archived");
+    expect(await cli(["session", "input", "abcd0009", "-m", "hello"])).toBe(1);
+    expect(err()).toContain(t.client.sessionArchived());
+    expect(archived.tasks).toHaveLength(0);
   });
 
   it("default waits and renders the turn; an idle session gets a new task", async () => {

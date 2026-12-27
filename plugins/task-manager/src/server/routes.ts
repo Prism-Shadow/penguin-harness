@@ -232,7 +232,7 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
             !pageIds.has(session.source ?? "") &&
             !(
               session.status === "idle" &&
-              (session.archived === true || session.source === "subagent")
+              (session.background === true || session.source === "subagent")
             ),
         );
         allSessions.push(...owned, ...mine);

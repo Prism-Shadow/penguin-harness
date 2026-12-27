@@ -33,6 +33,8 @@ export interface ClientText {
   noDefaultModel(): string;
   /** 400 `model_credential_missing`: a Session created on a model no API key reaches. */
   modelCredentialMissing(): string;
+  /** 409 `session_archived`: a message, or any other start, to a Session that is archived. */
+  sessionArchived(): string;
   sessionNotFound(ref: string, projectId: string): string;
   sessionAmbiguous(ref: string, candidates: string[]): string;
   /** The SSE stream dropped and reconnecting gave up. */

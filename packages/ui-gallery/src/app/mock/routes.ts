@@ -1185,11 +1185,11 @@ const isTemp = (workspace: string) => workspace === "" || TEMP_WORKSPACE.test(wo
 
 /**
  * The server's listing rule: a subagent or company Session is in no category; otherwise the
- * row's `archived` — already the rule's answer, as the server serves it — decides.
+ * row's own `category`, which a row of the sidebar's leaves out.
  */
 function categoryOf(row: SessionInfo): SessionCategory | null {
   if (row.source === "company" || row.source === "subagent") return null;
-  return row.archived ? "archived" : "active";
+  return row.category ?? "active";
 }
 
 /** An organization's desk or ticket Session, by its owner, the durable `org` stamp or its source. */
@@ -1197,7 +1197,7 @@ const isOrgRow = (row: SessionInfo) =>
   (row.orgId ?? "") !== "" || row.client === "org" || row.source === "company";
 
 function countsOf(rows: readonly SessionInfo[]): SessionCategoryCounts {
-  const counts: SessionCategoryCounts = { active: 0, archived: 0 };
+  const counts: SessionCategoryCounts = { active: 0, background: 0, archived: 0 };
   for (const row of rows) {
     const category = categoryOf(row);
     if (category !== null) counts[category] += 1;
@@ -1429,10 +1429,14 @@ router
   });
 
 // ---------------------------------------------------------------------------------------------
-// The archive page: the demo's archived rows, grouped by Workspace under the one Project
+// Archived chats and Background chats: the demo's rows of either list, grouped by Workspace under the one Project
 // ---------------------------------------------------------------------------------------------
 
-/** The archived rows a query matches, as the server lists them: the user's own, newest activity first. */
+/** Which of the two lists a query or a batch's filter asks. */
+const listOf = (query: URLSearchParams): SessionCategory =>
+  query.get("list") === "background" ? "background" : "archived";
+
+/** The rows of its list a query matches, as the server lists them: the user's own, newest activity first. */
 function archivedRows(store: DemoStore, query: URLSearchParams): SessionInfo[] {
   const q = (query.get("q") ?? "").trim().toLowerCase();
   const source = query.get("source");
@@ -1441,7 +1445,7 @@ function archivedRows(store: DemoStore, query: URLSearchParams): SessionInfo[] {
   return store.f.sessions
     .filter(
       (s) =>
-        categoryOf(s) === "archived" &&
+        categoryOf(s) === listOf(query) &&
         !isOrgRow(s) &&
         (projectId === null || s.projectId === projectId) &&
         (source === null ||
@@ -1455,13 +1459,13 @@ function archivedRows(store: DemoStore, query: URLSearchParams): SessionInfo[] {
     .sort(byActivity);
 }
 
-/** The ids a batch names, or every archived row its filter matches but the ones it excludes. */
+/** The ids a batch names, or every row its filter matches but the ones it excludes. */
 function batchIds(store: DemoStore, body: unknown): string[] {
   const b = record(body);
   if (Array.isArray(b.sessionIds)) return b.sessionIds.filter((id) => typeof id === "string");
   const filter = record(b.filter);
   const params = new URLSearchParams();
-  for (const key of ["q", "source", "projectId", "workspace"]) {
+  for (const key of ["list", "q", "source", "projectId", "workspace"]) {
     if (typeof filter[key] === "string") params.set(key, filter[key] as string);
   }
   const excluded = new Set(Array.isArray(filter.exclude) ? filter.exclude : []);
@@ -1493,7 +1497,12 @@ router
         });
       }
     }
-    return { groups: [...groups.values()], total: rows.length, asOf: new Date().toISOString() };
+    return {
+      list: listOf(query) === "background" ? "background" : "archived",
+      groups: [...groups.values()],
+      total: rows.length,
+      asOf: new Date().toISOString(),
+    };
   })
   .get("/api/me/archived-sessions", ({ store, query }): ArchivedSessionsResponse => {
     const rows = archivedRows(store, query);
@@ -1516,11 +1525,23 @@ router
     let done = 0;
     for (const id of batchIds(store, body)) {
       const row = store.session(id);
-      if (row === undefined || categoryOf(row) !== "archived") continue;
+      if (row === undefined || (categoryOf(row) ?? "active") === "active") continue;
       store.patchSession(id, { archived: false });
       done += 1;
     }
     return { done, missing: [] };
+  })
+  .post("/api/me/archived-sessions/archive", ({ store, body }): ArchivedSessionsBatchResponse => {
+    const ids = batchIds(store, body).filter((id) => {
+      const row = store.session(id);
+      return row !== undefined && ["active", "background"].includes(categoryOf(row) ?? "");
+    });
+    const running = ids.filter((id) => store.session(id)?.status !== "idle").length;
+    if (running > 0 && record(body).stop !== true) {
+      fail(409, "session_running", "Some of these conversations are still working.");
+    }
+    for (const id of ids) store.patchSession(id, { archived: true, status: "idle" });
+    return { done: ids.length, missing: [] };
   })
   .post("/api/me/archived-sessions/delete", ({ store, body }): ArchivedSessionsBatchResponse => {
     let done = 0;

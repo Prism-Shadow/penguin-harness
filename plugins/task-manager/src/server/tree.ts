@@ -52,8 +52,8 @@ export interface SessionSeed {
   lastActiveAt: string;
   /** What opened it: a page's id (`page-…`), or the source's kind (`user`, `cli`, …). */
   source?: string;
-  /** Whether the listing rule files this Session as archived (`SessionInfo.archived`). */
-  archived?: boolean;
+  /** Whether a program opened it and the user has not kept it (`SessionInfo.category` background). */
+  background?: boolean;
 }
 
 /** One tool call the Session's engine is executing right now. */

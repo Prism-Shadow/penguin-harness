@@ -1192,12 +1192,18 @@ export type {
   ProjectsResponse,
 } from "@prismshadow/penguin-library-project/projects-routes";
 
-export type { SessionInfo } from "@prismshadow/penguin-library-session";
+export type {
+  SessionAttachment,
+  SessionHolder,
+  SessionInfo,
+} from "@prismshadow/penguin-library-session";
 
 export type {
+  ArchiveSessionsRequest,
   ArchivedSessionGroup,
   ArchivedSessionGroupServers,
   ArchivedSessionGroupsResponse,
+  ArchivedSessionList,
   ArchivedSessionSource,
   ArchivedSessionsBatch,
   ArchivedSessionsBatchFilter,

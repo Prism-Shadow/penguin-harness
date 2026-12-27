@@ -1,8 +1,14 @@
 /**
- * Settings › Personal › Archived chats: the conversations that are not in the sidebar — the ones
- * the user archived, and the ones a program opened (the Agent API, a scheduled task, `penguin
- * run`) that the user has not kept. An archived conversation shows only its title and its time;
- * unarchiving returns it to the sidebar, deleting removes it for good.
+ * The two pages of conversations that are not in the sidebar, one component:
+ *
+ * - Settings › Personal › Archived chats: the ones the user archived. They never run; one shows
+ *   only its title and its time. Unarchiving returns it to the sidebar.
+ * - Settings › Personal › Background chats: the ones a program opened (`penguin run`, a scheduled
+ *   task, the Agent API, a workbench) that the user has not taken into the sidebar, working or
+ *   finished. A row's title opens the conversation (and closes the settings); Keep in sidebar
+ *   takes it in for good, Archive puts it away — one at work is stopped, which is asked first.
+ *
+ * Deleting removes a conversation for good, on either.
  *
  * - A search box and two filters (source, Project) on top, and under them, while rows are
  *   chosen, the batch bar: both stay put while the list scrolls in its own box below, so a batch
@@ -14,16 +20,21 @@
  * - A row: a box to choose it (shown while the row is hovered or the box has keyboard focus,
  *   always on touch, and on every row while anything is chosen), the title and the time, the
  *   source as a word in a pill (on every row, a person's conversation included), a busy glyph
- *   while it runs, then a delete icon and Unarchive. Whatever is chosen, the one bar acts on it.
+ *   while it runs, then its actions. Whatever is chosen, the one bar acts on it.
  * - An admin also sees the archived chats of the machines their Projects use: a machine's group
  *   names the machine after its Workspace (`[SSH: alias]`, as the sidebar's groups do), and a
  *   machine that could not be read is named in one muted line above the list.
- * - Every delete asks first, with the count — the only red on the page; unarchive does not ask.
+ * - Every delete asks first, with the count — the only red on the page; unarchive and keep do not.
  *
  * The page's state and every request live in archived-sessions-state.ts; this renders it.
  */
 import { useEffect, useState } from "react";
-import type { ArchivedSessionGroup, SessionInfo } from "@prismshadow/penguin-server/api";
+import { useNavigate } from "react-router";
+import type {
+  ArchivedSessionGroup,
+  ArchivedSessionList,
+  SessionInfo,
+} from "@prismshadow/penguin-server/api";
 import {
   Pill,
   Button,
@@ -47,6 +58,7 @@ import {
   subscribeUserEvents,
   workspaceLabel,
   programSource,
+  rememberSessionMachine,
   nameOnMachine,
   S,
   projectDisplayName,
@@ -75,6 +87,17 @@ const SEARCH_DEBOUNCE_MS = 250;
 
 /** The source filter's choices, in the order the menu lists them. */
 const SOURCES = ["user", "api", "schedule", "cli", "workbench"] as const;
+type Source = (typeof SOURCES)[number];
+
+/** Each list's choices: a person's own conversation is never in the background. */
+const SOURCES_OF: Record<ArchivedSessionList, readonly Source[]> = {
+  archived: SOURCES,
+  background: SOURCES.filter((s) => s !== "user"),
+};
+
+/** The words in which the two pages differ; everything else reads the same. */
+const wordsOf = (list: ArchivedSessionList) =>
+  list === "background" ? S.backgroundSessions : S.archivedSessions;
 
 /** A delete waiting for its confirm: what it removes, and how many. */
 interface PendingDelete {
@@ -84,13 +107,30 @@ interface PendingDelete {
   title?: string;
 }
 
-export function ArchivedSessionsSection() {
-  const { projects } = useProject();
+/** An archive that waits for the user's word: some of what it names is at work. */
+interface PendingArchive {
+  target: ArchiveTarget;
+  running: number;
+}
+
+export function ArchivedSessionsSection({
+  list = "archived",
+  onLeave,
+}: {
+  list?: ArchivedSessionList;
+  /** A row's title was selected: the settings close, over the conversation it opens. */
+  onLeave?: () => void;
+}) {
+  const { projects, currentProject, setCurrentProjectId } = useProject();
+  const navigate = useNavigate();
+  const words = wordsOf(list);
   const [store] = useState<ArchiveStore>(() =>
-    createArchiveStore((reason, err) =>
-      toastApiError(err, { text: S.archivedSessions.actionFailed(reason) }),
+    createArchiveStore(
+      (reason, err) => toastApiError(err, { text: S.archivedSessions.actionFailed(reason) }),
+      list,
     ),
   );
+  const [pendingArchive, setPendingArchive] = useState<PendingArchive | null>(null);
   const state = useStore(store);
   const [q, setQ] = useState("");
   const [source, setSource] = useState<ArchiveFilters["source"]>(null);
@@ -139,6 +179,22 @@ export function ArchivedSessionsSection() {
       .then(() => setPendingDelete(null));
   };
 
+  const archive = async (target: ArchiveTarget, stop = false) => {
+    const { running } = await store.getState().archive(target, stop);
+    setPendingArchive(running > 0 ? { target, running } : null);
+  };
+  const archivePending = () => {
+    if (pendingArchive !== null) void archive(pendingArchive.target, true);
+  };
+
+  /** Opens a background conversation, in the Project it belongs to, over the closing settings. */
+  const openChat = (s: SessionInfo, group: ArchivedSessionGroup) => {
+    rememberSessionMachine(s.sessionId, group.machineId ?? null);
+    if (currentProject?.projectId !== s.projectId) setCurrentProjectId(s.projectId);
+    navigate(`/chat/${s.sessionId}`);
+    onLeave?.();
+  };
+
   return (
     // The page fills the dialog's pane and scrolls its list itself, below the controls; the
     // list's 4px inset keeps the focus rings of its edge controls inside the box that clips it.
@@ -150,8 +206,8 @@ export function ArchivedSessionsSection() {
             icon
             value={q}
             onChange={setQ}
-            placeholder={S.archivedSessions.search}
-            aria-label={S.archivedSessions.search}
+            placeholder={words.search}
+            aria-label={words.search}
             autoFocus={autoFocus}
             className="min-w-0 basis-full sm:flex-1 sm:basis-auto"
           />
@@ -159,13 +215,11 @@ export function ArchivedSessionsSection() {
             size="sm"
             aria-label={S.archivedSessions.sourceFilter}
             value={source ?? ""}
-            onChange={(e) =>
-              setSource(e.target.value === "" ? null : (e.target.value as (typeof SOURCES)[number]))
-            }
+            onChange={(e) => setSource(e.target.value === "" ? null : (e.target.value as Source))}
             className="min-w-0 flex-1 sm:w-36 sm:flex-none"
           >
             <option value="">{S.archivedSessions.allSources}</option>
-            {SOURCES.map((s) => (
+            {SOURCES_OF[list].map((s) => (
               <option key={s} value={s}>
                 {S.chat.sessionSource[s]}
               </option>
@@ -196,8 +250,17 @@ export function ArchivedSessionsSection() {
                 disabled={state.busy}
                 onClick={() => void store.getState().unarchive({ kind: "selection" })}
               >
-                {S.chat.unarchiveSession}
+                {list === "background" ? S.chat.keepInSidebar : S.chat.unarchiveSession}
               </Button>
+              {list === "background" && (
+                <Button
+                  size="sm"
+                  disabled={state.busy}
+                  onClick={() => void archive({ kind: "selection" })}
+                >
+                  {S.chat.archiveSession}
+                </Button>
+              )}
               <Button
                 size="sm"
                 disabled={state.busy}
@@ -217,9 +280,7 @@ export function ArchivedSessionsSection() {
         )}
 
         {state.unreachable.length > 0 && (
-          <p className="text-xs text-fg-muted">
-            {S.archivedSessions.unreachable(state.unreachable)}
-          </p>
+          <p className="text-xs text-fg-muted">{words.unreachable(state.unreachable)}</p>
         )}
       </div>
 
@@ -229,13 +290,11 @@ export function ArchivedSessionsSection() {
         ) : state.groups.length === 0 ? (
           <SettingsEmpty>
             {state.error !== null ? (
-              <FailureText
-                failure={{ ...state.error, text: S.archivedSessions.loadFailed(state.error.text) }}
-              />
+              <FailureText failure={{ ...state.error, text: words.loadFailed(state.error.text) }} />
             ) : filtered ? (
               S.archivedSessions.noMatches
             ) : (
-              S.archivedSessions.empty
+              words.empty
             )}
           </SettingsEmpty>
         ) : (
@@ -243,6 +302,7 @@ export function ArchivedSessionsSection() {
             {groups.map((group) => (
               <ArchiveGroup
                 key={groupKey(group)}
+                list={list}
                 group={group}
                 rows={state.rows.get(groupKey(group))}
                 allChosen={wholeGroupChosen(state, group)}
@@ -253,6 +313,8 @@ export function ArchivedSessionsSection() {
                 onToggle={(id) => store.getState().toggle(groupKey(group), id)}
                 onToggleAll={() => store.getState().toggleGroup(groupKey(group))}
                 onUnarchive={(target) => void store.getState().unarchive(target)}
+                onArchive={(target) => void archive(target)}
+                onOpen={openChat}
                 onDelete={askDelete}
               />
             ))}
@@ -266,6 +328,20 @@ export function ArchivedSessionsSection() {
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        open={pendingArchive !== null}
+        title={S.chat.archiveRunning.title(pendingArchive?.running ?? 1)}
+        confirmLabel={S.chat.archiveRunning.confirm}
+        cancelLabel={S.common.cancel}
+        busy={state.busy}
+        onClose={() => (state.busy ? undefined : setPendingArchive(null))}
+        onConfirm={archivePending}
+      >
+        <p className="text-sm text-fg-muted">
+          {S.chat.archiveRunning.body(pendingArchive?.running ?? 1)}
+        </p>
+      </ConfirmModal>
 
       <ConfirmModal
         open={pendingDelete !== null}
@@ -294,6 +370,7 @@ export function ArchivedSessionsSection() {
 
 /** One group: its header (Project › Workspace, the count, Select all), its page of rows, and the pager. */
 function ArchiveGroup({
+  list,
   group,
   rows,
   allChosen,
@@ -304,8 +381,11 @@ function ArchiveGroup({
   onToggle,
   onToggleAll,
   onUnarchive,
+  onArchive,
+  onOpen,
   onDelete,
 }: {
+  list: ArchivedSessionList;
   group: ArchivedSessionGroup;
   rows: GroupRows | undefined;
   /** Every Session of the group is chosen: its button deselects them all. */
@@ -318,6 +398,8 @@ function ArchiveGroup({
   onToggle: (sessionId: string) => void;
   onToggleAll: () => void;
   onUnarchive: (target: ArchiveTarget) => void;
+  onArchive: (target: ArchiveTarget) => void;
+  onOpen: (session: SessionInfo, group: ArchivedSessionGroup) => void;
   onDelete: (target: ArchiveTarget, title?: string) => void;
 }) {
   const temp = group.workspace === "temp";
@@ -386,6 +468,14 @@ function ArchiveGroup({
               busy={busy}
               onToggle={() => onToggle(s.sessionId)}
               onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
+              {...(list === "background"
+                ? {
+                    background: {
+                      onOpen: () => onOpen(s, group),
+                      onArchive: () => onArchive(rowTarget(s.sessionId)),
+                    },
+                  }
+                : {})}
               onDelete={() =>
                 onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
               }
@@ -414,7 +504,10 @@ function ArchiveGroup({
 const BOX_AT_REST =
   "opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100";
 
-/** A row: the box, the title and the time with its marks, then delete and Unarchive. */
+/**
+ * A row: the box, the title and the time with its marks, then delete and Unarchive. A background
+ * row's title opens the conversation, and its actions are delete, Archive and Keep in sidebar.
+ */
 function ArchiveRow({
   s,
   selected,
@@ -423,6 +516,7 @@ function ArchiveRow({
   onToggle,
   onUnarchive,
   onDelete,
+  background,
 }: {
   s: SessionInfo;
   selected: boolean;
@@ -431,6 +525,7 @@ function ArchiveRow({
   onToggle: () => void;
   onUnarchive: () => void;
   onDelete: () => void;
+  background?: { onOpen: () => void; onArchive: () => void };
 }) {
   const title = s.title ?? S.chat.defaultSessionTitle;
   // Every row names where it came from: a program's source, or a person's conversation.
@@ -445,7 +540,17 @@ function ArchiveRow({
       />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5 text-sm">
-          <Truncated text={title} className="min-w-0" />
+          {background ? (
+            <button
+              type="button"
+              onClick={background.onOpen}
+              className="min-w-0 text-left hover:underline"
+            >
+              <Truncated text={title} className="min-w-0" />
+            </button>
+          ) : (
+            <Truncated text={title} className="min-w-0" />
+          )}
           <Pill tone="neutral">{S.chat.sessionSource[source]}</Pill>
           {(s.status === "running" || s.status === "compacting") && (
             <span className="shrink-0" data-tooltip={S.archivedSessions.running}>
@@ -465,8 +570,13 @@ function ArchiveRow({
       >
         <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
       </button>
+      {background && (
+        <Button size="sm" disabled={busy} onClick={background.onArchive} className="shrink-0">
+          {S.chat.archiveSession}
+        </Button>
+      )}
       <Button size="sm" disabled={busy} onClick={onUnarchive} className="shrink-0">
-        {S.chat.unarchiveSession}
+        {background ? S.chat.keepInSidebar : S.chat.unarchiveSession}
       </Button>
     </li>
   );

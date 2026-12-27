@@ -378,10 +378,11 @@ describe("the mocked API", () => {
     );
     expect(first.sessions.length).toBe(3);
     expect(first.counts?.active).toBeGreaterThan(3);
-    // Archived by hand, plus the scheduled run, the evaluation nobody kept and the Test Sessions
-    // of the self-evolution round; the subagent is in no category, and the kept CLI run is one
-    // of the active rows.
-    expect(first.counts?.archived).toBe(3 + IDS.sessions.tests.length);
+    // One archived by hand; in the background the scheduled run, the evaluation nobody kept and
+    // the Test Sessions of the self-evolution round; the subagent is in no category, and the
+    // kept CLI run is one of the active rows.
+    expect(first.counts?.archived).toBe(1);
+    expect(first.counts?.background).toBe(2 + IDS.sessions.tests.length);
     expect(first.workspaceCounts).toBeDefined();
     const rest = await api.listSessions(
       project,
@@ -440,29 +441,38 @@ describe("the mocked API", () => {
     expect(plain.sessions.some((s) => s.source === "company")).toBe(true);
   });
 
-  it("lists the archived rows by group, pages a group, and unarchives and deletes them", async () => {
+  it("lists the background rows by group, pages a group, and keeps, archives and deletes them", async () => {
     const store = resetStore({ lang: "en", signedIn: true });
-    const groups = await api.listArchivedSessionGroups();
-    const archived = 3 + IDS.sessions.tests.length;
-    expect(groups.total).toBe(archived);
-    expect(groups.groups.reduce((n, g) => n + g.count, 0)).toBe(archived);
+    const list = "background" as const;
+    const count = async () => (await api.listArchivedSessionGroups({ list })).total;
+    const groups = await api.listArchivedSessionGroups({ list });
+    const background = 2 + IDS.sessions.tests.length;
+    expect(groups.total).toBe(background);
+    expect(groups.groups.reduce((n, g) => n + g.count, 0)).toBe(background);
+    expect((await api.listArchivedSessionGroups()).total).toBe(1);
     const temp = groups.groups.find((g) => g.workspace === "temp")!;
     const page = await api.listArchivedSessions({
+      list,
       projectId: temp.projectId,
       workspace: temp.workspace,
       limit: 10,
     });
     expect(page.sessions.length).toBe(temp.count);
-    expect(page.sessions.every((s) => s.archived)).toBe(true);
+    expect(page.sessions.every((s) => s.category === "background")).toBe(true);
     const first = page.sessions[0]!.sessionId;
     expect(await api.unarchiveSessions({ sessionIds: [first] })).toEqual({ done: 1, missing: [] });
-    expect(store.session(first)?.archived).toBe(false);
-    expect((await api.listArchivedSessionGroups()).total).toBe(archived - 1);
-    expect(await api.deleteSessions({ filter: { source: "schedule" } })).toEqual({
+    expect(store.session(first)?.category).toBe("active");
+    expect(await count()).toBe(background - 1);
+    expect(await api.deleteSessions({ filter: { list, source: "schedule" } })).toEqual({
       done: 1,
       missing: [],
     });
-    expect((await api.listArchivedSessionGroups()).total).toBe(archived - 2);
+    expect(await count()).toBe(background - 2);
+    const test = IDS.sessions.tests[0]!;
+    expect((await api.archiveSessions({ sessionIds: [test] })).done).toBe(1);
+    expect(store.session(test)).toMatchObject({ archived: true, attachment: "archived" });
+    expect(await count()).toBe(background - 3);
+    expect((await api.listArchivedSessionGroups()).total).toBe(2);
   });
 
   it("pages the list by last activity with a cursor, as the sidebar asks for it", async () => {

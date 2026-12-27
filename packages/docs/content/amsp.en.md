@@ -189,7 +189,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 - Without `wait`, the list is answered at once. With it, an empty list is held until a call waits, answered empty when the seconds run out, and closed if the caller goes away. `wait` is clamped to 1–60; anything but a whole number is `400`.
 - A subagent's call is listed with its `origin` and answered through the main Session's id.
 - Every call the engine runs gets an `approval_decision` record, the automatic ones included: `allow`, `deny`, or `forbidden` when the command policy vetoed the call. A program that sees a completed `tool_call` with no decision yet can poll the resource until every call has one.
-- Once the conversation is unarchived, the Web App can answer the same call; the first answer decides. The server sets no timeout.
+- The Web App can answer the same call in the conversation; the first answer decides. The server sets no timeout.
 - The cookie door lists the same calls at `GET /api/sessions/:sessionId/approvals`, and answers them at `POST /api/sessions/:sessionId/approvals/:toolCallId`.
 
 ## A run's result

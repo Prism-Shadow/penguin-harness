@@ -63,7 +63,9 @@ penguin run -m <message> [options]
 | `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `status` is `completed`, `aborted` or `failed`; a failed Task adds `error: {code, message}` from the record that ended it. `text` joins the main Session's assistant text messages, a compaction's summary excluded; when the run went on to a background report's Task, `text` is that last Task's. | — |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
-Every Session `run` creates is a CLI Session (`source: "cli"`), which is archived by rule: the Web App lists it under [Settings › Archived chats](/settings#archived-chats) rather than among the agent's conversations, and unarchiving it there keeps it in the sidebar. `penguin session ls` likewise shows it only with `-a` until it is unarchived. `penguin chat` creates ordinary conversations. The `--source benchmark` that older evaluation skills pass is accepted and ignored, with a note.
+Every Session `run` creates is a CLI Session (`source: "cli"`), which is a background conversation: the Web App lists it under [Settings › Background chats](/settings#background-chats) rather than among the agent's conversations, and **Keep in sidebar** there puts it in the sidebar. `penguin session ls` likewise shows it only with `-a` until then. While `run` waits, it holds the Session: the Session is attached, to the conversation `run` was started in when there is one, and detached once `run` ends or yields. With `--background` it is detached from the start.
+
+When `run` waits, it prints one line `session <session_id>` before the reply, so what started it can name the Session while it runs. `--json` prints no such line. `penguin chat` creates ordinary conversations. The `--source benchmark` that older evaluation skills pass is accepted and ignored, with a note.
 
 When `--timeout` expires, `run` prints what has rendered so far and a dim still-running line with the session id, then exits 0 without aborting the Task. Under `--json` it prints `{sessionId, status: "running", text}`. `--timeout 0` returns right after the POST, and under `--json` prints `{sessionId, status: "running"}` with no `text`. For a goal run, the `status` in the final JSON object is the goal outcome.
 
@@ -154,7 +156,7 @@ penguin session subagents [session_id] [options]
 
 ### penguin session ls
 
-Lists the Project's Sessions, most recently active first, for all agents or for one with `--agent-id`. Subagent and company Sessions are not listed; their parent's Agent panel and company mode open them. Columns: short id (the 8-hex tail other commands accept as a fragment), agent, title, running/idle, last active and the end of the Workspace path. Archived Sessions appear only with `-a`: the ones you archived, and, until you unarchive them in the Web App, the ones a program opened, such as those `run` creates, Agent API conversations and the new Sessions of scheduled tasks.
+Lists the Project's Sessions, most recently active first, for all agents or for one with `--agent-id`. Subagent and company Sessions are not listed; their parent's Agent panel and company mode open them. Columns: short id (the 8-hex tail other commands accept as a fragment), agent, title, running/idle, last active and the end of the Workspace path. Two kinds appear only with `-a`, and their state column says which: `background`, the ones a program opened, such as those `run` creates, Agent API conversations and the new Sessions of scheduled tasks, until you keep them in the sidebar; and `archived`, the ones you archived. An archived Session does not run: `session input`, `run --session` and `chat --resume` in it fail and say so.
 
 ```bash
 penguin session ls [options]
@@ -163,7 +165,7 @@ penguin session ls [options]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--project-id <id>` / `--agent-id <id>` | Scope. Without `--agent-id`, every agent of the Project is listed. | See [Global conventions](#global-conventions) |
-| `-a, --all` | Includes archived Sessions. | — |
+| `-a, --all` | Includes background and archived Sessions. | — |
 | `--days <n>` | Lists only Sessions whose last activity falls within the last n calendar days. Today counts as day 1, so `--days 2` covers yesterday and today, as `cost --days` does. Combines with `-a` and `--json`. | — |
 | `--json` / `--server <url>` | See [Global conventions](#global-conventions). | — |
 
@@ -448,7 +450,7 @@ penguin schedule update <name> [options]
 penguin schedule rm <name> [--project-id <id>] [--agent-id <id>] [--json] [--server <url>]
 ```
 
-`penguin schedule ls` lists the scheduled tasks of all agents, or of one with `--agent-id`. Columns: agent, name, enabled, start time, period (`once` for one-shot tasks), target (a bound Session's short id, or `new session`), last fired, and a status marker for every state other than active (`expired`, `done`, `missed` or `invalid`). Schedule files that cannot be parsed are listed too, marked `invalid`. Done, missed and expired tasks are archived by the server and soon drop out of the list; see [Finished tasks are archived](/schedules#finished-tasks-are-archived).
+`penguin schedule ls` lists the scheduled tasks of all agents, or of one with `--agent-id`. Columns: agent, name, enabled, start time, period (`once` for one-shot tasks), target (a bound Session's short id, or `new session`), last fired, and a status marker for every state other than active (`expired`, `done`, `missed` or `invalid`), or that the bound Session is archived, so the task skips its runs. Schedule files that cannot be parsed are listed too, marked `invalid`. Done, missed and expired tasks are archived by the server and soon drop out of the list; see [Finished tasks are archived](/schedules#finished-tasks-are-archived).
 
 `add`, `update` and `rm` go through the API, which writes the schedule's TOML file. The file stays the single source of truth, and the CLI acts as a validated writer, the same pattern model config and the vault follow: updates go through the system interface, validation happens at the interface layer, and hand edits stay possible. API errors are printed verbatim, so an agent gets validation right away instead of waiting for the reconcile pass that a hand edit goes through.
 

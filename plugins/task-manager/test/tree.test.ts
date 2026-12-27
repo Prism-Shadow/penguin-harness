@@ -721,20 +721,20 @@ describe("taskRoutes actions (kill session & signal process)", () => {
     ]);
   });
 
-  it("filters out idle archived or subagent sessions while keeping running CLI/subagent and page sessions", async () => {
+  it("filters out idle background or subagent sessions while keeping running CLI/subagent and page sessions", async () => {
     const app = taskRoutes(
       makeDeps({
         projectsOf: async () => [{ projectId: "demo", name: "Demo", ownerUserId: "u-1" }],
         agentsOf: async () => [{ agentId: "docs", name: "Docs" }],
         pagesOf: async () => [page("page-a")],
         sessionsOf: async () => [
-          { ...session("s-page-idle", "page-a", { status: "idle" }), archived: true },
-          { ...session("s-user-idle", "user", { status: "idle" }), archived: false },
-          { ...session("s-cli-idle", "cli", { status: "idle" }), archived: true },
-          { ...session("s-cli-running", "cli", { status: "running" }), archived: true },
-          { ...session("s-sub-idle", "subagent", { status: "idle" }), archived: false },
-          { ...session("s-sub-running", "subagent", { status: "running" }), archived: false },
-          { ...session("s-user-archived", "user", { status: "idle" }), archived: true },
+          { ...session("s-page-idle", "page-a", { status: "idle" }), background: true },
+          { ...session("s-user-idle", "user", { status: "idle" }), background: false },
+          { ...session("s-cli-idle", "cli", { status: "idle" }), background: true },
+          { ...session("s-cli-running", "cli", { status: "running" }), background: true },
+          { ...session("s-sub-idle", "subagent", { status: "idle" }), background: false },
+          { ...session("s-sub-running", "subagent", { status: "running" }), background: false },
+          { ...session("s-program-idle", "user", { status: "idle" }), background: true },
         ],
       }),
     );

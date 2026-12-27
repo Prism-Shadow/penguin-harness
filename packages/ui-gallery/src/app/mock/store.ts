@@ -11,7 +11,7 @@
 import type { ServerEvent, SessionInfo } from "@prismshadow/penguin-server/api";
 import type { VoicePolishSettings } from "../../../../web/src/api/tool-types";
 import { ApiError } from "./errors";
-import { buildFixtures, DEFAULT_MODEL, effectiveOf } from "./fixtures";
+import { ARCHIVED, buildFixtures, DEFAULT_MODEL, effectiveOf } from "./fixtures";
 import type { DemoFixtures } from "./fixtures";
 import { harnessTranscript, orgDeskTranscript } from "./harness-transcript";
 import { IDS } from "./ids";
@@ -387,6 +387,14 @@ export class DemoStore {
     const row = this.session(sessionId);
     if (!row) return undefined;
     Object.assign(row, patch);
+    // The archive mark places the row, whichever list it was in: put away, or the sidebar's.
+    if (patch.archived === true) Object.assign(row, ARCHIVED);
+    else if (patch.archived === false) {
+      Object.assign(row, {
+        category: "active",
+        attachment: "attached",
+      } satisfies Partial<SessionInfo>);
+    }
     if (patch.title !== undefined) {
       this.userChannel.event({ type: "session_title", sessionId, title: patch.title });
     }

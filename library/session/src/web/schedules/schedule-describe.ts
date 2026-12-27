@@ -11,7 +11,10 @@ import type { ScheduleItem } from "@prismshadow/penguin-library-session/schedule
 import { S, formatMonthDay, localYmd, type Locale } from "@prismshadow/penguin-web/internal";
 
 /** The fields the line reads; the rest of ScheduleItem does not change it. */
-export type ScheduleLineInput = Pick<ScheduleItem, "status" | "period" | "startAt" | "nextFireAt">;
+export type ScheduleLineInput = Pick<
+  ScheduleItem,
+  "status" | "period" | "startAt" | "nextFireAt" | "blockedReason"
+>;
 
 const HOUR = 60;
 const DAY = 24 * HOUR;
@@ -103,6 +106,9 @@ export function describeSchedule(
       : S.schedule.human.once(describeInstant(item.startAt, locale, now));
   if (item.status === "done" || item.status === "expired" || item.status === "missed")
     return `${names[item.status] ?? item.status} · ${summary}`;
+  // Armed but skipped: said where the next trigger would stand.
+  if (item.status === "active" && item.blockedReason === "session_archived")
+    return `${summary} · ${S.schedule.sessionArchived}`;
   if (item.status === "active" && item.period !== undefined && item.nextFireAt !== undefined)
     return `${summary} · ${S.schedule.human.next(describeInstant(item.nextFireAt, locale, now))}`;
   return summary;

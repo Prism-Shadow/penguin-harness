@@ -233,9 +233,13 @@ export function SchedulesTab({
                 <TableCell nowrap>
                   {/* invalid reason is folded into the hover title. */}
                   <span data-tooltip={item.invalidReason} data-tooltip-extra>
-                    <Badge {...STATUS_BADGE[item.status]}>
-                      {S.schedule.statusNames[item.status] ?? item.status}
-                    </Badge>
+                    {item.status === "active" && item.blockedReason === "session_archived" ? (
+                      <Badge {...STATUS_BADGE.disabled}>{S.schedule.sessionArchived}</Badge>
+                    ) : (
+                      <Badge {...STATUS_BADGE[item.status]}>
+                        {S.schedule.statusNames[item.status] ?? item.status}
+                      </Badge>
+                    )}
                   </span>
                 </TableCell>
                 <TableCell nowrap className="text-xs text-gray-500 dark:text-gray-400">

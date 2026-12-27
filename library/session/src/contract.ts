@@ -7,8 +7,11 @@ import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
 
-/** Session grouping category: active (normal) vs archived. */
-export type SessionCategory = "active" | "archived";
+/**
+ * The list a Session is in: `active` (the sidebar), `background` (a program opened it and the
+ * user has not taken it into the sidebar) or `archived` (the user put it away).
+ */
+export type SessionCategory = "active" | "background" | "archived";
 
 /** Session totals per category. */
 export type SessionCategoryCounts = Record<SessionCategory, number>;
@@ -206,8 +209,12 @@ export interface SessionPatchRequest {
    * `true` archives (clears the keep mark); `false` unarchives and writes the keep mark, so a
    * background Session stays in the sidebar through later runs. Announced as `session_archived`.
    * 409 `session_not_listed` on a `subagent` or `company` Session, which is in no list.
+   * An archived Session never runs: archiving one at work needs `stop` as well (else 409
+   * `session_running`, and nothing in the request is stored).
    */
   archived?: boolean;
+  /** With `archived: true`: stop the Session's runs, waiting messages, subagents and background commands first. */
+  stop?: boolean;
   /** Manual rename; non-empty string, overrides the auto-generated title. */
   title?: string;
 }
@@ -429,6 +436,11 @@ export interface SessionsBatchResponse {
 export interface SessionsArchiveRequest {
   /** The group's path, or the merged temporary group's sentinel (`temp`) — the list's `workspaceGroup`. */
   workspaceGroup: string;
+  /**
+   * Stops what the group's Sessions are doing first. Without it, 409 `session_running`
+   * (`details.running` the number) when any is at work, and none is archived.
+   */
+  stop?: boolean;
 }
 
 export interface SessionsArchiveResponse {

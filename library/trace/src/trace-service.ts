@@ -2720,7 +2720,7 @@ export class TraceService implements Traces {
     // counts AND the returned fields, so a row can never appear in a bucket its own
     // `category` denies. Every Session is listed whichever client created it, but a subagent
     // or company Session, which no category holds.
-    const counts: SessionCategoryCounts = { active: 0, archived: 0 };
+    const counts: SessionCategoryCounts = { active: 0, background: 0, archived: 0 };
     const workspaceCounts: Record<string, SessionCategoryCounts> = {};
     const factsById = new Map<string, TraceSessionFacts>();
     const visible: string[] = [];
@@ -2730,7 +2730,7 @@ export class TraceService implements Traces {
       factsById.set(id, facts);
       visible.push(id);
       counts[facts.category] += 1;
-      const ws = (workspaceCounts[facts.workspace] ??= { active: 0, archived: 0 });
+      const ws = (workspaceCounts[facts.workspace] ??= { active: 0, background: 0, archived: 0 });
       ws[facts.category] += 1;
     }
     const filtered =

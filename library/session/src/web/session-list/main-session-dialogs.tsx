@@ -132,6 +132,10 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
     deletingWorkspace,
     setDeletingWorkspace,
     deletingWorkspaceBusy,
+    archivingSession,
+    setArchivingSession,
+    archivingBusy,
+    confirmArchiveRunning,
     deletingSession,
     setDeletingSession,
     deletingBusy,
@@ -190,6 +194,19 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
           onClose={() => setRenamingWorkspace(null)}
         />
       )}
+
+      {/* Archiving a conversation at work stops it, so that is asked first */}
+      <ConfirmModal
+        open={archivingSession !== null}
+        title={S.chat.archiveRunning.title(1)}
+        confirmLabel={S.chat.archiveRunning.confirm}
+        cancelLabel={S.common.cancel}
+        busy={archivingBusy}
+        onClose={() => (archivingBusy ? undefined : setArchivingSession(null))}
+        onConfirm={() => void confirmArchiveRunning()}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">{S.chat.archiveRunning.body(1)}</p>
+      </ConfirmModal>
 
       {/* Delete chat confirmation (shared ConfirmModal) */}
       <ConfirmModal

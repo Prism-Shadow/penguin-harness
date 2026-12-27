@@ -83,6 +83,8 @@ const SECTION_ICONS: Record<HostSettingsSectionKey, string> = {
   appearance: ICONS.sun,
   /** Keyboard: shortcuts. */
   shortcuts: ICONS.keyboard,
+  /** Two cards one behind the other: conversations that run behind the ones on screen. */
+  background: ICONS.squareStack,
   /** The archive box the sidebar row's archive action wears: archived chats. */
   archived: ICONS.archive,
   /** Single person: the signed-in account. */
@@ -181,6 +183,7 @@ export function SettingsDialog({
     general: S.settings.generalTitle,
     appearance: S.settings.appearanceTitle,
     shortcuts: S.settings.shortcutsTitle,
+    background: S.settings.backgroundTitle,
     archived: S.settings.archivedTitle,
     account: S.settings.accountTitle,
     proxy: S.settings.proxyTitle,
@@ -202,6 +205,7 @@ export function SettingsDialog({
   // Pages whose rows explain themselves one by one carry none.
   const sectionInfo: Partial<Record<HostSettingsSectionKey, string>> = {
     shortcuts: S.settings.shortcutsInfo,
+    background: S.settings.backgroundInfo,
     archived: S.settings.archivedInfo,
     proxy: S.settings.proxyInfo,
     resourceLimits: S.settings.resourceLimits.info,
@@ -289,7 +293,10 @@ export function SettingsDialog({
         {current === "general" && <GeneralSection />}
         {current === "appearance" && <AppearanceSection />}
         {current === "shortcuts" && <ShortcutsSection />}
-        {current === "archived" && <ArchivedSessionsSection />}
+        {current === "background" && (
+          <ArchivedSessionsSection key="background" list="background" onLeave={onClose} />
+        )}
+        {current === "archived" && <ArchivedSessionsSection key="archived" />}
         {current === "account" && <AccountSection />}
         {current === "proxy" && <ProxySection />}
         {current === "uploads" && <UploadsSection />}

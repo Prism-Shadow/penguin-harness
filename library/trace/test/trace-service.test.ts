@@ -1033,7 +1033,7 @@ describe("trace-service", () => {
     expect(byId.has(s4)).toBe(false);
     expect(res.counts).toEqual({ active: 1, archived: 2 });
     expect(res.workspaceCounts!["/ws/one"]).toEqual({ active: 0, archived: 1 });
-    expect(res.workspaceCounts!["/ws/two"]).toEqual({ active: 1, archived: 0 });
+    expect(res.workspaceCounts!["/ws/two"]).toEqual({ active: 1, background: 0, archived: 0 });
 
     // The category filter pages within one bucket; totalSessions is the bucket's count.
     const active = await h.service.agentTraces(

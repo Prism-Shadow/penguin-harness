@@ -29,7 +29,7 @@ import {
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
-import type { Schedules, Scheduling } from "./session.js";
+import type { ScheduleEntry, Schedules, Scheduling } from "./session.js";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import {
   deleteScheduleFile,
@@ -74,7 +74,12 @@ export interface ScheduleItem {
   provider?: string;
   status: ScheduleStatus;
   invalidReason?: string;
-  /** Next scheduled fire time (ISO 8601); unset when done/missed/invalid/disabled. */
+  /**
+   * Why its fires are skipped although the task is sound: the Session it is bound to is archived,
+   * and an archived Session never runs. Gone once that is unarchived; skipped fires are not made up.
+   */
+  blockedReason?: "session_archived";
+  /** Next scheduled fire time (ISO 8601); unset when done/missed/invalid/disabled/blocked. */
   nextFireAt?: string;
   /** Most recent actual fire time (ISO 8601). */
   lastFiredAt?: string;
@@ -210,13 +215,9 @@ function nextFireAt(
   return next !== null ? new Date(next).toISOString() : undefined;
 }
 
-function toItem(
-  def: ScheduleDefinition,
-  state: ScheduleStateRow,
-  queued: boolean,
-  nowMs: number,
-): ScheduleItem {
-  const next = nextFireAt(def, state, nowMs);
+function toItem(entry: ScheduleEntry, nowMs: number): ScheduleItem {
+  const { def, state, queued, sessionArchived: blocked } = entry;
+  const next = blocked ? undefined : nextFireAt(def, state, nowMs);
   return {
     name: def.name,
     prompt: def.prompt,
@@ -230,6 +231,7 @@ function toItem(
     ...(def.provider !== undefined ? { provider: def.provider } : {}),
     status: scheduleStatus(def, state, nowMs),
     ...(state.invalidReason !== null ? { invalidReason: state.invalidReason } : {}),
+    ...(blocked ? { blockedReason: "session_archived" as const } : {}),
     ...(next !== undefined ? { nextFireAt: next } : {}),
     ...(state.lastFiredAt !== null ? { lastFiredAt: state.lastFiredAt } : {}),
     queued,
@@ -305,7 +307,7 @@ async function readItem(
 ): Promise<ScheduleItem> {
   const { entries, invalid } = await deps.scheduler.listAgent(projectId, agentId);
   const entry = entries.find((e) => e.def.name === name);
-  if (entry) return toItem(entry.def, entry.state, entry.queued, Date.now());
+  if (entry) return toItem(entry, Date.now());
   const bad = invalid.find((i) => i.name === name);
   if (bad) throw badRequest(`Invalid schedule file: ${bad.error}`);
   throw new HttpError(404, "schedule_not_found", `Schedule does not exist: ${name}`);
@@ -322,7 +324,7 @@ export function scheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
     const { entries, invalid } = await deps.scheduler.listAgent(projectId, agentId);
     const nowMs = Date.now();
     const res: SchedulesResponse = {
-      schedules: entries.map((e) => toItem(e.def, e.state, e.queued, nowMs)),
+      schedules: entries.map((e) => toItem(e, nowMs)),
       invalidFiles: invalid,
     };
     return c.json(res);
@@ -420,7 +422,7 @@ export function projectScheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
     const res: ProjectSchedulesResponse = {
       schedules: entries.map((e) => ({
         agentId: e.agentId,
-        ...toItem(e.def, e.state, e.queued, nowMs),
+        ...toItem(e, nowMs),
       })),
       invalidFiles: invalid,
     };

@@ -15,6 +15,12 @@
  * - A clash in `expired/` keeps every file: the newcomer takes a timestamped name.
  * - A file moved back with its time still past is archived again, without firing twice.
  * - When the move fails, the error is recorded, the task stays listed, and a later pass archives it.
+ *
+ * A task bound to an archived Session does not run it:
+ * - A periodic task skips its fires without an error or a queue entry, stays listed as blocked, and
+ *   fires at the first slot after the Session is unarchived; what it skipped is not made up.
+ * - A fire queued behind a running Session is dropped when that is archived meanwhile.
+ * - A one-shot whose time comes is missed.
  * All tests use doubles and a controlled clock — no real LLM / core Session.
  */
 import { existsSync } from "node:fs";
@@ -539,6 +545,69 @@ describe("scheduler", () => {
     await scheduler.tickOnce();
     expect(started).toHaveLength(1);
     expect(events.map((e) => e.event.type)).toEqual(["schedule_queued", "schedule_fired"]);
+  });
+
+  describe("a task bound to an archived Session", () => {
+    const archive = (id: string) => sessions.setListing([id], "archived", iso(nowMs));
+    const bound = async (period: string[]) => {
+      insertSession("session-1");
+      await writeFile("b", [
+        `prompt = "bound"`,
+        `enabled = true`,
+        `start_at = "${iso(T0)}"`,
+        ...period,
+        `session_id = "session-1"`,
+      ]);
+      nowMs = T0 - MIN;
+      await scheduler.tickOnce();
+    };
+
+    it("skips its fires, says why, and goes on once the Session is unarchived", async () => {
+      await bound([`period = "5m"`]);
+      archive("session-1");
+      nowMs = T0;
+      await scheduler.tickOnce();
+      nowMs = T0 + 5 * MIN;
+      await scheduler.tickOnce();
+      expect([started, errors, events]).toEqual([[], [], []]);
+      const [entry] = (await scheduler.listAgent(P, A)).entries;
+      expect(entry).toMatchObject({ sessionArchived: true, queued: false });
+      expect(entry!.state.invalidReason).toBeNull();
+
+      sessions.setListing(["session-1"], "kept", iso(nowMs));
+      nowMs = T0 + 6 * MIN;
+      await scheduler.tickOnce();
+      expect(started).toEqual([]);
+      nowMs = T0 + 10 * MIN;
+      await scheduler.tickOnce();
+      expect(started.map((s) => s.sessionId)).toEqual(["session-1"]);
+      expect((await scheduler.listAgent(P, A)).entries[0]!.sessionArchived).toBeUndefined();
+    });
+
+    it("drops the fire that waited behind the run the archive stopped", async () => {
+      await bound([`period = "5m"`]);
+      busy.add("session-1");
+      nowMs = T0;
+      await scheduler.tickOnce();
+      expect(events.map((e) => e.event.type)).toEqual(["schedule_queued"]);
+      archive("session-1");
+      busy.delete("session-1");
+      nowMs = T0 + MIN;
+      await scheduler.tickOnce();
+      expect([started, errors]).toEqual([[], []]);
+      expect((await scheduler.listAgent(P, A)).entries[0]!.queued).toBe(false);
+    });
+
+    it("misses a one-shot whose time comes", async () => {
+      await bound([]);
+      archive("session-1");
+      nowMs = T0;
+      await scheduler.tickOnce();
+      sessions.setListing(["session-1"], "kept", iso(nowMs));
+      nowMs = T0 + MIN;
+      await scheduler.tickOnce();
+      expect([started, errors]).toEqual([[], []]);
+    });
   });
 
   it("missing bound Session: records an error and marks invalid; recovers after the file is edited", async () => {

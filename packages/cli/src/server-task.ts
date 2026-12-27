@@ -79,7 +79,19 @@ export class SessionStream {
     private readonly client: ServerClient,
     private readonly sessionId: string,
     private readonly t: Messages,
+    /**
+     * Holds the Session while this stream is open: a waiting command keeps it attached. `holder`
+     * is the Session the command itself runs in, when it runs in one. Absent = only watch.
+     */
+    private readonly hold?: { holder?: string },
   ) {}
+
+  private path(): string {
+    const base = `/api/sessions/${this.sessionId}/stream`;
+    if (this.hold === undefined) return base;
+    const holder = this.hold.holder;
+    return `${base}?hold=1${holder ? `&holder=${encodeURIComponent(holder)}` : ""}`;
+  }
 
   close(): void {
     this.closed = true;
@@ -116,7 +128,7 @@ export class SessionStream {
     for (;;) {
       if (this.closed) return null;
       if (this.iterator === null) {
-        this.iterator = this.client.sse(`/api/sessions/${this.sessionId}/stream`, {
+        this.iterator = this.client.sse(this.path(), {
           ...(this.lastEventId !== undefined ? { lastEventId: this.lastEventId } : {}),
           signal: this.abort.signal,
         });
@@ -167,6 +179,12 @@ export class SessionStream {
       }
     }
   }
+}
+
+/** The hold of a command that waits: named after the Session it was started in, if any. */
+export function commandHold(): { holder?: string } {
+  const holder = process.env.PENGUIN_SESSION_ID;
+  return holder ? { holder } : {};
 }
 
 export interface WatchTaskOptions {

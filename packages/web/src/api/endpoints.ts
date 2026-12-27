@@ -188,6 +188,7 @@ import type {
   ArchivedSessionGroupServers,
   ArchivedSessionGroupsResponse,
   ArchivedSessionsBatch,
+  ArchiveSessionsRequest,
   ArchivedSessionsBatchResponse,
   ArchivedSessionsQuery,
   ArchivedSessionsResponse,
@@ -1120,7 +1121,8 @@ export const archiveWorkspaceSessions = (
     `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
     {
       method: "POST",
-      body: { workspaceGroup } satisfies SessionsArchiveRequest,
+      // Asked for in a dialog that says so: what still works is stopped first.
+      body: { workspaceGroup, stop: true } satisfies SessionsArchiveRequest,
       server: machineId,
     },
   );
@@ -1237,10 +1239,10 @@ export const deleteSession = (sessionId: string) =>
     method: "DELETE",
   });
 
-// The archive page (Settings › Archived chats) -------------------------------------------
+// Settings › Background chats and › Archived chats (a query's `list` says which) ----------
 
 /**
- * The archive page's groups — one Workspace of one Project each — with their counts, newest
+ * One list's groups — one Workspace of one Project each — with their counts, newest
  * first: this server's and the machines' (`servers` narrows it to one side).
  */
 export const listArchivedSessionGroups = (
@@ -1248,11 +1250,17 @@ export const listArchivedSessionGroups = (
   servers?: ArchivedSessionGroupServers,
 ) =>
   apiFetch<ArchivedSessionGroupsResponse>("/api/me/archived-sessions/groups", {
-    query: { q: query.q, source: query.source, projectId: query.projectId, servers },
+    query: {
+      list: query.list,
+      q: query.q,
+      source: query.source,
+      projectId: query.projectId,
+      servers,
+    },
   });
 
 /**
- * One group's archived Sessions, newest activity first, continuing below `before` (the last row
+ * One group's Sessions, newest activity first, continuing below `before` (the last row
  * held). A machine's group names its `machineId`: this server reads the page from that machine.
  */
 export const listArchivedSessions = (
@@ -1266,6 +1274,7 @@ export const listArchivedSessions = (
 ) =>
   apiFetch<ArchivedSessionsResponse>("/api/me/archived-sessions", {
     query: {
+      list: query.list,
       q: query.q,
       source: query.source,
       projectId: query.projectId,
@@ -1276,14 +1285,24 @@ export const listArchivedSessions = (
     },
   });
 
-/** Unarchives the named Sessions, or every archived one a filter matches: they return to the sidebar for good. */
+/** Takes the named Sessions, or every one a filter matches, into the sidebar for good: unarchived, or out of the background. */
 export const unarchiveSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/unarchive", {
     method: "POST",
     body: target,
   });
 
-/** Deletes the named Sessions, or every archived one a filter matches, with their subagent children. */
+/**
+ * Archives the named Sessions, or every one a filter matches. Without `stop`, one that is at work
+ * refuses the whole batch (409 `session_running`, `details.running` of them) and nothing changes.
+ */
+export const archiveSessions = (target: ArchiveSessionsRequest) =>
+  apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/archive", {
+    method: "POST",
+    body: target,
+  });
+
+/** Deletes the named Sessions, or every a filter matches, with their subagent children. */
 export const deleteSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/delete", {
     method: "POST",

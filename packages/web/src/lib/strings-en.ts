@@ -628,6 +628,14 @@ export const en: Strings = {
       `These machines can't be reached right now, so their archived chats aren't listed: ${machines.join(", ")}`,
   },
 
+  backgroundSessions: {
+    search: "Search background chats",
+    empty: "No background chats",
+    loadFailed: (reason: string): string => `Could not read the background chats: ${reason}`,
+    unreachable: (machines: string[]): string =>
+      `These machines can't be reached right now, so their background chats aren't listed: ${machines.join(", ")}`,
+  },
+
   tracePanel: {
     empty: "No traces yet",
     emptyHint: "This session has not produced a Trace file yet",
@@ -658,8 +666,11 @@ export const en: Strings = {
     appearanceTitle: "Appearance",
     shortcutsTitle: "Keyboard shortcuts",
     archivedTitle: "Archived chats",
+    backgroundTitle: "Background chats",
+    backgroundInfo:
+      "Chats opened by penguin run, a scheduled task, the API or a workbench. They run by themselves and are not in the sidebar; the running and the finished ones are both here. Select a title to open the chat. Keep in sidebar moves it to the sidebar, and later runs leave it there.",
     archivedInfo:
-      "Chats that are not in the sidebar: the ones you archived, and the ones a program opened (the API, scheduled tasks, penguin run) until you unarchive them. An archived chat shows only its title and time; unarchived, it returns to the sidebar and later runs leave it there.",
+      "The chats you archived. An archived chat never runs and shows only its title and time; unarchived, it returns to the sidebar and can go on.",
     /** The Shortcuts page's "?": where bindings live, when a change reaches other browsers, and the browser's own claims. */
     shortcutsInfo:
       "Saved per account and per platform. A change applies here at once, and in your other browsers and the desktop app on their next load. Chords the browser reserves (Ctrl+W / ⌘W) work only in the desktop app; chords it also uses (Ctrl+P / ⌘P) replace its function in a browser tab. The list marks both.",
@@ -2453,7 +2464,7 @@ export const en: Strings = {
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
-      "External programs can talk to this agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
+      "External programs can talk to this agent with the URL, a key and the Agent ID; the conversations run in the background, listed in Settings › Background chats.",
     apiOwnerOnly: "Only the Project owner can change these settings.",
     apiAdminOff:
       "An admin has turned the Agent API off for this server: every API request is refused, and the settings and keys here are kept.",
@@ -2505,7 +2516,7 @@ export const en: Strings = {
     apiOn: "API access on",
     apiTry: "Try it",
     apiTryHint:
-      "Runs the route a program calls, your sign-in in place of a key, and shows what it receives; the conversation is archived, listed in Archived chats.",
+      "Runs the route a program calls, your sign-in in place of a key, and shows what it receives; the conversation is listed in Settings › Background chats.",
     apiTryExample: "What time is it now?",
     apiTryRun: "Run",
     apiTryStop: "Stop",
@@ -3219,6 +3230,7 @@ export const en: Strings = {
       missed: "Missed",
       invalid: "Invalid",
     } as Record<string, string>,
+    sessionArchived: "Chat archived, not firing",
     queued: "Queued",
     once: "One-off",
     newSession: "New session",
@@ -4587,7 +4599,7 @@ export const en: Strings = {
     browseWorkspaceFiles: "Browse files",
     deleteWorkspaceConfirm: (name: string, count: number) =>
       count > 0
-        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
+        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived, after what is running in them is stopped; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
         : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`,
     deleteWorkspaceArchived: (count: number) =>
       `Archived ${count === 1 ? "1 chat" : `${count} chats`}. Unarchive them under Archived chats.`,
@@ -5454,6 +5466,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Delete draft "${title}"? Unsent content will be discarded.`,
     archiveSession: "Archive",
     unarchiveSession: "Unarchive",
+    keepInSidebar: "Keep in sidebar",
+    backgroundNotice: "Background chat, not in the sidebar",
+    archiveRunning: {
+      title: (n: number): string =>
+        n === 1 ? "Archive and stop this chat?" : `Archive and stop ${n} chats?`,
+      body: (n: number): string =>
+        `${n === 1 ? "This chat is" : `${n} of these chats are`} still working. Archiving stops the run under way, the background commands and the subagents, and drops the messages still waiting. Other chats opened with penguin run go on in the background.`,
+      confirm: "Archive and stop",
+    },
     /** Per-row ellipsis overflow menu (pin / rename / archive / delete live inside it) and the row-level pin. */
     pinSession: "Pin",
     unpinSession: "Unpin",
@@ -5472,7 +5493,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       workbench: "Workbench",
     },
     archivedStub: {
-      note: "This chat is archived. Unarchive it to read it; it returns to the sidebar.",
+      note: "This chat is archived and does not run. Unarchive it to read it and go on; it returns to the sidebar.",
     },
     /** The skills note's fixed phrase (the count picks the plural); the skill names follow it as `nameList`. */
     skillsLabel: (count: number): string => `Using skill${count === 1 ? "" : "s"}`,
@@ -7165,6 +7186,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       reveal_failed: "Could not open the folder.",
       workspace_missing: "This Session's Workspace no longer exists.",
       workspace_not_found: "That Workspace does not exist, or is not a directory.",
+      session_archived: "This chat is archived and does not run. Unarchive it first.",
+      session_running: "This chat is still running. Stop it first.",
       session_not_found: "This Session no longer exists, or you do not have access.",
       session_forbidden: "You do not have access to this Session.",
       session_deleting: "This Session is being deleted.",

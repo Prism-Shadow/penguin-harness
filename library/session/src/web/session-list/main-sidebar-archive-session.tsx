@@ -1,5 +1,6 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
+  ApiError,
   api,
   failureNode,
   forgetSession,
@@ -44,6 +45,9 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     deletingSession,
     setDeletingSession,
     setDeletingBusy,
+    archivingSession,
+    setArchivingSession,
+    setArchivingBusy,
     deletingDraft,
     setDeletingDraft,
     renamingSession,
@@ -54,20 +58,37 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   } = scope;
 
   /**
-   * Archive: persists immediately and moves the row out of the list in place (fails silently;
-   * the next list refresh self-corrects). Archiving the conversation on screen leaves it for a
-   * new chat, as the New chat button does — it is filed away, not something to read on; only
-   * its URL, opened again later, shows the archived stub.
+   * Archive: persists immediately and moves the row out of the list in place. An archived
+   * conversation never runs, so one that is at work asks first: the server says it is (the row's
+   * own state may be behind), and `stop` answers that. Archiving the conversation on screen leaves
+   * it for a new chat, as the New chat button does — it is filed away, not something to read on;
+   * only its URL, opened again later, shows the archived stub.
    */
-  const archiveSession = async (s: SessionInfo) => {
+  const archiveSession = async (s: SessionInfo, stop = false): Promise<void> => {
     try {
-      const res = await api.patchSession(s.sessionId, { archived: true });
+      const res = await api.patchSession(s.sessionId, {
+        archived: true,
+        ...(stop ? { stop: true } : {}),
+      });
       // Leave first, so the page never paints the stub for the row it is about to drop.
       if (activeSessionId === s.sessionId) newChat();
       replace(res.session);
-    } catch {
-      /* Ignore: non-critical operation */
+    } catch (err) {
+      if (!stop && err instanceof ApiError && err.code === "session_running") {
+        setArchivingSession(s);
+        return;
+      }
+      toastApiError(err);
     }
+  };
+
+  /** The archive of a conversation at work, once the user agreed that it is stopped. */
+  const confirmArchiveRunning = async () => {
+    if (!archivingSession) return;
+    setArchivingBusy(true);
+    await archiveSession(archivingSession, true);
+    setArchivingBusy(false);
+    setArchivingSession(null);
   };
 
   const confirmRename = async (title: string) => {
@@ -212,6 +233,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   return {
     ...scope,
     archiveSession,
+    confirmArchiveRunning,
     confirmRename,
     confirmDeleteSession,
     go,

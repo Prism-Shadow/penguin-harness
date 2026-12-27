@@ -32,6 +32,7 @@ import {
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
+import { BackgroundSessionNotice } from "../background-session-notice";
 import type { MainChatView } from "./main-chat-view";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -293,6 +294,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                 stream retrying in silence. */}
                               {!draft && pageMachineId !== null && (
                                 <MachineRestartNotice machineId={pageMachineId} />
+                              )}
+                              {offline === null && (
+                                <BackgroundSessionNotice session={selected} onKept={replace} />
                               )}
                               {stream.goal && <GoalStatusBanner goal={stream.goal} />}
                               {input}

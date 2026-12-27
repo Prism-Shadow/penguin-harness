@@ -15,6 +15,7 @@ import type {
 } from "@prismshadow/penguin-server/cli";
 import {
   getSessionInfo,
+  latestSession,
   listAgentSessions,
   resolveSessionRef,
   ServerClient,
@@ -150,7 +151,7 @@ export { getSessionInfo };
 /**
  * The session `session log` / `input` / `rename` act on: an explicit reference (full id or
  * unique fragment) resolves as everywhere else, and omitting it means the agent's most
- * recently active session — the same default `chat --resume` carries, off the same listing
+ * recently active session that is not archived — the same default `chat --resume` carries, off the same listing
  * (which leaves subagent and company sessions out). (`rename` passes PENGUIN_SESSION_ID as the reference when it is set.)
  * The chosen id is announced on stderr as a dim `[latest]` line so the target is never
  * ambiguous and `--json` on stdout stays parseable.
@@ -165,7 +166,7 @@ export async function resolveSessionTarget(
 ): Promise<string | null> {
   const { ref, projectId, agentId } = args;
   if (ref !== undefined) return await resolveSessionRef(client, projectId, ref, t);
-  const latest = (await listAgentSessions(client, projectId, agentId))[0];
+  const latest = latestSession(await listAgentSessions(client, projectId, agentId));
   if (latest === undefined) {
     process.stderr.write(`${t.error(t.client.noSessionsYet(agentId, projectId))}\n`);
     process.exitCode = 1;

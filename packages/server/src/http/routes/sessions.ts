@@ -18,6 +18,7 @@ import type {
   Schedules,
   SessionServiceEvent,
   SessionDrivers,
+  SessionHolder,
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session";
@@ -285,7 +286,7 @@ async function sessionCompactionThreshold(
 }
 
 /** Accepted `category` query values of the list endpoint (SessionCategory, spelled out for validation). */
-const SESSION_CATEGORIES: readonly SessionCategory[] = ["active", "archived"];
+const SESSION_CATEGORIES: readonly SessionCategory[] = ["active", "background", "archived"];
 
 /** Accepted `order` query values of the list endpoint (SessionListOrder, spelled out for validation). */
 const SESSION_LIST_ORDERS: readonly SessionListOrder[] = ["created", "activity"];
@@ -781,7 +782,8 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.post("/", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    const { workspaceGroup } = await readJson(c);
+    const body = await readJson(c);
+    const { workspaceGroup } = body;
     if (typeof workspaceGroup !== "string" || workspaceGroup.trim() === "") {
       throw badRequest("workspaceGroup must be a non-empty string.");
     }
@@ -789,11 +791,12 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       {
         sessions: deps.sessionsRepo,
         activeRows: (p, agentId, view) => deps.sessionService.activeRows(p, agentId, view),
-        notifyProjectUsers: (p, event) => deps.projectEvents.notifyProjectUsers(p, event),
+        archive: (ids, opts) => deps.manager.archiveSessions(ids, opts),
       },
       projectId,
       workspaceGroup,
       listingViewOfRequest(c),
+      { stop: optionalBoolean(body, "stop") === true },
     );
     return c.json({ done } satisfies SessionsArchiveResponse);
   });
@@ -932,6 +935,24 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     return readableSession(row, c.var.user, deps.access);
   };
 
+  /**
+   * The conversation a waiting command belongs to, as its stream names it (`holder`, the
+   * PENGUIN_SESSION_ID an Agent's commands run with): one this caller can open, of the same
+   * Project. Anything else holds the Session without a name.
+   */
+  const holderOf = (c: Context<AppEnv>, row: SessionRow): SessionHolder | null => {
+    const id = c.req.query("holder");
+    const holder = id ? deps.sessionsRepo.findById(id) : null;
+    if (holder === null || holder.sessionId === row.sessionId) return null;
+    if (holder.projectId !== row.projectId) return null;
+    try {
+      readableSession(holder, c.var.user, deps.access);
+      return { sessionId: holder.sessionId };
+    } catch {
+      return null;
+    }
+  };
+
   app.get("/:sessionId", async (c) => {
     const row = resolveSession(c);
     const hasTrace = await deps.sessionService.hasTrace(row);
@@ -963,6 +984,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const sandbox = parseSandboxPick(body);
     const archivedRaw = (body as Record<string, unknown>).archived;
     const archived = typeof archivedRaw === "boolean" ? archivedRaw : undefined;
+    const stop = optionalBoolean(body, "stop") === true;
     const titleRaw = (body as Record<string, unknown>).title;
     const title = titleRaw === undefined ? undefined : sessionTitle(titleRaw);
     if (
@@ -998,6 +1020,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       );
     }
     let updated: SessionRow = { ...row };
+    // First of the writes, since it can still refuse (409 `session_running` for a Session at work
+    // without `stop`): a refused request stores nothing. Archiving clears the keep mark and
+    // unarchiving writes it, so a background Session the user took into the sidebar stays there
+    // through every later run.
+    if (archived === true) await deps.manager.archiveSessions([row.sessionId], { stop });
+    if (archived === false) await deps.manager.unarchiveSessions([row.sessionId]);
     if (title !== undefined) {
       // Manual renaming takes priority over auto-generation: TitleGenerator only ever replaces the fallback title it wrote itself, never a manual rename.
       deps.sessionsRepo.updateTitle(row.sessionId, title);
@@ -1028,24 +1056,6 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       deps.sessionsRepo.updateThinkingLevel(row.sessionId, thinkingLevel);
       deps.manager.setThinkingLevel(row.sessionId, thinkingLevel);
       updated = { ...updated, thinkingLevel };
-    }
-    if (archived !== undefined) {
-      // Archiving clears the keep mark and unarchiving writes it: a background Session the user
-      // unarchived stays in the sidebar through every later run.
-      const at = new Date().toISOString();
-      deps.sessionsRepo.setListing([row.sessionId], archived ? "archived" : "kept", at);
-      updated = {
-        ...updated,
-        archivedAt: archived ? at : null,
-        keptAt: archived ? null : at,
-      };
-      deps.projectEvents.notifyProjectUsers(row.projectId, {
-        type: "session_archived",
-        sessionId: row.sessionId,
-        projectId: row.projectId,
-        agentId: row.agentId,
-        archived,
-      } satisfies SessionServiceEvent);
     }
     const hasTrace = await deps.sessionService.hasTrace(updated);
     // Re-read after the writes (and after the awaits above): a run finishing anywhere in
@@ -1298,6 +1308,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     ];
     return sseEndpoint(c, channel, {
       initialEvents,
+      ...(c.req.query("hold") === "1"
+        ? { onOpen: () => deps.manager.holdSession(row.sessionId, holderOf(c, row)) }
+        : {}),
       // The Web App's own stream: images go as links, not as the bytes (stream-images.ts).
       imageLinks: { images: streamImagesOf(channel), sessionId: row.sessionId },
       revocation: streamRevocation(c, c.var.user, deps),
@@ -2287,8 +2300,8 @@ export class SessionApiRoutes {
         canAccess: (userId, projectId) => access.canAccess(userId, projectId),
         sessions: sessionsRepo,
         sessionService: {
-          archivedRows: (projectId, agentId, view) =>
-            sessionService.archivedRows(projectId, agentId, view),
+          archivedRows: (projectId, agentId, view, list) =>
+            sessionService.archivedRows(projectId, agentId, view, list),
           toInfo: (row, hasTrace, view) => sessionService.toInfo(row, hasTrace, undefined, view),
           listingOf: (row, view) => sessionService.listingOf(row, view),
         },
@@ -2302,8 +2315,8 @@ export class SessionApiRoutes {
             } satisfies SessionServiceEvent),
           ),
         statusOf: (sessionId) => manager.statusOf(sessionId),
-        notifyProjectUsers: (projectId, event) =>
-          projectEvents.notifyProjectUsers(projectId, event),
+        archive: (sessionIds, opts) => manager.archiveSessions(sessionIds, opts),
+        unarchive: (sessionIds) => manager.unarchiveSessions(sessionIds),
         machines: async (projectId) =>
           (await machines.projectApis(projectId)).map(({ machineId, alias, api }) => ({
             machineId,

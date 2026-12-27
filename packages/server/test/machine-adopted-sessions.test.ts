@@ -1,17 +1,18 @@
 /**
- * A machine's Sessions as the server that adopted it reads them, and the archive page that lists
- * them beside its own.
+ * A machine's Sessions as the server that adopted it reads them, and the page of background
+ * conversations that lists them beside its own (the archive page is the same routes with the other
+ * list).
  *
  * Two apps: the machine (its own Sessions, its own admin) and the server that adopted it, whose
  * machines node hands out a client to the machine's API — the machine app itself, called with its
  * admin's session and the adoption time, the way machines/service.ts projectApis builds one.
  *
  * - Given Sessions a machine held before it was adopted and one created after, a read carrying
- *   the adoption time files the earlier person's conversation away as a CLI task (list, counts,
- *   row), keeps the later one active, and leaves a program's Session its own source; the
+ *   the adoption time puts the earlier person's conversation in the background as a CLI task (list,
+ *   counts, row), keeps the later one active, and leaves a program's Session its own source; the
  *   machine's own reads (no adoption time) see every one as before.
- * - Given such a Session unarchived by the adopter, it stays in the list on every later read.
- * - Given an admin of the adopter, the archive groups include the machine's, marked with the
+ * - Given such a Session kept by the adopter, it stays in the list on every later read.
+ * - Given an admin of the adopter, the groups include the machine's, marked with the
  *   machine and the time it counted them and named by the adopter's Project, and the total counts
  *   them; a member sees none of them, and naming the machine is a 404 that reaches nothing.
  * - Given a machine group, its page is the machine's, and a batch on it acts on the machine:
@@ -176,7 +177,7 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
     const row = async (sessionId: string, adopted: boolean) =>
       (await json<SessionResponse>(list(`/api/sessions/${sessionId}`, adopted))).session;
 
-    it("files a conversation from before the adoption away as a CLI task, for the adopter only", async () => {
+    it("puts a conversation from before the adoption in the background as a CLI task, for the adopter only", async () => {
       const workspace = fresh("adopt-own");
       const before = await seed(machine, { at: BEFORE, workspace });
       const after = await seed(machine, { at: AFTER, workspace });
@@ -184,39 +185,43 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
 
       expect(await activeIds(true)).toContain(after);
       expect(await activeIds(true)).not.toContain(before);
-      expect(await row(before, true)).toMatchObject({ source: "cli", archived: true });
-      expect(await row(after, true)).toMatchObject({ source: "user", archived: false });
-      expect(await row(apiBefore, true)).toMatchObject({ source: "api", archived: true });
+      expect(await row(before, true)).toMatchObject({ source: "cli", category: "background" });
+      expect(await row(after, true)).toMatchObject({ source: "user", category: "active" });
+      expect(await row(apiBefore, true)).toMatchObject({ source: "api", category: "background" });
       const counted = await json<SessionsResponse>(
         list(`/api/projects/${PROJECT}/agents/${AGENT}/sessions?category=active&counts=1`, true),
       );
-      expect(counted.workspaceCounts?.[workspace]).toEqual({ active: 1, archived: 2 });
+      expect(counted.workspaceCounts?.[workspace]).toEqual({
+        active: 1,
+        background: 2,
+        archived: 0,
+      });
 
       // The machine's own pages and CLI see what they always saw.
       expect(await activeIds(false)).toEqual(expect.arrayContaining([before, after]));
-      expect(await row(before, false)).toMatchObject({ source: "user", archived: false });
+      expect(await row(before, false)).toMatchObject({ source: "user", category: "active" });
     });
 
-    it("keeps one the adopter unarchived in the list on every later read", async () => {
+    it("keeps one the adopter moved to the sidebar in the list on every later read", async () => {
       const before = await seed(machine, { at: BEFORE, workspace: fresh("adopt-kept") });
       const kept = await json<SessionResponse>(
         asAdopter("PATCH", `/api/sessions/${before}`, { archived: false }),
       );
-      expect(kept.session).toMatchObject({ source: "cli", archived: false });
+      expect(kept.session).toMatchObject({ source: "cli", category: "active" });
       expect(await activeIds(true)).toContain(before);
       expect(await activeIds(false)).toContain(before);
     });
   });
 
-  describe("the adopter's archive page", () => {
-    const groups = async (cookie: string, qs = "") =>
+  describe("the adopter's page of background conversations", () => {
+    const groups = async (cookie: string, qs = "?list=background") =>
       json<ArchivedSessionGroupsResponse>(
         apiClient(adopter.app, cookie).get(`/api/me/archived-sessions/groups${qs}`),
       );
     const machineGroup = (body: ArchivedSessionGroupsResponse, workspace: string) =>
       body.groups.find((g) => g.machineId === MACHINE && g.workspace === workspace);
 
-    it("lists the machine's archived groups beside this server's, marked with the machine", async () => {
+    it("lists the machine's groups beside this server's, marked with the machine", async () => {
       const admin = (await loginAdmin(adopter.app)).cookie;
       const workspace = fresh("adopt-list");
       await seed(machine, { at: BEFORE, workspace });
@@ -239,8 +244,12 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
       expect(body.unreachable).toBeUndefined();
 
       // The source filter is the machine's too: the conversation from before the adoption is CLI.
-      expect(machineGroup(await groups(admin, "?source=cli"), workspace)?.count).toBe(2);
-      expect(machineGroup(await groups(admin, "?source=user"), workspace)).toBeUndefined();
+      expect(
+        machineGroup(await groups(admin, "?list=background&source=cli"), workspace)?.count,
+      ).toBe(2);
+      expect(
+        machineGroup(await groups(admin, "?list=background&source=user"), workspace),
+      ).toBeUndefined();
     });
 
     it("shows a member none of the machine's, and a page naming it reaches nothing", async () => {
@@ -266,7 +275,9 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
       const group = `projectId=${PROJECT}&workspace=${encodeURIComponent(workspace)}`;
 
       const page = await json<ArchivedSessionsResponse>(
-        admin.get(`/api/me/archived-sessions?${group}&limit=10&machineId=${MACHINE}`),
+        admin.get(
+          `/api/me/archived-sessions?list=background&${group}&limit=10&machineId=${MACHINE}`,
+        ),
       );
       expect(page.sessions.map((s) => [s.sessionId, s.source])).toEqual([
         [third, "cli"],
@@ -282,7 +293,7 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
       );
       expect(unarchived.done).toBe(1);
       const firstNow = await json<SessionResponse>(asAdopter("GET", `/api/sessions/${first}`));
-      expect(firstNow.session.archived).toBe(false);
+      expect(firstNow.session.category).toBe("active");
 
       const counted = (await groups((await loginAdmin(adopter.app)).cookie)).groups.find(
         (g) => g.machineId === MACHINE && g.workspace === workspace,
@@ -290,7 +301,7 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
       expect(counted?.count).toBe(2);
       const deleted = await json<ArchivedSessionsBatchResponse>(
         admin.post("/api/me/archived-sessions/delete", {
-          filter: { projectId: PROJECT, workspace, until: counted!.asOf },
+          filter: { list: "background", projectId: PROJECT, workspace, until: counted!.asOf },
           machineId: MACHINE,
         }),
       );
@@ -307,13 +318,13 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
       await seed(adopter, { at: AFTER, source: "cli", workspace });
       silent = true;
       try {
-        const here = await groups(admin, "?servers=here");
+        const here = await groups(admin, "?list=background&servers=here");
         expect(here.groups.some((g) => g.workspace === workspace && !g.machineId)).toBe(true);
         expect(here.groups.some((g) => g.machineId !== undefined)).toBe(false);
       } finally {
         silent = false;
       }
-      const there = await groups(admin, "?servers=machines");
+      const there = await groups(admin, "?list=background&servers=machines");
       expect(machineGroup(there, workspace)).toMatchObject({ count: 1 });
       expect(there.groups.some((g) => g.machineId === undefined)).toBe(false);
     });

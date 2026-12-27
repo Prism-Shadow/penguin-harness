@@ -87,6 +87,7 @@ import {
 import { MESSAGE_MAX } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
   MESSAGING_APPROVAL_NOTICE,
+  MESSAGING_ARCHIVED_NOTICE,
   MESSAGING_MAX_LINE_MESSAGES,
   MESSAGING_OUTBOUND_FILE_MAX_COUNT,
   MESSAGING_OUTBOUND_IMAGE_MAX_BYTES,
@@ -1283,6 +1284,31 @@ describe("messaging binding routes and bridge", () => {
     expect(fake.allFileFetches()).toHaveLength(0);
     // Even a rejected type teaches the bridge where the user is.
     expect(t.deps.messagingRepo.find(SID, "feishu")?.lastChatId).toBe("oc_chat_1");
+  });
+
+  it("a message to an archived Session is answered with the way back, runs nothing, and is not run later", async () => {
+    await bindEnabled(SID);
+    const say = (messageId: string, text: string) =>
+      fake.lastConnection().fire({
+        chatId: "oc_chat_1",
+        chatType: "p2p",
+        messageId,
+        messageType: "text",
+        content: JSON.stringify({ text }),
+      });
+    expect((await api.patch(`/api/sessions/${SID}`, { archived: true })).status).toBe(200);
+    await say("om_arch_1", "are you there?");
+    await waitFor(() => fake.allSends().length > 0);
+    expect(fake.allSends()).toEqual([
+      { kind: "send", target: "oc_chat_1", text: MESSAGING_ARCHIVED_NOTICE },
+    ]);
+    expect(runs).toHaveLength(0);
+
+    expect((await api.patch(`/api/sessions/${SID}`, { archived: false })).status).toBe(200);
+    t.deps.manager.adopt(t.deps.sessionsRepo.findById(SID)!, fakeSession(SID));
+    await say("om_arch_2", "and now?");
+    await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
+    expect(fake.allSends()).toHaveLength(1);
   });
 
   // —— Inbound images ————————————————————————————————————————————————————————

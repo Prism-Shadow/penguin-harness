@@ -40,6 +40,9 @@
  *   count time — and never on the other.
  * - Given a machine's own archive event or run state, relayed by this server, the page reads
  *   itself again or redraws the row, as for this server's.
+ * - Given the background page's store, every read and every whole-group action names that list.
+ * - Given background rows archived with one at work, nothing is stopped unasked: the answer is how
+ *   many are at work and the rows stay chosen; told to stop them, all leave the page.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -72,6 +75,8 @@ const ALL: ArchiveFilters = { q: "", source: null, projectId: null };
 
 /** The server's archived rows. */
 let rows: SessionInfo[];
+/** Rows at work: archiving one is refused until it may be stopped. */
+let atWork: string[] = [];
 /** Rows that live on a machine, by session id → machine id; the rest are this server's. */
 let onMachine: Map<string, string>;
 /** The machines the fake server could not read, by alias. */
@@ -189,6 +194,7 @@ function serve(request: FetchRequest): Response {
       sessionIds?: string[];
       filter?: Record<string, unknown>;
       machineId?: string;
+      stop?: boolean;
     };
     const machine = body.machineId ?? null;
     // The filter's query part matches as the listing does; its rows left out stay.
@@ -205,6 +211,13 @@ function serve(request: FetchRequest): Response {
         .map((s) => s.sessionId)
         .filter((id) => !exclude.includes(id))
     ).filter((id) => (onMachine.get(id) ?? null) === machine);
+    const running = ids.filter((id) => atWork.includes(id)).length;
+    if (request.path.endsWith("/archive") && running > 0 && body.stop !== true) {
+      return json(
+        { error: { code: "session_running", message: "", details: { running: `${running}` } } },
+        409,
+      );
+    }
     rows = rows.filter((s) => !ids.includes(s.sessionId));
     return json({ done: ids.length, missing: [] });
   }
@@ -213,6 +226,7 @@ function serve(request: FetchRequest): Response {
 
 beforeEach(() => {
   rows = [];
+  atWork = [];
   onMachine = new Map();
   unreachable = [];
   refuse = false;
@@ -261,6 +275,42 @@ const paths = () => fetch.requests.map((r) => r.path);
 /** Which side each read of the groups asked: this server's (`here`) or the machines'. */
 const groupReads = () =>
   fetch.requests.filter((r) => r.path.endsWith("/groups")).map((r) => r.query.get("servers"));
+
+describe("the background page", () => {
+  it("reads and acts on its own list", async () => {
+    rows = run("a", "/a", 3);
+    const store = createArchiveStore(undefined, "background");
+    await store.getState().load(ALL);
+    const reads = fetch.requests.filter((r) => r.method === "GET");
+    expect(new Set(reads.map((r) => r.query.get("list")))).toEqual(new Set(["background"]));
+    store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/a" }));
+    fetch.requests.length = 0;
+    await store.getState().unarchive({ kind: "selection" });
+    expect(fetch.requests[0]!.body).toMatchObject({ filter: { list: "background" } });
+    expect(shownIds(store, "/a")).toEqual([]);
+  });
+
+  it("asks before it stops what is at work, and archives all of it once told to", async () => {
+    rows = run("a", "/a", 3);
+    atWork = [rows[1]!.sessionId];
+    const store = createArchiveStore(undefined, "background");
+    await store.getState().load(ALL);
+    store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/a" }));
+    expect(await store.getState().archive({ kind: "selection" })).toEqual({
+      done: false,
+      running: 1,
+    });
+    expect(shownIds(store, "/a")).toHaveLength(3);
+    expect(selectedCount(store.getState())).toBe(3);
+
+    expect(await store.getState().archive({ kind: "selection" }, true)).toEqual({
+      done: true,
+      running: 0,
+    });
+    expect(store.getState().total).toBe(0);
+    expect(selectedCount(store.getState())).toBe(0);
+  });
+});
 
 describe("the archive page", () => {
   it("reads the groups first, then each shown group's first ten rows", async () => {

@@ -376,10 +376,10 @@ describe("the self-evolution round", () => {
         .filter((e) => e.provider === kept!.provider && e.modelId === kept!.modelId)
         .map((e) => e.score);
       expect(line).toEqual([...line].sort((a, b) => a - b));
-      // The Test Sessions the scoreboard names exist, archived as `penguin run` Sessions are.
+      // The Test Sessions the scoreboard names exist, in the background as `penguin run` Sessions are.
       expect(kept!.cases.map((c) => c.runs[0]!.sessionId)).toEqual([...IDS.sessions.tests]);
       for (const id of IDS.sessions.tests) {
-        expect(store.session(id)).toMatchObject({ source: "cli", archived: true });
+        expect(store.session(id)).toMatchObject({ source: "cli", category: "background" });
       }
       // The report quotes the scoreboard's numbers, both versions, case by case.
       const history = store.transcript(IDS.sessions.optimize)!.history;

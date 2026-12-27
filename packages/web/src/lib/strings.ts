@@ -739,6 +739,15 @@ export const zh = {
       `这些机器暂时连不上，其上的已归档对话未列出：${machines.join("、")}`,
   },
 
+  /** Settings › Personal › Background chats: the same page, where its words differ. */
+  backgroundSessions: {
+    search: "搜索后台对话",
+    empty: "没有后台对话",
+    loadFailed: (reason: string): string => `无法读取后台对话：${reason}`,
+    unreachable: (machines: string[]): string =>
+      `这些机器暂时连不上，其上的后台对话未列出：${machines.join("、")}`,
+  },
+
   /** The Trace dock panel (the current conversation's Trace files). */
   tracePanel: {
     empty: "暂无轨迹",
@@ -771,8 +780,12 @@ export const zh = {
     shortcutsTitle: "快捷键",
     /** Settings › Personal › Archived chats, and the "?" beside its heading. */
     archivedTitle: "已归档对话",
+    /** Settings › Personal › Background chats, and the "?" beside its heading. */
+    backgroundTitle: "后台对话",
+    backgroundInfo:
+      "由 penguin run、定时任务、API 或工作台开启的对话。它们自己运行，不在左侧列表中；正在运行的和已经结束的都在这里。点击标题打开对话；选择「在侧栏显示」后，它进入左侧列表，之后的运行也留在那里。",
     archivedInfo:
-      "这里是不在左侧列表里的对话：你归档的，以及由程序开启、你还没有取消归档的（API、定时任务和 penguin run 开启的对话）。归档的对话只显示标题和时间；取消归档后它回到左侧列表，之后的运行也不会再把它移走。",
+      "你归档的对话。归档的对话不会再运行，也只显示标题和时间；取消归档后它回到左侧列表，可以继续。",
     /** The Shortcuts page's "?": where bindings live, when a change reaches other browsers, and the browser's own claims. */
     shortcutsInfo:
       "按账号、按平台分别保存。改动在这里即刻生效，其他浏览器与桌面应用在下次加载时取得。浏览器保留的组合（如 Ctrl+W / ⌘W）只在桌面应用里生效；浏览器本身也用的组合（如 Ctrl+P / ⌘P）在浏览器标签页里会取代该功能。两者都在列表中标出。",
@@ -2595,7 +2608,7 @@ export const zh = {
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
     apiEnableHint:
-      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在设置的「已归档对话」中。",
+      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；这些对话在后台运行，列在「系统设置 › 后台对话」中。",
     apiOwnerOnly: "只有 Project 所有者可以更改这些设置。",
     apiAdminOff:
       "管理员已在服务器设置中关闭 Agent API：所有 API 请求都会被拒绝，这里的设置与密钥保留。",
@@ -2650,7 +2663,7 @@ export const zh = {
     /** The tab's Try it: one real API run on the owner's sign-in, shown as a program receives it. */
     apiTry: "试一试",
     apiTryHint:
-      "以你的登录身份走程序用的同一条运行路由，收到的就是程序会收到的事件流；开出的会话默认归档，列在「已归档对话」中。",
+      "以你的登录身份走程序用的同一条运行路由，收到的就是程序会收到的事件流；开出的对话列在「系统设置 › 后台对话」中。",
     apiTryExample: "现在几点了？",
     apiTryRun: "运行",
     apiTryStop: "停止",
@@ -3446,6 +3459,8 @@ export const zh = {
       missed: "已错过",
       invalid: "无效",
     } as Record<string, string>,
+    /** An armed task whose bound conversation is archived: it does not fire until that is unarchived. */
+    sessionArchived: "对话已归档，暂不触发",
     queued: "排队中",
     once: "一次性",
     newSession: "新建会话",
@@ -4789,7 +4804,7 @@ export const zh = {
     browseWorkspaceFiles: "打开文件浏览",
     deleteWorkspaceConfirm: (name: string, count: number) =>
       count > 0
-        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
+        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，正在运行的会先停止，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
         : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`,
     /** The toast once a delete archived the group's conversations (the server's count). */
     deleteWorkspaceArchived: (count: number) =>
@@ -5748,6 +5763,17 @@ export const zh = {
     deleteDraftConfirm: (title: string) => `确定删除草稿「${title}」？未发送的内容将被丢弃。`,
     archiveSession: "归档",
     unarchiveSession: "取消归档",
+    /** Takes a background conversation into the sidebar for good. */
+    keepInSidebar: "在侧栏显示",
+    /** The line above a background conversation's composer. */
+    backgroundNotice: "后台对话，不在左侧列表中",
+    /** The confirm before conversations that are at work are archived: how many of them are. */
+    archiveRunning: {
+      title: (n: number): string => (n === 1 ? "归档并停止这个对话？" : `归档并停止 ${n} 个对话？`),
+      body: (n: number): string =>
+        `${n === 1 ? "这个对话" : `其中 ${n} 个对话`}还在工作。归档会停止正在进行的运行、后台命令和子 Agent，还在排队的消息会被丢弃。由 penguin run 开启的其他对话会在后台继续。`,
+      confirm: "归档并停止",
+    },
     /** Per-row ellipsis overflow menu (pin / rename / archive / delete live inside it) and the row-level pin. */
     pinSession: "置顶",
     unpinSession: "取消置顶",
@@ -5772,7 +5798,7 @@ export const zh = {
     },
     /** An archived conversation opened by its URL: what the stub in place of the transcript says. */
     archivedStub: {
-      note: "这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。",
+      note: "这个对话已归档，不会再运行。取消归档后可以查看内容并继续，它会回到左侧列表。",
     },
     /** The skills note's fixed phrase (the count picks the en plural); the skill names follow it as `nameList`. */
     skillsLabel: (_count: number): string => "使用技能",
@@ -7440,6 +7466,8 @@ export const zh = {
       reveal_failed: "无法打开文件夹。",
       workspace_missing: "该 Session 的 Workspace 已不存在。",
       workspace_not_found: "该 Workspace 不存在或不是目录。",
+      session_archived: "这个对话已归档，不会再运行。请先取消归档。",
+      session_running: "这个对话还在运行，请先停止它。",
       session_not_found: "该 Session 已不存在，或你没有访问权限。",
       session_forbidden: "你没有访问该 Session 的权限。",
       session_deleting: "该 Session 正在删除中。",

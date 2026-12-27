@@ -101,7 +101,7 @@ export interface TraceAgentConfig {
 const MAX_TRACE_BYTES = 14 * 1024 * 1024;
 
 /** Accepted `category` query values of the paginated listing (SessionCategory, spelled out for validation — same as the sessions list route). */
-const SESSION_CATEGORIES: readonly SessionCategory[] = ["active", "archived"];
+const SESSION_CATEGORIES: readonly SessionCategory[] = ["active", "background", "archived"];
 
 export interface AgentTracesRouteDeps {
   agentConfigService: TraceAgentConfig;
