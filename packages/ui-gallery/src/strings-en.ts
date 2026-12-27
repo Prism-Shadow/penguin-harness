@@ -1467,7 +1467,7 @@ export const en: GalleryStrings = {
       footer: "Footer",
       footerHint:
         "The landing page's brand and link columns; the docs' single line of copyright and links.",
-      tagline: "Out-of-the-Box RSI Framework.",
+      tagline: "Open RSI infrastructure.",
       columns: [
         { title: "Product", links: ["Cases", "Quick start", "Blog", "Download"] },
         { title: "Resources", links: ["GitHub repository", "Docs", "Theme Packs"] },

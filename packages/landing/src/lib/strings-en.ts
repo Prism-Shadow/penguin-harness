@@ -58,7 +58,7 @@ export const en: Strings = {
       reachLead: "to ",
       reach: "Vibe-Finetuning",
     },
-    tagline: "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
+    tagline: "Open RSI infrastructure for agent apps, dozens of times cheaper.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
     watcha: "Watcha",
@@ -206,7 +206,7 @@ export const en: Strings = {
   evolution: {
     title: "Recorded RSI Loops",
     subtitle: [
-      "Turn on RSI Loop in a conversation and give the agent a real task.",
+      "Turn on Self-evolution mode in a conversation and give the agent a real task.",
       "It scores its first answer, improves it round by round and keeps what worked as a lesson.",
     ],
     cases: {
@@ -216,7 +216,7 @@ export const en: Strings = {
       "day-trip": { title: "Day trip by train", scene: "The cheapest trains to two towns" },
     },
     casesLabel: "Choose a case",
-    mode: "RSI Loop",
+    mode: "Self-evolution mode",
     replayLabel: "Replay of a run",
     runTime: "Real run time",
     firstAnswer: "First answer",
@@ -401,6 +401,57 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     ],
   },
 
+  modes: {
+    title: "Conversation modes, on when you need them",
+    subtitle: "Each conversation has its own switches, and a new one starts with all of them off.",
+    items: {
+      multiSession: {
+        name: "Multi-session mode",
+        desc: "Several tasks from one conversation. The agent finds out which workspace each one belongs in, opens a session for it, and gives you the link and a live board. You can keep talking to it meanwhile.",
+      },
+      explore: {
+        name: "Exploration mode",
+        desc: "A background agent looks back over the conversation, notes your habits and searches the web for the task at hand. It may also suggest changes to hooks, which take effect only after you agree.",
+      },
+      evolve: {
+        name: "Self-evolution mode",
+        desc: "Runs an RSI Loop, the platform's core ability, on a real task you send. The agent upgrades only if the new result does better.",
+      },
+    },
+    foot: "Modes use extra tokens. Self-evolution mode puts many subagents to work and costs many times as much as a normal answer.",
+  },
+
+  open: {
+    eyebrow: "Why open?",
+    title: "Open RSI infrastructure",
+    subtitle: [
+      "An agent that changes itself owes you a clear view of what changed, and why.",
+      "We also believe that open-source AI will win in the end.",
+    ],
+    reasons: {
+      code: {
+        title: "Open source",
+        desc: "PenguinHarness is licensed under Apache 2.0. Read it, change it, host it yourself, or use it commercially.",
+        link: "License",
+      },
+      models: {
+        title: "Your choice of model",
+        desc: "An agent is not tied to a model; hosted and local ones both work. What it learns is kept in files, so it is still there after you switch.",
+        link: "Models & Providers",
+      },
+      plugins: {
+        title: "Plugins you can write",
+        desc: "A plugin is an npm package. Self-evolution algorithms, Skills, hooks and apps can all be your own, and yours to publish.",
+        link: "Plugins",
+      },
+      data: {
+        title: "Your data in your hands",
+        desc: "Agents, conversations and settings are stored on the machine that runs them. Prompts and Skills are files you can open, with a snapshot before every upgrade.",
+        link: "Configuration reference",
+      },
+    },
+  },
+
   harnessOs: {
     eyebrow: "Too many agent apps to keep track of?",
     title: "One Harness OS. Shared tokens, shared memory.",
@@ -544,7 +595,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   footer: {
-    tagline: "Out-of-the-Box RSI Framework.",
+    tagline: "Open RSI infrastructure.",
     product: "Product",
     resources: "Resources",
     quickstart: "Quick start",

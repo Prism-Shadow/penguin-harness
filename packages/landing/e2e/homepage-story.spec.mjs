@@ -4,7 +4,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
   [
     "en",
     "From Vibe-Coding to Vibe-Finetuning",
-    "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
+    "Open RSI infrastructure for agent apps, dozens of times cheaper.",
     [
       "Competitor Watch",
       "Inventory",
@@ -21,7 +21,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
   [
     "zh",
     "从 许愿式编程 到 许愿式调优",
-    "Agent 应用的统一自进化底座，成本降低几十倍",
+    "Agent 应用的开放 RSI 基础设施，成本降低几十倍",
     [
       "竞品监测",
       "库存管理",

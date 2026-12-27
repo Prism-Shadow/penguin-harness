@@ -59,7 +59,7 @@ export const zh = {
       reach: "许愿式调优",
     },
     /** One short line under the positioning, in plain text. */
-    tagline: "Agent 应用的统一自进化底座，成本降低几十倍",
+    tagline: "Agent 应用的开放 RSI 基础设施，成本降低几十倍",
     downloadCta: "下载桌面版",
     productHuntBadge: "PenguinHarness Product Hunt 徽章",
     watcha: "观猹",
@@ -213,7 +213,7 @@ export const zh = {
   evolution: {
     title: "RSI Loop 的真实运行",
     subtitle: [
-      "在对话里打开 RSI Loop，交给 Agent 一件真实的工作。",
+      "在对话里打开自进化模式，交给 Agent 一件真实的工作。",
       "先给初版打分，再一轮轮改进，把有效的做法留作经验。",
     ],
     /** By case id. */
@@ -224,7 +224,7 @@ export const zh = {
       "day-trip": { title: "苏州无锡一日游", scene: "排出最省钱的三段车" },
     },
     casesLabel: "选择案例",
-    mode: "RSI Loop 自进化",
+    mode: "自进化模式",
     replayLabel: "运行回放",
     /** Before the run's own clock: the replay is much shorter. */
     runTime: "真实用时",
@@ -401,6 +401,59 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     ],
   },
 
+  /** What a conversation can turn on (sections/modes.tsx). */
+  modes: {
+    title: "对话模式，按需打开",
+    subtitle: "每个对话各有自己的开关，新对话里默认都是关的。",
+    items: {
+      multiSession: {
+        name: "多会话模式",
+        desc: "一个对话里推进几件事。Agent 先弄清每件事属于哪个工作区，再各开一个会话去做，给你链接和一块实时看板。这期间你可以继续和它说话。",
+      },
+      explore: {
+        name: "探索模式",
+        desc: "后台 Agent 回看对话，记下你的习惯，并为手头的任务上网查资料。它也可以建议改动 Hook，你同意后才生效。",
+      },
+      evolve: {
+        name: "自进化模式",
+        desc: "用你交来的一件真实工作跑一次 RSI Loop，这是平台的核心能力。新结果考得更好，Agent 才升级。",
+      },
+    },
+    foot: "打开模式会多用 Token。自进化模式要用很多个子 Agent，花费比普通回答高出许多倍。",
+  },
+
+  /** Why the platform is open, and where a reader can check it (sections/open.tsx). */
+  open: {
+    eyebrow: "为什么坚持开放？",
+    title: "开放的 RSI 基础设施",
+    subtitle: [
+      "一个会改动自己的 Agent，更要让人看清它改了什么、凭什么改。",
+      "我们也相信，最后胜出的会是开源 AI。",
+    ],
+    reasons: {
+      code: {
+        title: "代码开源",
+        desc: "PenguinHarness 采用 Apache 2.0 许可证，可以阅读、修改、自己部署，也可以商用。",
+        link: "许可证",
+      },
+      models: {
+        title: "模型自选",
+        desc: "Agent 不绑定模型，在线的和本地的都能接。它学到的做法写在文件里，换了模型也还在。",
+        link: "模型与 Provider",
+      },
+      plugins: {
+        title: "插件自己写",
+        desc: "插件就是 npm 包。自进化算法、Skill、Hook 和应用，都可以自己写、自己发布。",
+        link: "插件",
+      },
+      data: {
+        title: "数据在自己手里",
+        desc: "Agent、对话和设置都存在运行它的机器上。提示词和 Skill 是能直接打开的文件，每次升级前都有快照。",
+        link: "配置参考",
+      },
+    },
+  },
+
   /**
    * The home page's first question, managing many Agent apps (sections/harness-os.tsx):
    * standalone Harnesses failing on their own, against the scheduler that runs coding and
@@ -553,7 +606,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   footer: {
-    tagline: "开箱即用的 Agent 自进化框架",
+    tagline: "开放的 RSI 基础设施",
     product: "产品",
     resources: "资源",
     quickstart: "快速开始",
