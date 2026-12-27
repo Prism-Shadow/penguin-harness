@@ -640,21 +640,23 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
         modelId: "workbench-test",
         approvalMode: "allow-all",
         source: wf.pageId,
-        archived: true,
+        // A program opened it and nobody took it into the sidebar: it is in the background.
+        archived: false,
+        category: "background",
       },
     });
     const { sessionId } = own.opened;
     t.deps.sessionSources.delete(sessionId); // The source registry of a fresh process.
-    const archived = (await (
+    const background = (await (
       await owner.get(
-        `/api/me/archived-sessions?source=workbench&projectId=${PROJECT}&workspace=temp&limit=100`,
+        `/api/me/archived-sessions?list=background&source=workbench&projectId=${PROJECT}&workspace=temp&limit=100`,
       )
     ).json()) as ArchivedSessionsResponse;
     // A Session that never ran records its source in session_meta, which its first run writes:
     // with the in-process registry dropped, what is left is the row's client hint, and that
-    // names the kind (`unrunSource`), not the page. A page's id is the archive's `workbench`
+    // names the kind (`unrunSource`), not the page. A page's id is that list's `workbench`
     // filter all the same — the page is what opened it.
-    expect(archived.sessions).toEqual(
+    expect(background.sessions).toEqual(
       expect.arrayContaining([expect.objectContaining({ sessionId, source: "workbench" })]),
     );
     const active = (await (
@@ -663,7 +665,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(active.sessions.map((s: { sessionId: string }) => s.sessionId)).not.toContain(sessionId);
     expect((await owner.patch(`/api/sessions/${sessionId}`, { archived: false })).status).toBe(200);
     const kept = (await (await owner.get(`/api/sessions/${sessionId}`)).json()) as SessionResponse;
-    // Same reason as the archive listing above: the registry was dropped and this Session never
+    // Same reason as the background listing above: the registry was dropped and this Session never
     // ran, so the row's client hint is what is left to read — the kind, not the page.
     expect(kept.session).toMatchObject({ source: "workbench", archived: false });
   });

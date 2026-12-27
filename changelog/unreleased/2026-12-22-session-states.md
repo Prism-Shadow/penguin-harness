@@ -22,6 +22,7 @@ A Session is attached (a person or a waiting command holds it), detached (it run
 - **Settings › Background chats** lists the conversations a program opened (`penguin run`, scheduled tasks, the Agent API, workbenches), while they run and after they end. They used to be listed under **Archived chats**, which now holds only what a person archived.
 - A background chat opens like any conversation, with a line above the composer and **Keep in sidebar**. The page keeps, archives and deletes chats one at a time or in batches.
 - The **Storage** page's chat list filters by **Sidebar**, **Background** and **Archived**.
+- The page list of the settings dialogs is wider, so that names such as **Background chats** and **Keyboard shortcuts** read in full.
 
 ## API and CLI
 

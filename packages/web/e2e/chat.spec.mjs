@@ -33,9 +33,9 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   expect(put.ok(), "put models").toBeTruthy();
 
   const agents = await (await page.request.get(`${BASE}/api/projects/${projectId}/agents`)).json();
-  // The project ships with exactly one builtin agent: default_agent.
+  // The project ships with two builtin agents: the default one and the system Agent.
   const agentIds = agents.agents.map((a) => a.agentId);
-  expect(agentIds).toEqual(["default_agent"]);
+  expect(agentIds.sort()).toEqual(["default_agent", "system_agent"]);
   const agentId = "default_agent";
 
   // Approval defaults to allow-all; this test verifies the manual approval flow, so specify always-ask explicitly.
