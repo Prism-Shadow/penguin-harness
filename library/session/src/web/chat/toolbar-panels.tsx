@@ -40,7 +40,7 @@ export function togglePanel(kind: string): void {
 
 function ToolbarPanelButton({ entry, sessionId }: { entry: Entry; sessionId: string }) {
   const state = entry.useState(sessionId);
-  useSyncExternalStore(subscribeDock, dockVersion);
+  useSyncExternalStore(subscribeDock, dockVersion, dockVersion);
   if (state === null) return null;
   return (
     <PanelsToolbar
