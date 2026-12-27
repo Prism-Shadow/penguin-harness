@@ -26,6 +26,11 @@ export interface PanelsToolbarToggle {
   active: boolean;
   /** An attention dot beside the glyph (a pending approval inside that dock). */
   badge?: boolean;
+  /**
+   * How many things inside wait for the reader, on the toggle's corner; none for 0. It takes no
+   * room of its own, so a changing number moves nothing.
+   */
+  count?: number;
   /** Nothing to open yet: the toggle does nothing, and `tooltip` should say why. */
   unavailable?: boolean;
   onToggle: () => void;
@@ -50,7 +55,7 @@ export function PanelsToolbar({ toggles, className = "", ...rest }: PanelsToolba
           aria-disabled={toggle.unavailable === true ? true : undefined}
           onClick={toggle.unavailable === true ? undefined : toggle.onToggle}
           data-tooltip={toggle.tooltip ?? toggle.label}
-          aria-label={toggle.label}
+          aria-label={toggle.count ? `${toggle.label} (${toggle.count})` : toggle.label}
           data-testid={`dock-toggle-${toggle.key}`}
           className={`relative flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors duration-150 ${
             toggle.unavailable === true
@@ -62,6 +67,11 @@ export function PanelsToolbar({ toggles, className = "", ...rest }: PanelsToolba
         >
           <GlyphIcon d={toggle.glyph} size={ICON_SIZE.iconButton} />
           {toggle.badge === true && <Dot tone="attention" />}
+          {toggle.count !== undefined && toggle.count > 0 && (
+            <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-tone-attention-emphasis px-1 text-[10px] font-medium leading-none tabular-nums text-tone-attention-emphasis-fg">
+              {toggle.count > 99 ? "99+" : toggle.count}
+            </span>
+          )}
         </button>
       ))}
     </div>

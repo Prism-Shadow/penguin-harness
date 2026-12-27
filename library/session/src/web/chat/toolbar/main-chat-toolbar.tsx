@@ -25,6 +25,7 @@ import { OutlineMenuButton } from "../conversation-outline";
 
 import { DockToggles } from "../dock-toggles";
 import { RunStatus } from "../run-status";
+import { ToolbarPanels } from "../toolbar-panels";
 
 import { SessionIdRow } from "../session/main-chat-helpers";
 import type { MainChatView } from "../body/main-chat-view";
@@ -80,6 +81,10 @@ export function renderMainChatToolbar(scope: MainChatView) {
             {/* Session-level state: the run indicator (run-status.tsx). */}
             <RunStatus activity={headerActivity} />
           </div>
+
+          {/* Other modules' buttons, before the switcher: one that comes or goes takes its room
+              from the title, and nothing to its right moves. */}
+          <ToolbarPanels sessionId={selected.sessionId} />
 
           {/* Panel switcher (icon-only): pinned triggers + the "create" dropdown with
               placement actions and pin toggles. Every entry is a dock tab (features/dock)

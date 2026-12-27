@@ -70,5 +70,7 @@ export type {
   SettingsPageProps,
   SettingsSectionCode,
   SettingsSectionData,
+  ToolbarPanel,
+  ToolbarPanelData,
   UserEventHandler,
 } from "./slots";

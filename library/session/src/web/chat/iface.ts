@@ -9,7 +9,8 @@
  * conversation's id and moves when the conversation takes a new one (session-handover.ts); and
  * `linkActions`, rows another module adds to the stream's menu for a web link (link-actions.ts);
  * and `replyBlocks`, a language of UI blocks another module draws in replies (reply-blocks.tsx),
- * with `liveBlocks`, single blocks of it drawn from data that changes afterwards (live-blocks.tsx).
+ * with `liveBlocks`, single blocks of it drawn from data that changes afterwards (live-blocks.tsx);
+ * and `toolbarPanels`, buttons that open another module's dock panel (toolbar-panels.tsx).
  * All take the plugin face's types.
  */
 import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
@@ -19,6 +20,8 @@ import type {
   Ordered,
   ReplyBlocks,
   SessionHandover,
+  ToolbarPanel,
+  ToolbarPanelData,
 } from "@prismshadow/penguin-web-plugin";
 
 /** One parked draft as a list shows it: unsent new-chat text set aside for later. */
@@ -58,4 +61,6 @@ export interface ChatSlots {
   liveBlocks: Slot<Ordered & { name: string }, LiveBlock>;
   /** Draws the UI blocks a model writes in a reply; the first running one in `order` does. */
   replyBlocks: Slot<Ordered, ReplyBlocks>;
+  /** A button of the conversation's toolbar that opens a dock panel, in `order`. */
+  toolbarPanels: Slot<ToolbarPanelData, ToolbarPanel>;
 }

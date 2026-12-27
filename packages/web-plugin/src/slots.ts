@@ -54,8 +54,15 @@ export interface SessionWorkbenchScope {
   workspace?: string;
 }
 
-/** A panel's body; a host workbench receives the explicit Session that owns its tools. */
-export type DockPanelBody = ComponentType<{ active: boolean; scope?: SessionWorkbenchScope }>;
+/**
+ * A panel's body. `sessionId` is the conversation it is docked beside; absent in a draft. A host
+ * workbench receives the explicit Session that owns its tools.
+ */
+export type DockPanelBody = ComponentType<{
+  active: boolean;
+  sessionId?: string;
+  scope?: SessionWorkbenchScope;
+}>;
 
 /**
  * `DockModule.panels`, code half: the body itself, or `{ mainDefinitions }` when the panel names
@@ -215,6 +222,23 @@ export interface LiveBlockProps {
   /** The reply's language. */
   lang: "zh" | "en";
 }
+
+/** `ChatModule.toolbarPanels`, data half: which panel the button opens. */
+export interface ToolbarPanelData extends Ordered {
+  /** The `kind` of a contributed dock panel, whose name and mark the button wears. */
+  kind: string;
+}
+
+/**
+ * `ChatModule.toolbarPanels`, code half: a React hook that says whether the open conversation has
+ * the button beside the dock toggles now (null for not), and how many things behind it wait for
+ * the user.
+ */
+export type ToolbarPanel = (sessionId: string) => {
+  waiting: number;
+  /** The tooltip, when it says more than the panel's name. */
+  tooltip?: string;
+} | null;
 
 // ------------------------------------------------------------------ SessionsModule
 

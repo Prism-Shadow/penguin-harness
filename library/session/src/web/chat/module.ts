@@ -3,7 +3,8 @@ import { mainPanelDefinition as mainPanelagents } from "./main-agents-panel";
 /**
  * The chat page: the conversation, its draft and Session views; what other modules move when a
  * conversation takes a new id (`sessionHandovers`, iface.ts) and the rows they add to a web
- * link's menu (`linkActions`) or draw in a reply (`replyBlocks`, `liveBlocks`); its drafts for the surfaces that start and list them; and the two
+ * link's menu (`linkActions`), draw in a reply (`replyBlocks`, `liveBlocks`) or open from its
+ * toolbar (`toolbarPanels`); its drafts for the surfaces that start and list them; and the two
  * dock panels that show the conversation itself: its subagents and its memory (panels/).
  */
 import type { ComponentType } from "react";
@@ -20,6 +21,8 @@ import type {
   Ordered,
   ReplyBlocks,
   SessionHandover,
+  ToolbarPanel,
+  ToolbarPanelData,
 } from "@prismshadow/penguin-web-plugin";
 
 import { ChatPage } from "./chat-page";
@@ -29,6 +32,7 @@ import { setLinkActions } from "./link-actions";
 import { setLiveBlocks } from "./live-blocks";
 import { setReplyBlocks } from "./reply-blocks";
 import { setSessionHandovers } from "./session-handover";
+import { setToolbarPanels } from "./toolbar-panels";
 
 /** A slot's contributions by `order`. */
 const byOrder = (list: readonly Contributed[] | undefined): Contributed[] =>
@@ -96,6 +100,13 @@ export class ChatModule {
       byOrder(contributions.liveBlocks).map((c) => ({
         name: (c.data as unknown as { name: string }).name,
         block: c.code as LiveBlock,
+        from: c.from,
+      })),
+    );
+    setToolbarPanels(
+      byOrder(contributions.toolbarPanels).map((c) => ({
+        kind: (c.data as unknown as ToolbarPanelData).kind,
+        useState: c.code as ToolbarPanel,
         from: c.from,
       })),
     );

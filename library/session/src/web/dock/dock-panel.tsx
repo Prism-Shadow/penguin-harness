@@ -68,6 +68,7 @@ import {
 } from "@prismshadow/penguin-ui";
 
 import {
+  ChatSessionContext,
   DockPanelTitle,
   S,
   ScopedPanelSession,
@@ -98,6 +99,7 @@ import {
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps } from "react";
+import type { DockPanelBody } from "@prismshadow/penguin-web-plugin";
 import { panelGlyph, panelLabel } from "./panel-meta";
 import { dockPanelDefinition, useDockPanels, type PanelId } from "./panel-registry";
 import { bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
@@ -195,7 +197,7 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
           <CrashBoundary resetKey={id}>
             {/* The panel's name, which a contributed body's draft placeholder wears as its title. */}
             <DockPanelTitle.Provider value={panelLabel(id)}>
-              <Body active={active} />
+              <OwnBody Body={Body} active={active} />
             </DockPanelTitle.Provider>
           </CrashBoundary>
         ) : (
@@ -206,6 +208,12 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
       </ScopedPanelSession>
     </DockPanelProvider>
   );
+}
+
+/** The body, told which conversation it is docked beside. */
+function OwnBody({ Body, active }: { Body: DockPanelBody; active: boolean }) {
+  const sessionId = useContext(ChatSessionContext)?.selected?.sessionId;
+  return <Body active={active} {...(sessionId === undefined ? {} : { sessionId })} />;
 }
 
 export function ChatDockArea(props: Omit<ComponentProps<typeof DockPanelArea>, "Body">) {

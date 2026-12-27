@@ -1,10 +1,10 @@
 /**
- * What a board shows, kept for as long as something on the page shows it: read once, then read
+ * What a board shows, kept for as long as something on the page follows it: read once, then read
  * again when an event of the user channel concerns the conversation or one of its workers, when
  * the page comes back into sight and when events were lost.
  *
- * It also says which of the boards of one conversation is drawn in full: the first that was
- * mounted, until it leaves the page.
+ * It also says which of the boards in the replies of one conversation is drawn in full: the first
+ * that was mounted, until it leaves the page.
  */
 import { subscribeUserEvents } from "@prismshadow/penguin-web-plugin";
 import type { WorkerView } from "../types";
@@ -32,22 +32,31 @@ export class BoardStore {
   constructor(
     private readonly sessionId: string,
     private readonly ids: readonly string[] | undefined,
-    private readonly onEmpty: () => void,
+    /** Told when somebody starts to follow it, and when nobody does any more. */
+    private readonly onUse: (used: boolean) => void,
   ) {}
 
   readonly get = (): BoardSnapshot => this.snapshot;
 
-  /** One board on the page; the function takes it off. */
-  readonly join = (board: symbol, listener: () => void): (() => void) => {
-    this.boards = [...this.boards, board];
+  /** Reads for this listener, until the function is called. */
+  readonly follow = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     if (this.unsubscribe === undefined) this.start();
+    return () => {
+      this.listeners.delete(listener);
+      if (this.listeners.size === 0) this.end();
+    };
+  };
+
+  /** As `follow`, for one board in a reply; the function takes it off the page. */
+  readonly join = (board: symbol, listener: () => void): (() => void) => {
+    const leave = this.follow(listener);
+    this.boards = [...this.boards, board];
     this.set({ first: this.boards[0] });
     return () => {
       this.boards = this.boards.filter((each) => each !== board);
-      this.listeners.delete(listener);
-      if (this.boards.length > 0) this.set({ first: this.boards[0] });
-      else this.end();
+      this.set({ first: this.boards[0] });
+      leave();
     };
   };
 
@@ -62,6 +71,7 @@ export class BoardStore {
   };
 
   private start(): void {
+    this.onUse(true);
     const off = subscribeUserEvents((event) => {
       const inner = (event.type === "machine_event" ? event.event : event) as
         { type: string; sessionId?: string } | undefined;
@@ -84,7 +94,7 @@ export class BoardStore {
     this.unsubscribe = undefined;
     clearTimeout(this.timer);
     this.timer = undefined;
-    this.onEmpty();
+    this.onUse(false);
   }
 
   private concerns(id: string | undefined): boolean {
@@ -113,13 +123,13 @@ const stores = new Map<string, BoardStore>();
 /** The one store of a conversation's board, or of a board of Sessions named by id. */
 export function boardStore(sessionId: string, ids?: readonly string[]): BoardStore {
   const key = [sessionId, ...(ids ?? [])].join(" ");
-  let store = stores.get(key);
-  if (store === undefined) {
-    const made: BoardStore = new BoardStore(sessionId, ids, () => {
-      if (stores.get(key) === made) stores.delete(key);
-    });
-    store = made;
-    stores.set(key, store);
-  }
+  const known = stores.get(key);
+  if (known !== undefined) return known;
+  const store: BoardStore = new BoardStore(sessionId, ids, (used) => {
+    // One that comes back into use after a while is the one again, unless another took its place.
+    if (used) stores.set(key, stores.get(key) ?? store);
+    else if (stores.get(key) === store) stores.delete(key);
+  });
+  stores.set(key, store);
   return store;
 }

@@ -16,7 +16,7 @@ import { Spinner } from "../../../icons/spinner/spinner";
 import { Button, buttonClass } from "../../../actions/button/button";
 import { useProseLinkResolver } from "../../prose/prose-links";
 import { useFloeHost } from "../host";
-import { Plate } from "../plate";
+import { FloeInside, Plate } from "../plate";
 import { TONE_INK } from "../tone";
 import { COLUMN_FOLD, actionsOf, columnsOf, folderName } from "./board-model";
 import type { BoardAction, BoardColumn, BoardSession, SessionState } from "./board-model";
@@ -38,6 +38,8 @@ const MARK: Readonly<Record<SessionState, { glyph: string | null; ink: string }>
 
 export interface SessionBoardProps {
   title?: string;
+  /** It is the body of a side panel, whose tab names it: no plate and no title of its own. */
+  pane?: boolean;
   /** Undefined while they are read for the first time. */
   sessions: readonly BoardSession[] | undefined;
   /** The last reading failed: the board says that it is not up to date. */
@@ -52,12 +54,12 @@ export interface SessionBoardProps {
 }
 
 export function SessionBoard(props: SessionBoardProps): ReactElement {
-  const { title, sessions, stale = false, onRetry } = props;
+  const { title, pane = false, sessions, stale = false, onRetry } = props;
   const t = BOARD_STRINGS[useFloeHost().lang];
-  return (
+  const board = (
     <Plate
       kind="Sessions"
-      title={title ?? t.title}
+      {...(pane ? { label: t.title } : { title: title ?? t.title })}
       busy={sessions === undefined}
       {...(stale
         ? {
@@ -84,6 +86,13 @@ export function SessionBoard(props: SessionBoardProps): ReactElement {
         </div>
       )}
     </Plate>
+  );
+  return pane ? (
+    <div className="floe floe-board-pane text-sm text-fg">
+      <FloeInside>{board}</FloeInside>
+    </div>
+  ) : (
+    board
   );
 }
 

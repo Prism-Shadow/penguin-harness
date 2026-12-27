@@ -566,6 +566,13 @@
     minmax(min(100%, max(10rem, min(40%, (44rem - 100%) * 999))), 1fr)
   );
 }
+/* In a side panel the panel is what gives the width, and it scrolls. */
+.floe-board-pane {
+  container-type: inline-size;
+  height: 100%;
+  overflow-y: auto;
+  padding: calc(var(--ui-space-unit) * 4);
+}
 .floe-board-column {
   min-width: 0;
 }

@@ -72,6 +72,10 @@ export function columnsOf(
   });
 }
 
+/** How many stand still until the user does something. */
+export const waitingFor = (sessions: readonly BoardSession[]): number =>
+  sessions.filter(({ state }) => STATES[state].column === "yours").length;
+
 /** The last part of a folder's path. */
 export const folderName = (folder: string): string =>
   folder.split(/[/\\]/).filter(Boolean).at(-1) ?? folder;

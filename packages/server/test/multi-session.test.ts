@@ -12,12 +12,14 @@
  * - After a restart in the middle of a run the board still has the worker and says it was cut off.
  * - The user's tick lasts until the worker runs again.
  * - The question offers the folders worked in and not the temporary ones.
+ * - A Project whose Agents do not have the mode notices nothing of the plugin: its conversations
+ *   run as before, are told nothing about workers, and get no files and no board.
  * - Another person sees none of it, and a Session they may not open reads as absent.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readPluginTable } from "@prismshadow/penguin-core";
+import { readPluginTable, scratchpadDir } from "@prismshadow/penguin-core";
 import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { MultiSessionModule } from "../../../plugins/multi-session/src/server/module.js";
@@ -231,6 +233,22 @@ describe("multi-session mode", { timeout: 40_000 }, () => {
     const { stdout } = await worker(chat, "ask", "Fix the cart", "Write the notes");
     expect(stdout).toContain(path.basename(folder));
     expect(stdout).not.toContain(path.basename(temporary));
+  });
+
+  it("leaves a Project alone whose Agents do not have the mode", async () => {
+    const chat = await conversation();
+    const row = t.deps.sessionsRepo.findById(chat)!;
+    const asked = mock.requests.length;
+    await send(chat, "Hello.");
+    await waitFor(
+      () => t.deps.manager.statusOf(chat) === "idle" && mock.requests.length > asked,
+      20_000,
+    );
+    expect(mock.requests).toHaveLength(asked + 1);
+    expect(JSON.stringify(mock.requests.at(-1))).not.toMatch(/multi-session|penguin worker/);
+    expect(await board(chat)).toEqual([]);
+    const scratchpad = path.join(scratchpadDir(t.root, projectId, row.agentId), chat);
+    expect(await fs.readdir(scratchpad).catch(() => [])).not.toContain("multi-session");
   });
 
   it("is nobody else's to see", async () => {

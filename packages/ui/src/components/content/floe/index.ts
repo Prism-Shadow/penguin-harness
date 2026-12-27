@@ -7,4 +7,5 @@ export { FloeLiveProvider } from "./live";
 export type { FloeLiveBlocks, FloeLiveProps } from "./live";
 export { SessionBoard, SessionBoardJump } from "./sessions/session-board";
 export type { SessionBoardProps } from "./sessions/session-board";
+export { waitingFor } from "./sessions/board-model";
 export type { BoardSession, SessionState } from "./sessions/board-model";

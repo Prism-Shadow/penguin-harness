@@ -33,6 +33,8 @@ When a session ends, asks something or fails, the agent tells you once. A questi
 | **To check** | A session that finished, or one that ended without saying what came of it |
 | **Done** | What you marked as checked or stopped |
 
+To see the board wherever you are in the conversation, select the **Session board** button in the toolbar above it. The board opens beside the conversation, or below it in a narrow window; select the button again to close it. The number on the button is how many sessions stand under **Needs you**.
+
 The board keeps itself up to date and stands in the conversation once. When the agent names it again, you see one line that takes you to it.
 
 A session says itself whether it is done, has a question or failed. The board shows that report and never guesses from the text of a reply.

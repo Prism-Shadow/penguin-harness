@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   actionsOf,
   columnsOf,
+  waitingFor,
   type BoardSession,
 } from "../src/components/content/floe/sessions/board-model";
 
@@ -25,6 +26,13 @@ describe("the board", () => {
       ["check", ["quiet"]],
       ["done", ["over"]],
     ]);
+  });
+
+  it("counts as waiting what stands still until the reader acts, and not what is over", () => {
+    const states = ["question", "approval", "failed", "cut_off", "working", "done", "checked"];
+    expect(waitingFor(states.map((state) => session(state, state as BoardSession["state"])))).toBe(
+      4,
+    );
   });
 
   it("offers nothing that needs a run for an archived Session", () => {

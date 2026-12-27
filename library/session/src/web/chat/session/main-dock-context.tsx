@@ -14,8 +14,10 @@ import type {
  * composer's entry points. The page provides it once around both docks; a body reads it with
  * useChatDock.
  */
-import { useContext, type Context, type ReactNode } from "react";
+import { useContext, useMemo, type Context, type ReactNode } from "react";
 
+import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
+import type { A2uiActions } from "@prismshadow/penguin-ui";
 import type { ModelsResponse, SessionInfo } from "@prismshadow/penguin-server/api";
 
 import type { StreamRenderContext } from "../message-stream";
@@ -76,7 +78,8 @@ export interface ChatDockState {
 const ChatDockContext = ChatSessionContext as Context<ChatDockState | null>;
 
 /**
- * Provides the chat page's dock state to the panel bodies below it. A context provider adds
+ * Provides the chat page's dock state to the panel bodies below it, and to the blocks a panel
+ * shares with the replies their way to this conversation's composer. A context provider adds
  * no element, so it can span the chat row and the bottom dock after it without touching the
  * layout.
  */
@@ -87,7 +90,23 @@ export function ChatDockProvider({
   value: ChatDockState;
   children: ReactNode;
 }) {
-  return <ChatDockContext.Provider value={value}>{children}</ChatDockContext.Provider>;
+  const reply = value.ctx.a2uiActions;
+  const lang = reply?.lang ?? "en";
+  const compose = reply?.fill;
+  const actions = useMemo<A2uiActions>(
+    () => ({
+      interactive: false,
+      fill: () => {},
+      lang,
+      ...(compose === undefined ? {} : { fillAnytime: compose }),
+    }),
+    [lang, compose],
+  );
+  return (
+    <ChatDockContext.Provider value={value}>
+      <A2uiActionsProvider value={actions}>{children}</A2uiActionsProvider>
+    </ChatDockContext.Provider>
+  );
 }
 
 export function useChatDock(): ChatDockState {

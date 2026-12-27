@@ -72,3 +72,21 @@ it("draws one board of a conversation in full, and the next one when that one go
   expect(boardStore("chat").get().first).toBe(b);
   leaveB();
 });
+
+it("reads once for everything on the page that follows a conversation, until the last leaves", async () => {
+  const store = boardStore("chat");
+  const leaveButton = store.follow(() => {});
+  const leaveBoard = store.join(Symbol(), () => {});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reads).toBe(1);
+  leaveBoard();
+  emit({ type: "session_state", sessionId: "w1" });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(reads).toBe(2);
+  leaveButton();
+
+  // Hidden for a while and shown again: still the one store everybody else is given.
+  const back = store.follow(() => {});
+  expect(boardStore("chat")).toBe(store);
+  back();
+});

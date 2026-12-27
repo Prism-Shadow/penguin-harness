@@ -600,7 +600,7 @@ export const en: GalleryStrings = {
       sessions: {
         title: "Session board",
         description:
-          "The live board in a reply: how the Sessions a conversation started stand and what can be done, with 1, 5 and 20 of them, while it is read, when an update failed, and the one line where it is named again.",
+          "The live board in a reply: how the Sessions a conversation started stand and what can be done, with 1, 5 and 20 of them, while it is read, when an update failed, the one line where it is named again, the toolbar button that opens it, and the board in the side panel.",
       },
       content: {
         title: "Content",
@@ -1629,6 +1629,8 @@ export const en: GalleryStrings = {
       loading: "Read for the first time",
       stale: "The last update failed",
       again: "The board named again in the same conversation",
+      button: "The toolbar's button: none, 2 and 120 Sessions need the reader",
+      pane: "In the side panel",
       minutes: (n: number) => `${n} min ago`,
       asks: "After a partial refund, should the $30 discount be taken back in proportion?",
       finished: "Fixed and tested, 3 files changed.",

@@ -1,9 +1,10 @@
 /**
  * The board of Sessions as a reply shows it, with 1, 5 and 20 of them, and at its edges: while it
- * is read, when an update failed, and the line where the board is named a second time.
+ * is read, when an update failed, the line where the board is named a second time, the button of a
+ * conversation's toolbar that opens it, and the board in the side panel.
  */
 import { useEffect, useMemo, useState } from "react";
-import { A2uiActionsProvider, toastInfo } from "@prismshadow/penguin-ui";
+import { A2uiActionsProvider, ICONS, PanelsToolbar, toastInfo } from "@prismshadow/penguin-ui";
 import { SessionBoard, SessionBoardJump } from "@prismshadow/penguin-ui/floe";
 import type { BoardSession, SessionState } from "@prismshadow/penguin-ui/floe";
 import { BoardGroup } from "../../foundations/shared";
@@ -108,6 +109,32 @@ export function SessionsBoard() {
             <div>
               <span className="lib-caption">{t.stale}</span>
               <SessionBoard {...edge} sessions={sessionsOf(t, 1)} stale onRetry={() => {}} />
+            </div>
+            <div>
+              <span className="lib-caption">{t.button}</span>
+              <div className="flex gap-4">
+                {[0, 2, 120].map((count) => (
+                  <PanelsToolbar
+                    key={count}
+                    toggles={[
+                      {
+                        key: `sessions-${count}`,
+                        label: S.library.topics.sessions.title,
+                        glyph: ICONS.kanban,
+                        active: count === 2,
+                        count,
+                        onToggle: () => {},
+                      },
+                    ]}
+                  />
+                ))}
+              </div>
+            </div>
+            <div>
+              <span className="lib-caption">{t.pane}</span>
+              <div className="h-[34rem] w-[26rem] max-w-full border border-line">
+                <SessionBoard {...edge} pane sessions={sessionsOf(t, 20)} />
+              </div>
             </div>
           </div>
         </A2uiActionsProvider>

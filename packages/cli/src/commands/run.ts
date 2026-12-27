@@ -42,7 +42,7 @@ import { resolveThinkingLevel } from "../thinking-command.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
   denyActivePrompt,
-  approvalAnswers,
+  promptApproval,
   resolveApprovalMode,
   connectionLabel,
   resolveAgentId,
@@ -292,7 +292,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          ...approvalAnswers(t),
+          approvalPrompt: () => promptApproval({ t }),
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {

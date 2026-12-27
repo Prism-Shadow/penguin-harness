@@ -1,22 +1,10 @@
 /** `<Sessions />` in a conversation: the board on its live data, once in full, then as one line. */
-import { useCallback, useEffect, useMemo, useReducer, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { FloeSessionsProps } from "@prismshadow/floe";
-import { SessionBoard, SessionBoardJump } from "@prismshadow/penguin-ui/floe";
-import { formatRelativeShort, toastApiError } from "@prismshadow/penguin-web-plugin";
+import { SessionBoardJump } from "@prismshadow/penguin-ui/floe";
 import type { LiveBlockProps } from "@prismshadow/penguin-web-plugin";
-import { checkWorker, stopWorker } from "./api";
 import { boardStore } from "./board-store";
-
-const chatOf = (id: string) => `/chat/${encodeURIComponent(id)}`;
-
-/** Re-renders each minute, for "3 min ago". */
-function useMinutes(): void {
-  const [, tick] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    const timer = setInterval(tick, 60_000);
-    return () => clearInterval(timer);
-  }, []);
-}
+import { LiveBoard } from "./live-board";
 
 export function SessionsBlock({ sessionId, props }: LiveBlockProps) {
   const { title, ids } = props as FloeSessionsProps;
@@ -27,17 +15,7 @@ export function SessionsBlock({ sessionId, props }: LiveBlockProps) {
   );
   const board = useMemo(() => Symbol("board"), []);
   const join = useCallback((listener: () => void) => store.join(board, listener), [store, board]);
-  const { workers, stale, first } = useSyncExternalStore(join, store.get, store.get);
-  useMinutes();
-
-  const act = (send: (sessionId: string, id: string) => Promise<void>) => async (id: string) => {
-    try {
-      await send(sessionId, id);
-      await store.read();
-    } catch (err) {
-      toastApiError(err);
-    }
-  };
+  const { workers, first } = useSyncExternalStore(join, store.get, store.get);
 
   if (first !== undefined && first !== board) {
     return (
@@ -54,16 +32,7 @@ export function SessionsBlock({ sessionId, props }: LiveBlockProps) {
   }
   return (
     <div data-board={sessionId}>
-      <SessionBoard
-        {...(title !== undefined ? { title } : {})}
-        sessions={workers}
-        stale={stale}
-        onRetry={() => void store.read()}
-        href={chatOf}
-        ago={formatRelativeShort}
-        onStop={act(stopWorker)}
-        onCheck={act(checkWorker)}
-      />
+      <LiveBoard sessionId={sessionId} store={store} {...(title !== undefined ? { title } : {})} />
     </div>
   );
 }
