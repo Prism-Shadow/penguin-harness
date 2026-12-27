@@ -1250,6 +1250,9 @@ export const en: Strings = {
     title: "Apps",
     manage: "Manage apps",
     open: "Open",
+    runningIn: (title: string) => `Running in “${title}”`,
+    returnTo: (title: string) => `Back to ${title}`,
+    moveHere: "Move to this chat",
     fullScreen: "Full screen",
     reload: "Reload",
     rowName: (title: string, agent: string | null, state: string | null) =>

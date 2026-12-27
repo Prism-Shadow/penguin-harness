@@ -34,7 +34,7 @@ import { openFullPage, returnToHostEntry } from "./host-history";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { getSession } from "../api/endpoints";
 import { focusSessionMachine, machineForSession } from "./session-machines";
-import { readsSession } from "./session-page";
+import { readsSession, workbenchSession } from "./session-page";
 import { toastApiError } from "./toast-api-error";
 import { PageWorkspaceContext as Context, type SessionLocation } from "./page-workspace-context";
 
@@ -53,7 +53,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const projectId = useProject().currentProject?.projectId ?? null;
   const location = useLocation();
   const navigate = useNavigate();
-  const { sessions } = useSessions();
+  const { sessions, isDeleted } = useSessions();
   const apps = useRunningAppRecords();
   const systems = useSystemApps();
   const { locale } = useLocale();
@@ -614,6 +614,40 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       });
     } else dismiss(id, page.kind === "session");
   };
+  function otherWorkbenchDock(page: OpenPage) {
+    const docked = byApp.current.get(page.id);
+    const here = pair?.session ?? (current?.kind === "session" ? current : null);
+    if (
+      !here ||
+      !docked?.app.catalogDock ||
+      docked.app.kind !== "window" ||
+      docked.app.resourceHost ||
+      pageSessionId(docked.session) === pageSessionId(here)
+    )
+      return;
+    const record = apps.find((app) => "app:" + app.key === page.id);
+    if (!record || record.shortcut.system || record.projectId !== projectId) return;
+    const { agentId, machineId = null } = record.shortcut;
+    const agent = { projectId: record.projectId, agentId, machineId };
+    const source = workbenchSession(docked.session, sessions, agent);
+    const target = workbenchSession(here, sessions, agent);
+    const title = source?.title || docked.session.title;
+    if (!source || !target || isDeleted(source.sessionId) || isDeleted(target.sessionId))
+      return { title };
+    return {
+      title,
+      moveHere: () =>
+        openBesideSession(
+          target.sessionId,
+          { ...page, catalogDock: true },
+          {
+            projectId: target.projectId,
+            machineId,
+            session: target,
+          },
+        ),
+    };
+  }
   const openPage = (page: OpenPage) => {
     const docked = byApp.current.get(page.id);
     if (docked) {
@@ -675,6 +709,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         openBesideSession,
         focus,
         openPage,
+        otherWorkbenchDock,
         canDockRunningApp,
         dockRunningApp: (session, app) => {
           if (!canDockRunningApp(session, app)) return;

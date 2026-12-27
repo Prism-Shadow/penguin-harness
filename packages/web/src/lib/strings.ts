@@ -1353,8 +1353,11 @@ export const zh = {
     title: "应用",
     /** The group header's action: the Agent's Workbenches sub-page. */
     manage: "管理应用",
-    /** A row's menu: its two entries. */
+    /** A row's menu and the conversation a workbench is docked beside. */
     open: "打开",
+    runningIn: (title: string) => `在「${title}」中运行`,
+    returnTo: (title: string) => `返回 ${title}`,
+    moveHere: "移到当前会话",
     fullScreen: "全屏",
     reload: "刷新",
     /**

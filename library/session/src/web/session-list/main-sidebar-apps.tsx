@@ -2,8 +2,8 @@
  * The sidebar Apps group lists the current Project’s open app pages in this window.
  * Opening a running row selects its workspace page, whether it renders a native route, a
  * contributed iframe or an Agent workbench. A row is a tab: its × closes the app, and its menu
- * (the "more" button the hover shows, or a right-click) holds full screen and reload, which
- * mounts the page afresh as a browser tab's Reload does. Leaving an app's window for another page
+ * (the "more" button the hover shows, or a right-click) holds full screen and reload. A
+ * workbench docked in another chat can also move here. Leaving an app's window for another page
  * keeps the app running, and its row brings the window back. While an app sounds, or is muted,
  * its row wears a speaker before the × that mutes or unmutes it (lib/app-audio.ts). Ordering is
  * by drag or the group's
@@ -23,6 +23,7 @@ import {
   Dropdown,
   Menu,
   MenuRadioItem,
+  GlyphIcon,
   ICONS,
   ICON_SIZE,
   type RowActionItem,
@@ -35,6 +36,7 @@ import {
   reloadPage,
   setAppMuted,
   useAppAudioOf,
+  useNarrow,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -63,6 +65,7 @@ function writeFolded(folded: boolean): void {
 
 export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
   const workspace = usePageWorkspace();
+  const narrow = useNarrow();
   const { rows } = useSidebarApps(workspace?.layout.pages);
   const projectId = useProject().currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(projectId, rows.length > 0);
@@ -103,8 +106,20 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
     workspace.openPage(row.page);
     onNavigate?.();
   };
-  /** A row's menu: full screen and reload, the two things a tab does besides open and close. */
-  const menuOf = (row: SidebarAppRow): RowActionItem[] => [
+  const menuOf = (row: SidebarAppRow, moveHere?: () => void): RowActionItem[] => [
+    ...(moveHere
+      ? [
+          {
+            id: "move-here",
+            label: S.sidebarApps.moveHere,
+            glyph: ICONS.panelRight,
+            onSelect: () => {
+              moveHere();
+              onNavigate?.();
+            },
+          },
+        ]
+      : []),
     {
       id: "fullscreen",
       label: S.sidebarApps.fullScreen,
@@ -195,7 +210,8 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
         )}
         <ul ref={list} aria-label={S.sidebarApps.title} className="space-y-px pt-0.5">
           {visible.map((row) => {
-            const state = S.appCenter.running;
+            const docked = workspace.otherWorkbenchDock(row.page);
+            const state = docked ? S.sidebarApps.runningIn(docked.title) : S.appCenter.running;
             const name = S.sidebarApps.rowName(row.title, row.agentName, state);
             const audio = audioOf(row.key);
             return (
@@ -233,8 +249,17 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                   />
                 }
                 name={row.title}
-                // The accessible name adds the state; no hover hint, since the visible title is
-                // the row's name and a hint repeating it adds nothing.
+                suffix={
+                  docked && (
+                    <span className="flex max-w-16 items-center gap-1 text-xs md:max-w-24">
+                      {narrow && <GlyphIcon d={ICONS.arrowLeftCentered} size={ICON_SIZE.rowMark} />}
+                      <span className="truncate">
+                        {narrow ? docked.title : S.sidebarApps.returnTo(docked.title)}
+                      </span>
+                    </span>
+                  )
+                }
+                // Include the destination in the name even when the suffix is truncated.
                 {...(name !== row.title ? { label: name } : {})}
                 active={activeAppKey === row.key}
                 running
@@ -247,7 +272,7 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                       onToggle: () => setAppMuted(projectId, row.key, audio !== "muted"),
                     },
                   })}
-                menuActions={menuOf(row)}
+                menuActions={menuOf(row, docked?.moveHere)}
                 moreLabel={S.chat.moreActions}
                 closeLabel={S.common.close}
                 onOpen={() => open(row)}

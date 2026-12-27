@@ -148,6 +148,8 @@ The **App Center** is the Project's home screen: a grid of tiles, one for each w
 
 Select a tile to open the workbench in a window over the grid. The sidebar stays, and the window's close button brings you back to the grid. To open it full screen instead, right-click the tile and choose **Open full screen**; that page's **Exit full screen** button brings you back.
 
+If you opened a workbench from a chat's **App Center**, selecting it under **Apps** in the sidebar takes you back to that chat. To keep working in your current chat, choose **More actions** → **Move to this chat** on the workbench's row. Both chats must belong to the same Agent in the same Project on the same machine.
+
 While a workbench is still being built, its tile is dimmed under a turning ring, and it opens once the build is done; the tile turns live on its own. A tile whose last build failed is dimmed and marked with a warning icon. It still opens, and **Show error** in its menu shows what went wrong.
 
 You arrange the tiles yourself. Drag a tile between two others to move it, or drop it onto another tile to make a folder of the two, called **New folder** until you rename it; drop a tile onto a folder to add it. While you drag, a line marks where the tile would go, and a ring marks the tile or folder it would join. Select a folder to open it over the grid, and drag a tile out of it to take it out.
