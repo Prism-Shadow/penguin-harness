@@ -152,6 +152,10 @@
       "types": "./dist/runtime/live-tail.d.ts",
       "import": "./dist/runtime/live-tail.js"
     },
+    "./runtime/session-modes": {
+      "types": "./dist/runtime/session-modes.d.ts",
+      "import": "./dist/runtime/session-modes.js"
+    },
     "./runtime/prompt-hooks": {
       "types": "./dist/runtime/prompt-hooks.d.ts",
       "import": "./dist/runtime/prompt-hooks.js"

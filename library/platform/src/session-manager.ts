@@ -132,6 +132,7 @@ import {
   hasGoalHookPackage,
 } from "@prismshadow/penguin-library-session/runtime/goal-plugin";
 import { withPromptHooks } from "@prismshadow/penguin-library-session/runtime/prompt-hooks";
+import type { MessageHooks } from "@prismshadow/penguin-library-session/runtime/prompt-hooks";
 import type {
   Approvals,
   PendingApproval,
@@ -1685,9 +1686,10 @@ export class SessionManager {
    * queue the input as `queueIfBusy` does. Decided here, under the lock, so one request does
    * whatever the Session's state calls for.
    *
-   * `promptHooks` names the composer's switches (prompt-hooks.ts): their contexts join the input
+   * A person's input takes the Session's modes along (prompt-hooks.ts): their contexts join it
    * behind the user's message once it is known to start, queue or interrupt — a steered input
-   * takes none, as steering consults no `user_prompt` hook. `recall` stays the user's own.
+   * takes none, as steering consults no `user_prompt` hook. `promptHooks` names other packages
+   * for this one input. `recall` stays the user's own.
    */
   async startTask(
     sessionId: string,
@@ -1746,9 +1748,15 @@ export class SessionManager {
       // A person's message opens a fresh chain for company mode's hop accounting, whether the
       // Task starts now or waits in the queue (see SessionManagerDeps.onHumanInput).
       if (isHumanInput(input)) this.deps.onHumanInput?.(sessionId);
-      // Each branch below adds the switches' contexts once it is known to take the input;
-      // without a switch nothing is awaited, so a plain Task starts exactly as it always did.
-      const hooks = opts?.promptHooks ?? [];
+      // Each branch below adds the modes' contexts once it is known to take the input; with none
+      // on nothing is awaited, so a plain Task starts exactly as it always did.
+      const modes = this.deps.sessions.findById(entry.sessionId)?.modes ?? [];
+      const hooks: MessageHooks = {
+        names: opts?.promptHooks ?? (isHumanInput(input) ? modes : []),
+        required: opts?.promptHooks !== undefined,
+        modes,
+      };
+      const hooked = hooks.names.length > 0;
       const hostedRunning = this.isHostedChildRunning(entry.sessionId);
       if (
         opts?.interrupt &&
@@ -1757,7 +1765,8 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         this.enqueueInterrupt(entry, {
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: hooked ? await withPromptHooks(entry.session, input, hooks) : input,
+          modes,
           recall: opts.recall ?? recallStoreOf(input),
           ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
         });
@@ -1770,7 +1779,8 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         entry.followUps.push({
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: hooked ? await withPromptHooks(entry.session, input, hooks) : input,
+          modes,
           // The original content rides the queue so a recall can hand it back, and so the
           // queued line shows what is waiting (see recallFollowUp). Callers that know more
           // than the input carries pass their own; the rest get it read off the input.
@@ -1787,8 +1797,9 @@ export class SessionManager {
       this.assertIdle(entry);
       this.launchTask(
         entry,
-        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+        hooked ? await withPromptHooks(entry.session, input, hooks) : input,
         opts?.driver ?? null,
+        { modes },
       );
       return { sessionId: entry.sessionId, queued: false };
     });
@@ -1858,6 +1869,7 @@ export class SessionManager {
       assertNotStranded(entry);
       this.assertIdle(entry);
       const objective = args.objective;
+      this.applyModes(entry);
       // A start hook that fails (its script errs or times out, or the sandbox refuses to run
       // it) is a refusal naming its reason, with no Task submitted — not an internal error.
       const started = await entry.session
@@ -2023,11 +2035,20 @@ export class SessionManager {
     entry: RuntimeEntry,
     input: AmspRecord[],
     driver: string | null = null,
-    /** The run is under way: a stop hook's, which there is no input for (see launchHookWake). */
-    woken?: { gen: AsyncGenerator<AmspRecord>; ac: AbortController },
+    {
+      woken,
+      modes,
+    }: {
+      /** The run is under way: a stop hook's, which there is no input for (see launchHookWake). */
+      woken?: { gen: AsyncGenerator<AmspRecord>; ac: AbortController };
+      /** The conversation modes the run goes by; absent = the Session's as they stand. */
+      modes?: readonly string[];
+    } = {},
   ): void {
     // Every Task starts here — a retry, a queued follow-up, a background notice's delivery.
     assertNotStranded(entry);
+    // Set here and nowhere during a run, so all hooks of one run are told the same modes.
+    if (!woken) this.applyModes(entry, modes);
     const ac = woken?.ac ?? new AbortController();
     entry.runDriver = driver;
     entry.status = "running";
@@ -2060,6 +2081,11 @@ export class SessionManager {
     entry.running = this.drive(entry, gen, { userExcerpt, echo: input });
   }
 
+  /** Tells the runtime which conversation modes the run about to start goes by. */
+  private applyModes(entry: RuntimeEntry, modes?: readonly string[]): void {
+    entry.session.modes = modes ?? this.deps.sessions.findById(entry.sessionId)?.modes ?? [];
+  }
+
   /**
    * Asks the stop hooks that wanted to be asked again and launches what one hands back. Until
    * the first record there is no run: a hook with nothing to do leaves the Session idle, its
@@ -2067,6 +2093,7 @@ export class SessionManager {
    */
   private async launchHookWake(entry: RuntimeEntry): Promise<void> {
     assertNotStranded(entry);
+    this.applyModes(entry);
     const ac = new AbortController();
     const run = entry.session.runHookWake?.({
       approve: this.entryApprove(entry),
@@ -2083,7 +2110,7 @@ export class SessionManager {
       yield first.value;
       yield* run;
     })();
-    this.launchTask(entry, [], null, { gen, ac });
+    this.launchTask(entry, [], null, { woken: { gen, ac } });
   }
 
   /**
@@ -2128,7 +2155,13 @@ export class SessionManager {
           this.publishState(entry, "idle");
         }
         const next = entry.followUps.shift();
-        if (next) this.launchTask(entry, next.input, next.driver ?? null);
+        if (next)
+          this.launchTask(
+            entry,
+            next.input,
+            next.driver ?? null,
+            next.modes ? { modes: next.modes } : {},
+          );
         else void this.state.current?.startBackgroundNoticeTask(sessionId);
       });
     } catch (err) {
@@ -4244,9 +4277,10 @@ export abstract class Sessions {
    * queue the input as `queueIfBusy` does. Decided here, under the lock, so one request does
    * whatever the Session's state calls for.
    *
-   * `promptHooks` names the composer's switches (prompt-hooks.ts): their contexts join the input
+   * A person's input takes the Session's modes along (prompt-hooks.ts): their contexts join it
    * behind the user's message once it is known to start, queue or interrupt — a steered input
-   * takes none, as steering consults no `user_prompt` hook. `recall` stays the user's own.
+   * takes none, as steering consults no `user_prompt` hook. `promptHooks` names other packages
+   * for this one input. `recall` stays the user's own.
    */
   abstract startTask(
     sessionId: string,

@@ -74,16 +74,18 @@ export interface PluginCard {
    */
   defaultInstall?: boolean;
   /**
-   * Offer the hook package as a switch in the chat composer's "+" menu, titled by this card: while
-   * it is on, every message the user sends runs the package's `trigger: "host"` `user_prompt`
-   * command and its `context` follows the message. Needs such a command; ignored without one.
+   * Offer the plugin as a mode of a conversation: a switch in the menu beside the composer's "+",
+   * kept with the Session. Needs a hook package; ignored without one. While the mode is on, a
+   * `trigger: "host"` `user_prompt` command runs with every message a person sends and its
+   * `context` follows the message; all of the package's commands read which modes are on in the
+   * `modes` of their input, and run whether theirs is on or not.
    */
   composerMode?: boolean;
-  /**
-   * Show that switch as a button under the text box as well, always in sight: for a mode people
-   * should find without opening the "+" menu. Needs `composerMode`; ignored without it.
-   */
-  composerButton?: boolean;
+  /** The mode's name and one-line description in that menu, where they differ from the card's title and short description. */
+  composerTitle?: string;
+  composerTitleZh?: string;
+  composerDescription?: string;
+  composerDescriptionZh?: string;
   /** Optional slash name for this composer mode, without the leading slash. */
   composerCommand?: string;
   quickStart?: QuickStart;

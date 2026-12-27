@@ -129,6 +129,7 @@ export type SessionServiceEvent =
   | SessionArchivedEvent
   | SessionDeletedEvent
   | SessionTitleEvent
+  | SessionModesEvent
   | SessionStateEvent
   | SessionBackgroundEvent
   | SessionApprovalsEvent;
@@ -168,6 +169,9 @@ export type SessionDeletedEvent = { type: "session_deleted"; sessionId: string; 
 
 /** The model-generated title after the first turn has been persisted (for in-place list updates). */
 export type SessionTitleEvent = { type: "session_title"; sessionId: string; title: string };
+
+/** The conversation modes that are on changed; `modes` is the whole list. */
+export type SessionModesEvent = { type: "session_modes"; sessionId: string; modes: string[] };
 
 /**
  * The user-channel counterpart of `task_state`: the same run-state flip, named by

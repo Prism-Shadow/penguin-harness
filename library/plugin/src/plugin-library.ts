@@ -249,7 +249,14 @@ export function toPluginItem(plugin: LibraryPlugin): PluginItem {
     ...(plugin.quickStart !== undefined ? { quickStart: plugin.quickStart } : {}),
     ...(plugin.onboarding !== undefined ? { onboarding: plugin.onboarding } : {}),
     ...(plugin.composerMode ? { composerMode: true as const } : {}),
-    ...(plugin.composerButton ? { composerButton: true as const } : {}),
+    ...(plugin.composerTitle !== undefined ? { composerTitle: plugin.composerTitle } : {}),
+    ...(plugin.composerTitleZh !== undefined ? { composerTitleZh: plugin.composerTitleZh } : {}),
+    ...(plugin.composerDescription !== undefined
+      ? { composerDescription: plugin.composerDescription }
+      : {}),
+    ...(plugin.composerDescriptionZh !== undefined
+      ? { composerDescriptionZh: plugin.composerDescriptionZh }
+      : {}),
     ...(plugin.composerCommand ? { composerCommand: plugin.composerCommand } : {}),
     ...(plugin.defaultInstall ? { defaultInstall: true as const } : {}),
     mcpServers: plugin.mcpServers.map(toPluginMcpServerItem),

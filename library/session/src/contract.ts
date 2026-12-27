@@ -145,6 +145,8 @@ export interface SessionCreateRequest {
    * A non-admin may not pick anything looser than those settings (403 `sandbox_forbidden`).
    */
   sandbox?: Partial<SessionSandbox>;
+  /** The conversation modes to start with (see {@link SessionPatchRequest.modes}); defaults to none. */
+  modes?: string[];
   /**
    * Creating-client hint stored on the Session row: "cli" when the CLI creates the
    * Session through the API, "org" when the organization runtime opened it (a desk or a
@@ -202,6 +204,13 @@ export interface SessionPatchRequest {
    * is no unpin: the picker only offers concrete levels.
    */
   thinkingLevel?: ThinkingLevelName;
+  /**
+   * The conversation modes that are to be on, the whole list: names of mode plugins
+   * (`PluginItem.composerMode`). 409 `mode_not_installed` for one to be turned on that the Agent
+   * does not have. A Task that is running goes on as it began; the next one runs with these.
+   * Announced as `session_modes`.
+   */
+  modes?: string[];
   /**
    * `true` archives (clears the keep mark); `false` unarchives and writes the keep mark, so a
    * background Session stays in the sidebar through later runs. Announced as `session_archived`.

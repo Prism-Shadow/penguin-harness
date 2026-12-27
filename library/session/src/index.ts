@@ -62,6 +62,7 @@ export type {
   SessionArchivedEvent,
   SessionDeletedEvent,
   SessionTitleEvent,
+  SessionModesEvent,
   SessionStateEvent,
   SessionBackgroundEvent,
   SessionApprovalsEvent,

@@ -224,6 +224,10 @@ import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
 import { sessionTitle } from "@prismshadow/penguin-library-session/session-title";
+import {
+  assertModesInstalled,
+  parseModes,
+} from "@prismshadow/penguin-library-session/runtime/session-modes";
 
 /** Max path count and per-path length for a single files/stat check (message file-card candidates never exceed this scale). */
 const STAT_MAX_PATHS = 100;
@@ -583,10 +587,10 @@ function parseGoalField(body: Record<string, unknown>): { budget: number } | nul
   return { budget: (budget as number | undefined) ?? -1 };
 }
 
-/** Validate the optional `promptHooks` field of a task request: hook package names, each once; absent or empty = none. */
-function parsePromptHooks(body: Record<string, unknown>): string[] {
+/** The optional `promptHooks` field of a task request: hook package names, each once; absent = the Session's modes. */
+function parsePromptHooks(body: Record<string, unknown>): string[] | undefined {
   const names = body.promptHooks;
-  if (names === undefined) return [];
+  if (names === undefined) return undefined;
   if (
     !Array.isArray(names) ||
     names.some((name) => typeof name !== "string" || name.trim() === "") ||
@@ -899,6 +903,9 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       "source",
       ["cli"] as const,
     );
+    const modes = parseModes(body.modes);
+    if (modes !== undefined)
+      await assertModesInstalled(deps.config.root, { projectId, agentId }, modes);
     let workspace = optionalString(body, "workspace", { minLen: 1, label: "workspace" });
     if (workspace !== undefined) {
       // An explicitly specified Workspace must be an existing directory (never auto-created); reachability is determined by file permissions.
@@ -912,6 +919,7 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       ...(workspace !== undefined ? { workspace } : {}),
       ...(approvalMode !== undefined ? { approvalMode } : {}),
       ...(sandbox !== undefined ? { sandbox, isAdmin: c.var.user.isAdmin } : {}),
+      ...(modes !== undefined ? { modes } : {}),
       ...(client !== undefined ? { client } : {}),
       ...(source !== undefined ? { source } : {}),
     });
@@ -961,6 +969,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const approvalMode = optionalEnum(body, "approvalMode", APPROVAL_MODES);
     const thinkingLevel = optionalEnum(body, "thinkingLevel", THINKING_LEVEL_NAMES);
     const sandbox = parseSandboxPick(body);
+    const modes = parseModes((body as Record<string, unknown>).modes);
     const archivedRaw = (body as Record<string, unknown>).archived;
     const archived = typeof archivedRaw === "boolean" ? archivedRaw : undefined;
     const titleRaw = (body as Record<string, unknown>).title;
@@ -969,13 +978,14 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       approvalMode === undefined &&
       sandbox === undefined &&
       thinkingLevel === undefined &&
+      modes === undefined &&
       archived === undefined &&
       title === undefined
     ) {
       throw new HttpError(
         400,
         "no_update",
-        "No updatable field provided (approvalMode / sandbox / thinkingLevel / archived / title).",
+        "No updatable field provided (approvalMode / sandbox / thinkingLevel / modes / archived / title).",
       );
     }
     // Every check before any write: the sandbox pick's (the non-admin ceiling, what this server
@@ -997,6 +1007,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         "This Session is in no list (a subagent or company Session), so it cannot be archived or unarchived.",
       );
     }
+    if (modes !== undefined) await assertModesInstalled(deps.config.root, row, modes);
     let updated: SessionRow = { ...row };
     if (title !== undefined) {
       // Manual renaming takes priority over auto-generation: TitleGenerator only ever replaces the fallback title it wrote itself, never a manual rename.
@@ -1028,6 +1039,16 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       deps.sessionsRepo.updateThinkingLevel(row.sessionId, thinkingLevel);
       deps.manager.setThinkingLevel(row.sessionId, thinkingLevel);
       updated = { ...updated, thinkingLevel };
+    }
+    if (modes !== undefined) {
+      // The next run reads the row (SessionManager.launchTask); one under way goes on as it began.
+      deps.sessionsRepo.updateModes(row.sessionId, modes);
+      updated = { ...updated, modes };
+      deps.projectEvents.notifyProjectUsers(row.projectId, {
+        type: "session_modes",
+        sessionId: row.sessionId,
+        modes,
+      } satisfies SessionServiceEvent);
     }
     if (archived !== undefined) {
       // Archiving clears the keep mark and unarchiving writes it: a background Session the user
@@ -1099,6 +1120,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       approvalMode: row.approvalMode,
       // A fork carries the source's policy on, as it carries its approval mode.
       sandbox: row.sandbox ?? null,
+      ...(row.modes ? { modes: row.modes } : {}),
       // insertFork replaces this with the source's current title plus its persistent number.
       title: null,
       client: "web",
@@ -1322,9 +1344,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     body.input = staged.value;
     const goal = parseGoalField(body);
     const promptHooks = parsePromptHooks(body);
-    // A goal's round 1 is the goal plugin's protocol; a switch's text behind it would contradict
+    // A goal's round 1 is the goal plugin's protocol; a mode's text behind it would contradict
     // it (and ride none of the later rounds).
-    if (goal && promptHooks.length > 0) {
+    if (goal && promptHooks && promptHooks.length > 0) {
       throw badRequest("promptHooks cannot be combined with goal.");
     }
     // Interrupt-then-send is a way of starting a Task now, so it cannot also wait its turn in
@@ -1407,7 +1429,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         queueIfBusy,
         interrupt,
         steerIfBusy,
-        promptHooks,
+        ...(promptHooks !== undefined ? { promptHooks } : {}),
         // Original content, kept while the input waits in the follow-up queue (or as undelivered
         // steering) so a recall (DELETE /follow-ups/:id, DELETE /steer/:id) can hand it back;
         // unused when the task starts directly.

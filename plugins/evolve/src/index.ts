@@ -2,8 +2,8 @@ import { Component } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 
 /**
- * Self-Evolution Mode: a switch of the composer (`composerMode`), shown as a button under the text
- * box (`composerButton`). A task sent with it on is done by background subagents, reviewed, turned
+ * Self-Evolution Mode: a mode of a conversation (`composerMode`), preinstalled on the Default Agent
+ * (`preinstall`'s default) and on no other. A task sent with it on is done by background subagents, reviewed, turned
  * into a lesson and done again with that lesson; the Agent's version goes up only when blind judges
  * score the new one higher. `hooks/start.mjs` opens a run, `hooks/stop.mjs` keeps it going,
  * `hooks/message.mjs` hears what the user says of a run with the mode on or off, and
@@ -25,9 +25,13 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         shortDescriptionZh: "先打分，再改进，再重考，考得更好才升级。耗时和花费是普通回答的数倍。",
         category: "rsi",
         icon: "icon.svg",
-        defaultInstall: true,
         composerMode: true,
-        composerButton: true,
+        composerTitle: "Self-evolution mode",
+        composerTitleZh: "自进化模式",
+        composerDescription:
+          "Runs an RSI Loop: scores the result, improves it in rounds, upgrades the agent only for a better score. Takes and costs several times a normal answer.",
+        composerDescriptionZh:
+          "跑一次 RSI Loop：先打分，再逐轮改进，考得更好才升级智能体。耗时和花费是普通回答的数倍。",
         composerCommand: "evolve",
         quickStart: {
           prompt:

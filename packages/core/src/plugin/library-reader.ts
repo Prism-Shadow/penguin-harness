@@ -38,7 +38,7 @@ import path from "node:path";
 import { formatFrontmatter } from "@prismshadow/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
 import type { HookCommand, QuickStart } from "./library.js";
-import { libraryContributions } from "./contributions.js";
+import { COMPOSER_TEXTS, libraryContributions } from "./contributions.js";
 import { dirKey, fileStamp, stampSteps } from "./dir-stamp.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
@@ -153,10 +153,13 @@ export interface LibraryPlugin {
   skills: LibrarySkill[];
   workbenches?: LibraryWorkbench[];
   hooks?: LibraryHooks;
-  /** The card's `composerMode`, kept only when the hook package has a `trigger: "host"` `user_prompt` command. */
+  /** The card's `composerMode`, kept only beside a hook package with a command. */
   composerMode?: true;
-  /** The card's `composerButton`, kept only beside `composerMode`. */
-  composerButton?: true;
+  /** The mode's own name and description, where the card gives them; kept only beside `composerMode`. */
+  composerTitle?: string;
+  composerTitleZh?: string;
+  composerDescription?: string;
+  composerDescriptionZh?: string;
   composerCommand?: string;
   /** The MCP servers the plugin contributes, each with its full list of setup keys; [] when none. */
   mcpServers: PluginMcpServer[];
@@ -557,14 +560,16 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
   }
   for (const rel of skipped) warnings.push(`${rel} is not a text file; it is not installed`);
   const mcpServers = readMcpServerEntries(contributions.mcpServers, warnings);
-  // The composer switch runs the hook package's host-triggered user_prompt command, so a card
-  // without one would offer a switch that adds nothing.
+  // A mode reaches the conversation through the package's hook commands alone, so a card without
+  // one would offer a switch that does nothing.
+  const commands = hooks?.manifest;
   const composerMode =
     card.composerMode === true &&
-    (hooks?.manifest.user_prompt ?? []).some((command) => command.trigger === "host");
+    commands !== undefined &&
+    [commands.stop, commands.pre_tool_use, commands.user_prompt].some((c) => c.length > 0);
   if (card.composerMode === true && !composerMode) {
     warnings.push(
-      'the card\'s composerMode needs a hook package with a trigger: "host" user_prompt command; ignored',
+      "the card's composerMode needs a hook package with a command; ignored",
     );
   }
   let quickStart = card.quickStart;
@@ -622,7 +627,11 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     ),
     ...(hooks !== undefined ? { hooks } : {}),
     ...(composerMode ? { composerMode: true as const } : {}),
-    ...(composerMode && card.composerButton ? { composerButton: true as const } : {}),
+    ...(composerMode
+      ? Object.fromEntries(
+          COMPOSER_TEXTS.flatMap((key) => (card[key] === undefined ? [] : [[key, card[key]]])),
+        )
+      : {}),
     ...(composerMode && card.composerCommand ? { composerCommand: card.composerCommand } : {}),
     ...(workbenches.length > 0 ? { workbenches } : {}),
     mcpServers,

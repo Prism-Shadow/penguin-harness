@@ -452,6 +452,12 @@ export class Session {
   private readonly createBareLLM?: () => LLMInterface;
   /** The Session's thinking level — buffered here until the engine exists, engine state afterwards (see the `thinkingLevel` accessors). */
   private level?: ThinkingLevelName;
+  /**
+   * The conversation modes in force: names of hook packages the host has switched on for this
+   * conversation. Plain state the host assigns between runs; every hook is told it. A mode means
+   * nothing to the Session itself, and a child Session starts with none.
+   */
+  modes: readonly string[] = [];
   private readonly imagesDir: string;
   /** Whether the running context's model views images itself (see SessionConfig.modelHasVision); follows each context `openNextContext` opens. */
   private modelHasVision: boolean;
@@ -611,12 +617,14 @@ export class Session {
    * `context` is the text the host sends right behind the user's message, stamped
    * `sender: "harness"`. Returns null when the package is not installed or names no such
    * command (the host's cue to refuse the flow); an empty answer is `{}`. No `hook` event
-   * is recorded — the expansion message is the record.
+   * is recorded — the expansion message is the record. `modes` stands in for the Session's own
+   * where the message belongs to a later run than the one under way.
    */
   async runUserPromptHook(
     name: string,
     prompt: string,
     extras?: Record<string, string | number | boolean>,
+    modes: readonly string[] = this.modes,
   ): Promise<UserPromptHookResult | null> {
     const hook = this.userPromptHooks.find((h) => h.name === name && h.trigger === "host");
     if (!hook) return null;
@@ -626,6 +634,7 @@ export class Session {
       ...(tracePath !== undefined ? { tracePath } : {}),
       scratchpadDir: this.imagesDir,
       prompt,
+      modes,
       ...(extras !== undefined ? { extras } : {}),
     });
     return result ?? {};
@@ -670,6 +679,7 @@ export class Session {
       // The user's own words: a skill invocation or an origin note in front of them is the
       // host's framing, the same reading the goal start gives its objective.
       prompt: stripLeadingMarkerBlocks(text).trim() || text,
+      modes: this.modes,
       ...(signal ? { signal } : {}),
     });
   }
@@ -773,6 +783,7 @@ export class Session {
             toolName: p.name,
             toolCallId: p.tool_call_id,
             argumentsJson: p.arguments,
+            modes: this.modes,
             ...(signal ? { signal } : {}),
           });
           if (
@@ -1815,6 +1826,7 @@ export class Session {
       {
         sessionId: this.sessionId,
         ...(tracePath !== undefined ? { tracePath } : {}),
+        modes: this.modes,
         ...when,
         ...(opts?.signal ? { signal: opts.signal } : {}),
       },

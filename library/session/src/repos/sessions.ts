@@ -74,7 +74,23 @@ export interface SessionRow {
    * NULL = a row from before the column: it takes the settings at its next command.
    */
   sandbox?: SandboxSettings | null;
+  /** The conversation modes that are on (runtime/session-modes.ts); omitted on insert = none. */
+  modes?: readonly string[];
 }
+
+/** The stored modes; none when the column is empty or holds something unreadable. */
+function parseModes(raw: unknown): string[] {
+  if (typeof raw !== "string" || raw === "") return [];
+  try {
+    const value: unknown = JSON.parse(raw);
+    return Array.isArray(value) ? value.filter((n): n is string => typeof n === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+const storedModes = (modes: readonly string[] | undefined): string | null =>
+  modes && modes.length > 0 ? JSON.stringify(modes) : null;
 
 /** A stored policy, or null when the column is empty or holds something unreadable. */
 function parseSandbox(raw: unknown): SandboxSettings | null {
@@ -118,6 +134,7 @@ function mapRow(r: Record<string, unknown>): SessionRow {
     lastActiveAt: (r.last_active_at as string | null) ?? (r.created_at as string),
     createdAt: r.created_at as string,
     sandbox: parseSandbox(r.sandbox),
+    modes: parseModes(r.modes),
   };
 }
 
@@ -174,8 +191,8 @@ export class SessionsRepo implements SessionIndex {
   private runInsert(verb: "INSERT" | "INSERT OR IGNORE", row: SessionRow): void {
     this.db
       .prepare(
-        `${verb} INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, approval_mode, title, client, has_trace, last_active_at, created_at, sandbox, thinking_level)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ?), ?, ?, ?)`,
+        `${verb} INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, approval_mode, title, client, has_trace, last_active_at, created_at, sandbox, thinking_level, modes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ?), ?, ?, ?, ?)`,
       )
       .run(
         row.sessionId,
@@ -193,6 +210,7 @@ export class SessionsRepo implements SessionIndex {
         row.createdAt,
         row.sandbox ? JSON.stringify(row.sandbox) : null,
         row.thinkingLevel ?? null,
+        storedModes(row.modes),
       );
   }
 
@@ -295,6 +313,13 @@ export class SessionsRepo implements SessionIndex {
     this.db
       .prepare("UPDATE sessions SET thinking_level = ? WHERE session_id = ?")
       .run(level, sessionId);
+  }
+
+  /** The conversation modes that are on, the whole list. */
+  updateModes(sessionId: string, modes: readonly string[]): void {
+    this.db
+      .prepare("UPDATE sessions SET modes = ? WHERE session_id = ?")
+      .run(storedModes(modes), sessionId);
   }
 
   updateTitle(sessionId: string, title: string): void {

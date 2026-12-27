@@ -51,6 +51,8 @@ export interface StopHookInput {
    * ended, and the model is asked only if the answer is a `continue`.
    */
   wake?: true;
+  /** The conversation modes in force (Session.modes). */
+  modes?: readonly string[];
   /** The run's abort signal. */
   signal?: AbortSignal;
 }

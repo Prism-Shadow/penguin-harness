@@ -177,16 +177,17 @@ function readCard(table: PluginTable, warnings: string[]): LibraryContributions[
     "preinstallExistingProjects",
     "defaultInstall",
     "composerMode",
-    "composerButton",
   ] as const) {
     const value = entry[key];
     if (value === undefined) continue;
     if (typeof value === "boolean") card[key] = value;
     else warnings.push(`${at}.${key} must be true or false; ignored`);
   }
-  if (card.composerButton === true && card.composerMode !== true) {
-    delete card.composerButton;
-    warnings.push(`${at}.composerButton needs composerMode; ignored`);
+  for (const key of COMPOSER_TEXTS) {
+    const value = text(entry[key], `${at}.${key}`, warnings);
+    if (value === undefined) continue;
+    if (card.composerMode === true) card[key] = value;
+    else warnings.push(`${at}.${key} needs composerMode; ignored`);
   }
   if (entry.composerCommand !== undefined) {
     if (
@@ -204,6 +205,14 @@ function readCard(table: PluginTable, warnings: string[]): LibraryContributions[
   if (quickStart !== undefined) card.quickStart = quickStart;
   return card;
 }
+
+/** The card's words for its conversation mode, each falling back to the card's own. */
+export const COMPOSER_TEXTS = [
+  "composerTitle",
+  "composerTitleZh",
+  "composerDescription",
+  "composerDescriptionZh",
+] as const;
 
 /** A card's quick start: a prompt is required; a part of the wrong type is dropped on its own. */
 function readQuickStart(value: unknown, at: string, warnings: string[]): QuickStart | undefined {

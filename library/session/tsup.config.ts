@@ -34,6 +34,7 @@ export default defineConfig({
     "src/runtime/fallback-title.ts",
     "src/runtime/goal-events.ts",
     "src/runtime/goal-plugin.ts",
+    "src/runtime/session-modes.ts",
     "src/runtime/input-echo.ts",
     "src/runtime/listing-view.ts",
     "src/runtime/live-tail.ts",
