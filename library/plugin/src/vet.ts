@@ -195,7 +195,7 @@ function declaresExplicitCodeEntry(manifest: Record<string, unknown>): boolean {
 }
 
 /** Vets an installed or linked plugin package directory against PenguinHarness admission rules. */
-export function vetPluginDirectory(dir: string): PluginVetResult {
+export function vetPluginDirectory(dir: string, warnings?: string[]): PluginVetResult {
   let rootReal: string;
   try {
     rootReal = fs.realpathSync(dir);
@@ -252,7 +252,7 @@ export function vetPluginDirectory(dir: string): PluginVetResult {
         reason: `declares modules missing from ${IFACES_FILE} manifests: ${missingManifests.join(", ")}`,
       };
     }
-    const library = hasLibraryContributions(table);
+    const library = hasLibraryContributions(table, warnings);
     const declaresModules = declaredModuleNames.length > 0;
     const explicitEntry = declaresExplicitCodeEntry(manifest);
     const entryCheck = resolveConfinedPackageEntry(dir, { rootReal, explicitEntry });

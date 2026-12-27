@@ -41,20 +41,21 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
   const dir = installedPackageDir(pluginsPrefix(root), name);
   const resolved = packageEntry(dir);
   const entry = resolved ? path.relative(dir, resolved) : "package.json";
-  const admitted = vetPluginDirectory(dir);
-  if (!admitted.ok) throw new Error(`${entry}: ${admitted.reason}`);
+  const warnings: string[] = [];
+  const admitted = vetPluginDirectory(dir, warnings);
+  // A full library read includes the table warnings. Vet may have found no valid content left.
+  const library = admitted.ok && admitted.library ? inspectLibraryPackage(dir) : undefined;
+  const diagnostics = (library?.warnings ?? warnings).map((w) => `\nWarning: ${w}`).join("");
+  if (!admitted.ok) throw new Error(`${entry}: ${admitted.reason}${diagnostics}`);
   const entries: string[] = [];
-  let diagnostics = "";
-  if (admitted.library) {
-    const { plugin, contributions, warnings } = inspectLibraryPackage(dir);
-    diagnostics = warnings.map((warning) => `\nWarning: ${warning}`).join("");
-    const { workbenches } = contributions;
+  if (library) {
+    const { workbenches } = library.contributions;
     if (workbenches.length) {
       const { projectId, agentId } = await loadAgentState({
         root,
         projectId: "trial",
         agentId: "reader",
-        init: { preset: { plugins: [plugin] } },
+        init: { preset: { plugins: [library.plugin] } },
       });
       const installed = await listInstalledWorkbenches(root, projectId, agentId);
       for (const desk of workbenches) {
