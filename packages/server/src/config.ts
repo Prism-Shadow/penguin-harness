@@ -168,7 +168,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * - `<this package>/../web/dist`: monorepo layout (resolves the same whether running
  *   from src or dist), also the fallback when neither exists.
  */
-function defaultWebDist(): string {
+export function defaultWebDist(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const bundled = path.resolve(here, "..", "web-dist");
   if (fs.existsSync(bundled)) return bundled;

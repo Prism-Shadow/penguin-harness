@@ -30,10 +30,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --sources src --out docs"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --sources src --out docs"
   },
   "devDependencies": {
-    "@prismshadow/penguin-core": "workspace:*",
-    "tsup": "^8.3.0"
+    "@prismshadow/penguin-core": "workspace:*"
   }
 }

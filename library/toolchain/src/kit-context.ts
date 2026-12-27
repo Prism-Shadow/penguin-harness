@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 /** Output streams injected into `penguin-kit` commands (defaults to process stdout/stderr). */
 export interface PenguinKitIo {
   readonly stdout: (text: string) => void;
@@ -21,4 +24,13 @@ export function nonEmptyOptionValue(flag: string): (value: string) => string {
 export function collectOptionValue(flag: string): (value: string, prev: string[]) => string[] {
   const parse = nonEmptyOptionValue(flag);
   return (value: string, prev: string[]): string[] => [...prev, parse(value)];
+}
+
+export function findPackageRoot(startDir: string): string {
+  for (let dir = startDir; ;) {
+    if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return startDir;
+    dir = parent;
+  }
 }

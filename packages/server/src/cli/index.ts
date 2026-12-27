@@ -141,3 +141,8 @@ export type {
   SessionResponse,
   SessionsResponse,
 } from "../api/types.js";
+
+export async function openWorkbench(directory: string): Promise<string> {
+  const { serveWorkbench } = await import("../workbenches/standalone.js");
+  return serveWorkbench(directory);
+}

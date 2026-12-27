@@ -915,6 +915,16 @@ penguin exec @penguinharness/sandbox-wsl:sandbox.wsl.restart   # id 撞名时
 
 插件标为 `access: "member"` 的命令，Project 的任何成员都能运行，不限管理员。一次运行带上调用方的 Project 与 Session：在 Agent 的 shell 里取其 `PENGUIN_PROJECT_ID` 与 `PENGUIN_SESSION_ID`；在 Agent 之外，这类命令缺省为 `default_project`。命令还可以声明指名本地文件的选项：每个 `read` 选项所指的文件由 CLI 相对当前目录读取、随运行发送，读不到即在发送任何内容之前停止。命令交回的文件保存到 `write` 选项所指的目录，缺省为当前目录，从不覆盖已有文件（改存为 `name-1.ext`），每个保存的路径都打印到 stderr。命令还可以只在 Project 启用了其插件时运行，也可以要求 Agent 的调用为该 Agent 所在 Session 此刻正在处理其消息的人运行，而不是为本机 API token 所代表的管理员运行；这类命令拒绝以 token 发出、却没有指明 Session 的调用（`session_required`），以及 Session 中没有已登录的人发起的运行正在进行的调用（`driver_unknown`）。
 
+## penguin workbench open
+
+```sh
+penguin workbench open <directory> [--no-open]
+```
+
+打开可信的预编译工作台目录。传入包含工作台 `package.json` 的目录，不是插件根目录。命令在本机回环地址启动服务并打开浏览器；`--no-open` 只打印地址。按 Ctrl+C 停止。使用同一个数据根目录重新打开原路径时，工作台能继续读取已保存的数据。
+
+只打开可信目录。处理器以当前用户的权限在本机运行。此命令不启动完整的 Penguin 服务，不提供 Agent、会话、模型或语音服务。参见 [Workbench 插件](/skills#workbench-plugins)。
+
 ## penguin server / penguin web
 
 同一个服务进程的两个入口。`server` 以无界面方式运行服务。`web` 还会等服务就绪，打印 URL 并打开浏览器。

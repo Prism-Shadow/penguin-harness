@@ -32,7 +32,12 @@ import {
   SERVER_RESTART_EXIT_CODE,
   resolveRoot,
 } from "@prismshadow/penguin-core/runtime-env";
-import { autoStartEntry, STARTING_TEXT, STARTING_WAIT_MS } from "@prismshadow/penguin-server/cli";
+import {
+  autoStartEntry,
+  openWorkbench,
+  STARTING_TEXT,
+  STARTING_WAIT_MS,
+} from "@prismshadow/penguin-server/cli";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
 import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
@@ -565,6 +570,48 @@ export class WebCommand {
     this.command = {
       register: (command, ctx) => {
         registerWebCommand(node(command), ctx.messages);
+      },
+    };
+  }
+}
+
+@Component({
+  contributes: {
+    "CliCommandsModule.commands": [
+      {
+        id: "cli.workbench",
+        key: "workbench",
+        summary: {
+          en: "Run a Workbench without a Project or Agent",
+          zh: "不启动 Project 或 Agent，独立运行工作台",
+        },
+      },
+      {
+        id: "cli.workbench.open",
+        key: "workbench.open",
+        summary: {
+          en: "Open a trusted, precompiled Workbench directory on this machine",
+          zh: "在本机打开已预编译的可信工作台目录",
+        },
+      },
+    ],
+  },
+})
+export class WorkbenchOpenCommand {
+  @Bind("cli.workbench") group!: CliCommandCode<CliMessages>;
+  @Bind("cli.workbench.open") command!: CliCommandCode<CliMessages>;
+  setup() {
+    this.group = { register: () => {} };
+    this.command = {
+      register: (command, ctx) => {
+        node(command)
+          .argument("<directory>")
+          .option("--no-open", ctx.messages.serve.noOpen)
+          .action(async (directory: string, opts: { open: boolean }) => {
+            const url = await openWorkbench(directory);
+            console.log(url);
+            if (opts.open) openBrowser(url);
+          });
       },
     };
   }

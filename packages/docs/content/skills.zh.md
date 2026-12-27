@@ -501,6 +501,8 @@ Skill 分两步加载：先加载索引，正文按需读取。
 
 插件以一个 `PluginLibraryModule.workbenches` 条目 `{ name: "<id>", path: "workbenches/<id>" }` 声明工作台，并在 Skill 之外把应用的 `package.json`、`index.ts` 和界面源文件放在该目录中。应用自己的 `package.json` 是工作台的清单，不是插件的清单：它声明 `penguin.modules` 和日期版本 `penguin.version`（`YYYY.MM.DD.N`）。npm 包的 `files` 列表需包含 `workbenches`。不要携带 `state.json`、点文件或 `node_modules`。
 
+要让工作台支持独立启动，在工作台自己的 `package.json` 中设置 `"type": "module"` 和 `"main": "./dist/index.js"`。在插件根目录执行 `pek build`，它会把所声明工作台的 `index.ts` 和本地 TypeScript 依赖编译到 `dist/`。将该目录和 `ui/` 静态页面一起打包。`pek build --check` 只检查产物是否过期。用 `penguin workbench open workbenches/<id>` 打开工作台。
+
 安装插件时，工作台复制到 Agent State 中的 `agent_state/workbenches/<id>/`，Agent 自己编写的工作台也位于这里。更新替换插件携带的源文件，保留记录状态与历史版本；如果名称已被其他插件或手工创建的工作台使用，则拒绝安装。卸载会删除工作台及其历史版本，此前的版本不再列出；数据文件夹默认保留，重新安装该插件即可找回。
 
 工作台每次成功加载且源码有变化时，都会记录一个版本，即 `agent_state.git/` 中的一次提交。这是与 Agent 的 `agent_state/` 并列的裸 git 仓库，由服务端自行写入，不需要安装 git。只有工作台的源码入库；它的 `state.json`、服务端生成的 `.build/` 与 `.harness/`、`node_modules/`、Vault 以及 Agent State 的其余内容都不入库。恢复某个版本会把源码精确换成该版本并重新加载，`state.json` 保持不变。仓库位于 Agent State 之外，Agent State 的快照、导出与导入既不携带它，也不改动它。装有 git 时可以读取历史，例如 `git --git-dir=<agent>/agent_state.git log --oneline -- workbenches/<id>`；不要向仓库提交，也不要删除它。由成员的请求（恢复、重载、导入、开关、移除）记录的版本，作者是该成员，名字取其显示名；其余字段，以及 Agent 自己编辑后记录的版本，用服务端的 Git 身份，读法与 git 相同（`GIT_AUTHOR_*` 与 `GIT_COMMITTER_*`，然后是仓库与全局配置中的 `user.*`，然后是 `EMAIL`），都没有时为 `PenguinHarness <penguin@localhost>`。这些提交由[服务端插件](#服务端插件) `agent-state-gix` 通过进程内 gitoxide 写入与读回（也可选用基于本机 Git 命令行的 `agent-state-gitcl`）。关闭、恢复、移除、导出或导入工作台，见[工作台](/agents#工作台)。

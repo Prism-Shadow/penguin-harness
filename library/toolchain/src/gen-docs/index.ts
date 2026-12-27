@@ -12,6 +12,7 @@ import path from "node:path";
 import { loadTypeScript } from "../gen-ifaces/project.js";
 import {
   collectOptionValue,
+  findPackageRoot,
   nonEmptyOptionValue,
   UsageError,
   type PenguinKitIo,
@@ -88,15 +89,6 @@ export function registerDocsCommand(parent: Command, io: PenguinKitIo): void {
         );
       }
     });
-}
-
-function findPackageRoot(startDir: string): string {
-  for (let dir = startDir; ;) {
-    if (fs.existsSync(path.join(dir, "package.json"))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return startDir;
-    dir = parent;
-  }
 }
 
 /** Generate a self-contained plugin Markdown docs directory (`plugin-index.json` + `.md` pages). */

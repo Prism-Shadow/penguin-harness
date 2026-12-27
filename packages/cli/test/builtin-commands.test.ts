@@ -35,6 +35,8 @@ const KEYS = [
   "server",
   "server.reset-admin-password",
   "web",
+  "workbench",
+  "workbench.open",
   "server.status",
   "server.stop",
   "session",
