@@ -368,7 +368,9 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         }
         return;
       }
-      const entry = autoStartEntry(process.argv[1]);
+      // npm exposes the CLI through an extensionless bin symlink on POSIX.
+      const argv1 = process.argv[1];
+      const entry = autoStartEntry(argv1) ?? autoStartEntry(argv1 && fs.realpathSync(argv1));
       if (!entry) throw new Error(t.plugin.tryUnavailable);
       const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-try-"));
       try {
@@ -395,7 +397,7 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         child.on("message", (message) => {
           if (typeof message === "string") text = message;
         });
-        const [code, signal] = await once(child, "exit");
+        const [code, signal] = await once(child, "close");
         if (code !== 0 || !text) {
           const reason = text || signal || "Plugin load did not finish";
           throw new Error(`${t.plugin.tryFailed(file)}: ${reason}`);

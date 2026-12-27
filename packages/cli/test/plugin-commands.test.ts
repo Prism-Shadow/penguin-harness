@@ -428,7 +428,10 @@ describe("penguin plugin install and try <file.tgz>", () => {
   // In-process tests run under Vitest. Re-entry must use the real Penguin CLI.
   const trial = async (file: string) => {
     const argv = process.argv;
-    process.argv = [process.execPath, path.resolve(import.meta.dirname, "../dist/penguin.js")];
+    const entry = path.resolve(import.meta.dirname, "../dist/penguin.js");
+    const bin = path.join(work, "penguin");
+    if (process.platform !== "win32") await fs.symlink(entry, bin);
+    process.argv = [process.execPath, process.platform === "win32" ? entry : bin];
     try {
       return await cli(["plugin", "try", file]);
     } finally {
