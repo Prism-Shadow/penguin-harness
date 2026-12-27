@@ -923,6 +923,8 @@ penguin kit run <directory> [--no-open]
 
 Run `penguin kit run ./workbench` in the parent directory of a trusted Workbench. The command compiles `index.ts` to `dist/index.js` as declared by `package.json` (`type: module`, `main: ./dist/index.js`) and opens the local UI. Press Ctrl+C to stop and discard the preview data. The build stays in the source directory. Nothing is installed in your Penguin Home.
 
+Save your work in the preview, then select **Load update** to rebuild and open the new version. Editing a source file alone does not switch handlers. If the build fails, the current page and handler stay active. Fix the code and select **Load update** again. A successful reload keeps saved data for this run but discards unsaved edits.
+
 ## penguin workbench open
 
 ```sh

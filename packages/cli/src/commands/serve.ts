@@ -25,8 +25,8 @@
  * that a restart must be done by hand.
  * Docs: /docs/cli § "penguin server / penguin web".
  */
-import { rmSync } from "node:fs";
-import { mkdtemp, realpath } from "node:fs/promises";
+import { constants, copyFileSync, cpSync, rmSync } from "node:fs";
+import { mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -645,10 +645,36 @@ export class WorkbenchOpenCommand {
 async function runKit(directory: string): Promise<string> {
   const dir = await realpath(directory);
   const { buildWorkbench } = await import("@prismshadow/penguin-library-toolchain/workbench");
-  if (!buildWorkbench(await loadWorkbenchCompiler(resolveRoot()), dir)) {
-    throw Error('Expected a Workbench with main set to "./dist/index.js"');
-  }
+  const ts = await loadWorkbenchCompiler(resolveRoot());
   const root = await mkdtemp(join(tmpdir(), "penguin-kit-"));
   process.once("exit", () => rmSync(root, { recursive: true, force: true }));
-  return openWorkbench(dir, root);
+  // npm pack omits node_modules, and Node still resolves the author's dependencies.
+  const modules = join(dir, "node_modules");
+  await mkdir(modules, { recursive: true });
+  const builds = await mkdtemp(join(modules, ".kit-"));
+  process.once("exit", () => rmSync(builds, { recursive: true, force: true }));
+  let revision = 0;
+  let current: string | undefined;
+  return openWorkbench(dir, root, async (activate) => {
+    const output = join(builds, String(++revision));
+    let discard: string | undefined = output;
+    try {
+      if (!buildWorkbench(ts, dir, false, join(output, "dist"))) {
+        throw Error('Expected a Workbench with main set to "./dist/index.js"');
+      }
+      copyFileSync(join(dir, "package.json"), join(output, "package.json"));
+      cpSync(join(dir, "ui"), join(output, "ui"), {
+        recursive: true,
+        dereference: true,
+        mode: constants.COPYFILE_FICLONE,
+      });
+      const entry = await activate(output);
+      discard = current;
+      current = output;
+      return entry;
+    } finally {
+      // Failure discards only the candidate. Success has already retired the previous Host.
+      if (discard) rmSync(discard, { recursive: true, force: true });
+    }
+  });
 }

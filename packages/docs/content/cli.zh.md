@@ -923,6 +923,8 @@ penguin kit run <directory> [--no-open]
 
 在可信工作台的上级目录执行 `penguin kit run ./workbench`。命令按 `package.json` 的声明（`type: module`、`main: ./dist/index.js`）将 `index.ts` 编译到 `dist/index.js` 并打开本地界面。按 Ctrl+C 停止并清除预览数据。构建产物保留在源码目录，不会把工作台安装到日常使用的 Penguin Home。
 
+先在预览中保存手头的工作，再点 **Load update** 重新构建并打开新版。仅修改源码不会切换处理器。构建失败时，当前页面和处理器仍可用。修正代码后再点一次即可。成功切换会保留本次运行中已保存的数据，但会丢弃未保存的编辑。
+
 ## penguin workbench open
 
 ```sh

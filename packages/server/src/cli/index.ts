@@ -152,7 +152,11 @@ export async function loadWorkbenchCompiler(root: string): ReturnType<typeof loa
   return loadTypeScript(await committedAssetsDir(path.resolve(root)));
 }
 
-export async function openWorkbench(directory: string, previewRoot?: string): Promise<string> {
+export async function openWorkbench(
+  directory: string,
+  previewRoot?: string,
+  build?: import("../workbenches/standalone.js").BuildPreview,
+): Promise<string> {
   const { serveWorkbench } = await import("../workbenches/standalone.js");
-  return serveWorkbench(directory, previewRoot);
+  return serveWorkbench(directory, previewRoot, build);
 }

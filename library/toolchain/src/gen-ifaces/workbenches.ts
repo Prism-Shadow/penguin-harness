@@ -20,7 +20,7 @@ export function buildWorkbenches({ ts, manifests, pluginDecl, options }: GenStat
 }
 
 /** Return false for source-only packages that do not opt in to precompilation. */
-export function buildWorkbench(ts: Ts, dir: string, checkOnly = false): boolean {
+export function buildWorkbench(ts: Ts, dir: string, checkOnly = false, snapshot?: string): boolean {
   const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
   if (pkg.main !== "./dist/index.js" && pkg.main !== "dist/index.js") return false;
   if (pkg.type !== "module") throw Error(`Expected an ESM Workbench at ${dir}`);
@@ -43,6 +43,12 @@ export function buildWorkbench(ts: Ts, dir: string, checkOnly = false): boolean 
     for (let p = file; p !== dir; p = path.dirname(p)) {
       if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())
         throw Error(`Refusing linked Workbench output: ${p}`);
+    }
+    // One emit, two consumers: the package and Kit's per-load ESM graph.
+    if (snapshot) {
+      const target = path.join(snapshot, path.relative(outDir, file));
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, text);
     }
     if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === text) return;
     if (checkOnly) throw Error(`${file} is stale — run pek build`);
