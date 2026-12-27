@@ -11,6 +11,7 @@ import type {
 import {
   Button,
   ConfirmModal,
+  ICONS,
   Input,
   ListRow,
   Pill,
@@ -143,10 +144,13 @@ export function HookConsentSection({
         confirmLabel={t.offConfirm}
         cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-fg-muted">{t.offBody}</p>
+        <p className="text-sm text-fg">{t.offTitle}</p>
+        <p className="mt-1 text-sm text-fg-muted">{t.offBody}</p>
       </ConfirmModal>
       <ConfirmModal
         open={undoing !== null}
+        tone="primary"
+        glyph={ICONS.undo}
         title={undoing === null ? "" : t.undoTitle(undoing.name)}
         busy={busy}
         onClose={() => setUndoing(null)}
@@ -160,7 +164,8 @@ export function HookConsentSection({
         confirmLabel={t.undo}
         cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-fg-muted">{t.undoBody}</p>
+        {undoing !== null && <p className="text-sm text-fg">{t.undoTitle(undoing.name)}</p>}
+        <p className="mt-1 text-sm text-fg-muted">{t.undoBody}</p>
       </ConfirmModal>
     </>
   );
