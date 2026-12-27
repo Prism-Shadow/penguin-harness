@@ -67,6 +67,17 @@ export class ${name} {}
     expect(slots()).toEqual([{ slot: "HttpModule.routes", own: 3, plugins: { goal: 1 } }]);
   });
 
+  it("leaves out what a plugin only says of itself", () => {
+    write(
+      "plugins/goal/src/index.ts",
+      module(
+        "Goal",
+        `{ "PluginLibraryModule.cards": [{ id: "goal" }], "PluginLibraryModule.hooks": [{ id: "stop" }] }`,
+      ),
+    );
+    expect(slots()).toEqual([{ slot: "PluginLibraryModule.hooks", own: 0, plugins: { goal: 1 } }]);
+  });
+
   it("follows a list that is a constant of its own", () => {
     write(
       "plugins/goal/src/index.ts",
