@@ -3,7 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** fix
 - **Scope:** `library/session`, `packages/cli`, `packages/docs`
-- **PR:** PRLINK
+- **PR:** [#2566](https://github.com/Prism-Shadow/penguin-harness/pull/2566)
 
 [English](2026-12-27-agent-run-approvals.md)
 
