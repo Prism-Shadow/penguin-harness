@@ -2608,7 +2608,7 @@ export const zh = {
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
     apiEnableHint:
-      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；这些对话在后台运行，列在「系统设置 › 后台对话」中。",
+      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；这些对话在后台运行，列在「设置 › 后台对话」中。",
     apiOwnerOnly: "只有 Project 所有者可以更改这些设置。",
     apiAdminOff:
       "管理员已在服务器设置中关闭 Agent API：所有 API 请求都会被拒绝，这里的设置与密钥保留。",
@@ -2663,7 +2663,7 @@ export const zh = {
     /** The tab's Try it: one real API run on the owner's sign-in, shown as a program receives it. */
     apiTry: "试一试",
     apiTryHint:
-      "以你的登录身份走程序用的同一条运行路由，收到的就是程序会收到的事件流；开出的对话列在「系统设置 › 后台对话」中。",
+      "以你的登录身份走程序用的同一条运行路由，收到的就是程序会收到的事件流；开出的对话列在「设置 › 后台对话」中。",
     apiTryExample: "现在几点了？",
     apiTryRun: "运行",
     apiTryStop: "停止",
@@ -5771,7 +5771,7 @@ export const zh = {
     archiveRunning: {
       title: (n: number): string => (n === 1 ? "归档并停止这个对话？" : `归档并停止 ${n} 个对话？`),
       body: (n: number): string =>
-        `${n === 1 ? "这个对话" : `其中 ${n} 个对话`}还在工作。归档会停止正在进行的运行、后台命令和子 Agent，还在排队的消息会被丢弃。由 penguin run 开启的其他对话会在后台继续。`,
+        `${n === 1 ? "这个对话" : `其中 ${n} 个对话`}还在工作。归档会停止正在进行的运行、后台命令和子 Agent，还在排队的消息会被丢弃。由它开启的对话会在后台继续。`,
       confirm: "归档并停止",
     },
     /** Per-row ellipsis overflow menu (pin / rename / archive / delete live inside it) and the row-level pin. */

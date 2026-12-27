@@ -83,8 +83,8 @@ const SECTION_ICONS: Record<HostSettingsSectionKey, string> = {
   appearance: ICONS.sun,
   /** Keyboard: shortcuts. */
   shortcuts: ICONS.keyboard,
-  /** Two cards one behind the other: conversations that run behind the ones on screen. */
-  background: ICONS.squareStack,
+  /** The activity wave a row wears for its background work: conversations that run by themselves. */
+  background: ICONS.pulse,
   /** The archive box the sidebar row's archive action wears: archived chats. */
   archived: ICONS.archive,
   /** Single person: the signed-in account. */

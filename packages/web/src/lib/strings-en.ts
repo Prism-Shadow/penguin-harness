@@ -5472,7 +5472,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       title: (n: number): string =>
         n === 1 ? "Archive and stop this chat?" : `Archive and stop ${n} chats?`,
       body: (n: number): string =>
-        `${n === 1 ? "This chat is" : `${n} of these chats are`} still working. Archiving stops the run under way, the background commands and the subagents, and drops the messages still waiting. Other chats opened with penguin run go on in the background.`,
+        `${n === 1 ? "This chat is" : `${n} of these chats are`} still working. Archiving stops the run under way, the background commands and the subagents, and drops the messages still waiting. Chats it opened go on in the background.`,
       confirm: "Archive and stop",
     },
     /** Per-row ellipsis overflow menu (pin / rename / archive / delete live inside it) and the row-level pin. */

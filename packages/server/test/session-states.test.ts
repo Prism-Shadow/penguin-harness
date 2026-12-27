@@ -213,7 +213,7 @@ describe("session states", () => {
       await archive(id);
       const read = await api.get(`/api/sessions/${id}/messages`);
       const { messages } = (await read.json()) as MessagesResponse;
-      const position = messages.findLast((m) => m.payload.type === "text")!.tracePosition;
+      const position = messages.findLast((m) => "text" in m.payload)!.tracePosition;
       expect((await api.patch(`/api/sessions/${id}`, { title: "Put away" })).status).toBe(200);
       const fork = await api.post(`/api/sessions/${id}/fork`, { position });
       expect(fork.status, await fork.clone().text()).toBe(201);
