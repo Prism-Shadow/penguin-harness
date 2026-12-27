@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { packageEntry, readLibraryPackage, parsePackageJson } from "@prismshadow/penguin-core";
+import { inspectLibraryPackage, packageEntry, parsePackageJson } from "@prismshadow/penguin-core";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
+import { listInstalledWorkbenches, loadAgentState } from "@prismshadow/penguin-core/state";
 import { HotResources } from "@prismshadow/penguin-hmr";
 import { installedPackageDir, pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { loadRootPluginHost } from "@prismshadow/penguin-library-plugin/loader";
@@ -40,10 +41,32 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
   const dir = installedPackageDir(pluginsPrefix(root), name);
   const resolved = packageEntry(dir);
   const entry = resolved ? path.relative(dir, resolved) : "package.json";
-  const admitted = vetPluginDirectory(dir);
-  if (!admitted.ok) throw new Error(`${entry}: ${admitted.reason}`);
-  if (admitted.library) readLibraryPackage(dir);
+  const warnings: string[] = [];
+  const admitted = vetPluginDirectory(dir, warnings);
+  // A full library read includes the table warnings. Vet may have found no valid content left.
+  const library = admitted.ok && admitted.library ? inspectLibraryPackage(dir) : undefined;
+  const diagnostics = (library?.warnings ?? warnings).map((w) => `\nWarning: ${w}`).join("");
+  if (!admitted.ok) throw new Error(`${entry}: ${admitted.reason}${diagnostics}`);
   const entries: string[] = [];
+  if (library) {
+    const { workbenches } = library.contributions;
+    if (workbenches.length) {
+      const { projectId, agentId } = await loadAgentState({
+        root,
+        projectId: "trial",
+        agentId: "reader",
+        init: { preset: { plugins: [library.plugin] } },
+      });
+      const installed = await listInstalledWorkbenches(root, projectId, agentId);
+      for (const desk of workbenches) {
+        // Only one preset in this fresh Agent. Update ownership can point to a successor.
+        const receipt = installed.find((w) => w.name === desk.name);
+        if (!receipt?.version)
+          throw new Error(`${desk.path}: Workbench not installed${diagnostics}`);
+        entries.push(`${desk.path}@${receipt.version} (installed, not launched)`);
+      }
+    }
+  }
   if (admitted.modules) {
     const host = await preloadPlugins(root, new HotResources(), [name]);
     if (!host) throw new Error(`No plugin host for ${name}`);
@@ -68,5 +91,5 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
   }
   if (admitted.library) entries.push("ifaces.json");
   if (!entries.length) entries.push("package.json (no runtime modules)");
-  return `${name}@${version}: ${entries.join(", ")}\n`;
+  return `${name}@${version}: ${entries.join(", ")}${diagnostics}\n`;
 }
