@@ -336,7 +336,9 @@ async function start() {
   const [, history] = await Promise.allSettled([refreshModel(), request("../api/jobs")]);
   if (history.status === "fulfilled") {
     jobs = history.value.jobs;
-    choose(jobs[0] || null);
+    // History can arrive after the user has started a new image.
+    if ($("prompt").value || $("ratio").selectedIndex > 0 || references.length) showHistory();
+    else choose(jobs[0] || null);
   } else {
     showHistory();
     problem(history.reason.message);
