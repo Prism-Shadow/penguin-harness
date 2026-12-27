@@ -208,6 +208,11 @@ export interface Footprint {
   documents: Record<Reader, MapDocument[]>;
 }
 
+/** A footprint in the page's own chunk: how many documents each reader has, not yet which. */
+export interface FootprintSummary extends Omit<Footprint, "documents"> {
+  documents: Record<Reader, number>;
+}
+
 /** In characters, as they go into the model's context; without the line numbers of `read_file`. */
 export interface SkillSize {
   /** Its place on the map. */
@@ -410,12 +415,18 @@ export type NodeSummary = Omit<MapNode, "more" | "caution" | "begin" | "facts" |
  */
 export interface AtlasWorld extends Pick<
   Atlas,
-  "commit" | "date" | "version" | "budgets" | "trees" | "wires" | "footprints" | "lines" | "slots"
+  "commit" | "date" | "version" | "budgets" | "trees" | "wires" | "lines" | "slots"
 > {
   nodes: NodeSummary[];
+  /** By capability. */
+  footprints: Record<string, FootprintSummary>;
 }
 
-/** Loaded after the first paint: every place by name, and how they connect. */
+/**
+ * Loaded after the first paint: every place by name, how they connect, and the documents about
+ * each capability.
+ */
 export interface AtlasIndex extends Pick<Atlas, "edges" | "guide" | "repositories"> {
   nodes: NodeSummary[];
+  documents: Record<string, Footprint["documents"]>;
 }
