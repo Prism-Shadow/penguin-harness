@@ -89,14 +89,6 @@ export function HookConsentSection({
           ))}
         </SettingsList>
       )}
-      {settings.map(({ package: name, setting }) => (
-        <HookSettingForm
-          key={`${name}:${setting.name}:${setting.value}`}
-          target={target}
-          name={name}
-          setting={setting}
-        />
-      ))}
       {changed.length > 0 && (
         <SettingsList label={t.changedList} loading={false} empty="">
           {changed.map((p) => (
@@ -121,6 +113,14 @@ export function HookConsentSection({
           ))}
         </SettingsList>
       )}
+      {settings.map(({ package: name, setting }) => (
+        <HookSettingForm
+          key={`${name}:${setting.name}:${setting.value}`}
+          target={target}
+          name={name}
+          setting={setting}
+        />
+      ))}
 
       {reviewing !== null && (
         <HookProposalReview
@@ -197,7 +197,7 @@ function HookSettingForm({
         if (valid && value !== setting.value) void save();
       }}
     >
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 sm:max-w-md">
         <Input
           size="sm"
           type="number"

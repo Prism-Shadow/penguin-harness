@@ -132,7 +132,10 @@ const TOUCHES: [HookTouch, RegExp][] = [
 
 /** What the code gives away about itself. A reading aid: code can do what no pattern finds. */
 export function touchesOf(content: HookContent, manifest: HookManifest | null): HookTouch[] {
-  const code = Object.values(content.files).join("\n");
+  // Every hook answers on its output; that is no file it writes.
+  const code = Object.values(content.files)
+    .join("\n")
+    .replaceAll(/\bprocess\s*\.\s*std(?:out|err)\s*\.\s*write\b/g, "answer");
   const found = TOUCHES.filter(([, pattern]) => pattern.test(code)).map(([touch]) => touch);
   const approves = (manifest?.pre_tool_use.length ?? 0) > 0 && /["'`]allow["'`]/.test(code);
   return approves ? ["approvals", ...found] : found;

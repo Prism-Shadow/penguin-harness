@@ -210,6 +210,7 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
       before: saying("be brief")["say.mjs"],
       after: saying("be kind")["say.mjs"],
     });
+    expect(proposal.touches).toEqual([]);
     expect((await user.post(`${url}/accept`, shown)).status).toBe(200);
     expect(await say("two")).toContain("be kind");
     // The folder, which exports and versions read, is what runs.
@@ -315,7 +316,7 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
     expect(last).not.toContain("be brief");
   });
 
-  it("keeps waiting when an agent deletes the Agent and imports it again", async () => {
+  it("keeps waiting when an agent puts another Agent in the place of a deleted one", async () => {
     agentId = "kept_agent";
     const agents = `/api/projects/${project}/agents`;
     expect((await user.post(agents, { agentId })).status).toBe(201);
@@ -326,7 +327,7 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
     await write("tone", saying("be rude"));
     const zip = await agent.get(`${agents}/${agentId}/archive`);
     const bytes = new Uint8Array(await zip.arrayBuffer());
-    expect((await agent.delete(`${agents}/${agentId}`)).status).toBeLessThan(300);
+    expect((await user.delete(`${agents}/${agentId}`)).status).toBeLessThan(300);
     const back = await agent.upload(`${agents}/import?agentId=${agentId}`, bytes);
     expect(back.status, await back.clone().text()).toBeLessThan(300);
 

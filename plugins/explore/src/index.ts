@@ -50,8 +50,8 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
             min: 0,
             max: 50,
             title:
-              "Also look after this many messages (0 = only when the conversation is compacted)",
-            titleZh: "每隔多少条消息也看一次（0 = 只在压缩对话时看）",
+              "Exploration mode also looks back after this many messages (0 = only after a compaction)",
+            titleZh: "探索模式每隔多少条消息也回看一次（0 = 只在压缩对话之后）",
           },
         },
       },
