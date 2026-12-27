@@ -217,20 +217,6 @@ export function packageTarball(arg: string): string | null {
   }
 }
 
-/** Do not let a checkout above TMPDIR silently supply a missing dependency. */
-function trialTempDir(): string {
-  const candidates =
-    process.platform === "win32" ? [os.tmpdir()] : [os.tmpdir(), "/tmp", "/var/tmp"];
-  for (const candidate of candidates) {
-    if (!fs.existsSync(candidate)) continue;
-    for (let dir = fs.realpathSync(candidate); ; dir = path.dirname(dir)) {
-      if (fs.existsSync(path.join(dir, "node_modules"))) break;
-      if (dir === path.dirname(dir)) return candidate;
-    }
-  }
-  throw new Error("Choose a temporary directory outside a node_modules search path");
-}
-
 /**
  * Unpacks a package tarball into a fresh scratch directory and hands that directory to `use`; the
  * scratch directory is removed after, whatever `use` did. The tarball's one top-level directory
@@ -373,23 +359,17 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
       } catch {
         throw new Error(t.plugin.tryUnavailable);
       }
-      const root = fs.mkdtempSync(path.join(trialTempDir(), "penguin-try-"));
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-try-"));
       try {
         const web = process.env.PENGUIN_WEB_DIST;
         const result = spawnSync(process.execPath, ["--no-global-search-paths", trial, file], {
           cwd: root,
           stdio: "ignore",
           env: {
-            PATH: process.env.PATH?.split(path.delimiter)
-              .filter((dir) => !dir.toLowerCase().split(path.sep).includes("node_modules"))
-              .join(path.delimiter),
-            npm_config_globalconfig: path.join(root, "global.npmrc"),
+            PATH: process.env.PATH,
             SystemRoot: process.env.SystemRoot,
             HOME: root,
             USERPROFILE: root,
-            TMPDIR: root,
-            TEMP: root,
-            TMP: root,
             PENGUIN_HOME: root,
             PENGUIN_WEB_DIST: web ? path.resolve(web) : undefined,
             npm_config_offline: process.env.npm_config_offline,
@@ -401,13 +381,11 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         if (result.error) throw result.error;
         // A plugin can print to stdout and exit(0) before the host finishes.
         const report = path.join(root, "result.txt");
-        if (result.status !== 0 || !fs.existsSync(report)) {
-          const reason = fs.existsSync(report)
-            ? fs.readFileSync(report, "utf8")
-            : result.signal || "Plugin load did not finish";
-          throw new Error(`${t.plugin.tryFailed(file)}: ${reason}`);
+        const text = fs.existsSync(report) ? fs.readFileSync(report, "utf8") : result.signal;
+        if (result.status !== 0 || !text) {
+          throw new Error(`${t.plugin.tryFailed(file)}: ${text || "Plugin load did not finish"}`);
         }
-        process.stdout.write(fs.readFileSync(report, "utf8"));
+        process.stdout.write(text);
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
       }

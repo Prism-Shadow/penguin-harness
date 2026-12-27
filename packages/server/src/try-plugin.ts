@@ -1,5 +1,6 @@
 /** Child of "penguin plugin try". The CLI owns and removes the temporary Home. */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { packageEntry, readLibraryPackage, parsePackageJson } from "@prismshadow/penguin-core";
 import { HotResources } from "@prismshadow/penguin-hmr";
@@ -23,6 +24,11 @@ async function tryPlugin(file: string): Promise<void> {
   const text = await readTarballPackageJson(file);
   if (!text) throw new Error("Missing package.json");
   const { name } = parsePackageJson(JSON.parse(text), file).manifest;
+  // Before installation, any visible dependency tree belongs to the surrounding machine.
+  const fromHome = createRequire(path.join(root, "package.json"));
+  const paths = fromHome.resolve.paths(`${name}/package.json`) ?? [];
+  const outside = paths.find(fs.existsSync);
+  if (outside) throw new Error(`Use a temporary directory outside the reach of ${outside}`);
   // Install the author's bytes, not a repack or a link into their checkout.
   const { version } = await new NpmPluginPackages().installTarball(root, file, name);
   const dir = installedPackageDir(pluginsPrefix(root), name);
