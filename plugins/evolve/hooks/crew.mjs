@@ -8,9 +8,13 @@ import { randomId, readText, visiblePath } from "./files.mjs";
 import { inOrder, isUrgent } from "./order.mjs";
 import { briefOf } from "./steps.mjs";
 import {
+  answeredIn,
   doneNotices,
+  endOf,
+  lastTask,
   lastWrite,
   nothingRuns,
+  readSession,
   stoppedSubagents,
   subagentCalls,
   turnEndedAt,
@@ -54,10 +58,17 @@ export function leaveOff(run) {
 const RESTS_S = [30, 60, 120, 240];
 /** The same after the main Agent did not make the call: most often it had something else in mind once. */
 const SKIPPED_S = [0, 30, 60, 120, 240];
+/** After the requests of whoever had the job before failed, the next one waits as after a refusal. */
+function afterOutage(run, job) {
+  const before = run.jobs.filter((j) => j.step === job.step && j.offline);
+  if (before.length === 0) return 0;
+  const rest = RESTS_S[Math.min(before.length, RESTS_S.length) - 1];
+  return Date.parse(before.at(-1).offline) + 1000 * rest;
+}
 /** When a job may be given out, in ms. A place that has become free is worth another try at once. */
 export function dueAt(run, job) {
   const last = job.refusals?.at(-1);
-  if (!last) return 0;
+  if (!last) return afterOutage(run, job);
   const at = Date.parse(last.at);
   if (last.room && crewOf(run).some((w) => Date.parse(w.home_at) > at)) return 0;
   const rests = last.skipped ? SKIPPED_S : RESTS_S;
@@ -114,7 +125,7 @@ function notStarted(run, w, why) {
 }
 
 /** What became of those the last turn was asked to start; that turn is over by now. */
-function answered(run, records) {
+function answered(run, records, cut) {
   const called = crewOf(run).filter((w) => w.state === "called");
   if (called.length === 0) return;
   const calls = subagentCalls(records);
@@ -124,10 +135,11 @@ function answered(run, records) {
     if (job) job.calls = mine.length;
     return { w, job, call: mine.slice(w.before).at(-1) };
   });
-  // A model that makes one call after the other is slow; it has refused nothing.
-  const some = found.some(({ call }) => call?.session);
+  // A model that makes one call after the other is slow, and one that was out of reach or went with
+  // the server was never asked: neither has refused anything.
+  const some = cut || run.unreached || found.some(({ call }) => call?.session);
   for (const { w, job, call } of found) {
-    if (!call) {
+    if (!call || (cut && !call.session)) {
       Object.assign(w, { over: true, told: true, state: "skipped" });
       if (job && !some)
         (job.refusals ??= []).push({ at: now(), why: "it was not started", skipped: true });
@@ -154,12 +166,31 @@ function answered(run, records) {
 function wentHome(run, w, more = {}) {
   Object.assign(w, { over: true, home_at: w.home_at ?? now(), ...more });
   const job = jobOf(run, w);
-  if (job) job.ended = true;
+  if (!job || job.ended) return;
+  job.ended = true;
+  cutShort(run, w, job);
 }
+/** Notes on his job when he did not end his last turn himself: the model, the server or the user did. */
+function cutShort(run, w, job) {
+  const task = lastTaskOf(run, w);
+  const end = endOf(task);
+  if (end === "completed") return;
+  job.cut = true;
+  if (end === "outage")
+    Object.assign(job, {
+      offline: w.home_at ?? now(),
+      answered_at: answeredIn(task).at(-1)?.timestamp,
+    });
+  if (end === "shutdown") job.away = true;
+}
+const lastTaskOf = (run, w) => lastTask(readSession(run.agent_dir, w.session));
 
-/** What the main Session's Trace says: who was started, who was refused, whose end was reported. */
-export function observe(run, records) {
-  answered(run, records);
+/**
+ * What the main Session's Trace says: who was started, who was refused, whose end was reported.
+ * `cut` is whether the turn that was to start them was broken off.
+ */
+export function observe(run, records, cut = false) {
+  answered(run, records, cut);
   const notices = doneNotices(records);
   const stopped = stoppedSubagents(records);
   for (const w of atWork(run)) {
@@ -199,19 +230,30 @@ export const lastSignOf = (run, w) =>
 export function follow(run) {
   for (const w of working(run)) {
     const turnOver = turnEndedAt(run.agent_dir, w.session) > 0;
-    if (turnOver && nothingRuns(run.agent_dir, w.session)) {
+    // Nothing outlives the server either.
+    if (
+      turnOver &&
+      (nothingRuns(run.agent_dir, w.session) || endOf(lastTaskOf(run, w)) === "shutdown")
+    ) {
       wentHome(run, w);
       continue;
     }
     const job = jobOf(run, w);
     // Something it left running keeps it there, but its work is handed in.
-    if (turnOver && job && fs.existsSync(path.join(job.dir, "passed.json"))) job.ended = true;
+    if (turnOver && job && fs.existsSync(path.join(job.dir, "passed.json"))) {
+      job.ended = true;
+      cutShort(run, w, job);
+    }
     if (Date.now() - lastSignOf(run, w) <= SILENT_MS) continue;
     // Whoever was at work while the server was down went with it; that says nothing about the job.
     const away = Date.parse(w.at) < Date.parse(run.awake_from);
     Object.assign(w, { over: true, lost: true, home_at: now(), ...(away ? { away } : {}) });
     if (job?.state === "started")
-      Object.assign(job, { [turnOver ? "ended" : "silent"]: true, ...(away ? { away } : {}) });
+      Object.assign(job, {
+        [turnOver ? "ended" : "silent"]: true,
+        ...(away ? { away, cut: !turnOver } : {}),
+      });
+    if (job?.ended) cutShort(run, w, job);
   }
 }
 

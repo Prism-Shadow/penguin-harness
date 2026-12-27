@@ -121,7 +121,7 @@ describe("a program made several times at once", () => {
     });
     expect(new Set(beside)).toEqual(new Set(["files", "message.md", "skill"]));
     for (const dir of dirs) {
-      expect(path.dirname(dir)).toBe(path.dirname(chat.scratchpad));
+      expect(path.resolve(path.dirname(dir))).toBe(path.dirname(chat.scratchpad));
       expect(fs.existsSync(dir)).toBe(false);
     }
     expect(chat.briefed.join()).not.toMatch(/evolve\/jobs\/\w+\/files/);

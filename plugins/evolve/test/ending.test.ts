@@ -135,7 +135,7 @@ describe("stopping", () => {
     ["off", (chat: Chat) => chat.sendPlain("That is enough, no more of this")],
   ])("on the user's word ends the run, with the mode %s", (_, send) => {
     const chat = midway();
-    expect(send(chat)).toMatch(/`\S+\/evolve\/evolve stop`/);
+    expect(send(chat)).toMatch(/`"?\S+\/evolve\/evolve(\.cmd)?"? stop`/);
     chat.run("stop");
     expect(chat.current().status).toBe("stopped");
   });

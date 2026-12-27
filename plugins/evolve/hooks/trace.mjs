@@ -119,7 +119,31 @@ export function lastTask(records) {
   return records.slice(begin + 1);
 }
 
-/** How a Task ended: `aborted` (the user, or the turn cap), `failed` (the model could not be reached) or `completed`. */
+/**
+ * The Task the harness opened at or after `since` with a text that begins with `words`: its records,
+ * or null when there was none. Another one may have come behind it.
+ */
+export function taskWith(records, words, since) {
+  const at = records.findIndex(
+    (r) =>
+      (r?.timestamp ?? "") >= since && harnessTexts([r]).some((text) => text.startsWith(words)),
+  );
+  if (at < 0) return null;
+  const rest = records.slice(at);
+  const next = rest.findIndex(
+    (r) => own(r) && r.type === "event_msg" && r.payload?.type === "task_begin",
+  );
+  return next < 0 ? rest : rest.slice(0, next);
+}
+
+/** Causes for which a later request may well get through: the model is out of reach for a while. */
+const OUTAGE = new Set(["network", "timeout", "rate_limited"]);
+
+/**
+ * How a Task ended: `aborted` (the user, or the turn cap), `shutdown` (the server went down in an
+ * orderly way), `outage` (the model could not be reached), `failed` (it would not answer this
+ * request) or `completed`.
+ */
 export function endOf(task) {
   let outcome = "completed";
   let compacting = false;
@@ -128,15 +152,30 @@ export function endOf(task) {
     if (r.type === "session_meta") compacting = false;
     if (r.type !== "event_msg") continue;
     const p = r.payload || {};
-    if (p.type === "abort") return "aborted";
+    if (p.type === "abort") return p.error_code === "server_shutdown" ? "shutdown" : "aborted";
     if (p.type === "compaction_begin") compacting = true;
     if (p.type === "compaction_end" || (p.type === "request_end" && !compacting)) {
       if (p.type === "compaction_end") compacting = false;
-      outcome = p.status === undefined || p.status === "completed" ? "completed" : "failed";
+      const fine = p.status === undefined || p.status === "completed";
+      outcome = fine ? "completed" : OUTAGE.has(p.error_code) ? "outage" : "failed";
     }
   }
   return outcome;
 }
+
+/** `records` up to the last answer that the model gave in full; none when it gave none. */
+export const answeredIn = (records) =>
+  records.slice(
+    0,
+    1 +
+      records.findLastIndex(
+        (r) =>
+          own(r) &&
+          r.type === "event_msg" &&
+          r.payload?.type === "request_end" &&
+          r.payload.status === "completed",
+      ),
+  );
 
 /** The tool calls of the main Session in `records`: name, raw arguments, and output when it is there. */
 export function toolCalls(records) {

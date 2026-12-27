@@ -8,7 +8,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BETTER, SLOW, TASK, onStage, prop, stage } from "./play";
 import { authors, program, RUNS, standard } from "./program";
-import { criteria, type Script } from "./stage";
+import { type Chat, criteria, type Script } from "./stage";
 import { type Order, Timed } from "./timed";
 
 vi.setConfig(SLOW);
@@ -76,9 +76,9 @@ describe("a run comes to its end in any order its subagents come home", () => {
   });
 
   it.each(seeds)(
-    "with starts refused, subagents that hang and a model out of reach, number %i",
+    "with starts refused, subagents that hang, a model out of reach and servers shut down, number %i",
     (seed) => {
-      const order = { seed, refused: 0.1, hangs: 0.04, unreached: 0.05 };
+      const order = { seed, refused: 0.1, hangs: 0.04, unreached: 0.05, shutDowns: 0.02 };
       const chat = seed % 2 === 1 ? play(order) : play(order, BETTER, judged);
       expect(chat.current().status).not.toBe("running");
       // He reads how it went, or that it ended early and what he has from it: his task at the least.
@@ -221,6 +221,205 @@ describe("a run in which nothing happens any more", () => {
     expect(stage.version()).toBe(4);
   });
 
+  /** What is done, by step and by who did it. */
+  const done = (chat: Chat) =>
+    chat
+      .current()
+      .jobs.filter((j: { state: string }) => j.state === "done")
+      .map((j: { step: string; session: string }) => `${j.step} ${j.session}`);
+
+  it("goes on where it stood when the model is out of reach for less than a quarter of an hour", () => {
+    const chat = silent((run) => run.phase === "optimize");
+    const before = done(chat);
+    chat.offline = true;
+    chat.cutOff();
+    chat.hear();
+    chat.pass(840);
+    expect(chat.current().status).toBe("running");
+    chat.offline = false;
+    chat.pass(300);
+    chat.play(BETTER);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+    expect(done(chat)).toEqual(expect.arrayContaining(before));
+  });
+
+  it("ends after a quarter of an hour without the model, and the user reads what he has", () => {
+    const chat = silent((run) => run.told.includes("first"));
+    chat.offline = true;
+    chat.cutOff();
+    chat.hear();
+    chat.pass(1200);
+    expect(chat.current()).toMatchObject({ status: "failed", why: "model" });
+    chat.offline = false;
+    chat.pass(600);
+    expect(chat.said.at(-1)).toMatch(
+      /because the model could not be reached[^]*the first result above stands\.[^]*“Keep improving”/,
+    );
+  });
+
+  it("ends as well when only its subagents do not reach the model, however often they are started", () => {
+    const chat = silent((run) => run.told.includes("first"));
+    for (let minute = 0; minute < 40 && chat.current().status === "running"; minute += 1) {
+      chat.cutOff();
+      chat.hear();
+      chat.pass(60);
+    }
+    expect(chat.current()).toMatchObject({ status: "failed", why: "model" });
+    expect(chat.said.at(-1)).toContain("no report follows");
+  });
+
+  it.each([
+    ["the model is lost", "outage"],
+    ["the server is shut down", "shutdown"],
+    ["the model refuses a request", "refusal"],
+  ] as const)("takes no half answer for the result when %s in the middle of the task", (_, how) => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    const [{ dir, session }] = [...chat.working.values()];
+    chat.childSays(dir, "Let me look at the shop's rules first.");
+    chat.childEnds(session, how);
+    chat.settled.push(...chat.working.keys());
+    chat.hear();
+    chat.pass(60);
+    chat.play(BETTER);
+    expect(chat.said.join()).not.toContain("Let me look at");
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
+  it("goes on after the server was shut down while the main Agent was in a turn of the run", () => {
+    const chat = silent((run) => run.phase === "optimize");
+    const before = done(chat);
+    chat.shutDown();
+    chat.endTurn("", "shutdown");
+    expect(chat.current().status).toBe("running");
+    chat.pass(60);
+    chat.play(BETTER);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+    expect(done(chat)).toEqual(expect.arrayContaining(before));
+  });
+
+  it.each([
+    ["shut down", false],
+    ["crashes", true],
+  ])(
+    "loses nothing when the server %s in the turn that starts subagents or tells the user something",
+    (_, crash) => {
+      const chat = stage.session();
+      chat.send(TASK);
+      chat.start();
+      // Every turn the hook opens is broken off once, before anything came of it.
+      const cut = new Set<string>();
+      chat.serverIn = ({ input = "" }) => {
+        const first = input.replace(/task-\w+|jobs\/\w+/g, "").slice(0, 400);
+        if (cut.has(first)) return null;
+        cut.add(first);
+        return { crash, said: "" };
+      };
+      for (let i = 0; i < 400 && !chat.event; i += 1)
+        if (chat.working.size > 0) chat.step(BETTER);
+        else chat.pass(300);
+      expect(cut.size).toBeGreaterThan(5);
+      expect(chat.event).toMatchObject({ outcome: "improved" });
+      // The first result, the better one and the report, each of them once.
+      for (const said of new Set(chat.said))
+        expect(chat.said.filter((x) => x === said)).toHaveLength(1);
+      expect(chat.said.at(-1)).toMatch(/<Evolution/);
+      const { report_check, jobs } = chat.current();
+      expect(report_check).toBe("right");
+      expect(jobs.flatMap((j: { refusals?: object[] }) => j.refusals ?? [])).toEqual([]);
+    },
+  );
+
+  it.each([
+    [
+      "his first result",
+      (_: Chat, input: string) => input.includes("The answer, quality"),
+      /The answer, quality/,
+    ],
+    ["the report", (chat: Chat) => chat.current().status === "done", /<Evolution[^]*\/>/],
+  ])("gives the user %s in full when the server goes down in the middle of it", (_, now, whole) => {
+    const chat = stage.session();
+    let cut = false;
+    chat.serverIn = ({ input }) => {
+      if (cut || !now(chat, input!)) return null;
+      cut = true;
+      return { crash: true, said: "Half a sen" };
+    };
+    chat.evolve(TASK, BETTER);
+    chat.pass(900);
+    chat.play(BETTER);
+    expect(cut).toBe(true);
+    const after = chat.said.slice(chat.said.indexOf("Half a sen") + 1);
+    expect(after[0]).toMatch(whole);
+    expect(chat.current().report_check).toBe("right");
+    expect(chat.said.at(-1)).toMatch(/<Evolution/);
+  });
+
+  it.each([
+    ["with subagents that hang", 2],
+    ["with nobody left", 0],
+  ])("has its last word once when the server crashes in the middle of it, %s", (_, hanging) => {
+    const chat = silent((run) => run.told.includes("first"));
+    for (const id of [...chat.working.keys()].slice(hanging)) chat.cutOff(id);
+    chat.offline = true;
+    let crashes = 1;
+    chat.serverIn = ({ input }) =>
+      /ended early/.test(input!) && crashes-- > 0 ? { crash: true, said: "" } : null;
+    chat.hear();
+    chat.pass(2400);
+    chat.offline = false;
+    chat.pass(2400);
+    expect(crashes).toBeLessThan(1);
+    expect(chat.said.filter((x) => x.includes("no report follows"))).toHaveLength(1);
+  });
+
+  it.each(["outage", "refusal", "shutdown"] as const)(
+    "takes no draft that had passed its check from somebody cut off by a %s",
+    (how) => {
+      const chat = silent((run) => run.phase === "review");
+      const [id, { dir, session }] = [...chat.working].find(([, w]) =>
+        fs.existsSync(path.join(w.dir, "BRIEF.md")),
+      )!;
+      stage.perform(dir, BETTER);
+      expect(fs.existsSync(path.join(dir, "passed.json"))).toBe(true);
+      chat.childEnds(session, how);
+      chat.settled.push(id);
+      chat.hear();
+      const job = chat
+        .current()
+        .jobs.find((j: { dir: string }) => path.basename(j.dir) === path.basename(dir));
+      expect(job.state).toBe("void");
+    },
+  );
+
+  it("counts an outage from when the model last answered", () => {
+    const chat = silent((run) => run.told.includes("first"));
+    chat.offline = true;
+    chat.cutOff();
+    chat.hear();
+    chat.pass(800);
+    chat.offline = false;
+    chat.pass(400);
+    expect(chat.working.size).toBeGreaterThan(0);
+    // The model is lost again, more than a quarter of an hour after the first time.
+    chat.cutOff();
+    chat.hear();
+    expect(chat.current().status).toBe("running");
+    chat.pass(120);
+    chat.play(BETTER);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
+  it("does not wait a quarter of an hour for a model that refuses the request", () => {
+    const chat = silent((run) => run.told.includes("first"));
+    chat.refuses = true;
+    chat.cutOff();
+    chat.hear();
+    chat.pass(600);
+    expect(chat.current().status).toBe("failed");
+  });
+
   it("has its last word also when the model stays out of reach for an hour after its end", () => {
     const chat = silent((run) => run.told.includes("first"));
     chat.offline = true;
@@ -327,7 +526,9 @@ describe("the Workspace subagents work in", () => {
       }),
     };
     chat.evolve(TASK, script);
-    expect(fs.readFileSync(inUsers("links.txt"), "utf8")).toContain(`See ${inUsers("data.txt")},`);
+    expect(fs.readFileSync(inUsers("links.txt"), "utf8")).toContain(
+      `See ${inUsers("data.txt").replaceAll("\\", "/")},`,
+    );
   });
 
   it("is the user's own when that is too large to copy; then no file of the run comes there before its end", () => {

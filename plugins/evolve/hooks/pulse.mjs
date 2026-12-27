@@ -5,10 +5,12 @@
 import path from "node:path";
 import { dueAt, lastSignOf, SILENT_MS, unstaffed, working } from "./crew.mjs";
 import { readJson } from "./files.mjs";
-import { SETTLED_MS } from "./steps.mjs";
+import { settledAt } from "./steps.mjs";
 
-/** With nobody at work for so long a run ends. */
+/** With nobody at work for so long a run ends; an outage of the model gets longer to pass. */
 const IDLE_MS = 5 * 60_000;
+const OUTAGE_MS = 15 * 60_000;
+const mostIdle = (run) => (run.unreached_at ? OUTAGE_MS : IDLE_MS);
 /** The shortest and the longest time between two looks, in seconds. */
 const [SHORTEST_S, LONGEST_S] = [10, 300];
 /** A sign within the first so many ms belongs to the start; one who works is quiet no longer than the second. */
@@ -34,9 +36,30 @@ const lastMove = (run) =>
       .map((at) => Date.parse(at) || 0),
   );
 
-/** Whether nobody has been at work for so long that nothing will come any more. */
+/**
+ * Whether nobody has been at work for so long that nothing will come any more. An outage ends a run
+ * only with a try that failed after its time: the model may have come back since the one before.
+ */
 export const standsStill = (run) =>
-  working(run).length === 0 && Date.now() - lastMove(run) > IDLE_MS;
+  working(run).length === 0 &&
+  (run.unreached_at ? Date.parse(run.unreached_at) : Date.now()) - lastMove(run) > mostIdle(run);
+
+/** When something was last handed in, in ms. */
+const lastGain = (run) =>
+  Math.max(
+    ...[run.awake_from, run.went_on_at, ...run.jobs.map((j) => j.done_at)].map(
+      (at) => Date.parse(at) || 0,
+    ),
+  );
+
+/** The same for the subagents' own requests, counted from when the model last answered. */
+export function outOfReach(run) {
+  if (working(run).length > 0) return false;
+  const answers = [run.answered_at, ...run.jobs.map((j) => j.answered_at)];
+  const since = Math.max(lastGain(run), ...answers.map((at) => Date.parse(at) || 0));
+  const lost = run.jobs.map((j) => Date.parse(j.offline)).filter((at) => at > since);
+  return Math.max(...lost) - Math.min(...lost) > OUTAGE_MS;
+}
 
 /** Whether somebody at work has shown lately that he gets on: more than the start of his Trace. */
 const getsOn = (run) =>
@@ -52,21 +75,17 @@ const getsOn = (run) =>
  */
 export function allHang(run) {
   if (getsOn(run)) return false;
-  const since = Math.max(
-    ...[run.awake_from, run.went_on_at, ...run.jobs.map((j) => j.done_at)].map(
-      (at) => Date.parse(at) || 0,
-    ),
-  );
+  const since = lastGain(run);
   const lost = (run.crew ?? []).filter((w) => w.lost && !w.away && Date.parse(w.home_at) > since);
   const first = Math.min(...lost.map((w) => Date.parse(w.home_at)));
   return lost.some((w) => Date.parse(w.at) >= first);
 }
 
 /** When a job was handed in by somebody whose turn goes on, it counts a little later. */
-function settledAt(run, w) {
+function countsAt(run, w) {
   const job = run.jobs.find((j) => j.id === w.job && j.state === "started");
-  const at = job && Date.parse(readJson(path.join(job.dir, "passed.json"))?.at);
-  return at ? at + SETTLED_MS : Infinity;
+  const at = job && readJson(path.join(job.dir, "passed.json"))?.at;
+  return at ? settledAt(run, at) : Infinity;
 }
 
 /** After how many seconds something may be due that no end of a subagent announces. */
@@ -77,8 +96,8 @@ export function nextLook(run) {
     ...unstaffed(run)
       .map((job) => dueAt(run, job))
       .filter((at) => at > now),
-    ...crew.flatMap((w) => [lastSignOf(run, w) + SILENT_MS, settledAt(run, w)]),
-    ...(crew.length === 0 ? [lastMove(run) + IDLE_MS] : []),
+    ...crew.flatMap((w) => [lastSignOf(run, w) + SILENT_MS, countsAt(run, w)]),
+    ...(crew.length === 0 ? [lastMove(run) + mostIdle(run)] : []),
   ];
   const seconds = Math.ceil((Math.min(...times) - now) / 1000) + 1;
   const after = Math.min(Math.max(seconds, SHORTEST_S), LONGEST_S);

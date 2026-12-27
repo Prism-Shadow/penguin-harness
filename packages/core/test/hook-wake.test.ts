@@ -252,7 +252,7 @@ describe("the Workspace a stop hook gives the subagents of its Task", () => {
     fs.mkdirSync(folder);
     const { s } = await startIn(folder);
     await s.say("start");
-    expect(s.started).toEqual([fs.realpathSync(folder), undefined]);
+    expect(s.started).toEqual([fs.realpathSync.native(folder), undefined]);
   });
 
   it.each<[string, () => string]>([
