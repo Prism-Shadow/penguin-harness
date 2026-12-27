@@ -19,6 +19,6 @@ An Agent that carries Exploration Mode, or one whose user turned on **Ask me bef
 - A change written to the hooks folder by an agent or a script does not run. It waits as a proposal, shown with when it runs, what its code can do and every changed file in full, and the version agreed to before keeps running.
 - Accept, decline, undo and a changed setting take the user's own sign-in. The API token agents hold is refused, and so are sessions and accounts made with it. A decision counts for the content that was shown and for no other.
 - What the user installs, imports or uninstalls in the app needs no second click. The same through the token, `penguin plugin install` included, waits for them.
-- This is no sandbox. A Workbench the agent wrote can get round it, because its server code runs inside the server and its page acts with the user's sign-in. So can a program that runs outside a sandbox under the account the server runs as.
+- This is no sandbox. A Workbench the agent wrote can get round it, because its server code runs inside the server and its page acts with the user's sign-in. So can a program that runs outside a sandbox under the account the server runs as. An agent can also stop all of its own hooks with `hooks.enabled: false`, which starts no other code.
 
 Hook packages got three new things: `max_seconds` and `max_tokens` limit the background agent a stop hook starts, `notice` in a stop hook's `output` is shown to the user as one line, and `settings` in the package declares numbers the user can change.
