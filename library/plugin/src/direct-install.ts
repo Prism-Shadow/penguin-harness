@@ -123,55 +123,118 @@ function admit(label: string, manifest: PackageManifest, bindingGyp: boolean, io
   if (reasons.length > 0) throw needsNpm(label, reasons, io);
 }
 
-async function downloadPinned(
-  address: string,
-  dest: string,
+/**
+ * Streams a tarball from the first address in `addresses` whose bytes verify against `digest`
+ * directly into a staged file under `<prefix>/.staging/` via `fetchStream` + `atomicWriteStream`,
+ * with constant O(1) memory and no hardcoded size cap (only honoring explicit `io.limits?.tarballMaxBytes`).
+ */
+async function downloadVerifiedTarball(
+  root: string | { staging: string },
+  addresses: readonly string[],
   digest: string,
   what: string,
-  io: Pick<WithoutNpm, "fetch" | "limits" | "onProgress">,
-  hasFallback: boolean,
-): Promise<void> {
-  const hash = createHash("sha512");
-  await atomicWriteStream(
-    dest,
-    async (writer) => {
-      await fetchStream(
-        address,
-        {
-          fetch: io.fetch,
-          hasFallback,
-          timeoutMs: io.limits?.timeoutMs ?? TARBALL_STALL_MS,
-          stallMs: io.limits?.stallMs ?? io.limits?.timeoutMs ?? TARBALL_STALL_MS,
-          ...(io.limits?.tarballMaxBytes !== undefined
-            ? { maxBytes: io.limits.tarballMaxBytes }
-            : {}),
-          onProgress: io.onProgress,
-          progressIntervalBytes: TARBALL_PROGRESS_BYTES,
+  io: WithoutNpm,
+): Promise<string> {
+  const staging =
+    typeof root === "string" ? path.join(await ensurePrefix(root), STAGING_DIR) : root.staging;
+  const dest = path.join(staging, `download-${randomUUID()}.tgz`);
+  const failures: string[] = [];
+  for (const address of addresses) {
+    try {
+      const hash = createHash("sha512");
+      await atomicWriteStream(
+        dest,
+        async (writer) => {
+          await fetchStream(
+            address,
+            {
+              fetch: io.fetch,
+              hasFallback: address !== addresses.at(-1),
+              timeoutMs: io.limits?.timeoutMs ?? TARBALL_STALL_MS,
+              stallMs: io.limits?.stallMs ?? io.limits?.timeoutMs ?? TARBALL_STALL_MS,
+              ...(io.limits?.tarballMaxBytes !== undefined
+                ? { maxBytes: io.limits.tarballMaxBytes }
+                : {}),
+              onProgress: io.onProgress,
+              progressIntervalBytes: TARBALL_PROGRESS_BYTES,
+            },
+            async (chunk) => {
+              hash.update(chunk);
+              await writer.write(chunk);
+            },
+          );
         },
-        async (chunk) => {
-          hash.update(chunk);
-          await writer.write(chunk);
+        {
+          tempDir: staging,
+          verify: async () => {
+            const actual = hash.digest("base64");
+            if (!sameDigest(actual, digest)) {
+              throw new AddressError(`served bytes that do not match the sha512 ${what} pins`);
+            }
+          },
         },
       );
-    },
-    {
-      tempDir: path.dirname(dest),
-      verify: async () => {
-        const actual = hash.digest("base64");
-        if (!sameDigest(actual, digest)) {
-          throw new AddressError(`served bytes that do not match the sha512 ${what} pins`);
-        }
-      },
-    },
-  );
+      return dest;
+    } catch (err) {
+      // A cancelled install tries no further address (install-cancel.ts).
+      if (typeof root !== "string" || isInstallCancelled(err)) throw err;
+      if (!(err instanceof AddressError)) {
+        failures.push(`${address} broke off (${err instanceof Error ? err.message : String(err)})`);
+        continue;
+      }
+      failures.push(`${address} ${err.message}`);
+    }
+  }
+  throw new WalkError(failures.join("; "), null);
 }
 
-function packageIdentity(
-  extracted: ExtractedTarball,
+/** Stage a built release package outside Home/plugins using the same verified tarball path. */
+export async function unpackReleasePin(
+  registry: string,
+  pin: { name: string; version: string; integrity: string },
+  dest: string,
+) {
+  const { name, version, integrity } = pin;
+  const url = new URL(
+    name + "/-/" + path.basename(name) + "-" + version + ".tgz",
+    registry.endsWith("/") ? registry : registry + "/",
+  );
+  const digest = digestOf(integrity);
+  if (!digest || !fetchableAddress(url.href)) throw new Error("Invalid release pin or address");
+  const staging = path.dirname(dest);
+  await fs.mkdir(staging, { recursive: true });
+  const archive = await downloadVerifiedTarball({ staging }, [url.href], digest, "the release", {
+    fetch,
+    npmNotes: [],
+  });
+  try {
+    await extractAndVetTarball(name + "@" + version, archive, dest, name, version, "release");
+  } catch (error) {
+    await fs.rm(dest, { recursive: true, force: true });
+    throw error;
+  } finally {
+    await fs.rm(archive, { force: true });
+  }
+}
+
+/** Parses, vets, and marks `bin` targets executable on a streaming-extracted package directory. */
+async function extractAndVetTarball(
   label: string,
+  tarballPath: string,
+  stagedDir: string,
   expectedName: string,
   expectedVersion: string | null,
-) {
+  io: WithoutNpm | "release",
+): Promise<{ manifest: PackageManifest; version: string }> {
+  let extracted: ExtractedTarball;
+  try {
+    extracted = await extractTarballToDirectory(tarballPath, stagedDir, {
+      maxUnpackedBytes: io === "release" ? undefined : io.limits?.unpackedMaxBytes,
+    });
+  } catch (err) {
+    if (err instanceof TarballError) throw refusal(`${label}: ${err.message}`);
+    throw err;
+  }
   let manifest: PackageManifest | null = null;
   try {
     manifest =
@@ -192,93 +255,8 @@ function packageIdentity(
       `${effectiveLabel}: the tarball's package.json says ${JSON.stringify(manifest.name)}@${JSON.stringify(manifest.version)}, not the ${effectiveLabel} that was asked for; it is not installed`,
     );
   }
-  return { manifest, version, effectiveLabel };
-}
-
-/** A release pins the tarball directly. Do not resolve a tag, run npm or mutate Home/plugins. */
-export async function unpackReleasePin(
-  registry: string,
-  pin: { name: string; version: string; integrity: string },
-  dest: string,
-): Promise<void> {
-  const { name, version, integrity } = pin;
-  const url = new URL(
-    name + "/-/" + path.basename(name) + "-" + version + ".tgz",
-    registry.endsWith("/") ? registry : registry + "/",
-  );
-  const digest = digestOf(integrity);
-  if (!digest || !fetchableAddress(url.href)) throw new Error("Invalid release pin or address");
-  await fs.mkdir(path.dirname(dest), { recursive: true });
-  const work = await fs.mkdtemp(path.join(path.dirname(dest), ".download-"));
-  try {
-    const archive = path.join(work, "package.tgz");
-    await downloadPinned(url.href, archive, digest, "the release", { fetch }, false);
-    const dir = path.join(work, "package");
-    const extracted = await extractTarballToDirectory(archive, dir);
-    packageIdentity(extracted, name + "@" + version, name, version);
-    await fs.rename(dir, dest);
-  } finally {
-    await fs.rm(work, { recursive: true, force: true }).catch(() => {});
-  }
-}
-
-/**
- * Streams a tarball from the first address in `addresses` whose bytes verify against `digest`
- * directly into a staged file under `<prefix>/.staging/` via `fetchStream` + `atomicWriteStream`,
- * with constant O(1) memory and no hardcoded size cap (only honoring explicit `io.limits?.tarballMaxBytes`).
- */
-async function downloadVerifiedTarball(
-  root: string,
-  addresses: readonly string[],
-  digest: string,
-  what: string,
-  io: WithoutNpm,
-): Promise<string> {
-  const prefix = await ensurePrefix(root);
-  const staging = path.join(prefix, STAGING_DIR);
-  const dest = path.join(staging, `download-${randomUUID()}.tgz`);
-  const failures: string[] = [];
-  for (const address of addresses) {
-    try {
-      await downloadPinned(address, dest, digest, what, io, address !== addresses.at(-1));
-      return dest;
-    } catch (err) {
-      // A cancelled install tries no further address (install-cancel.ts).
-      if (isInstallCancelled(err)) throw err;
-      if (!(err instanceof AddressError)) {
-        failures.push(`${address} broke off (${err instanceof Error ? err.message : String(err)})`);
-        continue;
-      }
-      failures.push(`${address} ${err.message}`);
-    }
-  }
-  throw new WalkError(failures.join("; "), null);
-}
-
-/** Parses, vets, and marks `bin` targets executable on a streaming-extracted package directory. */
-async function extractAndVetTarball(
-  label: string,
-  tarballPath: string,
-  stagedDir: string,
-  expectedName: string,
-  expectedVersion: string | null,
-  io: WithoutNpm,
-): Promise<{ manifest: PackageManifest; version: string }> {
-  let extracted: ExtractedTarball;
-  try {
-    extracted = await extractTarballToDirectory(tarballPath, stagedDir, {
-      maxUnpackedBytes: io.limits?.unpackedMaxBytes,
-    });
-  } catch (err) {
-    if (err instanceof TarballError) throw refusal(`${label}: ${err.message}`);
-    throw err;
-  }
-  const { manifest, version, effectiveLabel } = packageIdentity(
-    extracted,
-    label,
-    expectedName,
-    expectedVersion,
-  );
+  // Release pins are already built for the host; their npm dependency graph is not installed.
+  if (io === "release") return { manifest, version };
   admit(effectiveLabel, manifest, extracted.hasBindingGyp, io);
   for (const target of Object.values(normalizedBins(manifest, { files: extracted.files }))) {
     const file = path.join(stagedDir, ...target.split("/"));

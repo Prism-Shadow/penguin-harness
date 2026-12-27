@@ -32,7 +32,7 @@ import {
   SERVER_RESTART_EXIT_CODE,
   resolveRoot,
 } from "@prismshadow/penguin-core/runtime-env";
-import { autoStartEntry } from "@prismshadow/penguin-server/cli";
+import { autoStartEntry, STARTING_WAIT_MS } from "@prismshadow/penguin-server/cli";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
 import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
@@ -300,7 +300,8 @@ export async function waitForReady(
   timeoutMs = 15_000,
   intervalMs = 300,
 ): Promise<ReadinessResult> {
-  const deadline = Date.now() + timeoutMs;
+  const started = Date.now();
+  let deadline = started + timeoutMs;
   let lastError: unknown;
   for (;;) {
     try {
@@ -317,6 +318,7 @@ export async function waitForReady(
       if (!res.headers.has("retry-after")) {
         return { ready: false, failure: describeReadinessFailure(lastError) };
       }
+      deadline = Math.max(deadline, started + STARTING_WAIT_MS);
     } catch (error) {
       // The service isn't listening yet (or this probe timed out): retain the reason and keep polling.
       lastError = error;

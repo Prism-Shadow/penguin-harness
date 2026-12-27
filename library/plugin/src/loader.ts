@@ -292,8 +292,12 @@ export function resolvePluginPackage(
       continue;
     }
     let manifest: string | undefined;
+    let from = base.file;
     try {
-      manifest = findPackageJSON(lookup, base.file);
+      // Node resolves package URLs against an absolute base, including a linked Home.
+      if (!base.program)
+        from = path.join(realpathSync.native(path.dirname(from)), path.basename(from));
+      manifest = findPackageJSON(lookup, from);
     } catch {
       manifest = undefined;
     }
@@ -301,7 +305,7 @@ export function resolvePluginPackage(
     // findPackageJSON walks `node_modules` upward from the base; a prefix speaks only for
     // its own (see PluginBase.program).
     if (base.program !== true) {
-      const own = path.join(path.dirname(base.file), "node_modules") + path.sep;
+      const own = path.join(path.dirname(from), "node_modules") + path.sep;
       if (!manifest.startsWith(own)) continue;
     }
     return { dir: path.dirname(manifest), manifest, base };

@@ -11,8 +11,7 @@
  * package.json and lockfiles, npm's hidden lockfile, the `.bin` shims — are copied instead. Where
  * the filesystem cannot link, every file is copied.
  *
- * Putting the prefix back moves the snapshot's entries into place by renaming them (the snapshot
- * is spent), and compares files by inode: a file the install did not touch is still the very
+ * Restoring preserves the snapshot until the journal closes, and compares files by inode: a file the install did not touch is still the very
  * file the snapshot links to, and is left alone.
  */
 import { constants as fsConstants, type Stats, type BigIntStats } from "node:fs";
@@ -131,7 +130,7 @@ const sameFile = (a: BigIntStats, b: BigIntStats) => a.ino === b.ino && a.dev ==
 
 /**
  * Mirrors `prefix` back to the snapshot at `from`, leaving the top-level entries in `skip` alone;
- * the snapshot's entries are moved into place, so it is spent afterwards. Answers what changed.
+ * the snapshot stays complete if recovery must be replayed. Answers what changed.
  */
 export async function restoreSnapshot(
   prefix: string,
@@ -153,7 +152,11 @@ export async function restoreSnapshot(
     });
   const replace = async (live: string, snap: string, liveStat: BigIntStats | Stats | null) => {
     if (liveStat !== null) await fs.rm(live, { recursive: true, force: true });
-    await fs.rename(snap, live);
+    await fs.cp(snap, live, {
+      recursive: true,
+      verbatimSymlinks: true,
+      mode: fsConstants.COPYFILE_FICLONE,
+    });
   };
   const mirror = async (live: string, snap: string, rel: string): Promise<void> => {
     const [liveNames, snapEntries] = await Promise.all([

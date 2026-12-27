@@ -23,6 +23,8 @@ import {
   recoverInterruptedInstalls,
 } from "../src/install-transaction.js";
 
+import { restoreSnapshot } from "../src/prefix-snapshot.js";
+
 const roots: string[] = [];
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((r) => fs.rm(r, { recursive: true, force: true })));
@@ -168,6 +170,23 @@ describe("an install a stopped server left behind", () => {
     expect(recovered[0]!.report?.removed).toEqual(["@acme/extra"]);
     expect(await readTree(prefix)).toEqual(before);
     expect(existsSync(path.join(prefix, INSTALL_DIR))).toBe(false);
+  });
+
+  it("can replay a restore interrupted before its journal closed", async () => {
+    const { root, prefix } = await installedRoot();
+    const marker = path.join(prefix, "installed-manifest.json");
+    await fs.writeFile(marker, "previous");
+    await beginInstallTransaction(root, "replay");
+    await fs.unlink(marker);
+    await fs.writeFile(marker, "candidate");
+    await restoreSnapshot(
+      prefix,
+      path.join(prefix, INSTALL_DIR, "replay", "tree"),
+      new Set([INSTALL_DIR]),
+    );
+    await leftByAnotherProcess(prefix, "replay");
+    await recoverInterruptedInstalls(root);
+    expect(await fs.readFile(marker, "utf8")).toBe("previous");
   });
 
   it("only has its directory cleared when it had committed", async () => {

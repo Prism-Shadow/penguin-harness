@@ -121,6 +121,7 @@ export async function beginPrefixTransaction(
       if (settled) return { removed: [], restored: [], other: 0 };
       settled = true;
       const report = await restoreSnapshot(prefix, treeDir(dir), SKIP);
+      await writeJournal(dir, { ...journal, state: "committed" });
       await drop(prefix, dir);
       return report;
     },
@@ -160,6 +161,7 @@ export async function recoverPrefixTransactions(prefix: string): Promise<Recover
     let report: RestoreReport | null = null;
     if (journal?.state === "open") {
       report = await restoreSnapshot(prefix, treeDir(dir), SKIP);
+      await writeJournal(dir, { ...journal, state: "committed" });
     }
     await drop(prefix, dir);
     out.push({ run, report });

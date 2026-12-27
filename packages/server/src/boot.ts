@@ -228,7 +228,7 @@ class PenguinProduct {
   }
 
   private async syncCarriedImage(): Promise<void> {
-    if (this.release?.dir !== undefined) return;
+    if (this.release) return;
     this.progress.step("sync-harness-image");
     await this.runTracked(async () => {
       const outcome = await syncCarriedImage(this.config.root, carriedBody());
@@ -294,6 +294,7 @@ class PenguinProduct {
 
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
     this.progress.step("build-platform");
+    const dir = this.release?.dir;
     this.deps = await bootAppDeps(
       this.config,
       [],
@@ -301,11 +302,17 @@ class PenguinProduct {
       undefined,
       this.host,
       hmr,
-      this.release?.dir,
-      this.release?.update ??
-        (this.release?.dir !== undefined
-          ? { required: readAppPluginNames(this.release.dir) }
-          : undefined),
+      dir,
+      dir
+        ? {
+            coreOnly: this.release?.update?.coreOnly,
+            onboardingPlugins: this.release?.update?.onboardingPlugins,
+            // Cold boot and reassembly both select the manifest currently installed by Plugin.
+            get required() {
+              return readAppPluginNames(dir);
+            },
+          }
+        : undefined,
     );
     this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
   }

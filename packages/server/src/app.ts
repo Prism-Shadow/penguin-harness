@@ -395,23 +395,21 @@ export async function bootAppDeps(
       unregisters.push(activeHmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins));
     }
     const hostAppPluginsDir = defaultAppPluginsDir();
-    const appPlugins: AppPluginsRoot = {
-      dir: appPluginsDir ?? hostAppPluginsDir,
-      required:
-        appPluginsOptions?.required ??
-        (fs.existsSync(path.join(hostAppPluginsDir, "package.json"))
-          ? readAppPluginNames(hostAppPluginsDir)
-          : []),
-      ...(appPluginsOptions?.allowCoreBoot !== undefined
-        ? { allowCoreBoot: appPluginsOptions.allowCoreBoot }
-        : {}),
-      ...(appPluginsOptions?.coreOnly !== undefined
-        ? { coreOnly: appPluginsOptions.coreOnly }
-        : {}),
-      ...(appPluginsOptions?.onboardingPlugins !== undefined
-        ? { onboardingPlugins: appPluginsOptions.onboardingPlugins }
-        : {}),
-    };
+    const dir = appPluginsDir ?? hostAppPluginsDir;
+    const appPlugins: AppPluginsRoot = appPluginsOptions
+      ? {
+          dir,
+          ...appPluginsOptions,
+          get required() {
+            return appPluginsOptions.required;
+          },
+        }
+      : {
+          dir,
+          required: fs.existsSync(path.join(hostAppPluginsDir, "package.json"))
+            ? readAppPluginNames(hostAppPluginsDir)
+            : [],
+        };
     unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
 
     // Boot the platform now rather than on the first request: the business surface —

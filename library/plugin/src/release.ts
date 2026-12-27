@@ -14,6 +14,7 @@ import { unpackReleasePin } from "./direct-install.js";
 import valid from "semver/functions/valid.js";
 import type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
 import { beginPrefixTransaction, recoverPrefixTransactions } from "./install-transaction.js";
+import { withInstallSignal } from "./install-cancel.js";
 import { takeSnapshot } from "./prefix-snapshot.js";
 
 const pin = type({
@@ -98,8 +99,9 @@ async function openApplication(
   registry: string,
   total: number,
 ): Promise<Application> {
-  const entry = createRequire(path.join(dir, "package.json")).resolve(name + "/runtime");
-  if (!entry.startsWith(dir + path.sep)) throw new Error("Application entry outside package");
+  const root = await fsp.realpath(dir);
+  const entry = createRequire(path.join(root, "package.json")).resolve(name + "/runtime");
+  if (!entry.startsWith(root + path.sep)) throw new Error("Application entry outside package");
   const app = await import(pathToFileURL(entry).href);
   return app.createApplication({ homePath, registry, total }, () => new Hono(), parseManifest);
 }
@@ -131,7 +133,6 @@ export interface HomeRelease {
   dir: string;
   webDist: string;
   update?: {
-    required: string[];
     coreOnly(): boolean;
     onboardingPlugins: LoadedPlugin[];
     start(activate: (change: ReassemblyChange) => Promise<boolean>): Promise<void>;
@@ -148,7 +149,8 @@ export async function openRelease(
   const prefix = path.join(home, "install");
   await recoverPrefixTransactions(prefix);
   const marker = path.join(prefix, INSTALLED_MARKER);
-  const installed = fs.statSync(marker, { throwIfNoEntry: false })?.isFile();
+  const coreOnly = () => !fs.statSync(marker, { throwIfNoEntry: false })?.isFile();
+  const installed = !coreOnly();
   const dir = path.join(prefix, "app-plugins");
   const webDist = path.join(prefix, "web-dist");
   const current = installed ? { dir, webDist } : undefined;
@@ -161,8 +163,6 @@ export async function openRelease(
     );
     return current;
   }
-  const registry = process.env.PENGUIN_RELEASE_REGISTRY?.trim();
-  if (!registry || !fetchableAddress(registry)) throw new Error("Invalid PENGUIN_RELEASE_REGISTRY");
   const read = async (name: string) => release.assert(JSON.parse(await fsp.readFile(name, "utf8")));
   const manifest = await read(file);
   const main = application(manifest);
@@ -194,13 +194,14 @@ export async function openRelease(
   )
     return current;
 
+  const registry = process.env.PENGUIN_RELEASE_REGISTRY?.trim();
+  if (!registry || !fetchableAddress(registry)) throw new Error("Invalid PENGUIN_RELEASE_REGISTRY");
   // Downloads stay outside both managed prefixes. An activation retry needs no network.
   const stage = path.join(home, ".release-stage");
   const cleanup = () => fsp.rm(stage, { recursive: true, force: true });
   await cleanup();
   const source = (pkg: ReleasePackage) => path.join(stage, pkg.name);
   let app: Application | undefined;
-  let coreOnly = !saved;
   try {
     if (!saved) {
       await fetchBootstrapPackage(core, source(core), registry);
@@ -218,22 +219,16 @@ export async function openRelease(
     throw error;
   }
 
-  const required = (saved?.packages ?? libraries)
-    .filter((p) => p.role === "library")
-    .map((p) => p.name);
-  const original = [...required];
-  let closed = false;
+  const controller = new AbortController();
   let active: Promise<void> | undefined;
   async function promote(activate: (change: ReassemblyChange) => Promise<boolean>) {
     const tx = await beginPrefixTransaction(prefix, "release");
-    async function undo() {
-      coreOnly = !saved;
-      required.splice(0, required.length, ...original);
-      await tx.rollback();
-    }
+    let accepted = false;
     try {
-      const ok = await activate({
-        undo,
+      accepted = await activate({
+        undo: async () => {
+          await tx.rollback();
+        },
         async write() {
           for (const old of previous) {
             if (
@@ -256,27 +251,25 @@ export async function openRelease(
           }
           await writeAppPluginsManifest(dir, libraries);
           await atomicWriteFile(marker, JSON.stringify(manifest));
-          required.splice(0, required.length, ...libraries.map((p) => p.name));
-          coreOnly = false;
         },
       });
-      if (!ok) throw new Error("Application activation rejected");
-    } catch (error) {
-      await undo();
-      throw error;
+      if (accepted) return tx.commit();
+      if (!saved) throw new Error("Application activation rejected");
+      console.warn("[release] update rejected; serving the previous installation");
+    } finally {
+      if (!accepted) await tx.rollback();
     }
-    await tx.commit();
   }
   async function run(activate: (change: ReassemblyChange) => Promise<boolean>) {
     try {
       for (const pkg of pending) {
-        if (closed) return;
+        if (controller.signal.aborted) return;
         if (!saved && (pkg === core || pkg === main)) continue;
         const download = () => unpackReleasePin(registry!, pkg, source(pkg));
         if (app) await app.step(pkg.name + "@" + pkg.version, download);
         else await download();
       }
-      if (closed) return;
+      if (controller.signal.aborted) return;
       if (app) await app.step(null, () => promote(activate));
       else await promote(activate);
     } finally {
@@ -287,17 +280,16 @@ export async function openRelease(
     dir,
     webDist,
     update: {
-      required,
-      coreOnly: () => coreOnly,
+      coreOnly,
       onboardingPlugins: app ? [app.plugin] : [],
       async start(activate) {
-        if (closed) return;
-        active ??= run(activate);
+        if (controller.signal.aborted) return;
+        active ??= withInstallSignal(controller.signal, () => run(activate));
         // An entry application serves progress while the remaining packages arrive.
         if (!app) await active;
       },
       async close() {
-        closed = true;
+        controller.abort();
         app?.close();
         if (active) await active;
         else await cleanup();
