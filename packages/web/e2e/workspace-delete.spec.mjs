@@ -30,7 +30,7 @@ const P = "password123";
 
 /** One group's block in the sidebar, located by its label. */
 const groupBlock = (sidebar, label) =>
-  sidebar.locator('div[class*="relative pt-2.5"]').filter({ hasText: label });
+  sidebar.locator('div[class^="relative pt-"]').filter({ hasText: label });
 
 test("a Workspace formed by its conversations is renamed, deleted, and comes back when one is unarchived", async ({
   page,

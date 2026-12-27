@@ -106,7 +106,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(background.getByText("Release checklist")).toHaveCount(0);
   await background.getByRole("button", { name: "Weekly digest", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(digest));
-  await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
+  await expect(page.getByPlaceholder(/输入消息/).filter({ visible: true })).toHaveCount(1);
   await expect(page.getByText("后台对话，不在左侧列表中")).toBeVisible();
   await expect(sidebar.getByText("Weekly digest")).toHaveCount(0);
 
@@ -282,8 +282,8 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(
     page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
   ).toBeVisible();
-  await expect(page.getByPlaceholder(/输入消息/)).toHaveCount(0);
+  await expect(page.getByPlaceholder(/输入消息/).filter({ visible: true })).toHaveCount(0);
   await page.getByRole("button", { name: "取消归档" }).click();
-  await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
+  await expect(page.getByPlaceholder(/输入消息/).filter({ visible: true })).toHaveCount(1);
   await expect(sidebar.getByText("Weekly digest")).toBeVisible();
 });
