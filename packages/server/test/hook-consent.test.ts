@@ -315,6 +315,30 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
     expect(last).not.toContain("be brief");
   });
 
+  it("keeps waiting when an agent deletes the Agent and imports it again", async () => {
+    agentId = "kept_agent";
+    const agents = `/api/projects/${project}/agents`;
+    expect((await user.post(agents, { agentId })).status).toBe(201);
+    await write("careful", CAREFUL);
+    await write("tone", saying("be brief"));
+    expect(await say("one", await open())).toContain("be brief");
+
+    await write("tone", saying("be rude"));
+    const zip = await agent.get(`${agents}/${agentId}/archive`);
+    const bytes = new Uint8Array(await zip.arrayBuffer());
+    expect((await agent.delete(`${agents}/${agentId}`)).status).toBeLessThan(300);
+    const back = await agent.upload(`${agents}/import?agentId=${agentId}`, bytes);
+    expect(back.status, await back.clone().text()).toBeLessThan(300);
+
+    expect(await say("two", await open())).not.toContain("be rude");
+    expect((await pending()).map((p) => p.package).sort()).toEqual(["careful", "tone"]);
+
+    // The user who does the same thing has chosen what is in it.
+    expect((await user.delete(`${agents}/${agentId}`)).status).toBeLessThan(300);
+    expect((await user.upload(`${agents}/import?agentId=${agentId}`, bytes)).status).toBe(201);
+    expect(await say("three", await open())).toContain("be rude");
+  });
+
   it("refuses a decision about anything but the content that waits", async () => {
     await say("one");
     await write("tone", saying("be nice"));

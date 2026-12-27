@@ -123,8 +123,10 @@ export class AgentServiceProvider {
       directorySkills: {
         resolve: (dir: string, names: readonly string[]) => resolveDirectorySkills(dir, names),
       },
-      hostCreateAgent: (opts: Parameters<typeof createAgent>[0]) => {
-        if (opts?.projectId && opts.agentId) this.hookConsent.forget(opts.projectId, opts.agentId);
+      hostCreateAgent: (opts: Parameters<typeof createAgent>[0], byPerson: boolean) => {
+        if (opts?.projectId && opts.agentId) {
+          this.hookConsent.forget(opts.projectId, opts.agentId, byPerson);
+        }
         return createAgent(opts);
       },
     });

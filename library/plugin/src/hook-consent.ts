@@ -127,8 +127,12 @@ export abstract class HookConsent {
     names: readonly string[],
     by: string,
   ): Promise<void>;
-  /** A new Agent takes this id: it starts without what was agreed to for an earlier one. */
-  abstract forget(projectId: string, agentId: string): void;
+  /**
+   * A new Agent takes this id: nothing agreed to for an earlier one counts for it. One that a
+   * program made in the place of a guarded Agent stays guarded, so all its hooks wait: deleting
+   * the Agent and importing it again is no way round the user.
+   */
+  abstract forget(projectId: string, agentId: string, byPerson: boolean): void;
 }
 
 const conflict = (code: string, message: string) => new HttpError(409, code, message);
@@ -356,12 +360,14 @@ export class HookConsentService implements HookConsent {
     }
   }
 
-  forget(projectId: string, agentId: string): void {
+  forget(projectId: string, agentId: string, byPerson: boolean): void {
+    const guarded = this.guard(projectId, agentId)?.guarded === true;
     for (const table of ["hook_consent", "hook_proposals"]) {
       this.db
         .prepare(`DELETE FROM ${table} WHERE project_id = ? AND agent_id = ?`)
         .run(projectId, agentId);
     }
+    if (guarded && !byPerson) this.save(projectId, agentId, { guarded: true, packages: {} });
   }
 
   // ---- the guard

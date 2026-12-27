@@ -484,6 +484,11 @@ export interface AgentCreation {
    * of its own flow, which goes on with this generation's services after the Agent exists.
    */
   actor?: ModuleActor | null;
+  /**
+   * A person signed in here creates it (auth's `byPerson`). Without it, an Agent that takes the
+   * id of one whose hooks needed the user's consent starts with nothing agreed to.
+   */
+  byPerson?: boolean;
 }
 
 /**

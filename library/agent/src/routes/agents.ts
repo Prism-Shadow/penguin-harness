@@ -158,6 +158,7 @@ export function agentsRoutes(deps: AgentsRouteDeps): Hono<AppEnv> {
       ...(directory !== undefined ? { directory } : {}),
       // The creator brings the plugins' server modules along (PRFC-0031).
       actor: { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin },
+      byPerson: c.var.byPerson === true,
     });
     const agent: AgentSummary = {
       ...item,

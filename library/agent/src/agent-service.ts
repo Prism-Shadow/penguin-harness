@@ -199,7 +199,10 @@ export class AgentService implements AgentLifecycle {
    * disk when it throws, turning a retry into 409 `agent_exists`. The returned Agent is not
    * read: the call runs for the State initialization alone.
    */
-  private readonly hostCreateAgent!: typeof coreCreateAgent;
+  private readonly hostCreateAgent!: (
+    opts: Parameters<typeof coreCreateAgent>[0],
+    byPerson: boolean,
+  ) => Promise<unknown>;
 
   /** Deletions this process knows, by `${projectId}/${deletionId}`. */
   private readonly deletions = new Map<string, AgentDeletionInfo>();
@@ -851,7 +854,7 @@ export class AgentService implements AgentLifecycle {
     const directorySeed = directory
       ? await this.directorySkills.resolve(directory.path, directory.names)
       : [];
-    await this.hostCreateAgent({ root: this.root, projectId, agentId });
+    await this.hostCreateAgent({ root: this.root, projectId, agentId }, creation.byPerson === true);
     try {
       if (archive !== undefined) {
         // No pre-import snapshot: it protects existing State, and this Agent has none yet.
