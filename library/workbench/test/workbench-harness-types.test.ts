@@ -20,7 +20,11 @@ import path from "node:path";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkTree, parseManifest, type IfaceTable } from "@prismshadow/penguin-core/kernel";
-import { renderDts, type IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
+import {
+  IfaceRenderError,
+  renderDts,
+  type IfaceQuestion,
+} from "@prismshadow/penguin-library-http/iface-check";
 import {
   checkWorkbenchIfaces,
   createWorkbenchPlatformTable,
@@ -92,12 +96,17 @@ function fixture(tag: string): IfaceTable & { hash: string } {
       "penguin#AppSeeds": {
         name: "AppSeeds",
         methods: { seedProject: { params: [{ data: "string" }], returns: { void: true } } },
-        slots: { appSeeds: { data: { id: "string", app: { $ref: "penguin#AppSeedId" } } } },
+        slots: { appSeeds: { data: { app: { $ref: "penguin#AppSeedId" } } } },
       },
       "penguin#Epsilon": {
         name: "Epsilon",
         methods: { epsilon: { params: [], returns: { data: "1e-7" } } },
         slots: {},
+      },
+      "penguin#RefFieldSlot": {
+        name: "RefFieldSlot",
+        methods: { ping: { params: [], returns: { void: true } } },
+        slots: { meta: { data: { ref: { $ref: "string" } } } },
       },
       "penguin.server#Unrelated": {
         name: "Unrelated",
@@ -170,34 +179,56 @@ describe("workbench platform interface slicing and verified check caching", () =
     const base = provider.table();
     expect(Object.hasOwn(base, "hash")).toBe(true);
 
-    const seedManifests = [
-      parseManifest({
-        name: "Workbench",
-        provides: { main: MAIN_IFACE },
-        children: ["penguin", "Consumer"],
-      }),
-      parseManifest({ name: "penguin", provides: { seeds: "AppSeeds" } }),
-      parseManifest({
-        name: "Consumer",
-        contributes: { "penguin.appSeeds": [{ id: "bad", app: 42 }] },
-      }),
-    ];
-    const seedExtra = extraManifestIfaceKeys(seedManifests);
+    const seedRoot = parseManifest({
+      name: "Workbench",
+      provides: { main: MAIN_IFACE },
+      children: ["penguin", "Consumer"],
+    });
+    const seedHost = parseManifest({ name: "penguin", provides: { seeds: "AppSeeds" } });
+    const seedOk = parseManifest({
+      name: "Consumer",
+      contributes: { "penguin.appSeeds": [{ id: "ok", app: "demo" }] },
+    });
+    const seedBad = parseManifest({
+      name: "Consumer",
+      contributes: { "penguin.appSeeds": [{ id: "bad", app: 42 }] },
+    });
+    const seedExtra = extraManifestIfaceKeys([seedRoot, seedHost, seedBad]);
     expect(seedExtra).toEqual(["penguin#AppSeeds"]);
     const expanded = provider.table(seedExtra);
     expect(expanded.types["penguin#AppSeedId"]).toBe("string");
     expect(
       checkTree(
         {
-          manifest: seedManifests[0]!,
+          manifest: seedRoot,
           children: [
-            { manifest: seedManifests[1]!, children: [] },
-            { manifest: seedManifests[2]!, children: [] },
+            { manifest: seedHost, children: [] },
+            { manifest: seedOk, children: [] },
+          ],
+        },
+        expanded,
+      ).problems,
+    ).toEqual([]);
+    expect(
+      checkTree(
+        {
+          manifest: seedRoot,
+          children: [
+            { manifest: seedHost, children: [] },
+            { manifest: seedBad, children: [] },
           ],
         },
         expanded,
       ).problems,
     ).toContainEqual(expect.objectContaining({ kind: "bad-contribution" }));
+
+    expect(() => sliceWorkbenchTable(full, [...ALLOWED, "penguin#RefFieldSlot"], SLOTS)).toThrow(
+      IfaceRenderError,
+    );
+    const refFieldFallback = provider.table(["penguin#RefFieldSlot"]);
+    expect(Object.hasOwn(refFieldFallback, "hash")).toBe(false);
+    expect(refFieldFallback.ifaces["penguin#RefFieldSlot"]?.name).toBe("RefFieldSlot");
+    expect(provider.table()).toBe(base);
 
     const epsManifests = [
       parseManifest({ name: "Workbench", provides: { main: MAIN_IFACE }, children: ["penguin"] }),

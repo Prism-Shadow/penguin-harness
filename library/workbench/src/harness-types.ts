@@ -81,7 +81,7 @@ function collectSlotTypes(
     if (!seen.has(ref)) {
       seen.add(ref);
       if (!Object.hasOwn(allTypes, ref)) {
-        throw new Error(`Server ifaces.json is missing referenced type '${ref}'`);
+        throw new IfaceRenderError(`type '${ref}' is referenced by a slot but not in the table`);
       }
       const def = allTypes[ref]!;
       outTypes[ref] = def;
