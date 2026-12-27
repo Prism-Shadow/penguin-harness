@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Button,
   ConfirmModal,
   FieldError,
   Input,
   SettingRow,
+  discardUnsaved,
   useFormDraft,
   useSaving,
 } from "@prismshadow/penguin-ui";
@@ -27,7 +28,7 @@ export function GeneralSection({
   isOwner: boolean;
   onClose: () => void;
 }) {
-  const { currentProject, setCurrentProjectId, projects, reloadProjects } = useProject();
+  const { currentProject, projects, reloadProjects } = useProject();
   /** The saved display name, with the same id fallback the switcher shows. */
   const savedName = currentProject ? projectDisplayName(currentProject) : "";
   /** Display-name edit buffer (owner only); saving is explicit, so it stays dirty until Save. */
@@ -36,15 +37,16 @@ export function GeneralSection({
     normalize: (value) => value.trim(),
   });
   const name = form.draft;
-  const [nameBusy, setNameBusy] = useState(false);
-  useSaving(nameBusy, PROJECT_SETTINGS_SCOPE);
+  const section = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState(false);
+  useSaving(busy, PROJECT_SETTINGS_SCOPE);
   const [nameError, setNameError] = useState<ReactNode>(undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const saveName = async () => {
     const next = name.trim();
-    if (!next || !form.dirty || nameBusy) return;
-    setNameBusy(true);
+    if (!next || !form.dirty || busy) return;
+    setBusy(true);
     setNameError(undefined);
     try {
       await api.updateProject(projectId, { name: next });
@@ -53,25 +55,30 @@ export function GeneralSection({
     } catch (e) {
       setNameError(failureNode(e, { what: "a Project could not be renamed" }));
     } finally {
-      setNameBusy(false);
+      setBusy(false);
     }
   };
 
   const doDelete = async () => {
+    setBusy(true);
     try {
       const answer = await api.deleteProject(projectId);
-      onClose();
+      // Browser Back can unmount this section and leave another Project using the same scope.
+      if (section.current) {
+        discardUnsaved(form.scope);
+        onClose();
+      }
       showDeletionLeftovers("project", answer);
-      const next = projects.find((p) => p.projectId !== projectId);
       await reloadProjects();
-      if (next) setCurrentProjectId(next.projectId);
     } catch (e) {
       toastApiError(e);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="divide-y divide-gray-100 dark:divide-gray-800/60">
+    <div ref={section} className="divide-y divide-gray-100 dark:divide-gray-800/60">
       <SettingRow title={S.project.displayName}>
         {isOwner ? (
           <div className="flex flex-col items-end gap-1">
@@ -97,7 +104,7 @@ export function GeneralSection({
               </div>
               <Button
                 size="sm"
-                disabled={nameBusy || !name.trim() || !form.dirty}
+                disabled={busy || !name.trim() || !form.dirty}
                 onClick={() => void saveName()}
               >
                 {S.common.save}
@@ -125,7 +132,12 @@ export function GeneralSection({
           <SettingRow title={S.project.deleteProject} description={S.project.deleteLastForbidden} />
         ) : (
           <SettingRow title={S.project.deleteProject} description={S.project.deleteProjectDesc}>
-            <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+            >
               {S.common.delete}
             </Button>
           </SettingRow>
@@ -135,7 +147,10 @@ export function GeneralSection({
       <ConfirmModal
         open={confirmDelete}
         title={S.project.deleteProject}
-        onClose={() => setConfirmDelete(false)}
+        busy={busy}
+        onClose={() => {
+          if (!busy) setConfirmDelete(false);
+        }}
         onConfirm={() => void doDelete()}
         confirmLabel={S.common.delete}
         cancelLabel={S.common.cancel}
