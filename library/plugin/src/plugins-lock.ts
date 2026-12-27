@@ -361,6 +361,22 @@ async function sanitizeBuiltinManifest(manifestPath: string): Promise<void> {
     return;
   }
   let changed = false;
+  // A published library contains both its npm entry and a host-shared application entry.
+  const app = "./dist/app-plugin.js";
+  if (
+    typeof raw.name === "string" &&
+    raw.name.startsWith("@prismshadow/penguin-library-") &&
+    existsSync(path.resolve(path.dirname(manifestPath), app))
+  ) {
+    raw.main = app;
+    raw.exports = {
+      ".": app,
+      "./package.json": "./package.json",
+      "./ifaces.json": "./ifaces.json",
+    };
+    raw.penguinHostShared = true;
+    changed = true;
+  }
   for (const field of [
     "dependencies",
     "devDependencies",

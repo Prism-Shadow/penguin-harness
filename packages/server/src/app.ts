@@ -194,39 +194,23 @@ export interface ServerBoot {
   shellFrames: ShellFrames;
   /**
    * The tree the running App serves — read through `instance` each time, so a plugin
-   * change's re-assembly is seen without any push. During an in-flight swap while the
-   * outgoing tree is still alive, a `WeakRef` bridges the lookup window without pinning
-   * disposed generations across V8 garbage collection.
+   * change's re-assembly is seen without any push. A generation that has no tree to answer
+   * with (a bare kernel, a swap mid-flight) keeps the last one resolved, as createApp's
+   * per-node resolvers do.
    */
   readonly tree: ModuleTree;
 }
 
-/** Module-level callbacks so DesktopLink never closes over bootAppDeps's scope (and booted tree). */
-function logDesktopLinkLine(line: string): void {
-  console.log(line);
-}
-
-function makeClearHostCommands(shellFrames: ShellFrames): () => void {
-  return () => {
-    shellFrames.hostCommands = null;
-  };
-}
-
-/** The boot's tree accessor: the instance's business tree of the moment, falling back weakly while it has none. */
+/** The boot's tree accessor: the instance's business tree of the moment, the last known one while it has none. */
 function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBoot {
-  let last: WeakRef<ModuleTree> = new WeakRef(initial);
+  let last = initial;
   return Object.defineProperty(boot, "tree", {
     enumerable: true,
     get(): ModuleTree {
       const next =
         typeof boot.instance.api.business === "function" ? boot.instance.api.business() : null;
-      if (next !== null) {
-        last = new WeakRef(next);
-        return next;
-      }
-      const held = last.deref();
-      if (held !== undefined) return held;
-      throw new Error("no active business ModuleTree");
+      if (next !== null) last = next;
+      return last;
     },
   }) as ServerBoot;
 }
@@ -387,8 +371,10 @@ export async function bootAppDeps(
     unregisters.push(activeHmr.resources.register(HMR_SHELL_FRAMES_RESOURCE_ID, shellFrames));
     const desktopLink = new DesktopLink(
       desktop,
-      logDesktopLinkLine,
-      makeClearHostCommands(shellFrames),
+      (line) => console.log(line),
+      () => {
+        shellFrames.hostCommands = null;
+      },
     );
     // The shell relay rides the link: wired once, here, whoever started this server; a shell
     // linking or leaving later is the link's business.
@@ -508,44 +494,49 @@ export function platformLog(hmr: ServerHmrHost): (line: string) => void {
 /** Assembles the Hono app (does not listen on a port). */
 export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // Resolved on use, from the CURRENT generation's tree — the entry's replace hook points
-  // `boot.tree` at each new one — so a node is never pinned to an earlier generation for the
-  // life of the process. A `WeakRef` bridges the brief mid-swap window while the outgoing
-  // generation is still live; once a treeless generation commits and V8 collects the old tree,
-  // each optional resolver falls back to its built-in default so `/api/hmr/*` stays reachable.
-  const asWeak = (value: unknown): WeakRef<object> | null =>
-    value !== null && (typeof value === "object" || typeof value === "function")
-      ? new WeakRef(value)
-      : null;
+  // `boot.tree` at each new one — so a node is never the first generation's for the life
+  // of the process. A generation that has no tree to resolve from (a pushed fixture, a
+  // bare kernel, a tree mid-dispose) keeps the last one resolved, as a captured node did.
+  const current = <T>(resolve: () => T): (() => T) => {
+    let last = resolve();
+    return () => {
+      try {
+        last = resolve();
+      } catch {
+        // The tree is mid-swap or belongs to a generation without one: the last node stands.
+      }
+      return last;
+    };
+  };
   const optionalCurrent = <T>(resolve: () => T): (() => T | undefined) => {
-    let last: WeakRef<object> | null = null;
+    let last: T | undefined;
     try {
-      last = asWeak(resolve());
+      last = resolve();
     } catch {
-      // Optional in minimal core boot or treeless recovery; resolves once mounted.
+      // Optional in minimal core boot; resolves once the module is mounted on reassemble.
     }
     return () => {
       try {
-        const next = resolve();
-        last = asWeak(next);
-        return next;
+        last = resolve();
       } catch {
-        // Mid-swap or treeless generation: use the last live node if uncollected, else undefined.
-        return last?.deref() as T | undefined;
+        // The tree is mid-swap or belongs to a generation without one: the last node stands.
       }
+      return last;
     };
   };
   const errors = optionalCurrent(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
   const log = platformLog(boot.hmr);
   const settings = optionalCurrent(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
   const access = optionalCurrent(() => boot.tree.api<Access>("ProjectsModule", "Access"));
-  const http = optionalCurrent(() => {
+  const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
+  const http = current(() => {
     const surface = lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
     if (surface === null) throw new Error("no Http surface on HttpCoreModule or ApiModule");
     return surface;
   });
   const ownOrigin = (path: string): boolean => {
     const surface = http();
-    return typeof surface?.ownOrigin === "function"
+    return typeof surface.ownOrigin === "function"
       ? surface.ownOrigin(path)
       : legacyOwnOrigin(path);
   };
@@ -553,6 +544,9 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     config: boot.config,
     desktop: boot.desktop,
     shellFrames: boot.shellFrames,
+    get authService() {
+      return authService();
+    },
     hmr: boot.hmr,
     control: boot.control,
     channels: boot.channels,

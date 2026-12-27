@@ -14,12 +14,6 @@ export interface OnboardingStatus {
   failedAt?: "installing" | "booting";
 }
 
-/** Controller provided by the server installer to drive live Onboarding status and retries. */
-export interface OnboardingController {
-  getStatus(): OnboardingStatus;
-  requestRetry(): Promise<boolean> | boolean;
-}
-
 /** Minimal structural Hono router surface so `plugins/onboarding` needs zero runtime deps. */
 export interface OnboardingRouterLike {
   get(
@@ -39,19 +33,6 @@ export interface OnboardingRouterLike {
   ): unknown;
 }
 
-/** Minimal structural shape matching `LoadedPlugin` without importing host packages. */
-export interface OnboardingRuntimePlugin {
-  readonly specifier: string;
-  readonly modules: ReadonlyArray<{
-    readonly manifest: unknown;
-    create(): {
-      readonly api: Record<string, unknown>;
-      readonly bind: Record<string, unknown>;
-    };
-  }>;
-  readonly replaces: readonly [];
-}
-
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ONBOARDING_HTML_PATH = path.join(
   PLUGIN_ROOT,
@@ -61,18 +42,14 @@ const ONBOARDING_HTML_PATH = path.join(
   "index.html",
 );
 
-/**
- * Builds the runtime plugin mounted into `CorePlatformModule` while packages install:
- * - `GET /api/onboarding/status` & `POST /api/onboarding/retry` behind Harness's real `auth: "user"` gate
- * - `GET /` serving `workbenches/onboarding/ui/index.html` while installation is active
- *
- * Omitted automatically when `reassemble()` promotes to full `PlatformModule`.
- */
-export function createOnboardingRuntimePlugin(
-  controller: OnboardingController,
+export function createApplication(
+  release: Pick<OnboardingStatus, "registry" | "homePath" | "total">,
   createRouter: () => OnboardingRouterLike,
   parseManifest: (raw: unknown) => unknown,
-): OnboardingRuntimePlugin {
+) {
+  let state: OnboardingStatus = { ...release, name: "", phase: "installing", fetched: 0 };
+  let retry: (() => void) | undefined;
+  let closed = false;
   const html = fs.readFileSync(ONBOARDING_HTML_PATH, "utf8");
   const mod = {
     manifest: parseManifest({
@@ -91,15 +68,13 @@ export function createOnboardingRuntimePlugin(
       const api = createRouter();
       api.get("/status", (c) => {
         c.header("cache-control", "no-store");
-        return c.json(controller.getStatus());
+        return c.json(state);
       });
-      api.post("/retry", async (c) => {
-        const status = controller.getStatus();
-        if (status.phase !== "error") {
-          return c.json({ error: "not_in_error_state" }, 409);
-        }
-        const accepted = await controller.requestRetry();
-        return c.json({ ok: accepted }, accepted ? 202 : 409);
+      api.post("/retry", (c) => {
+        if (!retry) return c.json({ ok: false }, 409);
+        retry();
+        retry = undefined;
+        return c.json({ ok: true }, 202);
       });
 
       const page = createRouter();
@@ -119,8 +94,27 @@ export function createOnboardingRuntimePlugin(
   };
 
   return {
-    specifier: "@penguinharness/onboarding",
-    modules: [mod],
-    replaces: [],
+    plugin: { specifier: "@penguinharness/onboarding", modules: [mod], replaces: [] },
+    async step(name: string | null, work: () => Promise<void>) {
+      const phase = name ? "installing" : "booting";
+      const fetched = state.fetched + 1;
+      while (!closed) {
+        state = { ...release, name: name || "PenguinHarness", phase, fetched };
+        try {
+          await work();
+          return;
+        } catch (err) {
+          if (closed) return;
+          state = { ...state, phase: "error", failedAt: phase, error: String(err) };
+          await new Promise<void>((resolve) => {
+            retry = resolve;
+          });
+        }
+      }
+    },
+    close() {
+      closed = true;
+      retry?.();
+    },
   };
 }

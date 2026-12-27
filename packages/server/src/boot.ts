@@ -30,7 +30,6 @@ import type { BoundServer } from "./hmr/listener.js";
 import { liveNode } from "./hmr/live-node.js";
 import {
   packagedPlatform,
-  PlatformIface,
   platformImpl,
   readAppPluginNames,
   type PlatformApi,
@@ -90,7 +89,7 @@ class PenguinProduct {
   private auth: (() => Auth) | undefined;
   private manifestInstall: PreparedManifestInstall | undefined;
   private installedPlugins: string | undefined;
-  private reassemble: ((change?: ReassemblyChange) => Promise<boolean>) | undefined;
+  private installing?: Promise<void>;
   private activeStartup: Promise<void> | undefined;
 
   constructor(
@@ -122,7 +121,6 @@ class PenguinProduct {
       await this.printFirstLoginNotice();
       if (this.signals.isShuttingDown()) return;
       this.announce();
-      this.startManifestInstall();
     } catch (err) {
       if (!this.signals.isShuttingDown()) {
         await this.server.close(() => this.teardown()).catch(() => {});
@@ -183,43 +181,23 @@ class PenguinProduct {
   }
 
   private async stopManifestInstall(): Promise<void> {
-    const installer = this.manifestInstall;
-    this.manifestInstall = undefined;
-    if (installer !== undefined) {
-      installer.close();
-      await Promise.race([
-        installer.completed,
-        new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
-      ]);
-    }
-  }
-
-  private startManifestInstall(): void {
-    if (this.manifestInstall === undefined) return;
-    if (this.reassemble === undefined) {
-      throw new Error("Harness reassemble handle not available for manifest promotion");
-    }
-    this.manifestInstall.start(this.reassemble);
+    this.manifestInstall?.close();
+    await this.installing?.catch((err) => logTeardownError("release", err));
   }
 
   private async startPlatform(): Promise<void> {
-    const bundle = this.manifestInstall
-      ? {
-          ...packagedPlatform,
-          iface: PlatformIface,
-          impl: {
-            create: (
-              ctx: Parameters<typeof platformImpl.create>[0],
-              context: Parameters<typeof platformImpl.create>[1],
-              children: Parameters<typeof platformImpl.create>[2],
-            ) =>
-              platformImpl.create(ctx, context, children, (r) => {
-                this.reassemble = (change) => r(change);
-              }),
-          },
-        }
-      : packagedPlatform;
-    const host = new HmrHost<PlatformApi>(this.config.root, bundle);
+    const installer = this.manifestInstall;
+    let reassemble: ((change?: ReassemblyChange) => Promise<boolean>) | undefined;
+    const impl: typeof platformImpl = {
+      create: (ctx, context, children) =>
+        platformImpl.create(ctx, context, children, (reload) => {
+          reassemble = reload;
+        }),
+    };
+    const host = new HmrHost<PlatformApi>(
+      this.config.root,
+      installer ? { ...packagedPlatform, impl } : packagedPlatform,
+    );
     this.host = host;
     try {
       await this.runTracked(async () => {
@@ -238,6 +216,12 @@ class PenguinProduct {
           },
         );
         this.checkOpen();
+        if (installer) {
+          if (!reassemble) throw new Error("Missing platform reassembly");
+          this.installing = installer.start(reassemble);
+          if (!installer.appPluginsOptions.onboardingPlugins?.length) await this.installing;
+          this.checkOpen();
+        }
         this.server.serve(this.buildApp());
       });
     } catch (err) {

@@ -123,6 +123,105 @@ function admit(label: string, manifest: PackageManifest, bindingGyp: boolean, io
   if (reasons.length > 0) throw needsNpm(label, reasons, io);
 }
 
+async function downloadPinned(
+  address: string,
+  dest: string,
+  digest: string,
+  what: string,
+  io: Pick<WithoutNpm, "fetch" | "limits" | "onProgress">,
+  hasFallback: boolean,
+): Promise<void> {
+  const hash = createHash("sha512");
+  await atomicWriteStream(
+    dest,
+    async (writer) => {
+      await fetchStream(
+        address,
+        {
+          fetch: io.fetch,
+          hasFallback,
+          timeoutMs: io.limits?.timeoutMs ?? TARBALL_STALL_MS,
+          stallMs: io.limits?.stallMs ?? io.limits?.timeoutMs ?? TARBALL_STALL_MS,
+          ...(io.limits?.tarballMaxBytes !== undefined
+            ? { maxBytes: io.limits.tarballMaxBytes }
+            : {}),
+          onProgress: io.onProgress,
+          progressIntervalBytes: TARBALL_PROGRESS_BYTES,
+        },
+        async (chunk) => {
+          hash.update(chunk);
+          await writer.write(chunk);
+        },
+      );
+    },
+    {
+      tempDir: path.dirname(dest),
+      verify: async () => {
+        const actual = hash.digest("base64");
+        if (!sameDigest(actual, digest)) {
+          throw new AddressError(`served bytes that do not match the sha512 ${what} pins`);
+        }
+      },
+    },
+  );
+}
+
+function packageIdentity(
+  extracted: ExtractedTarball,
+  label: string,
+  expectedName: string,
+  expectedVersion: string | null,
+) {
+  let manifest: PackageManifest | null = null;
+  try {
+    manifest =
+      extracted.manifestText === null
+        ? null
+        : (JSON.parse(extracted.manifestText) as PackageManifest);
+  } catch {
+    manifest = null;
+  }
+  if (manifest === null || typeof manifest !== "object") {
+    throw refusal(`${label}: the tarball carries no readable package.json; it is not installed`);
+  }
+  const version = typeof manifest.version === "string" ? manifest.version : "";
+  const effectiveLabel = expectedVersion === null ? `${expectedName}@${version}` : label;
+  const targetVersion = expectedVersion ?? version;
+  if (manifest.name !== expectedName || manifest.version !== targetVersion) {
+    throw refusal(
+      `${effectiveLabel}: the tarball's package.json says ${JSON.stringify(manifest.name)}@${JSON.stringify(manifest.version)}, not the ${effectiveLabel} that was asked for; it is not installed`,
+    );
+  }
+  return { manifest, version, effectiveLabel };
+}
+
+/** A release pins the tarball directly. Do not resolve a tag, run npm or mutate Home/plugins. */
+export async function unpackReleasePin(
+  registry: string,
+  pin: { name: string; version: string; integrity: string },
+  dest: string,
+): Promise<void> {
+  const { name, version, integrity } = pin;
+  const url = new URL(
+    name + "/-/" + path.basename(name) + "-" + version + ".tgz",
+    registry.endsWith("/") ? registry : registry + "/",
+  );
+  const digest = digestOf(integrity);
+  if (!digest || !fetchableAddress(url.href)) throw new Error("Invalid release pin or address");
+  await fs.mkdir(path.dirname(dest), { recursive: true });
+  const work = await fs.mkdtemp(path.join(path.dirname(dest), ".download-"));
+  try {
+    const archive = path.join(work, "package.tgz");
+    await downloadPinned(url.href, archive, digest, "the release", { fetch }, false);
+    const dir = path.join(work, "package");
+    const extracted = await extractTarballToDirectory(archive, dir);
+    packageIdentity(extracted, name + "@" + version, name, version);
+    await fs.rename(dir, dest);
+  } finally {
+    await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 /**
  * Streams a tarball from the first address in `addresses` whose bytes verify against `digest`
  * directly into a staged file under `<prefix>/.staging/` via `fetchStream` + `atomicWriteStream`,
@@ -141,39 +240,7 @@ async function downloadVerifiedTarball(
   const failures: string[] = [];
   for (const address of addresses) {
     try {
-      const hash = createHash("sha512");
-      await atomicWriteStream(
-        dest,
-        async (writer) => {
-          await fetchStream(
-            address,
-            {
-              fetch: io.fetch,
-              hasFallback: address !== addresses.at(-1),
-              timeoutMs: io.limits?.timeoutMs ?? TARBALL_STALL_MS,
-              stallMs: io.limits?.stallMs ?? io.limits?.timeoutMs ?? TARBALL_STALL_MS,
-              ...(io.limits?.tarballMaxBytes !== undefined
-                ? { maxBytes: io.limits.tarballMaxBytes }
-                : {}),
-              onProgress: io.onProgress,
-              progressIntervalBytes: TARBALL_PROGRESS_BYTES,
-            },
-            async (chunk) => {
-              hash.update(chunk);
-              await writer.write(chunk);
-            },
-          );
-        },
-        {
-          tempDir: staging,
-          verify: async () => {
-            const actual = hash.digest("base64");
-            if (!sameDigest(actual, digest)) {
-              throw new AddressError(`served bytes that do not match the sha512 ${what} pins`);
-            }
-          },
-        },
-      );
+      await downloadPinned(address, dest, digest, what, io, address !== addresses.at(-1));
       return dest;
     } catch (err) {
       // A cancelled install tries no further address (install-cancel.ts).
@@ -206,26 +273,12 @@ async function extractAndVetTarball(
     if (err instanceof TarballError) throw refusal(`${label}: ${err.message}`);
     throw err;
   }
-  let manifest: PackageManifest | null = null;
-  try {
-    manifest =
-      extracted.manifestText === null
-        ? null
-        : (JSON.parse(extracted.manifestText) as PackageManifest);
-  } catch {
-    manifest = null;
-  }
-  if (manifest === null || typeof manifest !== "object") {
-    throw refusal(`${label}: the tarball carries no readable package.json; it is not installed`);
-  }
-  const version = typeof manifest.version === "string" ? manifest.version : "";
-  const effectiveLabel = expectedVersion === null ? `${expectedName}@${version}` : label;
-  const targetVersion = expectedVersion ?? version;
-  if (manifest.name !== expectedName || manifest.version !== targetVersion) {
-    throw refusal(
-      `${effectiveLabel}: the tarball's package.json says ${JSON.stringify(manifest.name)}@${JSON.stringify(manifest.version)}, not the ${effectiveLabel} that was asked for; it is not installed`,
-    );
-  }
+  const { manifest, version, effectiveLabel } = packageIdentity(
+    extracted,
+    label,
+    expectedName,
+    expectedVersion,
+  );
   admit(effectiveLabel, manifest, extracted.hasBindingGyp, io);
   for (const target of Object.values(normalizedBins(manifest, { files: extracted.files }))) {
     const file = path.join(stagedDir, ...target.split("/"));

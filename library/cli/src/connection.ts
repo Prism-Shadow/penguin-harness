@@ -74,7 +74,7 @@ export function normalizeServerUrl(raw: string, t: ClientMessages): URL {
 
 /**
  * The CLI entry script for auto-start, or null when this process cannot re-run itself
- * with plain node (a tsx dev run has a .ts entry) — same rule as serve.ts's cliEntryFor.
+ * with plain node (a tsx dev run has a .ts entry).
  */
 export function autoStartEntry(argv1: string | undefined): string | null {
   if (!argv1) return null;

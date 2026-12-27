@@ -1,14 +1,6 @@
 import { Component } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 
-export {
-  createOnboardingRuntimePlugin,
-  type OnboardingController,
-  type OnboardingRouterLike,
-  type OnboardingRuntimePlugin,
-  type OnboardingStatus,
-} from "./runtime.js";
-
 /**
  * Standard Onboarding plugin manifest: declares the Onboarding Workbench (`workbenches/onboarding`).
  */

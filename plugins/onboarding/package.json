@@ -24,9 +24,7 @@
     ".": {
       "import": "./dist/index.js"
     },
-    "./runtime": {
-      "import": "./dist/runtime.js"
-    },
+    "./runtime": "./dist/runtime.js",
     "./package.json": "./package.json"
   },
   "files": [
