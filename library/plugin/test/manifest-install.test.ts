@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
-import { prepareManifestInstall } from "../src/install/run.js";
+import { openRelease } from "../src/release.js";
 
 it("updates only Setting on an installed Home and restores it on rejected activation", async () => {
   const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), "release-"));
@@ -48,13 +48,10 @@ it("updates only Setting on an installed Home and restores it on rejected activa
     await fs.writeFile(manifestPath, JSON.stringify(release));
     const fetchPin = vi.fn(async () => new Response(new Uint8Array(archive)));
     vi.stubGlobal("fetch", fetchPin);
-    const install = await prepareManifestInstall({
-      homeDir,
-      installDir,
-      manifestPath,
-      registry: "https://registry.invalid",
-    });
-    expect(install?.appPluginsOptions.coreOnly?.()).toBe(false);
+    vi.stubEnv("PENGUIN_RELEASE_MANIFEST", manifestPath);
+    vi.stubEnv("PENGUIN_RELEASE_REGISTRY", "https://registry.invalid");
+    const install = (await openRelease(homeDir, db, false))?.update;
+    expect(install?.coreOnly()).toBe(false);
     const version = async () =>
       JSON.parse(await fs.readFile(path.join(plugins, setting.name, "package.json"), "utf8"))
         .version;
@@ -71,6 +68,7 @@ it("updates only Setting on an installed Home and restores it on rejected activa
     expect(await version()).toBe("0.0.1");
     expect(await fs.readFile(marker, "utf8")).toBe(before);
   } finally {
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     await fs.rm(homeDir, { recursive: true, force: true });
   }

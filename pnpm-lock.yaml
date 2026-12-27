@@ -805,6 +805,9 @@ importers:
       safe-regex:
         specifier: ^2.1.1
         version: 2.1.1
+      semver:
+        specifier: ^7.8.6
+        version: 7.8.6
       smol-toml:
         specifier: ^1.9.1
         version: 1.9.1
@@ -824,6 +827,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.1.0
         version: 19.2.3(@types/react@19.2.17)
+      '@types/semver':
+        specifier: ^7.8.0
+        version: 7.8.0
       '@types/which':
         specifier: ^3.0.4
         version: 3.0.4
@@ -2151,9 +2157,6 @@ importers:
       safe-regex:
         specifier: ^2.1.1
         version: 2.1.1
-      semver:
-        specifier: ^7.8.6
-        version: 7.8.6
       smol-toml:
         specifier: ^1.9.1
         version: 1.9.1
@@ -2281,9 +2284,6 @@ importers:
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
-      '@types/semver':
-        specifier: ^7.8.0
-        version: 7.8.0
       '@types/which':
         specifier: ^3.0.4
         version: 3.0.4
@@ -11216,6 +11216,7 @@ snapshots:
       minimatch: 11.0.12
       parse5: 8.0.1
       safe-regex: 2.1.1
+      semver: 7.8.6
       smol-toml: 1.9.1
       tar: 8.1.6
       which: 5.0.0
@@ -11253,6 +11254,7 @@ snapshots:
       minimatch: 11.0.12
       parse5: 8.0.1
       safe-regex: 2.1.1
+      semver: 7.8.6
       smol-toml: 1.9.1
       tar: 8.1.6
       which: 5.0.0
@@ -11290,6 +11292,7 @@ snapshots:
       minimatch: 11.0.12
       parse5: 8.0.1
       safe-regex: 2.1.1
+      semver: 7.8.6
       smol-toml: 1.9.1
       tar: 8.1.6
       which: 5.0.0
@@ -11327,6 +11330,7 @@ snapshots:
       minimatch: 11.0.12
       parse5: 8.0.1
       safe-regex: 2.1.1
+      semver: 7.8.6
       smol-toml: 1.9.1
       tar: 8.1.6
       which: 5.0.0
@@ -11364,6 +11368,7 @@ snapshots:
       minimatch: 11.0.12
       parse5: 8.0.1
       safe-regex: 2.1.1
+      semver: 7.8.6
       smol-toml: 1.9.1
       tar: 8.1.6
       which: 5.0.0
@@ -12751,7 +12756,6 @@ snapshots:
       parse5: 8.0.1
       remark-parse: 11.0.0(supports-color@10.2.2)
       safe-regex: 2.1.1
-      semver: 7.8.6
       smol-toml: 1.9.1
       tar: 8.1.6
       typescript: 5.9.3
@@ -12818,7 +12822,6 @@ snapshots:
       parse5: 8.0.1
       remark-parse: 11.0.0(supports-color@10.2.2)
       safe-regex: 2.1.1
-      semver: 7.8.6
       smol-toml: 1.9.1
       tar: 8.1.6
       typescript: 5.9.3
@@ -12885,7 +12888,6 @@ snapshots:
       parse5: 8.0.1
       remark-parse: 11.0.0(supports-color@10.2.2)
       safe-regex: 2.1.1
-      semver: 7.8.6
       smol-toml: 1.9.1
       tar: 8.1.6
       typescript: 5.9.3

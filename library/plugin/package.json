@@ -61,6 +61,10 @@
       "types": "./dist/config-page.d.ts",
       "import": "./dist/config-page.js"
     },
+    "./release": {
+      "types": "./dist/release.d.ts",
+      "import": "./dist/release.js"
+    },
     "./direct-install": {
       "types": "./dist/direct-install.d.ts",
       "import": "./dist/direct-install.js"
@@ -343,6 +347,7 @@
     "minimatch": "^11.0.12",
     "parse5": "^8.0.1",
     "safe-regex": "^2.1.1",
+    "semver": "^7.8.6",
     "smol-toml": "^1.9.1",
     "tar": "^8.1.6",
     "which": "^5.0.0"
@@ -351,6 +356,7 @@
     "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/semver": "^7.8.0",
     "@types/which": "^3.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

@@ -82,9 +82,19 @@ export async function beginInstallTransaction(
   run: string,
 ): Promise<InstallTransaction> {
   const prefix = await ensurePrefix(root);
+  await fs.rm(path.join(prefix, INSTALL_DIR, run), { recursive: true, force: true });
+  return beginPrefixTransaction(prefix, run);
+}
+
+/** Caller holds exclusive ownership of this prefix, including during activation. */
+export async function beginPrefixTransaction(
+  prefix: string,
+  run: string,
+): Promise<InstallTransaction> {
   const dir = path.join(prefix, INSTALL_DIR, run);
-  await fs.rm(dir, { recursive: true, force: true });
-  await fs.mkdir(dir, { recursive: true });
+  await fs.mkdir(path.dirname(dir), { recursive: true });
+  // Never replace an open journal when a failed activation is retried.
+  await fs.mkdir(dir);
   const journal: Journal = {
     run,
     process: processId,
@@ -136,7 +146,10 @@ export interface RecoveredInstall {
  * The caller holds the prefix lock, or runs before anything else can touch the prefix.
  */
 export async function recoverInterruptedInstalls(root: string): Promise<RecoveredInstall[]> {
-  const prefix = pluginsPrefix(root);
+  return recoverPrefixTransactions(pluginsPrefix(root));
+}
+
+export async function recoverPrefixTransactions(prefix: string): Promise<RecoveredInstall[]> {
   const base = path.join(prefix, INSTALL_DIR);
   const runs = await fs.readdir(base).catch(() => [] as string[]);
   const out: RecoveredInstall[] = [];
