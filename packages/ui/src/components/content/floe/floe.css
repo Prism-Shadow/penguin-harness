@@ -562,7 +562,7 @@
 .floe-board-column {
   min-width: 0;
 }
-.floe-board-head {
+.floe .floe-board-head {
   margin: 0;
   padding-bottom: calc(var(--ui-space-unit) * 1.5);
   border-bottom: 1px solid var(--ui-line);
@@ -610,6 +610,10 @@
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+/* A question is read to its end, where it asks. */
+[data-state="question"] > .floe-board-line {
+  -webkit-line-clamp: none;
 }
 .floe-board-folder {
   overflow: hidden;

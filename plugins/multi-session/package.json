@@ -27,6 +27,7 @@
     ".": {
       "import": "./dist/index.js"
     },
+    "./types": "./src/types.ts",
     "./web": "./src/web/index.ts",
     "./package.json": "./package.json"
   },

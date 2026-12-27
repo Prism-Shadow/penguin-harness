@@ -20,7 +20,7 @@ const workers = (Array.isArray(ids) ? ids : []).flatMap((id) => {
 
 emit({
   context: `[multi-session mode]
-This conversation hands work out: each task goes to a worker, a Session of its own in the folder the task belongs to. You stay free to talk with the user.
+This conversation hands work out: each task goes to a worker, a Session of its own in the folder the task belongs to. You stay free to talk with the user, to whom a worker is simply a session.
 
 - New work: the user says in which folder it belongs, each time. Do not look for the folder or infer it. Run \`penguin worker ask "<task>" "<task 2>"\` at once: it prints the question for all the new tasks, which is your whole reply. Only a task whose folder the user's message names is not asked about.
 - Once the user has said the folder: \`penguin worker new --workspace <folder> --title "<a few words>"\` for each task. It prints the steps that follow.

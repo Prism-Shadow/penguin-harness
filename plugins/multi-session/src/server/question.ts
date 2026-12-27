@@ -12,7 +12,6 @@ const WORDS = {
     other: "Another folder",
     path: (label: string) => `Folder for “${label}”`,
     hint: "Its full path",
-    submit: "Start",
   },
   zh: {
     title: "这件事在哪个文件夹里做？",
@@ -20,7 +19,6 @@ const WORDS = {
     other: "其他文件夹",
     path: (label: string) => `「${label}」的文件夹`,
     hint: "完整路径",
-    submit: "开始",
   },
 } as const;
 
@@ -41,7 +39,7 @@ export function folderQuestion(requests: readonly string[], folders: readonly st
     ];
   });
   return [
-    `<Form title=${text(requests.length > 1 ? t.titles : t.title)} submit=${text(t.submit)}>`,
+    `<Form title=${text(requests.length > 1 ? t.titles : t.title)}>`,
     ...fields,
     "</Form>",
   ].join("\n");
