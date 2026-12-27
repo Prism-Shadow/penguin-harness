@@ -68,7 +68,7 @@ export function PanelsToolbar({ toggles, className = "", ...rest }: PanelsToolba
           <GlyphIcon d={toggle.glyph} size={ICON_SIZE.iconButton} />
           {toggle.badge === true && <Dot tone="attention" />}
           {toggle.count !== undefined && toggle.count > 0 && (
-            <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-tone-attention-emphasis px-1 text-[10px] font-medium leading-none tabular-nums text-tone-attention-emphasis-fg">
+            <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-tone-attention-emphasis px-1 text-xs font-medium leading-none tabular-nums text-tone-attention-emphasis-fg">
               {toggle.count > 99 ? "99+" : toggle.count}
             </span>
           )}
