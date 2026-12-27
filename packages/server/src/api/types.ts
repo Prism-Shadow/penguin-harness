@@ -15,7 +15,6 @@
  */
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
 import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/plugin-modules";
-import type { HookConsentChangedEvent } from "@prismshadow/penguin-library-plugin/types";
 import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
 
 // The machines domain's vocabulary moved to the machines package
@@ -278,6 +277,7 @@ import type {
 import type {
   AgentAuthor,
   AgentMcpServerItem,
+  HookConsentChangedEvent,
   HookItem,
   PluginConfigEntry,
   PluginModuleStatus,
