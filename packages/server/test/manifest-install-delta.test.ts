@@ -300,7 +300,9 @@ describe("manifest installer unified staging and package delta", () => {
       for (const p of unchangedPaths) {
         await fsp.utimes(p, fixedPast, fixedPast);
       }
-      const marker = JSON.parse(fs.readFileSync(path.join(installDir, "installed-manifest.json"), "utf8"));
+      const marker = JSON.parse(
+        fs.readFileSync(path.join(installDir, "installed-manifest.json"), "utf8"),
+      );
       expect(marker.web.integrity).toBe(webV1.integrity);
       expect(marker.packages).toBeUndefined();
       expect(fs.existsSync(path.join(installDir, ".web-install.json"))).toBe(false);

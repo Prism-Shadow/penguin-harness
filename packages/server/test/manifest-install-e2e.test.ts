@@ -23,7 +23,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { packageTarballUrl } from "../src/install/fetch.js";
 import { libraryPluginPackages } from "../../../scripts/lib/app-plugins.mjs";
 import { packHarnessRelease } from "../../../scripts/pack-harness-release.mjs";
@@ -160,6 +160,39 @@ async function waitForPortFile(
   return fs.readFileSync(portFile, "utf8").trim();
 }
 
+/** Poll only the public status route: 404 means the full application took over. */
+function onboarding(url: string, cookie: string) {
+  const status = () => fetch(`${url}/api/onboarding/status`, { headers: { cookie } });
+  return {
+    async failure() {
+      return vi.waitUntil(
+        async () => {
+          const res = await status();
+          if (!res.ok) return false;
+          const body = (await res.json()) as {
+            phase: string;
+            name: string;
+            failedAt?: string;
+            error?: string;
+          };
+          return body.phase === "error" && body;
+        },
+        { timeout: 60_000, interval: 100 },
+      );
+    },
+    async retry(origin = url) {
+      const response = await fetch(`${url}/api/onboarding/retry`, {
+        method: "POST",
+        headers: { cookie, origin, "content-type": "application/json" },
+        body: "{}",
+      });
+      return response.status;
+    },
+    promoted: () =>
+      vi.waitUntil(async () => (await status()).status === 404, { timeout: 90_000, interval: 150 }),
+  };
+}
+
 describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 180_000 }, () => {
   it("respects manifest.main, reaches Onboarding on an empty Home, retries 503, promotes in-place, and skips Onboarding on restart", async () => {
     expect(fs.existsSync(SERVER_ENTRY)).toBe(true);
@@ -250,45 +283,18 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       addPacked("library", npmPack(dir, tarballsDir));
     }
 
-    const indexPath = path.join(releaseDir, "INDEX.json");
-    await fsp.writeFile(indexPath, JSON.stringify(index, null, 2), "utf8");
-
-    // Compose real immutable manifest.json using M1 producer (`packHarnessRelease`).
-    const badReleasePath = path.join(releaseDir, "RELEASE-bad-main.json");
-    await fsp.writeFile(
-      badReleasePath,
-      JSON.stringify({
-        version: "0.2.23",
-        target,
-        main: "@prismshadow/penguin-library-setting",
-        packages: releasePackages,
-      }),
-      "utf8",
-    );
-    const badOutDir = path.join(releaseDir, "bad-out");
-    const badManifestPath = packHarnessRelease({
-      releasePath: badReleasePath,
-      indexPath,
-      outDir: badOutDir,
-    });
-
-    const goodReleasePath = path.join(releaseDir, "RELEASE.json");
-    await fsp.writeFile(
-      goodReleasePath,
-      JSON.stringify({
-        version: "0.2.23",
-        target,
-        main: "@penguinharness/onboarding",
-        packages: releasePackages,
-      }),
-      "utf8",
-    );
-    const goodOutDir = path.join(releaseDir, "out");
-    const manifestPath = packHarnessRelease({
-      releasePath: goodReleasePath,
-      indexPath,
-      outDir: goodOutDir,
-    });
+    const publish = async (version: string, main = "@penguinharness/onboarding") => {
+      const dir = path.join(releaseDir, version, main);
+      await fsp.mkdir(dir, { recursive: true });
+      const indexPath = path.join(dir, "INDEX.json");
+      const releasePath = path.join(dir, "RELEASE.json");
+      const release = { version, target, main, packages: releasePackages };
+      await fsp.writeFile(indexPath, JSON.stringify(index));
+      await fsp.writeFile(releasePath, JSON.stringify(release));
+      return packHarnessRelease({ releasePath, indexPath, outDir: dir });
+    };
+    const badManifestPath = await publish("0.2.23", "@prismshadow/penguin-library-setting");
+    const manifestPath = await publish("0.2.23");
 
     // Real local HTTP registry serving stock npm-pack tarballs with transient 503s on Db and Setting.
     let failedDbOnce = false;
@@ -329,7 +335,6 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
     const registryUrl = `http://127.0.0.1:${(registryServer.address() as AddressInfo).port}`;
 
     let proc: RunningProc | undefined;
-    let restarted: RunningProc | undefined;
     try {
       // 1. Disallowed manifest.main (library role) fails closed at cold start.
       const badHome = path.join(work, "bad-home");
@@ -391,59 +396,11 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       expect(onboardingHtml).toContain("Install Penguin Harness");
       expect(onboardingHtml).toContain("/api/onboarding/");
 
-      // Wait for transient 503 error on real npm-pack @prismshadow/penguin-library-setting.
-      const deadline = Date.now() + 60_000;
-      let sawError = false;
-      while (Date.now() < deadline) {
-        const sRes = await fetch(`${baseUrl}/api/onboarding/status`, { headers: { cookie } });
-        if (sRes.ok) {
-          const body = (await sRes.json()) as { phase: string; name: string };
-          if (body.phase === "error") {
-            sawError = true;
-            expect(body.name).toContain("penguin-library-setting");
-            break;
-          }
-        }
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      expect(sawError).toBe(true);
-
-      // Cross-origin retry is rejected by ordinary same-origin guard.
-      const crossOrigin = await fetch(`${baseUrl}/api/onboarding/retry`, {
-        method: "POST",
-        headers: {
-          cookie,
-          origin: "http://evil.example",
-          "content-type": "application/json",
-        },
-        body: "{}",
-      });
-      expect(crossOrigin.status).toBe(403);
-
-      // Same-origin authenticated retry resumes installation and promotes in-place.
-      const retryRes = await fetch(`${baseUrl}/api/onboarding/retry`, {
-        method: "POST",
-        headers: {
-          cookie,
-          origin: baseUrl,
-          "content-type": "application/json",
-        },
-        body: "{}",
-      });
-      expect(retryRes.status).toBe(202);
-
-      // Poll until promotion removes /api/onboarding/status (404).
-      let promoted = false;
-      const promoteDeadline = Date.now() + 90_000;
-      while (Date.now() < promoteDeadline) {
-        const sRes = await fetch(`${baseUrl}/api/onboarding/status`, { headers: { cookie } });
-        if (sRes.status === 404) {
-          promoted = true;
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 150));
-      }
-      expect(promoted).toBe(true);
+      const setup = onboarding(baseUrl, cookie);
+      expect((await setup.failure()).name).toContain("penguin-library-setting");
+      expect(await setup.retry("http://evil.example")).toBe(403);
+      expect(await setup.retry()).toBe(202);
+      await setup.promoted();
 
       // Same PID, same port, same Home, same HttpOnly session cookie!
       expect(proc.child.pid).toBe(pidBefore);
@@ -499,70 +456,18 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       await proc.stop();
       proc = undefined;
 
-      const settingCopyV2 = path.join(work, "manifest-setting-v2");
-      await fsp.cp(path.join(REPO_ROOT, "library", "setting"), settingCopyV2, {
-        recursive: true,
-        filter: (src) =>
-          !src.includes("node_modules") &&
-          !src.includes(`${path.sep}src${path.sep}`) &&
-          !src.includes(`${path.sep}test${path.sep}`),
-      });
-      const settingV2PkgJsonPath = path.join(settingCopyV2, "package.json");
-      const settingV2PkgJson = JSON.parse(fs.readFileSync(settingV2PkgJsonPath, "utf8")) as {
-        version: string;
-      };
-      settingV2PkgJson.version = "0.2.24";
-      await fsp.writeFile(
-        settingV2PkgJsonPath,
-        `${JSON.stringify(settingV2PkgJson, null, 2)}\n`,
-        "utf8",
-      );
-      patchSettingMarker(path.join(settingCopyV2, "dist"), APP_MARKER_V2);
-      const packedSettingV2 = npmPack(settingCopyV2, tarballsDir);
-      tarballMap.set(
-        new URL(
-          packageTarballUrl("http://127.0.0.1", {
-            name: packedSettingV2.name,
-            version: packedSettingV2.version,
-          }),
-        ).pathname,
-        packedSettingV2.bytes,
-      );
-      const indexV2Path = path.join(releaseDir, "INDEX-v2.json");
-      await fsp.writeFile(
-        indexV2Path,
-        JSON.stringify(
-          [
-            ...index,
-            {
-              name: packedSettingV2.name,
-              version: packedSettingV2.version,
-              integrity: packedSettingV2.integrity,
-            },
-          ],
-          null,
-          2,
-        ),
-        "utf8",
-      );
-      const releaseV2Path = path.join(releaseDir, "RELEASE-v2.json");
-      await fsp.writeFile(
-        releaseV2Path,
-        JSON.stringify({
-          version: "0.2.24",
-          target,
-          main: "@penguinharness/onboarding",
-          packages: releasePackages.map((p) =>
-            p.name === "@prismshadow/penguin-library-setting" ? { ...p, version: "0.2.24" } : p,
-          ),
-        }),
-        "utf8",
-      );
-      const v2ManifestPath = packHarnessRelease({
-        releasePath: releaseV2Path,
-        indexPath: indexV2Path,
-        outDir: path.join(releaseDir, "out-v2"),
-      });
+      // Only the already-packed Setting changes. V1 stays available in the registry.
+      const pkgFile = path.join(settingCopy, "package.json");
+      const pkg = JSON.parse(await fsp.readFile(pkgFile, "utf8"));
+      await fsp.writeFile(pkgFile, JSON.stringify({ ...pkg, version: "0.2.24" }));
+      const entry = path.join(settingDist, "app-plugin.js");
+      const source = await fsp.readFile(entry, "utf8");
+      await fsp.writeFile(entry, source.replaceAll(APP_MARKER, APP_MARKER_V2));
+      const old = releasePackages.findIndex((p) => p.name === pkg.name);
+      expect(old).toBeGreaterThanOrEqual(0);
+      releasePackages.splice(old, 1);
+      addPacked("library", npmPack(settingCopy, tarballsDir));
+      const v2ManifestPath = await publish("0.2.24");
 
       const dbInstalledPkgJson = path.join(
         homeDir,
@@ -586,17 +491,7 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       });
       const v2Started = await proc.waitForOutput(/penguin-server started: (http:\/\/[^\s]+)/);
       const v2Url = v2Started[1]!;
-      let v2Promoted = false;
-      const v2Deadline = Date.now() + 60_000;
-      while (Date.now() < v2Deadline) {
-        const sRes = await fetch(`${v2Url}/api/onboarding/status`, { headers: { cookie } });
-        if (sRes.status === 404) {
-          v2Promoted = true;
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      expect(v2Promoted).toBe(true);
+      await onboarding(v2Url, cookie).promoted();
       expect(registryRequests - requestsBeforeUpgrade).toBe(1);
       expect(fs.statSync(dbInstalledPkgJson).mtimeMs).toBe(dbMtimeBeforeUpgrade);
       const v2Lang = await fetch(`${v2Url}/api/languages`, { headers: { cookie } });
@@ -614,83 +509,49 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
         force: true,
       });
       const requestsBeforeRestart = registryRequests;
-      const restartPortFile = path.join(work, "restart.port");
-
       const unrelatedProgramDir = path.join(work, "unrelated-program-dir");
       await fsp.mkdir(unrelatedProgramDir, { recursive: true });
-      restarted = spawnCliWeb(portBefore, {
-        PENGUIN_HOME: homeDir,
-        PENGUIN_INSTALL_DIR: unrelatedProgramDir,
-        PENGUIN_WEB_DIST: path.join(REPO_ROOT, "packages", "web", "dist"),
-        PENGUIN_PORT_FILE: restartPortFile,
-      });
-      const restartPort = await waitForPortFile(restarted, restartPortFile);
-      const restartUrl = `http://${new URL(baseUrl).hostname}:${restartPort}`;
-      expect(
-        (await fetch(`${restartUrl}/api/onboarding/status`, { headers: { cookie } })).status,
-      ).toBe(404);
-      const restartMe = await fetch(`${restartUrl}/api/me`, { headers: { cookie } });
-      expect(restartMe.status).toBe(200);
-      expect(((await restartMe.json()) as { user: { userId: string } }).user.userId).toBe("admin");
-      expect(await (await fetch(`${restartUrl}/`, { headers: { cookie } })).text()).toBe(
-        expectedWebHtml,
-      );
-      const restartLang = await fetch(`${restartUrl}/api/languages`, { headers: { cookie } });
-      expect(restartLang.status).toBe(200);
-      expect(restartLang.headers.get("x-penguin-app-source")).toBe(APP_MARKER_V2);
-      expect(dbRequests).toBe(2);
-      expect(registryRequests).toBe(requestsBeforeRestart);
-
-      // 3b. Stale deleted PENGUIN_RELEASE_MANIFEST on a completed Home is skipped without reading
-      //     the file or contacting the registry.
-      await restarted.stop();
-      restarted = undefined;
-      const stalePortFile = path.join(work, "stale.port");
-      restarted = spawnCliWeb(portBefore, {
-        PENGUIN_HOME: homeDir,
-        PENGUIN_INSTALL_DIR: unrelatedProgramDir,
-        PENGUIN_WEB_DIST: path.join(REPO_ROOT, "packages", "web", "dist"),
-        PENGUIN_RELEASE_MANIFEST: path.join(work, "stale-deleted-manifest.json"),
-        PENGUIN_RELEASE_REGISTRY: registryUrl,
-        PENGUIN_PORT_FILE: stalePortFile,
-      });
-      const stalePort = await waitForPortFile(restarted, stalePortFile);
-      const staleUrl = `http://${new URL(baseUrl).hostname}:${stalePort}`;
-      expect((await fetch(`${staleUrl}/api/me`, { headers: { cookie } })).status).toBe(200);
-      expect(
-        (await fetch(`${staleUrl}/api/onboarding/status`, { headers: { cookie } })).status,
-      ).toBe(404);
-      expect(restarted.output()).toContain("skipping PENGUIN_RELEASE_MANIFEST");
-      expect(registryRequests).toBe(requestsBeforeRestart);
-
-      // 3c. Reopening a manifest-installed Home after hmr/harness.json exists still wires
-      //     install/app-plugins and install/web-dist rather than falling back to host paths.
-      await restarted.stop();
-      restarted = undefined;
       const hmrManifestPath = path.join(homeDir, "hmr", "harness.json");
-      await fsp.mkdir(path.dirname(hmrManifestPath), { recursive: true });
-      await fsp.writeFile(hmrManifestPath, "{}\n", "utf8");
-      const hmrPortFile = path.join(work, "hmr-reopen.port");
-      restarted = spawnCliWeb(portBefore, {
-        PENGUIN_HOME: homeDir,
-        PENGUIN_INSTALL_DIR: unrelatedProgramDir,
-        PENGUIN_WEB_DIST: path.join(REPO_ROOT, "packages", "web", "dist"),
-        PENGUIN_RELEASE_MANIFEST: v2ManifestPath,
-        PENGUIN_RELEASE_REGISTRY: registryUrl,
-        PENGUIN_PORT_FILE: hmrPortFile,
-      });
-      const hmrPort = await waitForPortFile(restarted, hmrPortFile);
-      const hmrUrl = `http://${new URL(baseUrl).hostname}:${hmrPort}`;
-      expect(await (await fetch(`${hmrUrl}/`, { headers: { cookie } })).text()).toBe(
-        expectedWebHtml,
-      );
-      const hmrLang = await fetch(`${hmrUrl}/api/languages`, { headers: { cookie } });
-      expect(hmrLang.status).toBe(200);
-      expect(hmrLang.headers.get("x-penguin-app-source")).toBe(APP_MARKER_V2);
-      expect(restarted.output()).toContain("existing hmr/harness.json found");
-      expect(registryRequests).toBe(requestsBeforeRestart);
-      await restarted.stop();
-      restarted = undefined;
+      for (const scenario of ["normal", "stale", "pushed"]) {
+        if (scenario === "pushed") {
+          await fsp.mkdir(path.dirname(hmrManifestPath), { recursive: true });
+          await fsp.writeFile(hmrManifestPath, "{}\n");
+        }
+        const portFile = path.join(work, scenario + ".port");
+        const env: Record<string, string> = {
+          PENGUIN_HOME: homeDir,
+          PENGUIN_INSTALL_DIR: unrelatedProgramDir,
+          PENGUIN_WEB_DIST: path.join(REPO_ROOT, "packages", "web", "dist"),
+          PENGUIN_PORT_FILE: portFile,
+        };
+        if (scenario !== "normal") {
+          env.PENGUIN_RELEASE_REGISTRY = registryUrl;
+          env.PENGUIN_RELEASE_MANIFEST =
+            scenario === "pushed" ? v2ManifestPath : path.join(work, "deleted.json");
+        }
+        const reopened = spawnCliWeb(portBefore, env);
+        try {
+          const port = await waitForPortFile(reopened, portFile);
+          const get = (route: string) =>
+            fetch(`http://${new URL(baseUrl).hostname}:${port}${route}`, { headers: { cookie } });
+          expect((await get("/api/onboarding/status")).status).toBe(404);
+          const me = await get("/api/me");
+          expect(me.status).toBe(200);
+          expect(await me.json()).toMatchObject({ user: { userId: "admin" } });
+          expect(await (await get("/")).text()).toBe(expectedWebHtml);
+          const lang = await get("/api/languages");
+          expect(lang.status).toBe(200);
+          expect(lang.headers.get("x-penguin-app-source")).toBe(APP_MARKER_V2);
+          if (scenario === "stale")
+            expect(reopened.output()).toContain("skipping PENGUIN_RELEASE_MANIFEST");
+          if (scenario === "pushed")
+            expect(reopened.output()).toContain("existing hmr/harness.json found");
+          expect(dbRequests).toBe(2);
+          expect(registryRequests).toBe(requestsBeforeRestart);
+        } finally {
+          await reopened.stop();
+        }
+      }
       await fsp.rm(hmrManifestPath, { force: true });
 
       // 4. Offline marker-write failure: pure "Retry startup" enters the main app with zero registry hits.
@@ -726,60 +587,19 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
         expect(offHtml).toContain("Retry startup");
         expect(offHtml).toContain("Could not start ");
 
-        const offDeadline = Date.now() + 60_000;
-        let sawBootError = false;
-        while (Date.now() < offDeadline) {
-          const sRes = await fetch(`${offUrl}/api/onboarding/status`, {
-            headers: { cookie: offCookie },
-          });
-          if (sRes.ok) {
-            const body = (await sRes.json()) as {
-              phase: string;
-              failedAt?: string;
-              name: string;
-              error?: string;
-            };
-            if (body.phase === "error") {
-              sawBootError = true;
-              expect(body.failedAt).toBe("booting");
-              expect(body.name).toBe("PenguinHarness");
-              expect(body.error).toContain("EISDIR");
-              break;
-            }
-          }
-          await new Promise((r) => setTimeout(r, 100));
-        }
-        expect(sawBootError).toBe(true);
+        const offline = onboarding(offUrl, offCookie);
+        const failure = await offline.failure();
+        expect(failure.failedAt).toBe("booting");
+        expect(failure.name).toBe("PenguinHarness");
+        expect(failure.error).toContain("EISDIR");
 
         // Simulate going offline and freeing space: close registry completely, clear only the marker blocker.
         const requestsBeforeOfflineRetry = registryRequests;
         await new Promise<void>((resolve) => registryServer.close(() => resolve()));
         await fsp.rmdir(markerBlocker);
 
-        const offRetry = await fetch(`${offUrl}/api/onboarding/retry`, {
-          method: "POST",
-          headers: {
-            cookie: offCookie,
-            origin: offUrl,
-            "content-type": "application/json",
-          },
-          body: "{}",
-        });
-        expect(offRetry.status).toBe(202);
-
-        let offPromoted = false;
-        const offPromoteDeadline = Date.now() + 60_000;
-        while (Date.now() < offPromoteDeadline) {
-          const sRes = await fetch(`${offUrl}/api/onboarding/status`, {
-            headers: { cookie: offCookie },
-          });
-          if (sRes.status === 404) {
-            offPromoted = true;
-            break;
-          }
-          await new Promise((r) => setTimeout(r, 150));
-        }
-        expect(offPromoted).toBe(true);
+        expect(await offline.retry()).toBe(202);
+        await offline.promoted();
         expect(offlineProc.child.pid).toBe(offPid);
         expect(new URL(offUrl).port).toBe(offPort);
         expect(registryRequests).toBe(requestsBeforeOfflineRetry);
@@ -806,7 +626,6 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
         await offlineProc.stop();
       }
     } finally {
-      if (restarted) await restarted.stop();
       if (proc) await proc.stop();
       await new Promise<void>((resolve) => {
         if (!registryServer.listening) {
