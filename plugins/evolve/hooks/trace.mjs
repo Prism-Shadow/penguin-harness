@@ -119,7 +119,31 @@ export function lastTask(records) {
   return records.slice(begin + 1);
 }
 
-/** How a Task ended: `aborted` (the user, or the turn cap), `failed` (the model could not be reached) or `completed`. */
+/**
+ * The Task the harness opened at or after `since` with a text that begins with `words`: its records,
+ * or null when there was none. Another one may have come behind it.
+ */
+export function taskWith(records, words, since) {
+  const at = records.findIndex(
+    (r) =>
+      (r?.timestamp ?? "") >= since && harnessTexts([r]).some((text) => text.startsWith(words)),
+  );
+  if (at < 0) return null;
+  const rest = records.slice(at);
+  const next = rest.findIndex(
+    (r) => own(r) && r.type === "event_msg" && r.payload?.type === "task_begin",
+  );
+  return next < 0 ? rest : rest.slice(0, next);
+}
+
+/** Causes for which a later request may well get through: the model is out of reach for a while. */
+const OUTAGE = new Set(["network", "timeout", "rate_limited"]);
+
+/**
+ * How a Task ended: `aborted` (the user, or the turn cap), `shutdown` (the server went down in an
+ * orderly way), `outage` (the model could not be reached), `failed` (it would not answer this
+ * request) or `completed`.
+ */
 export function endOf(task) {
   let outcome = "completed";
   let compacting = false;
@@ -128,15 +152,30 @@ export function endOf(task) {
     if (r.type === "session_meta") compacting = false;
     if (r.type !== "event_msg") continue;
     const p = r.payload || {};
-    if (p.type === "abort") return "aborted";
+    if (p.type === "abort") return p.error_code === "server_shutdown" ? "shutdown" : "aborted";
     if (p.type === "compaction_begin") compacting = true;
     if (p.type === "compaction_end" || (p.type === "request_end" && !compacting)) {
       if (p.type === "compaction_end") compacting = false;
-      outcome = p.status === undefined || p.status === "completed" ? "completed" : "failed";
+      const fine = p.status === undefined || p.status === "completed";
+      outcome = fine ? "completed" : OUTAGE.has(p.error_code) ? "outage" : "failed";
     }
   }
   return outcome;
 }
+
+/** `records` up to the last answer that the model gave in full; none when it gave none. */
+export const answeredIn = (records) =>
+  records.slice(
+    0,
+    1 +
+      records.findLastIndex(
+        (r) =>
+          own(r) &&
+          r.type === "event_msg" &&
+          r.payload?.type === "request_end" &&
+          r.payload.status === "completed",
+      ),
+  );
 
 /** The tool calls of the main Session in `records`: name, raw arguments, and output when it is there. */
 export function toolCalls(records) {
@@ -158,38 +197,34 @@ export function toolCalls(records) {
 }
 
 /** The arguments of a call; none when they cannot be read. */
-const argumentsOf = (args) => {
+export const argumentsOf = (args) => {
   try {
     return JSON.parse(args) ?? {};
   } catch {
     return {};
   }
 };
-/** The subagents `records` started: the prompt they got, their ids. A refused start is left out. */
-export function startedSubagents(records) {
-  const started = [];
-  for (const call of toolCalls(records)) {
-    if (call.name !== "run_subagent") continue;
-    const session = /Session ID: ([\w.-]+)/.exec(call.output);
-    if (!session) continue;
-    const id = /subagent_id ([\w.-]+)/.exec(call.output);
-    started.push({
-      prompt: call.args,
-      said: argumentsOf(call.args).prompt,
-      session: session[1].replace(/\.$/, ""),
-      id: id ? id[1].replace(/\.$/, "") : null,
-      // A start in the foreground that ended inside its window reports nothing later.
-      ended: /\[subagent idle with/.test(call.output),
+/**
+ * Every call that was to start a subagent, in order: the prompt, and the ids of the subagent it
+ * started. One without a `session` was refused: `why` has the first line of the answer.
+ */
+export function subagentCalls(records) {
+  return toolCalls(records)
+    .filter((call) => call.name === "run_subagent")
+    .map(({ args, output }) => {
+      const told = { prompt: args, said: argumentsOf(args).prompt };
+      const session = /Session ID: ([\w.-]+)/.exec(output);
+      if (!session) return { ...told, why: output.trim().split("\n")[0].slice(0, 200) };
+      const id = /subagent_id ([\w.-]+)/.exec(output);
+      return {
+        ...told,
+        session: session[1].replace(/\.$/, ""),
+        id: id ? id[1].replace(/\.$/, "") : null,
+        // A start in the foreground that ended inside its window reports nothing later.
+        ended: /\[subagent idle with/.test(output),
+      };
     });
-  }
-  return started;
 }
-
-/** The starts of subagents that came to nothing, with the first line of what was answered. */
-export const refusedStarts = (records) =>
-  toolCalls(records)
-    .filter((c) => c.name === "run_subagent" && c.output && !/Session ID: /.test(c.output))
-    .map((c) => ({ prompt: c.args, why: c.output.trim().split("\n")[0].slice(0, 200) }));
 
 /** The ids of the subagents the main Agent has stopped, which it does when the user tells it to. */
 export const stoppedSubagents = (records) =>
@@ -215,6 +250,14 @@ export function doneNotices(records) {
   }
   return notices;
 }
+
+/** What the harness wrote to the main Agent in `records`, one entry per message. */
+export const harnessTexts = (records) =>
+  records
+    .filter((r) => own(r) && r.type === "model_msg")
+    .map((r) => r.payload || {})
+    .filter((p) => p.type === "text" && p.role === "user" && p.sender === "harness")
+    .map((p) => p.text || "");
 
 /** What the user wrote in `records`, one entry per message; the harness's own messages left out. */
 export const userTexts = (records) =>

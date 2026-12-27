@@ -9,23 +9,43 @@ import {
   randomId,
   readJson,
   readText,
+  removeFolder,
   sha256,
   visiblePath,
   writeJson,
   writeText,
 } from "./files.mjs";
-import { lastSaid, lastWrite, readSession, toolCalls } from "./trace.mjs";
+import { lastSaid, readSession, toolCalls } from "./trace.mjs";
 import { withoutFolders } from "./shown.mjs";
 import { trespassed } from "./trespass.mjs";
+import { inRealWorkspace, realWorkspaceIn, strayFiles } from "./workspace.mjs";
 
-export class RunError extends Error {}
+export class RunError extends Error {
+  /** `why` is one of the reasons the user has words for (report.mjs). */
+  constructor(message, why) {
+    super(message);
+    this.why = why;
+  }
+}
 
+export const UNREACHED = "the model could not be reached";
 /** How often one job is started before the run gives up on it. */
 const MAX_TRIES = 2;
-/** A started subagent whose Trace has been silent this long is taken for lost. */
-const SILENT_MS = 30 * 60 * 1000;
+/** The same for those whose requests did not reach the model: more than an outage takes (pulse.mjs). */
+const MAX_OFFLINE = 8;
+/**
+ * The jobs a step has had, and whether they were as many as it gets. One that went with the server
+ * or did not reach the model says nothing about the step.
+ */
+const triesOf = (run, step) => run.jobs.filter((j) => j.step === step);
+const usedUp = (tries) =>
+  tries.filter((j) => !j.away && !j.offline).length >= MAX_TRIES ||
+  tries.filter((j) => j.offline).length >= MAX_OFFLINE;
 /** A result that passed its check this long ago and has not changed since needs no notice of the end. */
 const SETTLED_MS = 5 * 60 * 1000;
+/** From when on that is so, in ms. The time a restart or a sleep of the machine took says nothing. */
+export const settledAt = (run, at) =>
+  Math.max(Date.parse(at), Date.parse(run.awake_from) || 0) + SETTLED_MS;
 
 export const runDir = (run) => path.join(run.scratchpad, "evolve", run.run);
 export const jobsDir = (run) => path.join(run.scratchpad, "evolve", "jobs");
@@ -54,7 +74,7 @@ export const briefOf = (run, job) =>
 /** What was done there is frozen or of no use once a run is over. */
 export function clearTasks(run) {
   for (const job of (run.jobs ?? []).filter((j) => j.kind === "work"))
-    fs.rmSync(taskDir(run, job.id), { recursive: true, force: true, maxRetries: 3 });
+    removeFolder(taskDir(run, job.id));
 }
 
 export const activeJob = (run, step) => run.jobs.findLast((j) => j.step === step);
@@ -65,8 +85,8 @@ export const doneJob = (run, step) => {
 
 /** Whether a step came to nothing as often as it is tried. */
 export const givenUp = (run, step) => {
-  const tries = run.jobs.filter((j) => j.step === step);
-  return tries.length >= MAX_TRIES && tries.at(-1).state === "void";
+  const tries = triesOf(run, step);
+  return usedUp(tries) && tries.at(-1).state === "void";
 };
 
 /** Whether a step still has a job on its way. */
@@ -74,10 +94,10 @@ export const pending = (run, step) => ["issued", "started"].includes(activeJob(r
 
 /** Makes sure a step has a job that is done or on its way; false once it is given up. */
 export function want(run, step, kind, spec, write) {
-  const tries = run.jobs.filter((j) => j.step === step);
+  const tries = triesOf(run, step);
   const last = tries.at(-1);
   if (last && last.state !== "void") return true;
-  if (tries.length >= MAX_TRIES) return false;
+  if (usedUp(tries)) return false;
   const id = randomId();
   const dir = createJob(jobsDir(run), id, { kind, run: run.run, ...spec }, write);
   run.jobs.push({ id, step, kind, dir, state: "issued", issued_at: new Date().toISOString() });
@@ -86,16 +106,22 @@ export function want(run, step, kind, spec, write) {
 
 export function need(run, step, ...rest) {
   if (!want(run, step, ...rest)) {
-    const why = run.jobs.findLast((j) => j.step === step)?.why;
+    const { why, offline } = run.jobs.findLast((j) => j.step === step);
+    if (offline) throw new RunError(UNREACHED, "model");
     throw new RunError(`the step "${step}" failed ${MAX_TRIES} times (${why})`);
   }
 }
 
-/** The files this run has put into the Workspace, as it froze them. */
-const deliveredFiles = (run) =>
-  run.best && run.best !== "base" && run.delivered
-    ? run.delivered.files.map((rel) => path.join(frozenWork(run, run.best), "files", rel))
-    : [];
+/** The files this run has put into the Workspace, as it froze them: of the first result, then of a better one. */
+const deliveredFiles = (run) => {
+  const from = (step, files) => files.map((rel) => path.join(frozenWork(run, step), "files", rel));
+  return [
+    ...(run.first && !run.first.taken ? from("base", run.first.files) : []),
+    ...(run.best && run.best !== "base" && run.delivered
+      ? from(run.best, run.delivered.files)
+      : []),
+  ];
+};
 
 /** Whoever does the task answers as he always does: with his last message, and the files he made. */
 function takeHome(run, job) {
@@ -113,15 +139,20 @@ const outside = (dir) => (text) =>
 
 /** Takes over what passed its check, and sorts out what ended without a result. */
 export function collect(run) {
+  // Looked for once and only where somebody may have seen them.
+  let left;
+  const strays = () => (left ??= strayFiles(run));
   for (const job of run.jobs) {
     if (job.state !== "started" && job.state !== "issued") continue;
     if (job.ended && job.kind === "work") takeHome(run, job);
-    const passed = passedResult(job.dir, job.ended);
+    // Whoever was cut off had not finished: his last words are no answer, and what passed its check
+    // may be a draft.
+    const passed = job.cut ? null : passedResult(job.dir, job.ended);
     // Until it ends, a subagent may have passed its check with a draft, to see what is asked for.
-    const final = job.ended || Date.now() - Date.parse(passed?.at) > SETTLED_MS;
+    const final = job.ended || job.silent || Date.now() > settledAt(run, passed?.at);
     if (passed && !final) continue;
     if (passed && job.state === "started") {
-      if (trespassed(run, job, jobsDir(run), deliveredFiles(run))) {
+      if (trespassed(run, job, jobsDir(run), () => [...deliveredFiles(run), ...strays()])) {
         Object.assign(job, { state: "void", why: "opened what was closed to it" });
         continue;
       }
@@ -130,9 +161,13 @@ export function collect(run) {
       if (["work", "optimize", "mend"].includes(job.kind)) {
         const at = job.kind === "work" ? taskDir(run, job.id) : job.dir;
         const tasks = run.cases.map((c) => `${c.task?.request ?? ""}\n${c.task?.context ?? ""}`);
-        const clean = (text) => withoutFolders(outside(at)(text), tasks.join("\n"));
-        copyWork(job.dir, frozenDir(run, job.step), clean);
-        job.hash = hashTree(frozenDir(run, job.step));
+        const clean = (text) =>
+          inRealWorkspace(run, withoutFolders(outside(at)(text), tasks.join("\n")));
+        const frozen = frozenDir(run, job.step);
+        copyWork(job.dir, frozen, clean);
+        const files = listFiles(path.join(frozen, "files"));
+        realWorkspaceIn(run, path.join(frozen, "files"), files);
+        job.hash = hashTree(frozen);
       }
       if (job.kind !== "work") {
         const { result } = passed;
@@ -144,19 +179,22 @@ export function collect(run) {
             result.never_opened = open.map((i) => rows[i].claim);
           } else result.open = open;
         }
-        writeJson(path.join(runDir(run), "results", `${job.step}.json`), result);
+        const file = path.join(runDir(run), "results", `${job.step}.json`);
+        writeText(file, `${inRealWorkspace(run, JSON.stringify(result, null, 2))}\n`);
       }
       continue;
     }
-    const silent =
-      job.state === "started" &&
-      Date.now() - (lastWrite(run.agent_dir, job.session) || Date.parse(job.issued_at)) > SILENT_MS;
-    if (job.state === "started" && (job.ended || silent)) {
+    if (job.state === "started" && (job.ended || job.silent))
       Object.assign(job, {
         state: "void",
-        why: job.ended ? "ended without a result" : "went silent",
+        why: job.offline
+          ? "did not reach the model"
+          : job.away
+            ? "went with the server"
+            : job.ended
+              ? "ended without a result"
+              : "went silent",
       });
-    }
   }
 }
 
@@ -187,7 +225,7 @@ export const resultOf = (run, step) => readJson(path.join(runDir(run), "results"
 export function frozenWork(run, step) {
   const dir = frozenDir(run, step);
   if (hashTree(dir) !== doneJob(run, step)?.hash)
-    throw new RunError(`the frozen work of ${step} was changed`);
+    throw new RunError(`the frozen work of ${step} was changed`, "frozen");
   return dir;
 }
 

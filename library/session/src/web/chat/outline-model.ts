@@ -113,6 +113,8 @@ export function buildOutline(items: readonly ChatItem[]): OutlineEntry[] {
   let current: OutlineEntry | null = null;
   let lastWasUser = false;
   for (const item of items) {
+    // Not shown (quiet-tasks.ts), so there is nothing to jump to.
+    if (item.kind === "user_text" && item.unasked) continue;
     if (item.kind === "user_text" || item.kind === "user_image") {
       let body = "";
       if (item.kind === "user_text") {

@@ -171,6 +171,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     library: {
       list: () => [],
       get: () => null,
+      current: async () => [],
       defaultInstalled: () => [],
       resolve: () => [],
       seed: () => [],

@@ -452,6 +452,45 @@ describe("messages windowed reads", () => {
     expect(tail.prior.turns).toBe(1);
   });
 
+  it("a notice a stop hook took before the model is no turn, also behind one that ended with its calls", async () => {
+    const notice = buildBackgroundTaskDoneMessage(
+      { kind: "subagent", id: "s-1", status: "completed", detail: "" },
+      "Background subagent finished",
+    );
+    const taken = (s: number) => [
+      at(`2026-07-20T10:01:${s}.000Z`, taskBegin()),
+      at(`2026-07-20T10:01:${s}.100Z`, userText(notice, "harness")),
+      at(`2026-07-20T10:01:${s}.200Z`, taskEnd()),
+    ];
+    await writeTraceFile(root, P, A, "2026-07-20", S, 1, [
+      sessionMeta(metaPayload()),
+      ...turn(0, 1, 1000),
+      // The hook has a subagent started; that turn ends with the call.
+      at("2026-07-20T10:01:00.000Z", taskBegin()),
+      at("2026-07-20T10:01:01.000Z", userText("start one", "harness")),
+      at("2026-07-20T10:01:02.000Z", requestBegin()),
+      at("2026-07-20T10:01:03.000Z", toolCall({ name: "x", arguments: "{}", toolCallId: "t1" })),
+      at("2026-07-20T10:01:04.000Z", requestEnd("completed")),
+      at("2026-07-20T10:01:04.500Z", tokenUsage(counts(2000), counts(200))),
+      at(
+        "2026-07-20T10:01:05.000Z",
+        toolCallOutput({ output: "started", toolCallId: "t1", status: "completed" }),
+      ),
+      at("2026-07-20T10:01:06.000Z", taskEnd()),
+      ...taken(10),
+      ...taken(11),
+      at("2026-07-20T10:01:20.000Z", taskBegin()),
+      at("2026-07-20T10:01:20.100Z", userText("tell him", "harness")),
+      at("2026-07-20T10:01:20.200Z", requestBegin()),
+      at("2026-07-20T10:01:21.000Z", assistantText("news")),
+      at("2026-07-20T10:01:22.000Z", requestEnd("completed")),
+      at("2026-07-20T10:01:22.500Z", tokenUsage(counts(3000), counts(300))),
+      ...turn(2, 2, 4000),
+    ]);
+    const tail = await service.readMessagesPage(P, A, S, { kind: "tail", limit: 1 });
+    expect(tail.prior.turns).toBe(1);
+  });
+
   it("a text+images send is one unit and one outline turn; banner and goal-round prompts cut but never count", async () => {
     await writeTraceFile(root, P, A, "2026-07-20", S, 1, [
       sessionMeta(metaPayload()),

@@ -461,8 +461,8 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 - `PATCH /api/projects/:projectId` 仅限所有者，且只能修改显示名称（1–100 个字符）。Project id 就是它的目录名，永不改变。
 - `DELETE /api/projects/:projectId` 仅限所有者。`default_project` 与 CLI 共享，无法删除：返回 `409` `cannot_delete_default_project`。
 - 成员的写操作仅限所有者。
-- `chat-defaults` 对应 `[default_chat]` 配置块：`{agentId?, workspace?, approvalMode?, thinkingLevel?}`。任何成员都可以读取，只有所有者可以替换。PUT 会替换整个块：省略的键清除对应默认值，空请求体则移除整个块。`agentId` 必须指向 Project 中已存在的 Agent（否则返回 `400` `unknown_agent`）。`workspace` 只是预填值，创建 Session 时才会校验；留空表示临时 Workspace。`thinkingLevel` 用作未在自身配置里设置思考等级的 Agent 的兜底值，不接受 `none`。默认模型不属于这个块，由模型相关路由管理。
-- `command-policy` 对应 `[command_policy]` 配置块：`{enabled?, rules: [{name, pattern, description?, enabled?, action?}]}`，`action` 取 `"deny"`（缺省）或 `"ask"`。只有文件里存着 `enabled = true` 时策略才打开；PUT 不带 `enabled` 即存为关闭。任何成员都可以读取，只有所有者可以替换。PUT 必须携带完整的规则列表（空数组表示没有任何规则），规则最多 64 条。每条规则需要名称（最多 64 个字符）和 pattern（最多 512 个字符，且必须能编译为正则表达式），description 最多 300 个字符。pattern 在服务端的引擎上编译失败返回 `400` `invalid_rule_pattern`，其 `details` 给出规则名 `rule`、规则在列表中从 0 起的下标 `index` 与引擎给的原因 `reason`；其他格式错误的规则返回 `400` `invalid_rules`，`enabled` 不是布尔值返回 `400` `invalid_enabled`。参见[命令策略](/configuration#命令策略)。
+- `chat-defaults` 对应 `[default_chat]` 配置块：`{agentId?, workspace?, approvalMode?, thinkingLevel?}`。任何成员都可以读取，只有所有者可以替换。PUT 会替换整个块：省略的键清除对应默认值，空请求体则移除整个块。`agentId` 必须指向 Project 中已存在的 Agent（否则返回 `400` `unknown_agent`）。`workspace` 只是预填值，创建 Session 时才会校验；留空表示临时 Workspace。文件里的审批模式无法识别时，`approvalMode` 为 `always-ask`，`approvalModeUnread` 给出文件里的原文；PUT 忽略这个字段。`thinkingLevel` 用作未在自身配置里设置思考等级的 Agent 的兜底值，不接受 `none`。默认模型不属于这个块，由模型相关路由管理。
+- `command-policy` 对应 `[command_policy]` 配置块：`{enabled?, rules: [{name, pattern, description?, enabled?, action?}]}`，`action` 取 `"deny"`（缺省）或 `"ask"`。文件里存着 `enabled = true` 或不是布尔值的内容时，策略打开；PUT 不带 `enabled` 即存为关闭。文件里有无法识别的内容时，响应带 `unread`：`enabled` 与 `rules` 给出原文，`noPattern` 列出没有正则表达式的规则名。任何成员都可以读取，只有所有者可以替换。PUT 必须携带完整的规则列表（空数组表示没有任何规则），规则最多 64 条。每条规则需要名称（最多 64 个字符）和 pattern（最多 512 个字符，且必须能编译为正则表达式），description 最多 300 个字符。pattern 在服务端的引擎上编译失败返回 `400` `invalid_rule_pattern`，其 `details` 给出规则名 `rule`、规则在列表中从 0 起的下标 `index` 与引擎给的原因 `reason`；其他格式错误的规则返回 `400` `invalid_rules`，`enabled` 不是布尔值返回 `400` `invalid_enabled`。参见[命令策略](/configuration#命令策略)。
 
 ### 语义化 id 提议
 
@@ -1460,6 +1460,7 @@ Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/desktop/link` | 桌面链路：桌面应用向其数据根上的服务器打开的 WebSocket |
+| GET | `/api/desktop/work` | 现在关闭服务器会中断什么：仍在运行的对话 `chats`、等待发送的消息 `messages`、后台运行的命令 `commands`、有程序在运行的终端 `terminals`，程序名在 `programs` 中 |
 | POST | `/api/desktop/shutdown` | 应桌面应用的请求优雅关闭服务器；202 |
 | GET | `/api/desktop/update` | 桌面应用更新器的状态：`{status}` |
 | POST | `/api/desktop/update/check`、`/api/desktop/update/download`、`/api/desktop/update/install` | 把命令转发给桌面 shell；202 |
@@ -1473,7 +1474,7 @@ Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份�
 
 - 每台服务器都提供这组路由，与服务器由谁启动无关。它们检查的是调用方：桌面应用写入数据根的会话（`sessionVia: "desktop"`），任何登录表单都签发不了这种会话。
 - `GET /api/desktop/link` 是只接受这种会话的 WebSocket 升级（无会话返回 `401`，其他会话返回 `403`）。应用经它推送更新器与托盘状态，并接收下列路由中继的命令，每帧一条 JSON 消息。同一时间只连接一个应用：新的链路会替换旧的，旧链路以关闭码 `4001` 断开。
-- `POST /api/desktop/shutdown` 需要管理员的 `desktop` 会话（否则返回 `403` `desktop_shell_only`）。它先应答，再立即开始优雅关闭。应用退出时用它停掉自己启动的服务器，更新前用它停掉本安装的服务器。
+- `POST /api/desktop/shutdown` 需要管理员的 `desktop` 会话（否则返回 `403` `desktop_shell_only`）。它先应答，再立即开始优雅关闭。应用退出时用它停掉自己启动的服务器，更新前用它停掉本安装的服务器。`GET /api/desktop/work` 需要同样的会话；应用会先读取它，任何一项不为零时先询问用户。
 - update、tray、privacy-settings 和 window 路由只响应桌面应用自己的窗口：其他任何会话都会得到 `403` `desktop_shell_only`。没有应用连接时，返回 `503` `shell_unreachable`。`showTrayIcon` 不是布尔值时，`PUT /api/desktop/tray` 返回 `400` `invalid_show_tray_icon`；`locale` 不是 `zh` 或 `en` 时返回 `400` `invalid_locale`；两个字段都未提供时返回 `400` `empty_tray_patch`。PUT 只确认收到更改；请用 GET 读回实际结果。
 - `pane` 不是 `files`（文件与文件夹）或 `fullDisk`（完全磁盘访问权限）时，`POST /api/desktop/privacy-settings` 返回 `400` `invalid_privacy_pane`。shell 只在 macOS 上打开面板。
 - `/api/hmr` 路由仅限管理员（`403` `forbidden`）。绑定在非环回地址上时还要求 HTTPS，否则返回 `403` `hmr_disabled`。只有 `PENGUIN_TRUST_PROXY=1` 时 `X-Forwarded-Proto` 才生效，而且只认单个值 `https`。升级完成后，每个已连接的客户端都会收到 `web_updated` 并重新加载。

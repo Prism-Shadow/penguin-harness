@@ -2,15 +2,16 @@
  * A stage for the mode's scripts: an Agent directory on disk, the main Agent's Trace, and a cast
  * that plays the background subagents. The scripts run as the harness runs them, as Node
  * subprocesses with JSON on stdin, and what the stop hook answers is played as the harness plays
- * it. Only the many looks of those who wait are asked for directly, since each would cost a process.
+ * it. Time passes only where a play says so, or where the stop hook has asked to be asked again.
  * The main Agent is a model that starts what it is told to and says things in its own words.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { waitForNext } from "../hooks/wait.mjs";
+import { pathToFileURL } from "node:url";
+import { expect } from "vitest";
 
 const HOOKS = path.resolve(import.meta.dirname, "../hooks");
 
@@ -32,6 +33,16 @@ export const criteria = [
 ];
 /** The same with facts, so that a key conclusion is worked out. */
 export const factual = criteria.map(({ judged: _, ...c }: Record<string, unknown>) => c);
+/**
+ * The same as somebody writes it who wants a program, with his own points. Where nobody can agree on
+ * tests for it, judges score it by these.
+ */
+export const asProgram = (list: Record<string, unknown>[]) =>
+  list.map(({ judged, ...c }, i) => ({
+    ...c,
+    given: true,
+    ...(i === 0 ? { run: true } : { judged }),
+  }));
 const IDS = [
   "1a",
   "1b",
@@ -65,10 +76,16 @@ export interface Job {
     | "lesson"
     | "judge"
     | "count"
+    | "read"
     | "inputs"
     | "decide"
     | "look"
-    | "mend";
+    | "mend"
+    | "moments"
+    | "use"
+    | "mark"
+    | "second"
+    | "veto";
   /** What the subagent was told. */
   brief: string;
   /** The lesson a worker was given; null for the current version. */
@@ -79,6 +96,19 @@ export interface Job {
 
 /** How good the answers are: quality 0 to 16, see `criteria`. */
 export interface Script {
+  /** The situations an author writes, by his number; plain ones when absent. */
+  moments?: (author: number) => Moment[] | null;
+  /**
+   * Whether a version handles situation number `n`, of those that were open to its author or of those
+   * nobody had seen; what its quality says when absent.
+   */
+  handles?: (n: number, improved: boolean, open: boolean) => boolean;
+  /** What a marker says of a sentence; whether it is the right one when absent. */
+  marks?: (sentence: string, right: string) => boolean;
+  /** What a second look says of a sentence that was called wrong. */
+  seconds?: (sentence: string, right: string) => boolean;
+  /** What a reader finds behind a situation a good first result does not handle; "missing" when absent. */
+  behind?: (n: number, reader: number) => { finding: string; part?: string };
   /** The first result; 8 when absent. */
   first?: number;
   /** What the second reviewer sees in it; the same as the first one when absent. */
@@ -96,6 +126,8 @@ export interface Script {
   stands?: boolean;
   /** Whether whoever corrects a false line only puts another false one in its place. */
   mendsBadly?: boolean;
+  /** What he puts in its place; nothing when absent. */
+  mends?: string;
   /** What the two judges who confirm a gain see differently in an improved result. */
   confirms?: number[];
   /** Tries of the current version at the other tasks, by task: 8 when absent. */
@@ -129,7 +161,9 @@ export interface Script {
   /** Where a reviewer or a judge says it has its facts from. */
   source?: { source: string; ref: string };
   lesson?: { meta: Record<string, unknown>; text: string };
-  /** Files an answer comes with, by who wrote it and how many came before. */
+  /** What a fresh reader says he cannot carry out of a lesson, one list for each he is given. */
+  cannot?: { step: string; why: string }[][];
+  /** Files an answer comes with, by who wrote it (`with`: who had the lesson) and how many came before. */
   files?: (kind: string, nth: number) => Record<string, string>;
   /** Judges who first set the verdict on this check against their own reason; what they are told then. */
   slips?: { check: string; told: string[] };
@@ -138,6 +172,24 @@ export interface Script {
   /** Runs before the default behaviour; returning true replaces it. */
   act?: (job: Job, stage: Stage) => boolean | void;
 }
+
+/** A moment in which somebody uses the result, with what is right then. */
+export interface Moment {
+  has: string;
+  file: string;
+  situation: string;
+  from: string;
+  right: string;
+}
+/** Situations in so few words that no two of them are put alike. */
+export const moments = (author: number): Moment[] =>
+  Array.from({ length: 20 }, (_, i) => ({
+    has: "The clerk",
+    file: "reply",
+    situation: `Case ${author}-${i + 1}`,
+    from: "the message",
+    right: `pays sum ${author}-${i + 1}`,
+  }));
 
 export interface Finding {
   words: string;
@@ -156,8 +208,6 @@ export interface Trial {
   hard?: string;
   because: string;
 }
-
-const DEADLOCK = "every subagent waits, and nobody will ever call the main Agent";
 
 const LESSON =
   "First list every date in the message. Then work out the difference with a command, never in your head, and compare each with the limit before you write the answer.";
@@ -180,18 +230,34 @@ export function lessonMeta(dir: string, meta: { better?: object[] }) {
   return JSON.stringify({ ...meta, better: meta.better?.map((b) => ({ words, ...b })) });
 }
 
+const ON_WINDOWS = process.platform === "win32";
+/** The command of the mode as a text names it, whatever comes behind it. */
+const COMMAND = /`"?([^`"]*\/evolve\/evolve(?:\.cmd)?)"? ([^`]*)`/;
+
 const write = (file: string, text: string) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
 };
 const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null);
 
-/** Which author of the guard set a job folder belongs to, if any. */
-function guardAuthor(dir: string) {
+/** The step of the run a job folder belongs to. */
+export function stepOf(dir: string): string {
   const run = JSON.parse(fs.readFileSync(path.join(dir, "../../../EVOLVE.json"), "utf8"));
-  const job = run.jobs.find((j: { id: string }) => j.id === path.basename(dir));
-  return Number(/guard-trials-(\d+)$/.exec(job?.step ?? "")?.[1] ?? 0);
+  return run.jobs.find((j: { id: string }) => j.id === path.basename(dir))?.step ?? "";
 }
+/** Which author of the guard set a job folder belongs to, if any. */
+const guardAuthor = (dir: string) => Number(/guard-trials-(\d+)$/.exec(stepOf(dir))?.[1] ?? 0);
+
+/** Every sheet of a list that comes in several files, changed in place. */
+function fillIn(dir: string, name: string, fill: (row: any, id: string) => void) {
+  for (const file of fs.readdirSync(dir).filter((f) => f.startsWith(`${name}-`))) {
+    const at = path.join(dir, file);
+    const sheet = JSON.parse(fs.readFileSync(at, "utf8"));
+    for (const [id, row] of Object.entries(sheet)) fill(row, id);
+    fs.writeFileSync(at, JSON.stringify(sheet));
+  }
+}
+
 export class Stage {
   readonly root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-evolve-"));
   readonly agentDir = path.join(this.root, "agents", "a1");
@@ -211,6 +277,8 @@ export class Stage {
     written: 0,
     sub: 0,
     disputed: 0,
+    readers: 0,
+    slack: 0,
   };
 
   /** What a check command said last. */
@@ -220,7 +288,8 @@ export class Stage {
   /** The order a judge puts the letters in, in place of the one the answers deserve. */
   ranks: string[] | null = null;
 
-  constructor() {
+  /** `scored`: every task is a program that nobody can agree on tests for, so judges score it. */
+  constructor(readonly scored = false) {
     write(path.join(this.state, "system_config.yaml"), "name: tester\nversion: 4\n");
     write(path.join(this.state, "AGENTS.md"), "# Notes\n");
     fs.mkdirSync(this.workspace, { recursive: true });
@@ -299,21 +368,22 @@ export class Stage {
   }
 
   /** An answer of some quality, with what else the script gives it. */
-  private handIn(dir: string, kind: string, quality: number, script: Script) {
+  private handIn(dir: string, kind: string, quality: number, script: Script, author = kind) {
     const nth = this.counts.written++;
     const conclusion = script.concludes ? ` It is ${script.concludes(kind, nth)}.` : "";
     const by = kind === "optimize" ? " improved" : "";
     const text = `The answer, quality ${quality}${by}.${conclusion}\n${kind === "optimize" ? (script.adds ?? "") : ""}`;
     if (kind === "work") this.answer = text;
     else write(path.join(dir, "answer.md"), text);
-    for (const [name, text] of Object.entries(script.files?.(kind, nth) ?? {}))
+    for (const [name, text] of Object.entries(script.files?.(author, nth) ?? {}))
       write(path.join(dir, "files", name), text);
   }
 
   private byDefault({ dir, kind, lesson, task }: Job, script: Script) {
     if (kind === "work") {
       const without = task === 0 ? script.first : script.without?.[task - 1];
-      this.handIn(dir, kind, lesson === null ? (without ?? 8) : (script.with ?? 12), script);
+      const quality = lesson === null ? (without ?? 8) : (script.with ?? 12);
+      this.handIn(dir, kind, quality, script, lesson === null ? kind : "with");
     } else if (kind === "optimize") {
       const rounds = script.rounds ?? [12];
       const quality = rounds[Math.min(this.counts.rounds++, rounds.length - 1)]!;
@@ -354,18 +424,55 @@ export class Stage {
       const file = path.join(dir, "look.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
       const corrected = fs.existsSync(path.join(dir, "before"));
-      const still = /^False:/m.test(read(path.join(dir, "work/answer.md"))!);
+      const still = /^(False|Banned):/m.test(read(path.join(dir, "work/answer.md"))!);
       const stands = corrected ? !still : (script.stands ?? true);
       for (const [id, row] of Object.entries<any>(sheet))
         Object.assign(row, { stands, why: "seen" }, id === "rest" ? {} : { source: "task" });
       write(file, JSON.stringify(sheet));
     } else if (kind === "mend") {
-      const now = script.mendsBadly ? "False: the parcel is free." : "";
+      const now = script.mendsBadly ? "False: the parcel is free." : (script.mends ?? "");
       const file = path.join(dir, "answer.md");
-      write(file, read(file)!.replace(/^(False|Disputed):.*$/gm, now));
+      write(file, read(file)!.replace(/^(False|Disputed|Banned):.*$/gm, now));
       write(path.join(dir, "log.json"), JSON.stringify({ also: [], added: [] }));
     } else if (kind === "count") {
       // Its command does all of it.
+    } else if (kind === "moments") {
+      const author = Number(/moments-(\d+)/.exec(stepOf(dir))![1]);
+      const written = (script.moments ?? moments)(author);
+      if (written === null) return;
+      write(path.join(dir, "moments.json"), JSON.stringify({ moments: written }));
+    } else if (kind === "use") {
+      // Of every sixteen situations a result handles as many as its quality says.
+      const q = this.qualityOf(dir);
+      const improved = read(path.join(dir, "answer.md"))!.includes("improved");
+      fillIn(dir, "said", (row, id) => {
+        const n = Number(id.slice(1));
+        const handles = script.handles?.(n, improved, id[0] === "o") ?? (n - 1) % 16 < q;
+        row.said = `${handles ? "pays" : "does not know the"} sum ${row.situation.slice(5)}`;
+      });
+    } else if (kind === "mark") {
+      const isRight = script.marks ?? ((sentence, right) => sentence === right);
+      fillIn(dir, "marks", (row) => {
+        row.decides = "the sum";
+        for (const [letter, said] of Object.entries<string>(row.sentences))
+          if (!isRight(said, row.right)) row.wrong[letter] = "he pays the wrong sum";
+      });
+    } else if (kind === "second") {
+      const isRight = script.seconds ?? ((sentence, right) => sentence === right);
+      fillIn(dir, "second", (row) => {
+        row.happens = "the sum is paid";
+        row.verdict = isRight(row.sentence, row.right) ? "right" : "wrong";
+      });
+    } else if (kind === "veto") {
+      this.objects(dir, script);
+    } else if (kind === "read") {
+      const cannot = script.cannot?.[this.counts.readers++] ?? [];
+      write(path.join(dir, "read.json"), JSON.stringify({ cannot }));
+    } else if (kind === "trials" && !script.trials) {
+      write(
+        path.join(dir, "trials.json"),
+        JSON.stringify({ none: "nobody can say what is right" }),
+      );
     } else if (kind === "trials") {
       const nth = script.guard && guardAuthor(dir);
       const trials = nth
@@ -400,9 +507,11 @@ export class Stage {
         title: `Another refund ${n}`,
         task: `Another customer, number ${n}, sends back a chair. What do we refund?`,
         // Like the task before it: what running the result shows is marked.
-        criteria: JSON.parse(read(path.join(dir, "job.json"))!).runs
-          ? [{ ...factual[0]!, run: true }, ...criteria.slice(1)]
-          : criteria,
+        criteria: this.scored
+          ? asProgram(criteria)
+          : JSON.parse(read(path.join(dir, "job.json"))!).runs
+            ? [{ ...factual[0]!, run: true }, ...criteria.slice(1)]
+            : criteria,
       };
       write(
         path.join(dir, "case.json"),
@@ -455,6 +564,10 @@ export class Stage {
           sheet.unsupported[letter] = this.claims(path.join(dir, letter));
           if (sheet.steps) sheet.steps[letter] = this.steps(path.join(dir, letter));
         }
+        for (const row of Object.values<any>(sheet.wishes ?? {})) {
+          row[letter] = this.keeps(path.join(dir, letter));
+          row.why[letter] = row[letter] === 2 ? "all of it does" : "the last line does not";
+        }
         if (sheet.causes) sheet.causes[letter] = ["The dates were worked out in the head."];
       }
       if (sheet.ranking) {
@@ -504,6 +617,43 @@ export class Stage {
       .filter((line) => /^(Claim|False|Disputed):/.test(line))
       .filter((line) => !line.startsWith("Disputed") || this.counts.disputed++ % 2 === 0)
       .map((part) => ({ criterion: 3, part, wrong: !part.startsWith("Claim"), why: "no source" }));
+  }
+
+  /** What two readers hold against results: the same lines, and those with what the user ruled out. */
+  private objects(dir: string, script: Script) {
+    const file = path.join(dir, "veto.json");
+    const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+    for (const letter of Object.keys(sheet.wrong)) {
+      const text = read(path.join(dir, letter, "answer.md"))!;
+      sheet.wrong[letter] = this.claims(path.join(dir, letter))
+        .filter((row) => row.wrong)
+        .map(({ part, why }) => ({ part, why, source: "task", ref: "" }));
+      sheet.ruled_out[letter] = text
+        .split("\n")
+        .filter((line) => line.startsWith("Banned:"))
+        .map((part) => ({ part, words: "What do we refund?", why: "He asked for nothing else." }));
+      for (const row of sheet.conclusions ?? [])
+        row.says_it[letter] = text.includes(`It is ${row.value}.`);
+    }
+    for (const row of Object.values<Record<string, any>>(sheet.wishes ?? {}))
+      for (const letter of Object.keys(row.why)) {
+        row[letter] = this.keeps(path.join(dir, letter));
+        row.why[letter] = "the last line does not";
+      }
+    const reader = Number(stepOf(dir).at(-1));
+    for (const row of sheet.situations ?? [])
+      Object.assign(
+        row,
+        script.behind?.(Number(row.id.slice(1)), reader) ?? { finding: "missing" },
+      );
+    write(file, JSON.stringify(sheet));
+  }
+
+  /** How well an answer keeps a wish: less so with a line marked as loose, or as slack to every other judge. */
+  private keeps(dir: string) {
+    const answer = read(path.join(dir, "answer.md"))!;
+    const slack = /^Slack:/m.test(answer) && this.counts.slack++ % 2 === 0;
+    return /^Loose:/m.test(answer) || slack ? 1 : 2;
   }
 
   /** The way to the main figure is there unless an answer says that it dropped it. */
@@ -571,9 +721,32 @@ export class Stage {
     if (this.check(dir).text.includes("Read your verdicts back once")) this.check(dir);
   }
 
+  /** How much time has passed in the play beside what it took, in milliseconds. */
+  ahead = 0;
+  now() {
+    return Date.now() + this.ahead;
+  }
+  /** Runs a script of the mode on the clock of the play. */
+  exec(command: string, args: string[], options: { input?: string; cwd?: string } = {}) {
+    const clock = pathToFileURL(path.join(import.meta.dirname, "clock.mjs")).href;
+    const env = {
+      ...process.env,
+      NODE_OPTIONS: `--import ${clock}`,
+      PLAY_AHEAD_MS: String(this.ahead),
+    };
+    // Windows starts a command file through its shell only.
+    const cmd = command.endsWith(".cmd");
+    return spawnSync(cmd ? `"${command}"` : command, cmd ? args.map((arg) => `"${arg}"`) : args, {
+      encoding: "utf8",
+      env,
+      ...options,
+      shell: cmd,
+    });
+  }
+
   /** The command a brief ends with. */
   check(dir: string) {
-    const res = spawnSync(path.join(dir, "check"), [], { encoding: "utf8" });
+    const res = this.exec(path.join(dir, `check${ON_WINDOWS ? ".cmd" : ""}`), []);
     this.lastCheck = res.stdout;
     return { ok: res.status === 0, text: res.stdout };
   }
@@ -599,19 +772,34 @@ interface Answer {
   calls_only?: boolean;
   output?: Record<string, unknown>;
   hold_notices?: Hold[];
+  subagent_workspace?: string;
+  wake_after_s?: number;
+}
+/** How the server goes down in the middle of a turn. */
+interface Cut {
+  crash: boolean;
+  said: string;
 }
 /** Notices the harness keeps back until all of `until` have settled. */
 interface Hold {
   notices: string[];
   until: string[];
 }
+const ABORT = { type: "event_msg", payload: { type: "abort" } };
+/** How a Trace tells that the model stayed out of reach or refused a request, and that the server was shut down. */
+const OUTAGE = { type: "request_end", status: "fatal", error_code: "network" };
+const refusal = { type: "request_end", status: "fatal", error_code: "auth" };
+const shutdown = { type: "abort", error_code: "server_shutdown" };
 const heldBy = (hold: Hold) => [...hold.notices, ...hold.until];
 
-/** A subagent: the folder of its job, or none and the command it waits with. */
+/** The shortest wait the harness grants a hook, and how often in a row it asks for nothing. */
+const [LEAST_WAIT_S, MOST_WAKES] = [10, 20];
+
+/** A subagent: the folder of its job, and the Workspace it was started in. */
 interface Worker {
   dir: string;
   session: string;
-  waits: string | null;
+  workspace: string;
 }
 
 /** The folder a subagent works in: where its written job lies, or where the user's words ask for its files. */
@@ -658,8 +846,6 @@ export class Chat {
   deaf = false;
   /** Whether it starts only one subagent in a turn. */
   slow = false;
-  /** Whether subagents whose part comes later go home at once instead of waiting for it. */
-  impatient = false;
   /** How many subagents the harness lets this conversation have at work. */
   room = Infinity;
   /** What the harness answers instead of starting a subagent. */
@@ -668,7 +854,18 @@ export class Chat {
   cut = false;
   /** What the stop hook asked the harness to keep back, and the subagents whose notices wait. */
   private holds: Hold[] = [];
-  private settled: string[] = [];
+  protected settled: string[] = [];
+  /** When it wants to be asked again, on the clock of the play, and how often that came to nothing. */
+  wakeAt: number | null = null;
+  private wakes = 0;
+  /** No request of the main Agent reaches the model. */
+  offline = false;
+  /** The provider refuses every request of the main Agent. */
+  refuses = false;
+  /** Where the subagents of the Task that runs work. */
+  private workspace = "";
+  /** The Workspace each subagent was started in, by Session. */
+  readonly workspaces: Record<string, string> = {};
 
   constructor(
     readonly stage: Stage,
@@ -682,22 +879,23 @@ export class Chat {
     });
   }
 
-  private record(file: string, ...records: object[]) {
+  record(file: string, ...records: object[]) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const timestamp = new Date().toISOString();
+    const at = new Date(this.stage.now());
+    const timestamp = at.toISOString();
     for (const r of records) fs.appendFileSync(file, `${JSON.stringify({ timestamp, ...r })}\n`);
+    fs.utimesSync(file, at, at);
   }
-  private event_(payload: object) {
+  protected event_(payload: object) {
     this.record(this.trace, { type: "event_msg", payload });
   }
   private message(payload: object) {
     this.record(this.trace, { type: "model_msg", payload });
   }
 
-  private hook(script: string, input: object) {
-    const res = spawnSync(process.execPath, [path.join(HOOKS, script)], {
+  hook(script: string, input: object) {
+    const res = this.stage.exec(process.execPath, [path.join(HOOKS, script)], {
       input: JSON.stringify({ session_id: this.id, trace_path: this.trace, ...input }),
-      encoding: "utf8",
     });
     if (res.status !== 0) throw new Error(`${script}: ${res.stderr}`);
     return res.stdout.trim() ? JSON.parse(res.stdout) : null;
@@ -705,8 +903,7 @@ export class Chat {
 
   /** What a subagent at work is there for. */
   kindOf(id: string): string {
-    const { dir, waits } = this.working.get(id)!;
-    if (waits) return "waiting";
+    const { dir } = this.working.get(id)!;
     return JSON.parse(fs.readFileSync(path.join(jobDir(dir), "job.json"), "utf8")).kind;
   }
 
@@ -717,7 +914,7 @@ export class Chat {
     const { context = "" } =
       this.hook("start.mjs", { hook: "user_prompt", scratchpad_dir: this.scratchpad, prompt }) ??
       {};
-    this.command = /`(\S+\/evolve\/evolve) /.exec(context)?.[1] ?? this.command;
+    this.command = COMMAND.exec(context)?.[1] ?? this.command;
     this.offer = / begin ([\w-]+)`/.exec(context)?.[1] ?? "";
     return `${context}\n${this.onPrompt(prompt)}`;
   }
@@ -738,27 +935,28 @@ export class Chat {
   /** Sends what a report's button puts in the composer and runs the command the hook names. */
   press(button: string, { mode = false } = {}): string {
     const context = mode ? this.send(button) : this.sendPlain(button);
-    const [, command, args] = /`(\S+\/evolve\/evolve) (undo[^`]*)`/.exec(context)!;
+    const [, command, args] = COMMAND.exec(context)!;
+    expect(args).toMatch(/^undo/);
     this.command = command!;
     return this.run(...args!.split(" "));
   }
 
   /** Runs the mode's command as the main Agent's tool call. */
   run(...args: string[]): string {
-    const res = spawnSync(this.command, args, { encoding: "utf8", cwd: this.stage.workspace });
+    const res = this.stage.exec(this.command, args, { cwd: this.stage.workspace });
     if (res.stderr) throw new Error(res.stderr);
     this.toolCall("exec_command", { cmd: `${this.command} ${args.join(" ")}` }, res.stdout);
     return res.stdout;
   }
 
-  private toolCall(name: string, input: object, output: string) {
+  toolCall(name: string, input: object, output: string) {
     const args = JSON.stringify(input);
     const tool_call_id = `call-${++this.callId}`;
     this.message({ type: "tool_call", tool_call_id, name, arguments: args });
     this.message({ type: "tool_call_output", tool_call_id, output });
   }
 
-  private startSubagent(prompt: string) {
+  protected startSubagent(prompt: string) {
     const full = this.working.size - this.settled.length >= this.room;
     const no = full ? "[run_subagent error: too many background subagents]" : this.refusal;
     if (no) return this.toolCall("run_subagent", { prompt }, no);
@@ -772,131 +970,61 @@ export class Chat {
     );
     this.childTrace(session, `ls ${dir}`);
     this.onStart?.(session, prompt);
-    const waits = /^1\. Run `(\S+)`/m.exec(read(path.join(dir, "BRIEF.md")) ?? "");
-    const worker = {
-      dir,
-      session,
-      waits: waits && !read(path.join(dir, "job.json")) ? waits[1]! : null,
-    };
-    this.working.set(id, worker);
-    if (worker.waits && this.impatient) {
-      this.childEnds(session);
-      this.settled.push(id);
-    } else if (worker.waits) this.childWaits(worker);
+    this.workspaces[session] = this.workspace || this.stage.workspace;
+    this.working.set(id, { dir, session, workspace: this.workspaces[session]! });
   }
 
-  private childFile(session: string) {
+  protected childFile(session: string) {
     return path.join(this.stage.agentDir, "traces", "2026-12-22", `${session}_001.jsonl`);
   }
-  /** A subagent's turn is over, as its own Trace tells. */
-  childEnds(session: string) {
+  /** A subagent's turn is over, as its own Trace tells: he is done, or the model or the server is gone. */
+  childEnds(session: string, how: "done" | "outage" | "refusal" | "shutdown" = "done") {
+    const ends = {
+      done: { type: "request_end", status: "completed" },
+      outage: OUTAGE,
+      refusal,
+      shutdown,
+    };
+    this.record(this.childFile(session), { type: "event_msg", payload: ends[how] });
     this.record(this.childFile(session), { type: "event_msg", payload: { type: "task_end" } });
   }
-  /** The subagent runs the command it waits with in the background and ends its turn. */
-  private childWaits({ session, waits }: Worker) {
-    this.childTrace(
-      session,
-      waits!,
-      `[command running in background with process_id cmd-${++this.callId}; its completion will arrive as a user message]`,
-    );
-    this.childEnds(session);
-  }
-
-  /**
-   * The commands that wait run on their own from here on, as they do in the harness, and each of
-   * their subagents ends its turn a moment after its command has.
-   */
-  reallyWait(): string[] {
-    const ids = [...this.working].filter(([, w]) => w.waits).map(([id]) => id);
-    for (const id of ids) {
-      const { session, waits } = this.working.get(id)!;
-      const at = new Date().toISOString();
-      const end = [
-        {
-          type: "model_msg",
-          payload: {
-            type: "text",
-            role: "user",
-            sender: "harness",
-            text: `[background_task_done]\nkind: command\nid: cmd-${this.waitingOn(session)}\nstatus: completed\n[/background_task_done]`,
-          },
-        },
-        { type: "event_msg", payload: { type: "task_end" } },
-      ];
-      const script = `const { execFileSync } = require("node:child_process");
-execFileSync(process.argv[1]);
-setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv[3]), 700);`;
-      const lines = end.map((r) => `${JSON.stringify({ timestamp: at, ...r })}\n`).join("");
-      spawn(process.execPath, ["-e", script, waits!, this.childFile(session), lines], {
-        stdio: "ignore",
-      });
-    }
-    return ids;
-  }
-
-  /** One subagent does what it can: its job, or a look at whether the next one is there. */
-  private act(id: string, script: Script): boolean {
-    const worker = this.working.get(id)!;
-    if (worker.waits) {
-      const stdout = waitForNext(this.scratchpad, path.basename(path.dirname(worker.waits)), {
-        once: true,
-      });
-      if (stdout.startsWith("Not yet")) return false;
-      // Whatever it does comes later than that, as the clock shows it, too.
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
-      this.record(this.childFile(worker.session), {
-        type: "model_msg",
-        payload: {
-          type: "text",
-          role: "user",
-          sender: "harness",
-          text: `[background_task_done]\nkind: command\nid: cmd-${this.waitingOn(worker.session)}\nstatus: completed\n[/background_task_done]`,
-        },
-      });
-      worker.waits = null;
-      const dir = folderIn(stdout);
-      if (!dir) {
-        this.childEnds(worker.session);
-        this.settled.push(id);
-        return true;
-      }
-      worker.dir = dir;
-      this.childTrace(worker.session, `ls ${dir}`);
-    }
-    this.stage.perform(worker.dir, script);
-    if (this.stage.answer) this.childSays(worker.dir, this.stage.answer);
-    const then = this.stage.lastCheck.includes("one more for you")
-      ? JSON.parse(read(path.join(worker.dir, "then.json"))!).next
-      : null;
-    if (then) {
-      worker.waits = then;
-      this.childWaits(worker);
-    } else {
-      this.childEnds(worker.session);
+  /** The model is out of reach for everybody at work: their turns end where they are. */
+  cutOff(...ids: string[]) {
+    for (const [id, { session }] of this.working) {
+      if (this.settled.includes(id) || (ids.length > 0 && !ids.includes(id))) continue;
+      this.childEnds(session, "outage");
       this.settled.push(id);
     }
-    return true;
   }
-  /** The number of the command a subagent waits with. */
-  private waitingOn(session: string) {
-    return [...read(this.childFile(session))!.matchAll(/process_id cmd-(\d+)/g)].at(-1)![1];
+  /** One subagent does its job and goes home. */
+  protected act(id: string, script: Script) {
+    const { dir, session } = this.working.get(id)!;
+    this.stage.perform(dir, script);
+    if (this.stage.answer) this.childSays(dir, this.stage.answer);
+    this.childEnds(session);
+    this.settled.push(id);
   }
 
   /** What a subagent ran, as its own Trace tells. */
   childTrace(session: string, command: string, output = "") {
+    this.childCalls(session, { name: "exec_command", args: command }, output);
+  }
+  /** A tool call of a subagent, with its arguments as the harness records them. */
+  childCalls(session: string, call: { name: string; args: string | object }, output = "") {
     const file = this.childFile(session);
+    const id = `c-${++this.callId}`;
     this.record(file, {
       type: "model_msg",
       payload: {
         type: "tool_call",
-        tool_call_id: `c-${this.callId}`,
-        name: "exec_command",
-        arguments: command,
+        tool_call_id: id,
+        name: call.name,
+        arguments: typeof call.args === "string" ? call.args : JSON.stringify(call.args),
       },
     });
     this.record(file, {
       type: "model_msg",
-      payload: { type: "tool_call_output", tool_call_id: `c-${this.callId}`, output },
+      payload: { type: "tool_call_output", tool_call_id: id, output },
     });
     this.record(file, {
       type: "event_msg",
@@ -922,7 +1050,9 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
 
   /** The main Agent writes the standard and begins the run; returns what the command prints. */
   begin(setup: object = { context: "", criteria }) {
-    write(path.join(this.scratchpad, "evolve", this.offer, "setup.json"), JSON.stringify(setup));
+    const given = { wishes: [], ...setup } as { criteria: Record<string, unknown>[] };
+    const written = this.stage.scored ? { ...given, criteria: asProgram(given.criteria) } : given;
+    write(path.join(this.scratchpad, "evolve", this.offer, "setup.json"), JSON.stringify(written));
     return this.run("begin", this.offer);
   }
 
@@ -959,8 +1089,17 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
   }
 
   /** The main Agent's request; false when the user stopped it. A Task for calls only ends with them. */
-  private ask({ input = "", calls_only }: Answer) {
+  protected ask({ input = "", calls_only }: Answer) {
     this.asked += 1;
+    if (this.offline) {
+      this.event_(OUTAGE);
+      return false;
+    }
+    if (this.refuses) {
+      this.event_(refusal);
+      return false;
+    }
+    this.stopped(input);
     const calls = input.includes('{"description"');
     this.launch(input);
     if (calls && this.cut) {
@@ -975,47 +1114,119 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
     return true;
   }
 
-  private consult(notices = false): Answer | null {
-    const answer = this.hook("stop.mjs", { hook: "stop", ...(notices ? { notices } : {}) });
+  /** It stops the subagents it is told to. */
+  private stopped(input: string) {
+    const [, ids] = /no prompt, all in one go: ([\w, -]+)\. /.exec(input) ?? [];
+    for (const id of ids?.split(", ") ?? []) {
+      const worker = this.working.get(id);
+      if (worker) this.record(this.childFile(worker.session), ABORT);
+      const said = `[aborting subagent ${id}'s current run]\n[subagent aborted: user_abort] [subagent idle with subagent_id ${id}; send a follow-up prompt to continue]`;
+      this.toolCall("input_subagent", { subagent_id: id, abort: true }, said);
+      this.working.delete(id);
+      this.settled = this.settled.filter((x) => x !== id);
+    }
+  }
+
+  private consult(when: { notices?: true; wake?: true } = {}): Answer | null {
+    const answer: Answer | null = this.hook("stop.mjs", { hook: "stop", ...when });
     if (answer?.output) this.event = answer.output;
-    if (!notices) this.holds = answer?.hold_notices ?? [];
+    if (when.notices) return answer;
+    if (!when.wake) this.holds = answer?.hold_notices ?? [];
+    const wait = answer?.wake_after_s;
+    this.wakeAt = wait ? this.stage.now() + 1000 * Math.max(wait, LEAST_WAIT_S) : null;
     return answer;
+  }
+
+  /** A Task begins with what the stop hook answered, in the Workspace it named. */
+  private opens(answer: Answer | null) {
+    this.wakeAt = null;
+    this.workspace = answer?.subagent_workspace ?? "";
   }
 
   /** The harness puts a finished Task to the stop hook, and goes on for as long as that answers. */
   private afterTask(goesOn: boolean) {
+    this.workspace = "";
     const first = this.consult();
-    let answer = first;
-    for (let turn = 0; turn < 8; turn += 1) {
-      if (!goesOn || answer?.decision !== "continue") return first;
+    this.goesOn(first, goesOn);
+    return first;
+  }
+  private goesOn(from: Answer | null, willing = true) {
+    let [answer, goesOn] = [from, willing];
+    for (let turn = 0; turn < 20; turn += 1) {
+      if (!goesOn || answer?.decision !== "continue") return;
       this.event_({ type: "task_begin" });
+      const { wakeAt } = this;
+      this.opens(answer);
       this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
+      const cut = this.serverIn(answer);
+      if (cut) return this.serverGoes(cut, wakeAt);
       // What nothing keeps back any more joins the turn that begins.
       if (this.holds.length === 0) this.notify(this.settled.splice(0));
       goesOn = this.ask(answer);
+      this.workspace = "";
       answer = this.consult();
     }
     throw new Error("the stop hook never let go");
   }
 
+  /** The time the stop hook asked for is over; false when it asked for none, or too often in a row. */
+  wake(): boolean {
+    if (this.wakeAt === null || (this.wakes += 1) > MOST_WAKES) return false;
+    this.stage.ahead += Math.max(this.wakeAt - this.stage.now(), 0);
+    this.wakeAt = null;
+    this.goesOn(this.consult({ wake: true }));
+    return true;
+  }
+  /** So much time passes, in which the harness asks the hook whenever it wanted to be asked. */
+  pass(seconds: number) {
+    const end = this.stage.now() + 1000 * seconds;
+    while (this.wakeAt !== null && this.wakeAt <= end) if (!this.wake()) break;
+    this.stage.ahead += Math.max(end - this.stage.now(), 0);
+  }
+
   /** The main Agent says something and its turn ends; returns what the stop hook answers. */
-  endTurn(text: string, end: "completed" | "abort" = "completed") {
+  endTurn(text: string, end: "completed" | "abort" | "shutdown" = "completed") {
     this.say(text);
-    this.event_(end === "abort" ? { type: "abort" } : { type: "request_end", status: end });
+    const cut = end === "abort" ? { type: "abort" } : shutdown;
+    this.event_(end === "completed" ? { type: "request_end", status: end } : cut);
     return this.afterTask(end === "completed");
   }
 
-  /** The server went down an hour ago: whoever waited then is gone, and nobody was told. */
-  loseThoseWhoWait() {
-    const before = new Date(Date.now() - 3600_000);
-    for (const [id, { session, waits }] of this.working) {
-      if (!waits) continue;
-      const file = this.childFile(session);
-      const old = `"timestamp":"${before.toISOString()}"`;
-      fs.writeFileSync(file, read(file)!.replace(/"timestamp":"[^"]*"/g, old));
-      this.working.delete(id);
-    }
+  /** The server went down: whoever was at work is gone without a sign, and so is what it kept. */
+  loseAll() {
+    this.working.clear();
+    this.settled = [];
     this.restartHarness();
+  }
+
+  /**
+   * Whether the server goes down in a turn the hook opens, and what the main Agent has said by then. In an
+   * orderly shutdown the hook is still asked at the end of that turn. After a crash the next server
+   * closes the records itself, without asking it. Either way it then reports who was at work in one
+   * turn, and it knows of the time the hook had asked for.
+   */
+  serverIn: (turn: Answer) => Cut | null = () => null;
+  private serverGoes({ crash, said }: Cut, wakeAt: number | null) {
+    this.say(said);
+    this.event_(shutdown);
+    this.wakeAt = wakeAt;
+    if (!crash) this.consult();
+    this.event_({ type: "task_end" });
+    const gone = [...this.working.keys()];
+    this.shutDown();
+    if (gone.length === 0) return;
+    this.wakes = 0;
+    this.event_({ type: "task_begin" });
+    this.notify(gone, "failed");
+    this.event_({ type: "request_end", status: "completed" });
+    this.goesOn(this.consult());
+  }
+
+  /** The server is shut down in an orderly way: it closes the Traces of whoever is at work. */
+  shutDown() {
+    for (const [id, { session }] of this.working)
+      if (!this.settled.includes(id)) this.childEnds(session, "shutdown");
+    this.loseAll();
   }
 
   /** The harness forgets what it kept in memory: which notices wait for one another. */
@@ -1041,11 +1252,17 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
    */
   deliver(ids: string[], status = "completed") {
     const kept = this.holds.some((h) => ids.every((id) => heldBy(h).includes(id)));
+    this.wakes = 0;
     this.event_({ type: "task_begin" });
     this.notify(ids, status);
-    const answer = kept ? this.consult(true) : null;
-    if (answer?.decision === "continue")
+    const answer = kept ? this.consult({ notices: true }) : null;
+    const { wakeAt } = this;
+    this.opens(answer);
+    if (answer?.decision === "continue") {
       this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
+      const cut = this.serverIn(answer);
+      if (cut) return this.serverGoes(cut, wakeAt);
+    }
     return this.afterTask(answer?.decision === "stop" || this.ask(answer ?? {}));
   }
 
@@ -1070,8 +1287,7 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
   /** The main Agent stops every subagent at work itself, in the turn it is in. */
   stopAll() {
     for (const [id, { session }] of this.working) {
-      const record = { type: "event_msg", payload: { type: "abort" } };
-      this.record(this.childFile(session), record);
+      this.record(this.childFile(session), ABORT);
       const said = `[aborting subagent ${id}'s current run]\n[subagent aborted: user_abort] [subagent idle with subagent_id ${id}; send a follow-up prompt to continue]`;
       this.toolCall("input_subagent", { subagent_id: id, abort: true }, said);
     }
@@ -1079,26 +1295,26 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
     this.settled = [];
   }
 
-  /** One subagent ends. The harness keeps its notice back for as long as the stop hook asked. */
+  /** One subagent ends, or time passes when none is there; false when nothing will ever happen. */
   step(script: Script): boolean {
     const ended = [...this.working.keys()].filter((id) => !this.settled.includes(id));
-    if (ended.length === 0) return false;
-    if (this.burst) {
-      if (ended.filter((id) => this.act(id, script)).length === 0) throw new Error(DEADLOCK);
-    } else {
-      const from = this.next(ended) % ended.length;
-      const order = [...ended.slice(from), ...ended.slice(0, from)];
-      if (!order.some((id) => this.act(id, script))) throw new Error(DEADLOCK);
-    }
-    const standing = this.holds.filter((h) => h.until.some((id) => !this.settled.includes(id)));
-    const free = this.settled.filter((id) => !standing.some((h) => heldBy(h).includes(id)));
-    // The groups that are complete come one after the other, each in a turn of its own.
-    const group = this.holds.find((h) => free.some((id) => heldBy(h).includes(id)));
-    const due = group ? free.filter((id) => heldBy(group).includes(id)) : free;
-    if (due.length === 0) return true;
-    for (const id of due) this.settled.splice(this.settled.indexOf(id), 1);
-    this.deliver(due);
+    if (ended.length === 0) return this.wake();
+    if (this.burst) for (const id of ended) this.act(id, script);
+    else this.act(ended[this.next(ended) % ended.length]!, script);
+    this.hear();
     return true;
+  }
+  /** The notices nothing keeps back, one group after the other, each in a turn of its own. */
+  hear() {
+    for (;;) {
+      const standing = this.holds.filter((h) => h.until.some((id) => !this.settled.includes(id)));
+      const free = this.settled.filter((id) => !standing.some((h) => heldBy(h).includes(id)));
+      const group = this.holds.find((h) => free.some((id) => heldBy(h).includes(id)));
+      const due = group ? free.filter((id) => heldBy(group).includes(id)) : free;
+      if (due.length === 0) return;
+      this.settled = this.settled.filter((id) => !due.includes(id));
+      this.deliver(due);
+    }
   }
 
   /**
@@ -1106,7 +1322,7 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
    * comes: a loop of its own in a test would hang there. `first` happens before every step.
    */
   until(is: () => boolean, script: Script, first: () => void = () => {}) {
-    for (let i = 0; i < 160 && !is(); i += 1) {
+    for (let i = 0; i < 240 && !is(); i += 1) {
       first();
       if (!this.step(script)) break;
     }
@@ -1117,7 +1333,8 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
 
   /** Plays the run to its end. */
   play(script: Script) {
-    this.until(() => [...this.working.keys()].every((id) => this.settled.includes(id)), script);
+    for (let i = 0; i < 240; i += 1) if (!this.step(script)) return;
+    throw new Error("the run never ends");
   }
 
   /** A task from the user's message to the end of the run. */
@@ -1133,7 +1350,7 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
   report(): string {
     const last = this.said.at(-1)!;
     const handover = this.said.findLast((text) => text.includes('phase="verify"'));
-    return last.includes("scores=") || !handover ? last : `${handover}\n\n${last}`;
+    return /(scores|situations)=/.test(last) || !handover ? last : `${handover}\n\n${last}`;
   }
 
   current(): Record<string, any> {

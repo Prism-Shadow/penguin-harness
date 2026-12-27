@@ -51,8 +51,11 @@ import type {
   SessionHooks,
   StandingHold,
   StopHook,
+  StopHookInput,
   StopHooksOutcome,
 } from "./hooks/stop-hook.js";
+import { HookWake } from "./internal/hook-wake.js";
+import { subagentWorkspaceIn } from "./internal/subagent-workspace.js";
 import { runPreToolUseHooks } from "./hooks/tool-hook.js";
 import type { PreToolUseHook } from "./hooks/tool-hook.js";
 import { runUserPromptHooks } from "./hooks/prompt-hook.js";
@@ -504,6 +507,8 @@ export class Session {
   private noticeHolds: StandingHold[] = [];
   /** The holds a stop by hand was reported on already (see reportStopToHolder). */
   private stopReportedOn: StandingHold[] | null = null;
+  /** When stop hooks want to be asked again (see `runHookWake`). */
+  private readonly wake: HookWake;
   /** Idle-arrival signal for the host (see `onBackgroundNotice`); null until a host subscribes. */
   private noticeListener: (() => void) | null = null;
   /** The host's background-state listener (see `onBackgroundState`); the Session owns the Environment's slot and fans out. */
@@ -524,6 +529,10 @@ export class Session {
     if (config.createBareLLM) this.createBareLLM = config.createBareLLM;
 
     this.imagesDir = config.imagesDir;
+    this.wake = new HookWake(config.imagesDir, () => {
+      this.noticeListener?.();
+      this.quiescenceWait?.poke();
+    });
     this.modelHasVision = config.modelHasVision;
     this.modelHasAudio = config.modelHasAudio ?? false;
     this.modelSwitch = config.modelSwitch;
@@ -708,8 +717,25 @@ export class Session {
    * `continue`, a cutoff (abort, LLM failure, the max_turns cap) or an aborted signal ends the
    * call; the return value is the last Task's cutoff, exactly as for a single Task.
    */
-  async *run(
+  run(
     newMessages: AmspRecord[],
+    opts?: SessionRunOptions,
+  ): AsyncGenerator<AmspRecord, RunCutoff | null> {
+    return this.drive(newMessages, opts);
+  }
+
+  /**
+   * Asks the stop hooks whose time has come (see StopHookResult.wakeAfterS) and drives `run` with
+   * what a `continue` hands back. The caller is a host that heard `onBackgroundNotice` and found
+   * `hookWakeDue`. With nothing to do it yields and records nothing, and asks no model.
+   */
+  runHookWake(opts?: SessionRunOptions): AsyncGenerator<AmspRecord, RunCutoff | null> {
+    return this.drive(null, opts);
+  }
+
+  /** `run`, or `runHookWake` when there are no messages because a hook is asked again. */
+  private async *drive(
+    newMessages: AmspRecord[] | null,
     opts?: SessionRunOptions,
   ): AsyncGenerator<AmspRecord, RunCutoff | null> {
     // The sandbox command policy is applied here, at the Human boundary itself: the
@@ -762,23 +788,49 @@ export class Session {
     // User-prompt hooks ride the engine's consult seam too (RunOptions.userPrompt), for the
     // call's own Prompt only: a Task a stop hook continues into starts from the hook's
     // input, which no user submitted.
-    const holders = this.holdersOf(newMessages);
+    const holders = this.holdersOf(newMessages ?? []);
     let taskOpts: SessionRunOptions | undefined = {
       ...opts,
       userPrompt:
         holders.length === 0
           ? (prompt, signal) => this.consultUserPromptHooks(prompt, signal)
           : async () => {
-              const outcome = await this.consultStopHooks(holders, opts, true);
+              const outcome = await this.consultStopHooks(holders, opts, { notices: true });
               const { events, next, ending, stopped } = outcome;
+              this.environment.setSubagentWorkspace?.(outcome.subagentWorkspace);
               if (next !== null)
                 return { records: [...events, userText(next, "harness")], ...ending };
               return { records: events, ...(stopped ? { held: true } : {}) };
             },
     };
-    let input = newMessages;
+    let input = newMessages ?? [];
     /** Whether `input` is a stop hook's `continue`: yielded by the Session, since no host submitted it. */
     let continued = false;
+    /** What a wake was answered: its `hook` events open the Task that comes of it. */
+    let answered: AmspRecord[] = [];
+    let workspace: string | null = null;
+    if (newMessages === null) {
+      const asked = this.wake.take();
+      const outcome = await this.consultStopHooks(
+        this.stopHooks.filter((hook) => asked.includes(hook.name)),
+        opts,
+        { wake: true },
+      );
+      this.wake.set(outcome.wakes, asked);
+      answered = outcome.events;
+      if (outcome.next === null || opts?.signal?.aborted) {
+        // A hook that failed, or had something to put down, is recorded all the same.
+        for (const ev of answered) {
+          await this.writeTrace(ev, "hook event");
+          yield ev;
+        }
+        return null;
+      }
+      input = [userText(outcome.next, "harness")];
+      workspace = outcome.subagentWorkspace;
+      taskOpts = { ...opts, ...outcome.ending };
+      continued = true;
+    }
     for (;;) {
       // The Task's pair opens ahead of everything the Task writes, behind the session_meta
       // that heads the Session's first file. Written through the Session's own sink, never the
@@ -795,9 +847,18 @@ export class Session {
       let cutoff: RunCutoff | null = null;
       let next: string | null = null;
       let ending: TaskEnding = {};
+      /** Whether the stop hooks were asked at the end of this Task. */
+      let consulted = false;
+      this.wake.pause(newMessages === null);
       let it: AsyncGenerator<AmspRecord, RunCutoff | null> | null = null;
       try {
         yield* this.sessionRecord(taskBegin());
+        for (const ev of answered.splice(0)) {
+          await this.writeTrace(ev, "hook event");
+          yield ev;
+        }
+        this.environment.setSubagentWorkspace?.(workspace);
+        workspace = null;
         if (continued) {
           // The continued Task's input is the first thing it writes: a context a compaction left
           // pending opens on it, so the new file's session_meta streams ahead of it, as on disk.
@@ -816,15 +877,18 @@ export class Session {
           if (isOwnAbort(res.value)) sawAbort = true;
           yield res.value;
         }
-        if (this.stopHooks.length > 0) {
+        // One that waits to be asked again may be gone by now: then nothing waits any more.
+        if (this.stopHooks.length > 0 || this.wake.pending) {
           const outcome = await this.consultStopHooks(this.stopHooks, opts);
           for (const ev of outcome.events) {
             await this.writeTrace(ev, "hook event");
             yield ev;
           }
-          ({ next, ending } = outcome);
+          ({ next, ending, subagentWorkspace: workspace } = outcome);
           this.noticeHolds = outcome.holds;
+          this.wake.set(outcome.wakes);
         }
+        consulted = true;
         // Reached when the Task returned, however it ended; a throw or an abandoned run closes
         // the pair below instead.
         closed = true;
@@ -854,6 +918,8 @@ export class Session {
             await this.writeTrace(record, recordLabel(record));
           }
         }
+        this.environment.setSubagentWorkspace?.(null);
+        if (!consulted) this.wake.resume();
       }
       // A user's interruption outranks every hook: after a cutoff, or with the signal
       // already aborted between Tasks, a `continue` is recorded but never run — an aborted
@@ -891,8 +957,9 @@ export class Session {
   ): AsyncGenerator<AmspRecord, RunCutoff | null> {
     let input = newMessages;
     let echo = false;
+    let woken = false;
     for (;;) {
-      const it = this.run(input, opts);
+      const it = woken ? this.runHookWake(opts) : this.run(input, opts);
       let cutoff: RunCutoff | null;
       for (;;) {
         const res = await it.next();
@@ -909,6 +976,7 @@ export class Session {
       if (cutoff !== null || opts?.signal?.aborted) return cutoff;
       const wait = new QuiescenceWait({
         takeNotices: () => this.takeBackgroundNotices(),
+        woken: () => this.hookWakeDue(),
         outstanding: () => this.hasOutstandingBackgroundWork(),
       });
       this.quiescenceWait = wait;
@@ -920,8 +988,9 @@ export class Session {
       }
       if (outcome === "quiet") return null;
       if (outcome === "aborted") return { kind: "abort", errorCode: "user_abort" };
-      input = outcome.input;
-      echo = true;
+      woken = outcome === "woken";
+      input = outcome === "woken" ? [] : outcome.input;
+      echo = !woken;
     }
   }
 
@@ -1730,13 +1799,14 @@ export class Session {
   }
 
   /**
-   * Asks `hooks` what follows. `before` the model is asked, they are the ones that kept back the
-   * notices the Task opened on (see StopHookInput.notices).
+   * Asks `hooks` what follows. After a Task `when` is empty. Before the model is asked they are the
+   * ones that kept back the notices the Task opened on (see StopHookInput.notices); asked again
+   * because they wanted to be, it is a `wake`.
    */
   private consultStopHooks(
     hooks: readonly StopHook[],
     opts: SessionRunOptions | undefined,
-    before = false,
+    when: Pick<StopHookInput, "notices" | "wake"> = {},
   ): Promise<StopHooksOutcome> {
     const tracePath = this.trace?.currentPath?.();
     const spawn = this.spawnSubagent;
@@ -1745,10 +1815,11 @@ export class Session {
       {
         sessionId: this.sessionId,
         ...(tracePath !== undefined ? { tracePath } : {}),
-        ...(before ? { notices: true } : {}),
+        ...when,
         ...(opts?.signal ? { signal: opts.signal } : {}),
       },
       spawn ? (request) => spawn(request, opts?.approve) : undefined,
+      (dir) => subagentWorkspaceIn(this.imagesDir, dir),
     );
   }
 
@@ -1764,6 +1835,11 @@ export class Session {
     return this.noticeHolds
       .filter((h) => ids.every((id) => id !== undefined && heldBy(h).includes(id)))
       .map((h) => h.hook);
+  }
+
+  /** Whether a stop hook that wanted to be asked again is to be asked now, with `runHookWake`. */
+  hookWakeDue(): boolean {
+    return this.wake.due;
   }
 
   /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
@@ -1839,13 +1915,17 @@ export class Session {
 
   /**
    * Subscribes the host's idle-arrival signal for background completion notices: called
-   * (without payload) whenever a notice is queued while no Task is running. The host then
-   * takes the queue with `takeBackgroundNotices` and submits it as an ordinary task — a host
+   * (without payload) whenever a notice is queued while no Task is running, and when a stop hook
+   * is to be asked again. The host then
+   * takes the queue with `takeBackgroundNotices` and submits it as an ordinary task, or, with
+   * nothing queued and `hookWakeDue`, drives `runHookWake` — a host
    * that never subscribes still gets delivery on the next run's start. One listener; a later
    * call replaces the earlier one.
    */
   onBackgroundNotice(listener: () => void): void {
     this.noticeListener = listener;
+    // Its time may have come while the server was down.
+    if (this.wake.due) queueMicrotask(listener);
   }
 
   /**
@@ -1864,14 +1944,15 @@ export class Session {
     return this.take(letGo ?? due).map((e) => backgroundDoneNotice(e));
   }
 
-  /** Whether completion notices are still queued (hosts use it to keep a Session's runtime entry alive until they are delivered). */
+  /** Whether completion notices are still queued, or a stop hook waits to be asked again (hosts use it to keep a Session's runtime entry alive until then). */
   hasPendingBackgroundNotices(): boolean {
-    return this.pendingNotices.length > 0;
+    return this.pendingNotices.length > 0 || this.wake.pending;
   }
 
   /**
    * Whether this Session is still owed background results: a completion notice not yet
-   * delivered, or a command or subagent round still running whose completion will be reported
+   * delivered, a stop hook that waits to be asked again, or a command or subagent round still
+   * running whose completion will be reported
    * (see EnvironmentInterface.hasReportingBackgroundWork). False means quiescent once no Task
    * runs: a caller that takes a single final answer has it. Work that never reports — a
    * command promoted at its yield deadline (a dev server), a round the host started — does
@@ -1883,7 +1964,8 @@ export class Session {
    */
   hasOutstandingBackgroundWork(): boolean {
     return (
-      this.pendingNotices.length > 0 || (this.environment.hasReportingBackgroundWork?.() ?? false)
+      this.hasPendingBackgroundNotices() ||
+      (this.environment.hasReportingBackgroundWork?.() ?? false)
     );
   }
 
@@ -1905,6 +1987,7 @@ export class Session {
    * may still be writing their cancellation records after receiving the abort signal.
    */
   dispose(): void | Promise<void> {
+    this.wake.dispose();
     return this.environment.dispose?.();
   }
 }

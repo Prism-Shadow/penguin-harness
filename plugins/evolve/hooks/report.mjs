@@ -2,13 +2,23 @@
 // standard, a line for every new score, and the report with its `<Evolution>` block. The figures
 // are the script's own. Chinese for a Chinese request, English otherwise.
 import path from "node:path";
-import { listFiles, readText, visiblePath } from "./files.mjs";
-import { isMeasured } from "./cases.mjs";
-import { FULL, LITTLE, trialsPassed } from "./score.mjs";
+import { readText } from "./files.mjs";
+import { byMoments, isMeasured, wishesFor } from "./cases.mjs";
+import { AHEAD, FULL, LITTLE, trialsPassed } from "./score.mjs";
 import { hasProgram } from "./lines.mjs";
 import { wrongIn } from "./mend.mjs";
+import {
+  momentDetails,
+  momentHeadline,
+  momentNews,
+  momentPoints,
+  momentRefusals,
+  momentsLeft,
+  situationsOf,
+  testPlan,
+} from "./moment-report.mjs";
 import { programAnswer } from "./shown.mjs";
-import { doneJob, frozenDir, frozenWork, runDir } from "./steps.mjs";
+import { doneJob, frozenDir, frozenWork, resultOf } from "./steps.mjs";
 import { proven } from "./tally.mjs";
 
 const TEXT = {
@@ -20,11 +30,14 @@ const TEXT = {
     run: "tests",
     judgement: "judges",
     must: "must hold",
-    shown: (at) =>
-      `This is the first result, and nobody has checked it yet, so please do not act on it. It is being checked and improved in the background; the final one follows with a report in a while.${at ? ` Its files are in ${at} for now; the final ones go to the Workspace.` : ""}`,
+    shown: ({ files, taken }) =>
+      `This is the first result, and nobody has checked it yet, so please do not act on it. It is being checked and improved in the background; the final one follows with a report in a while.${taken ? " Its files come to your Workspace with the final result." : files.length > 0 ? ` Its files are in your Workspace already, just as unchecked: ${files.join(", ")}. The final ones will replace them, unless you change them before.` : ""}`,
     stands: (files) =>
-      `The first result I showed you above stands.${files.length > 0 ? ` Its files are in your Workspace now: ${files.join(", ")}.` : ""}`,
-    started: "The first result is on its way in the background; the user can keep talking to you.",
+      `The first result I showed you above stands.${files.length > 0 ? ` Its files are in your Workspace: ${files.join(", ")}.` : ""}`,
+    started:
+      "RSI Loop has started: the first try is being done in the background, then it is scored, improved and tested again. This may take more than half an hour. You can keep talking, or stop it at any time.",
+    wishes: (list) =>
+      `What you asked of the form comes before any gain: ${list.map((w) => `“${w}”`).join(", ")}.`,
     first: ({ total, causes, begins }) =>
       `The first result scored ${total} of ${FULL}.${causes ? ` Points were lost mainly because: ${causes}.` : ""}${begins ? " It is being improved now." : ""}`,
     already: ({ total }) =>
@@ -38,6 +51,8 @@ const TEXT = {
       "Two fresh judges did not both find the improved result better, so the search goes on in another way.",
     refutedWrong: () =>
       "The improved result still says something that was found to be wrong, so it does not count, and the search goes on.",
+    refutedByWish: (words) =>
+      `Two fresh judges found that the improved result keeps to “${words}” less well than the first one, so it does not count, and the search goes on.`,
     refutedByTests: (n) =>
       `On ${n.of} new test inputs the improved result got ${n.won} right that the first got wrong, and ${n.lost} wrong that the first got right. That is not enough for a gain, so the search goes on.`,
     /** What the sealed trials say, for a sentence that goes on after it. */
@@ -45,10 +60,10 @@ const TEXT = {
       `; on ${n.of} new test inputs it gets ${n.won} right that the first got wrong, and ${n.lost} wrong that the first got right`,
     unproven: (n) =>
       `On ${n.of} new test inputs it got ${n.won} right that the first got wrong, and ${n.lost} the other way round, too few for a gain`,
-    confirmed: ({ from, to }) =>
-      `Two fresh judges confirmed the gain: ${from} → ${to} points. Whether what worked here helps on other tasks, too, is being tried now.`,
+    confirmed: ({ from, to, own }) =>
+      `The retest confirms the gain: ${from} → ${to} points.${own ? " The better result is yours." : ""} What worked is now tried on another task; that decides whether the Agent upgrades.`,
     title: "Total",
-    label: (n) => (n === 0 ? "First" : `Round ${n}`),
+    label: (n) => (n === 0 ? "First try" : `Round ${n}`),
     improved: (r) =>
       r.own
         ? `**Your result went from ${r.from} to ${r.to} of ${FULL} points, and the Agent from version ${r.agent.from} to version ${r.agent.to}${r.counted}.**`
@@ -60,23 +75,47 @@ const TEXT = {
     handover: (r) =>
       `**Your result went from ${r.from} to ${r.to} of ${FULL} points${r.counted}.**`,
     placed: (files) => `In your Workspace now: ${files.join(", ")}.`,
+    held: () => "Its files come to your Workspace as soon as nobody works there any more.",
     /** Above the second card, which itself says that the version stays and what the check gave. */
-    keeps: () => "You keep the better result above.",
-    keepsLonger: (l) =>
-      `With what was learned here, answers to another task only got longer (${l.from} → ${l.to} characters), so the version stays; you keep the better result above.`,
+    keeps: (v, c) =>
+      `The Agent stays at version ${v}: with what worked here, ${c.kind === "retest" ? "the same task done again" : "another task"} did not come out ${c.missed ? "right on its main point as often as without" : `at least ${AHEAD} points better`} (${c.from} → ${c.to}). You keep the better result above.`,
+    keepsFew: (v) =>
+      `The Agent stays at version ${v}: too few tests of the other task held up to tell whether what worked here helps. You keep the better result above.`,
+    keepsLonger: (v, l) =>
+      `The Agent stays at version ${v}: with what worked here, answers to another task only got longer (${l.from} → ${l.to} characters). You keep the better result above.`,
     keepsAfterConflict: () =>
       "The Agent's files were changed during the run and not overwritten; you keep the better result above.",
+    keepsAfterFault: (v) =>
+      `The run ended early through a fault of its own, so the Agent stays at version ${v}; you keep the better result above.`,
+    keepsAfterCut: (v) =>
+      `What worked here could not be tried to the end, so the Agent stays at version ${v}; you keep the better result above.`,
     keepsAfterStop: () => "You stopped the run; you keep the better result above.",
-    stoppedEarly: (v) =>
-      `You stopped the run before there was a result, so the Agent stays at version ${v}.`,
-    stoppedFirst: (v) =>
-      `You stopped the run, so the first result stands and the Agent stays at version ${v}.`,
-    stoppedTested: (v, n) =>
-      `You stopped the run, so this is the best result so far (it passes ${n.now} of ${n.of} tests, the first one ${n.first}; the gain is not confirmed), and the Agent stays at version ${v}.`,
-    stoppedBetter: (v, from, to) =>
-      `You stopped the run, so this is the best result so far (${to} points, the first one had ${from}; the gain is not confirmed), and the Agent stays at version ${v}.`,
+    /** How a run ended before its time. The user is told what he has, and that nothing more comes. */
+    ended: { user: "You stopped the run" },
+    endedBy: (why) => `The run ended early, because ${why}`,
+    whys: {
+      frozen: "what it scores by was changed on disk",
+      starts: "its subagents could not be started",
+      model: "the model could not be reached",
+      silent: "its subagents stopped responding",
+      idle: "nobody had been at work on it for some minutes",
+      step: "one of its steps came back without a result twice",
+      fault: "of a fault of its own",
+      taken: "another conversation began to evolve this Agent",
+    },
+    nothingYet: (how, v) =>
+      `${how}, before there was a result. No report follows, and the Agent stays at version ${v}.`,
+    firstStands: (how, v) =>
+      `${how}, so the first result above stands. Nothing better was confirmed, no report follows, and the Agent stays at version ${v}.`,
+    bestTested: (how, v, n) =>
+      `${how}, so this is the best result so far (it passes ${n.now} of ${n.of} tests, the first one ${n.first}; the gain is not confirmed). No report follows, and the Agent stays at version ${v}.`,
+    bestSoFar: (how, v, from, to) =>
+      `${how}, so this is the best result so far (${to} points, the first one had ${from}; the gain is not confirmed). No report follows, and the Agent stays at version ${v}.`,
+    filesAt: (files) => `Its files are in your Workspace: ${files.join(", ")}.`,
+    takeUp: () => "With “Keep improving” it goes on where it ended.",
     harm: (c) =>
-      `what worked here did not help ${c.kind === "retest" ? "when the task was done again from nothing" : "on another task of this kind"} (${c.from} → ${c.to})`,
+      `what worked here did not bring ${c.missed ? "the main point right as often as without it" : `at least ${AHEAD} points more`} ${c.kind === "retest" ? "when the task was done again from nothing" : "on another task of this kind"} (${c.from} → ${c.to})`,
+    few: () => "too few tests of another task held up to tell whether what worked here helps",
     longer: (l) =>
       `with what worked here, answers to another task only got longer (${l.from} → ${l.to} characters)`,
     conflict: () => "its files were changed during the run, and nothing was overwritten",
@@ -84,10 +123,11 @@ const TEXT = {
       byUser
         ? "you stopped the trial of what worked here"
         : "what worked here could not be tried to the end",
+    broken: () => "the run ended early through a fault of its own",
     kept: (r) =>
       `**Your result was already good (${r.first} of ${FULL} points)${r.harder > 0 ? `, and so were the Agent's on ${r.harder} harder ${r.harder === 1 ? "task" : "tasks"} of the same kind` : ""}; the Agent stays at version ${r.agent.from}.**`,
     rolled_back: (r) =>
-      `**No gain could be confirmed ${r.minutes ? `within ${r.minutes} minutes` : "in this run"}, so the Agent stays at version ${r.agent.from}.**`,
+      `**No better version was confirmed ${r.minutes ? `within ${r.minutes} minutes` : "this time"}, so the Agent stays at version ${r.agent.from}.**`,
     /** What the task comes to, in the user's own terms; `right` is whether the result says so, too. */
     comesTo: ({ says, right }) =>
       right
@@ -110,7 +150,7 @@ const TEXT = {
     tooFew: () =>
       "Too few tests could be agreed on to tell a gain from chance, so none is claimed.",
     chosen: (r) =>
-      `The task was done ${r.passed.length} times at once, each on its own. Of ${r.of} tests the first result passed ${r.passed[0]}, the others ${r.passed.slice(1).join(", ")}; the improvement began with ${r.first ? "the first" : "the best of them"}.`,
+      `The task was done ${r.passed.length} times at once, each on its own. Of ${r.of} tests the first result passed ${r.passed[0]}, the others ${r.passed.slice(1).join(", ")}; the improvement began with ${r.first ? "the first" : "the best of them"}${r.fit ? ` that keeps to what you asked of the form (${r.fit} of the ${r.passed.length} do)` : ""}.`,
     apart: (r) =>
       `All versions also ran on ${r.of} more inputs. Where they did not print the same, somebody else worked out what is right, without knowing which version had printed what. That gave ${r.kept} more ${r.kept === 1 ? "test" : "tests"}, ${r.wrong} of which the chosen version failed; it was improved on them, too, and they do not count in the scores.`,
     measured: (names) =>
@@ -125,6 +165,7 @@ const TEXT = {
         ? `Scored ${to}, against ${from} before it`
         : "The judge of that round did not find it better than the one before it",
     notConfirmed: () => "Two fresh judges did not both find it better",
+    keptWorse: (words) => `Both judges found that it keeps to “${words}” less well`,
     stillWrong: () => "Something in it was found to be wrong and was not put right in this run",
     corrected: (n) =>
       `In the better result ${n === 1 ? "one statement was" : `${n} statements were`} found to be wrong. ${n === 1 ? "It was" : "They were"} corrected or taken out, and another reader checked what was changed. The scores are those from before the correction.`,
@@ -143,12 +184,16 @@ const TEXT = {
     unchanged: () => "Handed back what was there already",
     missedLabel: "Add to the standard",
     missed: "The standard missed: ",
+    addLabel: "Add a situation",
+    add: "A situation is missing: ",
     onLabel: "Keep improving",
     on: "Keep looking for an improvement",
     undo: "Undo this upgrade",
     which: (r) => ` (v${r.agent.from} → v${r.agent.to}, ${r.run})`,
     point: (k) => `${k.what}: ${k.value}`,
-    cause: ({ cause, tests }) => `${cause} (in ${tests} test ${tests === 1 ? "input" : "inputs"})`,
+    cause: ({ cause, tests, right }) =>
+      `${cause} (in ${tests} test ${tests === 1 ? "input" : "inputs"}${right === undefined ? "" : `; ${tests === 1 ? (right ? "it comes" : "it does not come") : right === 0 ? "none of them comes" : `${right} of them ${right === 1 ? "comes" : "come"}`} out right now`})`,
+    elsewhere: "Other wordings of the same thing can still fail.",
     kinds: {
       several: "with several different things at once",
       later: "where something said before is changed or completed",
@@ -169,63 +214,92 @@ const TEXT = {
     run: "测试",
     judgement: "评委",
     must: "必须满足",
-    started: "第一版正在后台进行，用户可以继续聊别的。",
-    shown: (at) =>
-      `这是第一版结果，还没有人核对过，请先不要据此行动。后台正在检查和改进它，最终的一版稍后随报告一起给出。${at ? `它的文件暂时在 ${at}，最终的文件会放进 Workspace。` : ""}`,
+    started:
+      "RSI Loop（自进化）已经开始：初版正在后台做，之后打分、改进、重考。可能要半小时以上，你可以继续聊别的，也可以随时停止。",
+    wishes: (list) => `你对形式的要求优先于任何提高：${list.map((w) => `「${w}」`).join("、")}。`,
+    shown: ({ files, taken }) =>
+      `这是初版结果，还没有人核对过，请先不要据此行动。后台正在检查和改进它，最终的一版稍后随报告一起给出。${taken ? "它的文件会随最终结果放进你的 Workspace。" : files.length > 0 ? `它的文件已经在你的 Workspace 里，同样没有人核对过：${files.join("、")}。最终的文件会替换它们，除非你在此之前改动过。` : ""}`,
     stands: (files) =>
-      `上面给出的第一版结果就是最终结果。${files.length > 0 ? `它的文件已放进你的 Workspace：${files.join("、")}。` : ""}`,
+      `上面给出的初版结果就是最终结果。${files.length > 0 ? `它的文件在你的 Workspace 里：${files.join("、")}。` : ""}`,
     first: ({ total, causes, begins }) =>
-      `第一版得 ${total} 分（满分 ${FULL}）。${causes ? `失分主要因为：${causes}。` : ""}${begins ? "现在开始改进。" : ""}`,
+      `初版得 ${total} 分（满分 ${FULL}）。${causes ? `失分主要因为：${causes}。` : ""}${begins ? "现在开始改进。" : ""}`,
     already: ({ total }) =>
-      `第一版得 ${total} 分（满分 ${FULL}），几乎没有可以再提高的地方，现在换一道更难的同类题来考这个智能体。`,
+      `初版得 ${total} 分（满分 ${FULL}），几乎没有可以再提高的地方，现在换一道更难的同类题来考这个 Agent。`,
     harder: ({ total, title }) =>
-      `在更难的同类题「${title}」上，智能体得 ${total} 分（满分 ${FULL}），接下来就在这里改进。`,
+      `在更难的同类题「${title}」上，Agent 得 ${total} 分（满分 ${FULL}），接下来就在这里改进。`,
     helped: ({ n, from, to }) => `第 ${n} 轮：${from} 分 → ${to} 分。`,
     noGain: ({ n, best, refused }) =>
       `第 ${n} 轮没有提高，${refused ? `目前分数最高的一版（${best} 分）没有得到新评委确认` : `目前最好的一版仍是 ${best} 分`}，下一轮换一种做法。`,
     refuted: () => "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
     refutedWrong: () => "改进后的结果里还有一处经核查是错的说法，所以不算提高，继续改进。",
+    refutedByWish: (words) =>
+      `两名新评委都认为，改进后的结果不如初版符合你的要求「${words}」，所以不算提高，继续改进。`,
     refutedByTests: (n) =>
-      `在 ${n.of} 道新的测试输入上，改进后的结果做对了 ${n.won} 道第一版做错的，也做错了 ${n.lost} 道第一版做对的，还不足以算提高，继续改进。`,
+      `在 ${n.of} 道新的测试输入上，改进后的结果做对了 ${n.won} 道初版做错的，也做错了 ${n.lost} 道初版做对的，还不足以算提高，继续改进。`,
     counted: (n) =>
       `；在 ${n.of} 道新的测试输入上，它做对了 ${n.won} 道初版做错的，做错了 ${n.lost} 道初版做对的`,
     unproven: (n) =>
       `在 ${n.of} 道新的测试输入上，做对了 ${n.won} 道初版做错的，做错了 ${n.lost} 道初版做对的，不足以算提高`,
-    confirmed: ({ from, to }) =>
-      `两名新评委确认了提高：${from} 分 → ${to} 分。正在把有效的做法写成经验，并拿另一道题检验。`,
+    confirmed: ({ from, to, own }) =>
+      `重考通过：${from} 分 → ${to} 分。${own ? "更好的结果归你。" : ""}接下来拿另一道题检验这次的做法，再决定 Agent 要不要升级。`,
     title: "总分",
     label: (n) => (n === 0 ? "初版" : `第 ${n} 轮`),
     // The full stop stands outside: `。**` with a letter behind it does not close the bold.
     improved: (r) =>
       r.own
-        ? `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}），智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}${r.counted}**。`
-        : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；在更难的同类题上，智能体从 ${r.from} 分提高到 ${r.to} 分，从版本 ${r.agent.from} 升级到版本 ${r.agent.to}**。`,
+        ? `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}），Agent 从版本 ${r.agent.from} 升级到版本 ${r.agent.to}${r.counted}**。`
+        : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；在更难的同类题上，Agent 从 ${r.from} 分提高到 ${r.to} 分，从版本 ${r.agent.from} 升级到版本 ${r.agent.to}**。`,
     better: (r) =>
       r.own
-        ? `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}${r.counted}**。`
-        : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}**。`,
+        ? `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）；Agent 保持版本 ${r.agent.from}，因为${r.why}${r.counted}**。`
+        : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；Agent 保持版本 ${r.agent.from}，因为${r.why}**。`,
     handover: (r) => `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）${r.counted}**。`,
     placed: (files) => `已放进你的 Workspace：${files.join("、")}。`,
-    keeps: () => "上面更好的结果归你使用。",
-    keepsLonger: (l) =>
-      `用上这次学到的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字），所以版本不变；上面更好的结果归你使用。`,
-    keepsAfterConflict: () => "智能体的文件在运行期间被改动过，没有覆盖；上面更好的结果归你使用。",
+    held: () => "它的文件要等后台不再有人在你的 Workspace 里工作时才放进去。",
+    keeps: (v, c) =>
+      `Agent 保持版本 ${v}：用上这次的做法，${c.kind === "retest" ? "同一道题重做一遍" : "另一道题"}${c.missed ? "答对关键结论的次数反而少了" : `没有提高 ${AHEAD} 分以上`}（${c.from} → ${c.to}）。上面更好的结果归你。`,
+    keepsFew: (v) =>
+      `Agent 保持版本 ${v}：另一道题站得住脚的测试太少，看不出这次的做法有没有帮助。上面更好的结果归你。`,
+    keepsLonger: (v, l) =>
+      `Agent 保持版本 ${v}：用上这次的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字）。上面更好的结果归你。`,
+    keepsAfterConflict: () => "Agent 的文件在运行期间被改动过，没有覆盖；上面更好的结果归你使用。",
+    keepsAfterFault: (v) =>
+      `这次运行自己出了故障，提前结束了，所以 Agent 保持版本 ${v}；上面更好的结果归你使用。`,
+    keepsAfterCut: (v) =>
+      `对这次做法的检验没有能做完，所以 Agent 保持版本 ${v}；上面更好的结果归你使用。`,
     keepsAfterStop: () => "你停止了这次运行，上面更好的结果归你使用。",
-    stoppedEarly: (v) => `你在得出结果之前停止了这次运行，智能体保持版本 ${v}。`,
-    stoppedFirst: (v) => `你停止了这次运行，以第一版结果为准，智能体保持版本 ${v}。`,
-    stoppedTested: (v, n) =>
-      `你停止了这次运行，这是目前最好的一版（通过 ${n.of} 道测试中的 ${n.now} 道，初版 ${n.first} 道，提高还没有得到确认），智能体保持版本 ${v}。`,
-    stoppedBetter: (v, from, to) =>
-      `你停止了这次运行，这是到目前为止最好的结果（${to} 分，第一版 ${from} 分，提高还没有得到确认），智能体保持版本 ${v}。`,
+    ended: { user: "你停止了这次运行" },
+    endedBy: (why) => `这次运行提前结束了，因为${why}`,
+    whys: {
+      frozen: "磁盘上的评分依据被改动过",
+      starts: "子 Agent 启动不了",
+      model: "模型一直连不上",
+      silent: "子 Agent 一个接一个没有了回应",
+      idle: "已经有几分钟没有任何子 Agent 在工作",
+      step: "有一步连续两次没有交回结果",
+      fault: "它自己出了故障",
+      taken: "另一个对话开始让这个 Agent 进化",
+    },
+    nothingYet: (how, v) => `${how}，当时还没有得出结果。之后不会再有报告，Agent 保持版本 ${v}。`,
+    firstStands: (how, v) =>
+      `${how}，以上面的初版结果为准。没有确认更好的结果，之后也不会再有报告，Agent 保持版本 ${v}。`,
+    bestTested: (how, v, n) =>
+      `${how}，这是目前最好的一版（通过 ${n.of} 道测试中的 ${n.now} 道，初版 ${n.first} 道，提高还没有得到确认）。之后不会再有报告，Agent 保持版本 ${v}。`,
+    bestSoFar: (how, v, from, to) =>
+      `${how}，这是到目前为止最好的结果（${to} 分，初版 ${from} 分，提高还没有得到确认）。之后不会再有报告，Agent 保持版本 ${v}。`,
+    filesAt: (files) => `它的文件在你的 Workspace 里：${files.join("、")}。`,
+    takeUp: () => "点「继续改进」可以从停下的地方接着做。",
     longer: (l) => `用上这次的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字）`,
     harm: (c) =>
-      `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}没有帮助（${c.from} → ${c.to}）`,
+      `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}${c.missed ? "答对关键结论的次数反而少了" : `没有提高 ${AHEAD} 分以上`}（${c.from} → ${c.to}）`,
+    few: () => "另一道题站得住脚的测试太少，看不出这次的做法有没有帮助",
     conflict: () => "它的文件在运行期间被改动过，没有覆盖任何内容",
     cut: (byUser) => (byUser ? "你停止了对这次做法的检验" : "对这次做法的检验没有能做完"),
+    broken: () => "这次运行自己出了故障，提前结束了",
     kept: (r) =>
-      `**你的结果本来就很好（${r.first} 分，满分 ${FULL}）${r.harder > 0 ? `，智能体在 ${r.harder} 道更难的同类题上也做得一样好` : ""}；智能体保持版本 ${r.agent.from}**。`,
+      `**你的结果本来就很好（${r.first} 分，满分 ${FULL}）${r.harder > 0 ? `，Agent 在 ${r.harder} 道更难的同类题上也做得一样好` : ""}；Agent 保持版本 ${r.agent.from}**。`,
     rolled_back: (r) =>
-      `**${r.minutes ? `${r.minutes} 分钟内` : "这次运行"}没有能确认的提高，智能体保持版本 ${r.agent.from}**。`,
+      `**${r.minutes ? `${r.minutes} 分钟内` : "这次"}没有确认更好的版本，Agent 保持版本 ${r.agent.from}**。`,
     comesTo: ({ says, right }) =>
       right ? says : `**请不要采用上面的结果：** 另外独立算出来的是：${says}`,
     unsettled: () => "**只凭你的消息无法确定最关键的结论，请自己核对一下。**",
@@ -236,13 +310,13 @@ const TEXT = {
         : `${r.rounds} 轮里没有哪一版得分高于初版。`,
     onHarder: (title) => `卡片里的得分是在更难的同类题「${title}」上得到的。`,
     key: (r) =>
-      `最关键的结论对不对：在任何人看到答案之前，两个子智能体只看${r.own ? "你的消息" : "那道题"}各算了一遍，${r.third ? "不同的地方由第三个裁定" : "结果一致"}。`,
+      `最关键的结论对不对：在任何人看到答案之前，两个子 Agent 只看${r.own ? "你的消息" : "那道题"}各算了一遍，${r.third ? "不同的地方由第三个裁定" : "结果一致"}。`,
     open: (names) => `以下几点只凭消息无法确定，所以没有给分：${names.join("；")}。`,
     changed: (names) =>
       `第一次打分之前，改正了评分标准里与你所问略有出入的说法：${names.join("、")}。`,
     tooFew: () => "各方都认可的测试太少，分不清是提高还是碰巧，所以不算提高。",
     chosen: (r) =>
-      `同一个任务同时独立做了 ${r.passed.length} 遍。${r.of} 道测试里，第一版通过 ${r.passed[0]} 道，其他几版通过 ${r.passed.slice(1).join("、")} 道；改进从${r.first ? "第一版" : "其中最好的一版"}开始。`,
+      `同一个任务同时独立做了 ${r.passed.length} 遍。${r.of} 道测试里，初版通过 ${r.passed[0]} 道，其他几版通过 ${r.passed.slice(1).join("、")} 道；改进从${r.first ? "初版" : r.fit ? "其中符合你对形式的要求、又" : "其中"}${r.first ? "" : "最好的一版"}开始${r.fit ? `（${r.passed.length} 版里有 ${r.fit} 版符合）` : ""}。`,
     apart: (r) =>
       `各版还在另外 ${r.of} 份输入上运行过。凡是输出不同的，由别人算出哪种是对的，他们不知道哪一版输出了什么。由此多了 ${r.kept} 道测试，其中 ${r.wrong} 道选中的那版做错了；它们也用来改进，不计入得分。`,
     measured: (names) =>
@@ -253,14 +327,15 @@ const TEXT = {
     lost: ({ from, to }) =>
       to < from ? `得 ${to} 分，此前最好的是 ${from} 分` : "那一轮的评委没有认为它比此前最好的更好",
     notConfirmed: () => "两名新评委没有一致认为它更好",
+    keptWorse: (words) => `两名评委都认为它不如初版符合「${words}」`,
     stillWrong: () => "其中一处说法经核查是错的，这次运行没能改对",
     corrected: (n) =>
       `更好的结果里有 ${n} 处说法经核查是错的，已经改正或删去，并由另一人核对了改动的地方。得分是改正之前打的。`,
     upheld: (n) => `更好的结果里有 ${n} 处说法被一名评委认为是错的，第三人核查后认为是对的。`,
     firstWrong: (list) =>
-      `两名评委都认为第一版里${list.length === 1 ? "这句话" : "这几句话"}是错的：${list.map((s) => `“${s}”`).join("，")}。`,
+      `两名评委都认为初版里${list.length === 1 ? "这句话" : "这几句话"}是错的：${list.map((s) => `“${s}”`).join("，")}。`,
     firstDoubted: (list) =>
-      `两名评委中有一名对第一版里的${list.length === 1 ? "这句话" : "这几句话"}存疑：${list.map((s) => `“${s}”`).join("，")}。`,
+      `两名评委中有一名对初版里的${list.length === 1 ? "这句话" : "这几句话"}存疑：${list.map((s) => `“${s}”`).join("，")}。`,
     again: () =>
       "卡片里的得分由确认提高的两名新评委重新给出，每一版都重新打过，所以与每轮之后报告的分数不同。",
     asked: (list) =>
@@ -270,12 +345,16 @@ const TEXT = {
     unchanged: () => "交回的就是已有的一版",
     missedLabel: "补充评分标准",
     missed: "评分标准漏了：",
+    addLabel: "补充一个情境",
+    add: "漏了一个情境：",
     onLabel: "继续改进",
     on: "继续找可以提高的地方",
     undo: "撤销这次升级",
     which: (r) => `（v${r.agent.from} → v${r.agent.to}，${r.run}）`,
     point: (k) => `${k.what}：${k.value}`,
-    cause: ({ cause, tests }) => `${cause}（${tests} 道测试输入）`,
+    cause: ({ cause, tests, right }) =>
+      `${cause}（${tests} 道测试输入${right === undefined ? "" : `，现在做对了 ${right} 道`}）`,
+    elsewhere: "同一件事换一种说法，仍有可能出错。",
     kinds: {
       several: "一次说到几件不同事情",
       later: "后来改口或补充",
@@ -307,13 +386,14 @@ export function readRequest(prompt) {
       const run = RUN_ID.exec(text)?.[0];
       if (run || text.replace(/[。.!！]$/, "") === t.undo) return { undo: run ?? "" };
     }
-    const start = t.missed.trim().replace(/[:：]$/, "");
-    if (text.toLowerCase().startsWith(start.toLowerCase())) {
+    for (const begins of [t.missed, t.add]) {
+      const start = begins.trim().replace(/[:：]$/, "");
+      if (!text.toLowerCase().startsWith(start.toLowerCase())) continue;
       const rule = text
         .slice(start.length)
         .replace(/^\s*[:：]\s*/, "")
         .trim();
-      return rule ? { missed: rule } : {};
+      return rule ? { missed: rule, ...(begins === t.add ? { named: true } : {}) } : {};
     }
   }
   return {};
@@ -324,6 +404,9 @@ const cell = (text) => text.replaceAll("|", "\\|").replace(/\s+/g, " ");
 /** The frozen standard as the user gets it before the work. */
 export function standardText(run) {
   const t = TEXT[run.language];
+  const wishes = wishesFor(run, run.cases[0]);
+  const asked = wishes.length > 0 ? ["", t.wishes(wishes.map((w) => w.words))] : [];
+  if (byMoments(run.cases[0])) return [testPlan(run.language), ...asked].join("\n");
   const rows = run.rubric.criteria.map(
     (c) =>
       `| ${cell(c.name)}${c.mandatory ? ` (${t.must})` : ""} | ${c.points} | ${c.run ? t.run : t.judgement} |`,
@@ -334,37 +417,35 @@ export function standardText(run) {
     `| ${t.criterion} | ${t.points} | ${t.basis} |`,
     "| --- | --- | --- |",
     ...rows,
+    ...asked,
   ].join("\n");
 }
 
-/** Where the user can open the first result's files while the run goes on; the Workspace gets the final ones. */
-export const firstFiles = (run) => path.join(runDir(run), "first");
-
 /**
- * What there is to tell the user by now, in order, each piece under an id of its own. Only a new
- * score and the better result are worth a message of their own (`wakes`); the rest goes along with
- * the next one.
+ * What there is to tell the user by now, in order, each piece under an id of its own. A result and
+ * a new score are worth a message of their own (`wakes`); the rest goes along with the next one.
  */
 export function newsOf(run) {
   const t = TEXT[run.language];
   const news = [{ id: "started", text: t.started }];
-  if (doneJob(run, "base")) {
-    const files = listFiles(firstFiles(run)).length > 0;
+  if (doneJob(run, "base") && run.first)
     news.push({
       id: "result",
-      text: t.shown(files ? visiblePath(firstFiles(run)) : null),
-      result: wordsOf(run, "base") || listFiles(firstFiles(run)).join(", "),
+      wakes: true,
+      text: t.shown(run.first),
+      result: wordsOf(run, "base") || run.first.files.join(", "),
     });
-  }
   run.cases.forEach((c, k) => {
     if (!c.first) return;
-    const { total } = c.first.score;
     const causes = causesOf(c, t).slice(0, 2).map(bare);
+    if (byMoments(c)) return void news.push(...momentNews(run, c, causes.join(t.list)));
+    const { total } = c.first.score;
     if (FULL - total <= LITTLE) {
-      if (k === 0) news.push({ id: "already", text: t.already({ total }) });
+      if (k === 0) news.push({ id: "already", wakes: true, text: t.already({ total }) });
     } else if (k === 0)
       news.push({
         id: "first",
+        wakes: true,
         // Told together with the first round it is no news that the improving begins.
         text: t.first({
           total,
@@ -372,23 +453,30 @@ export function newsOf(run) {
           begins: !c.rounds?.some((r) => r.scored),
         }),
       });
-    else news.push({ id: `first-${k}`, text: t.harder({ total, title: c.title }) });
+    else
+      news.push({
+        id: `first-${k}`,
+        wakes: true,
+        text: t.harder({ total, title: c.title }),
+      });
     for (const r of c.rounds ?? []) {
       if (!r.scored) continue;
       const id = `round-${k}-${r.n}`;
       if (r.refuted && c.limit) continue;
-      const { tally, left } = c.confirmations?.find((x) => x.step === r.step) ?? {};
-      // A first round is news whatever the two judges say, for nobody has scored it before them.
+      const { tally, left, worse } = c.confirmations?.find((x) => x.step === r.step) ?? {};
+      // Where nobody has scored a round before the two judges, what they say is news.
       const lost = r.refuted && r.at_once && r.total <= r.from_total;
       if (r.refuted && !lost)
         news.push({
           id: `${id}-refuted`,
-          ...(r.at_once ? { wakes: true } : {}),
+          ...(r.at_once || tally ? { wakes: true } : {}),
           text: left
             ? t.refutedWrong()
             : tally && !proven(tally)
               ? t.refutedByTests(tally)
-              : t.refuted(),
+              : worse?.[r.step]
+                ? t.refutedByWish(worse[r.step][0].words)
+                : t.refuted(),
         });
       // Where those who score a round also confirm its gain, that is told below.
       else if (r.helped && (tally || (r.at_once && c.gain?.step === r.step))) continue;
@@ -407,14 +495,18 @@ export function newsOf(run) {
         });
     }
     if (c.full && k === 0)
-      news.push({ id: "already", text: t.already({ total: c.best.score.total }) });
+      news.push({
+        id: "already",
+        wakes: true,
+        text: t.already({ total: c.best.score.total }),
+      });
     // The better result for the user's own task is his at once. What is better about it is in the
     // words of whoever wrote the lesson.
     const handover = k === 0 && Boolean(run.better);
     if (c.gain)
       news.push({
         id: handover ? "handover" : `confirmed-${k}`,
-        text: t.confirmed({ from: c.gain.from.total, to: c.gain.to.total }),
+        text: t.confirmed({ from: c.gain.from.total, to: c.gain.to.total, own: k === 0 }),
         ...(handover ? { wakes: true, handover } : {}),
       });
   });
@@ -429,8 +521,24 @@ export const phaseOf = (run) =>
 
 const bare = (sentence) => sentence.replace(/[.。]$/, "");
 /** Why the first result lost points; of one that was run only what tests show. */
-const causesOf = (c, t) =>
-  c.first.told.map(({ cause, tests }) => (tests ? t.cause({ cause: bare(cause), tests }) : cause));
+const causesOf = (c, t) => c.first.told.map((row) => causeText(row, t));
+const causeText = ({ cause, ...row }, t) =>
+  row.tests ? t.cause({ cause: bare(cause), ...row }) : cause;
+/**
+ * The same behind a gain, with what became of it: how many of the tests behind each cause the better
+ * result gets right, as its author's last check ran them. A test that somebody else has since
+ * corrected or thrown out says nothing about the first result either.
+ */
+function outcomes(run, c) {
+  const right = c.gain && isMeasured(c) ? resultOf(run, c.gain.step)?.passed : null;
+  if (!right || !c.first.behind) return null;
+  return c.first.told.flatMap((row, i) => {
+    const stood = c.first.behind[i].filter((id) => !c.ruled?.[id] || c.ruled[id].stands);
+    if (stood.length === 0) return [];
+    const now = stood.filter((id) => right.includes(id)).length;
+    return [{ ...row, tests: stood.length, right: now }];
+  });
+}
 
 /** The fewest test inputs of a kind that are told as a kind of their own. */
 const KIND = 5;
@@ -484,7 +592,11 @@ function pointsOf(c) {
 }
 
 /** The result of a case that counts in the end; for the user's own task the one he is given. */
-const handed = (run, c) => c.gain?.step ?? (c === run.cases[0] && run.best ? run.best : c.base);
+const handed = (run, c) => {
+  if (c.gain) return c.gain.step;
+  // A first result with a false statement put right is still the first one.
+  return c === run.cases[0] && run.best && run.best !== c.corrected ? run.best : c.base;
+};
 
 /**
  * What the user reads of a finished run is one message, or two: `handover`, with the better result
@@ -502,25 +614,53 @@ export function evolutionOf(run, part = "whole") {
   const still = { from: run.baseline_version, to: run.baseline_version };
   const agent = handover ? still : (run.agent ?? still);
   if (!done || !c.first) return { phase: PHASES[run.phase] ?? "optimize", agent };
-  const points = pointsOf(c);
+  const points = byMoments(c) ? momentPoints(c) : pointsOf(c);
   const versions = points.map((p) => t.label(p.n));
   const best = t.label(points.find((p) => p.step === handed(run, c)).n);
   const verdict = {
-    check: run.check
-      ? {
-          ...(run.check.name ? { name: run.check.name } : {}),
-          from: run.check.from,
-          to: run.check.to,
-          max: FULL,
-          kind: run.check.kind,
-        }
-      : undefined,
+    // Where too few of its tests held up there is no figure for either side.
+    check:
+      run.check && !run.check.few
+        ? {
+            ...(run.check.name ? { name: run.check.name } : {}),
+            from: run.check.from,
+            to: run.check.to,
+            max: FULL,
+            kind: run.check.kind,
+          }
+        : undefined,
     lesson: run.outcome === "improved" ? run.adopted.lesson : undefined,
     untested: run.untested_edits > 0 ? run.untested_edits : undefined,
   };
   // The scores and what is better stand in the message before this one.
   if (part === "after")
     return { phase: "done", outcome: run.outcome, agent, versions, best, ...verdict };
+  const words = {
+    better: c.gain ? orNone(betterOf(run, c, t)) : undefined,
+    causes: orNone(
+      (c.causes ?? outcomes(run, c)?.map((row) => causeText(row, t)) ?? causesOf(c, t)).slice(0, 4),
+    ),
+    ...(handover ? {} : verdict),
+  };
+  const state = {
+    phase: handover ? "verify" : "done",
+    outcome: handover ? undefined : run.outcome,
+  };
+  if (byMoments(c)) {
+    const refused = momentRefusals(c, run.language);
+    // A first result that was good already: what was put right in it, and what was not.
+    const { corrected, left } = momentsLeft(c, run.language);
+    return {
+      ...state,
+      agent,
+      versions,
+      best,
+      situations: situationsOf(c),
+      rejected: orNone(refused.map(([n, reason]) => ({ version: t.label(n), reason }))),
+      ...words,
+      ...(c.became ? { better: orNone(corrected), causes: orNone(left) } : {}),
+    };
+  }
   const criteria = c.confirmed?.criteria ?? c.standard;
   const values = (of) => points.map((p) => of(p.score));
   const measured = criteria.flatMap((k, i) => (k.trials ? [{ k, i }] : []));
@@ -541,8 +681,7 @@ export function evolutionOf(run, part = "whole") {
         ],
   );
   return {
-    phase: handover ? "verify" : "done",
-    outcome: handover ? undefined : run.outcome,
+    ...state,
     agent,
     versions,
     best,
@@ -567,12 +706,17 @@ export function evolutionOf(run, part = "whole") {
           }
         : undefined,
     rejected: rejected.length > 0 ? rejected : undefined,
-    better: c.gain ? orNone(betterOf(run, c, t)) : undefined,
-    causes: orNone((c.causes ?? causesOf(c, t)).slice(0, 4)),
-    ...(handover ? {} : verdict),
+    ...words,
   };
 }
-const PHASES = { baseline: "baseline", review: "review", harder: "review", try: "verify" };
+const PHASES = {
+  baseline: "baseline",
+  review: "review",
+  harder: "review",
+  confirm: "verify",
+  lesson: "verify",
+  try: "verify",
+};
 
 /** The `<Evolution>` block. */
 export function evolutionBlock(run, part) {
@@ -589,7 +733,11 @@ const button = (label, send, more = "") =>
 
 /** Where the files of a better result lie; the first result's own message says so for those. */
 const placedText = (run, t) =>
-  run.best !== "base" && run.delivered?.files.length > 0 ? t.placed(run.delivered.files) : "";
+  run.delivered?.held
+    ? t.held()
+    : run.best !== "base" && run.delivered?.files.length > 0
+      ? t.placed(run.delivered.files)
+      : "";
 
 /**
  * The one or two sentences above the card: what came of the run, and what the task comes to. A
@@ -598,7 +746,10 @@ const placedText = (run, t) =>
 function above(run, c, t, part) {
   const own = run.cases[0];
   const settled = (own.key?.conclusions ?? []).filter((k) => !k.open);
-  const right = pointsOf(own).find((p) => p.step === handed(run, own)).score.key !== false;
+  const step = handed(run, own);
+  const right = byMoments(own)
+    ? own.says?.[step] !== false
+    : pointsOf(own).find((p) => p.step === step).score.key !== false;
   const says = own.key?.says ?? settled.map((k) => t.point(k)).join(t.list);
   const main =
     settled.length > 0
@@ -617,6 +768,13 @@ function detailsOf(run, c, t, part) {
   const criteria = c.confirmed?.criteria ?? c.standard;
   const ran = criteria.filter((k) => k.trials).map((k) => k.name);
   const own = c === run.cases[0];
+  if (byMoments(c))
+    return [
+      ...momentDetails(run, c),
+      settled.length > 0 && t.key({ own, third: settled.some((k) => k.by === "third") }),
+      settled.length > 0 && placedText(run, t),
+      part === "whole" && run.outcome === "improved" && t.effect(),
+    ].filter(Boolean);
   const asked = askedOf(run, c);
   const points = pointsOf(c);
   return [
@@ -660,7 +818,9 @@ function settledIn(c, t) {
 function marksOnFirst(run) {
   const [own] = run.cases;
   if (run.best !== own.base || !own.standard || isMeasured(own)) return { wrong: [], doubted: [] };
-  const places = (own.confirmations ?? []).flatMap((answer) => wrongIn(run, answer, own.base));
+  const places = (own.confirmations ?? [])
+    .flatMap((answer) => wrongIn(run, answer, own.base))
+    .filter((p) => !p.marks.every((m) => m.upheld));
   const quoted = (list) => [
     ...new Set(
       list
@@ -704,11 +864,14 @@ export const stoppedByUser = (run) => /^the user/.test(run.cut?.reason ?? run.re
 /** Why the version stays although a gain was confirmed. */
 function whyStays(run, t) {
   if (run.conflict) return t.conflict();
+  if (run.broken) return t.broken();
   if (run.cut) return t.cut(stoppedByUser(run));
-  return run.check.longer ? t.longer(run.check.length) : t.harm(run.check);
+  if (run.check.longer) return t.longer(run.check.length);
+  return run.check.few ? t.few() : t.harm(run.check);
 }
 
 function headline(run, c, t, part) {
+  if (byMoments(c)) return momentHeadline(run, c, part, () => whyStays(run, t));
   const [first] = run.cases;
   const facts = {
     agent: run.agent,
@@ -731,8 +894,12 @@ function headline(run, c, t, part) {
 function besideCard(run, t) {
   if (run.outcome === "improved") return t.effect();
   if (run.conflict) return t.keepsAfterConflict();
+  if (run.broken) return t.keepsAfterFault(run.agent.from);
   if (stoppedByUser(run)) return t.keepsAfterStop();
-  return run.check?.longer ? t.keepsLonger(run.check.length) : t.keeps();
+  const { from } = run.agent;
+  if (!run.check) return t.keepsAfterCut(from);
+  if (run.check.longer) return t.keepsLonger(from, run.check.length);
+  return run.check.few ? t.keepsFew(from) : t.keeps(from, run.check);
 }
 
 /**
@@ -751,20 +918,24 @@ export function reportText(run, part = lastPart(run)) {
     part === "handover"
       ? []
       : [
-          ...(run.outcome === "rolled_back" && (!c.gain || stoppedByUser(run))
+          ...(run.outcome === "rolled_back" && (!c.gain || run.cut)
             ? [button("onLabel", t.on)]
             : []),
-          button("missedLabel", t.missed),
+          byMoments(c) ? button("addLabel", t.add) : button("missedLabel", t.missed),
           // `anytime`: it names its run, so it stays right when the conversation has moved on.
           ...(run.outcome === "improved"
             ? [button("undo", t.undo + t.which(run), " anytime")]
             : []),
         ];
   return [
-    after ? besideCard(run, t) : above(run, c, t, part),
+    after
+      ? [besideCard(run, t), run.delivered.late && placedText(run, t)].filter(Boolean).join(t.join)
+      : above(run, c, t, part),
     // What follows the block without a break belongs to the card, so nothing else may stand there.
-    ...(left.length > 0 && !after ? [t.left(left)] : []),
+    ...(left.length > 0 && (!after || run.delivered.late) ? [t.left(left)] : []),
     evolutionBlock(run, part),
+    // Tests show what they show: that the inputs behind a cause come out right is no promise for all.
+    ...(!after && outcomes(run, c)?.length > 0 ? [t.elsewhere] : []),
     ...(details.length > 0
       ? [[`<Details title={${title}}>`, "", ...details, "", "</Details>"].join("\n")]
       : []),
@@ -774,28 +945,48 @@ export function reportText(run, part = lastPart(run)) {
 
 /** What spoke against a gain: the sealed trials where a program did not get enough more of them right, else the judges. */
 function whyRefused(c, step, t) {
-  const { tally, left } = c.confirmations.find((x) => x.step === step);
+  const { tally, left, worse } = c.confirmations.find((x) => x.step === step);
   if (left) return t.stillWrong();
-  return tally && !proven(tally) ? t.unproven(tally) : t.notConfirmed();
+  if (tally && !proven(tally)) return t.unproven(tally);
+  return worse?.[step] ? t.keptWorse(worse[step][0].words) : t.notConfirmed();
 }
 
-/** The words for a run the user stopped before a gain was confirmed, below its best result. */
-export function stoppedText(run) {
+/**
+ * Whether a run that ended early can be taken up again. One that came to no result by itself is
+ * not: the main Agent does that task the normal way.
+ */
+export const canTakeUp = (run) =>
+  Boolean(run.cases) && run.why !== "frozen" && (Boolean(run.delivered) || stoppedByUser(run));
+
+/** The words for a run that ended before a gain was confirmed, below the result the user has from it. */
+export function endedText(run) {
   const t = TEXT[run.language];
   const c = run.cases[0];
   const version = run.baseline_version;
+  const how = stoppedByUser(run) ? t.ended.user : t.endedBy(t.whys[run.why] ?? t.whys.fault);
+  const again = canTakeUp(run) ? [button("onLabel", t.on)] : [];
+  if (!run.delivered) {
+    const shown = run.told?.includes("result");
+    const said = shown ? t.firstStands(how, version) : t.nothingYet(how, version);
+    return [[said, ...(again.length > 0 ? [t.takeUp()] : [])].join(t.join), ...again].join("\n\n");
+  }
   // Judges who looked into the gain gave points of their own, to all versions at once.
   const seen = c.confirmed?.scores[run.best] && c.confirmed.scores;
   const [from, to] = seen ? [seen[c.base], seen[run.best]] : [c.start_score, c.best?.score];
-  const said = !run.delivered
-    ? t.stoppedEarly(version)
-    : run.best === c.base
-      ? t.stoppedFirst(version)
+  const said =
+    run.best === c.base
+      ? t.firstStands(how, version)
       : c.best?.open && !seen
-        ? t.stoppedTested(version, c.best.open)
-        : t.stoppedBetter(version, from.total, to.total);
-  const text = [firstStands(run, t, said), placedText(run, t)].filter(Boolean).join(t.join);
-  return `${text}\n\n${button("onLabel", t.on)}`;
+        ? t.bestTested(how, version, c.best.open)
+        : t.bestSoFar(how, version, from.total, to.total);
+  const { files, left } = run.delivered;
+  const text = [
+    firstStands(run, t, said),
+    files.length > 0 && (run.best === c.base ? t.filesAt(files) : t.placed(files)),
+    left.length > 0 && t.left(left),
+    again.length > 0 && t.takeUp(),
+  ];
+  return [text.filter(Boolean).join(t.join), ...again].join("\n\n");
 }
 
 /** A result in its author's words. Of those that come with a program, only what `programAnswer` lets by. */

@@ -8,6 +8,9 @@
  *   value is never touched.
  * - Given a Project without a new-chat level, it is written `medium` as it applies on the default
  *   model: a model that does not list `medium` gets the level `medium` runs as there.
+ * - Given a `default_chat` that is not a table, it stays as it is written: it may be a permission
+ *   setting somebody misspelled, and a block written over it would drop it. Everything else is
+ *   migrated, and the Project is finished.
  * - Given a finished ledger row, nothing runs again: a level removed afterwards stays removed.
  */
 import fs from "node:fs/promises";
@@ -176,6 +179,22 @@ describe("thinking-level migration", () => {
     expect(await fs.readFile(unset, "utf8")).toMatch(/thinking_level: xhigh/);
     expect(sessions[0]!.thinkingLevel).toBe("xhigh");
     expect(s.raw()).toEqual({ default_chat: { thinking_level: "xhigh" } });
+  });
+
+  it.each([
+    ["a string", "always-ask"],
+    ["a list of tables", [{ approval_mode: "always-ask" }]],
+  ])("leaves a default_chat that is %s as it is written", async (_, written) => {
+    const unset = await writeAgent("helper", "name: Helper\n");
+    const s = stores({ models: [LOCAL], default_model: LOCAL }, [], []);
+    const file = { name: "Mine", default_chat: written };
+    await s.deps.projectConfig.writeRaw(PROJECT, file);
+
+    await migrateThinkingLevelsOnce(s.deps);
+
+    expect(s.raw()).toEqual(file);
+    expect(await fs.readFile(unset, "utf8")).toMatch(/thinking_level: medium/);
+    expect(s.ledger.get(`${THINKING_LEVEL_MIGRATION}/${PROJECT}`)?.finishedAt).not.toBeNull();
   });
 
   it("a model that does not list medium gets the level medium runs as there", async () => {

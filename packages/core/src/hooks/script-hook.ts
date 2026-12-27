@@ -7,13 +7,15 @@
  *
  * stdin:  `{ "hook": "stop", "session_id": "…", "trace_path": "/abs/…_001.jsonl" }` for a
  *         stop hook (`trace_path` absent for a Trace-less Session; `"notices": true` when it is
- *         asked before the model about notices it kept back); a pre_tool_use hook
+ *         asked before the model about notices it kept back, `"wake": true` when it is asked again
+ *         because it wanted to be); a pre_tool_use hook
  *         additionally gets `tool_name`, `tool_call_id` and `arguments` (the raw argument
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
  *         (`decision` continue/stop, `input`, `calls_only`, `reason`, `output`, `subagent`,
- *         `hold_notices`: a list of `{ notices, until }`), a PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
+ *         `subagent_workspace`, `wake_after_s`, `hold_notices`: a list of `{ notices, until }`),
+ *         a PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
  *         UserPromptHookResult (`context`).
  * exit:   non-zero = failure (stderr's tail becomes the reason).
  *
@@ -207,6 +209,9 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
     .map((h) => ({ notices: stringList(h?.notices), until: stringList(h?.until) }))
     .filter((h) => h.notices.length > 0 && h.until.length > 0);
   if (holds.length > 0) result.holds = holds;
+  if (typeof v.subagent_workspace === "string") result.subagentWorkspace = v.subagent_workspace;
+  if (typeof v.wake_after_s === "number" && Number.isFinite(v.wake_after_s))
+    result.wakeAfterS = v.wake_after_s;
   return result;
 }
 
@@ -360,6 +365,7 @@ export function scriptStopHook(
             session_id: input.sessionId,
             trace_path: input.tracePath,
             ...(input.notices ? { notices: true } : {}),
+            ...(input.wake ? { wake: true } : {}),
           },
           input.signal,
         ),

@@ -1,5 +1,5 @@
-// One process at a time may take a run a step further. The hook does it when a turn of the main
-// Agent ends, and so does every subagent that waits for its next job, each in a process of its own.
+// One process at a time may take a run a step further: the hook when a turn of the main Agent ends,
+// and the command the user's words can have the Agent run meanwhile.
 import fs from "node:fs";
 import path from "node:path";
 import { readText } from "./files.mjs";

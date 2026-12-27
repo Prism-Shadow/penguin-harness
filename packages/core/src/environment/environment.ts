@@ -196,6 +196,8 @@ export class Environment implements EnvironmentInterface {
   private readonly subagentSessions: SubagentSessionManager;
   /** The injected child-agent runner (null for embedders without one): the host resume fallback needs it outside any tool call. */
   private readonly subagentRunner: SubagentRunner | null;
+  /** The Workspace for subagents started now; null = this Environment's own. */
+  private subagentWorkspace: string | null = null;
   /** The runtime services every tool factory receives — Session-lifetime registries and sinks, so each context's toolset is assembled onto the same ones. */
   private readonly services: EnvironmentServices;
   /** The Session's scratchpad, writable beside the Workspace under a workspace-write policy. */
@@ -250,6 +252,7 @@ export class Environment implements EnvironmentInterface {
       backgroundDone: (event: BackgroundTaskDoneEvent) => this.emitBackgroundDone(event),
       // Live-forwarded background-subagent messages, same single-consumer pattern.
       backgroundForward: (msg: AmspRecord) => this.emitBackgroundForward(msg),
+      subagentWorkspace: () => this.subagentWorkspace,
     };
     this.equip(config.toolConfig);
     this.mcp = this.newMcpProvider(config.toolConfig.mcpServers, config.vault ?? {});
@@ -529,6 +532,10 @@ export class Environment implements EnvironmentInterface {
       return "gone";
     }
     return "resumed";
+  }
+
+  setSubagentWorkspace(dir: string | null): void {
+    this.subagentWorkspace = dir;
   }
 
   setSubagentResolver(resolve: import("../interfaces/index.js").SubagentResolver): void {

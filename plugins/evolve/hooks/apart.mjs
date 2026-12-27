@@ -84,6 +84,13 @@ export function found(run, c, counted) {
     ),
     known,
   );
+  // Two that are put alike count once, here as well, since the user reads both numbers together.
+  const same = (t) => JSON.stringify([t.command, t.stdin]);
+  const kept = new Set(trials.map(same));
+  const failed = good.filter(
+    ({ printed, d, trial }) =>
+      kept.has(same(trial)) && !confirmed({ printed: printed.slice(0, 1) }, d),
+  );
   c.found = {
     ...how,
     raised: raised.length,
@@ -93,7 +100,7 @@ export function found(run, c, counted) {
     nobodys: nobodys.length,
     agreed: agreed.length,
     kept: trials.length,
-    wrong: good.filter(({ printed, d }) => !confirmed({ printed: printed.slice(0, 1) }, d)).length,
+    wrong: failed.length,
   };
   if (trials.length > 0) addOpen(run, c, trials);
   return true;

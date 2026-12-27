@@ -53,9 +53,9 @@ export const RUNS: Script = {
   // The first result knows nothing of the limit: every number from ten on comes out wrong.
   files: (kind) => program(kind === "work" ? "yes" : "n < 10"),
 };
-export const evolve = (script: Partial<Script> = {}) => {
+export const evolve = (script: Partial<Script> = {}, setup: object = standard) => {
   const chat = stage.session();
-  return { chat, report: chat.evolve(TASK, { ...RUNS, ...script }, standard) };
+  return { chat, report: chat.evolve(TASK, { ...RUNS, ...script }, setup) };
 };
 export const json = (dir: string, name: string) =>
   JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));

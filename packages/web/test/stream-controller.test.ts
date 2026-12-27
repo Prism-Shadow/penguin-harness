@@ -71,6 +71,7 @@
 import { describe, expect, it } from "vitest";
 import { isReportable } from "@prismshadow/penguin-ui";
 import {
+  hookEvent,
   approvalDecision,
   assistantText,
   compactionBegin,
@@ -1097,6 +1098,24 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
     // Its cumulative stats column carries on into the live window's figures.
     const oldStats = h.controller.prefixItems.find((i) => i.kind === "task_stats") as TaskStatsItem;
     expect(oldStats.stats!.tokens).toBe(400);
+  });
+
+  it("a Task of calls only is known as one also when the hook that asked for it is in the window before", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    const opener = [userText("start one", "harness"), ...HISTORY_TASK.slice(1)];
+    h.resolveLoad(opener, undefined, null, pageInfo({ before: "1:8", earlierTurns: 1 }));
+    await p;
+    const asks = hookEvent({
+      hook: "stop",
+      name: "flow",
+      decision: "continue",
+      output: { calls_only: true },
+    });
+    h.resolveOlder([...OLD_TURN, asks], pageInfo({ earlierTurns: 0 }));
+    await flush();
+    expect(h.controller.model.items[0]).toMatchObject({ text: "start one", callsOnly: true });
   });
 
   it("a window is seeded with the model of the context it starts in: its first Tasks name it and a switch further down is marked, in the tail and in a backfilled window alike", async () => {

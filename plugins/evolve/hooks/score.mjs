@@ -236,14 +236,27 @@ export function gained(criteria, old, fresh) {
 }
 
 /**
- * Whether a lesson does no harm on the other task. `judges` holds one entry per judge,
- * `{ without: [score…], with: [score…] }`, one score per try. It does when the tries with it are
- * worth less on average, or when they miss the key conclusion more often.
+ * How much more the tries with a lesson have to be worth than those without. Tries at one task differ
+ * by some 8 points of 100 for no reason at all: with four on either side a lesson that changes
+ * nothing passes this in about one of five cases, one worth 10 points in four of five. "No worse"
+ * let every other useless one pass.
  */
-export function harmless(judges) {
+export const AHEAD = 5;
+/**
+ * Whether a lesson helps on the other task. `judges` holds one entry per judge,
+ * `{ without: [score…], with: [score…] }`, one score per try. It does when the tries with it are
+ * worth that much more on average and do not miss the key conclusion more often.
+ */
+export function helpful(judges) {
   const average = (key) => mean(judges.map((j) => mean(j[key]))).total;
   const missed = (key) =>
     judges.reduce((n, j) => n + j[key].filter((s) => s.key === false).length, 0);
   const [from, to] = [average("without"), average("with")];
-  return { harmless: to >= from && missed("with") <= missed("without"), from, to };
+  const worse = missed("with") > missed("without");
+  return {
+    helps: round(to - from) >= AHEAD && !worse,
+    ...(worse ? { missed: true } : {}),
+    from,
+    to,
+  };
 }

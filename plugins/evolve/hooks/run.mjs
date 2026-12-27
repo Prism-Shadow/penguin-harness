@@ -9,10 +9,11 @@
 //   round-N, score-N  an optimiser works on the best result so far; a judge says whether it helped
 //   confirm-N         two fresh judges confirm the gain, blind; without one the rounds go on
 //   lesson            meanwhile what worked is written down, and thrown away if there is no gain
+//   read              somebody with nothing but the lesson and the next case says what he cannot follow
 //   (handover)        the user gets the better result as soon as its gain is confirmed
-//   with/without, try the next case, twice with the lesson and twice without, judged blind
+//   with/without, try the next case, four times with the lesson and four times without, judged blind
 //
-// Nothing is written into the Agent before the gain is confirmed and the lesson has done no harm.
+// Nothing is written into the Agent before the gain is confirmed and the lesson has helped there.
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -21,21 +22,34 @@ import {
   recover,
   releaseAgent,
   takeAgent,
+  undo,
   untestedEdits,
   unwritable,
   versionOf,
   writeRecord,
 } from "./agent-state.mjs";
 import { limitFor, roundFits, spentTokens, usage } from "./budget.mjs";
-import { caseOf, frozenTrials, guarded, isMeasured, ownCase, untouched } from "./cases.mjs";
-import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
+import {
+  byMoments,
+  caseOf,
+  freezeWishes,
+  guarded,
+  isMeasured,
+  ownCase,
+  trialSet,
+  trialsNamed,
+  untouched,
+} from "./cases.mjs";
+import { follow, unstaffed } from "./crew.mjs";
+import { allHang, outOfReach, standsStill, wakeUp } from "./pulse.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
-import { inVain } from "./confirm.mjs";
+import { breaksWish, inVain } from "./confirm.mjs";
 import { saysWrong, workOf } from "./mend.mjs";
+import { goByMoments, momentsOf, reworkOn } from "./moments.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
 import { askInputs, improveProgram, makeOthers } from "./programs.mjs";
 import { doubted, sentencesWith, wordsIn } from "./shown.mjs";
-import { evolutionOf, firstFiles, partsOf, reportText, stoppedByUser } from "./report.mjs";
+import { canTakeUp, evolutionOf, partsOf, reportText, stoppedByUser } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import {
   clearTasks,
@@ -47,7 +61,9 @@ import {
   runDir,
   RunError,
   setAside,
+  UNREACHED,
 } from "./steps.mjs";
+import { sound } from "./sound.mjs";
 import { lastWrite, readSession, saidIn, userTexts } from "./trace.mjs";
 import {
   candidateFile,
@@ -56,10 +72,13 @@ import {
   skillPath,
   trialCase,
   tryOut,
+  unclearIn,
   wantWork,
   withLesson,
   withoutLesson,
 } from "./upgrade.mjs";
+import { readWishes } from "./wishes.mjs";
+import { copyWorkspace, dropCopy, tidy } from "./workspace.mjs";
 
 export { RunError };
 
@@ -96,7 +115,7 @@ export const languageOf = (text) =>
 // ---------------------------------------------------------------- starting
 
 /** Prepares a run for a message sent with the mode on. Nothing starts until `begin`. */
-export function offerRun({ scratchpad, session, request, follows, language, command }) {
+export function offerRun({ scratchpad, session, request, follows, named, language, command }) {
   const now = new Date();
   const stamp = now
     .toISOString()
@@ -112,6 +131,8 @@ export function offerRun({ scratchpad, session, request, follows, language, comm
     language: language ?? languageOf(request),
     request,
     ...(follows ? { follows } : {}),
+    // Whether the user has named a situation himself; it stands in the request.
+    ...(named ? { named } : {}),
     offered_at: now.toISOString(),
   };
   saveRun(run);
@@ -123,7 +144,7 @@ export function beginRun(run, setup) {
   if (run.status !== "offered") {
     throw new RunError(
       run.status === "running"
-        ? "this run has begun and its standard is frozen; it cannot be changed. Run the `next` command."
+        ? "this run has begun and its standard is frozen; it cannot be changed. Leave it alone; you are called when there is something to do."
         : "this run is over.",
     );
   }
@@ -138,7 +159,10 @@ export function beginRun(run, setup) {
   // Before a second message there is nothing the conversation could add; what a model puts here
   // all the same is its own idea of the answer, and every worker would start from it.
   const context = said.length > 1 ? String(setup.context ?? "").trim() : "";
-  const { criteria, errors = [] } = readCriteria(setup.criteria, [run.request, ...said].join("\n"));
+  const all = [run.request, ...said].join("\n");
+  const { criteria, errors = [] } = readCriteria(setup.criteria, all);
+  const { wishes, errors: unsaid } = readWishes(setup.wishes, all);
+  errors.push(...unsaid);
   const known = figures([...said, saidIn(session)].join("\n"));
   const guessed = [...figures(context)].filter((f) => !known.has(f));
   if (guessed.length > 0) {
@@ -154,7 +178,7 @@ export function beginRun(run, setup) {
     run.reason = blocked;
     saveRun(run);
     throw new RunError(
-      `self-evolution cannot run here: ${blocked}. Tell the user so in one sentence, before anything else (a sandbox set to "Workspace" is the usual cause), then do the task yourself the normal way.`,
+      `RSI Loop cannot run here: ${blocked}. Tell the user so in one sentence, before anything else (a sandbox set to "Workspace" is the usual cause), then do the task yourself the normal way.`,
     );
   }
   const holder = takeAgent(
@@ -182,19 +206,25 @@ export function beginRun(run, setup) {
   run.untested_edits = untestedEdits(run.agent_dir);
   const standard = withTop(criteria, run.language);
   run.rubric = { criteria: standard, hash: sha256(JSON.stringify(standard)) };
+  // One that could be taken up again until now has kept its copy.
+  dropCopy(loadRun(run.scratchpad));
+  copyWorkspace(run);
   run.jobs = [];
   run.cases = [ownCase(run)];
+  freezeWishes(run, wishes);
   run.limit = limitFor(standard);
   saveRun(run);
 }
 
-/** Whether a run ended without a gain or by the user's hand, so that he can have it go on. */
-export const canGoOn = (run) =>
-  run?.status === "stopped"
-    ? stoppedByUser(run)
-    : run?.status === "done" &&
-      run.outcome === "rolled_back" &&
-      (Boolean(run.cases[run.at ?? 0].limit) || stoppedByUser(run));
+/** Whether a run ended without a gain or before its time, so that the user can have it go on. */
+export function canGoOn(run) {
+  if (run?.status === "stopped" || run?.status === "failed") return canTakeUp(run);
+  return (
+    run?.status === "done" &&
+    run.outcome === "rolled_back" &&
+    (Boolean(run.cases[run.at ?? 0].limit) || Boolean(run.cut))
+  );
+}
 
 /** Work that was cut off is done anew, by others: nobody is left of those who were at it. */
 function startAfresh(run) {
@@ -202,7 +232,7 @@ function startAfresh(run) {
   const steps = new Set(run.jobs.map((j) => j.step).filter((step) => !doneJob(run, step)));
   setAside(run, (step) => steps.has(step) && !step.includes("~"), `stop${n}`);
   for (const w of run.crew ?? []) {
-    Object.assign(w, { over: true, told: true, turns: [] });
+    Object.assign(w, { over: true, told: true });
     delete w.stopped;
   }
   for (const c of run.cases) delete c.asking;
@@ -230,19 +260,26 @@ export function goOn(run) {
     "corrected",
     "fault",
     "passed_on",
-    "due",
-    "ready",
-    "quits",
     "reason",
+    "why",
     "explained",
+    "denied",
+    "saying",
+    "unreached",
+    "unreached_at",
+    "answered_at",
+    "look_at",
+    "awake_from",
     "cut",
+    "broken",
     "agent",
   ])
     delete run[key];
   run.status = "running";
+  run.went_on_at = new Date().toISOString();
   startAfresh(run);
   const c = run.cases[run.at ?? 0];
-  if (c.limit) searchOn(run, c);
+  if (c.limit) byMoments(c) ? reworkOn(c) : searchOn(run, c);
   // The user has read of the better result in the report of the run he stopped.
   if (run.handover) {
     run.handover.shown = true;
@@ -264,20 +301,14 @@ const lastSign = (agentDir) => (holder) => {
 
 // ---------------------------------------------------------------- the order of things
 
-/** Whether this process may end a run and write into the Agent: the main Agent's own may. */
-let ending = true;
-
 /**
- * Takes the run as far as it goes: what the Traces say, the next steps, and whether the main Agent
- * is needed. A subagent that waits calls it too, with `mayEnd` off; the run is then `ready` where it
- * is over, and the hook ends it.
+ * Takes the run as far as it goes: what the subagents' Traces say, and the next steps. Whoever calls
+ * it has put in what the main Session's Trace says (`observe`).
  */
-export function tick(run, { mayEnd = true } = {}) {
-  observe(run, readSession(run.agent_dir, run.session));
+export function tick(run) {
+  wakeUp(run);
   follow(run);
-  ending = mayEnd;
   advance(run);
-  rest(run);
 }
 
 /** Moves the run as far as the finished jobs allow and issues what is due next. */
@@ -285,22 +316,36 @@ export function advance(run) {
   if (run.status !== "running") return;
   run.updated_at = new Date().toISOString();
   if (sha256(JSON.stringify(run.rubric.criteria)) !== run.rubric.hash)
-    return fail(run, "the scoring standard was changed after it was frozen");
+    return fail(run, "the scoring standard was changed after it was frozen", "frozen");
   if (!untouched(run))
-    return fail(run, "what the results are held against was changed after it was frozen");
+    return fail(run, "what the results are held against was changed after it was frozen", "frozen");
   if (run.crew?.some((w) => w.stopped))
     return stopRun(run, "the user stopped one of its subagents");
-  if (nobodyWaits(run)) return fail(run, "its subagents did not wait for their part");
-  const refused = run.crew?.find((w) => w.state === "called" && w.refused);
-  if (refused) return fail(run, `a subagent could not be started (${refused.refused})`);
+  if (run.denied) return stopRun(run, "the user did not let one of its subagents start");
   try {
     collect(run);
     step(run);
   } catch (err) {
     // Whatever went wrong, the Agent is as it was: `accept` puts back what it could not finish.
-    fail(run, err.message);
+    if (err instanceof RunError) fail(run, err.message, err.why ?? "step");
+    else breakOff(run, err);
   }
+  if (run.status === "running" && outOfReach(run)) fail(run, UNREACHED, "model");
+  if (run.status === "running" && allHang(run))
+    fail(run, "its subagents went silent one after the other", "silent");
+  if (run.status === "running" && standsStill(run)) endIdle(run);
+  if (run.status === "running") tidy(run);
   saveRun(run);
+}
+
+/** Ends a run in which nothing has happened for some minutes, and says what was in the way. */
+function endIdle(run) {
+  const refused = unstaffed(run)
+    .find((j) => j.refusals)
+    ?.refusals.at(-1);
+  if (run.unreached) return fail(run, UNREACHED, "model");
+  if (refused) return fail(run, `its subagents could not be started: ${refused.why}`, "starts");
+  return fail(run, "nobody had been at work on it for some minutes", "idle");
 }
 
 function step(run) {
@@ -314,13 +359,12 @@ function step(run) {
   const settled = caseOf(run, 0);
   // Nobody waits for these either until somebody improves the result.
   if (settled && isMeasured(own)) guarded(run, own);
-  const second = caseOf(run, 1);
-  if (second?.standard && !runs) withoutLesson(run, second);
+  if (byMoments(own)) momentsOf(run, own, "open");
+  // What the task a lesson is tried on needs is its words, and how it comes out with the present version.
+  else readyFor(run, 1);
   if (!doneJob(run, own.base)) return;
-  // A copy for the user to open; the frozen one has to stay as it is.
-  const files = path.join(frozenWork(run, own.base), "files");
-  if (fs.existsSync(files) && !fs.existsSync(firstFiles(run)))
-    fs.cpSync(files, firstFiles(run), { recursive: true });
+  run.first ??= handFirst(run, own.base);
+  if (byMoments(own)) return stepByMoments(run, own);
   if (!settled) return;
 
   let c;
@@ -333,11 +377,42 @@ function step(run) {
     if (inVain(c) > (c.thrown ?? 0)) throwAway(run, c, (c.thrown = inVain(c)));
     if (c.mending && !c.unlearned) throwAway(run, c, `mend${c.clearing.n}`);
     c.unlearned = c.mending;
-    if (c.asking) ahead(run, c);
+    if (c.asking) {
+      run.phase = "confirm";
+      ahead(run, c);
+    }
     if (!over) return;
   } while (c.full);
   if (!c.gain) return finish(run, "rolled_back");
   upgrade(run, c);
+}
+
+/** The same for a result that is measured by moments of its use: it stays with the user's own task. */
+function stepByMoments(run, own) {
+  // A second version nobody handed in because everybody hangs says nothing about the first.
+  if (allHang(run)) return;
+  run.at = 0;
+  run.phase = own.first ? "optimize" : "review";
+  const state = goByMoments(run, own, (r) => !roundFits(r, own));
+  if (state === null) return;
+  if (state !== "gain") return finish(run, state);
+  // The task its lesson will be tried on is needed only now.
+  caseOf(run, 1);
+  if (run.cases[1]?.task) withoutLesson(run, run.cases[1]);
+  upgrade(run, own);
+}
+
+/**
+ * The task a lesson will be tried on, ahead of time. A step of it that failed for good is no reason
+ * to end a run that may never need it; whoever does need it asks again, and hears it then.
+ */
+function readyFor(run, k) {
+  try {
+    caseOf(run, k);
+    if (run.cases[k]?.task) withoutLesson(run, run.cases[k]);
+  } catch (err) {
+    if (!(err instanceof RunError) || err.why === "frozen") throw err;
+  }
 }
 
 /**
@@ -351,11 +426,12 @@ function climb(run) {
     const c = caseOf(run, k);
     if (!c || c.none) return c;
     c.base ??= withoutLesson(run, c)[0];
+    // Asked for at every look, for one that was lost is made once more.
+    wantWork(run, c.base, c.task);
     if (!doneJob(run, c.base) || !review(run, c)) return null;
     if (FULL - c.first.score.total > LITTLE && !c.full) {
       // The task its lesson will be tried on is written and measured in the meantime.
-      const next = caseOf(run, k + 1);
-      if (next?.standard && !isMeasured(c)) withoutLesson(run, next);
+      readyFor(run, k + 1);
       return c;
     }
   }
@@ -375,21 +451,35 @@ function learn(run, c) {
   return lesson;
 }
 
-/** Has a lesson tried on another task; returns that one once it is known. */
-function tryLesson(run, lesson, c) {
-  const other = (run.tried_on ??= trialCase(run, lesson, caseOf(run, run.at + 1), c) ?? undefined);
-  if (other) withLesson(run, lesson, other);
-  return other;
+/** The task a lesson is tried on, once it is known. */
+const triedOn = (run, lesson, c) =>
+  (run.tried_on ??= trialCase(run, lesson, caseOf(run, run.at + 1), c) ?? undefined);
+
+/**
+ * Whether a lesson can be followed by somebody who has only that and the task; false while he reads
+ * it, and when it went back to its author, which happens once.
+ */
+function followed(run, c, lesson, other) {
+  if (run.read) return true;
+  const steps = unclearIn(run, lesson, other);
+  if (!steps) return false;
+  run.read = { cannot: steps.length };
+  if (steps.length === 0) return true;
+  run.unclear = { steps, text: lesson.text };
+  writeAnew(run, c, "read");
+  return false;
 }
 
 /**
- * Both while the gain is still being confirmed, so that nobody waits for them afterwards. Four
- * programs are a high price for a gain that may be refused, so those tries wait.
+ * The lesson and a reader for it while the gain is still being confirmed, so that nobody waits for
+ * them afterwards; the tries as well, but for programs: four of those are a high price for a gain
+ * that may be refused.
  */
 function ahead(run, c) {
   try {
     const lesson = learn(run, c);
-    if (lesson && !isMeasured(c)) tryLesson(run, lesson, c);
+    const other = lesson && triedOn(run, lesson, c);
+    if (other && followed(run, c, lesson, other) && !isMeasured(c)) withLesson(run, lesson, other);
   } catch (err) {
     // Without a gain it is not missed; with one, `upgrade` meets the same error again.
     if (!(err instanceof RunError)) throw err;
@@ -398,22 +488,29 @@ function ahead(run, c) {
 
 /** What a lesson has led to so far, itself included. */
 const ofLesson = (c) => (step) =>
-  step === `${c.at}lesson` || /(^|-)with-\d$/.test(step) || step.startsWith("kept-");
+  step === `${c.at}lesson` || /(^|-)(with|read)-\d$/.test(step) || step.startsWith("kept-");
 
 /** Has a lesson that only made the answers longer written once more, before anybody judges them. */
 function shorten(run, c, lesson, { from, to }) {
   run.longer = { from, to, text: lesson.text };
-  letGo(run, setAside(run, ofLesson(c), "long"));
+  writeAnew(run, c, "long");
+}
+/** Puts a lesson aside, under a `mark`, and has another text written. */
+function writeAnew(run, c, mark) {
+  setAsideLesson(run, c, mark);
+  learn(run, c);
+}
+function setAsideLesson(run, c, mark) {
+  setAside(run, ofLesson(c), mark);
   delete run.lesson;
   delete run.tried_on;
-  learn(run, c);
 }
 
 /** The gain did not count, or something in it was wrong: what was learned from it counts for nothing. */
 function throwAway(run, c, mark) {
-  letGo(run, setAside(run, ofLesson(c), mark));
-  delete run.lesson;
-  delete run.tried_on;
+  setAsideLesson(run, c, mark);
+  delete run.read;
+  delete run.unclear;
 }
 
 /** What the author says is better, without what a judge doubted in the place it rests on. */
@@ -428,30 +525,36 @@ function borneOut(run, c, better) {
   );
 }
 
-/** From a confirmed gain to the new version, if the lesson does no harm on another task. */
+/** From a confirmed gain to the new version, if the lesson helps on another task. */
 function upgrade(run, c) {
   run.phase = "lesson";
   const lesson = learn(run, c);
-  if (!lesson) return;
   // The user has read these; a second text about the same result changes nothing about them.
-  if (!run.longer) Object.assign(run, { better: borneOut(run, c, lesson.better ?? []) });
-  if (!run.longer && lesson.causes) c.causes = lesson.causes;
-  // Better work on a harder task is nothing the user has asked for.
-  if (ending && c === run.cases[0] && !run.handover) {
+  if (lesson && !run.better) {
+    run.better = borneOut(run, c, lesson.better ?? []);
+    if (lesson.causes) c.causes = lesson.causes;
+  }
+  // The result is his as soon as this is known, also while the lesson is written once more. Better
+  // work on a harder task is nothing he has asked for.
+  if (run.better && c === run.cases[0] && !run.handover) {
     run.best = workOf(c.gain);
-    run.delivered = deliver(run);
+    run.delivered = run.copy ? deliver(run) : holdBack(run);
     run.handover = { asked: 0 };
   }
+  if (!lesson) return;
   run.phase = "try";
-  const other = tryLesson(run, lesson, c);
-  if (!other) return;
+  const other = triedOn(run, lesson, c);
+  if (!other || !followed(run, c, lesson, other)) return;
+  withLesson(run, lesson, other);
   const length = lengthsOf(run, lesson, other);
   if (!length) return;
   if (length.over && !run.longer) return shorten(run, c, lesson, length);
   run.check ??= tryOut(run, lesson, other) ?? undefined;
   if (!run.check) return;
-  if (!run.check.harmless) return finish(run, "rolled_back");
+  if (!run.check.helps) return finish(run, "rolled_back");
   const { base, ...shown } = run.lesson;
+  // Whoever tries a later lesson on this task has the trials that counted here.
+  const kept = sound(run, other, withoutLesson(run, other));
   run.adopted = { lesson: shown };
   finish(run, "improved", (record) =>
     accept(run.agent_dir, {
@@ -468,9 +571,9 @@ function upgrade(run, c) {
           : {
               title: other.title,
               task: other.task,
-              standard: other.standard,
+              standard: kept.standard,
               ...(other.key ? { key: other.key } : {}),
-              ...(isMeasured(other) ? { trials: frozenTrials(run, other) } : {}),
+              ...(isMeasured(kept) ? { trials: { trials: trialsNamed(run, trialSet(kept)) } } : {}),
             },
       },
     }),
@@ -481,11 +584,6 @@ function upgrade(run, c) {
 
 /** Ends a run with an outcome: the record beside the snapshots, the files for the user, the Agent given back. */
 function finish(run, outcome, write) {
-  if (!ending) {
-    run.ready = true;
-    return;
-  }
-  delete run.ready;
   run.outcome = outcome;
   run.agent = { from: run.baseline_version, to: run.baseline_version };
   const record = () => ({
@@ -512,10 +610,9 @@ function finish(run, outcome, write) {
     }
   }
   // What the user has got already is his: he may have worked on the files since.
-  if (!run.handover) {
-    run.best = bestOf(run.cases[0]);
-    run.delivered = deliver(run);
-  }
+  if (!run.handover) run.best = bestOf(run.cases[0]);
+  if (!run.handover) run.delivered = deliver(run);
+  else if (run.delivered.held) run.delivered = { ...deliver(run), late: true };
   run.status = "done";
   run.phase = "done";
   run.finished_at = new Date().toISOString();
@@ -539,7 +636,7 @@ function finish(run, outcome, write) {
         ...(x.wrong ? { wrong: x.wrong, corrected: Boolean(x.mended) } : {}),
         ...(x.upheld ? { upheld: x.upheld } : {}),
         ...(small ? { small } : {}),
-        ...(tally ? { trials: tally } : {}),
+        ...(tally ? { [byMoments(c) ? "situations" : "trials"]: tally } : {}),
         judges: judges.map(({ scores, ranking }) => ({
           from: scores[c.base].total,
           to: scores[step].total,
@@ -551,23 +648,56 @@ function finish(run, outcome, write) {
       .map((part) => reportText(run, part))
       .join("\n\n"),
   });
+  keepFaults(run);
+  leaveFolders(run);
+}
+
+/** Gives the Agent back and removes what only subagents needed; a run to be taken up keeps its Workspace. */
+function leaveFolders(run) {
   releaseAgent(run.agent_dir, run.run);
   clearTasks(run);
+  if (!canGoOn(run)) dropCopy(run);
+}
+
+/** Notes a fault in the mode's own scripts, so that a run that got over it does not hide it. */
+export const noteFault = (run, err) =>
+  (run.faults ??= []).push({ at: new Date().toISOString(), error: String(err?.stack ?? err) });
+
+/** Writes the faults of a run beside the snapshots, for whoever looks into it later. */
+export function keepFaults(run) {
+  if (!run.faults) return;
+  const { session, status, reason, request, language, started_at, finished_at, faults } = run;
+  const record = readRecord(run.agent_dir, run.run) ?? {
+    ...{ run: run.run, session, state: "closed", status, reason, request, language },
+    ...{ started_at, finished_at },
+  };
+  writeRecord(run.agent_dir, { ...record, faults });
+}
+
+/** Ends a run in which the mode's own scripts failed: with its best confirmed result, on the old version. */
+export function breakOff(run, err) {
+  noteFault(run, err);
+  run.broken = true;
+  fail(run, `a fault in the mode's own script: ${err?.message ?? err}`, "fault");
 }
 
 /**
  * The result the user gets for his task: the one with the confirmed gain. Without one it is what
  * the judges who looked into the gain gave the most points on average, else the first result. A
  * program that was not shown to be better does not take the first one's place, and neither does an
- * answer in which something was found wrong.
+ * answer in which something was found wrong or that keeps a wish of the user's less well.
  */
 function bestOf(c) {
   if (c.gain) return workOf(c.gain);
+  if (byMoments(c)) return c.corrected ?? c.base;
   if (c.standard && isMeasured(c)) return c.base;
   const scores = c.confirmed?.scores ?? {};
   return Object.keys(scores).reduce(
     (best, step) =>
-      scores[step].key !== false && scores[step].total > scores[best].total && !saysWrong(c, step)
+      scores[step].key !== false &&
+      scores[step].total > scores[best].total &&
+      !saysWrong(c, step) &&
+      !breaksWish(c, step)
         ? step
         : best,
     c.base,
@@ -579,7 +709,8 @@ const bestSoFar = (c) =>
   c.best &&
   c.best.step !== c.base &&
   !c.refuted?.includes(c.best.step) &&
-  !saysWrong(c, c.best.step)
+  !saysWrong(c, c.best.step) &&
+  !breaksWish(c, c.best.step)
     ? c.best.step
     : bestOf(c);
 
@@ -595,8 +726,11 @@ function deliver(run) {
     const content = fs.readFileSync(path.join(from, rel));
     try {
       const stat = fs.existsSync(target) ? fs.statSync(target) : null;
-      if (stat && fs.readFileSync(target).equals(content)) continue;
       const mine = stat && ours[rel] === hashOf(target);
+      if (stat && fs.readFileSync(target).equals(content)) {
+        if (mine) written.push(rel);
+        continue;
+      }
       if (stat && !mine && stat.mtimeMs > Date.parse(run.started_at)) {
         left.push(rel);
         continue;
@@ -609,51 +743,93 @@ function deliver(run) {
       left.push(rel);
     }
   }
+  // What came with the first result only, and what nobody has touched since, is no part of this one.
+  for (const rel of Object.keys(ours).filter(
+    (file) => !written.includes(file) && !left.includes(file),
+  )) {
+    const target = path.join(run.workspace, rel);
+    if (hashOf(target) === ours[rel]) fs.rmSync(target);
+    delete ours[rel];
+  }
   return { answer: path.join(frozenDir(run, run.best), "answer.md"), files: written, left };
+}
+
+/** The better result whose files come later, because subagents still work in the user's Workspace. */
+function holdBack(run) {
+  const files = listFiles(path.join(frozenWork(run, run.best), "files"));
+  const answer = path.join(frozenDir(run, run.best), "answer.md");
+  return { answer, files: [], left: [], ...(files.length > 0 ? { held: true } : {}) };
+}
+
+/**
+ * Puts the files of the first result into the Workspace while it is still being looked at, unless
+ * one of their names is there already: then the user's own stays, and they come with the final
+ * result. So they do where the subagents have no Workspace of their own (workspace.mjs), for some of
+ * them must not see this result. `{ files }`, with `taken` in these cases.
+ */
+function handFirst(run, step) {
+  const from = path.join(frozenWork(run, step), "files");
+  const files = listFiles(from);
+  const ours = (run.wrote ??= {});
+  if (!run.copy && files.length > 0) return { files, taken: true };
+  const there = files.filter((rel) => fs.existsSync(path.join(run.workspace, rel)));
+  // One that is as he left it was only read for the task.
+  const same = (rel) => hashOf(path.join(from, rel)) === hashOf(path.join(run.workspace, rel));
+  if (!there.every(same)) return { files, taken: true };
+  try {
+    for (const rel of files.filter((file) => !there.includes(file))) {
+      const target = path.join(run.workspace, rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(path.join(from, rel), target);
+      ours[rel] = hashOf(target);
+    }
+    return { files };
+  } catch {
+    return { files, taken: true };
+  }
 }
 
 /**
  * Ends a run before its time. A gain that was confirmed by then is not lost with it: the user gets
  * the better result and is told why the version stays.
  */
-function close(run, status, reason) {
+function close(run, status, reason, why) {
   const c = run.cases?.[run.at ?? 0];
   const byUser = stoppedByUser({ reason });
-  // One that only waits leaves this to the main Agent's hook, which has a word for the user.
-  if (byUser && !ending) {
-    run.ready = true;
-    saveRun(run);
-    return;
-  }
+  // An upgrade nobody could report is none.
+  if (readRecord(run.agent_dir, run.run)?.state === "applied") undo(run.agent_dir, run.run);
   if (run.status === "running" && c?.gain && !run.cut) {
-    if (ending) run.cut = { status, reason };
+    run.cut = { status, reason };
     try {
       finish(run, "rolled_back");
       saveRun(run);
       return;
     } catch {
-      // Not even the frozen result can be trusted any more.
+      // Not even the frozen result can be trusted any more, or the report cannot be written.
+      delete run.outcome;
     }
   }
-  if (byUser && run.cases && doneJob(run, "base")) {
+  if (run.cases && doneJob(run, "base") && !run.handover) {
     try {
-      run.best = bestSoFar(run.cases[0]);
+      // Who stops a run gets the best there is, and reads that its gain is not confirmed. A run
+      // that ends by itself falls back on what the user knows already.
+      run.best = byUser ? bestSoFar(run.cases[0]) : "base";
       run.delivered = deliver(run);
     } catch {
       delete run.delivered;
     }
   }
-  delete run.ready;
   run.status = status;
   run.reason = reason;
+  if (why) run.why = why;
   run.finished_at = new Date().toISOString();
-  releaseAgent(run.agent_dir, run.run);
-  clearTasks(run);
+  keepFaults(run);
+  leaveFolders(run);
   saveRun(run);
 }
 
-/** Ends a run that cannot go on. The Agent was never touched. */
-const fail = (run, reason) => close(run, "failed", reason);
+/** Ends a run that cannot go on, `why` for the user's own words. The Agent was never touched. */
+const fail = (run, reason, why) => close(run, "failed", reason, why);
 
 /** Ends a run the user stopped. The Agent was never touched. */
-export const stopRun = (run, reason) => close(run, "stopped", reason);
+export const stopRun = (run, reason, why) => close(run, "stopped", reason, why);

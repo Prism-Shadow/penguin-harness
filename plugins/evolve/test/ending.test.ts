@@ -5,7 +5,7 @@ import { BETTER, SKILL, SLOW, TASK, above, elsewhere, onStage, sends, stage } fr
 import { type Chat, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("stopping", () => {
   /** The first round is a gain, but too small a one to stop at. */
@@ -27,9 +27,8 @@ describe("stopping", () => {
     chat.until(() => chat.current().status !== "running", HELPED);
     expect(chat.current().status).toBe("stopped");
     expect(stage.bytes()).toEqual(before);
-    // He has cut the turn off; the better result there is comes with the next one.
-    chat.sendPlain("What happened?");
-    chat.endTurn("Let me see.");
+    // He has cut the turn off; the better result there is comes a moment later.
+    chat.pass(15);
     expect(chat.said.at(-1)).toContain("best result so far");
     expect(chat.event).toMatchObject({ status: "stopped" });
     // The Agent is free for the next one.
@@ -53,25 +52,29 @@ describe("stopping", () => {
 
   type Run = Record<string, any>;
   const STAGES: [string, (run: Run) => boolean, RegExp, Script?][] = [
-    ["before there is a result", () => true, /^You stopped the run before there was a result/],
+    ["before there is a result", () => true, /^You stopped the run, before there was a result/],
     [
       "while the first result is scored",
       (r) => r.told.includes("result"),
-      /the first result stands/,
+      /the first result above stands[^]*Nothing better was confirmed, no report follows/,
     ],
-    ["during the first round", (r) => r.phase === "optimize", /the first result stands/],
+    [
+      "during the first round",
+      (r) => r.phase === "optimize",
+      /the first result above stands[^]*Nothing better was confirmed, no report follows/,
+    ],
     [
       "while the score of the first round is still missing",
       (r) =>
         r.jobs.some(
           (j: Run) => j.step === "round-1" && fs.existsSync(path.join(j.dir, "passed.json")),
         ),
-      /the first result stands/,
+      /the first result above stands[^]*Nothing better was confirmed, no report follows/,
     ],
     [
       "while the first gain is being confirmed",
       (r) => r.cases[0].asking,
-      /the first result stands/,
+      /the first result above stands[^]*Nothing better was confirmed, no report follows/,
     ],
     [
       "while it goes on from a gain too small to stop at",
@@ -132,7 +135,7 @@ describe("stopping", () => {
     ["off", (chat: Chat) => chat.sendPlain("That is enough, no more of this")],
   ])("on the user's word ends the run, with the mode %s", (_, send) => {
     const chat = midway();
-    expect(send(chat)).toMatch(/`\S+\/evolve\/evolve stop`/);
+    expect(send(chat)).toMatch(/`"?\S+\/evolve\/evolve(\.cmd)?"? stop`/);
     chat.run("stop");
     expect(chat.current().status).toBe("stopped");
   });
@@ -166,9 +169,10 @@ describe("the limit of a run", () => {
     });
 
   it("leaves room for the lesson and its trial: a further round begins only if all of it still fits", () => {
-    // As a rule a round takes 330,000 of them, and the lesson with its trial 290,000.
-    expect(rounds(700_000)).toBe(2);
-    expect(rounds(500_000)).toBe(1);
+    // As a rule a round takes 330,000 of them, and the lesson with its trial 570,000. The
+    // tries without it, 220,000, are still to come.
+    expect(rounds(1_200_000)).toBe(2);
+    expect(rounds(800_000)).toBe(1);
   });
 });
 
@@ -210,6 +214,74 @@ describe("a crash", () => {
     expect(chat.said.at(-1)).toContain('outcome="improved"');
     expect(stage.version()).toBe(5);
     expect(stage.records()).toHaveLength(1);
+  });
+});
+
+describe("a fault in the mode's own script", () => {
+  /** A run whose state is damaged as soon as something is the case, played on from there. */
+  const damaged = (is: (run: Record<string, any>) => boolean, damage: object) => {
+    const before = stage.bytes();
+    const chat = stage.session();
+    // The judges come before the lesson, so that there is a gain the user has not heard of yet.
+    chat.next = (ids) => {
+      const judges = chat
+        .current()
+        .crew.filter((w: { for: string }) => /confirm/.test(w.for))
+        .map((w: { subagent: string }) => w.subagent);
+      return Math.max(
+        0,
+        ids.findIndex((id) => judges.includes(id)),
+      );
+    };
+    chat.send(TASK);
+    chat.start();
+    chat.until(() => is(chat.current().cases[0]), BETTER);
+    const file = path.join(chat.scratchpad, "EVOLVE.json");
+    fs.writeFileSync(file, JSON.stringify({ ...chat.current(), ...damage }));
+    // From here on nothing says who is at work.
+    chat.next = () => 0;
+    chat.play(BETTER);
+    expect(stage.bytes()).toEqual(before);
+    expect(chat.event).toMatchObject({ run: chat.current().run });
+    // The fault is not hidden by the run getting over it.
+    const [record] = stage.records();
+    expect(record!.faults[0].error).toMatch(/Error: [^]*\.mjs/);
+    // The conversation is not stuck, and the Agent is free.
+    const told = chat.said.length;
+    chat.sendPlain("Thanks");
+    chat.endTurn("You are welcome.");
+    expect(chat.said).toHaveLength(told + 1);
+    return chat;
+  };
+  /** What nothing in the script expects: news cannot be noted down any more. */
+  const NO_NEWS = { told: "all of it" };
+
+  it("ends the run with the better result when its gain is confirmed", () => {
+    const chat = damaged((own) => own.gain, NO_NEWS);
+    const [last] = chat.said.slice(-2);
+    expect(last).toContain("quality 12 improved");
+    expect(last).toContain("Your result went from 67 to 83 of 100 points");
+    expect(last).toContain(
+      "stays at version 4, because the run ended early through a fault of its own",
+    );
+    expect(chat.event).toMatchObject({ outcome: "rolled_back", from: 4, to: 4 });
+  });
+
+  it.each([
+    ["the report cannot be written", { language: "none" }],
+    ["it cannot even be told who is at work", { crew: 1 }],
+  ])("names the better result's file when %s", (_, damage) => {
+    const chat = damaged((own) => own.gain, damage);
+    const [, file] = /(?:as it stands here|the best answer there is): (\S+\.md)/.exec(chat.heard)!;
+    expect(fs.readFileSync(file!, "utf8")).toContain("quality 12 improved");
+  });
+
+  it("ends a run that has no gain yet with the first result", () => {
+    const chat = damaged((own) => own.first, NO_NEWS);
+    const [last] = chat.said.slice(-2);
+    expect(last).toMatch(
+      /quality 8[^]*because of a fault of its own, so the first result above stands/,
+    );
   });
 });
 

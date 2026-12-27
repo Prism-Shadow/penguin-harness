@@ -92,8 +92,16 @@ describe("a program made several times at once", () => {
         return true;
       },
     };
+    // He takes longer than anybody else.
+    chat.next = (ids) => {
+      const last = versions().at(-1)?.subagent;
+      return Math.max(
+        0,
+        ids.findIndex((id) => id !== last),
+      );
+    };
     chat.until(() => Boolean(own(chat).first), script);
-    expect(versions().at(-1)).toMatchObject({ state: "started" });
+    expect(versions().at(-1).state).not.toBe("done");
     chat.until(() => chat.current().told.includes("first"), script);
     expect(own(chat).chosen).toBeUndefined();
     chat.until(() => Boolean(own(chat).rounds?.length), script);
@@ -113,7 +121,7 @@ describe("a program made several times at once", () => {
     });
     expect(new Set(beside)).toEqual(new Set(["files", "message.md", "skill"]));
     for (const dir of dirs) {
-      expect(path.dirname(dir)).toBe(path.dirname(chat.scratchpad));
+      expect(path.resolve(path.dirname(dir))).toBe(path.dirname(chat.scratchpad));
       expect(fs.existsSync(dir)).toBe(false);
     }
     expect(chat.briefed.join()).not.toMatch(/evolve\/jobs\/\w+\/files/);
@@ -154,6 +162,38 @@ describe("a program made several times at once", () => {
       expect(open).toMatchObject({ "10.5": "42", "10.75": "43", "11.25": "45", "11.75": "47" });
       expect(own(chat).found).toMatchObject({ undecided: 0, nobodys: 0 });
       expect(own(chat).found.wrong).toBeGreaterThanOrEqual(4);
+    });
+
+    it("has those decided first on which the best one parts from the first, whatever the others print", () => {
+      // The best one is right everywhere, and the first alone is wrong from ten on. The other two
+      // are wrong below ten, on more inputs than can be worked out beside those.
+      const small = Array.from({ length: 13 }, (_, i) => String((i + 1) / 2 + 1 / 16));
+      const large = Array.from({ length: 13 }, (_, i) => String(i + 10 + 1 / 16));
+      const raised: string[] = [];
+      const chat = play({
+        files: (kind, nth) =>
+          program(kind !== "work" || nth === 1 ? "n < 10" : nth === 0 ? "yes" : "n < 0"),
+        inputs: [small, large, small.map((n) => `${n}5`)],
+        act: ({ kind, dir }) => {
+          if (kind !== "decide") return;
+          for (const row of Object.values<any>(json(dir, "decided.json")))
+            raised.push(row.stdin[0]);
+        },
+      });
+      expect(own(chat).chosen.step).toBe("more-1");
+      expect(raised.length).toBeLessThan(small.length * 2 + large.length);
+      expect(raised).toEqual(expect.arrayContaining(large));
+    });
+
+    it("says of no more of them that the best one failed them than it says were added", () => {
+      // The tests kept from its author hold 11.25 as well, and are there before a third has
+      // worked out 10.5, so 11.25 is not added again.
+      const [mine, ...others] = authors(300);
+      const chat = play({
+        guard: [[{ ...trial(11.25), hard: "limit" }, ...mine!], ...others],
+        solve: ([line]) => (line === "10.5" ? "99" : right(Number(line))),
+      });
+      expect(own(chat).found).toMatchObject({ raised: 4, kept: 3, wrong: 3 });
     });
 
     it("has them decided by somebody who is told neither which version printed what nor how many did", () => {

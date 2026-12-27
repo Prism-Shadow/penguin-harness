@@ -23,6 +23,7 @@
 import { sessionRunning } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, StreamModel } from "@prismshadow/penguin-web/internal";
 import { parseBackgroundTaskDoneMessage } from "./agent-handoff";
+import { startsQuietly } from "./quiet-tasks";
 
 /** Marker tag of a harness completion notice; the cheap prefilter before the marker parse. */
 const BACKGROUND_DONE_TAG = "background_task_done";
@@ -67,11 +68,13 @@ export interface TopologyNode {
  * to the Task that launched the background work — slicing there would split a background
  * subagent's spawn from its completion and reset the panel the moment the report lands. A
  * STEERED notice never gets here as user_text at all: the reducer gives it its own
- * `background_notice` kind, which starts nothing anywhere.
+ * `background_notice` kind, which starts nothing anywhere. A Task that only starts subagents for a
+ * running flow (startsQuietly) belongs to the one before it as well, or the panel would open
+ * again, after the person closed it, with every start.
  */
 function isScopeStart(item: ChatItem): boolean {
   if (item.kind === "user_image") return true;
-  if (item.kind !== "user_text") return false;
+  if (item.kind !== "user_text" || startsQuietly(item)) return false;
   // Cheap reject first: these predicates run over every item on every render, and the marker
   // parse is two full-text regex scans — only text that actually carries the tag pays for it.
   if (!item.text.includes(`[${BACKGROUND_DONE_TAG}]`)) return true;

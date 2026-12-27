@@ -1,9 +1,10 @@
 /**
  * The wait between two Tasks of a one-shot run (Session.runUntilQuiescent): the Task has ended,
  * but background work that will report back is still outstanding, so the caller's final answer
- * is not in yet. The wait ends in one of three ways:
+ * is not in yet. The wait ends in one of four ways:
  * - input for the next Task: queued completion notices, plus any steering a caller sent while
  *   no Task was running to take it (Session.steer hands it here);
+ * - `woken`: a stop hook wants to be asked again now (Session.hookWakeDue);
  * - quiescence: nothing queued, nothing outstanding — the run is over;
  * - the caller's abort signal.
  *
@@ -17,11 +18,13 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 export interface QuiescenceSource {
   /** Takes the queued completion notices as Task input (Session.takeBackgroundNotices). */
   takeNotices(): AmspRecord[];
+  /** Whether a stop hook is to be asked again now. */
+  woken?(): boolean;
   /** Whether a notice is queued or reporting work is still running (Session.hasOutstandingBackgroundWork). */
   outstanding(): boolean;
 }
 
-export type QuiescenceOutcome = { input: AmspRecord[] } | "quiet" | "aborted";
+export type QuiescenceOutcome = { input: AmspRecord[] } | "woken" | "quiet" | "aborted";
 
 export class QuiescenceWait {
   private steering: AmspRecord[][] = [];
@@ -61,6 +64,7 @@ export class QuiescenceWait {
       const notices = this.source.takeNotices();
       const steering = this.steering.splice(0).flat();
       if (notices.length > 0 || steering.length > 0) return { input: [...notices, ...steering] };
+      if (this.source.woken?.()) return "woken";
       if (!this.source.outstanding()) return "quiet";
       await new Promise<void>((resolve) => {
         const done = () => {

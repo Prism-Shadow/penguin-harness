@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { BETTER, SLOW, TASK, onStage, prop, stage, total } from "./play";
+import { BETTER, SLOW, TASK, onStage, prop, stage } from "./play";
 import { RUNS, standard } from "./program";
 import { factual, lessonMeta, skillLesson, type Script } from "./stage";
 
@@ -10,7 +9,7 @@ vi.setConfig(SLOW);
 onStage();
 
 describe("the main Agent's part in a run", () => {
-  it("is to speak once for every new score, with whatever else has happened by then", () => {
+  it("is to speak once for every new count, with whatever else has happened by then", () => {
     const chat = stage.session();
     const told: string[] = [];
     chat.words = (input) => {
@@ -18,12 +17,8 @@ describe("the main Agent's part in a run", () => {
       if (news) told.push(news);
       return news ?? "";
     };
-    chat.evolve(TASK, { ...BETTER, first: 4, rounds: [4, 12] });
-    expect(told).toEqual([
-      expect.stringMatching(/^The first result scored 50 of 100(?!.*Round)/),
-      expect.stringContaining("Round 1 brought no gain"),
-      expect.stringContaining("Round 2: 50 → 83 points."),
-    ]);
+    chat.evolve(TASK, BETTER);
+    expect(told).toEqual([expect.stringMatching(/in 60 situations .* handles 32 of them/)]);
   });
 
   const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
@@ -33,58 +28,24 @@ describe("the main Agent's part in a run", () => {
     checkKey: [found, found],
     concludes: () => "60",
   };
-  /**
-   * The start, the first result, its score, the rounds, the better result, what became of the
-   * version. A first round that is a gain is told as the better result.
-   */
-  it.each<[string, number, Script, object?]>([
-    ["is judged", 1, BETTER],
-    ["has a key conclusion", 1, facts, { context: "", criteria: factual }],
-    [
-      "has a key conclusion and its first gain refused",
-      2,
-      { ...facts, rounds: [12, 14], confirms: [0, -10, 0, 0] },
-      { context: "", criteria: factual },
-    ],
-    ["has no second of its kind", 1, { ...BETTER, alone: true }],
-    ["needs three rounds", 3, { ...BETTER, first: 4, rounds: [4, 4, 12] }],
-    ["has its first gain refused", 2, { ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] }],
-  ])("is called for no more than its messages when a task %s", (_, rounds, script, setup) => {
+  /** The start, the first result, its count, the better result, what became of the version. */
+  it.each<[string, Script, object?]>([
+    ["is a matter of taste", BETTER],
+    ["has a key conclusion", facts, { context: "", criteria: factual }],
+    ["has no second of its kind", { ...BETTER, alone: true }],
+  ])("has nothing to say beside its five messages when a task %s", (_, script, setup) => {
     const chat = stage.session();
     const report = chat.evolve(TASK, script, setup);
     expect(prop(report, "outcome")).toBe("improved");
-    expect(total(report)).toHaveLength(rounds + 1);
-    const messages = rounds === 1 ? 5 : 5 + rounds;
-    expect(chat.said).toHaveLength(messages);
-    expect(chat.asked).toBe(messages - 1);
+    expect(chat.said).toHaveLength(5);
+    // Beside them it is only asked when there is somebody to start.
+    expect(chat.asked - 5).toBeLessThanOrEqual(chat.started.length);
   });
 
-  it("is not needed to pass a job on: whoever waits for it hears of it by himself", async () => {
+  it("begins with telling the user how long it may take and that he can go on talking or stop it", () => {
     const chat = stage.session();
     chat.send(TASK);
-    chat.start();
-    const { asked } = chat;
-    const workers = [...chat.working.values()];
-    const waits = workers.find((w) => w.waits)!.waits!;
-    const heard = new Promise<string>((done) => {
-      const waiting = spawn(waits);
-      let out = "";
-      waiting.stdout.on("data", (text) => (out += text));
-      waiting.on("close", () => done(out));
-    });
-    const base = workers.find((w) => !w.waits)!;
-    stage.perform(base.dir, BETTER);
-    chat.childSays(base.dir, stage.answer);
-    chat.childEnds(base.session);
-    const brief = /written here: (.*)/.exec(await heard)![1]!;
-    expect(fs.readFileSync(brief, "utf8")).toContain(TASK);
-    expect(chat.asked).toBe(asked);
-  });
-
-  it("begins with telling the user that he can go on talking", () => {
-    const chat = stage.session();
-    chat.send(TASK);
-    expect(chat.begin()).toContain("he can keep talking to you");
+    expect(chat.begin()).toMatch(/more than half an hour\. You can keep talking, or stop it/);
   });
 
   it.each([
@@ -123,24 +84,26 @@ describe("the main Agent's part in a run", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
-  it("names each subagent for the user by its part, but does not tell a judge which result is new", () => {
+  it("names each subagent for the user by its part, but does not tell a reader or a judge which result is new", () => {
     const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
     const chat = stage.session();
     chat.evolve(
       TASK,
-      { ...BETTER, rounds: [8, 12], key: [found, found], concludes: () => "60" },
+      { ...BETTER, key: [found, found], concludes: () => "60" },
       { context: "", criteria: factual },
     );
     expect(chat.started).toEqual(
       expect.arrayContaining([
-        "Score the first answer",
-        "Round 2: improve the answer",
-        "Round 2: score the answer",
-        "Confirm the gain",
+        "Use the result in many situations",
+        "Check what the readers would do",
+        "Look again at what was called wrong",
+        "Look for wrong statements",
         "Try a task the new way",
       ]),
     );
-    const judges = chat.briefed.filter((_, i) => /score|gain|new way/i.test(chat.started[i]!));
+    const judges = chat.briefed.filter((_, i) =>
+      /^(Use|Check|Look)|new way/.test(chat.started[i]!),
+    );
     expect(judges.join()).not.toMatch(/Round|Confirm|new way/);
   });
 
@@ -177,30 +140,27 @@ describe("the main Agent's part in a run", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
-  it("lets those who only wait go home before its last message, which stops nobody but who is at work", () => {
+  it("stops whoever is still at work in its last message, and nobody else", () => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
     chat.until(() => Boolean(chat.current().cases[0].first), BETTER);
-    const waiting = chat.reallyWait();
-    expect(waiting.length).toBeGreaterThan(0);
+    const [busy, home] = [[...chat.working.keys()], chat.current().crew.length];
+    expect(home).toBeGreaterThan(busy.length);
     chat.sendPlain("Enough now");
     chat.heard = "";
     chat.run("stop");
     chat.endTurn("Stopped.");
-    const busy = chat
-      .current()
-      .crew.filter((w: { over?: boolean }) => !w.over)
-      .map((w: { subagent: string }) => w.subagent);
-    for (const id of waiting) expect(chat.heard).not.toMatch(new RegExp(`${id}\\b`));
-    for (const id of busy) expect(chat.heard).toMatch(new RegExp(`${id}\\b`));
+    const [, ids] = /all in one go: ([\w, -]+)\. /.exec(chat.heard)!;
+    expect(ids!.split(", ").sort()).toEqual(busy.sort());
+    expect(chat.working.size).toBe(0);
   });
 
-  it("has others started for those who waited when the server went down", () => {
+  it("has the work done over of those who were at it when the server went down", () => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
-    chat.loseThoseWhoWait();
+    chat.loseAll();
     chat.play(BETTER);
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
@@ -222,14 +182,16 @@ describe("the main Agent's part in a run", () => {
     expect(prop(chat.evolve(TASK, BETTER), "outcome")).toBe("improved");
   });
 
-  it("is asked for again when it did not start the subagents, and then given up", () => {
+  it("is asked for again when it did not start the subagents, less and less often, and then given up", () => {
     const chat = stage.session();
     chat.deaf = true;
     chat.send(TASK);
     chat.start();
-    expect(chat.event).toMatchObject({ status: "stopped" });
+    const { asked } = chat;
+    chat.play(BETTER);
     expect(chat.current().reason).toContain("could not be started");
-    expect(chat.asked).toBeLessThan(6);
+    expect(chat.asked - asked).toBeLessThan(8);
+    expect(chat.heard).toMatch(/because its subagents could not be started/);
   });
 });
 
@@ -265,16 +227,16 @@ describe("the figures of the report", () => {
 
   it("are asked for once more when it changed one, and the run is over with the right ones", () => {
     const { chat, nth } = evolve((text, n) =>
-      n === 1 ? text.replace("[67,83]", "[67,99]") : text,
+      n === 1 ? text.replace("[40,60]", "[40,79]") : text,
     );
     expect(nth).toBe(3);
-    expect(chat.said.at(-2)).toContain("[67,83]");
+    expect(chat.said.at(-2)).toContain("[40,60]");
     expect(chat.current().handover.check).toBe("corrected");
   });
 
   it("are asked for only once; what is still wrong then stands in the run's record", () => {
     const { chat, nth } = evolve((text) =>
-      text.replace("[67,83]", "[67,99]").replace('"to":5', '"to":6'),
+      text.replace("[40,60]", "[40,79]").replace('"to":5', '"to":6'),
     );
     expect(nth).toBe(4);
     expect(chat.current().handover.check).toBe("wrong");

@@ -88,6 +88,27 @@ describe("runStopHooks", () => {
     expect(JSON.stringify(events)).not.toContain("again");
   });
 
+  it("says on the event which Task ends with its calls, for the one that is carried out", async () => {
+    const starts = async () => ({
+      decision: "continue" as const,
+      input: "start it",
+      callsOnly: true as const,
+      output: { round: 2 },
+    });
+    const { events, ending } = await runStopHooks(
+      [
+        { name: "flow", run: starts },
+        { name: "late", run: starts },
+      ],
+      stopInput(),
+    );
+    expect(ending).toEqual({ callsOnly: true });
+    expect(events.map((e) => (e.payload as HookPayload).output)).toEqual([
+      { round: 2, calls_only: true },
+      { round: 2 },
+    ]);
+  });
+
   it("hands a subagent request to the spawner and records the child's session id; a missing or failing spawner is recorded", async () => {
     const asks: HookSubagentRequest[] = [];
     const hook: StopHook = {

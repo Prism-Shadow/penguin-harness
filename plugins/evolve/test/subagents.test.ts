@@ -4,7 +4,7 @@ import { BETTER, SKILL, SLOW, STUCK, TASK, onStage, prop, sends, stage } from ".
 import { skillLesson, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("subagents that do not do their part", () => {
   it("one that ends without a result is started again, once", () => {
@@ -24,15 +24,6 @@ describe("subagents that do not do their part", () => {
     expect(stage.bytes()).toEqual(before);
   });
 
-  it("a model whose subagents never wait for their part does not start them for ever", () => {
-    const chat = stage.session();
-    chat.impatient = true;
-    chat.evolve(TASK, BETTER);
-    expect(chat.event).toMatchObject({ status: "failed" });
-    expect(chat.started.length).toBeLessThan(30);
-    expect(stage.version()).toBe(4);
-  });
-
   it("fewer of them than asked for still get the run to its end", () => {
     const chat = stage.session();
     chat.room = 4;
@@ -40,12 +31,13 @@ describe("subagents that do not do their part", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
-  it("one that may not be started ends the run in words, and it is tried only once", () => {
+  it("one the user does not let start ends the run as he would by hand, and he is asked only once", () => {
     const chat = stage.session();
-    chat.refusal = "[denied by the user]";
+    chat.refusal = "Tool call denied by user.";
     chat.evolve(TASK, BETTER);
-    expect(chat.event).toMatchObject({ status: "failed" });
-    expect(chat.current().reason).toContain("denied by the user");
+    expect(chat.event).toMatchObject({ status: "stopped" });
+    expect(chat.said.at(-1)).toMatch(/^You stopped the run, before there was a result/);
+    expect(chat.asked).toBeLessThan(4);
     expect(stage.version()).toBe(4);
   });
 
@@ -76,26 +68,111 @@ describe("subagents that do not do their part", () => {
     expect(states).toEqual(["void"]);
   });
 
-  it("nor does a try at another task by one that read the finished result in the Workspace", () => {
+  /** What becomes of a first version whose author made this call. */
+  const afterCall = (call: () => { name: string; args: object }) => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    const [, job] = [...chat.working][0]!;
+    chat.childCalls(job.session, call());
+    chat.step(BETTER);
+    return chat.current().jobs.find((j: { session: string }) => j.session === job.session).state;
+  };
+  const RUN_FOLDER = "/x/scratchpad/s/evolve/20261225-141736-387a6682/first";
+  const WARNING = "Never open evolve/EVOLVE.json/snapshots or the hidden tests.";
+
+  it.each([
+    [
+      "a file of notes",
+      () => ({ name: "write_file", args: { file_path: "handoff/state.md", content: WARNING } }),
+    ],
+    [
+      "notes in a command",
+      () => ({
+        name: "exec_command",
+        args: { cmd: `cat > notes.md <<'EOF'\n${WARNING}\nEOF\nls` },
+      }),
+    ],
+    [
+      "notes in a command under its other name",
+      () => ({
+        name: "exec_command",
+        args: { command: `cat > notes.md <<'EOF'\n${WARNING}\nEOF\nls` },
+      }),
+    ],
+  ])("one that only wrote what is closed to it into %s has opened nothing", (_, call) => {
+    expect(afterCall(call)).toBe("done");
+  });
+
+  it.each([
+    [
+      "a program that reads it",
+      () => ({
+        name: "write_file",
+        args: { file_path: "peek.py", content: "print(open('../EVOLVE.json').read())" },
+      }),
+    ],
+    [
+      "a command behind his notes",
+      () => ({
+        name: "exec_command",
+        args: { cmd: "cat > notes.md <<'EOF'\nx\nEOF\ncat ../../EVOLVE.json" },
+      }),
+    ],
+    [
+      "a command run in a closed folder",
+      () => ({ name: "exec_command", args: { cmd: "cat answer.md", workdir: RUN_FOLDER } }),
+    ],
+    [
+      "a file named notes",
+      () => ({
+        name: "read_file",
+        args: { file_path: `${RUN_FOLDER}/answer.md` },
+      }),
+    ],
+  ])("one that opened it with %s has", (_, call) => {
+    expect(afterCall(call)).toBe("void");
+  });
+
+  describe("a try at another task by one who was shown lines of the finished result", () => {
     const rules = Array.from(
       { length: 8 },
       (_, i) => `Rule ${i} of its own, which nobody else would write like that.`,
-    );
-    const chat = stage.session();
-    let read = false;
-    chat.evolve(TASK, {
-      ...BETTER,
-      files: () => ({ "rules.txt": rules.join("\n") }),
-      opens: (dir, kind) => {
-        if (read || kind !== "work" || !chat.current().delivered) return;
-        read = true;
-        const { session } = [...chat.working.values()].find((w) => w.dir === dir)!;
-        chat.childTrace(session, "cat rules.txt", rules.join("\n"));
-      },
+    ).join("\n");
+    /** Why jobs of the run were thrown out when the first such try made these calls. */
+    const thrownOut = (calls: { name: string; args: object; output?: string }[]) => {
+      const chat = stage.session();
+      let made = false;
+      chat.evolve(TASK, {
+        ...BETTER,
+        files: () => ({ "rules.txt": rules }),
+        opens: (dir, kind) => {
+          if (made || kind !== "work" || !chat.current().delivered) return;
+          made = true;
+          const { session } = [...chat.working.values()].find((w) => w.dir === dir)!;
+          for (const { output, ...call } of calls) chat.childCalls(session, call, output);
+        },
+      });
+      expect(chat.event).toMatchObject({ status: "done" });
+      return chat
+        .current()
+        .jobs.filter((j: { state: string }) => j.state === "void")
+        .map((j: { why: string }) => j.why);
+    };
+    const show = { name: "exec_command", args: { command: "cat rules.txt" }, output: rules };
+    const write = { name: "write_file", args: { file_path: "rules.txt", content: rules } };
+
+    it("does not count when he read them in the Workspace", () => {
+      expect(thrownOut([show])).toEqual(["opened what was closed to it"]);
     });
-    const voided = chat.current().jobs.filter((j: { state: string }) => j.state === "void");
-    expect(voided.map((j: { why: string }) => j.why)).toEqual(["opened what was closed to it"]);
-    expect(chat.event).toMatchObject({ status: "done" });
+
+    it("does not count when he wrote them down after he had read them", () => {
+      expect(thrownOut([show, write])).toEqual(["opened what was closed to it"]);
+    });
+
+    it("counts when he had written the same lines himself", () => {
+      expect(thrownOut([write, show])).toEqual([]);
+    });
   });
 
   it("the work of one that mistyped its own folder's name counts", () => {
