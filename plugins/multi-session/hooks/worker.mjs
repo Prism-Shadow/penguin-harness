@@ -17,8 +17,8 @@ emit({
 The user handed you this from another conversation and sees how you stand on a board there. When the work is over, and only then, say what came of it in one line in the user's language, in plain words (the shell reads backticks and $), then give your reply:
 
 penguin worker report done "<what is there now>"
+penguin worker report failed "<what stopped you, and what would help>"
 penguin worker report question "<what the user has to decide>"
-penguin worker report failed "<what stopped you>"
 
-A choice that is the user's to make is a question: report it, ask it in your reply and end your turn.`,
+failed: the work is not done because something is missing, broken or not allowed, even if the user could put it right. question: nothing is in the way but a choice between ways to do the work, and the choice is the user's; ask it in your reply and end your turn.`,
 });
