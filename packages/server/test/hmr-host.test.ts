@@ -174,7 +174,6 @@ describe("HmrHost.ensure(): single-flight first boot", () => {
     const root = t.root;
     freshRoot = root;
     t.deps.hmr.dispose();
-    t.deps.channels.dispose();
     t.deps.db.close();
     t = undefined;
 
@@ -219,7 +218,6 @@ describe("HmrHost.ensure(): single-flight first boot", () => {
     const root = t.root;
     freshRoot = root;
     t.deps.hmr.dispose();
-    t.deps.channels.dispose();
     t.deps.db.close();
     t = undefined; // already torn down by hand; skip the normal cleanup() (it would rm(root))
 
@@ -285,7 +283,6 @@ describe("HmrHost: code persists across a restart, state does not", () => {
     const root = t.root;
     freshRoot = root;
     t.deps.hmr.dispose();
-    t.deps.channels.dispose();
     t.deps.db.close();
     t = undefined; // torn down by hand; skip cleanup() (it would rm(root))
 
@@ -1041,7 +1038,6 @@ describe("double fault: the upgrade channel survives a failed push whose recover
     const root = t.root;
     freshRoot = root;
     t.deps.hmr.dispose();
-    t.deps.channels.dispose();
     t.deps.db.close();
     t = undefined; // torn down by hand; skip cleanup() (it would rm(root))
 

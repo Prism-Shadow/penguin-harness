@@ -89,14 +89,9 @@ import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents
 import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
 import { HomeRedirect } from "@prismshadow/penguin-library-organization/web/company/home-redirect";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
-import {
-  CompanyProvider,
-  companyUserEvents,
-} from "@prismshadow/penguin-library-organization/web/company/company-state";
+import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortcut-runtime";
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
-import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
-import { scheduleUserEvents } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
 import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
@@ -114,14 +109,12 @@ import {
 import { messagingRowAction } from "@prismshadow/penguin-library-messaging/web/session-row-action";
 import { scheduledRowMark } from "@prismshadow/penguin-library-session/web/schedules/session-row-mark";
 import { browseFilesAction } from "@prismshadow/penguin-library-session/web/dock/browse-files";
-import type { UserEventHandler } from "../src/state/user-events";
 import { DockModule } from "@prismshadow/penguin-library-session/web/dock/module";
 import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 
 let pages: readonly WebAppPage[] = [];
 let sessionProviders: readonly Contributed[] = [];
 let layers: readonly Contributed[] = [];
-let userEvents: readonly UserEventHandler[] = [];
 let sidebarSlots: Readonly<Record<string, readonly Contributed[]>> = {};
 let rows: RowExtensions | null = null;
 let sessionListSection: unknown = null;
@@ -142,7 +135,6 @@ beforeAll(async () => {
       pages = pageTableOf(contributions.pages ?? []);
       sessionProviders = contributions.sessionProviders ?? [];
       layers = contributions.layers ?? [];
-      userEvents = webApp.userEventHandlers.all();
       webApp.webApp = { Root: () => null };
     },
   });
@@ -339,10 +331,6 @@ describe("the booted shell slots", () => {
     expect(codeByOrder(layers.filter((layer) => layer.data.area === "page"))).toEqual([
       AppCenterWindows,
     ]);
-  });
-
-  it("dispatches user events to company, the built-in browser and schedules, in that order", () => {
-    expect(userEvents).toEqual([companyUserEvents, builtinBrowserUserEvents, scheduleUserEvents]);
   });
 });
 

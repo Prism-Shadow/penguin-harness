@@ -11,16 +11,11 @@
 import { Hono } from "hono";
 import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type {
-  Access,
-  ProjectConfigStore,
-  ProjectEvents,
-} from "@prismshadow/penguin-library-project";
+import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hmr } from "../hmr/capabilities.js";
 import type { Machines } from "../machines/service.js";
 import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
-import type { ToolBindingsChangedEvent } from "@prismshadow/penguin-library-model";
 import { toolModelBindingRoutes } from "@prismshadow/penguin-library-model/tool-model-bindings-routes";
 import {
   ToolModelBindings,
@@ -76,7 +71,6 @@ export class ToolModelBindingsProvider {
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly access!: Access;
   @Use() private readonly machines!: Machines;
-  @Use() private readonly projectEvents!: ProjectEvents;
   @Provide() toolModelBindings!: ToolModelBindings;
   @Bind("ToolModelBindingsProvider.routes") routes!: Hono<AppEnv>;
 
@@ -102,18 +96,11 @@ export class ToolModelBindingsProvider {
       );
     };
     this.toolModelBindings = toolModelBindingsOver(this.projectConfig, declared);
-    const changed = (projectId: string) => {
-      this.projectEvents.notifyProjectUsers(projectId, {
-        type: "tool_bindings_changed",
-        projectId,
-      } satisfies ToolBindingsChangedEvent);
-    };
-    this.projectConfig.setConnectToolBindings({ declared, changed });
+    this.projectConfig.setConnectToolBindings({ declared, changed: () => undefined });
     this.routes = toolModelBindingRoutes({
       bindings: this.toolModelBindings,
       access: this.access,
       changed: (projectId) => {
-        changed(projectId);
         // The machines this Project uses run its tools against their own copy of the table.
         void this.machines.syncConfigEverywhere(projectId);
       },

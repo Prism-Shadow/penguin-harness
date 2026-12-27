@@ -27,6 +27,9 @@ import { forwardToMachine } from "@prismshadow/penguin-library-machine/proxy";
 import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-relay";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access, Projects } from "@prismshadow/penguin-library-project";
+import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { streamRevocation } from "../http/sse.js";
 import type { UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import type { Paths } from "../hmr/capabilities.js";
 import type { Machines } from "../machines/service.js";
@@ -219,6 +222,8 @@ export class WorkbenchRoutes {
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly projects!: Projects;
   @Use() private readonly machines!: Machines;
+  @Use() private readonly liveStreams!: LiveStreams;
+  @Use() private readonly auth!: Auth;
   @Bind("WorkbenchesModule.routes") routes!: Hono<AppEnv>;
   @Bind("WorkbenchesModule.appCenterRoutes") appCenterRoutes!: Hono<AppEnv>;
   /** The manifest on its own auth-less gate, ahead of the session gate — see manifestRoutes. */
@@ -236,6 +241,11 @@ export class WorkbenchRoutes {
       workbenches: this.workbenches,
       prefs: this.prefs,
       projects: this.projects,
+      revocation:
+        this.liveStreams !== undefined && this.auth !== undefined
+          ? (c, user) =>
+              streamRevocation(c, user, { liveStreams: this.liveStreams, auth: this.auth })
+          : undefined,
     });
     // The manifest answers without a session (see manifestRoutes): it reads only the
     // workbench's own registration — its name, version, tabs and icon — nothing per-user.

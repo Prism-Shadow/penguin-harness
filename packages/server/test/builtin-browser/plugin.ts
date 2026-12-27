@@ -47,3 +47,50 @@ export function browserPlugin(port?: BrowserShellPort): PluginHost {
   });
   return host;
 }
+
+/** Subscribes to `GET /api/builtin-browser/events` over HTTP SSE and resolves once `hello` arrives. */
+export async function subscribeBrowserEvents<T = unknown>(
+  app: { request(input: string, init?: RequestInit): Response | Promise<Response> },
+  cookie: string,
+  out: T[],
+  host = false,
+): Promise<() => void> {
+  const ac = new AbortController();
+  const res = await app.request(
+    host ? "/api/builtin-browser/events?host=1" : "/api/builtin-browser/events",
+    { headers: { cookie }, signal: ac.signal },
+  );
+  if (res.status !== 200 || !res.body) {
+    throw new Error(`GET /api/builtin-browser/events failed (${res.status})`);
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  let ready!: () => void;
+  const opened = new Promise<void>((r) => (ready = r));
+  void (async () => {
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        for (let sep = buf.indexOf("\n\n"); sep !== -1; sep = buf.indexOf("\n\n")) {
+          const block = buf.slice(0, sep);
+          buf = buf.slice(sep + 2);
+          const dataLine = block.split("\n").find((l) => l.startsWith("data:"));
+          if (!dataLine) continue;
+          const parsed = JSON.parse(dataLine.slice(5).trim()) as { type?: string };
+          if (parsed.type === "hello") ready();
+          else out.push(parsed as T);
+        }
+      }
+    } catch {
+      // Closed on teardown.
+    }
+  })();
+  await opened;
+  return () => {
+    ac.abort();
+    void reader.cancel().catch(() => undefined);
+  };
+}

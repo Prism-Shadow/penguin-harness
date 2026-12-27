@@ -108,8 +108,8 @@ describe("a running Task's held inputs on the machine leg", () => {
           liveRun: () => null,
           pendingInputs: () => [prompt, image, unwritten],
           pendingBootstrap: () => [],
+          streamCursor: () => "e1-9",
         },
-        channels: { get: () => ({ lastEventId: "e1-9" }) as never },
       }),
     );
     const res = await app.request(`/api/sessions/${S}/history-lines?tailLimit=20`);

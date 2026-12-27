@@ -5,13 +5,11 @@ import { mainPanelDefinition as mainPanelschedules } from "./main-dock-panel";
  * dock's scheduled-tasks panel (schedule-dock-panel.tsx).
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
-import { scheduleUserEvents } from "./schedule-store";
 import { scheduledRowMark } from "./session-row-mark";
 import { ScheduleDockPanel } from "./schedule-dock-panel";
 
 @Module({
   contributes: {
-    "SessionsModule.userEvents": [{ id: "schedules.events", order: 30 }],
     "SessionListModule.rowActions": [{ id: "schedules.mark", order: 20 }],
     "DockModule.panels": [
       {
@@ -26,7 +24,6 @@ import { ScheduleDockPanel } from "./schedule-dock-panel";
   },
 })
 export class SchedulesModule {
-  @Bind("schedules.events") events = scheduleUserEvents;
   @Bind("schedules.mark") mark = scheduledRowMark;
   @Bind("schedules.panel") panel = { mainDefinitions: [mainPanelschedules] };
 }

@@ -296,7 +296,7 @@ describe("streams", () => {
         .run("2000-01-01T00:00:00.000Z", userId);
       await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
       expect((await s.closed()).code).toBe(1008);
-      expect(t.deps.channels.get(`user:${userId}`).subscriberCount).toBe(0);
+      expect(t.deps.hostEvents.subscriberCount).toBe(0);
       expect((await apiClient(t.app, login.cookie).get("/api/me")).status).toBe(401);
     } finally {
       vi.useRealTimers();

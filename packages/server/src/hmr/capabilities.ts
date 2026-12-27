@@ -26,7 +26,6 @@ import type { ServerConfig } from "../config.js";
 import type { AuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import {
-  Channels,
   Clock,
   Config,
   HmrControl,
@@ -35,7 +34,7 @@ import {
   Proxy,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
-import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
+import { HostEvents, HostNotifier } from "../http/host-events.js";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
 import type { PlatformApi } from "./platform.js";
@@ -100,7 +99,6 @@ interface HmrInterfaces extends Interfaces {
   family: string;
   config: MembersOf<ServerConfig>;
   db: MembersOf<DatabaseSync>;
-  channels: MembersOf<ChannelHub>;
   proxy: MembersOf<ProxyControl>;
   hmr: MembersOf<HmrHost>;
   /** The older layers' desktop-mode service (see the list's own note): names, not this layer's type. */
@@ -129,7 +127,6 @@ export const HMR_INTERFACES: HmrInterfaces = {
     "trustProxy",
   ],
   db: ["prepare", "exec", "close"],
-  channels: ["get", "peek", "broadcast", "dispose", "setActivityProbe"],
   proxy: [],
   hmr: ["resources", "ensure", "resolveWebSource", "assetsDir", "dispose"],
   hmrControl: ["current", "upgrade", "endpoint"],
@@ -193,7 +190,8 @@ export function lacksMembers(value: unknown, need: readonly string[]): string[] 
 
 export const HMR_CONFIG_RESOURCE_ID = "platform.config";
 export const HMR_DB_RESOURCE_ID = "platform.db";
-export const HMR_CHANNELS_RESOURCE_ID = "platform.channels";
+/** Server-internal stateless fanout for `web_updated` and `contributions_changed`. Claimed optionally. */
+export const HMR_HOST_EVENTS_RESOURCE_ID = "platform.hostEvents";
 export const HMR_PROXY_RESOURCE_ID = "platform.proxyControl";
 export const HMR_HOST_RESOURCE_ID = "platform.host";
 /** The frozen operations over the host (packages/hmr's main.ts): what the upgrade route drives. */
@@ -263,8 +261,7 @@ export const RESOURCE_IFACES_RESOURCE_ID = "platform.resourceInterfaces";
  * There is deliberately NO reverse-direction registry entry. The runtime already holds
  * the current App — it is `hmr.ensure()`'s instance — and everything it needs from the
  * business side is an in-process member on that instance's api (`business()`,
- * `shutdown()`, `drained()`) or a hook the App installs over a claimed capability
- * (ChannelHub.setActivityProbe). A "current App" pointer in
+ * `shutdown()`, `drained()`). A "current App" pointer in
  * the registry was a duplicate of the host's own instance field, and the registry should
  * carry only what has no other channel: resources, capabilities, and the contract
  * declarations about them.
@@ -279,7 +276,7 @@ export interface HmrCapabilities {
   db: DatabaseSync;
   /** Process-scoped auth values; the AuthService itself is built per App (see buildAppDeps). */
   authState: AuthRuntimeState;
-  channels: ChannelHub;
+  hostEvents: HostEvents;
   proxyControl: ProxyControl;
   hmr: HmrHost;
   hmrControl: HmrControlApi;
@@ -335,11 +332,10 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   if (mismatch !== null) return { kind: "refused", reason: mismatch };
   const config = resources.claim<ServerConfig>(HMR_CONFIG_RESOURCE_ID);
   const db = resources.claim<DatabaseSync>(HMR_DB_RESOURCE_ID);
-  const channels = resources.claim<ChannelHub>(HMR_CHANNELS_RESOURCE_ID);
   const proxyControl = resources.claim<ProxyControl>(HMR_PROXY_RESOURCE_ID);
   const hmr = resources.claim<HmrHost>(HMR_HOST_RESOURCE_ID);
   const hmrControl = resources.claim<HmrControlApi>(HMR_CONTROL_RESOURCE_ID);
-  if (!config || !db || !channels || !proxyControl || !hmr || !hmrControl) {
+  if (!config || !db || !proxyControl || !hmr || !hmrControl) {
     return { kind: "refused", reason: "a declared capability was not actually published" };
   }
   // The link's service when the layer has one; otherwise an older layer's desktop-mode service,
@@ -358,6 +354,7 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   // than this platform may also publish a holder missing the fields added since; they are
   // filled IN PLACE, never by copying — the bag is shared with the runtime by identity, and
   // a copy would strand every write the App makes to it.
+  const hostEvents = resources.claim<HostEvents>(HMR_HOST_EVENTS_RESOURCE_ID) ?? new HostEvents();
   const shellFrames = resources.claim<ShellFrames>(HMR_SHELL_FRAMES_RESOURCE_ID) ?? null;
   const authState =
     resources.claim<AuthRuntimeState>(HMR_AUTH_STATE_RESOURCE_ID) ?? newAuthRuntimeState();
@@ -371,7 +368,6 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   const live: Array<[string, unknown]> = [
     ["config", config],
     ["db", db],
-    ["channels", channels],
     ["proxy", proxyControl],
     ["hmr", hmr],
     ["hmrControl", hmrControl],
@@ -393,7 +389,7 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
       config,
       db,
       authState,
-      channels,
+      hostEvents,
       proxyControl,
       hmr,
       hmrControl,
@@ -422,17 +418,9 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  * satisfy the published classes.
  */
 export type { Db } from "@prismshadow/penguin-library-http/host-ports";
-export { Channels, Clock, Config, HmrControl, Log, Paths, Proxy, ResourceGroups };
+export { Clock, Config, HmrControl, HostNotifier, Log, Paths, Proxy, ResourceGroups };
 
-/** One SSE channel (the class in runtime/channel.ts satisfies this). */
-export type ChannelApi = Pick<
-  Channel,
-  "publish" | "sendTo" | "subscribe" | "replayAfter" | "lastEventId"
->;
-
-/** Compile-time proof the hub satisfies the library's Channels port, its structural
- * ChannelApi twin included. */
-export type _ChannelsCheck = ChannelHub extends Channels ? true : never;
+export type _HostEventsCheck = HostEvents extends HostNotifier ? true : never;
 
 /** The hot-update host: the cross-generation resource registry and the current App. */
 @Interface()
@@ -515,11 +503,11 @@ export class RuntimeConfig {
   }
 }
 @Module()
-export class RuntimeChannels {
-  @Provide() channels!: Channels;
+export class RuntimeHostEvents {
+  @Provide() hostEvents!: HostNotifier;
   constructor(private readonly caps: HmrCapabilities) {}
   setup() {
-    this.channels = this.caps.channels;
+    this.hostEvents = this.caps.hostEvents;
   }
 }
 @Module()

@@ -74,11 +74,7 @@ async function mountApp() {
     h(
       AuthProvider,
       null,
-      h(
-        ProjectProvider,
-        null,
-        h(MachinesProvider, null, h(SessionsProvider, { userEvents: [], children: h(Probe) })),
-      ),
+      h(ProjectProvider, null, h(MachinesProvider, null, h(SessionsProvider, null, h(Probe)))),
     ),
   );
   return { project: () => project, sessions: () => sessions };

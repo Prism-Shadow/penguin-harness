@@ -19,13 +19,13 @@ import type {
 } from "@prismshadow/penguin-server/api";
 
 import {
-  companyUserEvents,
   createCompanyStore,
   isCompanyEvent,
+  publishCompanyEvent,
+  publishCompanyResync,
   subscribeCompanyEvents,
   subscribeCompanyResync,
 } from "@prismshadow/penguin-library-organization/web/company/company-state";
-import { applyUserEvent, createSessionsStore } from "../src/state/sessions";
 
 const message = (over: Partial<OrgChannelMessage> = {}): OrgChannelMessage => ({
   id: "m-1",
@@ -418,11 +418,8 @@ describe("the ticket dialog the whole shell shares", () => {
   });
 });
 
-describe("applyUserEvent forwarding", () => {
-  it("publishes a company event to every subscriber and refreshes the list on a work run of the current Project", () => {
-    const sessions = createSessionsStore();
-    const reload = vi.fn(() => Promise.resolve());
-    sessions.setState({ projectId: "p1", reload });
+describe("company event bus forwarding", () => {
+  it("publishes a company event to every subscriber", () => {
     const seen: CompanyServerEvent[] = [];
     const stop = subscribeCompanyEvents((ev) => seen.push(ev));
     try {
@@ -434,32 +431,21 @@ describe("applyUserEvent forwarding", () => {
         sessionId: "s",
         kind: "init",
       };
-      applyUserEvent(sessions, [companyUserEvents], run, () => undefined);
-      applyUserEvent(sessions, [companyUserEvents], { ...run, projectId: "p2" }, () => undefined);
-      applyUserEvent(sessions, [companyUserEvents], posted(), () => undefined);
-      applyUserEvent(
-        sessions,
-        [companyUserEvents],
-        { ...run, sessionId: "another-run" },
-        () => undefined,
-      );
+      publishCompanyEvent(run);
+      publishCompanyEvent({ ...run, projectId: "p2" });
+      publishCompanyEvent(posted());
+      publishCompanyEvent({ ...run, sessionId: "another-run" });
       expect(seen.map((e) => e.type)).toEqual(["org_run", "org_run", "org_channel", "org_run"]);
-      // Main refreshes for each work run of this Project; another Project and a channel message do not.
-      expect(reload).toHaveBeenCalledTimes(2);
     } finally {
       stop();
     }
   });
 
   it("a resync has the company store re-read the snapshots its surfaces now fall back to", () => {
-    const sessions = createSessionsStore();
-    sessions.setState({ projectId: "p1", reload: vi.fn(() => Promise.resolve()) });
     const company = createCompanyStore();
     const stop = subscribeCompanyResync(() => company.getState().resync());
     try {
-      applyUserEvent(sessions, [companyUserEvents], { type: "resync_required" }, () => undefined);
-      // `runs` re-reads the sessions route; `orgs` the organization list and the open chart;
-      // `proposals` the index a lost proposal event would have moved.
+      publishCompanyResync();
       expect(company.getState().versions).toEqual({
         orgs: 1,
         messages: 0,

@@ -94,12 +94,12 @@ import {
   type AttachedFiles,
   type TaskAttachment,
 } from "./task-attachments.js";
-import type { ChannelEvent, RecallStore, SessionIndex } from "@prismshadow/penguin-library-session";
-import type { MessagingChannels } from "./ports.js";
-import {
-  MESSAGE_MAX,
-  type ErrorSink,
-} from "@prismshadow/penguin-library-http/observability-ports";
+import type {
+  SessionStreamEvent,
+  RecallStore,
+  SessionIndex,
+} from "@prismshadow/penguin-library-session";
+import { MESSAGE_MAX, type ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { recallStoreOf } from "./recall.js";
 import {
@@ -1036,7 +1036,6 @@ export interface MessagingBridgeDeps {
    * a change has to reach the next inbound message without a restart.
    */
   attachmentLimits: () => AttachmentLimits;
-  channels: MessagingChannels;
   runner: MessagingTaskRunner;
   /** One connector per channel; a stored binding whose channel has no connector is skipped with an error record. */
   connectors: readonly MessagingChannelConnector[];
@@ -1412,9 +1411,9 @@ export class MessagingBridge {
     if (row.lastInboundMessageId !== null) {
       this.inboundMemoryOf(row.sessionId, row.channel).remember(row.lastInboundMessageId);
     }
-    entry.unsubscribe = this.deps.channels
-      .get(row.sessionId)
-      .subscribe((evt) => this.observe(entry, evt));
+    entry.unsubscribe = this.deps.runner.subscribeSession(row.sessionId, (evt) =>
+      this.observe(entry, evt),
+    );
     try {
       const connection = await connector.connect(row.config, {
         onMessage: (msg) => this.onInbound(entry, msg),
@@ -1981,7 +1980,7 @@ export class MessagingBridge {
   // —— Outbound ——————————————————————————————————————————————————————————————
 
   /** Channel tap: each main-conversation completed assistant message + the run-state flips. */
-  private observe(entry: BridgeEntry, evt: ChannelEvent): void {
+  private observe(entry: BridgeEntry, evt: SessionStreamEvent): void {
     if (this.entries.get(entry.sessionId) !== entry) return;
     let data: unknown;
     try {
@@ -2424,6 +2423,10 @@ export abstract class MessagingTaskRunner {
   ): Promise<{ sessionId: string; queued: boolean }>;
   abstract keepLoaded(sessionId: string, on: boolean): void;
   abstract preload(sessionId: string): Promise<void>;
+  abstract subscribeSession(
+    sessionId: string,
+    listener: (evt: SessionStreamEvent) => void,
+  ): () => void;
 }
 
 /** The chat-channel bridge: bindings, delivery, status. */

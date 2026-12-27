@@ -66,7 +66,7 @@ function askingSession(sessionId: string, answers: ApprovalDecision[]): RuntimeS
 /** The `approval_request` events a Session's channel carried. */
 function requests(t: TestApp, sessionId: string) {
   const seen: Extract<ServerEvent, { type: "approval_request" }>[] = [];
-  t.deps.channels.get(sessionId).subscribe((evt) => {
+  t.deps.manager.subscribeSession(sessionId, (evt) => {
     if (evt.event !== "server_event") return;
     const ev = JSON.parse(evt.data) as ServerEvent;
     if (ev.type === "approval_request") seen.push(ev);
@@ -132,7 +132,7 @@ describe("a command-policy ask hit in a real conversation", { timeout: 30_000 },
     const sessionId = session.sessionId;
     const records: AmspRecord[] = [];
     const seen = requests(t, sessionId);
-    t.deps.channels.get(sessionId).subscribe((e) => {
+    t.deps.manager.subscribeSession(sessionId, (e) => {
       if (e.event === undefined) records.push(JSON.parse(e.data) as AmspRecord);
     });
 

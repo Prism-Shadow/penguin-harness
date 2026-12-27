@@ -10,7 +10,6 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { SessionManager, type SessionLoader } from "../src/session-manager.js";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
@@ -29,7 +28,6 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 describe("a runtime dropped from the active table", () => {
   let db: ReturnType<typeof openDatabase>;
   let sessions: SessionsRepo;
-  let channels: ChannelHub;
   let manager: SessionManager;
   let loader: SessionLoader;
   /** Runtime ids in the order they were disposed. */
@@ -47,7 +45,6 @@ describe("a runtime dropped from the active table", () => {
   beforeEach(() => {
     db = openDatabase(":memory:", [SESSION_SCHEMA]);
     sessions = wire(SessionsRepo, { db });
-    channels = new ChannelHub();
     disposed = [];
     loads = 0;
     loader = {
@@ -55,7 +52,6 @@ describe("a runtime dropped from the active table", () => {
     };
     manager = new SessionManager({
       sessions,
-      channels,
       sources: new SessionSources(),
       loader: { load: (row, opts) => loader.load(row, opts) },
       recorder: { record: async () => {} },
@@ -65,7 +61,6 @@ describe("a runtime dropped from the active table", () => {
 
   afterEach(async () => {
     await manager.shutdown();
-    channels.dispose();
     db.close();
   });
 

@@ -50,7 +50,6 @@ import type {
   SessionsResponse,
 } from "../src/api/types.js";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { fakeSession } from "./fixtures/session.js";
@@ -210,8 +209,8 @@ describe("the archive page", () => {
   /** The server events a user's channel carries from now on (the channel a client holds open). */
   function inbox(userId: string): ServerEvent[] {
     const events: ServerEvent[] = [];
-    t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-      if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
+    t.deps.projectEvents.subscribeUser(userId, (evt) => {
+      events.push(evt as ServerEvent);
     });
     return events;
   }

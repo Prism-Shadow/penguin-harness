@@ -40,15 +40,16 @@ import type {
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { readResourceLimit } from "@prismshadow/penguin-library-setting/resource-limits";
 import { BROWSER_EXTENSIONS_KEY } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { ensureInstallId, shellPortOf, userChannelKey } from "@prismshadow/penguin-server/plugin";
+import { ensureInstallId, shellPortOf, streamRevocation } from "@prismshadow/penguin-server/plugin";
 import type {
   Access,
   AppEnv,
-  Channels,
+  Auth,
   Clock,
   Config,
   Db,
   Desktop,
+  LiveStreams,
   Log,
   MachineDial,
   Paths,
@@ -61,6 +62,7 @@ import type {
   Users,
   WebSocketUpgrade,
 } from "@prismshadow/penguin-server/plugin";
+import { BrowserEventFeed } from "./event-feed.js";
 import type { BrowserExtensionAdmission } from "./extension-hub.js";
 import type { ExtensionSocket } from "./extension-link.js";
 import { ExtensionPairing } from "./extension-pairing.js";
@@ -227,7 +229,6 @@ function linkPrefs(store: UiPrefsStore) {
 export class BuiltinBrowserRoutes {
   @Use() private readonly port!: BuiltinBrowserPort;
   @Use() private readonly desktop!: Desktop;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly users!: Users;
   @Use() private readonly paths!: Paths;
   @Use() private readonly log!: Log;
@@ -239,6 +240,8 @@ export class BuiltinBrowserRoutes {
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly manager!: Sessions;
   @Use() private readonly access!: Access;
+  @Use() private readonly auth!: Auth;
+  @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly config!: Config;
   @Use() private readonly machineDial!: MachineDial;
   @Use() private readonly projectMachines!: ProjectMachines;
@@ -250,7 +253,7 @@ export class BuiltinBrowserRoutes {
 
   setup({ effect }: ClassCtx) {
     const users = this.users;
-    const channels = this.channels;
+    const events = new BrowserEventFeed();
     const log = this.log;
     const settings = this.settings;
     const drivers = this.drivers;
@@ -259,7 +262,7 @@ export class BuiltinBrowserRoutes {
     // throws: an exception there would be uncaught, and an uncaught exception ends the server.
     const publishTo = (userId: string, event: BuiltinBrowserServerEvent) => {
       try {
-        channels.peek(userChannelKey(userId))?.publish(event, "server_event");
+        events.publishTo(userId, event);
       } catch (err) {
         log.line(`builtin browser: a '${event.type}' event could not be sent: ${String(err)}`);
       }
@@ -358,6 +361,9 @@ export class BuiltinBrowserRoutes {
       },
       pairing,
       trustProxy: this.config.trustProxy,
+      events,
+      revocation: (c, user) =>
+        streamRevocation(c, user, { liveStreams: this.liveStreams, auth: this.auth }),
     });
     this.pairRoutes = extensionPairRoutes(pairing);
     this.gate = {
@@ -377,6 +383,7 @@ export class BuiltinBrowserRoutes {
       unwatch();
       relays?.dispose();
       browser.dispose();
+      events.close();
     });
   }
 }

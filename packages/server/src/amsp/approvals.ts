@@ -16,13 +16,11 @@
  */
 import type { Context } from "hono";
 import { badRequest } from "../http/validate.js";
-import type { Channels } from "../hmr/capabilities.js";
 import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ApprovalsResponse } from "@prismshadow/amsp";
 
 export interface ApprovalsDeps {
-  manager: Pick<SessionManager, "pendingApprovals">;
-  channels: Pick<Channels, "get">;
+  manager: Pick<SessionManager, "pendingApprovals" | "subscribeSession">;
 }
 
 /** The longest a look may wait, in seconds. */
@@ -70,7 +68,7 @@ export async function pendingApprovals(
     };
     const timer = setTimeout(done, wait * 1000);
     signal.addEventListener("abort", done, { once: true });
-    unsubscribe = deps.channels.get(sessionId).subscribe((evt) => {
+    unsubscribe = deps.manager.subscribeSession(sessionId, (evt) => {
       if (isApprovalRequest(evt.event, evt.data) && list().approvals.length > 0) done();
     });
     if (signal.aborted) done();

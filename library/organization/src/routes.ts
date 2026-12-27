@@ -60,6 +60,10 @@ import { parsePrincipal } from "./principal.js";
 import type { Actor, OrgService } from "./runtime/service.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
+  liveEventStream,
+  type StreamRevocation,
+} from "@prismshadow/penguin-library-http/event-stream";
+import {
   badRequest,
   optionalBoolean,
   optionalEnum,
@@ -195,6 +199,8 @@ export interface OrgRouteDeps {
    * the same chain `DELETE …/agents/:agentId` runs (services/agent-deletion.ts).
    */
   agentDeletion: Omit<OrganizationDeletionDeps, "orgService">;
+  /** Optional session revocation hook for `GET /api/projects/:projectId/organizations/events`. */
+  revocation?: (c: Context<AppEnv>, user: { userId: string }) => StreamRevocation;
 }
 
 export function organizationRoutes(deps: OrgRouteDeps): Hono<AppEnv> {
@@ -249,6 +255,17 @@ export function organizationRoutes(deps: OrgRouteDeps): Hono<AppEnv> {
       { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin },
     );
     return c.json(detail, 201);
+  });
+
+  app.get("/events", (c) => {
+    const projectId = requireValidId(c, "projectId");
+    member(c, projectId);
+    return liveEventStream(c, (send) => deps.orgService.subscribeEvents(projectId, send), {
+      revocation: deps.revocation?.(c, c.var.user),
+      authorize: () => {
+        member(c, projectId);
+      },
+    });
   });
 
   app.get("/:orgId", async (c) => {

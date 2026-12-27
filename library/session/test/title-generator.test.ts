@@ -16,8 +16,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SESSION_SCHEMA } from "../src/schema.js";
 import { SessionsRepo } from "../src/repos/sessions.js";
 import type { SessionRow } from "../src/repos/sessions.js";
-import { ChannelHub } from "../src/runtime/channel.js";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { TitleGenerator, fallbackTitle } from "../src/runtime/title-generator.js";
 import type { UsageContext } from "@prismshadow/penguin-library-http/observability-ports";
 import { waitFor } from "./helpers.js";
@@ -75,13 +74,17 @@ function gatedSession(result: SessionTitleResult, calls: { count: number; args: 
 describe("title-generator", () => {
   let db: DatabaseSync;
   let sessions: SessionsRepo;
-  let channels: ChannelHub;
+  let sessionEvents: SessionStreamEvent[];
   let recorded: AmspRecord[];
 
   const makeGenerator = (): TitleGenerator =>
     new TitleGenerator({
       sessions,
-      channels,
+      publishSessionEvent: (sessionId, event) => {
+        if (sessionId === ROW.sessionId) {
+          sessionEvents.push({ id: "", event: "server_event", data: JSON.stringify(event) });
+        }
+      },
       recorder: {
         record: async (_ctx, msg) => {
           recorded.push(msg);
@@ -90,13 +93,9 @@ describe("title-generator", () => {
       log: () => {},
     });
 
-  const captureChannel = (): ChannelEvent[] => {
-    const events: ChannelEvent[] = [];
-    channels.get(ROW.sessionId).subscribe((e) => events.push(e));
-    return events;
-  };
+  const captureChannel = (): SessionStreamEvent[] => sessionEvents;
 
-  const serverEvents = (events: ChannelEvent[]): { type: string; [k: string]: unknown }[] =>
+  const serverEvents = (events: SessionStreamEvent[]): { type: string; [k: string]: unknown }[] =>
     events
       .filter((e) => e.event === "server_event")
       .map((e) => JSON.parse(e.data) as { type: string });
@@ -105,11 +104,10 @@ describe("title-generator", () => {
     db = openDatabase(":memory:", [SESSION_SCHEMA]);
     sessions = wire(SessionsRepo, { db: db });
     sessions.insert(ROW);
-    channels = new ChannelHub();
+    sessionEvents = [];
     recorded = [];
   });
   afterEach(() => {
-    channels.dispose();
     db.close();
   });
 

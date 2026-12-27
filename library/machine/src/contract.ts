@@ -661,9 +661,9 @@ export type {
 
 /** How a library plugin's server module stands on this server (PRFC-0031). */
 export type PluginModuleState =
-  /** Loaded in this server's module tree. */
+  /** Loaded and running in this server's module tree (may carry `reason` if a single contribution was dropped). */
   | "running"
-  /** Loaded, and this build cannot run it, or runs it without part of itself (`reason`). */
+  /** Loaded, and this build left the whole plugin out (`reason`). */
   | "unsatisfied"
   /** Some Project lists it for this server and the load failed (`reason`). */
   | "failed"
@@ -697,7 +697,7 @@ export interface PluginModuleStatus {
   state: PluginModuleState;
   /** Whether this Project lists it for this server (its shared table, or this server's own). */
   listed: boolean;
-  /** Why, for `failed` and `unsatisfied`. */
+  /** Why, for `failed`, `unsatisfied`, or a `running` plugin with a dropped contribution. */
   reason?: string;
   request?: PluginModuleRequestView;
 }

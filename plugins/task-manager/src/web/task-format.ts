@@ -60,10 +60,6 @@ export function touchesTaskTree(ev: {
     type === "session_approvals" ||
     type === "session_archived" ||
     type === "session_deleted" ||
-    type === "workbench_updated" ||
-    type === "workbench_removed" ||
-    type === "org_run" ||
-    type === "schedule_fired" ||
     type === "resync_required"
   );
 }

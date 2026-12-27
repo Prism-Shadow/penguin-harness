@@ -51,7 +51,7 @@ import { LoginPage } from "../pages/login";
 import { webAppDeps } from "./deps";
 function AuthenticatedShell() {
   const location = useLocation();
-  const { sessionProviders, userEvents } = webAppDeps.useDeps();
+  const { sessionProviders } = webAppDeps.useDeps();
   // The contributed providers nest outermost first, inside the session list they may read.
   const layout = sessionProviders.reduceRight<React.ReactNode>(
     (inner, { id, Component }) => <Component key={id}>{inner}</Component>,
@@ -63,7 +63,7 @@ function AuthenticatedShell() {
       {...(typeof draftProject === "string" ? { initialProjectId: draftProject } : {})}
     >
       <MachinesProvider>
-        <SessionsProvider userEvents={userEvents}>{layout}</SessionsProvider>
+        <SessionsProvider>{layout}</SessionsProvider>
       </MachinesProvider>
     </ProjectProvider>
   );

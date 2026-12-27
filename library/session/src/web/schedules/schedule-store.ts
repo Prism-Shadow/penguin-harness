@@ -16,8 +16,8 @@
  * The server has no per-Session schedule field and no push channel for the schedule directories —
  * an agent may write a task file at any moment — so the store decides *when* to look: on
  * navigation (the Project or the Session on screen changing), whenever the window regains focus
- * while a reader is mounted, on the `schedule_fired` / `schedule_queued` events
- * (`scheduleUserEvents`, this feature's share of the user event stream), on the panel's slow poll while it is on screen, after every mutation the
+ * while a reader is mounted, on `resync_required` after the user event stream reconnects
+ * (so changes made in another window while disconnected converge without a focus change), on the panel's slow poll while it is on screen, after every mutation the
  * panel makes, and on the edge where a turn settles (chat-page.tsx) — a turn may have written a
  * task file of its own.
  *
@@ -38,7 +38,7 @@
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { ProjectScheduleItem } from "@prismshadow/penguin-library-session/schedules";
 import * as api from "@prismshadow/penguin-web/internal";
-import { failureNode, type UserEventHandler } from "@prismshadow/penguin-web/internal";
+import { failureNode, subscribeUserEvents } from "@prismshadow/penguin-web/internal";
 
 interface Entry {
   projectId: string;
@@ -191,19 +191,21 @@ export function noteScheduleEvent(projectId: string, machineId: string | null = 
   void refreshSchedules(projectId, machineId);
 }
 
-/**
- * The schedules' handler on the user event stream (`SessionsModule.userEvents`). Either schedule
- * event moves a task's state — nextFireAt, lastFiredAt, the queued flag, or a one-off going
- * done — so the conversation's schedule list is stale from here; `noteScheduleEvent` decides
- * whether the Project on that server is on screen.
- */
-export const scheduleUserEvents: UserEventHandler = {
-  event: (ev, source) => {
-    if (ev.type === "schedule_fired" || ev.type === "schedule_queued") {
-      noteScheduleEvent(ev.projectId, source);
+/** Reconnecting the event stream re-reads every mounted list for the resynced server. */
+subscribeUserEvents((ev) => {
+  const server =
+    ev.type === "resync_required"
+      ? null
+      : ev.type === "machine_event" && ev.event.type === "resync_required"
+        ? ev.machineId
+        : undefined;
+  if (server === undefined) return;
+  for (const entry of [...entries.values()]) {
+    if (entry.readers > 0 && entry.machineId === server) {
+      void refreshSchedules(entry.projectId, entry.machineId);
     }
-  },
-};
+  }
+});
 
 /** Regaining focus re-reads every list a mounted reader is showing, and no other. */
 const onFocus = (): void => {

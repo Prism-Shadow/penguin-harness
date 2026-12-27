@@ -386,12 +386,12 @@ export * from "./lib/work-mode";
 export * from "./lib/workbench-actions";
 export * from "./lib/workbench-load-failure";
 export * from "./lib/workbench-theme";
-export * from "./state/user-events";
 
 // Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
 export * from "./components/account/change-password-dialog";
 export * from "./lib/account-sync/theme-packs";
 export * from "./lib/amsp/user-events";
+export { openDomainEvents } from "./api/sse";
 export * from "./lib/file-path";
 export * from "./lib/module-gate";
 export * from "./lib/notification-pref";

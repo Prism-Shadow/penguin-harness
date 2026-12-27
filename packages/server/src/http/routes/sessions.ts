@@ -73,10 +73,6 @@ import {
   sessionTraceImage,
 } from "@prismshadow/penguin-library-trace/session-history";
 import { sessionStreamImage } from "@prismshadow/penguin-library-trace/stream-image";
-import {
-  heldStreamImages,
-  streamImagesOf,
-} from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { audioBase64 } from "../../amsp/audio-input.js";
@@ -94,7 +90,7 @@ import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
 import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
 import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
-import { sseEndpoint, streamRevocation } from "../sse.js";
+import { sseEndpoint, sessionStreamOf, streamRevocation } from "../sse.js";
 import {
   badRequest,
   listingViewOfRequest,
@@ -112,7 +108,6 @@ import {
 } from "../validate.js";
 import type { ServerConfig } from "../../config.js";
 import { normalizePenguinGoOrigin } from "../../config.js";
-import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { Messaging, MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type {
   SessionManager,
@@ -131,7 +126,6 @@ import type {
 /** What this route group reaches — bound by its module (src/modules). */
 export interface SessionsRouteDeps {
   agentConfigService: AgentConfig;
-  channels: ChannelHub;
   config: ServerConfig;
   manager: SessionManager;
   messaging: MessagingBridge;
@@ -178,7 +172,7 @@ import {
 import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Channels, Config } from "../../hmr/capabilities.js";
+import { Config } from "../../hmr/capabilities.js";
 
 import {
   agentDeletionsRoutes,
@@ -1221,7 +1215,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     sessionStreamImage(
       c,
       {
-        images: (sessionId) => heldStreamImages(deps.channels.peek(sessionId)),
+        images: (sessionId) => deps.manager.heldStreamImages(sessionId),
         traceService: deps.traceService,
       },
       resolveSession(c),
@@ -1241,7 +1235,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     return amspSessionStream(
       c,
-      deps.channels.get(row.sessionId),
+      sessionStreamOf(deps.manager, row.sessionId),
       { sessionId: row.sessionId, imageBase: SESSION_ROUTES_BASE },
       {
         revocation: streamRevocation(c, c.var.user, deps),
@@ -1258,7 +1252,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.get("/:sessionId/stream", (c) => {
     const row = resolveSession(c);
-    const channel = deps.channels.get(row.sessionId);
+    const stream = sessionStreamOf(deps.manager, row.sessionId);
     // The first event of every new subscription (including reconnects and resync
     // rebuilds) is always a snapshot of the current running state — the frontend treats
     // this as authoritative, eliminating input-area lockup or premature Task closure
@@ -1293,10 +1287,10 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         ...(p.reason !== undefined ? { reason: p.reason } : {}),
       })),
     ];
-    return sseEndpoint(c, channel, {
+    return sseEndpoint(c, stream, {
       initialEvents,
       // The Web App's own stream: images go as links, not as the bytes (stream-images.ts).
-      imageLinks: { images: streamImagesOf(channel), sessionId: row.sessionId },
+      imageLinks: { images: deps.manager.streamImagesOf(row.sessionId), sessionId: row.sessionId },
       revocation: streamRevocation(c, c.var.user, deps),
       authorize: () => {
         resolveSession(c);
@@ -2107,7 +2101,6 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 })
 export class SessionApiRoutes {
   @Use() private readonly config!: Config;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly manager!: ManagerIface;
   @Use() private readonly machines!: Machines;
   @Use() private readonly sessionService!: SessionServiceIface;
@@ -2168,11 +2161,9 @@ export class SessionApiRoutes {
     const access = this.access;
     const projectConfigService = this.projectConfig;
     const sessionsRepo = this.sessionsRepo;
-    const channels = this.channels as ChannelHub;
     const uploads = new UploadStaging(path.join(this.config.root, "uploads"));
     const sessionsDeps = {
       agentConfigService,
-      channels,
       config: this.config,
       manager,
       messaging: this.messaging as MessagingBridge,
@@ -2199,13 +2190,11 @@ export class SessionApiRoutes {
       manager,
       modelOAuth: this.modelOAuth,
       access,
-      channels,
       machines: this.machines,
       projectConfigService,
       sessionsRepo,
     };
     const modelDeps = {
-      channels,
       manager,
       machines: this.machines,
       projectConfigService,

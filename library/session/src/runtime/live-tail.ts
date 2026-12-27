@@ -34,7 +34,7 @@ import type {
   AmspRecord,
   PartialModelPayload,
 } from "@prismshadow/penguin-core";
-import type { ChannelEvent } from "./channel.js";
+import type { LiveTail, LiveRun, RunStart, SessionStreamEvent } from "../session.js";
 import { createHash } from "node:crypto";
 
 type PartialKind = PartialModelPayload["type"];
@@ -115,7 +115,6 @@ interface RunLog {
 /** The live fragment log and its shapes live with the package's contracts (session.ts);
  * re-exported here for the server's existing import paths. */
 export type { LiveTail, LiveRun, RunStart };
-import type { LiveTail, LiveRun, RunStart } from "../session.js";
 
 /**
  * The digest a record's envelope (its JSON) is compared by: a run's user inputs can carry
@@ -265,7 +264,7 @@ export class LiveTailTracker implements LiveTail {
   }
 
   /** Feed one published message (call in the same synchronous tick as the channel publish). */
-  observe(sessionId: string, msg: AmspRecord, published: ChannelEvent): void {
+  observe(sessionId: string, msg: AmspRecord, published: SessionStreamEvent): void {
     const folded = this.track(sessionId, msg);
     const run = this.runs.get(sessionId);
     if (run !== undefined) logRecord(run, msg, published, folded);
@@ -353,7 +352,7 @@ export class LiveTailTracker implements LiveTail {
 function logRecord(
   run: RunLog,
   msg: AmspRecord,
-  published: ChannelEvent,
+  published: SessionStreamEvent,
   folded: OpenFragment | null,
 ): void {
   if (folded === null) {

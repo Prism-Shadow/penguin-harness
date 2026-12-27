@@ -643,8 +643,13 @@ export interface PendingApproval {
   reason?: ApprovalReason;
 }
 
-import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
-export type { ChannelEvent };
+/** A numbered Session stream event (`id` is `<epoch>-<seq>`, `data` is serialized single-line JSON). */
+export interface SessionStreamEvent {
+  id: string;
+  /** SSE event name; omitted (a record) means no `event:` line. */
+  event?: string;
+  data: string;
+}
 
 /** One run start folded into a fragment: where in the channel it went out, and by what digest. */
 export interface RunStart {
@@ -669,7 +674,7 @@ export interface LiveTail {
   /** A run starts on the Session: a fresh log of its records (nothing from before it continues). */
   begin(sessionId: string): void;
   /** Feed one published message with the channel event it went out as. */
-  observe(sessionId: string, msg: AmspRecord, published: ChannelEvent): void;
+  observe(sessionId: string, msg: AmspRecord, published: SessionStreamEvent): void;
   fragments(sessionId: string): AmspRecord[];
   /** The current run's log; null when no run is under way. */
   run(sessionId: string): LiveRun | null;

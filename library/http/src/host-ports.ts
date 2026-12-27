@@ -23,46 +23,6 @@ import type { HmrHost } from "@prismshadow/penguin-hmr";
 export type { Db } from "@prismshadow/penguin-library-db";
 
 /**
- * A numbered channel event; `id` is `<epoch>-<seq>`, `data` is serialized single-line JSON.
- * The structural twin of `@prismshadow/penguin-library-session`'s `ChannelEvent`, which this
- * package cannot import (the session package depends on this one).
- */
-export interface ChannelEvent {
-  id: string;
-  /** SSE event name; omitted (a record) means no `event:` line. */
-  event?: string;
-  data: string;
-}
-
-/** A channel event sink; the structural twin of the server's `runtime/channel.ts` alias. */
-export type ChannelListener = (evt: ChannelEvent) => void;
-
-/** What one side of the seam speaks about a single SSE channel, as `Channels.get` returns. */
-export interface ChannelApi {
-  /** Broadcast an event: number it, buffer it (evicting the oldest), notify all subscribers. */
-  publish(data: unknown, event?: string): ChannelEvent;
-  /** Unicast an event to a single subscriber: consumes a seq but doesn't buffer or broadcast. */
-  sendTo(listener: ChannelListener, data: unknown, event?: string): ChannelEvent;
-  subscribe(listener: ChannelListener): () => void;
-  /** Replay the buffered events after an id (`<epoch>-<seq>`); `hit` says the id is still buffered. */
-  replayAfter(lastEventId: string): { hit: boolean; events: ChannelEvent[] };
-  /** The channel's newest event id, a position marker (the value is a position, not a buffer). */
-  readonly lastEventId: string;
-}
-
-/**
- * One SSE channel (the server's `Channel` class is the live one behind this port).
- */
-@Interface()
-export abstract class Channels {
-  abstract get(key: string): ChannelApi;
-  abstract peek(key: string): ChannelApi | undefined;
-  abstract broadcast(prefix: string, data: unknown, event?: string): void;
-  abstract dispose(): void;
-  abstract setActivityProbe(probe: (key: string) => boolean): void;
-}
-
-/**
  * The outbound-proxy settings the runtime's global fetch dispatcher follows. The structural
  * twin of the server's `net/proxy.ts` `ProxySettings`, which this package cannot import.
  */

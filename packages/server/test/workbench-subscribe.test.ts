@@ -20,7 +20,7 @@ import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { readAmsp } from "@prismshadow/amsp";
 import type { AmspRecord } from "@prismshadow/amsp";
 import type { WorkbenchInfo, WorkbenchRecord } from "../src/api/types.js";
-import { Channel } from "@prismshadow/penguin-library-session/runtime/channel";
+import { SessionStreams } from "@prismshadow/penguin-library-platform/session-manager";
 import {
   IDLE_RELEASE_MS,
   WorkbenchSubscriptions,
@@ -223,24 +223,22 @@ describe("WorkbenchHost.subscribe", { timeout: 30_000 }, () => {
 
   it("unsubscribing twice is harmless and ends only that subscription", async () => {
     const { sessionId } = await call<{ sessionId: string }>("/open");
-    const channel = t.deps.channels.get(sessionId);
     await call("/watch", sessionId);
     await call("/watch", sessionId);
-    expect(channel.subscriberCount).toBe(2);
+    expect(t.deps.manager.streamSubscriberCount(sessionId)).toBe(2);
     await call("/stop");
-    expect(channel.subscriberCount).toBe(1);
+    expect(t.deps.manager.streamSubscriberCount(sessionId)).toBe(1);
     await call("/stop");
-    expect(channel.subscriberCount).toBe(1);
+    expect(t.deps.manager.streamSubscriberCount(sessionId)).toBe(1);
   });
 
   it("a reload ends every subscription of the tree it replaces, forgotten ones included", async () => {
     const { sessionId } = await call<{ sessionId: string }>("/open");
-    const channel = t.deps.channels.get(sessionId);
     await call("/watch", sessionId);
     expect(await call("/try", sessionId)).toBe("subscribed");
-    expect(channel.subscriberCount).toBe(2);
+    expect(t.deps.manager.streamSubscriberCount(sessionId)).toBe(2);
     expect((await reload("follow")).error).toBeNull();
-    expect(channel.subscriberCount).toBe(0);
+    expect(t.deps.manager.streamSubscriberCount(sessionId)).toBe(0);
   });
 
   it("still loads a workbench whose .harness/ was written before subscribe existed", async () => {
@@ -272,9 +270,9 @@ describe("WorkbenchSubscriptions", () => {
     let now = 0;
     let status = "running";
     const lines: string[] = [];
-    const channel = new Channel();
+    const streams = new SessionStreams();
     const subscriptions = new WorkbenchSubscriptions({
-      channels: { get: () => channel },
+      subscribeSession: (id, listener) => streams.subscribe(id, listener),
       statusOf: () => status,
       now: () => now,
       log: (l) => lines.push(l),
@@ -282,17 +280,18 @@ describe("WorkbenchSubscriptions", () => {
     subscriptions.subscribe("s", () => {});
     now += IDLE_RELEASE_MS;
     subscriptions.sweep();
-    expect(channel.subscriberCount).toBe(1);
+    expect(streams.subscriberCount("s")).toBe(1);
     status = "idle";
-    // Anything the channel publishes counts, a server event included.
-    channel.publish({ type: "task_state", state: "idle" }, "server_event");
+    // Anything the stream publishes counts, a server event included.
+    streams.publish("s", { type: "task_state", state: "idle" }, "server_event");
     now += IDLE_RELEASE_MS - 1;
     subscriptions.sweep();
-    expect(channel.subscriberCount).toBe(1);
+    expect(streams.subscriberCount("s")).toBe(1);
     now += 1;
     subscriptions.sweep();
-    expect(channel.subscriberCount).toBe(0);
+    expect(streams.subscriberCount("s")).toBe(0);
     expect(lines).toHaveLength(1);
     subscriptions.close();
+    streams.clear();
   });
 });

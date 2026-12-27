@@ -171,9 +171,9 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
   it("recovers persisted jobs once and keeps failures isolated across reloads", async () => {
     // Loading the workbench followed the Sessions its state says are running; the restart ended
     // their tasks, so only the GET below can settle them.
-    expect(t.deps.channels.get(ids[0]!).subscriberCount).toBe(1);
+    expect(t.deps.manager.streamSubscriberCount(ids[0]!)).toBe(1);
     const first = await tickets();
-    expect(t.deps.channels.get(ids[0]!).subscriberCount).toBe(0);
+    expect(t.deps.manager.streamSubscriberCount(ids[0]!)).toBe(0);
     expect(first[0]).toMatchObject({
       status: "answered",
       messages: [
@@ -369,7 +369,7 @@ describe("support workbench following a question live", { timeout: 30000 }, () =
     });
     expect((await saved(id))!.stopped).toBeUndefined();
     // Answered, the question no longer holds its Session's stream.
-    expect(t.deps.channels.get(sessionId).subscriberCount).toBe(0);
+    expect(t.deps.manager.streamSubscriberCount(sessionId)).toBe(0);
   });
   it("marks a question a person stopped from the abort record, not from its error text", async () => {
     let release = () => {};
@@ -418,7 +418,7 @@ describe("support workbench following a question live", { timeout: 30000 }, () =
       expect(await reload.json()).toMatchObject({ workbench: { error: null } });
 
       const { id, sessionId } = await ask("Is GET enough?");
-      expect(t.deps.channels.get(sessionId).subscriberCount).toBe(0);
+      expect(t.deps.manager.streamSubscriberCount(sessionId)).toBe(0);
       for (let i = 0; i < 200 && t.deps.manager.statusOf(sessionId) !== "idle"; i++) await wait(25);
       expect((await saved(id))!.status).toBe("running");
       const listed = await admin.get(`${BASE}/api/tickets`);

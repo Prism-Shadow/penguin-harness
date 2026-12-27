@@ -36,7 +36,6 @@ import type {
   PluginModuleRequestsResponse,
   ServerEvent,
 } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { shipHybrids, type HybridPackage } from "./plugin-fixtures.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -122,15 +121,6 @@ describe("a preinstalled built-in module, listed in Project config", () => {
 
   /** The App of the moment: the same object until a re-assembly replaces the tree. */
   const currentApp = () => t.boot.tree.api("IdentityModule", "Auth");
-
-  /** The server events a user's channel carries from now on. */
-  function inbox(userId: string): ServerEvent[] {
-    const events: ServerEvent[] = [];
-    t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-      if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
-    });
-    return events;
-  }
 
   it("can provision a new Project without changing an older Project's local module table", async () => {
     const base = await stored("default_project");
@@ -263,9 +253,10 @@ describe("a preinstalled built-in module, listed in Project config", () => {
     expect(await own(MEMBER_PROJECT)).toBeUndefined();
     expect(await own("later")).toBeUndefined();
     expect(await stateOf("default_project", PRE.name)).toBe("off");
-    const memberEvents = inbox("member");
-
+    const hostEvents: Array<{ type: string }> = [];
+    const off = t.deps.hostEvents.subscribe((evt) => hostEvents.push(evt));
     const res = await decide(PRE.name, "enable");
+    off();
 
     expect(res.status).toBe(200);
     expect(((await res.json()) as PluginModuleRequestsResponse).requests).toEqual([
@@ -280,7 +271,7 @@ describe("a preinstalled built-in module, listed in Project config", () => {
     for (const projectId of ["default_project", MEMBER_PROJECT, "later"]) {
       expect(await own(projectId)).toEqual({ [PRE.name]: {} });
     }
-    expect(memberEvents).toContainEqual({ type: "plugin_modules_changed" });
+    expect(hostEvents).toContainEqual({ type: "contributions_changed" });
   });
 
   it("an administrator's stop from before the package was preinstalled holds", async () => {

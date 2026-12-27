@@ -32,7 +32,6 @@ import { WebAppModule, type WebApp } from "./web-app/module";
 
 import { SidebarModule } from "./web-app/sidebar/module";
 import type { AppRouterProps } from "./web-app/router";
-import { SessionsModule } from "./state/sessions.module";
 import {
   ChatModule,
   DockModule,
@@ -58,7 +57,6 @@ import { TracesWebModule } from "@prismshadow/penguin-library-trace/web";
     WebAppModule,
     SidebarModule,
     MainSidebarBadgesModule,
-    SessionsModule,
     ChatModule,
     AgentsWebModule,
     AppCenterModule,

@@ -14,8 +14,6 @@ export {
   bindPluginPlatformPorts,
   ownTableListing,
   pluginPlatformPorts,
-  PluginChannel,
-  PluginChannels,
   PluginClock,
   PluginHmr,
   PluginLog,

@@ -177,13 +177,3 @@ export interface LinkAction {
   subscribe(listener: () => void): () => void;
   open?(href: string): boolean;
 }
-
-// ------------------------------------------------------------------ SessionsModule
-
-/** `SessionsModule.userEvents`, code half: a feature's share of the user event stream. */
-export interface UserEventHandler<E = unknown> {
-  /** One event the session list did not keep; `source` is the machine it came from, null here. */
-  event(ev: E, source: string | null): void;
-  /** The stream reconnected past its replay buffer on `source`: events were lost. */
-  resync?(source: string | null): void;
-}

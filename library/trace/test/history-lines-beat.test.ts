@@ -60,8 +60,8 @@ describe("history-lines while it plans", () => {
         liveRun: () => null,
         pendingInputs: () => [],
         pendingBootstrap: () => [],
+        streamCursor: () => "",
       },
-      channels: { get: () => ({ lastEventId: "" }) as never },
     };
     const app = new Hono<AppEnv>();
     app.use("*", async (c, next) => {

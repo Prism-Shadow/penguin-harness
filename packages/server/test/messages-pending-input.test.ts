@@ -152,7 +152,7 @@ describe("GET /messages serves the running task's pending inputs", () => {
 
   it("streams the run's task_begin first, then the input's echo, then the connect status", async () => {
     const seen: string[] = [];
-    const unsubscribe = t.deps.channels.get(SID).subscribe((evt) => {
+    const unsubscribe = t.deps.manager.subscribeSession(SID, (evt) => {
       if (evt.event !== undefined) return; // server events ride beside the records
       const msg = JSON.parse(evt.data) as AmspRecord;
       const p = msg.payload as { type?: string; text?: string };
@@ -198,7 +198,7 @@ describe("GET /messages serves the running task's pending inputs", () => {
       { projectId: PROJECT, approvalMode: "always-ask" },
     );
     const seen: string[] = [];
-    const unsubscribe = t.deps.channels.get(FIRST).subscribe((evt) => {
+    const unsubscribe = t.deps.manager.subscribeSession(FIRST, (evt) => {
       if (evt.event !== undefined) return;
       const msg = JSON.parse(evt.data) as AmspRecord;
       const p = msg.payload as { type?: string; text?: string };

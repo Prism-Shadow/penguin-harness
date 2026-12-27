@@ -11,7 +11,9 @@ import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { Sessions } from "@prismshadow/penguin-library-platform/session-manager";
-import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { Auth, UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { streamRevocation } from "../sse.js";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
@@ -53,6 +55,8 @@ export class OrgRoutes {
   @Use() private readonly schedulesRepo!: Schedules;
   @Use() private readonly errorsRepo!: ErrorLog;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly liveStreams!: LiveStreams;
+  @Use() private readonly auth!: Auth;
   @Bind("OrgRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     // The Agent machinery the delete runs through (services/agent-deletion): its deps stay
@@ -75,6 +79,11 @@ export class OrgRoutes {
       projectService: this.projectService,
       serverSettingsRepo: this.settings,
       serveFile: (c, workspace, rel) => fileContentResponse(c, this.workspaceFiles, workspace, rel),
+      revocation:
+        this.liveStreams !== undefined && this.auth !== undefined
+          ? (c, user) =>
+              streamRevocation(c, user, { liveStreams: this.liveStreams, auth: this.auth })
+          : undefined,
       agentDeletion: {
         agentConfigService: {
           exists: (projectId, agentId) => this.agentConfig.exists(projectId, agentId),

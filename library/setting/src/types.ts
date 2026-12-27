@@ -31,7 +31,6 @@ export type WebFiles = { kind: "mem"; files: Map<string, Buffer> } | { kind: "di
 //   DELETE /api/themes/:id              → 204 (admin); 400 `theme_builtin`, 404 `theme_not_found`
 //   GET    /api/themes/:id/export       → the pack as a zip attachment (any user), built-in or
 //                                         imported; 404 `theme_not_found`
-// Every write tells every signed-in tab with `themes_changed` on the user event stream.
 
 /** A theme mode, as a manifest names it. */
 export type ThemePackMode = "light" | "dark";

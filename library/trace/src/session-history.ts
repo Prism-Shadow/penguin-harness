@@ -43,15 +43,7 @@ export interface HistorySessions {
   liveRun(sessionId: string): LiveRun | null;
   pendingInputs(sessionId: string): AmspRecord[];
   pendingBootstrap(sessionId: string): AmspRecord[];
-}
-
-/**
- * The channel hub's cursor surface: the one thing a history read takes from a Session's SSE
- * channel is the cursor the channel publishes its events under (server `Channels` satisfies
- * this structurally).
- */
-export interface HistoryChannels {
-  get(key: string): { readonly lastEventId: string };
+  streamCursor(sessionId: string): string;
 }
 
 export interface SessionHistoryDeps {
@@ -61,7 +53,6 @@ export interface SessionHistoryDeps {
   > &
     Partial<Pick<Traces, "sealInterruptedTasks">>;
   manager: HistorySessions;
-  channels: HistoryChannels;
 }
 
 /**
@@ -176,7 +167,7 @@ export type LiveTailForm = "fragments" | "run";
  * `runCutAfterRead` once read.
  */
 export function captureHistoryEnvelope(
-  deps: Pick<SessionHistoryDeps, "manager" | "channels">,
+  deps: Pick<SessionHistoryDeps, "manager">,
   sessionId: string,
   kind: "tail" | "before" | "full" | "none",
   form: LiveTailForm = "fragments",
@@ -203,7 +194,7 @@ export function captureHistoryEnvelope(
   let live: MessagesLiveTail | undefined;
   if (status !== "idle") {
     live = {
-      cursor: deps.channels.get(sessionId).lastEventId,
+      cursor: deps.manager.streamCursor(sessionId),
       fragments: deps.manager.liveFragments(sessionId),
     };
   }
@@ -233,12 +224,12 @@ function heldInputs(deps: Pick<SessionHistoryDeps, "manager">, sessionId: string
  * well; an idle one's are, as in the other form (an aborted bootstrap's input).
  */
 function captureRunEnvelope(
-  deps: Pick<SessionHistoryDeps, "manager" | "channels">,
+  deps: Pick<SessionHistoryDeps, "manager">,
   sessionId: string,
   status: SessionStatus,
   serverNowMs: number,
 ): HistoryEnvelope {
-  const cursor = deps.channels.get(sessionId).lastEventId;
+  const cursor = deps.manager.streamCursor(sessionId);
   const run = deps.manager.liveRun(sessionId);
   const live: MessagesLiveTail = {
     cursor,

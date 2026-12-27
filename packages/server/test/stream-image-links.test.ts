@@ -181,8 +181,7 @@ describe("images on the Web App's stream go as links", { timeout: 60_000 }, () =
 
     const web = sseReader(await get(`/api/sessions/${sessionId}/stream`));
     const door = sseReader(await get(`/api/sessions/${sessionId}/amsp`));
-    const channel = t.deps.channels.get(sessionId);
-    await waitFor(() => channel.subscriberCount === 2);
+    await waitFor(() => t.deps.manager.streamSubscriberCount(sessionId) === 2);
 
     const task = await admin.post(`/api/sessions/${sessionId}/tasks`, {
       input: [
@@ -286,7 +285,7 @@ describe("images on the Web App's stream go as links", { timeout: 60_000 }, () =
         },
       }),
     );
-    await waitFor(() => t.deps.channels.get(sessionId).subscriberCount === 1, 5000);
+    await waitFor(() => t.deps.manager.streamSubscriberCount(sessionId) === 1, 5000);
     ws.send(
       JSON.stringify({
         id: 2,
@@ -320,10 +319,10 @@ describe("images on the Web App's stream go as links", { timeout: 60_000 }, () =
 
   it("once the hub reclaims the idle channel, a link is gone and a resumed stream is told to resync", async () => {
     expect(first.links.length).toBeGreaterThan(0);
-    await waitFor(() => t.deps.channels.get(first.sessionId).subscriberCount === 0);
+    await waitFor(() => t.deps.manager.streamSubscriberCount(first.sessionId) === 0);
     await waitFor(() => t.deps.manager.statusOf(first.sessionId) === "idle");
-    t.deps.channels.sweep(Date.now() + 31 * 60 * 1000);
-    expect(t.deps.channels.peek(first.sessionId)).toBeUndefined();
+    t.deps.manager.sweepStreams(Date.now() + 31 * 60 * 1000);
+    expect(t.deps.manager.hasSessionStream(first.sessionId)).toBe(false);
 
     const gone = await get(first.links[0]!);
     expect(gone.status).toBe(404);

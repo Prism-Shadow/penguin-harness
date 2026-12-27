@@ -41,7 +41,6 @@ const Layout = webAppDeps.provide(
     pages: [],
     sessionProviders: [],
     layers: [],
-    userEvents: [],
     sidebar: {
       Column: sidebarDeps.provide(sidebarWith, Sidebar),
       Rail: sidebarDeps.provide(sidebarWith, CollapsedRail),

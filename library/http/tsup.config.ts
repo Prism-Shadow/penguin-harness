@@ -34,7 +34,6 @@ export default defineConfig({
     "src/socket-line-frames.ts",
     "src/socket-sse-text.ts",
     "src/event-stream.ts",
-    "src/user-channel.ts",
     "src/validate.ts",
     "src/zip-entries.ts",
     "src/iface-check.ts",

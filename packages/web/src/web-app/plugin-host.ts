@@ -13,6 +13,8 @@ import { useCallback } from "react";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
 import { provideWebHost } from "@prismshadow/penguin-web-plugin/host";
 import { ApiError, apiFetch } from "../api/client";
+import { apiSocket } from "../api/socket";
+import { apiUrl } from "../lib/server-context";
 import { subscribeUserEvents } from "../lib/amsp/user-events";
 import { revealDownload, retryDownload, startDownload, useDownload } from "../lib/downloads";
 import { apiErrorText } from "../lib/api-error";
@@ -58,6 +60,15 @@ provideWebHost({
   formatBytes,
   useFormatMoney,
   subscribeUserEvents,
+  openEventStream: (path, handlers) => {
+    const conn = apiSocket.stream(apiUrl(path, null), {
+      onRecord: () => undefined,
+      onServerEvent: (ev) => handlers.onEvent(ev),
+      onOpen: handlers.onOpen,
+      onError: handlers.onError,
+    });
+    return () => conn.close();
+  },
   // The one downloader and its list: a plugin's download is listed in the panel like any other.
   startDownload,
   useDownload,
