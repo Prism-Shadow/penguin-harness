@@ -1,5 +1,5 @@
 /** What a feature consists of, as the table of part 3 writes it. */
-import type { Footprint, Reader, SkillSize } from "../../../../docs/map/src/types";
+import type { FootprintSummary, Reader, SkillSize } from "../../../../docs/map/src/types";
 import type { Wiring } from "./wiring";
 
 export const READERS: readonly Reader[] = ["person", "agent", "developer"];
@@ -9,9 +9,9 @@ export const inContext = (skills: readonly SkillSize[]): number =>
   skills.reduce((sum, { always, used }) => sum + always + used, 0);
 
 /** How many features have nothing written for a reader. */
-export function missingFor(prints: readonly Footprint[]): Record<Reader, number> {
+export function missingFor(prints: readonly FootprintSummary[]): Record<Reader, number> {
   const count = (reader: Reader) =>
-    prints.filter(({ documents }) => documents[reader].length === 0).length;
+    prints.filter(({ documents }) => documents[reader] === 0).length;
   return { person: count("person"), agent: count("agent"), developer: count("developer") };
 }
 
