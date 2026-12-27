@@ -1,14 +1,13 @@
 /**
  * Part 3 of the Harness Map, for those who build the product: one switch, one view at a time. The
- * first is the table of the features and what each is made of; four are trees wired to the features;
- * the last is the repositories. Which one is shown and what is marked or open in it are in the
+ * first is the table of the features and what each is made of; the others are trees wired to the
+ * features. Which one is shown and what is marked or open in it are in the
  * address (lib/map/address.ts), so that any link can ask for them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { Link, NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type { Repositories as RepositoryData } from "../../../../../docs/map/src/types";
 import { CLOSED, readAddress, TREES, UNSERVED, writeAddress } from "../../../lib/map/address";
 import type { TreeName } from "../../../lib/map/address";
 import { branches, openFirst, TAB_OF, TREE_OF, wiring } from "../../../lib/map/drawn";
@@ -20,12 +19,10 @@ import { S } from "../../../lib/strings";
 import { useMapState } from "../state";
 import { Switch } from "../switch";
 import { ByFeature } from "./by-feature";
-import { Repositories } from "./repositories";
 import { groupOf, WiredTree } from "./wired-tree";
 import "./structure.css";
 
 const FEATURES = "capabilities/";
-const REPOSITORIES = "repositories/";
 
 /** What a tree holds, in words: how many, the limit, and what it holds that has no feature. */
 function Amount({ tab, marked, onMark }: { tab: TreeTab; marked: boolean; onMark(): void }) {
@@ -49,12 +46,7 @@ function Amount({ tab, marked, onMark }: { tab: TreeTab; marked: boolean; onMark
   );
 }
 
-export function Structure({
-  repositories,
-}: {
-  /** null while it has not loaded. */
-  repositories: RepositoryData | null;
-}) {
+export function Structure() {
   const { locale } = useSiteLocale();
   const { nodes, selected, toggle } = useMapState();
   const location = useLocation();
@@ -74,7 +66,7 @@ export function Structure({
   /** The chosen place, or the nearest that holds it and stands in a tree or among the features. */
   const holder = useMemo(() => {
     for (let at = selected; at !== null; at = nodes.get(at)?.parent ?? null)
-      if (groupOf.has(at) || wiring.entries.has(at) || at.startsWith(REPOSITORIES)) return at;
+      if (groupOf.has(at) || wiring.entries.has(at)) return at;
     return null;
   }, [selected, nodes]);
   const place = holder === null ? undefined : wiring.treeOf.get(holder);
@@ -82,15 +74,7 @@ export function Structure({
   const shown = arrival === NavigationType.Pop ? "features" : last;
   // What the table names is read about beside it: the table stays.
   const beside = location.state?.still === true && shown === "features";
-  const tab =
-    asked ??
-    (beside
-      ? "features"
-      : place
-        ? TAB_OF[place]
-        : holder?.startsWith(REPOSITORIES)
-          ? "repositories"
-          : shown);
+  const tab = asked ?? (beside ? "features" : place ? TAB_OF[place] : shown);
   if (tab !== last) setLast(tab);
   /** The open row of the table: the one asked for, else the one it had. */
   const named = mark === null ? holder : FEATURES + mark;
@@ -103,7 +87,7 @@ export function Structure({
   if (row !== lastRow) setLastRow(row);
 
   const chosen = useMemo((): Focus => {
-    if (tab === "features" || tab === "repositories") return null;
+    if (tab === "features") return null;
     if (mark === UNSERVED) return { unserved: TREE_OF[tab] };
     const feature = mark === null ? holder : FEATURES + mark;
     if (feature !== null && groupOf.has(feature)) return { feature };
@@ -128,7 +112,7 @@ export function Structure({
   /** The chosen feature stays chosen from view to view. */
   const switchTo = (next: TreeName) => {
     const kept = tab === "features" && mark !== null ? row : feature;
-    go(next, next === "repositories" || !kept ? null : kept.slice(FEATURES.length));
+    go(next, kept ? kept.slice(FEATURES.length) : null);
   };
   const onOpen = useCallback(
     (id: string, now: boolean) =>
@@ -147,12 +131,7 @@ export function Structure({
   };
   const onClick = (event: MouseEvent) => {
     const on = event.target as Element;
-    if (
-      mark !== null &&
-      tab !== "features" &&
-      tab !== "repositories" &&
-      !on.closest("a, button, label, .st-touch")
-    )
+    if (mark !== null && tab !== "features" && !on.closest("a, button, label, .st-touch"))
       go(tab, null);
   };
 
@@ -184,10 +163,7 @@ export function Structure({
   const title = feature === null ? "" : (nodes.get(feature)?.title[locale] ?? feature);
   // In a Chinese sentence a Latin name stands between spaces, a Chinese one does not.
   const inText = locale === "zh" ? title.replace(/^(?=[!-~])|(?<=[!-~])$/g, " ") : title;
-  const made =
-    feature === null || tab === "features" || tab === "repositories"
-      ? 0
-      : wiring.countOf(feature, TREE_OF[tab]);
+  const made = feature === null || tab === "features" ? 0 : wiring.countOf(feature, TREE_OF[tab]);
   return (
     <div ref={root} className="st" onKeyDown={onKeyDown} onClick={onClick}>
       <Switch
@@ -197,7 +173,7 @@ export function Structure({
         onChange={switchTo}
         className="map-card"
       >
-        {tab !== "features" && tab !== "repositories" && (
+        {tab !== "features" && (
           <p className="st-amount" aria-live="polite">
             {feature === null ? (
               <Amount
@@ -222,12 +198,6 @@ export function Structure({
             locale={locale}
             open={row}
             onOpen={(id) => go(tab, id === null ? CLOSED : id.slice(FEATURES.length))}
-          />
-        ) : tab === "repositories" ? (
-          <Repositories
-            data={repositories}
-            open={holder?.startsWith(REPOSITORIES) ? holder : mark && REPOSITORIES + mark}
-            onOpen={(id) => go(tab, id && id.slice(REPOSITORIES.length))}
           />
         ) : (
           <WiredTree

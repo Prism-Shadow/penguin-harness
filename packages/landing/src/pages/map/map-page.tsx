@@ -22,6 +22,7 @@ import { Features } from "../../components/map/features/features";
 import { Know } from "../../components/map/know";
 import { Modules } from "../../components/map/modules/modules";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
+import { Repositories } from "../../components/map/repositories/repositories";
 import { Runs } from "../../components/map/runs/runs";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
@@ -29,7 +30,7 @@ import { Structure } from "../../components/map/structure/structure";
 import { TakePart } from "../../components/map/take-part/take-part";
 import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
-import { readAddress, siteHref, writeAddress } from "../../lib/map/address";
+import { readAddress, REPOSITORIES, siteHref, writeAddress } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
 import { MAP_ITEMS } from "../../lib/map/items";
 import { untilMoved } from "../../lib/map/in-sight";
@@ -50,7 +51,8 @@ interface PlaceResult extends SiteSearchResult {
 const textUrl = (locale: "zh" | "en") =>
   new URL(siteHref(locale === "zh" ? "/harness-map.zh.md" : "/harness-map.md"), location.href).href;
 
-type PartName = "features" | "runs" | "modules" | "structure" | "takePart" | "know";
+type PartName =
+  "features" | "runs" | "modules" | "structure" | "repositories" | "takePart" | "know";
 
 function Part({ name, children }: { name: PartName; children: ReactNode }) {
   return (
@@ -88,8 +90,10 @@ export function MapPage() {
   const node = address.id === null ? undefined : nodes.get(address.id);
   const item = address.at === null ? undefined : MAP_ITEMS[address.at];
   const selected = node?.id ?? (item ? address.at : null);
+  /** The part of the repositories shows the chosen one, and brings itself into sight. */
+  const repository = address.id?.split("/")[0] === REPOSITORIES;
   /** A step of part 2 opens where it stands, not in the drawer. */
-  const inPlace = routeOf(address.at) !== undefined;
+  const inPlace = routeOf(address.at) !== undefined || repository;
   useEffect(() => {
     if (!atlas || address.id === null || node) return;
     // A place that has gone: the nearest one its address still names.
@@ -122,11 +126,11 @@ export function MapPage() {
   const root = useRef<HTMLDivElement>(null);
   const still = location.state?.still === true;
   useEffect(() => {
-    if (selected === null || still) return;
-    // `data-choice`: what a part has chosen for itself, whichever place is open.
+    if (selected === null || repository || still) return;
     const chosen = inPlace
       ? '.runs-steps [aria-expanded="true"]'
-      : '[aria-pressed="true"]:not([data-choice])';
+      : // One repository is always chosen, and one plugin or slot.
+        '[aria-pressed="true"]:not([data-repository], [data-choice])';
     const reveal = () => {
       const boxes = [...root.current!.querySelectorAll<HTMLElement>(chosen)].filter(
         (box) => box.getClientRects().length > 0,
@@ -138,7 +142,7 @@ export function MapPage() {
       if (!seen) boxes[0]?.scrollIntoView({ block: "center", behavior: "smooth" });
     };
     return untilMoved(root.current!, reveal);
-  }, [selected, inPlace, still, atlas]);
+  }, [selected, inPlace, repository, still, atlas]);
 
   // ---- search ------------------------------------------------------------------------------
   const [searching, setSearching] = useState(false);
@@ -214,7 +218,10 @@ export function MapPage() {
           <Modules />
         </Part>
         <Part name="structure">
-          <Structure repositories={atlas?.repositories ?? null} />
+          <Structure />
+        </Part>
+        <Part name="repositories">
+          <Repositories data={atlas?.repositories ?? null} />
         </Part>
         <Part name="takePart">
           <TakePart
