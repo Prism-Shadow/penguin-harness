@@ -404,7 +404,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   /** What a conversation can turn on (sections/modes.tsx). */
   modes: {
     title: "对话模式，按需打开",
-    subtitle: "每个对话各有自己的开关，新对话里默认都是关的。",
+    subtitle: ["每个对话各有自己的开关，新对话里默认都是关的。"],
     items: {
       multiSession: {
         name: "多会话模式",
@@ -433,7 +433,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     reasons: {
       code: {
         title: "代码开源",
-        desc: "PenguinHarness 采用 Apache 2.0 许可证，可以阅读、修改、自己部署，也可以商用。",
+        desc: "PenguinHarness 采用 Apache\u00a02.0 许可证，可以阅读、修改、自己部署，也可以商用。",
         link: "许可证",
       },
       models: {

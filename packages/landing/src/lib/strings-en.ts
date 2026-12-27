@@ -403,7 +403,9 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
 
   modes: {
     title: "Conversation modes, on when you need them",
-    subtitle: "Each conversation has its own switches, and a new one starts with all of them off.",
+    subtitle: [
+      "Each conversation has its own switches, and a new one starts with all of them off.",
+    ],
     items: {
       multiSession: {
         name: "Multi-session mode",
@@ -426,12 +428,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     title: "Open RSI infrastructure",
     subtitle: [
       "An agent that changes itself owes you a clear view of what changed, and why.",
-      "We also believe that open-source AI will win in the end.",
+      "We also believe that in AI, open source will win in the end.",
     ],
     reasons: {
       code: {
         title: "Open source",
-        desc: "PenguinHarness is licensed under Apache 2.0. Read it, change it, host it yourself, or use it commercially.",
+        desc: "PenguinHarness is licensed under Apache\u00a02.0. Read it, change it, host it yourself, or use it commercially.",
         link: "License",
       },
       models: {
