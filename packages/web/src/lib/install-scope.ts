@@ -497,7 +497,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "family",
     key: "penguin.promptModes.",
     scope: "install",
-    why: "The composer switches a Session has on (hook package names), keyed by user and Session id: a new root has no such Session.",
+    why: "No longer written: the switches an earlier version kept here are on the Session now. Listed so what a browser still holds is cleared with its root.",
   },
   {
     kind: "exact",
