@@ -12,7 +12,11 @@
  * manifest) and imports the shared code back through this subpath; type-only DTO shapes the
  * CLI commands mention re-export here as well, so the CLI names only this subpath.
  */
+import path from "node:path";
 import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel";
+import { loadTypeScript } from "@prismshadow/penguin-library-http/typescript";
+import { committedAssetsDir } from "@prismshadow/penguin-library-plugin/loader";
+import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
 import serverIfaces from "../ifaces.json" with { type: "json" };
 import {
   bootCompanyCommands as bootCompanyCommandsWithTable,
@@ -142,7 +146,13 @@ export type {
   SessionsResponse,
 } from "../api/types.js";
 
-export async function openWorkbench(directory: string): Promise<string> {
+/** The standalone CLI has no running HMR host to supply the committed assets. */
+export async function loadWorkbenchCompiler(root: string): ReturnType<typeof loadTypeScript> {
+  ensurePluginPlatformPorts();
+  return loadTypeScript(await committedAssetsDir(path.resolve(root)));
+}
+
+export async function openWorkbench(directory: string, previewRoot?: string): Promise<string> {
   const { serveWorkbench } = await import("../workbenches/standalone.js");
-  return serveWorkbench(directory);
+  return serveWorkbench(directory, previewRoot);
 }

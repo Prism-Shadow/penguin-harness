@@ -25,6 +25,10 @@
  * that a restart must be done by hand.
  * Docs: /docs/cli § "penguin server / penguin web".
  */
+import { rmSync } from "node:fs";
+import { mkdtemp, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import {
@@ -34,6 +38,7 @@ import {
 } from "@prismshadow/penguin-core/runtime-env";
 import {
   autoStartEntry,
+  loadWorkbenchCompiler,
   openWorkbench,
   STARTING_TEXT,
   STARTING_WAIT_MS,
@@ -579,6 +584,19 @@ export class WebCommand {
   contributes: {
     "CliCommandsModule.commands": [
       {
+        id: "cli.kit",
+        key: "kit",
+        summary: { en: "Develop Workbenches", zh: "开发工作台" },
+      },
+      {
+        id: "cli.kit.run",
+        key: "kit.run",
+        summary: {
+          en: "Build and run a trusted Workbench directory with temporary data",
+          zh: "编译并运行可信工作台目录，使用临时数据",
+        },
+      },
+      {
         id: "cli.workbench",
         key: "workbench",
         summary: {
@@ -598,21 +616,39 @@ export class WebCommand {
   },
 })
 export class WorkbenchOpenCommand {
+  @Bind("cli.kit") kit!: CliCommandCode<CliMessages>;
+  @Bind("cli.kit.run") run!: CliCommandCode<CliMessages>;
   @Bind("cli.workbench") group!: CliCommandCode<CliMessages>;
   @Bind("cli.workbench.open") command!: CliCommandCode<CliMessages>;
   setup() {
-    this.group = { register: () => {} };
-    this.command = {
+    this.kit = this.group = { register: () => {} };
+    this.run = this.open(runKit);
+    this.command = this.open(openWorkbench);
+  }
+
+  private open(start: (directory: string) => Promise<string>): CliCommandCode<CliMessages> {
+    return {
       register: (command, ctx) => {
         node(command)
           .argument("<directory>")
           .option("--no-open", ctx.messages.serve.noOpen)
           .action(async (directory: string, opts: { open: boolean }) => {
-            const url = await openWorkbench(directory);
+            const url = await start(directory);
             console.log(url);
             if (opts.open) openBrowser(url);
           });
       },
     };
   }
+}
+
+async function runKit(directory: string): Promise<string> {
+  const dir = await realpath(directory);
+  const { buildWorkbench } = await import("@prismshadow/penguin-library-toolchain/workbench");
+  if (!buildWorkbench(await loadWorkbenchCompiler(resolveRoot()), dir)) {
+    throw Error('Expected a Workbench with main set to "./dist/index.js"');
+  }
+  const root = await mkdtemp(join(tmpdir(), "penguin-kit-"));
+  process.once("exit", () => rmSync(root, { recursive: true, force: true }));
+  return openWorkbench(dir, root);
 }

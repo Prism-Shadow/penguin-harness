@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { openDatabase } from "@prismshadow/penguin-library-db";
@@ -24,13 +25,13 @@ import {
   serverAppDir,
 } from "@prismshadow/penguin-core";
 import { WorkbenchPlatformTableProvider } from "./routes.js";
+import { serverPackageDir } from "../plugin/library-host.js";
 import { defaultWebDist } from "../config.js";
 import { once } from "node:events";
 
 // The handler runs in this process. Only open trusted packages.
-export async function serveWorkbench(directory: string): Promise<string> {
+export async function serveWorkbench(directory: string, previewRoot?: string): Promise<string> {
   const dir = await realpath(directory);
-  const root = resolveRoot();
   const db = openDatabase(":memory:", [SCOPE_SCHEMA]);
   const scopeIds = wire(ScopeIdsRepo, {
     db,
@@ -42,6 +43,7 @@ export async function serveWorkbench(directory: string): Promise<string> {
     log: { line: console.log },
     platformTable: new WorkbenchPlatformTableProvider(),
   });
+  const root = previewRoot ?? resolveRoot();
   const paths = sharedWorkbenchDirs(
     serverAppDir(root),
     runDir(root),
@@ -49,7 +51,10 @@ export async function serveWorkbench(directory: string): Promise<string> {
     runSegment(dir),
   );
   for (const p of Object.values(paths)) await mkdir(p, { recursive: true });
-  const page = await workbench.open(dir, { createHost: () => ({ dataPaths: () => paths }) });
+  const page = await workbench.open(dir, {
+    stateDir: previewRoot === undefined ? dir : paths.stateDir,
+    createHost: () => ({ dataPaths: () => paths }),
+  });
   const entry = workbenchUiEntryPath(page);
   if (!page.main || !entry?.startsWith("ui/")) throw Error("Missing handler or UI");
   const app = new Hono();
@@ -68,10 +73,11 @@ export async function serveWorkbench(directory: string): Promise<string> {
     await next();
   });
   app.get("/", (c) => c.redirect("/" + entry));
-  app.get(
-    "/workbench-ui.css",
-    serveStatic({ root: process.env.PENGUIN_WEB_DIST ?? defaultWebDist() }),
-  );
+  const web = process.env.PENGUIN_WEB_DIST ?? defaultWebDist();
+  const pkg = serverPackageDir();
+  const styles =
+    pkg && !existsSync(path.join(web, "workbench-ui.css")) ? path.join(pkg, "dist") : web;
+  app.get("/workbench-ui.css", serveStatic({ root: styles }));
   app.use(
     "/ui/*",
     serveStatic({ root: path.join(dir, "ui"), rewriteRequestPath: (p) => p.slice(3) }),
@@ -87,6 +93,7 @@ export async function serveWorkbench(directory: string): Promise<string> {
     if ("closeAllConnections" in server) server.closeAllConnections();
     db.close();
   }
+  process.once("SIGHUP", stop);
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   return "http://127.0.0.1:" + address.port;
