@@ -205,7 +205,7 @@ export async function restoreSnapshot(
     );
   };
   await fs.mkdir(prefix, { recursive: true });
-  const before = new Set(await topPackages(from));
+  const before = new Set(await topPackages(path.join(from, "node_modules")));
   await mirror(prefix, from, "");
   const removed: string[] = [];
   const restored: string[] = [];
@@ -213,9 +213,8 @@ export async function restoreSnapshot(
   return { removed, restored, other };
 }
 
-/** The top-level packages of a prefix's `node_modules`, scoped ones as `@scope/name`. */
-async function topPackages(prefix: string): Promise<string[]> {
-  const nm = path.join(prefix, "node_modules");
+/** The top-level entries in a package directory, scoped ones as `@scope/name`. */
+export async function topPackages(nm: string): Promise<string[]> {
   const names = await fs.readdir(nm).catch(() => [] as string[]);
   const out: string[] = [];
   for (const name of names) {

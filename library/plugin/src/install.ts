@@ -931,15 +931,15 @@ export function assetFileName(expectedDigest: string): string {
   return `sha512-${hex.slice(0, 32)}.tgz`;
 }
 
-/** The package npm put under the prefix for a name, as its own manifest declares it; null when it is not there. */
-async function installedManifest(
-  prefix: string,
-  name: string,
+/** Package identity from the artifact itself, whether flat or installed by npm. */
+export async function readPackageIdentity(
+  dir: string,
 ): Promise<{ name: string; version: string } | null> {
   try {
-    const manifest = JSON.parse(
-      await fs.readFile(path.join(installedPackageDir(prefix, name), "package.json"), "utf8"),
-    ) as { name?: unknown; version?: unknown };
+    const manifest = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8")) as {
+      name?: unknown;
+      version?: unknown;
+    };
     if (typeof manifest.name !== "string" || typeof manifest.version !== "string") return null;
     return { name: manifest.name, version: manifest.version };
   } catch {
@@ -971,7 +971,7 @@ async function installedArchiveRecord(
     ? entry.resolved.slice("file:".length)
     : entry.resolved;
   if (path.basename(resolvedPath) !== file) return null;
-  const manifest = await installedManifest(prefix, name);
+  const manifest = await readPackageIdentity(installedPackageDir(prefix, name));
   if (manifest === null) return null;
   return { integrity: entry.integrity, name: manifest.name, version: manifest.version };
 }
@@ -1128,7 +1128,9 @@ export async function installPluginChannel(
             },
             promote: async (commit) => {
               outcome = await withPrefixLock(prefix, async (): Promise<InstalledPackage | null> => {
-                const prevManifest = await installedManifest(prefix, channel.name);
+                const prevManifest = await readPackageIdentity(
+                  installedPackageDir(prefix, channel.name),
+                );
                 const prevLock =
                   (await readLockfile(prefix))?.[`node_modules/${channel.name}`] ?? null;
                 const promoted = await commit();
@@ -1167,7 +1169,9 @@ export async function installPluginChannel(
 
                 // Preserve any intact pre-existing install; only uninstall when nothing was
                 // installed before or npm mutated the installed package into an unverified state.
-                const curManifest = await installedManifest(prefix, channel.name);
+                const curManifest = await readPackageIdentity(
+                  installedPackageDir(prefix, channel.name),
+                );
                 const curLock =
                   (await readLockfile(prefix))?.[`node_modules/${channel.name}`] ?? null;
                 const previousIntact =

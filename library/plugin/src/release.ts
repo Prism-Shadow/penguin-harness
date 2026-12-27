@@ -9,14 +9,14 @@ import { parseManifest, type } from "@prismshadow/penguin-core/kernel";
 import { AddressError, fetchableAddress } from "./registry-fetch.js";
 import type { LoadedPlugin } from "./host.js";
 import { PACKAGE_NAME } from "./loader.js";
-import { digestOf } from "./install.js";
+import { digestOf, readPackageIdentity } from "./install.js";
 import { unpackReleasePin } from "./direct-install.js";
 import valid from "semver/functions/valid.js";
 import type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
 import { beginPrefixTransaction, recoverPrefixTransactions } from "./install-transaction.js";
 import { withInstallSignal } from "./install-cancel.js";
 import { pluginsLockPath } from "./plugins-lock.js";
-import { takeSnapshot } from "./prefix-snapshot.js";
+import { takeSnapshot, topPackages } from "./prefix-snapshot.js";
 
 const pin = type({
   role: "'runtime' | 'host' | 'library' | 'plugin' | 'web' | 'asset'",
@@ -63,7 +63,7 @@ function application(manifest: ReleaseManifest) {
       !PACKAGE_NAME.test(pkg.name) ||
       names.has(pkg.name) ||
       !valid(pkg.version) ||
-      Buffer.from(digestOf(pkg.integrity) ?? "", "base64").length !== 64 ||
+      !digestOf(pkg.integrity) ||
       pkg.name.startsWith("@prismshadow/penguin-library-") !== (pkg.role === "library")
     ) {
       throw new Error("Invalid release pin: " + pkg.name);
@@ -151,13 +151,18 @@ export async function openRelease(
   // while the journal is still open so boot rebuilds it from the restored selection.
   await recoverPrefixTransactions(prefix, () => fsp.rm(pluginsLockPath(home), { force: true }));
   const dir = path.join(prefix, "app-plugins");
-  const webDist = path.join(prefix, "web-dist");
-  const index = path.join(webDist, "index.html");
-  const appManifest = path.join(dir, "package.json");
+  const web = path.join(prefix, "web");
+  const webDist = path.join(web, "dist");
+  const legacyWeb = path.join(prefix, "web-dist");
+  const webRoot = () =>
+    !fs.existsSync(path.join(webDist, "index.html")) &&
+    fs.existsSync(path.join(legacyWeb, "index.html"))
+      ? legacyWeb
+      : webDist;
   const installed =
-    fs.statSync(index, { throwIfNoEntry: false })?.isFile() &&
-    fs.statSync(appManifest, { throwIfNoEntry: false })?.isFile();
-  const current = installed ? { dir, webDist } : undefined;
+    fs.statSync(path.join(dir, "package.json"), { throwIfNoEntry: false })?.isFile() &&
+    fs.statSync(path.join(webRoot(), "index.html"), { throwIfNoEntry: false })?.isFile();
+  const current = installed ? { dir, webDist: webRoot() } : undefined;
   const file = process.env.PENGUIN_RELEASE_MANIFEST?.trim();
   if (!file) return current;
   if (pushed || (installed && !fs.existsSync(file))) {
@@ -173,57 +178,41 @@ export async function openRelease(
   const core = libraries.find((p) => p.name === prerequisite);
   if (!core) throw new Error("Missing core package " + prerequisite);
 
-  // The digest addresses the unpacked package itself, not a second copy or a release ledger.
-  const packages = manifest.packages.filter((p) => p.role !== "host" && p.role !== "runtime");
-  const location = (p: ReleasePackage) => (p.role === "web" ? webDist : path.join(dir, p.name));
-  const store = path.join(dir, ".packages");
-  const unpacked = (p: ReleasePackage) =>
-    path.join(store, Buffer.from(digestOf(p.integrity)!, "base64").toString("base64url"));
-  const pending = packages.filter((pkg) => {
+  const location = (p: ReleasePackage) => (p.role === "web" ? web : path.join(dir, p.name));
+  // Published name/version pairs are immutable. Plugin verifies the archive on download.
+  const pending: ReleasePackage[] = [];
+  const removed = new Set(
+    installed
+      ? (await topPackages(dir)).filter((name) =>
+          fs.existsSync(path.join(dir, name, "package.json")),
+        )
+      : [],
+  );
+  for (const pkg of manifest.packages) {
+    if (pkg.role === "host" || pkg.role === "runtime") continue;
     const target = location(pkg);
-    if (!installed || !fs.existsSync(target) || !fs.existsSync(unpacked(pkg))) return true;
-    if (fs.realpathSync.native(target) !== fs.realpathSync.native(unpacked(pkg))) return true;
-    if (pkg.role === "web") return false;
-    try {
-      const local = JSON.parse(fs.readFileSync(path.join(target, "package.json"), "utf8"));
-      return local.name !== pkg.name || local.version !== pkg.version;
-    } catch {
-      return true;
-    }
-  });
-  const wanted = new Set(packages.map(unpacked));
-  const obsolete = fs.existsSync(store)
-    ? (await fsp.readdir(store)).map((name) => path.join(store, name)).filter((d) => !wanted.has(d))
-    : [];
-  if (!pending.length && !obsolete.length) return current;
+    if (pkg.role !== "web") removed.delete(pkg.name);
+    const local = installed ? await readPackageIdentity(target) : null;
+    if (local?.name !== pkg.name || local.version !== pkg.version) pending.push(pkg);
+  }
+  if (!pending.length && !removed.size) return current;
 
-  const registry = process.env.PENGUIN_RELEASE_REGISTRY?.trim();
-  if (!registry || !fetchableAddress(registry)) throw new Error("Invalid PENGUIN_RELEASE_REGISTRY");
+  const registry = process.env.PENGUIN_RELEASE_REGISTRY?.trim() ?? "";
+  if (pending.length && (!registry || !fetchableAddress(registry)))
+    throw new Error("Invalid PENGUIN_RELEASE_REGISTRY");
   // Downloads stay outside both managed prefixes. An activation retry needs no network.
   const stage = path.join(home, ".release-stage");
   const cleanup = () => fsp.rm(stage, { recursive: true, force: true });
   await cleanup();
   const source = (pkg: ReleasePackage) => path.join(stage, pkg.name);
-  async function place(pkg: ReleasePackage) {
-    const target = location(pkg);
-    const dest = unpacked(pkg);
-    const dist = path.join(source(pkg), "dist");
-    const from =
-      pkg.role === "web" && fs.existsSync(path.join(dist, "index.html")) ? dist : source(pkg);
-    if (pkg.role === "web") await fsp.access(path.join(from, "index.html"));
-    await fsp.rm(dest, { recursive: true, force: true });
-    await takeSnapshot(from, dest, new Set());
-    await fsp.rm(target, { recursive: true, force: true });
-    await fsp.mkdir(path.dirname(target), { recursive: true });
-    if (process.platform === "win32") await fsp.symlink(path.resolve(dest), target, "junction");
-    else await fsp.symlink(path.relative(path.dirname(target), dest), target, "dir");
-  }
   let app: Application | undefined;
   let coreOnly = !installed;
   try {
     if (!installed) {
       await fetchBootstrapPackage(core, source(core), registry);
-      await place(core);
+      await fsp.rm(location(core), { recursive: true, force: true });
+      await fsp.mkdir(path.dirname(location(core)), { recursive: true });
+      await fsp.rename(source(core), location(core));
       await writeAppPluginsManifest(dir, [core]);
       if (main) {
         await fetchBootstrapPackage(main, source(main), registry);
@@ -247,16 +236,14 @@ export async function openRelease(
           coreOnly = !installed;
         },
         async write() {
-          for (const pkg of pending) if (installed || pkg !== core) await place(pkg);
-          if (obsolete.length) {
-            const removed = new Set(obsolete.map((d) => path.resolve(d)));
-            for await (const entry of fsp.glob(["*", "@*/*"], { cwd: dir, withFileTypes: true })) {
-              if (!entry.isSymbolicLink()) continue;
-              const link = path.join(entry.parentPath, entry.name);
-              if (removed.has(path.resolve(entry.parentPath, await fsp.readlink(link))))
-                await fsp.unlink(link);
-            }
-            for (const old of obsolete) await fsp.rm(old, { recursive: true, force: true });
+          for (const name of removed)
+            await fsp.rm(path.join(dir, name), { recursive: true, force: true });
+          for (const pkg of pending) {
+            if (!installed && pkg === core) continue;
+            if (pkg.role === "web") await fsp.access(path.join(source(pkg), "dist", "index.html"));
+            const target = location(pkg);
+            await fsp.rm(target, { recursive: true, force: true });
+            await takeSnapshot(source(pkg), target, new Set());
           }
           await writeAppPluginsManifest(dir, libraries);
           coreOnly = false;
@@ -274,7 +261,7 @@ export async function openRelease(
       for (const pkg of pending) {
         if (controller.signal.aborted) return;
         if (!installed && (pkg === core || pkg === main)) continue;
-        const download = () => unpackReleasePin(registry!, pkg, source(pkg));
+        const download = () => unpackReleasePin(registry, pkg, source(pkg));
         if (app) await app.step(pkg.name + "@" + pkg.version, download);
         else {
           try {
@@ -298,7 +285,9 @@ export async function openRelease(
   }
   return {
     dir,
-    webDist,
+    get webDist() {
+      return webRoot();
+    },
     update: {
       coreOnly: () => coreOnly,
       onboardingPlugins: app ? [app.plugin] : [],
