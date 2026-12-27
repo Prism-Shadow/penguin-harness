@@ -555,7 +555,7 @@ export const footprints: Record<string, Footprint> = {
     },
     owns: ["plugins/multimodal-tools"],
     documents: documents(
-      ["models#Default model settings"],
+      ["models#Set the proxy vision model"],
       [
         "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md",
         "plugins/multimodal-tools/skills/deep-research/SKILL.md",
