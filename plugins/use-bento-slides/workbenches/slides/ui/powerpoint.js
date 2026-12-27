@@ -36,7 +36,7 @@ function textRuns(html) {
 const asset = (value, doc) =>
   String(value ?? "").startsWith("asset:") ? doc.assets?.[value.slice(6)] : value;
 let vendor;
-async function library() {
+export async function loadPowerPoint() {
   if (!vendor)
     vendor = new Promise((resolve, reject) => {
       const script = document.createElement("script");
@@ -178,7 +178,7 @@ function addElement(ppt, slide, e, doc) {
   return true;
 }
 export async function exportPowerPoint(doc) {
-  const Constructor = await library();
+  const Constructor = await loadPowerPoint();
   const ppt = new Constructor(),
     size = doc.size || { width: 1280, height: 720 };
   ppt.defineLayout({ name: "Bento", width: unit(size.width), height: unit(size.height) });

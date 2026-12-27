@@ -359,7 +359,7 @@ export default {
         // ---- downloads --------------------------------------------------------------------
 
         /**
-         * Files the page built for a download (a .pptx, a .bento.html), kept in the cache folder
+         * Files the page built for a download (.pptx, .bento.html or .zip), kept in the cache folder
          * for a few minutes under their token: the page builds them again whenever asked, so they
          * are never exported. Their names and types stay here, in the order they came.
          */
@@ -418,19 +418,22 @@ export default {
                   const dir = await exportsDir();
                   if (route === "/export" && method === "POST") {
                     if (!req.bytes || req.bytes.length === 0) return json({ error: "empty" }, 400);
+                    // The suffix selects the MIME type and must survive a long title.
                     const name =
                       String(req.query.name ?? "deck.bento.html")
                         .split(/[\\/]/)
                         .pop()!
                         .replace(/[^\w.\- 一-鿿]/g, "_")
-                        .slice(0, 120) || "deck.bento.html";
+                        .slice(-120) || "deck.bento.html";
                     const token = crypto.randomUUID();
                     await writeWhole(dir, token, req.bytes);
                     exports.set(token, {
                       name,
                       type: name.endsWith(".pptx")
                         ? "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                        : "text/html; charset=utf-8",
+                        : name.endsWith(".zip")
+                          ? "application/zip"
+                          : "text/html; charset=utf-8",
                       at: Date.now(),
                     });
                     await exportsDir();

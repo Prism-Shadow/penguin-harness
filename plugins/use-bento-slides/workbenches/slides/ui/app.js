@@ -44,6 +44,8 @@ const FRAME_POLICY = [
   "form-action 'none'",
 ].join("; ");
 
+const policy = `<meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}">`;
+
 const $ = (id) => document.getElementById(id);
 const app = $("app");
 const frame = $("editor");
@@ -61,7 +63,13 @@ $("rail-toggle").setAttribute("aria-pressed", String(app.dataset.rail === "on"))
 $("prompt").placeholder = S.promptPlaceholder;
 $("start-prompt").placeholder = S.startPlaceholder;
 
-const api = (path, init) => fetch(`../api${path}`, init);
+// A published workbench has one document and no Harness connection.
+const published = document.documentElement.dataset.deck;
+let copy;
+const api = async (path, init) => {
+  if (published !== undefined) throw new Error(S.unsupportedTitle);
+  return fetch(`../api${path}`, init);
+};
 const send = (path, method, body) =>
   api(path, {
     method,
@@ -153,7 +161,6 @@ async function refreshDecks() {
 
 /** The Bento runtime with `doc` in it, the frame's policy, and the bridge that reports to us. */
 function frameHead(token) {
-  const policy = `<meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}">`;
   // The host provides loading and save feedback. Bento's disk-only notice has a single
   // acknowledgement button. Recovery and file-conflict banners have multiple actions.
   const embeddedChrome = `<style>
@@ -163,7 +170,7 @@ function frameHead(token) {
   return (
     policy +
     embeddedChrome +
-    `<script>(${connectSave.toString()})(${JSON.stringify(token)},(${captureSave.toString()}),${JSON.stringify(S.saveDeck)})</` +
+    `<script>(${connectSave.toString()})(${JSON.stringify(token)},(${captureSave.toString()}),${JSON.stringify(copy ? S.saveCopy : S.saveDeck)})</` +
     "script>"
   );
 }
@@ -203,13 +210,19 @@ async function currentDocument(o) {
   return o.ready ? (await frameRequest(o, { type: "read" })).doc : o.mine;
 }
 
-async function savedSnapshot(o) {
+async function savedSnapshot(o, saveCopy = false) {
   return inTurn(o, async () => {
     if (open !== o || !o.ready || o.gone) throw new Error(o.gone ? S.gone : S.transferFailed);
     const doc = await currentDocument(o);
     if (open !== o) throw new Error(S.transferFailed);
     o.mine = doc;
+    // Presenting and exporting only read the frame. Neither creates a visitor copy.
+    if (copy && !saveCopy) return doc;
     clearTimeout(o.timer);
+    if (copy) {
+      await saveLocal(o);
+      return doc;
+    }
     await save(o, true);
     if (open !== o || o.gone || unsaved(o).length) throw new Error(S.notSaved);
     return o.mine;
@@ -219,7 +232,8 @@ async function savedSnapshot(o) {
 async function saveCurrent() {
   if (!open) return;
   try {
-    await savedSnapshot(open);
+    await savedSnapshot(open, true);
+    if (copy) notice(S.browserOnly);
   } catch (error) {
     setSync("notSaved", "attention");
     notice(S.saveFailed(error.message));
@@ -269,8 +283,11 @@ window.addEventListener("message", (event) => {
     open.mine = message.doc;
     open.ready = true;
     frame.inert = false;
-    setSync("synced");
-    void refreshDecks();
+    if (copy) setSync(copy.active ? "localCopy" : "temporary");
+    else {
+      setSync("synced");
+      void refreshDecks();
+    }
   } else if (message.type === "changed") {
     open.mine = message.doc;
     scheduleSave(open);
@@ -302,7 +319,20 @@ function inTurn(o, work) {
 /** Edits the person made that the file does not hold yet. */
 const unsaved = (o) => [...o.carry, diff(o.shown, o.mine)].filter((edits) => !isEmpty(edits));
 
+async function saveLocal(o) {
+  const doc = o.mine;
+  try {
+    if (!(await copy.write(doc))) throw new Error(S.copyChanged);
+    if (o.mine === doc) setSync("localCopy");
+    else scheduleSave(o);
+  } catch (error) {
+    setSync("notSaved", "attention");
+    throw error;
+  }
+}
+
 function scheduleSave(o) {
+  if (copy && !copy.active) return;
   clearTimeout(o.timer);
   setSync("saving", "busy");
   o.timer = setTimeout(() => void inTurn(o, () => save(o)), SAVE_AFTER_MS);
@@ -310,6 +340,7 @@ function scheduleSave(o) {
 
 async function save(o, explicit = false) {
   if (open !== o || !o.ready || o.gone) return;
+  if (copy) return saveLocal(o).catch((error) => notice(S.saveFailed(error.message)));
   if (unsaved(o).length === 0) {
     setSync("synced");
     return;
@@ -433,7 +464,7 @@ function deckGone(o) {
 // ---- decks --------------------------------------------------------------------------------
 
 let opening = 0;
-async function openDeck(id) {
+async function openDeck(id, local) {
   const next = ++opening;
   const previous = open;
   if (previous?.ready && !previous.gone) {
@@ -444,7 +475,7 @@ async function openDeck(id) {
     await inTurn(previous, () => save(previous));
     if (next !== opening || unsaved(previous).length) return;
   }
-  const current = await getJson(`/decks/${id}`);
+  const current = local ? null : await getJson(`/decks/${id}`);
   if (runtime === null) {
     const response = await fetch(RUNTIME);
     if (!response.ok) throw new Error(String(response.status));
@@ -453,7 +484,7 @@ async function openDeck(id) {
   if (next !== opening) return;
   let doc;
   try {
-    doc = parseDeck(current.text);
+    doc = local ?? parseDeck(current.text);
   } catch (err) {
     notice(S.badFile(err instanceof Error ? err.message : String(err)));
     return;
@@ -464,7 +495,7 @@ async function openDeck(id) {
     id,
     token: editorToken(),
     /** The file's revision the editor is in step with, and its document. */
-    rev: current.rev,
+    rev: current?.rev,
     base: doc,
     /** The editor's document when it was last in step with the file; and now. */
     shown: doc,
@@ -484,6 +515,7 @@ async function openDeck(id) {
   frame.inert = true;
   frame.srcdoc = editorHtml(doc, open.token);
   renderContext();
+  if (copy) return;
   await refreshDecks();
   await refreshTalk();
 }
@@ -551,11 +583,22 @@ async function importFile(file) {
 async function exportDeck() {
   if (open === null) return;
   const doc = await savedSnapshot(open);
-  await downloadDeck(doc.title, "bento.html", htmlWithDeck(runtime, doc));
+  const html = copy
+    ? htmlWithDeck(runtime, { ...doc, collab: { on: false } }).replace("<head>", `<head>${policy}`)
+    : htmlWithDeck(runtime, doc);
+  await downloadDeck(doc.title, "bento.html", html);
 }
 
 async function downloadDeck(title, suffix, bytes) {
   const name = `${(title || "deck").replace(/[\\/:*?"<>|]+/g, " ").trim() || "deck"}.${suffix}`;
+  if (copy) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([bytes]));
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    return;
+  }
   const res = await api(`/export?name=${encodeURIComponent(name)}`, {
     method: "POST",
     headers: { "content-type": "application/octet-stream" },
@@ -686,15 +729,17 @@ let approvalRead = 0;
 let renderFrame = null;
 let talk = { sessionId: null, status: null, messages: [] };
 
-const models = setupModelChoice({
-  $,
-  notice,
-  send,
-  loadSdk,
-  currentDeck: () => open,
-  currentTalk: () => talk,
-  refreshTalk,
-});
+const models =
+  published === undefined &&
+  setupModelChoice({
+    $,
+    notice,
+    send,
+    loadSdk,
+    currentDeck: () => open,
+    currentTalk: () => talk,
+    refreshTalk,
+  });
 
 async function loadSdk() {
   if (sdk !== undefined) return sdk;
@@ -917,7 +962,7 @@ async function ask(text, firstModel = null) {
 // ---- wiring -------------------------------------------------------------------------------
 
 $("history").onclick = () => void showHistory();
-setupTemplatePicker({ blankDeck, createDeck });
+if (published === undefined) setupTemplatePicker({ blankDeck, createDeck });
 $("present").onclick = async () => {
   if (!open) return;
   try {
@@ -944,6 +989,19 @@ $("file").onchange = () => {
   const [file] = $("file").files;
   $("file").value = "";
   if (file) void importFile(file);
+};
+$("publish").onclick = async () => {
+  if (!open) return;
+  $("publish").disabled = true;
+  try {
+    const doc = await savedSnapshot(open);
+    const { siteArchive } = await import("./publish.js");
+    await downloadDeck(doc.title, "zip", await siteArchive(doc, RUNTIME));
+  } catch (error) {
+    notice(S[error.message] || S.transferFailed);
+  } finally {
+    $("publish").disabled = false;
+  }
 };
 $("pptx").onclick = async () => {
   if (!open) return;
@@ -1098,4 +1156,25 @@ async function start() {
   }
 }
 
-void start();
+async function openPublished() {
+  app.dataset.rail = "off";
+  for (const id of ["show-decks", "new", "import", "history", "rail-toggle"]) $(id).remove();
+  $("publish")?.remove();
+  $("export").textContent = S.downloadEditor;
+  $("file-menu").querySelector("hr").remove();
+  $("save").querySelector("span").textContent = S.saveCopy;
+  const { browserCopy } = await import("./browser-copy.js");
+  copy = browserCopy(published);
+  const local = await copy.read();
+  if (local) return openDeck(published, local);
+  const response = await fetch(published, {
+    mode: "same-origin",
+    credentials: "omit",
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error(filesPage.openFailed);
+  await openDeck(published, parseDeck(await response.text()));
+}
+
+if (published === undefined) void start();
+else void openPublished().catch(() => notice(filesPage.openFailed, 0));
