@@ -158,6 +158,19 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
 }
 
 /**
+ * How a waiting command (`run`, `session input`) answers its Session's approval requests: by
+ * asking at the terminal, or, inside a Session, not at all. A command an Agent started has no
+ * user at its input, and an Agent does not approve what the Session it started asks the user
+ * for: the request stays open for the app, and the command waits for the answer given there.
+ */
+export function approvalAnswers(t: ApprovalMessages): {
+  approvalPrompt?: () => Promise<ApprovalDecision>;
+} {
+  if (process.env.PENGUIN_SESSION_ID?.trim()) return {};
+  return { approvalPrompt: () => promptApproval({ t }) };
+}
+
+/**
  * Parse an approval/confirmation answer (trimmed, case-insensitive): `y`/`yes` → allow,
  * `n`/`no` → deny, everything else (including empty input/bare Enter) → `fallback`. Tool
  * approval defaults to allow (pass `"allow"`); exit/restart-style confirmations default to no

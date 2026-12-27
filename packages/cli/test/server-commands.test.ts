@@ -26,6 +26,7 @@ import {
   requestEnd,
   taskBegin,
   taskEnd,
+  toolCall,
   userText,
   type AmspRecord,
 } from "@prismshadow/penguin-core";
@@ -140,6 +141,25 @@ describe("penguin run", () => {
     const bad = await cli(["run", "-m", "x", "--session", "feed0001", "--workspace", "/tmp"]);
     expect(bad).toBe(1);
     expect(stderr.join("")).toContain("--session");
+  });
+
+  it("inside a Session, leaves an approval to the user and ends with the run once it is given", async () => {
+    // The user decides in the app; the command hears only that the run went on to its end.
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+      });
+      return streamedText("listed");
+    };
+    vi.stubEnv("PENGUIN_SESSION_ID", "session-2026-08-25-10-00-00-ca11e400");
+    try {
+      expect(await cli(["run", "-m", "list it"])).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(out()).toContain("listed");
+    expect(server.requests.some((r) => r.path.includes("/approvals/"))).toBe(false);
   });
 
   it("a goal run exits non-zero unless the goal completed", async () => {
