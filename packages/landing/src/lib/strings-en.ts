@@ -207,7 +207,7 @@ export const en: Strings = {
     title: "Recorded RSI Loops",
     subtitle: [
       "Turn on Self-evolution mode in a conversation and give the agent a real task.",
-      "It scores its first answer, improves it round by round and keeps what worked as a lesson.",
+      "It scores its first answer, improves it, tests it again and keeps what worked as a lesson.",
     ],
     cases: {
       "refund-bot": { title: "Refund bot", scene: "An offline bot for refund fees" },
