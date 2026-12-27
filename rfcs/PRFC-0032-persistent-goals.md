@@ -71,7 +71,7 @@ A persistent goal ends in one of six ways:
 | `cancelled` | The user stopped the goal. |
 | `aborted` | A request failed for good, the round cap or a Task's turn cap was hit, or the server went down while the goal was at work or resting on commands alone. |
 
-The page keeps showing how a goal ended, and how long it ran, until the user writes again.
+The page keeps showing how a goal ended, and how long it ran, until the user writes again. What the user writes then is an ordinary message. The model can still go on with the objective if it is asked to, and an answer to a blocked goal does ask, but with no further rounds and outside the goal's limits.
 
 Background work the goal started keeps running, but no longer reports. Work that was already in the background when the goal started is not the goal's: once the goal has ended, it reports as it would have without the goal.
 
@@ -199,7 +199,7 @@ Ending a persistent goal, in any of the six ways, does not stop background work.
 
 Work that was to report before the goal began is not the goal's, and neither is work started by a Task that answered somebody else's message meanwhile, such as a schedule's prompt. Once a report reaches that Task, or the user writes into it, it acts for the goal as well, and what it starts from then on is the goal's. While the goal is live, such a report wakes a rest like any other. Once the goal has ended, the report still arrives, and starts an ordinary Task.
 
-The model may not know by then that the goal is over: when the user stopped the goal, or its run broke off, no Task was left to say so. The next Task that a message or a report starts therefore carries one message from the goal plugin. It says that the goal has ended, that it is not to be continued unless somebody asks for that, and that the work it started no longer reports. Without it, a model that reads the report could go on with a goal the user has cancelled, or wait for a result that will not come.
+The model may not know by then that the goal is over. When the user stopped the goal, or its run broke off, no Task was left to say so. When the user answers a blocked goal, or asks for more after a limit, the goal seems to go on. Unless the goal is complete, the next Task that a message or a report starts therefore carries one message from the goal plugin. It says that the goal has ended and no round follows any more, that the objective is to be continued only if the user asks for that, as an answer to a blocked goal does, and that the work the goal started no longer reports. Without it, a model could go on with a goal the user has cancelled, wait for a result that will not come, or end its turn and count on a round that never starts.
 
 An outcome is announced once. The Session's report queue already delivers each report to exactly one Task. One further rule closes the remaining path: a poll that sees the end takes the report's place, and withdraws one that is still queued. A model that polls again later is answered again, because it asked. Nothing is remembered per piece of work, because one piece of work can report more than once: a subagent that is sent a follow-up reports again under the same id, and that report is a new outcome.
 
