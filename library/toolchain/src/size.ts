@@ -33,6 +33,8 @@ function explain(meta: Metafile, outputs: Metafile["outputs"]) {
   return analyzeMetafileSync({ ...meta, outputs }, { verbose: true, color: false }).trimEnd();
 }
 
+const archiveHint = "For the shipped files, run npm pack --dry-run --json ./plugin.tgz";
+
 function analyze(dirs: string[], { why, buildRoot }: Options) {
   const rows = new Map<string, { bytes: number; extra: number; files: Set<string> }>();
   const largest = new Map<string, number>();
@@ -49,7 +51,16 @@ function analyze(dirs: string[], { why, buildRoot }: Options) {
     const root = cwd ?? dir;
     const dist = resolve(dir, "dist");
     const path = resolve(dist, "metafile-esm.json");
-    const meta: Metafile = JSON.parse(readFileSync(path, "utf8"));
+    let raw: string;
+    try {
+      raw = readFileSync(path, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      throw new UsageError(
+        `${local}: no dist/metafile-esm.json. JS attribution requires tsup --metafile. ${archiveHint}`,
+      );
+    }
+    const meta: Metafile = JSON.parse(raw);
     const outputs = Object.entries(meta.outputs).filter(([name]) => /\.[cm]?js$/.test(name));
     if (!outputs.length) throw new Error("No JavaScript outputs: " + path);
     const refs = new Map<string, number>();
@@ -139,6 +150,9 @@ export function registerSizeCommand(program: Command, io: PenguinKitIo) {
     .addHelpText(
       "after",
       "\nReads dist/metafile-esm.json from tsup --metafile (default: current package)." +
+        `\n${archiveHint}` +
+        "\nCompare size (archive bytes) with unpackedSize and files[].size (uncompressed bytes)." +
+        "\nUse pek size only for JS outputs from that same build, not to estimate download savings." +
         "\n\nExamples:\n  pek size\n  pek size packages/server plugins/backup" +
         "\n  pek size plugins/backup plugins/task-manager -i hono" +
         "\n  pek size packages/example --build-root . -i library/http",
