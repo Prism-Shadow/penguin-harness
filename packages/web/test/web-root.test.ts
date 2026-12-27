@@ -402,7 +402,9 @@ describe("the booted dock slot", () => {
     setRunningServerModules(["BuiltinBrowserModule"]);
     const definitions = dockPanels
       .flatMap(
-        (c) => (c.code as { mainDefinitions: readonly DockPanelDefinition[] }).mainDefinitions,
+        // A panel that brings only its own body, as the session board does, has none.
+        (c) =>
+          (c.code as { mainDefinitions?: readonly DockPanelDefinition[] }).mainDefinitions ?? [],
       )
       .sort((a, b) => a.order - b.order);
     const expected = [
@@ -443,6 +445,7 @@ describe("the booted dock slot", () => {
       messaging: "MessagingModule",
       schedules: "SchedulesModule",
       "builtin-browser": "BuiltinBrowserModule",
+      sessions: "MultiSessionWebModule",
       terminal: "TerminalModule",
     });
     expect(dockPanelDefinition("ports")).toBeUndefined();
