@@ -2090,28 +2090,28 @@ const multimodal: MapNodeInput[] = [
       links: [doc("models", "模型与供应商", "Models and providers")],
     },
   ),
-  tool("search", t("搜索网页", "Search the web"), t("结果附来源", "With sources")),
-  tool("fetch", t("读取网页", "Read a page"), t("网页转文字", "Page to text")),
-  tool("i2t", t("看懂图片", "Read an image"), t("图生文", "Image to text")),
-  tool("t2i", t("生成图片", "Make an image"), t("文生图", "Text to image"), {
+  tool("search", t("搜索网页", "Search"), t("结果附来源", "With sources")),
+  tool("fetch", t("读取网页", "Fetch"), t("网页转文字", "Page to text")),
+  tool("i2t", t("看懂图片", "Vision"), t("图生文", "Image to text")),
+  tool("t2i", t("生成图片", "Image"), t("文生图", "Text to image"), {
     more: t(
       "可以带上至多 8 张参考图，让它照着画。",
       "Add up to 8 reference images for it to work from.",
     ),
   }),
-  tool("t2v", t("生成视频", "Make a video"), t("文生视频", "Text to video"), {
+  tool("t2v", t("生成视频", "Video"), t("文生视频", "Text to video"), {
     more: t(
       "可以带上至多 8 张参考图。耗时长的会在后台继续，凭任务编号取回。",
       "Add up to 8 reference images. A long one goes on in the background and is fetched by its run id.",
     ),
   }),
-  tool("t2s", t("合成语音", "Speak"), t("文字转语音", "Text to speech"), {
+  tool("t2s", t("合成语音", "Speech"), t("文字转语音", "Text to speech"), {
     more: t("对话里的「朗读」用的也是它。", "Reading a reply aloud in a chat uses it too."),
   }),
   tool("s2t", t("转写录音", "Transcribe"), t("语音转文字", "Speech to text"), {
     more: t("对话里的语音输入用的也是它。", "Voice input in a chat uses it too."),
   }),
-  tool("t2t", t("生成文字", "Write text"), t("交给另一个模型写", "By another model")),
+  tool("t2t", t("生成文字", "Writing"), t("交给另一个模型写", "By another AI")),
 ];
 
 const planned = (id: string, title: Text, line: Text, why: Text): MapNodeInput =>
