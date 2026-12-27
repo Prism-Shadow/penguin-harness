@@ -2,7 +2,8 @@
 
 - **Date:** 2026-12-27
 - **Type:** feature
-- **Scope:** `plugins/multi-session`, `packages/floe`, `packages/ui`, `packages/web-plugin`, `library/session`
+- **Scope:** `plugins/multi-session`, `packages/floe`, `packages/ui`, `packages/web-plugin`, `packages/cli`, `library/session`
+- **PR:** [#2564](https://github.com/Prism-Shadow/penguin-harness/pull/2564)
 
 [English](2026-12-27-multi-session-mode.md)
 
@@ -15,3 +16,4 @@
 - 对应的命令是 `penguin worker`，包括 `ask`、`new`、`list`、`stop` 和 `report`。
 - 浮冰新增 `<Sessions />`：显示本对话启动的会话，或 `ids` 列出的会话。终端和消息应用里显示为一行文字。
 - 面向插件：`ChatModule.liveBlocks` 让插件的 Web 部分用实时数据画回复里的一个组件。
+- 由 Agent 启动的 `penguin run` 和 `penguin session input` 不再询问审批：审批留在应用里等用户决定，命令继续等待。此前这样的命令会停在一个没人看得到的提问上，Agent 也能替用户回答。

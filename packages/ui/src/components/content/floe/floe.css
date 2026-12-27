@@ -625,6 +625,11 @@
 .floe-board-actions {
   margin-top: calc(var(--ui-space-unit) * 1);
 }
+/* A link that looks like the buttons beside it. */
+.md-body .floe-board-actions a {
+  color: inherit;
+  text-decoration: none;
+}
 .floe-board-actions,
 .floe-board-jump {
   display: flex;

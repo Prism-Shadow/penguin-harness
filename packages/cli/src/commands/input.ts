@@ -39,7 +39,7 @@ import { replyText } from "../reply-blocks.js";
 import { parseDurationMs } from "../duration.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
-  promptApproval,
+  approvalAnswers,
   resolveAgentId,
   resolveConnection,
   resolveProjectId,
@@ -211,7 +211,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t }),
+          ...approvalAnswers(t),
           onAssistantText: (chunk) => {
             texts.push(chunk);
           },

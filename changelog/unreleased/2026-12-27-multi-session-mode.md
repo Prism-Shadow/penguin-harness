@@ -2,7 +2,8 @@
 
 - **Date:** 2026-12-27
 - **Type:** feature
-- **Scope:** `plugins/multi-session`, `packages/floe`, `packages/ui`, `packages/web-plugin`, `library/session`
+- **Scope:** `plugins/multi-session`, `packages/floe`, `packages/ui`, `packages/web-plugin`, `packages/cli`, `library/session`
+- **PR:** [#2564](https://github.com/Prism-Shadow/penguin-harness/pull/2564)
 
 [中文版](2026-12-27-multi-session-mode.zh.md)
 
@@ -15,3 +16,4 @@
 - `penguin worker` is the command behind it: `ask`, `new`, `list`, `stop` and `report`.
 - Floe has a new block, `<Sessions />`: the sessions the conversation started, or those named by `ids`. A terminal or a messaging app shows a line of text in its place.
 - For plugins: `ChatModule.liveBlocks` lets a web half draw one block of a reply from live data.
+- `penguin run` and `penguin session input` no longer ask for an approval when an agent started them: it stays open in the app for the user, and the command waits. Before, such a command stopped at a question nobody saw, which the agent could also answer.

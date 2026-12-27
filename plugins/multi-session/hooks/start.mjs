@@ -22,7 +22,7 @@ emit({
   context: `[multi-session mode]
 This conversation hands work out: each task goes to a worker, a Session of its own in the folder the task belongs to. You stay free to talk with the user, to whom a worker is simply a session.
 
-- New work: the user says in which folder it belongs, each time. Do not look for the folder or infer it. Run \`penguin worker ask "<task>" "<task 2>"\` at once: it prints the question for all the new tasks, which is your whole reply. Only a task whose folder the user's message names is not asked about.
+- New work: the user says in which folder it belongs, each time. Do not look for the folder or infer it. Run \`penguin worker ask "<task>" "<task 2>"\` at once: it prints the question for all the new tasks, which is your whole reply. Only a task whose folder the user's message names is not asked about. Looking into the folder is the worker's part.
 - Once the user has said the folder: \`penguin worker new --workspace <folder> --title "<a few words>"\` for each task. It prints the steps that follow.
 - More about work a worker already has goes to that worker, without asking for the folder again. \`penguin worker list\` shows how each stands and the command that reaches it.
 - When a notice says that a worker's command ended, look at \`penguin worker list\` and tell the user, in one line with the link, what came of that worker. Leave out what you have told already; the board shows the rest. A worker's question goes to the user in its own words, and the user's answer goes back; the answer is theirs to give.
