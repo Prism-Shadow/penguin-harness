@@ -154,15 +154,15 @@ export async function openRelease(
   const web = path.join(prefix, "web");
   const webDist = path.join(web, "dist");
   const legacyWeb = path.join(prefix, "web-dist");
-  const webRoot = () =>
-    !fs.existsSync(path.join(webDist, "index.html")) &&
-    fs.existsSync(path.join(legacyWeb, "index.html"))
-      ? legacyWeb
-      : webDist;
+  const hasIndex = (root: string) =>
+    fs.statSync(path.join(root, "index.html"), { throwIfNoEntry: false })?.isFile();
+  // A missing Web entry needs repair, not a first install over the existing backend.
+  const webRoot = () => (!fs.existsSync(web) && hasIndex(legacyWeb) ? legacyWeb : webDist);
   const installed =
     fs.statSync(path.join(dir, "package.json"), { throwIfNoEntry: false })?.isFile() &&
-    fs.statSync(path.join(webRoot(), "index.html"), { throwIfNoEntry: false })?.isFile();
+    (fs.existsSync(web) || hasIndex(legacyWeb));
   const current = installed ? { dir, webDist: webRoot() } : undefined;
+  const usable = current && hasIndex(current.webDist);
   const file = process.env.PENGUIN_RELEASE_MANIFEST?.trim();
   if (!file) return current;
   if (pushed || (installed && !fs.existsSync(file))) {
@@ -193,13 +193,20 @@ export async function openRelease(
     const target = location(pkg);
     if (pkg.role !== "web") removed.delete(pkg.name);
     const local = installed ? await readPackageIdentity(target) : null;
-    if (local?.name !== pkg.name || local.version !== pkg.version) pending.push(pkg);
+    if (
+      local?.name !== pkg.name ||
+      local.version !== pkg.version ||
+      (pkg.role === "web" && !hasIndex(webDist))
+    )
+      pending.push(pkg);
   }
   if (!pending.length && !removed.size) return current;
 
   const registry = process.env.PENGUIN_RELEASE_REGISTRY?.trim() ?? "";
-  if (pending.length && (!registry || !fetchableAddress(registry)))
+  if (pending.length && (!registry || !fetchableAddress(registry))) {
+    if (usable) return current;
     throw new Error("Invalid PENGUIN_RELEASE_REGISTRY");
+  }
   // Downloads stay outside both managed prefixes. An activation retry needs no network.
   const stage = path.join(home, ".release-stage");
   const cleanup = () => fsp.rm(stage, { recursive: true, force: true });
@@ -250,7 +257,7 @@ export async function openRelease(
         },
       });
       if (accepted) return tx.commit();
-      if (!installed) throw new Error("Application activation rejected");
+      if (!usable) throw new Error("Application activation rejected");
       console.warn("[release] update rejected; serving the previous installation");
     } finally {
       if (!accepted) await tx.rollback();
@@ -267,7 +274,7 @@ export async function openRelease(
           try {
             await download();
           } catch (error) {
-            if (!installed) throw error;
+            if (!usable) throw error;
             console.warn(
               "[release] update download failed; serving the previous installation",
               error,
