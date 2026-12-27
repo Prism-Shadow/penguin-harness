@@ -1,6 +1,7 @@
 /**
  * - Workspace conversations keep their own drafts and staged files while switching full pages.
  * - A conversation and a running app share the screen; dock actions preserve the actual iframe.
+ * - A link from an app reveals the destination chat even when its dock covers the composer.
  * - A phone selects the other conversation from the Workspace in its drawer.
  * - Returning to an unsent conversation restores its staged upload and text.
  * - Account settings and repeated New chat shortcuts leave a fresh sidebar empty; sending
@@ -95,6 +96,47 @@ test("two Sessions keep their own drafts and attachments without splitting the p
   await page.keyboard.press("Escape");
   await page.goBack();
   await expect(two.locator(composer)).toHaveValue("Second conversation draft");
+});
+
+test("a workbench link uncovers the requested chat and keeps its draft and frame", async ({
+  page,
+}) => {
+  const [owner, other] = await start(page, "framechatlink");
+  const chat = slot(page, owner);
+  const editor = chat.locator(composer);
+  await editor.fill("Draft under the app");
+  await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
+  await chat.getByTestId("dock-launcher-open-app-center").click();
+  await page.locator('li[data-app="default_agent/slides"] > button').first().click();
+  const body = slot(page, "app:default_agent/slides")
+    .locator("iframe")
+    .contentFrame()
+    .locator("body");
+  await body.evaluate((node) => {
+    node.dataset.chatLink = "kept";
+  });
+  const openChat = async (key) => {
+    const to = "/chat/" + key.slice(5);
+    await body.evaluate((_, to) => {
+      window.parent.postMessage({ type: "penguin:navigate", to }, window.location.origin);
+    }, to);
+    await expect(page).toHaveURL((url) => url.pathname === to);
+  };
+  const dock = chat.locator('[data-testid="dock"][data-position="right"]');
+  await dock.getByTestId("dock-fullscreen").click();
+  await expect(dock).toHaveAttribute("data-fullscreen", "full");
+
+  // Leaving this chat for another one does not change the layout of the one left behind.
+  await openChat(other);
+  await expect(slot(page, other).locator(composer)).toBeEditable();
+  await apps(page).locator('[data-app-row="default_agent/slides"]').click();
+  await expect(dock).toHaveAttribute("data-fullscreen", "full");
+  await openChat(owner);
+  await expect(dock).not.toHaveAttribute("data-fullscreen");
+  await editor.click();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue("Draft under the app");
+  await expect(body).toHaveAttribute("data-chat-link", "kept");
 });
 
 for (const width of [1280, 375]) {

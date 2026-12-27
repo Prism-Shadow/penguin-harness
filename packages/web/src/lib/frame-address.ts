@@ -23,7 +23,7 @@
  * replace it in the same history entry, and `penguin:navigate` goes where it says.
  */
 import { useCallback, useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, type NavigateFunction } from "react-router";
 import { searchWithAt, WINDOW_AT_PARAM, windowAt, windowInFront } from "./app-window-address";
 import type { FrameLocation } from "./frame-location";
 import { innerLocationOf } from "./frame-messages";
@@ -31,6 +31,11 @@ import { innerLocationOf } from "./frame-messages";
 export interface FrameAddress extends Required<FrameLocation> {
   /** Where the page is, as last heard: where it started, then what it said. */
   place: () => string;
+}
+
+/** A link asks to see the chat itself. Leave the dock alone until navigation succeeds. */
+function followFrameLink(navigate: NavigateFunction, to: string) {
+  void navigate(to, to.startsWith("/chat/") ? { state: { revealSession: true } } : undefined);
 }
 
 /**
@@ -94,7 +99,7 @@ export function useWindowFrameAddress(appKey: string, page?: string): FrameAddre
   );
   const onNavigate = useCallback(
     (to: string) => {
-      if (here.current.shown) void navigate(to);
+      if (here.current.shown) followFrameLink(navigate, to);
     },
     [navigate],
   );
@@ -122,7 +127,7 @@ export function useFullPageFrameAddress(): FrameAddress {
     },
     [navigate],
   );
-  const onNavigate = useCallback((to: string) => void navigate(to), [navigate]);
+  const onNavigate = useCallback((to: string) => followFrameLink(navigate, to), [navigate]);
   const place = useCallback(() => current.current, []);
   return { at: asked, onLocation, onNavigate, place };
 }
