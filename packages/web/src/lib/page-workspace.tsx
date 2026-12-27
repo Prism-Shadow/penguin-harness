@@ -171,7 +171,10 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       hosts.current.clear();
       resourceOwners.current.clear();
       readNumber.current++;
-      setLayout(current ? visitPage(emptyLayout, current) : emptyLayout);
+      // A window URL names an app within the old Project, not a request to open
+      // its namesake in the new one. Reset both the page and the reload address.
+      const initial = win ? catalog : current;
+      setLayout(initial ? visitPage(emptyLayout, initial) : emptyLayout);
     }
   }
   const lastScope = useRef(lifetime.scope);
@@ -179,6 +182,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     if (lastScope.current === lifetime.scope) return;
     lastScope.current = lifetime.scope;
     clearDockPages();
+    if (win) void navigate(catalog.path, { replace: true });
   }, [lifetime.scope]);
   const currentId = current?.id;
   const title = current?.title;

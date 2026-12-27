@@ -430,3 +430,26 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
 
   expect(bad).toEqual([]);
 });
+
+test("switching Projects leaves the open workbench in its Project", async ({ page }) => {
+  await twoProjects(page.request, userFor("focusboard"));
+  const key = "default_agent/images";
+  const tile = page.locator(`li[data-app="${key}"] > button`).first();
+  const row = page.locator(`[data-app-row="${key}"]`);
+  await page.goto("/apps");
+  for (const [from, to] of [
+    ["Alpha Project", "Beta Project"],
+    ["Beta Project", "Alpha Project"],
+  ]) {
+    await tile.click();
+    await expect(row).toBeVisible();
+    await expect(page).toHaveURL(BASE + "/apps?app=default_agent%2Fimages");
+    await switchProject(page, from, to);
+    await expect(page.getByRole("button", { name: to, exact: true })).toBeVisible();
+    await expect(page).toHaveURL(BASE + "/apps");
+    await expect(row).toHaveCount(0);
+    await page.reload();
+    await expect(tile).toBeVisible();
+    await expect(row).toHaveCount(0);
+  }
+});
