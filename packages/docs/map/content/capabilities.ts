@@ -2093,9 +2093,9 @@ const multimodal: MapNodeInput[] = [
   tool(
     "search",
     t("搜索网页", "Search the web"),
-    t("用模型搜索，附来源", "Results with their sources"),
+    t("结果附来源", "With sources"),
   ),
-  tool("fetch", t("读取网页", "Read a page"), t("网页转成文字", "A web page as text")),
+  tool("fetch", t("读取网页", "Read a page"), t("网页转文字", "Page to text")),
   tool("i2t", t("看懂图片", "Read an image"), t("图生文", "Image to text")),
   tool("t2i", t("生成图片", "Make an image"), t("文生图", "Text to image"), {
     more: t(
