@@ -255,7 +255,9 @@ let previewSeq = 0;
  * other edge, a Session switched from the sidebar. The draft outlives the component: opening
  * the same file again reopens the editor on it.
  */
-const unsavedDrafts = new Map<string, string>();
+type Draft = { draft: string; base: { version: string } };
+type Editing = EditorState & { pending?: Draft | undefined };
+const unsavedDrafts = new Map<string, Draft>();
 const draftKey = (scopeKey: string, path: string): string => `${scopeKey}\n${path}`;
 
 /**
@@ -555,7 +557,7 @@ export function WorkspaceBrowser({
   const [htmlDocument, setHtmlDocument] = useState<
     { nonce: number; html: string } | { nonce: number; error: ReactNode } | null
   >(null);
-  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [editor, setEditor] = useState<Editing | null>(null);
   const [saving, setSaving] = useState(false);
   /** A save the server refused because the file had changed (non-null shows the conflict dialog). */
   const [conflict, setConflict] = useState<{ name: string } | null>(null);
@@ -874,10 +876,19 @@ export function WorkspaceBrowser({
         ) {
           const stashKey = draftKey(key, filePath);
           const stashed = unsavedDrafts.get(stashKey);
-          if (stashed === content) unsavedDrafts.delete(stashKey);
+          if (stashed?.draft === content) unsavedDrafts.delete(stashKey);
           else if (stashed !== undefined) {
             editorOpening.current = undefined;
-            setEditor({ path: filePath, baseline: content, draft: stashed, version });
+            // Take ownership of the text; only the write precondition follows a late save.
+            const pending = { ...stashed };
+            unsavedDrafts.set(stashKey, pending);
+            setEditor({
+              path: filePath,
+              baseline: content,
+              version,
+              draft: pending.draft,
+              pending,
+            });
             toastInfo(S.files.unsavedRestored(name));
           }
         }
@@ -1083,11 +1094,11 @@ export function WorkspaceBrowser({
     const openNext = open === undefined ? null : movedPath(open, from, to);
     if (openNext !== null) void previewPath(openNext, { refresh: true });
     const prefix = draftKey(scopeKey, "");
-    for (const [key, text] of [...unsavedDrafts]) {
+    for (const [key, draft] of [...unsavedDrafts]) {
       const next = key.startsWith(prefix) ? movedPath(key.slice(prefix.length), from, to) : null;
       if (next === null) continue;
       unsavedDrafts.delete(key);
-      unsavedDrafts.set(draftKey(scopeKey, next), text);
+      unsavedDrafts.set(draftKey(scopeKey, next), draft);
     }
     refreshAll();
     void locate(selectedNext ?? to);
@@ -1451,10 +1462,16 @@ export function WorkspaceBrowser({
   const updateDraft = (draft: string): void => {
     const current = editorRef.current;
     if (current === null) return;
-    setEditor({ ...current, draft });
     const key = draftKey(scopeKey, current.path);
-    if (draft === current.baseline) unsavedDrafts.delete(key);
-    else unsavedDrafts.set(key, draft);
+    if (draft === current.baseline && !saving) {
+      unsavedDrafts.delete(key);
+      setEditor({ ...current, draft, pending: undefined });
+      return;
+    }
+    const pending = current.pending ?? { draft, base: { version: current.version } };
+    pending.draft = draft;
+    unsavedDrafts.set(key, pending);
+    setEditor({ ...current, draft, pending });
   };
 
   /**
@@ -1497,11 +1514,8 @@ export function WorkspaceBrowser({
       return;
     }
     leaveOnSave.current = leave;
-    // The press is the decision, so an ordinary save writes at once. Already known to have
-    // moved under the editor, it asks the conflict question instead — sending the stale
-    // precondition first would only earn the same dialog a round trip later.
-    if (current.changedOnDisk === true) setConflict({ name: baseName(current.path) });
-    else void save();
+    // A late save can advance the draft's version after a conflict was reported.
+    void save();
   };
 
   /**
@@ -1522,8 +1536,8 @@ export function WorkspaceBrowser({
   const save = async (opts?: { overwrite?: boolean }): Promise<void> => {
     setConflict(null);
     const current = editorRef.current;
-    if (current === null) return;
-    const sent = current.draft;
+    if (!current?.pending) return;
+    const { draft: sent, pending } = current;
     const blob = new Blob([sent]);
     if (blob.size > WORKSPACE_UPLOAD_LIMIT_MB * MB_BYTES) {
       toastError(S.files.saveTooLarge(WORKSPACE_UPLOAD_LIMIT_MB));
@@ -1535,11 +1549,14 @@ export function WorkspaceBrowser({
       const written = await files.write(
         current.path,
         await blobToBase64(blob),
-        opts?.overwrite ? undefined : current.version,
+        opts?.overwrite ? undefined : pending.base.version,
       );
+      if (written !== null) pending.base.version = written;
       if (scopeKeyRef.current !== key) return;
       const stash = draftKey(key, current.path);
-      if (leaveOnSave.current && editorRef.current?.draft === sent) {
+      if (unsavedDrafts.get(stash) !== pending) return;
+      const saved = editorRef.current?.draft === sent;
+      if (leaveOnSave.current && saved) {
         leaveEditor();
       } else if (written === null) {
         unsavedDrafts.delete(stash);
@@ -1547,10 +1564,16 @@ export function WorkspaceBrowser({
       } else {
         setEditor((e) =>
           e !== null && e.path === current.path
-            ? { ...e, baseline: sent, version: written, changedOnDisk: false }
+            ? {
+                ...e,
+                baseline: sent,
+                version: written,
+                changedOnDisk: false,
+                pending: e.draft === sent ? undefined : e.pending,
+              }
             : e,
         );
-        if (editorRef.current?.draft === sent) unsavedDrafts.delete(stash);
+        if (saved) unsavedDrafts.delete(stash);
       }
       // The preview holds what was written; a fresh nonce remounts an HTML iframe onto it.
       const nonce = ++previewSeq;
