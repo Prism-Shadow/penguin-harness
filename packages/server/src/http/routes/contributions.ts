@@ -59,6 +59,7 @@ export interface WebShellSlots {
    * the host publishes this slot under this module's name and scopes the tab to its Agent.
    */
   sessionTabs: {
+    readExtensions?: string[];
     key: string;
     title: string;
     titleZh?: string;

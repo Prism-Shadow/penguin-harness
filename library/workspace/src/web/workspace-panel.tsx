@@ -38,6 +38,7 @@ export function WorkspacePanel({ active }: { active: boolean }) {
   return (
     <WorkspaceBrowser
       scope={{ kind: "session", sessionId: selected.sessionId }}
+      fileAgent={{ projectId: selected.projectId, agentId: selected.agentId }}
       workspacePath={selected.workspace}
       openRequest={fileOpenRequest}
       active={active}

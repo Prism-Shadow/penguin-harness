@@ -97,6 +97,7 @@ export interface WorkbenchTabIcon {
 }
 
 export interface WorkbenchTab {
+  readExtensions?: string[];
   id: string;
   /** Unique within the workbench; the tab's stable name (it appears in the full-page URL). */
   key: string;

@@ -51,6 +51,7 @@ function WorkspacePanelBody({ active, scope }: DockPanelBodyProps) {
         sessionId: selected.sessionId,
         machineId: scope ? scope.machineId : host?.machineId,
       }}
+      fileAgent={{ projectId: selected.projectId, agentId: selected.agentId }}
       workspacePath={selected.workspace}
       openRequest={fileOpenRequest}
       active={active}

@@ -50,9 +50,17 @@ interface FrameProps extends FrameLocation {
   tab: WorkbenchTab;
   /** The page asked to fill the app; absent where it already does (the full page). */
   onFillApp?: () => void;
+  file?: { path: string; name: string; fileUrl: string };
 }
 
-export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
+export function WorkbenchFrame({
+  projectId,
+  agentId,
+  tab,
+  onFillApp,
+  file,
+  ...location
+}: FrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -99,8 +107,14 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
     // The page's keys reach the app too, so the palette still answers after focus moves into it.
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
+    const frame = frameRef.current;
+    const doc = frame?.contentDocument;
+    if (file && doc && doc.URL === frame?.src) {
+      Object.assign(doc, { penguinFile: { ...file, readOnly: true } });
+      doc.dispatchEvent(new Event("penguin:file"));
+    }
     setShownKey(frameKey);
-  }, [applyTheme, frameKey]);
+  }, [applyTheme, frameKey, file]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
     return () => clearTimeout(id);

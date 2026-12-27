@@ -175,6 +175,7 @@ import {
   failureNode,
   useProjectIfAny,
   startDownload,
+  machineForSession,
 } from "@prismshadow/penguin-web/internal";
 import {
   MachineCover,
@@ -182,6 +183,7 @@ import {
   useDockCovered,
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
+import { FileApps } from "./page-workspace/workbench-directory";
 import type {
   FilesScope,
   DragSignal,
@@ -426,6 +428,7 @@ const iconActionClass = filesActionClass;
 const iconToggleClass = filesToggleClass;
 
 export function WorkspaceBrowser({
+  fileAgent,
   scope,
   openRequest,
   active,
@@ -434,6 +437,7 @@ export function WorkspaceBrowser({
   protectedPaths,
   workspacePath = null,
 }: {
+  fileAgent?: { projectId: string; agentId: string };
   /**
    * The Workspace on screen: a Session's (the chat page), or a directory named by its path (the
    * new-chat draft's chosen folder). Changing it starts the panel over, as a Session switch does.
@@ -2539,6 +2543,24 @@ export function WorkspaceBrowser({
             file has them: placed after it, they would shift the toggle, Edit and Download
             sideways each time the view switched. */}
         <ReaderTools reader={reader} />
+        {active &&
+          fileAgent &&
+          scope.kind === "session" &&
+          preview.kind === "text" &&
+          preview.name.includes(".") && (
+            <FileApps
+              key={JSON.stringify([scopeKey, fileAgent, preview.path])}
+              {...fileAgent}
+              file={{
+                path: preview.path,
+                name: preview.name,
+                fileUrl: files.fileUrl(preview.path),
+              }}
+              machineId={
+                scope.machineId === undefined ? machineForSession(scope.sessionId) : scope.machineId
+              }
+            />
+          )}
         {richToggle}
         {canEdit && editButton}
         <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
