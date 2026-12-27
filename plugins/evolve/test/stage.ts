@@ -1254,7 +1254,7 @@ export class Chat {
    * comes: a loop of its own in a test would hang there. `first` happens before every step.
    */
   until(is: () => boolean, script: Script, first: () => void = () => {}) {
-    for (let i = 0; i < 260 && !is(); i += 1) {
+    for (let i = 0; i < 240 && !is(); i += 1) {
       first();
       if (!this.step(script)) break;
     }

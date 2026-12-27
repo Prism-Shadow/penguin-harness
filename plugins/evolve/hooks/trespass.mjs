@@ -50,6 +50,13 @@ export function trespassed(run, job, jobs, results) {
   });
 }
 
+/** A text with every path in it spelled one way: on Windows both slashes and either case will do. */
+const spelled = (text) => {
+  const slashed = text.replace(/\\+/g, "/");
+  return process.platform === "win32" ? slashed.toLowerCase() : slashed;
+};
+/** A command that goes to a folder named by its whole path, `C:/` included. */
+const GOES_ELSEWHERE = /\b(cd|pushd)\s+(\/d\s+)?["']?([/~$\\]|[a-z]:[\\/])/i;
 /** Commands that read all there is below a folder. */
 const DEEP = /\brg\b|\b(grep|tar|cp)\b.*\s-\w*[rR]|\b(find|ls)\b.*(-exec|xargs)/;
 /**
@@ -59,15 +66,15 @@ const DEEP = /\brg\b|\b(grep|tar|cp)\b.*\s-\w*[rR]|\b(find|ls)\b.*(-exec|xargs)/
 function inWorkspace(call, run) {
   // He is started in the copy where there is one, so a bare name is one of its names.
   const workspace = run.copy ?? run.workspace;
-  if ([workspace, run.workspace].some((dir) => reachOf(call).includes(dir))) return true;
+  const reach = spelled(reachOf(call));
+  if ([workspace, run.workspace].some((dir) => reach.includes(spelled(dir)))) return true;
   const { file_path, workdir, cmd, command = cmd } = argumentsOf(call.args);
   const at = (name) => fs.statSync(path.join(workspace, name), { throwIfNoEntry: false });
   const relative = (name) => name !== "" && !path.isAbsolute(name) && !/^[-~$]/.test(name);
   if (typeof file_path === "string") return relative(file_path) && Boolean(at(file_path));
   if (typeof command !== "string") return false;
   // Where he has gone to another folder first, a bare name is one of that folder's.
-  if (path.isAbsolute(String(workdir ?? "")) || /\b(cd|pushd)\s+["']?[/~$]/.test(command))
-    return false;
+  if (path.isAbsolute(String(workdir ?? "")) || GOES_ELSEWHERE.test(command)) return false;
   const deep = DEEP.test(command);
   return withoutNotes(command)
     .split(/[\s"'`;|&<>()=,]+/)
