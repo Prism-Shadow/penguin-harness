@@ -2,6 +2,7 @@
  * `penguin plugin` — the plugins installed on the server: what the Plugins page's admin does,
  * for an Agent in a conversation or a script.
  *
+ *   penguin plugin try <package.tgz>
  *   penguin plugin build [directory]
  *   penguin plugin list [--project-id <id>] [--json] [--server <url>]
  *   penguin plugin install <specifier> [--overwrite] [--project-id <id>] [--json] [--server <url>]
@@ -344,6 +345,38 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
       process.stdout.write(
         `${t.plugin.built(path.join(dir, IFACES_FILE))}\n${t.plugin.builtCarries(items)}\n`,
       );
+    });
+
+  plugin
+    .command("try <tarball>")
+    .description(t.plugin.tryDesc)
+    .action(async (tarball: string) => {
+      const file = packageTarball(tarball);
+      if (!file) throw new Error(t.plugin.tryFailed(tarball));
+      await withUnpackedTarball(t, file, async (dir) => {
+        // Keep npm, module hooks and the plugin's imports out of this CLI process.
+        const root = path.dirname(dir);
+        const trial = fileURLToPath(import.meta.resolve("@prismshadow/penguin-server/try-plugin"));
+        const result = spawnSync(process.execPath, [trial, file, dir], {
+          cwd: root,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            HOME: root,
+            USERPROFILE: root,
+            PENGUIN_HOME: root,
+            npm_config_cache: path.join(root, ".npm"),
+            PENGUIN_WEB_DB: path.join(root, "web.db"),
+            ELECTRON_RUN_AS_NODE: "1",
+          },
+        });
+        if (result.error) throw result.error;
+        if (result.status !== 0 || !result.stdout.trim()) {
+          throw new Error(`${t.plugin.tryFailed(file)}: ${result.stderr.trim()}`);
+        }
+        if (result.stderr) process.stderr.write(result.stderr);
+        process.stdout.write(result.stdout);
+      });
     });
 
   plugin

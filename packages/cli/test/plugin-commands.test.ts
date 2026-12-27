@@ -20,6 +20,8 @@
  *   `--overwrite` sends the same package again with `overwrite`.
  * - A local `.tgz` as npm packs it (every path under `package/`) is unpacked and installs as its
  *   directory would: zipped under one directory and posted to the zip route.
+ * - Given a tarball, try loads it without a server, ignores unused source exports and reports
+ *   a missing runtime import against the consuming entry.
  * - A tarball with a path that climbs out of the package, or without package.json at its top, is
  *   reported, nothing is posted, and nothing lands beside the scratch directory.
  * - A tarball of a few MB whose large text files come before small ones installs whole; one that
@@ -396,7 +398,7 @@ function tgz(files: Record<string, string>): Buffer {
   return gzipSync(Buffer.concat(blocks));
 }
 
-describe("penguin plugin install <file.tgz>", () => {
+describe("penguin plugin install and try <file.tgz>", () => {
   let work: string;
   beforeEach(async () => {
     work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-plugin-tgz-"));
@@ -422,6 +424,44 @@ describe("penguin plugin install <file.tgz>", () => {
     await fs.writeFile(file, tgz(files));
     return file;
   };
+
+  it("tries a packed skill without contacting the server or checking unused exports", async () => {
+    const file = await packed({
+      ...NOTES,
+      "package/package.json": JSON.stringify({
+        name: "@acme/notes",
+        version: "1.0.0",
+        exports: { "./web": "./src/web.ts" },
+      }),
+    });
+    vi.stubEnv("PENGUIN_HOME", path.join(work, "home"));
+    try {
+      expect(await cli(["plugin", "try", file]), stderr.join("")).toBe(0);
+      expect(existsSync(path.join(work, "home", "plugins"))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(out()).toContain("@acme/notes@1.0.0");
+    expect(server.requests).toHaveLength(0);
+  }, 30_000);
+
+  it("names the server entry and the file it imports only from the checkout", async () => {
+    await fs.writeFile(path.join(work, "database.js"), "export default 1;");
+    const file = await packed({
+      "package/package.json": JSON.stringify({
+        name: "@acme/notes",
+        version: "1.0.0",
+        type: "module",
+        main: "./index.js",
+      }),
+      "package/index.js": 'import "./database.js";',
+      "package/ifaces.json": table("@acme/notes", {}),
+    });
+    expect(await cli(["plugin", "try", file])).toBe(1);
+    expect(stderr.join("")).toContain("index.js");
+    expect(stderr.join("")).toContain("database.js");
+    expect(server.requests).toHaveLength(0);
+  }, 30_000);
 
   it("unpacks a package tarball and posts it to the zip route as its directory", async () => {
     const file = await packed(NOTES);
