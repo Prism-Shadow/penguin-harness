@@ -120,40 +120,46 @@ export async function stageAppPlugins(destDir, plugins) {
   await fsp.rm(destDir, { recursive: true, force: true });
   await fsp.mkdir(destDir, { recursive: true });
   for (const plugin of plugins) {
-    const entryRel = plugin.entry ?? SLIM_APP_PLUGIN_ENTRY;
-    const target = path.join(destDir, ...plugin.name.split("/"));
-    await fsp.mkdir(path.join(target, "dist"), { recursive: true });
-    const rawPkg = JSON.parse(await fsp.readFile(path.join(plugin.dir, "package.json"), "utf8"));
-    // Slim staged plugins carry only their runtime module entry (`dist/index.js`) + `ifaces.json`
-    // and resolve host-shared runtime specifiers via the host bridge. Strip workspace/private
-    // dependency tables and unshipped subpath exports so staged manifests never advertise missing files.
-    delete rawPkg.dependencies;
-    delete rawPkg.devDependencies;
-    delete rawPkg.optionalDependencies;
-    delete rawPkg.peerDependencies;
-    delete rawPkg.types;
-    delete rawPkg.typesVersions;
-    rawPkg.main = "./dist/index.js";
-    rawPkg.exports = {
-      ".": "./dist/index.js",
-      "./package.json": "./package.json",
-      "./ifaces.json": "./ifaces.json",
-    };
-    rawPkg.files = ["dist/index.js", "ifaces.json"];
-    rawPkg.penguinHostShared = true;
-    const manifestDest = path.join(target, "package.json");
-    await fsp.writeFile(manifestDest, `${JSON.stringify(rawPkg, null, 2)}\n`);
-    await fsp.chmod(manifestDest, 0o644);
-    const ifacesDest = path.join(target, "ifaces.json");
-    await fsp.copyFile(path.join(plugin.dir, "ifaces.json"), ifacesDest);
-    await fsp.chmod(ifacesDest, 0o644);
-    const entryDest = path.join(target, "dist", "index.js");
-    await fsp.copyFile(path.join(plugin.dir, ...entryRel.split("/")), entryDest);
-    await fsp.chmod(entryDest, 0o644);
+    await stageAppPlugin(plugin.dir, path.join(destDir, ...plugin.name.split("/")), plugin.entry);
   }
   const container = appPluginsContainerManifest(plugins);
   const containerPath = path.join(destDir, "package.json");
   await fsp.writeFile(containerPath, `${JSON.stringify(container, null, 2)}\n`);
   await fsp.chmod(containerPath, 0o644);
   return container.dependencies;
+}
+
+/** Produce the same runtime artifact from a workspace build or an unpacked npm library.
+ * Packages already shipped as runtime entries need no projection. Never mutate the input. */
+export async function stageAppPlugin(dir, target, entryRel = SLIM_APP_PLUGIN_ENTRY) {
+  if (!fs.existsSync(path.join(dir, entryRel))) return dir;
+  await fsp.mkdir(path.join(target, "dist"), { recursive: true });
+  const rawPkg = JSON.parse(await fsp.readFile(path.join(dir, "package.json"), "utf8"));
+  // Slim staged plugins carry only their runtime module entry (`dist/index.js`) + `ifaces.json`
+  // and resolve host-shared runtime specifiers via the host bridge. Strip workspace/private
+  // dependency tables and unshipped subpath exports so staged manifests never advertise missing files.
+  delete rawPkg.dependencies;
+  delete rawPkg.devDependencies;
+  delete rawPkg.optionalDependencies;
+  delete rawPkg.peerDependencies;
+  delete rawPkg.types;
+  delete rawPkg.typesVersions;
+  rawPkg.main = "./dist/index.js";
+  rawPkg.exports = {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json",
+    "./ifaces.json": "./ifaces.json",
+  };
+  rawPkg.files = ["dist/index.js", "ifaces.json"];
+  rawPkg.penguinHostShared = true;
+  const manifestDest = path.join(target, "package.json");
+  await fsp.writeFile(manifestDest, `${JSON.stringify(rawPkg, null, 2)}\n`);
+  await fsp.chmod(manifestDest, 0o644);
+  const ifacesDest = path.join(target, "ifaces.json");
+  await fsp.copyFile(path.join(dir, "ifaces.json"), ifacesDest);
+  await fsp.chmod(ifacesDest, 0o644);
+  const entryDest = path.join(target, "dist", "index.js");
+  await fsp.copyFile(path.join(dir, ...entryRel.split("/")), entryDest);
+  await fsp.chmod(entryDest, 0o644);
+  return target;
 }

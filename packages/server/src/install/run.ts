@@ -14,9 +14,11 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Hono } from "hono";
+import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import { AddressError, fetchableAddress } from "@prismshadow/penguin-library-plugin/registry-fetch";
 import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
+import { appPluginsContainerManifest } from "../../../../scripts/lib/app-plugins.mjs";
 import type { ReassemblyChange } from "../hmr/capabilities.js";
 import type { AppPluginsRoot } from "../hmr/platform.js";
 import { fetchAndExtractPackage, INSTALL_RECEIPT_FILE, type InstallReceipt } from "./fetch.js";
@@ -32,7 +34,7 @@ const ONBOARDING_PKG = "@penguinharness/onboarding";
 const INSTALLED_MARKER = "installed-manifest.json";
 const WEB_INSTALL_RECEIPT = ".web-install.json";
 const HOST_PKG = "@prismshadow/penguin-server";
-const BOOTSTRAP_RETRY_DELAYS_MS = [250, 750] as const;
+const RETRY_DELAYS_MS = [250, 750] as const;
 const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
 
 interface InstalledPackageEntry {
@@ -94,10 +96,7 @@ function destFor(appPluginsDir: string, webDistDir: string, pkg: ReleasePackage)
 }
 
 function appPluginsManifestContent(libraries: readonly ReleasePackage[]): string {
-  const dependencies = Object.fromEntries(
-    [...libraries].sort((a, b) => a.name.localeCompare(b.name)).map((p) => [p.name, p.version]),
-  );
-  return `${JSON.stringify({ private: true, dependencies }, null, 2)}\n`;
+  return `${JSON.stringify(appPluginsContainerManifest(libraries), null, 2)}\n`;
 }
 
 function appPluginsManifestMatches(
@@ -121,14 +120,7 @@ async function writeAppPluginsManifest(
   const pkgJsonPath = path.join(appPluginsDir, "package.json");
   const content = appPluginsManifestContent(libraries);
   if (fs.existsSync(pkgJsonPath) && fs.readFileSync(pkgJsonPath, "utf8") === content) return;
-  const tmp = `${pkgJsonPath}.${process.pid}.tmp`;
-  try {
-    await fsp.writeFile(tmp, content, "utf8");
-    await fsp.rename(tmp, pkgJsonPath);
-  } catch (err) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw err;
-  }
+  await atomicWriteFile(pkgJsonPath, content);
 }
 
 function installedPackagesMap(manifest: ReleaseManifest): Record<string, InstalledPackageEntry> {
@@ -203,19 +195,12 @@ function receiptPathFor(
 
 async function writeWebInstallReceipt(installDir: string, pkg: ReleasePackage): Promise<void> {
   const target = path.join(installDir, WEB_INSTALL_RECEIPT);
-  const tmp = `${target}.${process.pid}.tmp`;
   const receipt: InstallReceipt = {
     name: pkg.name,
     version: pkg.version,
     integrity: pkg.integrity,
   };
-  try {
-    await fsp.writeFile(tmp, `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o644 });
-    await fsp.rename(tmp, target);
-  } catch (err) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw err;
-  }
+  await atomicWriteFile(target, `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o644 });
 }
 
 function packageMatchesInstalled(
@@ -253,7 +238,6 @@ async function writeInstalledMarker(
   manifest: ReleaseManifest,
 ): Promise<void> {
   const target = path.join(installDir, INSTALLED_MARKER);
-  const tmp = `${target}.${process.pid}.tmp`;
   const body: InstalledMarker = {
     schemaVersion: 1,
     manifestSha256,
@@ -261,13 +245,7 @@ async function writeInstalledMarker(
     main: manifest.main,
     packages: installedPackagesMap(manifest),
   };
-  try {
-    await fsp.writeFile(tmp, `${JSON.stringify(body, null, 2)}\n`, "utf8");
-    await fsp.rename(tmp, target);
-  } catch (err) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw err;
-  }
+  await atomicWriteFile(target, `${JSON.stringify(body, null, 2)}\n`);
 }
 
 function hasBootableCoreDb(appPluginsDir: string): boolean {
@@ -315,28 +293,20 @@ async function pruneRetiredAppPlugins(
   }
 }
 
-async function readOptionalFile(filePath: string): Promise<Buffer | null> {
-  try {
-    return await fsp.readFile(filePath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
+/** Record an inverse only after a rename succeeds. Keep the backup on any failed undo. */
+async function moveForPromotion(from: string, to: string, undo: Array<() => Promise<void>>) {
+  await fsp.mkdir(path.dirname(to), { recursive: true });
+  await fsp.rename(from, to);
+  undo.push(() => fsp.rename(to, from));
 }
 
-async function restoreOptionalFile(filePath: string, prev: Buffer | null): Promise<void> {
-  if (prev !== null) {
-    const tmp = `${filePath}.${process.pid}.restore.tmp`;
-    try {
-      await fsp.mkdir(path.dirname(filePath), { recursive: true });
-      await fsp.writeFile(tmp, prev);
-      await fsp.rename(tmp, filePath);
-    } catch (err) {
-      await fsp.rm(tmp, { force: true }).catch(() => {});
-      throw err;
-    }
-  } else {
-    await fsp.rm(filePath, { force: true });
+async function snapshotFile(file: string, undo: Array<() => Promise<void>>) {
+  try {
+    const bytes = await fsp.readFile(file);
+    undo.push(() => atomicWriteFile(file, bytes));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    undo.push(() => fsp.rm(file, { force: true }));
   }
 }
 
@@ -419,7 +389,7 @@ async function fetchBootstrapPackage(
   destDir: string,
   opts: Parameters<typeof fetchAndExtractPackage>[2],
 ): Promise<void> {
-  const maxAttempts = BOOTSTRAP_RETRY_DELAYS_MS.length + 1;
+  const maxAttempts = RETRY_DELAYS_MS.length + 1;
   for (let attempt = 0; ; attempt += 1) {
     try {
       await fetchAndExtractPackage(pkg, destDir, opts);
@@ -430,13 +400,13 @@ async function fetchBootstrapPackage(
         err.status !== null &&
         TRANSIENT_HTTP_STATUSES.has(err.status);
       if (!transient) throw err;
-      if (attempt >= BOOTSTRAP_RETRY_DELAYS_MS.length) {
+      if (attempt >= RETRY_DELAYS_MS.length) {
         throw new Error(
           `${pkg.name}@${pkg.version}: ${err.message} after ${maxAttempts} attempts; continue with your installed launcher and PENGUIN_HOME, PENGUIN_RELEASE_MANIFEST, and PENGUIN_RELEASE_REGISTRY set`,
           { cause: err },
         );
       }
-      const delayMs = BOOTSTRAP_RETRY_DELAYS_MS[attempt]!;
+      const delayMs = RETRY_DELAYS_MS[attempt]!;
       console.warn(
         `[install] transient HTTP ${err.status} fetching ${pkg.name}@${pkg.version} (attempt ${attempt + 1}/${maxAttempts}); retrying in ${delayMs}ms`,
       );
@@ -655,121 +625,66 @@ export async function prepareManifestInstall(
               stageDir,
               `rollback-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             );
+            const undo: Array<() => Promise<void>> = [];
+            const restore = async () => {
+              mode = "core";
+              // The old tree can already be disposed: never wait for its HTTP retry route.
+              let failures = 0;
+              while (undo.length) {
+                try {
+                  await undo[undo.length - 1]!();
+                  undo.pop();
+                } catch (err) {
+                  const delay = RETRY_DELAYS_MS[failures++];
+                  if (delay === undefined) throw err;
+                  status = { ...status, name: "Restoring previous installation" };
+                  await new Promise((resolve) => setTimeout(resolve, delay));
+                }
+              }
+              await fsp.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
+            };
             try {
-              const markerPath = path.join(cfg.installDir, INSTALLED_MARKER);
-              const appPluginsPkgJsonPath = path.join(appPluginsDir, "package.json");
-              const webReceiptPath = path.join(cfg.installDir, WEB_INSTALL_RECEIPT);
-              const stagedWebPkg = stagedPackages.find((p) => p.role === "web");
-              let prevMarker: Buffer | null = null;
-              let prevAppPluginsPkgJson: Buffer | null = null;
-              let prevWebReceipt: Buffer | null = null;
-              let committedWrite = false;
-              let undoError: unknown;
-              const swapped: Array<{
-                livePath: string;
-                incomingPath: string;
-                backupPath: string | null;
-                movedIncoming: boolean;
-              }> = [];
-
-              const rollbackSwapped = async (): Promise<void> => {
-                await restoreOptionalFile(markerPath, prevMarker);
-                await restoreOptionalFile(appPluginsPkgJsonPath, prevAppPluginsPkgJson);
-                if (stagedWebPkg !== undefined) {
-                  await restoreOptionalFile(webReceiptPath, prevWebReceipt);
-                }
-                for (let i = swapped.length - 1; i >= 0; i -= 1) {
-                  const item = swapped[i]!;
-                  if (item.movedIncoming && fs.existsSync(item.livePath)) {
-                    await fsp.mkdir(path.dirname(item.incomingPath), { recursive: true });
-                    await fsp.rm(item.incomingPath, { recursive: true, force: true });
-                    await fsp.rename(item.livePath, item.incomingPath);
-                  }
-                  if (item.backupPath !== null && fs.existsSync(item.backupPath)) {
-                    await fsp.mkdir(path.dirname(item.livePath), { recursive: true });
-                    await fsp.rename(item.backupPath, item.livePath);
-                  }
-                }
-                swapped.length = 0;
-                await fsp.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
-              };
-
               const ok = await reassemble({
                 write: async () => {
-                  prevMarker = await readOptionalFile(markerPath);
-                  prevAppPluginsPkgJson = await readOptionalFile(appPluginsPkgJsonPath);
-                  prevWebReceipt =
-                    stagedWebPkg !== undefined ? await readOptionalFile(webReceiptPath) : null;
                   try {
                     for (const [idx, pkg] of stagedPackages.entries()) {
-                      const livePath = destFor(appPluginsDir, webDistDir, pkg);
-                      const incomingPath = destFor(incomingAppPlugins, incomingWebDist, pkg);
-                      const entry = {
-                        livePath,
-                        incomingPath,
-                        backupPath: null as string | null,
-                        movedIncoming: false,
-                      };
-                      swapped.push(entry);
-                      if (fs.existsSync(livePath)) {
-                        const backupPath = path.join(backupRoot, String(idx));
-                        await fsp.mkdir(path.dirname(backupPath), { recursive: true });
-                        await fsp.rename(livePath, backupPath);
-                        entry.backupPath = backupPath;
+                      const live = destFor(appPluginsDir, webDistDir, pkg);
+                      const incoming = destFor(incomingAppPlugins, incomingWebDist, pkg);
+                      if (fs.existsSync(live)) {
+                        await moveForPromotion(live, path.join(backupRoot, String(idx)), undo);
                       }
-                      await fsp.mkdir(path.dirname(livePath), { recursive: true });
-                      await fsp.rename(incomingPath, livePath);
-                      entry.movedIncoming = true;
+                      await moveForPromotion(incoming, live, undo);
                     }
-                    if (stagedWebPkg !== undefined) {
-                      await writeWebInstallReceipt(cfg.installDir, stagedWebPkg);
+                    const web = stagedPackages.find((pkg) => pkg.role === "web");
+                    if (web) {
+                      await snapshotFile(path.join(cfg.installDir, WEB_INSTALL_RECEIPT), undo);
+                      await writeWebInstallReceipt(cfg.installDir, web);
                     }
+                    await snapshotFile(path.join(appPluginsDir, "package.json"), undo);
                     await writeAppPluginsManifest(appPluginsDir, manifestLibraries);
+                    await snapshotFile(path.join(cfg.installDir, INSTALLED_MARKER), undo);
                     await writeInstalledMarker(cfg.installDir, manifestSha256, manifest);
-                    committedWrite = true;
                     mode = "full";
                   } catch (err) {
-                    mode = "core";
-                    await rollbackSwapped().catch((rbErr) => {
-                      console.warn(
-                        "[install] failed to roll back staged install state after write error:",
-                        rbErr,
-                      );
-                    });
+                    await restore();
                     throw err;
                   }
                 },
-                undo: async () => {
-                  mode = "core";
-                  if (!committedWrite) return;
-                  committedWrite = false;
-                  try {
-                    await rollbackSwapped();
-                  } catch (err) {
-                    undoError = err;
-                    console.warn(
-                      `[install] failed to restore previous install state after aborted promotion:`,
-                      err,
-                    );
-                  }
-                },
+                undo: restore,
               });
-              if (!ok) {
-                if (undoError !== undefined) {
-                  throw new Error(
-                    `Harness failed to promote to full PlatformModule, and could not roll back ${INSTALLED_MARKER}: ${undoError instanceof Error ? undoError.message : String(undoError)}`,
-                    { cause: undoError },
-                  );
-                }
-                throw new Error("Harness failed to promote to full PlatformModule");
-              }
+              if (!ok) throw new Error("Harness failed to promote to full PlatformModule");
               await fsp.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
               await fsp.rm(incomingRoot, { recursive: true, force: true }).catch(() => {});
               await pruneRetiredAppPlugins(appPluginsDir, manifest).catch(() => {});
               status = { ...status, phase: "ready", name: "PenguinHarness is ready" };
               return;
             } catch (err) {
-              await fsp.rm(backupRoot, { recursive: true, force: true }).catch(() => {});
+              // A failed rollback or an ambiguous activation must not delete the last good copy.
+              if (undo.length) {
+                console.error("[install] backups retained at", backupRoot, err);
+                status = { ...status, phase: "error", failedAt: "booting", error: String(err) };
+                return;
+              }
               if (closed) return;
               await waitForRetry("booting", "PenguinHarness", err);
             }

@@ -89,7 +89,7 @@ class PenguinProduct {
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
   private manifestInstall: PreparedManifestInstall | undefined;
-  private installedDir: string | undefined;
+  private installedPlugins: string | undefined;
   private reassemble: ((change?: ReassemblyChange) => Promise<boolean>) | undefined;
   private activeStartup: Promise<void> | undefined;
 
@@ -155,34 +155,20 @@ class PenguinProduct {
         ?.isFile() === true;
     const manifestPath = process.env.PENGUIN_RELEASE_MANIFEST?.trim();
     const harnessManifest = path.join(this.config.root, "hmr", "harness.json");
-    if (fs.existsSync(harnessManifest)) {
-      if (manifestPath) {
-        console.warn(
-          `[server] existing hmr/harness.json found in ${this.config.root}; skipping PENGUIN_RELEASE_MANIFEST (${path.resolve(manifestPath)}) and continuing with the existing Home`,
-        );
-      }
-      // Keep the manifest-installed app-plugins/ directory wired when a stripped host (e.g.
-      // --pack-host) reopens after an HMR push wrote hmr/harness.json.
-      if (hasInstalledManifest) {
-        this.installedDir = installDir;
-        this.config.webDist = path.join(installDir, "web-dist");
-      }
-      return;
-    }
-    if (!manifestPath) {
-      if (hasInstalledManifest) {
-        this.installedDir = installDir;
-        this.config.webDist = path.join(installDir, "web-dist");
-      }
-      return;
-    }
-    const resolvedManifest = path.resolve(manifestPath);
-    if (hasInstalledManifest && !fs.existsSync(resolvedManifest)) {
-      console.warn(
-        `[server] existing install/installed-manifest.json found in ${this.config.root}; skipping PENGUIN_RELEASE_MANIFEST (${resolvedManifest}) because the file is absent and continuing with the existing Home`,
-      );
-      this.installedDir = installDir;
+    // Reopening an installed Home never requires its original release inputs.
+    if (hasInstalledManifest) {
+      this.installedPlugins = path.join(installDir, "app-plugins");
       this.config.webDist = path.join(installDir, "web-dist");
+    }
+    if (!manifestPath) return;
+    const resolvedManifest = path.resolve(manifestPath);
+    if (
+      fs.existsSync(harnessManifest) ||
+      (hasInstalledManifest && !fs.existsSync(resolvedManifest))
+    ) {
+      console.warn(
+        `[server] skipping PENGUIN_RELEASE_MANIFEST (${resolvedManifest}) and continuing with the existing Home`,
+      );
       return;
     }
     const registry = process.env.PENGUIN_RELEASE_REGISTRY?.trim();
@@ -285,7 +271,7 @@ class PenguinProduct {
   }
 
   private async syncCarriedImage(): Promise<void> {
-    if (this.manifestInstall !== undefined || this.installedDir !== undefined) return;
+    if (this.manifestInstall !== undefined || this.installedPlugins !== undefined) return;
     this.progress.step("sync-harness-image");
     await this.runTracked(async () => {
       const outcome = await syncCarriedImage(this.config.root, carriedBody());
@@ -337,10 +323,7 @@ class PenguinProduct {
     const lock = await readPluginsLock(this.config.root);
     if (lock !== null) {
       const activeAppPluginsDir =
-        this.manifestInstall?.appPluginsDir ??
-        (this.installedDir !== undefined
-          ? path.join(this.installedDir, "app-plugins")
-          : defaultAppPluginsDir());
+        this.manifestInstall?.appPluginsDir ?? this.installedPlugins ?? defaultAppPluginsDir();
       let requiredSet: ReadonlySet<string> = new Set();
       try {
         requiredSet = new Set(readAppPluginNames(activeAppPluginsDir));
@@ -363,11 +346,10 @@ class PenguinProduct {
       undefined,
       this.host,
       hmr,
-      this.manifestInstall?.appPluginsDir ??
-        (this.installedDir !== undefined ? path.join(this.installedDir, "app-plugins") : undefined),
+      this.manifestInstall?.appPluginsDir ?? this.installedPlugins,
       this.manifestInstall?.appPluginsOptions ??
-        (this.installedDir !== undefined
-          ? { required: readAppPluginNames(path.join(this.installedDir, "app-plugins")) }
+        (this.installedPlugins !== undefined
+          ? { required: readAppPluginNames(this.installedPlugins) }
           : undefined),
     );
     this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");

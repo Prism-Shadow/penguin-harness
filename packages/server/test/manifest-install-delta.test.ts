@@ -168,13 +168,60 @@ async function writeManifestFile(
   return filePath;
 }
 
+function library(work: string, name: string, version: string, marker: string) {
+  return makeTarball(work, "library", name, version, dualGraphLibraryFiles(name, version, marker));
+}
+
+function testRegistry(homeDir: string, installDir: string) {
+  const registry = "http://127.0.0.1:9999";
+  const requestedUrls: string[] = [];
+  const tarballs = new Map<string, Buffer>();
+  const state = {
+    registry,
+    requestedUrls,
+    offline: false,
+    release(version: string, packages: SyntheticTarball[]) {
+      for (const pkg of packages) tarballs.set(packageTarballUrl(registry, pkg), pkg.bytes);
+      return writeManifestFile(path.join(homeDir, "..", version + ".json"), version, packages);
+    },
+    prepare(manifestPath: string) {
+      return prepareManifestInstall({
+        homeDir,
+        installDir,
+        manifestPath,
+        registry,
+        fetchImpl: async (input) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          requestedUrls.push(url);
+          if (state.offline) throw new Error("network offline");
+          const bytes = tarballs.get(url);
+          return bytes
+            ? new Response(new Uint8Array(bytes))
+            : new Response("not found", { status: 404 });
+        },
+      });
+    },
+  };
+  return state;
+}
+
+async function promote(install: Awaited<ReturnType<typeof prepareManifestInstall>>) {
+  install.start(async (change) => {
+    await change?.write();
+    return true;
+  });
+  await install.completed;
+}
+
 describe("manifest installer unified staging and package delta", () => {
   it("stages library/plugin/asset under install/app-plugins and downloads only the 1 changed package on upgrade while preserving unchanged mtimeMs", async () => {
     const work = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-manifest-delta-"));
     try {
       const homeDir = path.join(work, "home");
       const installDir = path.join(homeDir, "install");
-      const registry = "http://127.0.0.1:9999";
+      const registryState = testRegistry(homeDir, installDir);
+      const { registry, requestedUrls, prepare, release } = registryState;
 
       const runtimeV1 = await makeTarball(work, "runtime", RUNTIME_PKG, "24.5.0", {
         "package.json": JSON.stringify({ name: RUNTIME_PKG, version: "24.5.0" }),
@@ -186,20 +233,8 @@ describe("manifest installer unified staging and package delta", () => {
         "package.json": JSON.stringify({ name: WEB_PKG, version: "0.2.23" }),
         "dist/index.html": "<!doctype html><title>v1</title>",
       });
-      const dbV1 = await makeTarball(
-        work,
-        "library",
-        DB_PKG,
-        "0.2.23",
-        dualGraphLibraryFiles(DB_PKG, "0.2.23", "db-v1"),
-      );
-      const settingV1 = await makeTarball(
-        work,
-        "library",
-        SETTING_PKG,
-        "0.2.23",
-        dualGraphLibraryFiles(SETTING_PKG, "0.2.23", "setting-v1"),
-      );
+      const dbV1 = await library(work, DB_PKG, "0.2.23", "db-v1");
+      const settingV1 = await library(work, SETTING_PKG, "0.2.23", "setting-v1");
       const onboardingV1 = await makeTarball(
         work,
         "plugin",
@@ -212,28 +247,7 @@ describe("manifest installer unified staging and package delta", () => {
         "payload.txt": "asset-v1",
       });
 
-      const tarballs = new Map<string, Buffer>();
-      const register = (...items: SyntheticTarball[]) => {
-        for (const item of items) {
-          tarballs.set(packageTarballUrl(registry, item), item.bytes);
-        }
-      };
-      register(runtimeV1, hostV1, webV1, dbV1, settingV1, onboardingV1, assetV1);
-
-      const requestedUrls: string[] = [];
-      const fetchImpl: typeof fetch = async (input) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        requestedUrls.push(url);
-        const bytes = tarballs.get(url);
-        if (!bytes) return new Response("not found", { status: 404 });
-        return new Response(bytes, {
-          status: 200,
-          headers: { "content-type": "application/gzip" },
-        });
-      };
-
-      const v1Path = await writeManifestFile(path.join(work, "manifest-v1.json"), "0.2.23", [
+      const v1Path = await release("0.2.23", [
         runtimeV1,
         hostV1,
         webV1,
@@ -243,19 +257,9 @@ describe("manifest installer unified staging and package delta", () => {
         assetV1,
       ]);
 
-      const first = await prepareManifestInstall({
-        manifestPath: v1Path,
-        registry,
-        homeDir,
-        installDir,
-        fetchImpl,
-      });
+      const first = await prepare(v1Path);
       expect(first.needsInstall).toBe(true);
-      first.start(async (change) => {
-        await change?.write();
-        return true;
-      });
-      await first.completed;
+      await promote(first);
       expect(first.getStatus().phase).toBe("ready");
       expect(requestedUrls).toHaveLength(5); // db, onboarding, web, setting, asset
 
@@ -299,15 +303,8 @@ describe("manifest installer unified staging and package delta", () => {
       const mtimesBefore = unchangedPaths.map((p) => fs.statSync(p).mtimeMs);
 
       // Upgrade ONLY setting to 0.2.24: strictly 1 download (1.00x delta), unchanged mtimes intact.
-      const settingV2 = await makeTarball(
-        work,
-        "library",
-        SETTING_PKG,
-        "0.2.24",
-        dualGraphLibraryFiles(SETTING_PKG, "0.2.24", "setting-v2"),
-      );
-      register(settingV2);
-      const v2Path = await writeManifestFile(path.join(work, "manifest-v2.json"), "0.2.24", [
+      const settingV2 = await library(work, SETTING_PKG, "0.2.24", "setting-v2");
+      const v2Path = await release("0.2.24", [
         runtimeV1,
         hostV1,
         webV1,
@@ -318,25 +315,32 @@ describe("manifest installer unified staging and package delta", () => {
       ]);
 
       requestedUrls.length = 0;
-      const second = await prepareManifestInstall({
-        manifestPath: v2Path,
-        registry,
-        homeDir,
-        installDir,
-        fetchImpl,
-      });
+      const second = await prepare(v2Path);
       expect(second.needsInstall).toBe(true);
-      second.start(async (change) => {
-        await change?.write();
-        return true;
-      });
-      await second.completed;
+      await promote(second);
       expect(second.getStatus().phase).toBe("ready");
       expect(requestedUrls).toEqual([packageTarballUrl(registry, settingV2)]);
       expect(unchangedPaths.map((p) => fs.statSync(p).mtimeMs)).toEqual(mtimesBefore);
       expect(fs.readFileSync(path.join(slimSettingDir, "dist", "index.js"), "utf8")).toContain(
         "setting-v2",
       );
+
+      // If rollback stays blocked, preserve the only copy of the last good Setting.
+      const blocked = await prepare(v1Path);
+      const stage = path.join(installDir, ".stage");
+      const busy = path.join(stage, "incoming", "app-plugins", SETTING_PKG);
+      blocked.start(async (change) => {
+        await change!.write();
+        await fsp.writeFile(busy, "busy");
+        await change!.undo();
+        return false;
+      });
+      await blocked.completed;
+      expect(blocked.getStatus().phase).toBe("error");
+      expect(await fsp.readFile(busy, "utf8")).toBe("busy");
+      const backup = (await fsp.readdir(stage)).find((dir) => dir.startsWith("rollback-"))!;
+      const saved = path.join(stage, backup, "0", "dist", "index.js");
+      expect(await fsp.readFile(saved, "utf8")).toContain("setting-v2");
     } finally {
       await fsp.rm(work, { recursive: true, force: true });
     }
@@ -347,7 +351,8 @@ describe("manifest installer unified staging and package delta", () => {
     try {
       const homeDir = path.join(work, "home");
       const installDir = path.join(homeDir, "install");
-      const registry = "http://127.0.0.1:9999";
+      const registryState = testRegistry(homeDir, installDir);
+      const { registry, requestedUrls, prepare, release } = registryState;
 
       const runtimeV1 = await makeTarball(work, "runtime", RUNTIME_PKG, "24.5.0", {
         "package.json": JSON.stringify({ name: RUNTIME_PKG, version: "24.5.0" }),
@@ -362,27 +367,9 @@ describe("manifest installer unified staging and package delta", () => {
         "package.json": JSON.stringify({ name: WEB_PKG, version: "0.2.23" }),
         "dist/index.html": "<!doctype html><title>v1</title>",
       });
-      const dbV1 = await makeTarball(
-        work,
-        "library",
-        DB_PKG,
-        "0.2.23",
-        dualGraphLibraryFiles(DB_PKG, "0.2.23", "db-v1"),
-      );
-      const dbV2 = await makeTarball(
-        work,
-        "library",
-        DB_PKG,
-        "0.2.24",
-        dualGraphLibraryFiles(DB_PKG, "0.2.24", "db-v2"),
-      );
-      const settingV1 = await makeTarball(
-        work,
-        "library",
-        SETTING_PKG,
-        "0.2.23",
-        dualGraphLibraryFiles(SETTING_PKG, "0.2.23", "setting-v1"),
-      );
+      const dbV1 = await library(work, DB_PKG, "0.2.23", "db-v1");
+      const dbV2 = await library(work, DB_PKG, "0.2.24", "db-v2");
+      const settingV1 = await library(work, SETTING_PKG, "0.2.23", "setting-v1");
       const onboardingV1 = await makeTarball(
         work,
         "plugin",
@@ -398,32 +385,7 @@ describe("manifest installer unified staging and package delta", () => {
         onboardingFiles("0.2.24", "onboarding-v2"),
       );
 
-      const tarballs = new Map<string, Buffer>();
-      for (const item of [
-        runtimeV1,
-        hostV1,
-        hostV2,
-        webV1,
-        dbV1,
-        dbV2,
-        settingV1,
-        onboardingV1,
-        onboardingV2,
-      ]) {
-        tarballs.set(packageTarballUrl(registry, item), item.bytes);
-      }
-      const requestedUrls: string[] = [];
-      const fetchImpl: typeof fetch = async (input) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        requestedUrls.push(url);
-        const bytes = tarballs.get(url);
-        return bytes
-          ? new Response(bytes, { status: 200 })
-          : new Response("not found", { status: 404 });
-      };
-
-      const v1Path = await writeManifestFile(path.join(work, "v1.json"), "0.2.23", [
+      const v1Path = await release("0.2.23", [
         runtimeV1,
         hostV1,
         webV1,
@@ -431,22 +393,12 @@ describe("manifest installer unified staging and package delta", () => {
         settingV1,
         onboardingV1,
       ]);
-      const p1 = await prepareManifestInstall({
-        manifestPath: v1Path,
-        registry,
-        homeDir,
-        installDir,
-        fetchImpl,
-      });
-      p1.start(async (change) => {
-        await change?.write();
-        return true;
-      });
-      await p1.completed;
+      const p1 = await prepare(v1Path);
+      await promote(p1);
 
       // Upgrade db + onboarding only: must NOT silently skip either bootstrap package!
       requestedUrls.length = 0;
-      const v2Path = await writeManifestFile(path.join(work, "v2.json"), "0.2.24", [
+      const v2Path = await release("0.2.24", [
         runtimeV1,
         hostV1,
         webV1,
@@ -454,13 +406,7 @@ describe("manifest installer unified staging and package delta", () => {
         settingV1,
         onboardingV2,
       ]);
-      const p2 = await prepareManifestInstall({
-        manifestPath: v2Path,
-        registry,
-        homeDir,
-        installDir,
-        fetchImpl,
-      });
+      const p2 = await prepare(v2Path);
       expect(p2.needsInstall).toBe(true);
       expect(requestedUrls).toEqual([
         packageTarballUrl(registry, dbV2),
@@ -471,11 +417,7 @@ describe("manifest installer unified staging and package delta", () => {
         {},
       );
       expect((loadedOnboarding.api as { marker: string }).marker).toBe("onboarding-v2");
-      p2.start(async (change) => {
-        await change?.write();
-        return true;
-      });
-      await p2.completed;
+      await promote(p2);
       expect(
         fs.readFileSync(
           path.join(installDir, "app-plugins", ...DB_PKG.split("/"), "dist", "index.js"),
@@ -485,7 +427,7 @@ describe("manifest installer unified staging and package delta", () => {
 
       // Host-only bump (0.2.25): 0 downloads, needsInstall: false, marker updated to 0.2.25.
       requestedUrls.length = 0;
-      const v3Path = await writeManifestFile(path.join(work, "v3.json"), "0.2.25", [
+      const v3Path = await release("0.2.25", [
         runtimeV1,
         hostV2,
         webV1,
@@ -493,13 +435,7 @@ describe("manifest installer unified staging and package delta", () => {
         settingV1,
         onboardingV2,
       ]);
-      const p3 = await prepareManifestInstall({
-        manifestPath: v3Path,
-        registry,
-        homeDir,
-        installDir,
-        fetchImpl,
-      });
+      const p3 = await prepare(v3Path);
       expect(p3.needsInstall).toBe(false);
       expect(requestedUrls).toEqual([]);
       const marker = JSON.parse(
@@ -516,9 +452,10 @@ describe("manifest installer unified staging and package delta", () => {
     try {
       const homeDir = path.join(work, "home");
       const installDir = path.join(homeDir, "install");
+      const registryState = testRegistry(homeDir, installDir);
+      const { registry, requestedUrls, prepare, release } = registryState;
       const appPluginsDir = path.join(installDir, "app-plugins");
       const webDistDir = path.join(installDir, "web-dist");
-      const registry = "http://127.0.0.1:9999";
 
       const runtimeV1 = await makeTarball(work, "runtime", RUNTIME_PKG, "24.5.0", {
         "package.json": JSON.stringify({ name: RUNTIME_PKG, version: "24.5.0" }),
@@ -534,34 +471,10 @@ describe("manifest installer unified staging and package delta", () => {
         "package.json": JSON.stringify({ name: WEB_PKG, version: "0.2.24" }),
         "dist/index.html": "<!doctype html><title>web-v2</title>",
       });
-      const dbV1 = await makeTarball(
-        work,
-        "library",
-        DB_PKG,
-        "0.2.23",
-        dualGraphLibraryFiles(DB_PKG, "0.2.23", "db-v1"),
-      );
-      const settingV1 = await makeTarball(
-        work,
-        "library",
-        SETTING_PKG,
-        "0.2.23",
-        dualGraphLibraryFiles(SETTING_PKG, "0.2.23", "setting-v1"),
-      );
-      const settingV2 = await makeTarball(
-        work,
-        "library",
-        SETTING_PKG,
-        "0.2.24",
-        dualGraphLibraryFiles(SETTING_PKG, "0.2.24", "setting-v2"),
-      );
-      const extraLibV1 = await makeTarball(
-        work,
-        "library",
-        EXTRA_LIB_PKG,
-        "0.2.23",
-        dualGraphLibraryFiles(EXTRA_LIB_PKG, "0.2.23", "extra-v1"),
-      );
+      const dbV1 = await library(work, DB_PKG, "0.2.23", "db-v1");
+      const settingV1 = await library(work, SETTING_PKG, "0.2.23", "setting-v1");
+      const settingV2 = await library(work, SETTING_PKG, "0.2.24", "setting-v2");
+      const extraLibV1 = await library(work, EXTRA_LIB_PKG, "0.2.23", "extra-v1");
       const onboardingV1 = await makeTarball(
         work,
         "plugin",
@@ -574,36 +487,7 @@ describe("manifest installer unified staging and package delta", () => {
         "payload.txt": "retired-asset-v1",
       });
 
-      const tarballs = new Map<string, Buffer>();
-      for (const item of [
-        runtimeV1,
-        hostV1,
-        webV1,
-        webV2,
-        dbV1,
-        settingV1,
-        settingV2,
-        extraLibV1,
-        onboardingV1,
-        retiredAssetV1,
-      ]) {
-        tarballs.set(packageTarballUrl(registry, item), item.bytes);
-      }
-
-      let offline = false;
-      const requestedUrls: string[] = [];
-      const fetchImpl: typeof fetch = async (input) => {
-        if (offline) throw new Error("network offline");
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        requestedUrls.push(url);
-        const bytes = tarballs.get(url);
-        return bytes
-          ? new Response(bytes, { status: 200 })
-          : new Response("not found", { status: 404 });
-      };
-
-      const v1Path = await writeManifestFile(path.join(work, "v1.json"), "0.2.23", [
+      const v1Path = await release("0.2.23", [
         runtimeV1,
         hostV1,
         webV1,
@@ -613,23 +497,13 @@ describe("manifest installer unified staging and package delta", () => {
         onboardingV1,
         retiredAssetV1,
       ]);
-      const p1 = await prepareManifestInstall({
-        manifestPath: v1Path,
-        registry,
-        homeDir,
-        installDir,
-        fetchImpl,
-      });
-      p1.start(async (change) => {
-        await change?.write();
-        return true;
-      });
-      await p1.completed;
+      const p1 = await prepare(v1Path);
+      await promote(p1);
       expect(p1.getStatus().phase).toBe("ready");
 
       // V2 upgrades setting + web to 0.2.24 and retires extraLibV1 + retiredAssetV1.
       requestedUrls.length = 0;
-      const v2Path = await writeManifestFile(path.join(work, "v2.json"), "0.2.24", [
+      const v2Path = await release("0.2.24", [
         runtimeV1,
         hostV1,
         webV2,
@@ -637,13 +511,7 @@ describe("manifest installer unified staging and package delta", () => {
         settingV2,
         onboardingV1,
       ]);
-      const p2 = await prepareManifestInstall({
-        manifestPath: v2Path,
-        registry,
-        homeDir,
-        installDir,
-        fetchImpl,
-      });
+      const p2 = await prepare(v2Path);
       expect(p2.needsInstall).toBe(true);
       const onboardingCreated =
         await p2.appPluginsOptions.onboardingPlugins![0]!.modules[0]!.create(
@@ -668,6 +536,8 @@ describe("manifest installer unified staging and package delta", () => {
       const containerPkgPath = path.join(appPluginsDir, "package.json");
       const markerPath = path.join(installDir, "installed-manifest.json");
 
+      // Force a real failed rename during undo, after the metadata has already been restored.
+      const obstruction = path.join(installDir, ".stage", "incoming", "app-plugins", SETTING_PKG);
       let attempt = 0;
       let sawPreWriteV1 = false;
       let sawMidWriteV2 = false;
@@ -697,6 +567,7 @@ describe("manifest installer unified staging and package delta", () => {
           sawMidWriteV2 = true;
 
           // Simulate PlatformModule boot failure during promotion: undo() must restore V1 atomically.
+          await fsp.writeFile(obstruction, "busy");
           await change?.undo();
           return false;
         }
@@ -704,9 +575,15 @@ describe("manifest installer unified staging and package delta", () => {
         return true;
       });
 
+      while (p2.getStatus().name !== "Restoring previous installation") {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      expect(fs.readFileSync(obstruction, "utf8")).toBe("busy");
+      await fsp.unlink(obstruction);
       while (p2.getStatus().phase !== "error") {
         await new Promise((r) => setTimeout(r, 10));
       }
+      expect(attempt).toBe(1);
       expect(sawPreWriteV1).toBe(true);
       expect(sawMidWriteV2).toBe(true);
       expect(p2.getStatus().failedAt).toBe("booting");
@@ -733,18 +610,12 @@ describe("manifest installer unified staging and package delta", () => {
       expect((JSON.parse(fs.readFileSync(markerPath, "utf8")) as { version: string }).version).toBe(
         "0.2.23",
       );
-      const verifyV1Intact = await prepareManifestInstall({
-        manifestPath: v1Path,
-        registry,
-        homeDir,
-        installDir,
-        fetchImpl,
-      });
+      const verifyV1Intact = await prepare(v1Path);
       expect(verifyV1Intact.needsInstall).toBe(false);
 
       // Go offline and trigger Retry: staged .stage/incoming packages were preserved by undo(),
       // so V2 promotes with zero network hits and prunes retired directories + empty scope dir.
-      offline = true;
+      registryState.offline = true;
       requestedUrls.length = 0;
       expect(onboardingApi.retry()).toBe(true);
       await p2.completed;
