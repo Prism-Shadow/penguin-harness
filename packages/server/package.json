@@ -74,7 +74,6 @@
       "types": "./dist/plugin/index.d.ts",
       "import": "./dist/plugin/index.js"
     },
-    "./try-plugin": "./dist/try-plugin.js",
     "./ifaces.json": "./dist/ifaces.json",
     "./cli": {
       "types": "./dist/cli/index.d.ts",

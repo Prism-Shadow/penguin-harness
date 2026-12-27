@@ -425,6 +425,17 @@ describe("penguin plugin install and try <file.tgz>", () => {
     return file;
   };
 
+  // In-process tests run under Vitest. Re-entry must use the real Penguin CLI.
+  const trial = async (file: string) => {
+    const argv = process.argv;
+    process.argv = [process.execPath, path.resolve(import.meta.dirname, "../dist/penguin.js")];
+    try {
+      return await cli(["plugin", "try", file]);
+    } finally {
+      process.argv = argv;
+    }
+  };
+
   it("tries a packed skill without contacting the server or checking unused exports", async () => {
     const file = await packed({
       ...NOTES,
@@ -436,7 +447,7 @@ describe("penguin plugin install and try <file.tgz>", () => {
     });
     vi.stubEnv("PENGUIN_HOME", path.join(work, "home"));
     try {
-      expect(await cli(["plugin", "try", file]), stderr.join("")).toBe(0);
+      expect(await trial(file), stderr.join("")).toBe(0);
       expect(existsSync(path.join(work, "home", "plugins"))).toBe(false);
     } finally {
       vi.unstubAllEnvs();
@@ -449,7 +460,7 @@ describe("penguin plugin install and try <file.tgz>", () => {
     const file = await packed({
       "package/package.json": JSON.stringify({ name: "native-bin", version: "1.0.0" }),
     });
-    expect(await cli(["plugin", "try", file])).toBe(0);
+    expect(await trial(file)).toBe(0);
     expect(out()).toContain("native-bin@1.0.0: package.json (no runtime modules)");
   }, 30_000);
 
@@ -463,7 +474,7 @@ describe("penguin plugin install and try <file.tgz>", () => {
       "package/index.js": 'console.log("usage"); process.exit(0);',
       "package/ifaces.json": table("@acme/notes", {}),
     });
-    expect(await cli(["plugin", "try", file])).toBe(1);
+    expect(await trial(file)).toBe(1);
     expect(stderr.join("")).toContain("Plugin load did not finish");
   }, 30_000);
 
@@ -479,7 +490,7 @@ describe("penguin plugin install and try <file.tgz>", () => {
       "package/index.js": 'import "./database.js";',
       "package/ifaces.json": table("@acme/notes", {}),
     });
-    expect(await cli(["plugin", "try", file])).toBe(1);
+    expect(await trial(file)).toBe(1);
     expect(stderr.join("")).toContain("index.js");
     expect(stderr.join("")).toContain("database.js");
     expect(server.requests).toHaveLength(0);

@@ -1,8 +1,8 @@
-/** Child of "penguin plugin try". The CLI owns and removes the temporary Home. */
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { packageEntry, readLibraryPackage, parsePackageJson } from "@prismshadow/penguin-core";
+import type { Resources } from "@prismshadow/penguin-core/kernel";
 import { HotResources } from "@prismshadow/penguin-hmr";
 import { installedPackageDir, pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { loadRootPluginHost } from "@prismshadow/penguin-library-plugin/loader";
@@ -10,17 +10,23 @@ import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages"
 import { readTarballPackageJson } from "@prismshadow/penguin-library-plugin/tarball";
 import { vetPluginDirectory } from "@prismshadow/penguin-library-plugin/vet";
 import {
-  buildPluginWebState,
+  getCachedPluginWebState,
   resolvePluginBrowserEntry,
 } from "@prismshadow/penguin-library-plugin/web-compile";
-import { resolveServerConfig } from "./config.js";
-import { registerPlatformHostSharedModules } from "./hmr/host-shared.js";
-import { ensurePluginPlatformPorts } from "./plugin/platform-ports.js";
+import { resolveServerConfig } from "../config.js";
+import { registerPlatformHostSharedModules } from "../hmr/host-shared.js";
+import { ensurePluginPlatformPorts } from "./platform-ports.js";
 
-const root = process.cwd();
-const report = path.join(root, "result.txt");
+/** Cold start and local trials use the same platform bindings and installed package loader. */
+export function preloadPlugins(root: string, resources: Resources, names: readonly string[]) {
+  ensurePluginPlatformPorts();
+  const hostSharedGen = registerPlatformHostSharedModules();
+  if (names.length === 0) return undefined;
+  return loadRootPluginHost(resources, root, names, undefined, { hostSharedGen });
+}
 
-async function tryPlugin(file: string): Promise<void> {
+/** Inspect the supplied archive in an empty Home, without starting a listener or a database. */
+export async function tryPlugin(root: string, file: string): Promise<string> {
   const text = await readTarballPackageJson(file);
   if (!text) throw new Error("Missing package.json");
   const { name } = parsePackageJson(JSON.parse(text), file).manifest;
@@ -39,16 +45,15 @@ async function tryPlugin(file: string): Promise<void> {
   if (admitted.library) readLibraryPackage(dir);
   const entries: string[] = [];
   if (admitted.modules) {
-    ensurePluginPlatformPorts();
-    registerPlatformHostSharedModules();
-    const host = await loadRootPluginHost(new HotResources(), root, [name], null);
+    const host = await preloadPlugins(root, new HotResources(), [name]);
+    if (!host) throw new Error(`No plugin host for ${name}`);
     const failure = host.skipped().get(name);
     if (failure !== undefined) throw new Error(`${entry}: ${failure}`);
     entries.push(entry);
 
     const browser = resolvePluginBrowserEntry(dir);
     if (browser) {
-      const { manifest } = await buildPluginWebState(
+      const { manifest } = await getCachedPluginWebState(
         host,
         { kind: "dir", dir: resolveServerConfig().webDist },
         path.join(root, "web-cache"),
@@ -63,14 +68,5 @@ async function tryPlugin(file: string): Promise<void> {
   }
   if (admitted.library) entries.push("ifaces.json");
   if (!entries.length) entries.push("package.json (no runtime modules)");
-  fs.writeFileSync(report, `${name}@${version}: ${entries.join(", ")}\n`);
+  return `${name}@${version}: ${entries.join(", ")}\n`;
 }
-
-// Imports may leave watchers open. Only this disposable process owns them.
-tryPlugin(process.argv[2]!).then(
-  () => process.exit(0),
-  (err: unknown) => {
-    fs.writeFileSync(report, err instanceof Error ? err.message : String(err));
-    process.exit(1);
-  },
-);

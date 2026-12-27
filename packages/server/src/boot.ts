@@ -19,7 +19,6 @@ import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { loadRootPluginHost } from "@prismshadow/penguin-library-plugin/loader";
 import { readPluginsLock } from "@prismshadow/penguin-library-plugin/plugins-lock";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
@@ -43,7 +42,7 @@ import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-pas
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
 import { ensurePluginPlatformPorts } from "./plugin/platform-ports.js";
-import { registerPlatformHostSharedModules } from "./hmr/host-shared.js";
+import { preloadPlugins } from "./plugin/preload.js";
 import { docsSyncSettled } from "./services/docs-sync.js";
 import type { StartProgress } from "./start-progress.js";
 
@@ -328,13 +327,15 @@ class PenguinProduct {
   private async loadPlugins(host: ServerHmrHost): Promise<void> {
     this.progress.step("load-plugins");
     this.host = host;
-    ensurePluginPlatformPorts();
     // Skip pre-loading when a pushed platform is committed in harness.json or when first-launch /
     // delta manifest installation is booting CorePlatformModule first.
     const manifest = await readManifest(this.config.root);
-    if (manifest?.platform !== undefined || this.manifestInstall?.needsInstall) return;
-    registerPlatformHostSharedModules();
+    if (manifest?.platform !== undefined || this.manifestInstall?.needsInstall) {
+      ensurePluginPlatformPorts();
+      return;
+    }
     const lock = await readPluginsLock(this.config.root);
+    let optional: string[] = [];
     if (lock !== null) {
       const activeAppPluginsDir =
         this.manifestInstall?.appPluginsDir ??
@@ -347,11 +348,9 @@ class PenguinProduct {
       } catch {
         // Fallback when running without staged app-plugins.
       }
-      const optional = lock.plugins.map((p) => p.name).filter((name) => !requiredSet.has(name));
-      if (optional.length > 0) {
-        this.plugins = await loadRootPluginHost(host.resources, this.config.root, optional);
-      }
+      optional = lock.plugins.map((p) => p.name).filter((name) => !requiredSet.has(name));
     }
+    this.plugins = await preloadPlugins(this.config.root, host.resources, optional);
   }
 
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
