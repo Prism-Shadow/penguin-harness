@@ -251,7 +251,7 @@ test("on a phone the next part follows each route closely", async ({ page }) => 
     await expect(tab).toHaveAttribute("aria-selected", "true");
     const gap = await page.evaluate(() => {
       const end = document.querySelector(".runs-steps").getBoundingClientRect().bottom;
-      return document.querySelector("#structure").getBoundingClientRect().top - end;
+      return document.querySelector("#modules").getBoundingClientRect().top - end;
     });
     expect(gap).toBeLessThan(120);
   }

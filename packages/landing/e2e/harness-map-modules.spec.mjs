@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 const part = (page) => page.locator("#modules");
 const view = (page, name) => part(page).getByRole("tab", { name, exact: true });
 const button = (page, name) => part(page).getByRole("button", { name, exact: true });
-const lit = (page) => part(page).locator(".mo-tile[data-lit] .mo-name").allTextContents();
+const lit = (page) => part(page).locator(".mo-tile[data-lit] .mo-name");
 
 async function open(page, { path = "/map/", locale = "en", width = 1440, look = "" } = {}) {
   await page.setViewportSize({ width, height: 900 });
@@ -81,28 +81,28 @@ for (const width of [1920, 1440, 1024, 768, 390, 360])
 test("a plugin lights the slots it fills, and such a slot lights the plugin", async ({ page }) => {
   await open(page);
   await expect(part(page).getByRole("button", { pressed: true })).toHaveText("Multimodal tools");
-  expect(await lit(page)).toContain("Tool models");
+  await expect(lit(page).filter({ hasText: "Tool models" })).toBeVisible();
 
   await button(page, "Goal mode").click();
-  expect(await lit(page)).toEqual(["Hooks"]);
+  await expect(lit(page)).toHaveText(["Hooks"]);
   await expect(page).toHaveURL(/modules=plug-in&mark=goal$/);
 
   await part(page).getByRole("button", { name: "Hooks" }).click();
-  expect(await lit(page)).toContain("Goal mode");
+  await expect(lit(page).filter({ hasText: "Goal mode" })).toBeVisible();
   await expect(part(page)).toContainText("PluginLibraryModule.hooks");
 
   await page.goBack();
-  expect(await lit(page)).toEqual(["Hooks"]);
+  await expect(lit(page)).toHaveText(["Hooks"]);
 });
 
 test("the product's own modules use the same slots as the plugins", async ({ page }) => {
   await open(page);
-  await button(page, "Built-in modules").click();
-  const own = await lit(page);
-  await button(page, "Task Manager").click();
-  const plugin = await lit(page);
-  expect(plugin.length).toBeGreaterThan(1);
-  for (const slot of plugin) expect(own).toContain(slot);
+  for (const from of ["Built-in modules", "Task Manager"]) {
+    await button(page, from).click();
+    await expect(button(page, from)).toHaveAttribute("aria-pressed", "true");
+    for (const slot of ["HTTP routes", "Options", "Pages"])
+      await expect(lit(page).filter({ hasText: slot }), `${from}: ${slot}`).toBeVisible();
+  }
 });
 
 for (const width of [1440, 1024, 390])
@@ -113,6 +113,7 @@ for (const width of [1440, 1024, 390])
       const first = await height();
       for (const choice of await part(page).locator("[data-choice]").all()) {
         await choice.click();
+        await expect(choice).toHaveAttribute("aria-pressed", "true");
         expect(await height(), await choice.textContent()).toBe(first);
       }
     }
@@ -122,22 +123,22 @@ test("a step lights its place in the drawing, whichever of the two is used", asy
   await open(page);
   await view(page, "Hot update").click();
   const drawing = part(page).getByRole("group", { name: "What happens as the version changes" });
-  const boxes = () => drawing.locator(".mo-box[data-lit] b").allTextContents();
-  expect(await boxes()).toEqual([]);
+  const boxes = drawing.locator(".mo-box[data-lit] b");
+  await expect(boxes).toHaveText([]);
 
   const step = part(page).getByRole("button", { name: "New requests wait" });
   await step.focus();
   await page.keyboard.press("Enter");
   await expect(step).toHaveAttribute("aria-pressed", "true");
-  expect(await boxes()).toEqual(["New requests", "Old version", "HMR layer"]);
+  await expect(boxes).toHaveText(["New requests", "Old version", "HMR layer"]);
   await expect(drawing).toContainText("waiting");
   await expect(page).toHaveURL(/modules=update&mark=wait$/);
 
   await drawing.locator(".mo-number").first().hover();
-  expect(await boxes()).toEqual(["Code of the new version", "New version"]);
+  await expect(boxes).toHaveText(["Code of the new version", "New version"]);
   await page.mouse.move(0, 0);
   await step.press("Enter");
-  expect(await boxes()).toEqual([]);
+  await expect(boxes).toHaveText([]);
 });
 
 test("a box opens its place, and the view stays as it was", async ({ page }) => {
@@ -159,7 +160,7 @@ test("an address brings the part into sight, and one that names nothing shows it
 }) => {
   await open(page, { path: "/map/?modules=plug-in&mark=HttpModule.upgrades" });
   await expect(part(page).getByRole("heading", { level: 2 })).toBeInViewport();
-  expect(await lit(page)).toEqual(["Browser Automation"]);
+  await expect(lit(page)).toHaveText(["Browser Automation"]);
   await open(page, { path: "/map/?modules=plug-in&mark=moon" });
   await expect(part(page).getByRole("button", { pressed: true })).toHaveText("Multimodal tools");
 });

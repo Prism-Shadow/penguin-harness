@@ -29,7 +29,7 @@ import { Arrow } from "./arrow";
 const KERNEL = "engine/update/modules";
 /** The line icon of each plugin that has no artwork of its own. */
 const ICONS: Record<string, IconName> = {
-  "multimodal-tools": "image",
+  "multimodal-tools": "sparkles",
   "computer-use": "keyboard",
   goal: "target",
   "sandbox-bwrap": "shieldHalf",

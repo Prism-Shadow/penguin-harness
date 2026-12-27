@@ -60,7 +60,6 @@ export const SLOT_GROUPS: readonly SlotGroup[] = [
         "Run where you type",
         "ShippedCommandsModule.commands",
         "CliCommandsModule.commands",
-        "CompanyCommandsModule.commands",
       ),
     ],
   },

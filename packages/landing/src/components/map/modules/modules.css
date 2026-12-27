@@ -97,7 +97,7 @@
 /* ---------- How a module plugs in ---------- */
 .mo-plug {
   display: grid;
-  grid-template-columns: 14rem 3.25rem 11rem minmax(0, 1fr);
+  grid-template-columns: 15rem 3.25rem 11rem minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   row-gap: 0.75rem;
 }
@@ -254,6 +254,10 @@
 .mo-g3 {
   --mo-lit: var(--wt-g3);
 }
+.mo-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .mo-tile svg {
   width: 1.125rem;
   height: 1.125rem;
@@ -262,7 +266,6 @@
 .mo .mo-tile:is([data-lit], [aria-pressed="true"]) {
   border-color: var(--g);
   color: var(--map-ink);
-  font-weight: 600;
 }
 .mo .mo-tile[data-lit] {
   background: color-mix(in srgb, var(--g) 14%, var(--map-raised));
@@ -415,6 +418,7 @@
 .mo-push small {
   font-family: var(--map-mono);
   font-size: 0.75rem;
+  overflow-wrap: anywhere;
 }
 .mo-chips {
   display: flex;
@@ -451,7 +455,7 @@
   height: 2.5rem;
 }
 .mo-between .mo-arrow-label {
-  top: -0.5625rem;
+  top: -0.6875rem;
 }
 .mo-drawing > .mo-arrow .mo-arrow-label {
   left: calc(50% + 1.125rem);
@@ -560,8 +564,14 @@
   .mo-plugins ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .mo .mo-tile {
+  .mo :is(.mo-plugins, .mo-own) .mo-tile {
+    gap: 0.375rem;
     padding-inline: 0.5rem;
+    font-size: 0.875rem;
+  }
+  .mo-about {
+    min-height: 5.5rem;
+    align-content: flex-start;
   }
   .mo-slots {
     grid-template-columns: minmax(0, 1fr);
