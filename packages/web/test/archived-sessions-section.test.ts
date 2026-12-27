@@ -177,7 +177,11 @@ async function open(stub: () => unknown = serve) {
     h(
       LocaleProvider,
       null,
-      h(AuthProvider, null, h(ProjectProvider, null, h(MemoryRouter, null, h(ArchivedSessionsSection)))),
+      h(
+        AuthProvider,
+        null,
+        h(ProjectProvider, null, h(MemoryRouter, null, h(ArchivedSessionsSection))),
+      ),
     ),
   );
   await settle();

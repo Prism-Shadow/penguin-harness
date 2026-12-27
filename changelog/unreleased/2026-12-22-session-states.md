@@ -3,7 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** feat
 - **Scope:** `server`, `web`, `cli`, `library/session`, `library/platform`, `library/messaging`, `plugins/storage`, `plugins/task-manager`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2562](https://github.com/Prism-Shadow/penguin-harness/pull/2562)
 - **Breaking:** archived Sessions refuse every start; archiving a Session at work needs `stop: true`
 
 [Chinese](2026-12-22-session-states.zh.md)

@@ -3,7 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** feat
 - **Scope:** `web`, `library/session`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2562](https://github.com/Prism-Shadow/penguin-harness/pull/2562)
 
 [Chinese](2026-12-22-session-states-backward-compatibility.zh.md)
 
