@@ -27,6 +27,12 @@ import { MultiSessionModule } from "./server/module.js";
         category: "office-productivity",
         icon: "icon.svg",
         preinstall: true,
+        quickStart: {
+          prompt:
+            "Three things at once: 1) write a one-page packing list for a weekend in the mountains; 2) write a small web page that counts down to New Year; 3) list the ten largest files in a folder I will name, and say which look safe to delete. Delete nothing.",
+          promptZh:
+            "同时做三件事：1）写一页周末进山的行李清单；2）做一个新年倒计时的小网页；3）列出我指定的文件夹里最大的十个文件，说说哪些看起来可以删，先别删。",
+        },
         composerMode: true,
         composerCommand: "multi-session",
       },

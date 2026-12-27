@@ -54,7 +54,7 @@ export class BoardStore {
   readonly read = async (): Promise<void> => {
     const mine = ++this.reading;
     try {
-      const { workers } = await getWorkers(this.sessionId, this.ids);
+      const { workers } = await getWorkers(this.sessionId, this.ids?.join(","));
       if (mine === this.reading) this.set({ workers, stale: false });
     } catch {
       if (mine === this.reading) this.set({ stale: true });

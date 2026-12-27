@@ -4,12 +4,9 @@ import type { WorkersResponse } from "../types";
 
 const workersOf = (sessionId: string) => `/api/sessions/${encodeURIComponent(sessionId)}/workers`;
 
-/** How the workers of a conversation stand, or the Sessions named by `ids`. */
-export const getWorkers = (sessionId: string, ids?: readonly string[]) =>
-  apiFetch<WorkersResponse>(
-    workersOf(sessionId),
-    ids === undefined ? {} : { query: { ids: ids.join(",") } },
-  );
+/** How the workers of a conversation stand, or the Sessions named by `ids` (joined with commas). */
+export const getWorkers = (sessionId: string, ids?: string) =>
+  apiFetch<WorkersResponse>(workersOf(sessionId), ids === undefined ? {} : { query: { ids } });
 
 export const stopWorker = (sessionId: string, workerId: string) =>
   apiFetch<void>(`${workersOf(sessionId)}/${encodeURIComponent(workerId)}/stop`, {
