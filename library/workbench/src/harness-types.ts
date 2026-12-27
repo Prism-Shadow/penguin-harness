@@ -29,11 +29,13 @@ import path from "node:path";
 import type { IfaceDecl, IfaceTable, Json, TypeTable } from "@prismshadow/penguin-core/kernel";
 import {
   checkIfaces,
+  IfaceRenderError,
   renderDts,
   type IfaceCheckResult,
   type IfaceQuestion,
 } from "@prismshadow/penguin-library-http/iface-check";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
+import type { WorkbenchPlatformTable } from "./ports.js";
 import { IDLE_RELEASE_MS } from "./subscribe.js";
 
 export const HARNESS_DIR = ".harness";
@@ -62,32 +64,41 @@ const sortKeys = <T>(record: Readonly<Record<string, T>>): Record<string, T> =>
   );
 
 /** Collects single-key `{ "$ref": "<key>" }` types (matching kernel `inlineRefs`). */
-function collectSlotTypes(value: Json, allTypes: TypeTable, outTypes: TypeTable): void {
+function collectSlotTypes(
+  value: Json,
+  allTypes: TypeTable,
+  outTypes: TypeTable,
+  seen: Set<string>,
+): void {
   if (Array.isArray(value)) {
-    for (const item of value) collectSlotTypes(item, allTypes, outTypes);
+    for (const item of value) collectSlotTypes(item, allTypes, outTypes, seen);
     return;
   }
   if (!isRecord(value)) return;
   const keys = Object.keys(value);
   if (keys.length === 1 && keys[0] === "$ref" && typeof value.$ref === "string") {
     const ref = value.$ref;
-    if (!Object.hasOwn(outTypes, ref)) {
+    if (!seen.has(ref)) {
+      seen.add(ref);
       if (!Object.hasOwn(allTypes, ref)) {
         throw new Error(`Server ifaces.json is missing referenced type '${ref}'`);
       }
       const def = allTypes[ref]!;
       outTypes[ref] = def;
-      collectSlotTypes(def, allTypes, outTypes);
+      collectSlotTypes(def, allTypes, outTypes, seen);
     }
     return;
   }
-  for (const child of Object.values(value)) collectSlotTypes(child as Json, allTypes, outTypes);
+  for (const child of Object.values(value)) {
+    collectSlotTypes(child as Json, allTypes, outTypes, seen);
+  }
 }
 
 /**
  * Extracts the closed `iface` and `$ref` slice reachable from `ifaces` and `slots` by reusing
- * `renderDts`, tagged with a slice-scoped SHA-256 `hash` so unrelated platform edits do not
- * invalidate workbench `.harness/` caches.
+ * `renderDts` (plus slot `$ref` and `slot.code` dependencies on every retained full interface),
+ * tagged with a slice-scoped SHA-256 `hash` so unrelated platform edits do not invalidate
+ * workbench `.harness/` caches.
  */
 export function sliceWorkbenchTable(
   raw: IfaceTable,
@@ -100,6 +111,29 @@ export function sliceWorkbenchTable(
   const { slice } = renderDts(raw, ifaces);
   const outIfaces: Record<string, IfaceDecl> = { ...slice.ifaces };
   const outTypes: TypeTable = { ...slice.types };
+  const seenSlotTypes = new Set<string>();
+
+  const collectCode = (code: IfaceDecl["methods"][string]["params"][number]): void => {
+    let root = SLOT_CODE_ROOT;
+    while (Object.hasOwn(raw.ifaces, root)) root += "\0";
+    const codeSlice = renderDts(
+      {
+        ifaces: {
+          ...raw.ifaces,
+          [root]: {
+            name: "SlotCode",
+            methods: { code: { params: [code], returns: { void: true } } },
+            slots: {},
+          },
+        },
+        types: raw.types,
+      },
+      [root],
+    ).slice;
+    delete codeSlice.ifaces[root];
+    Object.assign(outIfaces, codeSlice.ifaces);
+    Object.assign(outTypes, codeSlice.types);
+  };
 
   const slotOnly: Array<[string, IfaceDecl]> = [];
   for (const [hostKey, slotNames] of Object.entries(slots)) {
@@ -113,29 +147,28 @@ export function sliceWorkbenchTable(
       if (!slot) {
         throw new Error(`${hostKey} declares no slot '${name}' (regenerate ifaces.json)`);
       }
-      collectSlotTypes(slot.data, raw.types, outTypes);
-      if (slot.code !== undefined) {
-        const codeSlice = renderDts(
-          {
-            ifaces: {
-              ...raw.ifaces,
-              [SLOT_CODE_ROOT]: {
-                name: "SlotCode",
-                methods: { code: { params: [slot.code], returns: { void: true } } },
-                slots: {},
-              },
-            },
-            types: raw.types,
-          },
-          [SLOT_CODE_ROOT],
-        ).slice;
-        delete codeSlice.ifaces[SLOT_CODE_ROOT];
-        Object.assign(outIfaces, codeSlice.ifaces);
-        Object.assign(outTypes, codeSlice.types);
-      }
+      collectSlotTypes(slot.data, raw.types, outTypes, seenSlotTypes);
+      if (slot.code !== undefined) collectCode(slot.code);
       picked[name] = slot;
     }
     slotOnly.push([hostKey, { name: decl.name, methods: {}, slots: picked }]);
+  }
+
+  const scannedFull = new Set<string>();
+  for (
+    let pending = Object.keys(outIfaces);
+    pending.length > 0;
+    pending = Object.keys(outIfaces).filter((key) => !scannedFull.has(key))
+  ) {
+    for (const key of pending) {
+      scannedFull.add(key);
+      const decl = outIfaces[key]!;
+      if (!isRecord(decl.slots)) continue;
+      for (const slot of Object.values(decl.slots)) {
+        collectSlotTypes(slot.data, raw.types, outTypes, seenSlotTypes);
+        if (slot.code !== undefined) collectCode(slot.code);
+      }
+    }
   }
 
   for (const [hostKey, projected] of slotOnly) {
@@ -145,6 +178,45 @@ export function sliceWorkbenchTable(
   const body = { ifaces: sortKeys(outIfaces), types: sortKeys(outTypes) };
   const hash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
   return { hash, ...body };
+}
+
+/**
+ * Lazily slices `raw` to `roots` and `slots`, expanding on demand for `extraIfaces` and falling
+ * back to the unhashed full table when `renderDts` hits an unrenderable expression.
+ */
+export function createWorkbenchPlatformTable(
+  raw: IfaceTable,
+  roots: readonly string[],
+  slots: Readonly<Record<string, readonly string[]>> = {},
+): WorkbenchPlatformTable {
+  if (!isRecord(raw) || !isRecord(raw.ifaces) || !isRecord(raw.types)) {
+    throw new Error("Server ifaces.json is missing required ifaces or types tables");
+  }
+  const rootSet = new Set(roots);
+  const fallback = (): IfaceTable => ({ ifaces: raw.ifaces, types: raw.types });
+  const slice = (ifaces: readonly string[]): HashedIfaceTable | null => {
+    try {
+      return sliceWorkbenchTable(raw, ifaces, slots);
+    } catch (err) {
+      if (err instanceof IfaceRenderError) return null;
+      throw err;
+    }
+  };
+  let cached: HashedIfaceTable | null = null;
+  return {
+    table(extraIfaces?: readonly string[]): IfaceTable {
+      const base = (cached ??= slice(roots));
+      if (base === null) return fallback();
+      if (!extraIfaces || extraIfaces.every((key) => rootSet.has(key))) return base;
+      const present = [
+        ...new Set(
+          extraIfaces.filter((key) => !rootSet.has(key) && Object.hasOwn(raw.ifaces, key)),
+        ),
+      ];
+      if (present.length === 0) return base;
+      return slice([...roots, ...present]) ?? fallback();
+    },
+  };
 }
 
 /**
@@ -416,7 +488,7 @@ function verifiedCacheKey(
       return null;
     }
     const signature = questions.map((q) => `${q.direction}\t${q.key}`).join("\n");
-    return `${tsVersion}\0${platform.hash}\0${ours.text}\0${signature}`;
+    return `${tsVersion.length}:${tsVersion}|${platform.hash.length}:${platform.hash}|${ours.text.length}:${ours.text}|${signature}`;
   } catch {
     return null;
   }

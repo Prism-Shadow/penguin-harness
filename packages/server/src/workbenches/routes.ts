@@ -11,10 +11,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import {
-  sliceWorkbenchTable,
-  type HashedIfaceTable,
-} from "@prismshadow/penguin-library-workbench/harness-types";
+import { createWorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/harness-types";
 import type { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import {
   HOST_IFACE,
@@ -103,31 +100,11 @@ const rawTable = table as unknown as IfaceTable;
 /** Provides the 3-key closed slice of this server's `ifaces.json` to `WorkbenchService`, expanding lazily on demand. */
 @Component()
 export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
-  private cached: HashedIfaceTable | null = null;
-  constructor() {
-    if (
-      typeof rawTable.ifaces !== "object" ||
-      rawTable.ifaces === null ||
-      typeof rawTable.types !== "object" ||
-      rawTable.types === null
-    ) {
-      throw new Error("Server ifaces.json is missing required ifaces or types tables");
-    }
-  }
+  private readonly inner = createWorkbenchPlatformTable(rawTable, [HOST_IFACE, MAIN_IFACE], {
+    [WEB_IFACE]: [TABS_SLOT],
+  });
   table(extraIfaces?: readonly string[]): IfaceTable {
-    const base = (this.cached ??= sliceWorkbenchTable(rawTable, [HOST_IFACE, MAIN_IFACE], {
-      [WEB_IFACE]: [TABS_SLOT],
-    }));
-    if (!extraIfaces || extraIfaces.every((key) => key === HOST_IFACE || key === MAIN_IFACE)) {
-      return base;
-    }
-    const present = extraIfaces.filter(
-      (key) => key !== HOST_IFACE && key !== MAIN_IFACE && Object.hasOwn(rawTable.ifaces, key),
-    );
-    if (present.length === 0) return base;
-    return sliceWorkbenchTable(rawTable, [HOST_IFACE, MAIN_IFACE, ...present], {
-      [WEB_IFACE]: [TABS_SLOT],
-    });
+    return this.inner.table(extraIfaces);
   }
 }
 

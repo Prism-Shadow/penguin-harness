@@ -1,26 +1,29 @@
 /**
  * Workbench platform interface slicing and compiler-verified `.harness/` check caching.
  *
- * - Given a platform table with unrelated interfaces and types, `sliceWorkbenchTable` reuses
- *   `renderDts` to keep only the requested roots, their transitive `iface` and single-key `$ref`
- *   closures, and the opened slot, preserving full host interfaces when referenced by `slot.code`
- *   and resolving bare manifest references via `extraManifestIfaceKeys`.
+ * - Given a platform table with unrelated interfaces and types, `sliceWorkbenchTable` and
+ *   `createWorkbenchPlatformTable` keep only the requested roots, their transitive `iface` and
+ *   single-key `$ref` closures (including cyclic `$ref`s in `slot.data` and slot `$ref`/`code`
+ *   dependencies on retained full interfaces), and the opened slot, while falling back to the
+ *   unhashed full table when an extra interface contains an expression `renderDts` cannot render.
  * - Given `.harness/` installed from the slice, `checkWorkbenchIfaces` invokes `ts.createProgram`
  *   once on the first load, creates zero programs on subsequent matching loads (even after
  *   unrelated platform edits), and never caches invalid rendered types (such as `TS2457`).
- * - Given contract drift, in-place platform mutations, tampered `.harness/ifaces.json`, mixed or
- *   legacy `@prismshadow/penguin-server#` keys (`written !== normalizedWritten`), or hash drift,
- *   `checkWorkbenchIfaces` runs `checkIfaces`.
+ * - Given legacy `@prismshadow/penguin-server#` keys (`written !== normalizedWritten`), changed
+ *   ordered questions or empty `allowedKeys`, in-place platform mutations, tampered on-disk
+ *   `.harness/ifaces.json`, or `.harness/harness.json` hash drift, `checkWorkbenchIfaces` runs
+ *   `checkIfaces`.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parseManifest, type IfaceTable } from "@prismshadow/penguin-core/kernel";
+import { checkTree, parseManifest, type IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { renderDts, type IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
 import {
   checkWorkbenchIfaces,
+  createWorkbenchPlatformTable,
   installHarnessTypes,
   readHarnessTable,
   sliceWorkbenchTable,
@@ -79,13 +82,23 @@ function fixture(tag: string): IfaceTable & { hash: string } {
             data: {
               key: "string",
               renderer: { $ref: "penguin#WorkbenchTabRenderer" },
+              "cycle?": { $ref: "penguin#SlotCycle" },
               "provenance?": { $ref: "string", source: "string" },
             },
           },
           closed: { data: { secret: { $ref: "penguin#ClosedType" } } },
         },
       },
-      "penguin#Log": { name: "Log", methods: {}, slots: {} },
+      "penguin#AppSeeds": {
+        name: "AppSeeds",
+        methods: { seedProject: { params: [{ data: "string" }], returns: { void: true } } },
+        slots: { appSeeds: { data: { id: "string", app: { $ref: "penguin#AppSeedId" } } } },
+      },
+      "penguin#Epsilon": {
+        name: "Epsilon",
+        methods: { epsilon: { params: [], returns: { data: "1e-7" } } },
+        slots: {},
+      },
       "penguin.server#Unrelated": {
         name: "Unrelated",
         methods: {
@@ -96,8 +109,10 @@ function fixture(tag: string): IfaceTable & { hash: string } {
     },
     types: {
       "penguin#CyclicNode": { id: "string", "next?": { $ref: "penguin#CyclicNode" } },
+      "penguin#SlotCycle": { label: "string", "next?": { $ref: "penguin#SlotCycle" } },
       "penguin#WorkbenchTabRenderer": { iframe: { src: "string" } },
       "penguin#ClosedType": { token: "string" },
+      "penguin#AppSeedId": "string",
       "penguin.server#UnrelatedRow": { id: "string" },
     },
   };
@@ -133,31 +148,74 @@ describe("workbench platform interface slicing and verified check caching", () =
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
-  it("slices roots, single-key $ref closures, and opened slots via renderDts and resolves bare extra keys", () => {
+  it("slices roots, slot-only $ref cycles, and retained full-interface slot closures, and falls back on unrenderable extra interfaces", () => {
     const full = fixture("slice");
     const sliced = sliceWorkbenchTable(full, ALLOWED, SLOTS);
     expect(Object.keys(sliced.ifaces)).toEqual([HOST_IFACE, MAIN_IFACE, PEER, WEB_IFACE]);
     expect(sliced.ifaces[WEB_IFACE]?.methods).toEqual({});
     expect(Object.keys(sliced.types)).toEqual([
       "penguin#CyclicNode",
+      "penguin#SlotCycle",
       "penguin#WorkbenchTabRenderer",
     ]);
     expect(renderDts(sliced, ALLOWED).text).toBe(renderDts(full, ALLOWED).text);
 
     const selfCode = structuredClone(full);
     selfCode.ifaces[WEB_IFACE]!.slots[TABS_SLOT]!.code = { iface: WEB_IFACE };
-    expect(
-      Object.keys(sliceWorkbenchTable(selfCode, ALLOWED, SLOTS).ifaces[WEB_IFACE]?.methods ?? {}),
-    ).toEqual(["shellOnly"]);
+    const selfSliced = sliceWorkbenchTable(selfCode, ALLOWED, SLOTS);
+    expect(Object.keys(selfSliced.ifaces[WEB_IFACE]?.methods ?? {})).toEqual(["shellOnly"]);
+    expect(selfSliced.types["penguin#ClosedType"]).toEqual({ token: "string" });
 
-    const extra = extraManifestIfaceKeys([
-      parseManifest({ name: "Workbench", provides: { main: MAIN_IFACE }, children: ["penguin"] }),
-      parseManifest({ name: "penguin", provides: { log: "Log" } }),
-    ]);
-    expect(extra).toEqual(["penguin#Log"]);
+    const provider = createWorkbenchPlatformTable(full, ALLOWED, SLOTS);
+    const base = provider.table();
+    expect(Object.hasOwn(base, "hash")).toBe(true);
+
+    const seedManifests = [
+      parseManifest({
+        name: "Workbench",
+        provides: { main: MAIN_IFACE },
+        children: ["penguin", "Consumer"],
+      }),
+      parseManifest({ name: "penguin", provides: { seeds: "AppSeeds" } }),
+      parseManifest({
+        name: "Consumer",
+        contributes: { "penguin.appSeeds": [{ id: "bad", app: 42 }] },
+      }),
+    ];
+    const seedExtra = extraManifestIfaceKeys(seedManifests);
+    expect(seedExtra).toEqual(["penguin#AppSeeds"]);
+    const expanded = provider.table(seedExtra);
+    expect(expanded.types["penguin#AppSeedId"]).toBe("string");
     expect(
-      sliceWorkbenchTable(full, [...ALLOWED, ...extra], SLOTS).ifaces["penguin#Log"]?.name,
-    ).toBe("Log");
+      checkTree(
+        {
+          manifest: seedManifests[0]!,
+          children: [
+            { manifest: seedManifests[1]!, children: [] },
+            { manifest: seedManifests[2]!, children: [] },
+          ],
+        },
+        expanded,
+      ).problems,
+    ).toContainEqual(expect.objectContaining({ kind: "bad-contribution" }));
+
+    const epsManifests = [
+      parseManifest({ name: "Workbench", provides: { main: MAIN_IFACE }, children: ["penguin"] }),
+      parseManifest({ name: "penguin", provides: { eps: "Epsilon" } }),
+    ];
+    const fallback = provider.table(extraManifestIfaceKeys(epsManifests));
+    expect(Object.hasOwn(fallback, "hash")).toBe(false);
+    expect(fallback.ifaces["penguin#Epsilon"]?.name).toBe("Epsilon");
+    expect(provider.table()).toBe(base);
+    expect(
+      checkTree(
+        {
+          manifest: epsManifests[0]!,
+          children: [{ manifest: epsManifests[1]!, children: [] }],
+        },
+        fallback,
+      ).problems,
+    ).toEqual([]);
   });
 
   it("runs ts.createProgram once, skips warm hits across unrelated edits, and never caches TS2457 failures", () => {
@@ -210,7 +268,7 @@ describe("workbench platform interface slicing and verified check caching", () =
     expect(programs()).toBe(3);
   });
 
-  it("falls back to checkIfaces on mixed legacy keys, in-place mutations, tampered files, or hash drift", () => {
+  it("falls back to checkIfaces on legacy keys, question or allowedKeys changes, in-place mutations, disk tampering, or hash drift", () => {
     const full = fixture("fallback");
     full.ifaces[MAIN_IFACE]!.methods["hostRef"] = { params: [], returns: { iface: HOST_IFACE } };
     const sliced = sliceWorkbenchTable(full, ALLOWED, SLOTS);
@@ -219,6 +277,10 @@ describe("workbench platform interface slicing and verified check caching", () =
     const mainOnly: readonly IfaceQuestion[] = [
       { module: "Workbench", direction: "provides", alias: "main", key: MAIN_IFACE },
     ];
+    const mainThenHost: readonly IfaceQuestion[] = [mainOnly[0]!, QUESTIONS[0]!];
+    expect(renderDts(sliced, [MAIN_IFACE]).text).toBe(
+      renderDts(sliced, [MAIN_IFACE, HOST_IFACE]).text,
+    );
 
     expect(
       checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, mainOnly),
@@ -249,6 +311,17 @@ describe("workbench platform interface slicing and verified check caching", () =
     expect(
       checkWorkbenchIfaces(compiler, dir, sliced, mixed, normMixed, ALLOWED, mainOnly).uncompared,
     ).toHaveLength(1);
+    expect(programs()).toBe(1);
+
+    expect(
+      checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, mainThenHost),
+    ).toEqual({ problems: [], uncompared: [] });
+    expect(programs()).toBe(2);
+    checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, mainThenHost);
+    expect(programs()).toBe(2);
+
+    checkWorkbenchIfaces(compiler, dir, sliced, written, written, [], mainThenHost);
+    expect(programs()).toBe(3);
 
     expect(
       checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, QUESTIONS),
@@ -256,31 +329,44 @@ describe("workbench platform interface slicing and verified check caching", () =
       problems: [],
       uncompared: [],
     });
-    const baseCount = programs();
+    expect(programs()).toBe(4);
+    checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, QUESTIONS);
+    expect(programs()).toBe(4);
 
-    const mutated = structuredClone(sliced);
-    mutated.ifaces[HOST_IFACE]!.methods["log"]!.params = [{ data: "number" }];
-    expect(
-      checkWorkbenchIfaces(compiler, dir, mutated, written, written, ALLOWED, QUESTIONS).problems
-        .length,
-    ).toBeGreaterThan(0);
+    const prevParams = sliced.ifaces[HOST_IFACE]!.methods["log"]!.params;
+    try {
+      sliced.ifaces[HOST_IFACE]!.methods["log"]!.params = [{ data: "number" }];
+      expect(
+        checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, QUESTIONS).problems
+          .length,
+      ).toBeGreaterThan(0);
+    } finally {
+      sliced.ifaces[HOST_IFACE]!.methods["log"]!.params = prevParams;
+    }
+    expect(programs()).toBe(5);
 
-    const tampered = structuredClone(written);
-    tampered.ifaces[HOST_IFACE]!.methods["log"]!.params = [{ data: "number" }];
-    expect(
-      checkWorkbenchIfaces(compiler, dir, sliced, tampered, tampered, ALLOWED, QUESTIONS).problems
-        .length,
-    ).toBeGreaterThan(0);
+    const tableFile = path.join(dir, ".harness", "ifaces.json");
+    const origTableJson = fs.readFileSync(tableFile, "utf8");
+    try {
+      const diskTampered = JSON.parse(origTableJson) as IfaceTable;
+      diskTampered.ifaces[HOST_IFACE]!.methods["log"]!.params = [{ data: "number" }];
+      fs.writeFileSync(tableFile, JSON.stringify(diskTampered));
+      const reread = readHarnessTable(dir);
+      if (typeof reread === "string") throw new Error(reread);
+      expect(
+        checkWorkbenchIfaces(compiler, dir, sliced, reread, reread, ALLOWED, QUESTIONS).problems
+          .length,
+      ).toBeGreaterThan(0);
+    } finally {
+      fs.writeFileSync(tableFile, origTableJson);
+    }
+    expect(programs()).toBe(6);
 
-    checkWorkbenchIfaces(
-      compiler,
-      dir,
-      { ...sliced, hash: "other" },
-      written,
-      written,
-      ALLOWED,
-      QUESTIONS,
+    fs.writeFileSync(
+      path.join(dir, ".harness", "harness.json"),
+      JSON.stringify({ ifaces: "stale-hash", installedAt: NOW.toISOString() }),
     );
-    expect(programs()).toBe(baseCount + 3);
+    checkWorkbenchIfaces(compiler, dir, sliced, written, written, ALLOWED, QUESTIONS);
+    expect(programs()).toBe(7);
   });
 });
