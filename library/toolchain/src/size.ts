@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
-import { relative, resolve, sep } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
+import { findPackageJSON } from "node:module";
+import { pathToFileURL } from "node:url";
 import type { Command } from "commander";
 import type { PenguinKitIo } from "./kit-context.js";
 
@@ -18,18 +20,32 @@ type Meta = {
   >;
 };
 
-function owner(file: string, local: string) {
-  const at = file.lastIndexOf("node_modules/");
-  if (at < 0) return local;
-  const parts = file.slice(at + "node_modules/".length).split("/");
-  return parts.slice(0, parts[0]?.startsWith("@") ? 2 : 1).join("/");
+function dependency(file: string) {
+  const parts = file.split("/");
+  const at = parts.lastIndexOf("node_modules");
+  if (at < 0) return;
+  return parts.slice(at + 1, at + (parts[at + 1]?.startsWith("@") ? 3 : 2)).join("/");
 }
 
-// One shortest import path per input, including re-exports that emitted no code.
-function parents(meta: Meta) {
+// esbuild records paths relative to the build cwd, which can be a workspace ancestor.
+function buildRoot(dir: string, output: string) {
+  const dist = resolve(dir, "dist") + sep;
+  let root = dir;
+  while (!resolve(root, output).startsWith(dist)) {
+    if (root === dirname(root)) throw new Error("Cannot locate build root for " + output);
+    root = dirname(root);
+  }
+  return root;
+}
+
+// A chunk may have several importers. Only start from entries that reach this output.
+function parents(meta: Meta, name: string, refs: Map<string, Set<string>>) {
   const from = new Map<string, string | undefined>();
-  for (const out of Object.values(meta.outputs)) {
-    if (out.entryPoint) from.set(out.entryPoint, undefined);
+  const pending = new Set([name]);
+  for (const output of pending) {
+    const entry = meta.outputs[output]?.entryPoint;
+    if (entry) from.set(entry, undefined);
+    else for (const parent of refs.get(output) ?? []) pending.add(parent);
   }
   for (const file of from.keys()) {
     for (const edge of meta.inputs[file]?.imports ?? []) {
@@ -50,25 +66,30 @@ function analyze(dirs: string[], why?: string) {
     const local = relative(process.cwd(), dir) || ".";
     const path = resolve(dir, "dist/metafile-esm.json");
     const meta: Meta = JSON.parse(readFileSync(path, "utf8"));
-    const from = why ? parents(meta) : undefined;
-    const refs = new Map<string, number>();
-    for (const out of Object.values(meta.outputs)) {
+    const outputs = Object.entries(meta.outputs).filter(([name]) => /\.[cm]?js$/.test(name));
+    if (!outputs.length) throw new Error("No JavaScript outputs: " + path);
+    const root = buildRoot(dir, outputs[0]![0]);
+    const refs = new Map<string, Set<string>>();
+    for (const [name, out] of outputs) {
       for (const edge of out.imports) {
-        if (!edge.external) refs.set(edge.path, (refs.get(edge.path) ?? 0) + 1);
+        if (edge.external) continue;
+        const importers = refs.get(edge.path) ?? new Set<string>();
+        importers.add(name);
+        refs.set(edge.path, importers);
       }
     }
     let bytes = 0;
     let shared = 0;
     let emitted = 0;
     const paths = new Set<string>();
-    for (const [name, out] of Object.entries(meta.outputs)) {
-      if (!/\.[cm]?js$/.test(name)) continue;
-      const file = resolve(dir, name);
+    for (const [name, out] of outputs) {
+      const file = resolve(root, name);
+      const from = why ? parents(meta, name, refs) : undefined;
       const data = readFileSync(file);
       // tsup can append source map links after esbuild measures the output.
       emitted += out.bytes;
       bytes += data.length;
-      if ((refs.get(name) ?? 0) > 1) shared += data.length;
+      if ((refs.get(name)?.size ?? 0) > 1) shared += data.length;
       const hash = createHash("sha256").update(data).digest("hex");
       const previous = hashes.get(hash);
       const label = relative(process.cwd(), file);
@@ -78,11 +99,12 @@ function analyze(dirs: string[], why?: string) {
       } else hashes.set(hash, label);
       for (const [input, { bytesInOutput: n }] of Object.entries(out.inputs)) {
         if (!n) continue;
-        const key = resolve(dir, input);
-        // A sibling workspace source belongs to the same row in every consuming build.
-        const boundary = key.lastIndexOf(sep + "src" + sep);
-        const source = boundary < 0 ? key : key.slice(0, boundary);
-        const pkg = owner(input, relative(process.cwd(), source) || ".");
+        const key = resolve(root, input);
+        let pkg = dependency(input);
+        if (!pkg) {
+          const manifest = findPackageJSON(pathToFileURL(key));
+          pkg = manifest ? relative(process.cwd(), dirname(manifest)) || "." : local;
+        }
         if (why && why !== pkg) continue;
         const row = rows.get(pkg) ?? { bytes: 0, extra: 0, files: new Set<string>() };
         const max = largest.get(key) ?? 0;
@@ -95,12 +117,11 @@ function analyze(dirs: string[], why?: string) {
           const chain = [input];
           for (let p = from?.get(input); p; p = from?.get(p)) chain.unshift(p);
           paths.add(label);
-          const names = chain.map((p) => owner(p, p));
+          const names = chain.map((p) => dependency(p) ?? p);
           lines.push(label + ": " + names.filter((n, i) => n !== names[i - 1]).join(" -> "));
         }
       }
     }
-    if (!bytes) throw new Error("No JavaScript outputs: " + path);
     if (why && !paths.size) lines.push(local + ": no emitted input for " + why);
     if (bytes !== emitted) {
       lines.push(local + ": esbuild reported " + emitted + " B before postprocessing");
