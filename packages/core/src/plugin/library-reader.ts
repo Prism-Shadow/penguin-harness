@@ -568,9 +568,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     commands !== undefined &&
     [commands.stop, commands.pre_tool_use, commands.user_prompt].some((c) => c.length > 0);
   if (card.composerMode === true && !composerMode) {
-    warnings.push(
-      "the card's composerMode needs a hook package with a command; ignored",
-    );
+    warnings.push("the card's composerMode needs a hook package with a command; ignored");
   }
   let quickStart = card.quickStart;
   if (quickStart?.skills !== undefined) {
