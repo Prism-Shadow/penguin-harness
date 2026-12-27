@@ -559,6 +559,13 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: calc(var(--ui-space-unit) * 5);
 }
+/* Four columns stand in one row or two and two, never three and one. */
+.floe-board:has(> :nth-child(4)) {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(10rem, min(40%, (44rem - 100%) * 999))), 1fr)
+  );
+}
 .floe-board-column {
   min-width: 0;
 }
