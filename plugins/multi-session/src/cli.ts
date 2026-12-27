@@ -90,7 +90,7 @@ export const newCommand = (workers: Workers): CliCommandCode =>
       return [
         `Worker ready in ${folder}. It does not work yet.`,
         `1. Start it, ${run(id, "<the whole request: the worker sees nothing of this conversation>")}`,
-        `2. Begin your reply with a line of its own for it: what has started, in which folder (${folder}), with this link: ${link(id, title)}`,
+        `2. Begin your reply with a line of its own for it, in the language the user writes: what has started, in which folder (${folder}), with this link: ${link(id, title)}`,
         ...(first
           ? [
               "3. End that reply with the board, on a line of its own. It keeps itself up to date, so this is the only time you write it:",
