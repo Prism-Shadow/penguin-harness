@@ -20,7 +20,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Self-Evolution Mode",
         titleZh: "自进化模式",
         descriptionZh:
-          "交给 Agent 一件真实的工作。后台子 Agent 先按现在的水平做出初版并打分，再改进，再重考：文字放进使用它的新情形里试，程序用新的测试来跑，改进它的人都没有见过。确认更好的结果归你。有效的做法写成经验，换一道同类题检验，确有帮助，Agent 才升级一个版本，否则保持原样。",
+          "交给 Agent 一件真实的工作。后台子 Agent 先按现在的水平做出初版并打分，再改进、重考：文字放进使用它的新情境里试，程序用新的测试来跑。确认更好的结果归你。有效的做法写成经验，换一道同类题检验，确有帮助，Agent 才升级一个版本，否则保持原样。",
         shortDescription:
           "Scores the result, improves it and tests it again; the agent upgrades only for a higher score. Much slower than a normal answer, at many times the cost.",
         shortDescriptionZh:
