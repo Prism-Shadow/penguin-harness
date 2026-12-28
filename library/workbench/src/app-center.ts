@@ -20,7 +20,8 @@
  * whose id it does not have draws the default drawing for the app's id. The earlier form, a path
  * to an image under `ui/`, still holds up: it is checked as before (core's `iconImage`: the format
  * its name claims, by its bytes, at most 256 KB, and an SVG with nothing the deny-list names) and
- * served from its route, but no tile draws it: the tile draws the default drawing.
+ * served from its route. A monochrome SVG is drawn as the tile's white mark, as a Lucide icon is;
+ * any other image is not, and the tile draws the default drawing.
  *
  * The colour icon is an image the browser fetches from a route of its own, never markup put into
  * the page: a file under `ui/` checked as an image icon is (and re-checked each time it is served),
