@@ -416,19 +416,20 @@ describe("a foreground command that outlives its window", () => {
   it("reports its end once, with its status, its output and how long it ran", async () => {
     const { env, events } = await setup();
     const launched = await runTool(env, "exec_command", {
-      cmd: "printf 'start\\n'; sleep 0.6; printf 'broken\\n'; exit 3",
+      cmd: "printf 'start\\n'; sleep 1; printf 'broken\\n'; exit 3",
       yield_time_ms: 250,
     });
     const id = extractProcessId(launched.output);
-    expect(launched.output).toContain("start");
     expect(events).toEqual([]);
 
     await waitFor(() => events.length > 0);
     await settle();
     expect(events).toHaveLength(1);
+    // On a slow machine the first line may come after the window: it is told once either way.
+    expect((launched.output + events[0]!.output).split("start")).toHaveLength(2);
     expect(events[0]).toMatchObject({ kind: "command", id, status: "failed" });
     expect(events[0]!.output).toContain("broken");
-    expect(events[0]!.ranMs).toBeGreaterThanOrEqual(600);
+    expect(events[0]!.ranMs).toBeGreaterThanOrEqual(1000);
   });
 
   it("reports nothing when it ends inside its window", async () => {
@@ -445,7 +446,7 @@ describe("a foreground command that outlives its window", () => {
   ])("is not reported again when a poll returned the end (it %s)", async (_how, launch) => {
     const { env, events } = await setup();
     const launched = await runTool(env, "exec_command", {
-      cmd: "sleep 0.8; printf 'finished\\n'; exit 4",
+      cmd: "sleep 1.5; printf 'finished\\n'; exit 4",
       ...launch,
     });
     const id = extractProcessId(launched.output);
@@ -459,7 +460,7 @@ describe("a foreground command that outlives its window", () => {
   it("is still reported after a poll that gave up before the end", async () => {
     const { env, events } = await setup();
     const launched = await runTool(env, "exec_command", {
-      cmd: "sleep 1; printf 'finished\\n'",
+      cmd: "sleep 2; printf 'finished\\n'",
       yield_time_ms: 250,
     });
     const id = extractProcessId(launched.output);
@@ -475,7 +476,7 @@ describe("a foreground command that outlives its window", () => {
   it("a poll after the report says the process is over and where its output went", async () => {
     const { env, events } = await setup();
     const launched = await runTool(env, "exec_command", {
-      cmd: "sleep 0.4; printf 'finished\\n'",
+      cmd: "sleep 1; printf 'finished\\n'",
       yield_time_ms: 250,
     });
     const id = extractProcessId(launched.output);
