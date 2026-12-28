@@ -193,6 +193,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   const toolItemIds = new Set<string>();
   let activeOverlay: ActiveOverlay | null = null;
   let pendingApprovalResolver: ((result: ApprovalResult) => void) | null = null;
+  let keepAnsweredApproval: (() => boolean) | null = null;
   let pendingPromptResolver: ((value: string | null) => void) | null = null;
   let layoutMode: InlineLayoutMode | null = null;
   let inBracketedPaste = false;
@@ -273,11 +274,15 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   const resolveActiveApproval = (result: ApprovalResult, emit: boolean): void => {
     const resolver = pendingApprovalResolver;
     pendingApprovalResolver = null;
-    approvalPanel.setRequest(null);
-    syncLayout();
-    syncFooter();
-    syncFocus();
-    requestRender();
+    if (emit && keepAnsweredApproval?.() === true) {
+      approvalPanel.markAnswered();
+    } else {
+      approvalPanel.setRequest(null);
+      syncLayout();
+      syncFooter();
+      syncFocus();
+      requestRender();
+    }
     if (emit) {
       emitIntent({
         type: "approval",
@@ -1413,11 +1418,15 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     requestRender();
   }
 
-  function requestApproval(request: ApprovalRequest): Promise<ApprovalResult> {
+  function requestApproval(
+    request: ApprovalRequest,
+    keepOpen?: () => boolean,
+  ): Promise<ApprovalResult> {
     if (disposed) {
       return Promise.resolve({ id: request.id, decision: "deny", optionId: "deny" });
     }
     setApproval(request);
+    keepAnsweredApproval = keepOpen ?? null;
     return new Promise<ApprovalResult>((resolve) => {
       pendingApprovalResolver = resolve;
     });

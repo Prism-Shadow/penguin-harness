@@ -5,6 +5,9 @@
  * while guaranteeing that external resolution (another surface deciding the tool call), run
  * completion/abort, detach, session switching, or exit always settle with `undefined` instead of
  * letting `screen.clearApproval()`'s synthetic `"deny"` trigger a bogus `POST /approvals/:id`.
+ *
+ * While an answer is on its way and another approval waits, the answered panel stays: keys for
+ * the next approval must not reach the composer and send a half-written draft.
  */
 import type {
   AmspRecord,
@@ -21,6 +24,15 @@ import {
 } from "@prismshadow/penguin-cli-runtime/transcript";
 import { projectApprovalRequest } from "./projection.js";
 import type { PenguinTuiScreen } from "./screen/types.js";
+
+/** How long an answered panel waits for the next approval before the composer comes back. */
+const KEEP_ANSWERED_MS = 1000;
+
+interface KeptPanel {
+  readonly key: string;
+  readonly transcript: Transcript;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
 
 interface ActiveApprovalState {
   readonly key: string;
@@ -78,10 +90,32 @@ function findPendingApproval(
 /** Coordinates at most one active inline approval prompt against live transcript state. */
 export function createApprovalFlow(deps: ApprovalFlowDeps): ApprovalFlow {
   let active: ActiveApprovalState | null = null;
+  let kept: KeptPanel | null = null;
+
+  /** Whether another live approval waits behind the one with `key`. */
+  const othersWait = (transcript: Transcript, key: string): boolean =>
+    [...transcript.pendingApprovals.values()].some(
+      (p) => p.key !== key && isApprovalLive(transcript, normalizeOrigin(p.origin)),
+    );
+
+  const forgetKept = (): void => {
+    if (kept !== null) clearTimeout(kept.timer);
+    kept = null;
+  };
+
+  const keepAnswered = (transcript: Transcript, key: string): boolean => {
+    if (deps.isLeaving() || deps.getTranscript() !== transcript || !othersWait(transcript, key)) {
+      return false;
+    }
+    forgetKept();
+    kept = { key, transcript, timer: setTimeout(clear, KEEP_ANSWERED_MS) };
+    return true;
+  };
 
   const isActive = (): boolean => active !== null || deps.getScreen()?.hasActiveApproval() === true;
 
   const clear = (): void => {
+    forgetKept();
     const current = active;
     if (current !== null) {
       current.settleExternal();
@@ -94,6 +128,12 @@ export function createApprovalFlow(deps: ApprovalFlowDeps): ApprovalFlow {
   };
 
   const settleIfResolved = (): void => {
+    if (
+      kept !== null &&
+      (deps.getTranscript() !== kept.transcript || !othersWait(kept.transcript, kept.key))
+    ) {
+      clear();
+    }
     const current = active;
     if (current === null) return;
     const transcript = deps.getTranscript();
@@ -144,6 +184,7 @@ export function createApprovalFlow(deps: ApprovalFlowDeps): ApprovalFlow {
       screen.closeOverlay();
     }
 
+    forgetKept();
     const req = projectApprovalRequest(effectiveTc, match.pending);
     let resolveDecision!: (decision: ApprovalDecision | undefined) => void;
     const decisionPromise = new Promise<ApprovalDecision | undefined>((res) => {
@@ -173,25 +214,27 @@ export function createApprovalFlow(deps: ApprovalFlowDeps): ApprovalFlow {
       settleExternal: () => settle(undefined, true),
     };
 
-    void screen.requestApproval(req).then(
-      (res) => {
-        if (settled) return;
-        const currentTranscript = deps.getTranscript();
-        const stillValid =
-          !deps.isLeaving() &&
-          !isStale() &&
-          currentTranscript === transcript &&
-          currentTranscript.findToolCall(effectiveTc.payload.tool_call_id, origin)?.decision ===
-            undefined &&
-          currentTranscript.pendingApprovals.has(match.key) &&
-          isApprovalLive(currentTranscript, origin);
-        settle(stillValid ? res.decision : undefined, false);
-      },
-      () => {
-        if (settled) return;
-        settle(undefined, false);
-      },
-    );
+    void screen
+      .requestApproval(req, () => keepAnswered(transcript, match.key))
+      .then(
+        (res) => {
+          if (settled) return;
+          const currentTranscript = deps.getTranscript();
+          const stillValid =
+            !deps.isLeaving() &&
+            !isStale() &&
+            currentTranscript === transcript &&
+            currentTranscript.findToolCall(effectiveTc.payload.tool_call_id, origin)?.decision ===
+              undefined &&
+            currentTranscript.pendingApprovals.has(match.key) &&
+            isApprovalLive(currentTranscript, origin);
+          settle(stillValid ? res.decision : undefined, false);
+        },
+        () => {
+          if (settled) return;
+          settle(undefined, false);
+        },
+      );
 
     try {
       const decision = await decisionPromise;

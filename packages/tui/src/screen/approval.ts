@@ -95,6 +95,7 @@ export class ApprovalPanel implements Component, Focusable {
   private readonly guardMs: number;
   private guardUntil = 0;
   private guardLimit = 0;
+  private answered = false;
 
   constructor(
     theme: ScreenTheme,
@@ -120,6 +121,7 @@ export class ApprovalPanel implements Component, Focusable {
 
   setRequest(request: ApprovalRequest | null): void {
     this.request = request;
+    this.answered = false;
     this.scrollOffset = 0;
     this.cachedBody = null;
     if (request === null) {
@@ -151,6 +153,11 @@ export class ApprovalPanel implements Component, Focusable {
     return true;
   }
 
+  /** Keeps the answered call on screen until the next one replaces it; keys do nothing meanwhile. */
+  markAnswered(): void {
+    this.answered = true;
+  }
+
   getActiveRequest(): ApprovalRequest | null {
     return this.request;
   }
@@ -180,7 +187,7 @@ export class ApprovalPanel implements Component, Focusable {
   }
 
   handleInput(data: string): void {
-    if (this.request === null || this.options.length === 0) return;
+    if (this.request === null || this.options.length === 0 || this.answered) return;
 
     if (isEscape(data) || isCtrlC(data)) {
       this.emitDeny();

@@ -422,7 +422,12 @@ export interface PenguinTuiScreen {
   insertDraftText(text: string): void;
   addHistory(text: string): void;
 
-  requestApproval(request: ApprovalRequest): Promise<ApprovalResult>;
+  /**
+   * Opens the approval panel. When `keepOpen` returns true at the answer, the panel stays and takes
+   * no keys until the next approval replaces it or `clearApproval()` closes it, so that the
+   * composer doesn't get the focus in between.
+   */
+  requestApproval(request: ApprovalRequest, keepOpen?: () => boolean): Promise<ApprovalResult>;
   setApproval(request: ApprovalRequest | null): void;
   clearApproval(): void;
   hasActiveApproval(): boolean;
