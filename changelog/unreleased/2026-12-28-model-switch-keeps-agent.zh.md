@@ -3,7 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** feature
 - **Scope:** `library/session`, `web`, `docs`
-- **PR:** [#NNN](https://github.com/Prism-Shadow/penguin-harness/pull/NNN)
+- **PR:** [#2574](https://github.com/Prism-Shadow/penguin-harness/pull/2574)
 
 [English](2026-12-28-model-switch-keeps-agent.md)
 
