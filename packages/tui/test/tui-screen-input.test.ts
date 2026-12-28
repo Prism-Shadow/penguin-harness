@@ -376,6 +376,7 @@ describe("TUI screen input, focus, completion, overlays, and lifecycle", () => {
     const intents: ScreenIntent[] = [];
     const screen = trackScreen(
       createTuiScreen({
+        approvalGuardMs: 0,
         terminal: term,
         color: false,
         onIntent: (intent) => intents.push(intent),
@@ -593,6 +594,7 @@ describe("TUI screen input, focus, completion, overlays, and lifecycle", () => {
     const term = new FakeTerminal(100, 30);
     const screen = trackScreen(
       createTuiScreen({
+        approvalGuardMs: 0,
         terminal: term,
         color: false,
         customShortcuts: [{ keys: "Ctrl+K", description: "Custom command" }],
@@ -729,7 +731,9 @@ describe("TUI screen input, focus, completion, overlays, and lifecycle", () => {
 
   it("handles custom approval shortcuts, superseding requests, non-searchable pickers, and empty/no-match picker states", async () => {
     const term = new FakeTerminal(90, 26);
-    const screen = trackScreen(createTuiScreen({ terminal: term, color: false }));
+    const screen = trackScreen(
+      createTuiScreen({ approvalGuardMs: 0, terminal: term, color: false }),
+    );
     screen.start();
 
     // Long approval payload pages to reveal the tail and custom digit shortcut resolves directly

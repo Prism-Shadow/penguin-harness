@@ -25,6 +25,11 @@ export interface TerminalViewportSize {
 const DEFAULT_VIEWPORT_SIZE: TerminalViewportSize = { columns: 80, rows: 24 };
 const MAX_APPROVAL_PANEL_ROWS = 22;
 
+/** Covers a key pressed just before the panel appeared and the first repeat of a held one; reading the call takes longer. */
+const DEFAULT_APPROVAL_GUARD_MS = 500;
+/** Upper limit while keys keep coming, so that a stuck key can't block the answer for ever. */
+const APPROVAL_GUARD_MAX_MS = 5000;
+
 // Additional invisible/bidi formatting marks stripped from untrusted single-line metadata/prose.
 const EXTRA_INVISIBLES = /[\u061c\u200b\u200e\u200f\u2060\ufeff]/g;
 
@@ -69,6 +74,10 @@ interface ApprovalLayout {
  * so very long commands and payloads can be inspected all the way to the tail, distinguishes the
  * active option via both pointer and accent color (with plain pointer fallback under `NO_COLOR`),
  * renders a single row of decision hints, and handles `Esc` / `Ctrl+C` as explicit deny.
+ *
+ * Keys typed for the draft can still be under way when the panel appears. For a short time every
+ * key that chooses or confirms is dropped, and each dropped key starts that time again.
+ * `Esc` / `Ctrl+C` deny at once: a denial that wasn't meant runs nothing. Paging works at once too.
  */
 export class ApprovalPanel implements Component, Focusable {
   focused = false;
@@ -83,17 +92,22 @@ export class ApprovalPanel implements Component, Focusable {
   private approvalCopy: ApprovalCopy;
   private readonly onDecide: (result: ApprovalResult) => void;
   private readonly getTerminalSize: () => TerminalViewportSize;
+  private readonly guardMs: number;
+  private guardUntil = 0;
+  private guardLimit = 0;
 
   constructor(
     theme: ScreenTheme,
     copy: ScreenCopy,
     onDecide: (result: ApprovalResult) => void,
     getTerminalSize: () => TerminalViewportSize = () => DEFAULT_VIEWPORT_SIZE,
+    guardMs: number = DEFAULT_APPROVAL_GUARD_MS,
   ) {
     this.theme = theme;
     this.approvalCopy = getApprovalCopy(copy.locale);
     this.onDecide = onDecide;
     this.getTerminalSize = getTerminalSize;
+    this.guardMs = guardMs;
   }
 
   setCopy(copy: ScreenCopy): void {
@@ -119,6 +133,22 @@ export class ApprovalPanel implements Component, Focusable {
       ? this.options.findIndex((o) => o.id === request.defaultOptionId)
       : 0;
     this.selectedIndex = defaultIdx >= 0 ? defaultIdx : 0;
+    this.startGuard();
+  }
+
+  /** Starts the time in which answers are dropped: the panel has just come into view. */
+  startGuard(): void {
+    const now = performance.now();
+    this.guardUntil = now + this.guardMs;
+    this.guardLimit = now + APPROVAL_GUARD_MAX_MS;
+  }
+
+  /** Whether a key arrives too early to be an answer; such a key starts the wait again. */
+  private dropsEarlyKey(): boolean {
+    const now = performance.now();
+    if (now >= this.guardUntil) return false;
+    this.guardUntil = Math.min(now + this.guardMs, this.guardLimit);
+    return true;
   }
 
   getActiveRequest(): ApprovalRequest | null {
@@ -187,6 +217,8 @@ export class ApprovalPanel implements Component, Focusable {
       this.scrollByLines(-1);
       return;
     }
+
+    if (this.dropsEarlyKey()) return;
 
     if (matchesKey(data, "up") || matchesKey(data, "left") || data === "k") {
       this.selectedIndex = (this.selectedIndex - 1 + this.options.length) % this.options.length;

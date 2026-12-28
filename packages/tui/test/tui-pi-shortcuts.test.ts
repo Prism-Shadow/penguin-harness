@@ -348,6 +348,7 @@ describe("Pi keyboard UX shortcuts and picker save-default", () => {
     const intents: ScreenIntent[] = [];
     const screen = trackScreen(
       createTuiScreen({
+        approvalGuardMs: 0,
         terminal: term,
         color: false,
         remote: true,

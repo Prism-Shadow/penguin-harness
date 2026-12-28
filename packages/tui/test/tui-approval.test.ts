@@ -361,7 +361,9 @@ describe("projectApprovalRequest exact command extraction and parameter visibili
       run_in_background: true,
     });
     const colorTerm = new FakeTerminal(80, 24);
-    const color = trackScreen(createTuiScreen({ terminal: colorTerm, color: true }));
+    const color = trackScreen(
+      createTuiScreen({ approvalGuardMs: 0, terminal: colorTerm, color: true }),
+    );
     color.start();
     color.setApproval(req);
     const enOut = color.getRenderedLines(80).join("\n");
@@ -377,7 +379,9 @@ describe("projectApprovalRequest exact command extraction and parameter visibili
 
     // 2. NO_COLOR structural labels, allow/deny decisions, and missing/invalid description fallback.
     const plainTerm = new FakeTerminal(80, 24);
-    const plain = trackScreen(createTuiScreen({ terminal: plainTerm, color: false }));
+    const plain = trackScreen(
+      createTuiScreen({ approvalGuardMs: 0, terminal: plainTerm, color: false }),
+    );
     plain.start();
     const allow = plain.requestApproval(req);
     const plainLines = plain.getRenderedLines(80);
@@ -745,6 +749,7 @@ describe("deduplicating pending approval tools without hiding unrelated concurre
         out: { write: () => true },
         color: false,
         spinnerIntervalMs: 0,
+        approvalGuardMs: 0,
         processHooks: false,
       });
 
@@ -806,6 +811,7 @@ describe("active option visual distinction, NO_COLOR, CJK 60x18 paging, sanitiza
     const colorTerm = new FakeTerminal(80, 24);
     const colorScreen = trackScreen(
       createTuiScreen({
+        approvalGuardMs: 0,
         terminal: colorTerm,
         color: true,
         initialState: {
@@ -837,6 +843,7 @@ describe("active option visual distinction, NO_COLOR, CJK 60x18 paging, sanitiza
     const noColorTerm = new FakeTerminal(80, 24);
     const noColorScreen = trackScreen(
       createTuiScreen({
+        approvalGuardMs: 0,
         terminal: noColorTerm,
         env: { NO_COLOR: "1" },
         color: false,
@@ -854,11 +861,7 @@ describe("active option visual distinction, NO_COLOR, CJK 60x18 paging, sanitiza
   it("stays usable on narrow 60x18 CJK viewports and pages very long commands to the exact tail", async () => {
     const term = new FakeTerminal(60, 18);
     const screen = trackScreen(
-      createTuiScreen({
-        terminal: term,
-        locale: "zh",
-        color: true,
-      }),
+      createTuiScreen({ approvalGuardMs: 0, terminal: term, locale: "zh", color: true }),
     );
     screen.start();
 
@@ -1022,7 +1025,9 @@ describe("active option visual distinction, NO_COLOR, CJK 60x18 paging, sanitiza
 
   it("renders tool-specific bilingual headings, switches locale dynamically mid-approval, and preserves blank lines and custom shortcuts", async () => {
     const term = new FakeTerminal(80, 24);
-    const screen = trackScreen(createTuiScreen({ terminal: term, locale: "en", color: true }));
+    const screen = trackScreen(
+      createTuiScreen({ approvalGuardMs: 0, terminal: term, locale: "en", color: true }),
+    );
     screen.start();
 
     const cases: ReadonlyArray<readonly [string, string, string]> = [

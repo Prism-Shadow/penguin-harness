@@ -273,6 +273,7 @@ describe("TUI editor routing (Ctrl+R history search, paste protection, timers, l
     const intents: ScreenIntent[] = [];
     const screen = trackScreen(
       createTuiScreen({
+        approvalGuardMs: 0,
         terminal,
         color: false,
         onIntent: (intent) => intents.push(intent),

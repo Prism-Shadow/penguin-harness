@@ -81,6 +81,7 @@ export interface TuiRuntimeOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly spinnerIntervalMs?: number;
   readonly exitConfirmMs?: number;
+  readonly approvalGuardMs?: number;
   readonly footerFlashMs?: number;
   readonly processHooks?: boolean;
   readonly externalEditor?: (draft: string) => ExternalEditorResult;
@@ -1040,6 +1041,7 @@ export async function runTui(
       ? { spinnerIntervalMs: runtime.spinnerIntervalMs }
       : {}),
     ...(runtime.exitConfirmMs !== undefined ? { exitConfirmMs: runtime.exitConfirmMs } : {}),
+    ...(runtime.approvalGuardMs !== undefined ? { approvalGuardMs: runtime.approvalGuardMs } : {}),
     ...(runtime.footerFlashMs !== undefined ? { footerFlashMs: runtime.footerFlashMs } : {}),
     ...(runtime.processHooks !== undefined ? { processHooks: runtime.processHooks } : {}),
     initialState: chrome.buildInitialState({ toolsExpanded: options.verbose }),

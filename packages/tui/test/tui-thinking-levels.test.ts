@@ -136,6 +136,7 @@ function launchTui(
       out: { write: () => true },
       color: false,
       spinnerIntervalMs: 0,
+      approvalGuardMs: 0,
       processHooks: false,
       ...runtime,
     },

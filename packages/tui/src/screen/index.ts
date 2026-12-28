@@ -307,6 +307,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       resolveActiveApproval(result, true);
     },
     () => ({ columns: terminal.columns, rows: terminal.rows }),
+    options.approvalGuardMs,
   );
 
   const clearPendingPrompt = (): void => {
@@ -571,6 +572,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     }
     if (approvalPanel.isActive()) {
       cancelEditorPendingInput();
+      // Coming from an overlay, a prompt or the editor: keys meant for that can still arrive.
+      if (tui.getFocusedComponent() !== approvalPanel) approvalPanel.startGuard();
       tui.setFocus(approvalPanel);
       return;
     }
@@ -1222,6 +1225,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     suspended = false;
     syncLayout();
     syncFocus();
+    // After a suspension the approval may have waited behind another program.
+    if (approvalPanel.isActive()) approvalPanel.startGuard();
     try {
       tui.start();
     } catch (err) {

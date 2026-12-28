@@ -663,7 +663,9 @@ describe("nested and policy-reason approval projection and rendering", () => {
 
     // 1. Narrow 60x18 CJK viewport keeps subagent + policy headers pinned while paging to the tail.
     const colorTerm = new FakeTerminal(60, 18);
-    const screen = trackScreen(createTuiScreen({ terminal: colorTerm, locale: "en", color: true }));
+    const screen = trackScreen(
+      createTuiScreen({ approvalGuardMs: 0, terminal: colorTerm, locale: "en", color: true }),
+    );
     screen.start();
     const decision = screen.requestApproval(req);
 
@@ -707,7 +709,9 @@ describe("nested and policy-reason approval projection and rendering", () => {
 
     // 2. NO_COLOR emits zero ANSI escapes and handles empty policy rule + compact 52x7 viewport.
     const plainTerm = new FakeTerminal(80, 24);
-    const plain = trackScreen(createTuiScreen({ terminal: plainTerm, locale: "en", color: false }));
+    const plain = trackScreen(
+      createTuiScreen({ approvalGuardMs: 0, terminal: plainTerm, locale: "en", color: false }),
+    );
     plain.start();
     plain.setApproval({
       id: "ap-empty-rule",

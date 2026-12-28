@@ -355,6 +355,8 @@ export interface TuiScreenOptions {
   readonly showHardwareCursor?: boolean;
   /** Time window (ms) for confirming exit on a second Ctrl+C while idle (defaults to 2000). */
   readonly exitConfirmMs?: number;
+  /** Time (ms) after an approval appears in which keys don't answer it (defaults to 500; 0 turns it off). */
+  readonly approvalGuardMs?: number;
   /** Default duration (ms) for transient footer flash notices (defaults to 3000). */
   readonly footerFlashMs?: number;
   /** Head lines shown in collapsed tool output (defaults to 4). */

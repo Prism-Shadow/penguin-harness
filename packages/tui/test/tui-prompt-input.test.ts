@@ -309,6 +309,7 @@ describe("TUI secret-safe inline prompt input", () => {
     const intents: ScreenIntent[] = [];
     const screen = trackScreen(
       createTuiScreen({
+        approvalGuardMs: 0,
         terminal: term,
         color: false,
         onIntent: (intent) => intents.push(intent),
@@ -559,6 +560,7 @@ describe("TUI secret-safe inline prompt input", () => {
     const intents: ScreenIntent[] = [];
     const screen = trackScreen(
       createTuiScreen({
+        approvalGuardMs: 0,
         terminal: term,
         color: false,
         initialState: {
@@ -667,6 +669,7 @@ describe("TUI Pi model/thinking cycling shortcuts", () => {
     const intents: ScreenIntent[] = [];
     const screen = trackScreen(
       createTuiScreen({
+        approvalGuardMs: 0,
         terminal: term,
         color: false,
         initialState: {

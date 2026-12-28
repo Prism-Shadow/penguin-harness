@@ -175,7 +175,12 @@ const screens: PenguinTuiScreen[] = [];
 
 function createTestTui(transcript: Transcript) {
   const term = new FakeTerminal();
-  const screen = createTuiScreen({ terminal: term, color: false, spinnerIntervalMs: 0 });
+  const screen = createTuiScreen({
+    terminal: term,
+    color: false,
+    spinnerIntervalMs: 0,
+    approvalGuardMs: 0,
+  });
   screens.push(screen);
   screen.start();
   const flow = createApprovalFlow({
