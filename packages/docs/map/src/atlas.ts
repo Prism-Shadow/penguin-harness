@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import { extractAll } from "../../references/src/extract/index";
 import type { ExtractedData } from "../../references/src/types";
 import { regionOf } from "./chunks";
+import { checkDecisions } from "./decisions";
 import { FactResolver, MapReferenceError } from "./extract/facts";
 import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
@@ -232,6 +233,7 @@ export function buildAtlas(
       wires: _wires,
       owns: _owns,
       usage: _usage,
+      goal: _goal,
       guides: _guides,
       documents: _documents,
       ...written
@@ -307,6 +309,7 @@ export function buildAtlas(
     errors,
   );
 
+  checkDecisions(repo, nodes, footprints, errors);
   const guide = readGuide(content.guide, nodes, errors, omissions);
   const named = [
     ...(content.repositories?.groups.flatMap((group) => group.repositories) ?? []),

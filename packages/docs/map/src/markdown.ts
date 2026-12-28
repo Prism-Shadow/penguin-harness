@@ -21,6 +21,9 @@ const WORDS = {
     lines: (n: number) => `${n} 行`,
     commands: "命令",
     data: "数据",
+    goal: "怎样算好",
+    steps: "怎样走",
+    missing: "还缺",
     use: "使用它之前读",
     change: "修改它之前读",
     planned: "规划中",
@@ -40,6 +43,9 @@ const WORDS = {
     lines: (n: number) => `${n} lines`,
     commands: "Commands",
     data: "Data",
+    goal: "Good means",
+    steps: "The way through",
+    missing: "missing",
     use: "Read before using it",
     change: "Read before changing it",
     planned: "planned",
@@ -82,8 +88,10 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
     commands,
     data,
     usage,
+    goal,
     guides: { agent, developer },
   }: Footprint): [string, string][] => [
+    ...(goal ? [[words.goal, goal[locale]] as [string, string]] : []),
     [words.person, usage.person[locale]],
     ...(usage.agent ? [[words.agent, usage.agent[locale]] as [string, string]] : []),
     [
@@ -121,6 +129,17 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
       ...(node.kind === "default" ? (node.facts ?? []) : []).map(
         ({ label, value }): [string, string] => [label[locale], value[locale]],
       ),
+      [words.goal, node.walk?.goal[locale] ?? ""],
+      [
+        words.steps,
+        (node.walk?.steps ?? [])
+          .map(
+            ({ do: step, missing }) =>
+              step[locale] +
+              (missing ? words.behind(`${words.missing}${words.colon}${missing[locale]}`) : ""),
+          )
+          .join(" → "),
+      ],
       [words.accepts, guide?.accepts[locale] ?? ""],
       [words.skill, quoted(skills, words.comma)],
     ];
