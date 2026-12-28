@@ -925,7 +925,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       title: "Scenarios",
       done: (done: number, all: number) =>
         done === all ? "Works from end to end" : `${done} of ${all} steps work`,
-      tested: "checked on every change",
+      tested: (steps: number) => `${steps} tested every night`,
       untested: "no automatic check yet",
       missing: "Missing",
     },
