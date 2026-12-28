@@ -1,6 +1,10 @@
 /** Builds the SDK transport of a resolved MCP server: a confined child process, or HTTP. */
-import { SSEClientTransport, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import type { AuthProvider, Transport } from "@modelcontextprotocol/client";
+import {
+  ProtocolErrorCode,
+  SSEClientTransport,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import type { AuthProvider, JSONRPCMessage, Transport } from "@modelcontextprotocol/client";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import type { ConfinedSpawn, SpawnConfiner } from "../../interfaces/index.js";
 import type { McpAuthChallenge, McpServerAuth } from "./auth.js";
@@ -45,6 +49,39 @@ export interface OpenedTransport {
  */
 class SingleProcessTransport extends StdioClientTransport {}
 
+type SendOptions = Parameters<StreamableHTTPClientTransport["send"]>[1];
+
+/**
+ * Streamable HTTP that answers a tool call the server left without one. When the event stream of
+ * a call ends early and can't be resumed, the SDK says so on the send alone, and the call would
+ * wait for its own time limit.
+ */
+class AnsweringHttpTransport extends StreamableHTTPClientTransport {
+  override send(message: JSONRPCMessage | JSONRPCMessage[], options?: SendOptions): Promise<void> {
+    if (Array.isArray(message) || !("method" in message) || !("id" in message)) {
+      return super.send(message, options);
+    }
+    const { id, method } = message;
+    if (method !== "tools/call") return super.send(message, options);
+    return super.send(message, {
+      ...options,
+      onRequestStreamEnd: () => {
+        options?.onRequestStreamEnd?.();
+        // Comes after the answer too, when there was one: nothing waits for this id then.
+        this.onmessage?.({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: ProtocolErrorCode.InternalError,
+            message:
+              "the server ended its answer to the call before the result. The call was not sent again: it may have taken effect.",
+          },
+        });
+      },
+    });
+  }
+}
+
 export function createTransport(
   server: ResolvedMCPServer,
   options: TransportOptions,
@@ -68,7 +105,7 @@ export function createTransport(
   return {
     transport:
       target.kind === "http"
-        ? new StreamableHTTPClientTransport(url, init)
+        ? new AnsweringHttpTransport(url, init)
         : new SSEClientTransport(url, init),
     stderrTail: () => "",
   };

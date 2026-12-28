@@ -699,7 +699,7 @@ export class Environment implements EnvironmentInterface {
     return this.mcp?.connectResults() ?? [];
   }
 
-  /** Cancels an in-flight MCP connect attempt (user abort mid-connect): the next listTools() reconnects from scratch. No-op without MCP or when nothing is in flight. */
+  /** Cancels an in-flight MCP connect phase (user abort mid-connect): the next listTools() connects the servers still missing. No-op without MCP or when nothing is in flight. */
   cancelMcpConnect(): void {
     this.mcp?.cancelConnect();
   }

@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** fix
 - **Scope:** `packages/core`, `library/session`, `packages/docs`
+- **PR:** [#2570](https://github.com/Prism-Shadow/penguin-harness/pull/2570)
 
 [中文版](2026-12-28-subagent-tool-permission.zh.md)
 

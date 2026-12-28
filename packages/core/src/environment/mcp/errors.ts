@@ -38,11 +38,17 @@ export function wasNotRun(err: unknown, sessionId: string | undefined): boolean 
 
 /**
  * The server refused the session with a 400, as many do that were restarted, where the protocol
- * says 404. A 400 can mean anything, so its call isn't sent again; the session is no use either way.
+ * says 404. They are told apart from other bad requests by their words, so the call isn't sent
+ * again: only the next one opens a new session.
  */
 export function refusedSession(err: unknown, sessionId: string | undefined): boolean {
-  return sessionId !== undefined && httpStatus(err) === 400 && /session/i.test(String(err));
+  if (sessionId === undefined || !(err instanceof SdkHttpError) || err.status !== 400) return false;
+  return SESSION_REFUSED.test(err.message);
 }
+
+/** "No valid session ID provided", "Session not found", "Server not initialized" and their like; not a tool's `session_name`. */
+const SESSION_REFUSED =
+  /\bsession[ -]?id\b|\b(?:invalid|expired|unknown|no valid) session\b|\bsession (?:is |was |has )?(?:not found|invalid|expired|unknown|terminated|closed)\b|\bserver not initialized\b/i;
 
 /** The connection ended while the request was open. */
 export function connectionClosed(err: unknown): boolean {

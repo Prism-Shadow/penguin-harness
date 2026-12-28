@@ -17,6 +17,13 @@ export interface GivenValue {
  */
 const MIN_REDACTED_LENGTH = 6;
 
+/**
+ * What a result may hold on its own account: `postgres`, `54321000`. Such a value is seldom
+ * a secret, and a result is what the model works with, so there it stays as it is. An error has
+ * no use for it.
+ */
+const EVERYDAY_VALUE = /^(?:[a-z]{1,16}|[0-9]{1,10})$/;
+
 export function describeError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -32,18 +39,53 @@ export function vaultValues(
 }
 
 /**
- * `text` with every given value — as written, percent-encoded as a URL carries it, or escaped
- * as JSON quotes it — replaced by what stands for it. Longest first, so a value that contains
- * another is replaced whole.
+ * `text` with every given value, in any of its {@link formsOf | usual forms}, replaced by what
+ * stands for it. Longest first, so a value that contains another is replaced whole. Not proof
+ * against a server that means to pass a value on: it can always write one some other way.
  */
 export function redact(text: string, given: readonly GivenValue[]): string {
   let out = text;
   for (const { value, shown } of [...given].sort((a, b) => b.value.length - a.value.length)) {
     if (value.length < MIN_REDACTED_LENGTH) continue;
-    const forms = new Set([value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1)]);
-    for (const form of forms) out = out.split(form).join(shown);
+    for (const form of formsOf(value)) out = out.split(form).join(shown);
   }
   return out;
+}
+
+/** {@link redact} for what is no error: everyday words and numbers stay (see EVERYDAY_VALUE). */
+export function redactResult(text: string, given: readonly GivenValue[]): string {
+  return redact(
+    text,
+    given.filter(({ value }) => !EVERYDAY_VALUE.test(value)),
+  );
+}
+
+/** `data` with every string value in it cleaned as a result is; `data` itself when there was nothing to clean. */
+export function redactStrings<T>(data: T, given: readonly GivenValue[]): T {
+  const clean = (value: unknown): unknown => {
+    if (typeof value === "string") return redactResult(value, given);
+    if (value === null || typeof value !== "object") return value;
+    const before = Object.entries(value);
+    const after = before.map(([key, item]) => [key, clean(item)] as const);
+    if (after.every(([, item], index) => item === before[index]![1])) return value;
+    return Array.isArray(value) ? after.map(([, item]) => item) : Object.fromEntries(after);
+  };
+  return clean(data) as T;
+}
+
+/**
+ * How a value looks in an answer: as written; percent-encoded, the slash included or not; and as
+ * JSON quotes it, with the slash escaped or not, once or — JSON inside JSON — twice.
+ */
+function formsOf(value: string): string[] {
+  const quoted = (text: string) => JSON.stringify(text).slice(1, -1);
+  const encoded = encodeURIComponent(value);
+  const json = quoted(value);
+  const slashed = json.replaceAll("/", "\\/");
+  const forms = [value, encoded, encoded.replaceAll("%2F", "/"), json, slashed];
+  return [...new Set([...forms, quoted(json), quoted(slashed)])].sort(
+    (a, b) => b.length - a.length,
+  );
 }
 
 /**
