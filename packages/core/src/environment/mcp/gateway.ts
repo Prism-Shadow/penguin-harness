@@ -16,7 +16,12 @@ import type { Tool } from "@modelcontextprotocol/client";
 import type { ApprovalTarget, ToolDefinition, ToolPermission } from "../../interfaces/index.js";
 import { MCP_CALL_NAME, MCP_SEARCH_NAME } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
-import { catalogOf, type McpCatalogStore, type McpCatalogTool } from "./catalog.js";
+import {
+  catalogOf,
+  MCP_CATALOG_MAX_AGE_MS,
+  type McpCatalogStore,
+  type McpCatalogTool,
+} from "./catalog.js";
 import {
   mcpSkipMessage,
   toolEnabled,
@@ -66,11 +71,24 @@ interface Hit extends McpCatalogTool {
   server: string;
 }
 
+/** What a search has to go by. */
+interface Gathered {
+  tools: Hit[];
+  /** A line for each server without tools to show, and for each whose remembered ones couldn't be checked. */
+  missing: string[];
+  unchecked: string[];
+  /** Some tools are remembered ones that nobody has compared with their server in this context. */
+  remembered: boolean;
+}
+
 export class McpGateway {
   /** What the model is told, fixed when the servers are configured. */
   readonly definitions: readonly ToolDefinition[];
   private readonly servers: ReadonlyMap<string, OnDemandServer>;
   private readonly slow = new Map<string, { until: number; reason: string }>();
+  /** When this context last read a server's own list, and which servers it failed to read one of. */
+  private readonly readAt = new Map<string, number>();
+  private readonly unreached = new Set<string>();
 
   /**
    * `servers` are the on-demand ones in config order, those that cannot connect yet included;
@@ -93,6 +111,7 @@ export class McpGateway {
   /** Remembers what a server offers, for the searches of every Session of the Agent. */
   remember(server: McpServerClient): void {
     if (!this.servers.has(server.name)) return;
+    this.readAt.set(server.name, Date.now());
     try {
       this.catalogs?.write(server.name, server.fingerprint, liveCatalog(server));
     } catch {
@@ -268,14 +287,26 @@ export class McpGateway {
     if (query === undefined && only === undefined) {
       throw new Error(`Give a "query", a "server" or both. ${this.known()}`);
     }
-    const { tools, missing } = await this.gather(only, ctx.signal);
+    const limit = hitLimit(input["limit"]);
+    const find = (tools: Hit[]) =>
+      query === undefined ? tools : rankTools(query, tools, limit ?? DEFAULT_HITS);
+    // What is remembered may be behind: a list of all is made from the server itself, and so is
+    // the answer that there is nothing.
+    let gathered = await this.gather(only, query === undefined, ctx.signal);
+    let hits = find(gathered.tools);
+    if (hits.length === 0 && gathered.remembered) {
+      gathered = await this.gather(only, true, ctx.signal);
+      hits = find(gathered.tools);
+    }
+    const { tools, missing, unchecked } = gathered;
     const answer =
-      query === undefined
-        ? listing(only!, tools, hitLimit(input["limit"]) ?? MAX_HITS * 10)
-        : matches(query, tools, hitLimit(input["limit"]) ?? DEFAULT_HITS);
+      query === undefined ? listing(only!, hits, limit ?? MAX_HITS * 10) : matches(query, hits);
     const parts = [
       ...(tools.length > 0 || missing.length === 0 ? [answer] : []),
       ...(missing.length > 0 ? [`Not searched:\n${missing.join("\n")}`] : []),
+      ...(unchecked.length > 0
+        ? [`Remembered from earlier, since the server can't be asked now:\n${unchecked.join("\n")}`]
+        : []),
     ];
     yield partialToolCallOutput({
       eventType: "delta",
@@ -286,15 +317,20 @@ export class McpGateway {
     return { status: tools.length === 0 && missing.length > 0 ? "fatal" : "completed" };
   }
 
-  /** The tools of one server or of all, and a line for each server they could not be had from. */
+  /**
+   * The tools of one server or of all. With `current`, a server whose tools are only remembered
+   * is connected as well, once in a context.
+   */
   private async gather(
     only: string | undefined,
+    current: boolean,
     signal: AbortSignal | undefined,
-  ): Promise<{ tools: Hit[]; missing: string[] }> {
+  ): Promise<Gathered> {
     const names = only !== undefined ? [only] : [...this.servers.keys()];
     const found = new Map<string, McpCatalogTool[]>();
     const reasons = new Map<string, string>();
-    const unknown: McpServerClient[] = [];
+    const wanted: McpServerClient[] = [];
+    let remembered = false;
     for (const name of names) {
       const server = this.servers.get(name)!;
       if (!(server instanceof McpServerClient)) {
@@ -302,16 +338,25 @@ export class McpGateway {
         continue;
       }
       const catalog = this.knownCatalog(server);
+      if (catalog !== undefined) {
+        found.set(name, catalog);
+        if (server.connected || this.readAt.has(name) || this.unreached.has(name)) continue;
+        remembered = true;
+        if (!current) continue;
+      }
       const slow = this.slow.get(name);
-      if (catalog !== undefined) found.set(name, catalog);
-      else if (only === undefined && slow !== undefined && slow.until > Date.now()) {
+      if (only === undefined && slow !== undefined && slow.until > Date.now()) {
         reasons.set(name, slow.reason);
-      } else unknown.push(server);
+      } else wanted.push(server);
     }
-    await this.connectAll(unknown, only === undefined, signal, (server, reason) => {
+    await this.connectAll(wanted, only === undefined, signal, (server, reason) => {
       if (reason === undefined) found.set(server.name, liveCatalog(server));
       else reasons.set(server.name, reason);
     });
+    const lines = (known: boolean) =>
+      names
+        .filter((name) => reasons.has(name) && found.has(name) === known)
+        .map((name) => `- ${name}: ${clip(oneLine(reasons.get(name)!), 500)}`);
     return {
       tools: names.flatMap((name) => {
         const settings = settingsOf(this.servers.get(name)!);
@@ -319,9 +364,9 @@ export class McpGateway {
           .filter((tool) => toolEnabled(settings, tool.name))
           .map((tool) => ({ ...tool, server: name }));
       }),
-      missing: names
-        .filter((name) => reasons.has(name))
-        .map((name) => `- ${name}: ${clip(oneLine(reasons.get(name)!), 500)}`),
+      missing: lines(false),
+      unchecked: lines(true),
+      remembered,
     };
   }
 
@@ -330,11 +375,14 @@ export class McpGateway {
     if (server.connected) return liveCatalog(server);
     try {
       const remembered = this.catalogs?.read(server.name, server.fingerprint);
-      if (remembered !== undefined) return remembered;
+      if (remembered !== undefined && remembered.length > 0) return remembered;
     } catch {
       // As in `remember`.
     }
-    return server.tools.length > 0 ? liveCatalog(server) : undefined;
+    const age = Date.now() - (this.readAt.get(server.name) ?? 0);
+    return server.tools.length > 0 && age < MCP_CATALOG_MAX_AGE_MS
+      ? liveCatalog(server)
+      : undefined;
   }
 
   /**
@@ -364,6 +412,7 @@ export class McpGateway {
         } catch (err) {
           if (signal?.aborted) return;
           const reason = describeError(err);
+          this.unreached.add(server.name);
           if (Date.now() - startedAt > SLOW_FAILURE_MS) {
             this.slow.set(server.name, { until: Date.now() + FAILURE_REST_MS, reason });
           }
@@ -465,8 +514,7 @@ function definitionsFor(
 }
 
 /** The best matches, each with the schema of its arguments as far as the answer has room. */
-function matches(query: string, tools: readonly Hit[], limit: number): string {
-  const hits = rankTools(query, tools, limit);
+function matches(query: string, hits: readonly Hit[]): string {
   if (hits.length === 0) {
     return `No tool matches "${clip(query, 200)}". Try other words, or list a server's tools with {"server": "<name>"}.`;
   }
@@ -536,6 +584,23 @@ function described(tool: Hit, schemaLimit: number, room: number): string | null 
   return schema && `${head}${schema.text}${schema.shortened ? SHORTENED_NOTE : ""}`;
 }
 
+/** {@link compactSchema} for a schema that may be broken in any way: one tool's never stops the answer. */
+function schemaText(schema: Record<string, unknown>, limit: number): CompactedSchema | null {
+  try {
+    return compactSchema(schema, limit);
+  } catch {
+    return { text: '{"type":"object"}', shortened: true };
+  }
+}
+
+/**
+ * What a server says, on one line: a line of its own could pass for the harness's words, or for
+ * another server's tool.
+ */
+function oneLine(text: string): string {
+  return text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+}
+
 /** The JSON text of a call's arguments as Environment reads it. */
 function parseArguments(json: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(json);
@@ -566,20 +631,3 @@ function readCallArguments(value: unknown): Record<string, unknown> {
   }
   return read as Record<string, unknown>;
 }
-/** {@link compactSchema} for a schema that may be broken in any way: one tool's never stops the answer. */
-function schemaText(schema: Record<string, unknown>, limit: number): CompactedSchema | null {
-  try {
-    return compactSchema(schema, limit);
-  } catch {
-    return { text: '{"type":"object"}', shortened: true };
-  }
-}
-
-/**
- * What a server says, on one line: a line of its own could pass for the harness's words, or for
- * another server's tool.
- */
-function oneLine(text: string): string {
-  return text.replace(/[\s\p{Cc}]+/gu, " ").trim();
-}
-

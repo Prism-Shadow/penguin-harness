@@ -19,10 +19,14 @@ export interface McpCatalogTool {
   inputSchema: Record<string, unknown>;
 }
 
+/** How long a remembered list is good for: a server that isn't connected can't say that it changed. */
+export const MCP_CATALOG_MAX_AGE_MS = 30 * 60_000;
+
 /**
  * The host's memory of one Agent's servers: one catalog per server name. `identity` is a hash of
  * how the server is reached and with which credential; a catalog written under another one is
- * not that server's.
+ * not that server's. It answers with nothing older than {@link MCP_CATALOG_MAX_AGE_MS}, and
+ * keeps no empty list: writing one forgets the server, which may only not have been ready.
  *
  * It crosses a plugin's boundary, where the two sides' contracts are compared by structure: an
  * object of functions is compared as it is, an interface with methods would be opaque there.

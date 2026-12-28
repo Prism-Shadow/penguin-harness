@@ -13,6 +13,9 @@
  * - A server that can't be reached is named, and the others answer.
  * - Given a host that remembers the server, a new Session searches it without contacting it, until
  *   its address or a value it is given changes; a changed tool list is remembered; no secret is.
+ * - What is remembered may be behind: a list of all, and a search that finds nothing, ask the
+ *   server itself, once in a context. An empty list is never gone by. A server that can't be
+ *   asked is shown as remembered, and says so.
  * - Nothing a server says about one tool stops the answer about the others, or passes for the
  *   words about another server.
  * - A turned-off tool can be neither found nor called, on demand or directly.
@@ -370,6 +373,68 @@ describe("on-demand MCP servers", () => {
       expect(await found(servers({ description: "New", permission: "r" }), vault)).toBe(0);
       expect(await found(servers(), { GH_KEY: "second-secret" })).toBe(1);
       expect(await found(servers({ headers: {} }), {})).toBe(1);
+    });
+
+    it("asks the server for a list of all and before it finds nothing, once in a context", async () => {
+      const mcpCatalogs = new Catalogs();
+      const servers = [onDemand("github", web), onDemand("mail", mail)];
+      await search(session(servers, { mcpCatalogs }), { query: "issues" });
+      web.tools = [...ISSUES, { ...ISSUES[0], name: "refund_order", description: "Refunds." }];
+      web.seen.length = mail.seen.length = 0;
+
+      const byWords = session(servers, { mcpCatalogs });
+      expect((await search(byWords, { query: "issues" })).output).toContain("list_issues");
+      expect(web.seen).toEqual([]);
+      expect((await search(byWords, { query: "refund" })).output).toContain("tool: refund_order");
+      expect([web.count("initialize"), mail.count("initialize")]).toEqual([1, 1]);
+      expect((await search(byWords, { query: "zebra" })).output).toContain("No tool matches");
+      expect([web.count("initialize"), mail.count("initialize")]).toEqual([1, 1]);
+
+      web.tools = [ISSUES[1]!];
+      const listed = await search(session(servers, { mcpCatalogs }), { server: "github" });
+      expect(listed.output).toContain("create_issue");
+      expect(listed.output).not.toContain("refund_order");
+      expect(mail.count("initialize")).toBe(1);
+    });
+
+    it("shows what is remembered of a server that can't be asked, says so, and asks once", async () => {
+      const mcpCatalogs = new Catalogs();
+      const servers = [onDemand("github", web)];
+      await search(session(servers, { mcpCatalogs }), { query: "issues" });
+      web.seen.length = 0;
+      web.answer = () => refuse(403);
+      const env = session(servers, { mcpCatalogs });
+      const listed = await search(env, { server: "github" });
+      expect(listed.status).toBe("completed");
+      expect(listed.output).toMatch(/tool: list_issues[^]*Remembered from earlier[^]*- github: /);
+      const asked = web.seen.length;
+      expect((await search(env, { query: "zebra" })).output).toContain("No tool matches");
+      expect(web.seen).toHaveLength(asked);
+    });
+
+    it("never goes by an empty list", async () => {
+      const mcpCatalogs = new Catalogs();
+      const servers = [onDemand("github", web)];
+      web.tools = [];
+      const early = await search(session(servers, { mcpCatalogs }), { server: "github" });
+      expect(early.output).toContain("offers no tools");
+      web.tools = ISSUES;
+      const later = await search(session(servers, { mcpCatalogs }), { query: "issues" });
+      expect(later.output).toContain("tool: list_issues");
+    });
+
+    it("goes by a list of its own for half an hour once the server is gone", async () => {
+      const env = session([onDemand("github", web)]);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      await search(env, { query: "issues" });
+      env["mcp"]!.server("github")!.disconnect();
+      web.seen.length = 0;
+      vi.advanceTimersByTime(29 * 60_000);
+      await search(env, { query: "issues" });
+      expect(web.seen).toEqual([]);
+      vi.advanceTimersByTime(2 * 60_000);
+      expect((await search(env, { query: "issues" })).output).toContain("list_issues");
+      expect(web.count("initialize")).toBe(1);
     });
 
     it("answers about the other tools when one has a schema nobody can shorten", async () => {

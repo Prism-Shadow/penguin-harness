@@ -5,10 +5,11 @@
  * - A catalog under a new identity takes the place of the old one.
  * - A forgotten server is unknown; the Agent's others stay.
  * - What a reader does to a catalog changes nothing for the next one.
- * - A catalog that is too large isn't kept, and neither is the older one it replaced.
- * - Of too many catalogs, the one used longest ago goes.
+ * - A catalog is good for half an hour from when it was written, however often it is read.
+ * - A catalog that is too large or empty isn't kept, and neither is the older one it replaced.
+ * - Of too many catalogs, or too much of them, the ones used longest ago go.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { McpCatalogsService } from "../src/mcp-catalogs.js";
 
 const agent = { projectId: "p", agentId: "a" };
@@ -17,6 +18,10 @@ const tools = (name: string, description = "") => [
 ];
 
 describe("the catalogs of on-demand MCP servers", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("are found by the same Agent, server and identity only", () => {
     const catalogs = new McpCatalogsService();
     catalogs.of(agent).write("github", "h1", tools("list"));
@@ -57,6 +62,43 @@ describe("the catalogs of on-demand MCP servers", () => {
     store.write("github", "h1", tools("list"));
     store.write("github", "h1", tools("list", "x".repeat(2_000_001)));
     expect(store.read("github", "h1")).toBeUndefined();
+  });
+
+  it("aren't kept when they are empty, nor is what was there before", () => {
+    const store = new McpCatalogsService().of(agent);
+    store.write("github", "h1", tools("list"));
+    store.write("github", "h1", []);
+    expect(store.read("github", "h1")).toBeUndefined();
+  });
+
+  it("are too old after half an hour, however often they are read", () => {
+    vi.useFakeTimers();
+    const store = new McpCatalogsService().of(agent);
+    store.write("github", "h1", tools("list"));
+    for (const minutes of [15, 14]) {
+      vi.advanceTimersByTime(minutes * 60_000);
+      expect(store.read("github", "h1")).toEqual(tools("list"));
+    }
+    vi.advanceTimersByTime(60_000);
+    expect(store.read("github", "h1")).toBeUndefined();
+    store.write("github", "h1", tools("list"));
+    expect(store.read("github", "h1")).toBeDefined();
+  });
+
+  it("stay within some 32 MB in all, those used last", () => {
+    const store = new McpCatalogsService().of(agent);
+    const large = tools("list", "x".repeat(1_900_000));
+    // Written over again, a catalog counts once.
+    for (let i = 0; i < 40; i += 1) store.write("again", "h", large);
+    for (let i = 0; i < 15; i += 1) store.write(`s${i}`, "h", large);
+    const kept = () =>
+      ["again", ...Array.from({ length: 17 }, (_, i) => `s${i}`)].filter((name) =>
+        store.read(name, "h"),
+      );
+    expect(kept()).toHaveLength(16);
+    store.write("s15", "h", large);
+    expect(kept()).not.toContain("again");
+    expect(kept()).toHaveLength(16);
   });
 
   it("drop the one used longest ago when there are too many", () => {
