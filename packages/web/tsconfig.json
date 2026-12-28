@@ -44,6 +44,7 @@
         "../../library/organization/src/web/index.ts"
       ],
       "@prismshadow/penguin-library-organization/web/*": ["../../library/organization/src/web/*"],
+      "@prismshadow/penguin-library-mcp/types": ["../../library/mcp/dist/types.d.ts"],
       "@prismshadow/penguin-library-plugin/types": ["../../library/plugin/dist/types.d.ts"],
       "@prismshadow/penguin-library-plugin/web": ["../../library/plugin/src/web/index.ts"],
       "@prismshadow/penguin-library-plugin/web/*": ["../../library/plugin/src/web/*"],

@@ -143,6 +143,8 @@ export function McpServerDialog({
   // The probe's "save first" answer (an unsaved entry that reads the vault), shown beside the
   // test button until the form changes.
   const [saveFirst, setSaveFirst] = useState(false);
+  // The probe's other answer that is no failure: the server wants a sign-in.
+  const [signInFirst, setSignInFirst] = useState(false);
   /** A test was asked for an entry that cannot be built: every error shows, untouched or not. */
   const [revealAll, setRevealAll] = useState(false);
 
@@ -199,6 +201,7 @@ export function McpServerDialog({
     form.patch(next);
     setRefused(null);
     setSaveFirst(false);
+    setSignInFirst(false);
   };
 
   /**
@@ -215,10 +218,12 @@ export function McpServerDialog({
     }
     setTesting(true);
     setSaveFirst(false);
+    setSignInFirst(false);
     try {
       const res = await api.testAgentMcpServer(projectId, agentId, tested.server, machineId);
       if (res.ok) toastSuccess(S.agent.mcpTestOk(res.tools?.length ?? 0, res.latencyMs));
       else if (res.saveFirst === true) setSaveFirst(true);
+      else if (res.signInRequired === true) setSignInFirst(true);
       // The report carries the server's words masked: a stdio child can print its command
       // line, a URL or an environment value.
       else
@@ -313,6 +318,16 @@ export function McpServerDialog({
                 className={`shrink-0 ${toneInk.attention}`}
               />
               {S.agent.mcpTestSaveFirst}
+            </span>
+          )}
+          {signInFirst && (
+            <span className={`inline-flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
+              <GlyphIcon
+                d={ICONS.signIn}
+                size={ICON_SIZE.inlineGlyph}
+                className={`shrink-0 ${toneInk.attention}`}
+              />
+              {form.dirty ? S.mcpAuth.testSaveThenSignIn : S.mcpAuth.testSignIn}
             </span>
           )}
         </div>

@@ -23,8 +23,9 @@
  * which plugin (by its title, read from the library once), the edit dialog says reinstalling
  * the plugin replaces the entry, and the removal says Install on Agent can put it back. What
  * keeps a server from connecting — vault keys its `${KEY}` references name and the vault
- * lacks, an OAuth sign-in this version cannot do — is read from the server (GET …/mcp-servers)
- * and shown as marks in a status column, whoever added the server.
+ * lacks — is read from the server (GET …/mcp-servers) and shown as marks in a status column,
+ * whoever added the server. A remote server's OAuth sign-in has its state and its button there
+ * too (mcp-sign-in-status.tsx).
  */
 import { useCallback, useEffect, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
@@ -62,6 +63,7 @@ import {
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
 import { permissionOf, transportOf } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
+import { McpSignInCell, hasSignInState, useMcpSignIns } from "./mcp-sign-in-status";
 import type { Failure } from "@prismshadow/penguin-ui";
 
 /** Table cell summary: the spawn line for stdio, the URL for http/sse. */
@@ -88,6 +90,13 @@ function TestBadge({ result }: { result: RowTestResult | undefined }) {
     return (
       <span className={`text-xs font-medium whitespace-nowrap ${toneInk.success}`}>
         {S.agent.mcpTestBadge(result.tools?.length ?? 0, result.latencyMs)}
+      </span>
+    );
+  }
+  if (result.signInRequired === true) {
+    return (
+      <span className={`text-xs font-medium whitespace-nowrap ${toneInk.attention}`}>
+        {S.mcpAuth.needsSignIn}
       </span>
     );
   }
@@ -157,6 +166,7 @@ export function McpServersSection({
     );
   }, [projectId, agentId, machineId]);
   useEffect(reloadStatus, [reloadStatus]);
+  const signIns = useMcpSignIns(projectId, agentId, machineId);
 
   // The library, once, for the titles of the plugins that installed servers here.
   const hasPluginEntries = servers.some((entry) => entry.plugin !== undefined);
@@ -196,6 +206,7 @@ export function McpServersSection({
       );
       setServers(res.config.mcpServers);
       reloadStatus();
+      signIns.reload();
       toastSuccess(S.agent.savedTakesEffect);
       return null;
     } catch (e) {
@@ -247,7 +258,9 @@ export function McpServersSection({
   const showBadges = rowResults.size > 0;
   const waiting = (name: string) => {
     const state = status.get(name);
-    return state !== undefined && (state.missingKeys.length > 0 || state.signIn);
+    return (
+      (state !== undefined && state.missingKeys.length > 0) || hasSignInState(signIns.of(name))
+    );
   };
   const showStatus = servers.some((entry) => waiting(entry.name));
 
@@ -327,12 +340,23 @@ export function McpServersSection({
                   </span>
                 </TableCell>
                 {showStatus && (
-                  <TableCell align="right">
-                    {waiting(entry.name) && (
-                      <McpServerMarks
-                        keys={status.get(entry.name)?.missingKeys ?? []}
-                        where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
-                        signIn={status.get(entry.name)?.signIn ?? false}
+                  <TableCell align="right" nowrap>
+                    <McpServerMarks
+                      keys={status.get(entry.name)?.missingKeys ?? []}
+                      where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
+                      signIn={false}
+                    />
+                    {signIns.of(entry.name) !== undefined && (
+                      <McpSignInCell
+                        projectId={projectId}
+                        agentId={agentId}
+                        machineId={machineId}
+                        isOwner={isOwner}
+                        server={signIns.of(entry.name)!}
+                        onChanged={() => {
+                          reloadStatus();
+                          signIns.reload();
+                        }}
                       />
                     )}
                   </TableCell>
