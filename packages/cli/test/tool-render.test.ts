@@ -303,3 +303,31 @@ describe("renderFileToolApprovalPayload", () => {
     expect(renderFileToolApprovalPayload("exec_command", '{"cmd":"ls"}')).toBeNull();
   });
 });
+
+describe("renderPartialToolCall — mcp_call", () => {
+  const whole =
+    '{"server":"github","tool":"create_issue","arguments":{"title":"Bug","server":"x"}}';
+
+  it("shows the server and tool once their names are complete, then the arguments as they arrive", () => {
+    expect(renderPartialToolCall("mcp_call", '{"server":"github","tool":"create')).toBeNull();
+    let last = "";
+    for (let length = 1; length <= whole.length; length += 1) {
+      const preview = renderPartialToolCall("mcp_call", whole.slice(0, length)) ?? "";
+      expect(preview.startsWith(last)).toBe(true);
+      last = preview;
+    }
+    expect(last).toBe('mcp_call <- github / create_issue {"title":"Bug","server":"x"}');
+  });
+
+  it("shows control characters of a name instead of sending them to the terminal", () => {
+    const call = JSON.stringify({ server: "a\u001b[2K", tool: "t", arguments: {} });
+    expect(renderPartialToolCall("mcp_call", call)).toBe("mcp_call <- a^[[2K / t {}");
+  });
+
+  it("shows a call that names no tool as it is", () => {
+    expect(renderPartialToolCall("mcp_call", '{"tool":"x"}')).toBe('mcp_call({"tool":"x"}');
+    expect(renderPartialToolCall("mcp_call", '{"tool":"x', { final: true })).toBe(
+      'mcp_call({"tool":"x',
+    );
+  });
+});
