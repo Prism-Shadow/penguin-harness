@@ -154,7 +154,7 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 
 The rules:
 
-- Hooks run in registration order after every Task.
+- Hooks run in registration order after every Task. A subagent's Session runs none: its Task answers the parent, whose own hooks run when the parent's Task ends.
 - Every non-empty answer is recorded as one [`hook` event](/amsp-records#eventmsg) with the fields `hook`, `name` (the package name), `decision`, `reason` and `output`. The event is streamed and written to the Trace. The injected input is not in the event; it is the user message that follows it.
 - The first `continue` wins. Its input is stamped [`sender: "harness"`](/amsp-records#modelmsg-complete-payloads) and yielded onto the stream, and it drives the next Task inside the same `run` call. A plain run never yields its own input; hosts render the injected one from the stream, and the stamp — not the text — is what says the harness sent it. With no `continue`, the call returns.
 - After a cutoff, or once the signal is aborted, a `continue` is recorded but never run. A user's interruption outranks every hook.

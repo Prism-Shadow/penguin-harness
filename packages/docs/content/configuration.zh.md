@@ -419,7 +419,7 @@ enabled = false
 - `model.max_tokens`：`-1` 表示不设上限（使用供应商默认值）。它是上限而非预留，没有生成的 Token 不计费。每次请求都会把实际生效值限制在模型自身的输出上限（`max_output_tokens`）与「模型 `context_window` − 估算输入」以内，因此不会向任何模型要求超出它能返回的输出量；没有 `context_window` 的条目按 128000 窗口处理。升级应用会保留已保存的值。手动执行「更新内核」时，只有仍沿用旧版默认配置的运行参数页才会采用新默认值。
 - `model.thinking_level`：可选 `none` / `low` / `medium` / `high` / `xhigh` / `max`。思考等级在一个模型上下文内固定，修改要等下一次压缩才生效。每个 Agent 都写有等级；手工删去此字段时，采用 Project `[default_chat]` 中的 `thinking_level`，若仍未设置，则用模型自身的默认等级。
 - `model.timeoutMs`：等待下一个上游事件的最长时长，每收到一个事件就重新计时。它限制的不是请求总时长，而是两段等待：从建立连接到收到第一个事件，以及事件之间的空档。有的模型在思考阶段不向网络输出任何内容，整个思考期都落在第一段空档里；有的中转站会在上游消费掉思考内容，直到开始作答才发出数据，经由它访问的模型也是如此。默认值已为这两种情况留出余量。
-- `compaction.max_context_length`：实际阈值取此值与「模型 `context_window` − 预留」中较小的一个。预留为窗口的八分之一，至少 8192、至多 32768 Token，为压缩自己的请求和摘要留出空间。因此窗口小的模型会在自己的窗口内触发压缩（32k 窗口在 24,576 处，200k 窗口在 175,000 处）；窗口不小于 288,768 的模型则按此数值触发。没有 `context_window` 的模型条目按 128000 窗口处理，即 112,000。设为 `0` 或更小会关闭这一触发方式；请求被供应商拒绝时，上下文仍会交接（见[供应商拒绝请求时](#供应商拒绝请求时)）。
+- `compaction.max_context_length`：实际阈值取此值与「模型 `context_window` − 预留」中较小的一个。预留为窗口的八分之一，至少 8192、至多 32768 Token，为压缩自己的请求和摘要留出空间。因此窗口小的模型会在自己的窗口内触发压缩（32k 窗口在 24,576 处，200k 窗口在 175,000 处）；窗口不小于 288,768 的模型则按此数值触发。没有 `context_window` 的模型条目按 128000 窗口处理，即 112,000。输入看起来超出窗口剩余空间时，会先压缩上下文。上下文的大小取供应商上次回报的总数，只估算其后新增的内容；无论压缩结果如何，输入都会发出，放不放得下由供应商判断。设为 `0` 或更小会全部关闭：上下文不会因为大小自行压缩，只有 `/compact` 会。请求被供应商拒绝时，上下文仍会交接（见[供应商拒绝请求时](#供应商拒绝请求时)）。
 - `compaction.max_session_turns`：`-1` 表示不限制。
 - `compaction.post_turn_ratio`：`0.50` 到 `1.0` 之间的数字。Task 进行中的检查点仍按完整的 `max_context_length` 判断；Task 边界（刚完成的这一轮没有工具调用、插话队列为空且没有待投递的后台通知）在 `lastRequestTotal >= floor(effective_threshold * post_turn_ratio)` 时提前完成压缩。
 - `compaction.max_consecutive_failures`：正整数（默认 `3`）。自动触发的 `summarize` 连续失败达到该次数且中间没有成功产出摘要时，后续自动轮转跳过 `summarize`，直接执行其余无需调用模型的步骤；手动执行 `/compact` 或修改 `compaction` 配置会重置计数。
@@ -488,7 +488,7 @@ harness 填入以下占位符：
 
 ### 压缩策略与触发条件
 
-压缩配置采用扁平的两层结构：`.project_config.toml` 的 `[compaction]` 表保存 Project 默认值，`agent_state/system_config.yaml` 的 `compaction` 一节保存单个 Agent 的覆盖值。每个字段与子字段按 **Agent 覆盖 → Project 默认 → 内置模型感知默认值** 独立解析；新建 Project 与 Agent 默认省略两层配置，仅在改动设置后写入。
+压缩配置采用扁平的两层结构：`.project_config.toml` 的 `[compaction]` 表保存 Project 默认值，`agent_state/system_config.yaml` 的 `compaction` 一节保存单个 Agent 的覆盖值。每个字段与子字段按 **Agent 覆盖 → Project 默认 → 内置模型感知默认值** 独立解析；新建 Project 与 Agent 默认省略两层配置，仅在改动设置后写入。早于两层结构创建的 Agent 可能仍带着创建时写入的值，修改 Project 策略对它不生效：`penguin config compaction set` 与 HTTP API 会列出每个这样的 Agent，以及让它跟随 Project 的命令。
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -499,7 +499,7 @@ harness 填入以下占位符：
 | `max_consecutive_failures` | 整数（`>= 1`） | `3` | 连续摘要失败或连续致命轮转失败的熔断上限 |
 | `prune_tool_outputs` | 布尔 \| 表 | `{ enabled: true, protect_recent_tokens: 40000, strip_old_images: false }` | 阶段 1 确定性裁剪较早的大体积 `tool_call_output` 与同一只读区段内被后续覆盖的相同 `read_file` 输出；设为 `false` 关闭 |
 | `retain_tokens` | 整数（`>= 0`） | `0` | 当目标模型客户端支持 `setHistory` 时，原样带入下一上下文的近期工具闭合轮次 Token 预算；切换模型时不带入 |
-| `summarize_model` | `{ provider, model_id }` | 未设置 | 可选的独立摘要模型，以单次调用（`max_rounds: 0`）生成摘要；条目缺失、缺凭证或调用失败时发出警告并回退到当前活跃模型 |
+| `summarize_model` | `{ provider, model_id }` | 未设置 | 可选的独立摘要模型，以单次调用（`max_rounds: 0`）生成摘要；条目缺失、缺凭证或调用失败时回退到当前活跃模型，聊天里的压缩行与 CLI 会写明是哪个模型失败、原因是什么 |
 | `restore_state` | 布尔 \| 表 | `{ recent_files: true, scratchpad_plan: true, background_tasks: true }` | 阶段 3 工作状态恢复；仅在允许无人值守读取时读盘（`deny-all` 与 `always-ask` 下跳过），并排除 `.project_config.toml`、`.vault.toml`、`agent_state`、`.env*` 与当前 `maskPaths` |
 
 Agent 的 `system_config.yaml` 还接受 `summarize` 专用的 `prompt`、`max_rounds`、`reminder` 与 `handoff_note`。经由 `penguin config compaction set` 或 HTTP API 写入时严格校验（未知键、类型错误或越界数值返回 `400`）；运行时读取逐字段宽容解析，对非法或弃用键给出警告并安全回退，且绝不回写磁盘文件。

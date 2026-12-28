@@ -154,7 +154,7 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 
 规则如下：
 
-- 每个 Task 结束后，钩子按注册顺序逐个执行。
+- 每个 Task 结束后，钩子按注册顺序逐个执行。子 Agent 的 Session 不执行：它的 Task 是答给父 Agent 的，父 Agent 的 Task 结束时才执行父级自己的钩子。
 - 每条非空回答都会记录为一条 [`hook` 事件](/amsp-records#eventmsg)，字段包括 `hook`、`name`（包名）、`decision`、`reason` 和 `output`。事件推到流上并写入 Trace。注入的输入不在事件里，它是紧随其后的那条 user 消息。
 - 第一个 `continue` 生效。它的输入带上 [`sender: "harness"`](/amsp-records#modelmsg完整消息) 标记先推到流上，再在同一次 `run` 调用内驱动下一个 Task。普通运行从不产出自己的输入，宿主据流渲染这条注入的输入；说明它来自 harness 的是这一标记，而不是文本内容。无人 `continue` 时调用返回。
 - Task 被掐断之后，或 signal 已中止时，`continue` 只记录、不执行：用户的中断压过一切钩子。
