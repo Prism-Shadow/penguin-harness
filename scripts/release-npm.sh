@@ -117,7 +117,8 @@ case "$cmd" in
     pnpm --filter @prismshadow/penguin-core exec vitest run test/build-info.test.ts
     # `exec vitest` does not run the server's script, which normally generates this table.
     pnpm --filter @prismshadow/penguin-server gen:ifaces
-    pnpm --filter @prismshadow/penguin-server exec vitest run \
+    # Reuse one Server module graph for these four files instead of cold-starting two in parallel.
+    pnpm --filter @prismshadow/penguin-server exec vitest run --no-file-parallelism \
       test/plugin-registry.test.ts test/version.test.ts test/deploy-same-build.test.ts \
       test/plugin-distribution.test.ts
     # The same for the CLI's table, which its command module imports.

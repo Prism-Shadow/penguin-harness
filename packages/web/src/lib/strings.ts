@@ -7358,6 +7358,8 @@ export const zh = {
     },
     modelCredentialMissing: (modelId: string) =>
       `模型 ${modelId} 还没有可用的 API key，请先在「模型」页为它配置`,
+    invalidAgentConfig: (agentId: string) =>
+      `Agent ${agentId} 的配置（agent_state/system_config.yaml）无效或已损坏，请修复该文件后重试。`,
     noDefaultModel: "该 Project 还没有默认模型，请先在模型库的「默认模型设置」中设置",
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
@@ -7390,6 +7392,8 @@ export const zh = {
       trace_changed: "读取期间这个对话的 Trace 一再变化，请重试。",
       internal: "服务器内部错误，请稍后重试。",
       agent_not_found: "该 Agent 已不存在。",
+      invalid_agent_config:
+        "该 Agent 的配置（agent_state/system_config.yaml）无效或已损坏，请修复该文件后重试。",
       job_running: "这台机器上有任务在执行，请等它完成。",
       password_refused:
         "那台机器拒绝了保存的密码——请在机器的 SSH 设置里重新填写，保存后会自动重试。",
