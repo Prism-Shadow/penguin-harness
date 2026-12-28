@@ -946,7 +946,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       title: "场景",
       done: (done: number, all: number) =>
         done === all ? "全程走通" : `${all} 步走通了 ${done} 步`,
-      tested: "每次改动自动检查",
+      tested: (steps: number) => `其中 ${steps} 步每晚自动测试`,
       untested: "还没有自动检查",
       missing: "还缺",
     },

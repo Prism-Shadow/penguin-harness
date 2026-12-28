@@ -18,7 +18,7 @@
 - **In numbers** puts seven lists behind one switch.
   - Components is a table: lines of code, commands and data entries of each one, and its three guides with their length, one for people, one for coding agents that change it and one for Agents that use it. An open row says what good means for the component and lists its files.
   - Code, CLI, data folder and Skills are a tree each, with lines to the components served. Defaults and versions are tables.
-- **Scenarios** are the five long-term goals. Each is a way through the components, step by step, and says how many steps work, what is missing and whether a test walks it on every change.
+- **Scenarios** are the five long-term goals. Each is a way through the components, step by step, and says how many steps work, how many of them a test walks every night, and what is missing.
 - **What we learned** has the design principles, what quality, cost and speed mean with the numbers that were published, and how an idea is tried before it is kept. Each column leads to its Skill in the repository.
 - Every place, picture and list has its own address, and Back returns to the one before. Ctrl+K (Cmd+K on a Mac) finds a place by its name in either language.
 - The site's navigation bar has the page under **More**.

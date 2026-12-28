@@ -62,7 +62,7 @@ export function Scenarios() {
                 {words.done(done, walk.steps.length)}
                 {walk.test ? (
                   <a href={sourceUrl(walk.test)} target="_blank" rel="noreferrer">
-                    {words.tested}
+                    {words.tested(walk.steps.filter(({ tested }) => tested).length)}
                   </a>
                 ) : (
                   <span>{words.untested}</span>
