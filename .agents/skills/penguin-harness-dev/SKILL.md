@@ -30,6 +30,7 @@ them when the task reaches them:
 | `reference/model-catalog.md` | Touching the server's model catalog, pricing, provider groups, which environment variable a keyless row reads, or glyphs |
 | `reference/authoring.md` | Writing a blog post, auditing prose, or proposing a simplification |
 | [`penguin-harness-writing`](../penguin-harness-writing/SKILL.md) | **Every time** you draft, revise, translate or review a PR title or description, documentation, a blog post or landing copy. Write and check it yourself. |
+| [`design-principles`](../design-principles/SKILL.md), [`project-goals`](../project-goals/SKILL.md), [`empirical-research`](../empirical-research/SKILL.md) | **Choosing between options, or judging a new idea**: the principles to decide by, what success means for the project and each component, and how to test an idea and when to ask the owner |
 | `reference/release.md` | Preparing a release: the branch order, what changes, the announcement, the blog post and its screenshots |
 | `reference/testing.md` | **Writing or changing any test**: scenarios first, behaviour only, one fake per boundary, branch coverage, speed, CI time as a cost |
 | `reference/ai-slop.md` | **Every** change a user sees or reads: UI, styles, UI strings, docs, landing, blog, changelog — the rules, the scanner, the catalogue of tells |
