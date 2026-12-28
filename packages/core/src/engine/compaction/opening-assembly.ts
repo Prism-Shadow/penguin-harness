@@ -31,7 +31,11 @@ import {
   ZERO_LLM_NOTE_LEAD,
 } from "../../state/compaction-config.js";
 import { isText, textOf } from "../payloads.js";
-import { RESTORED_SECTION_TITLES, renderRestoredStateSections } from "./restore-state.js";
+import {
+  RESTORED_SECTION_TITLES,
+  RESTORED_STATE_LEAD,
+  renderRestoredStateSections,
+} from "./restore-state.js";
 import type { RestoredStateBundle } from "./restore-state.js";
 import type { CanonicalTurn } from "./types.js";
 
@@ -243,16 +247,18 @@ export function wireOpening(opening: AmspRecord | null): AmspRecord | null {
   return openingWithoutCarried !== "" ? withText(opening, openingWithoutCarried) : null;
 }
 
-const RESTORED_SECTION_LINE = new RegExp(`^## (?:${RESTORED_SECTION_TITLES.join("|")})\\b`, "m");
-const RESTORED_SECTION_LINES = new RegExp(RESTORED_SECTION_LINE, "gm");
+const RESTORED_STATE_LINES = new RegExp(
+  `^(?:## (?:${RESTORED_SECTION_TITLES.join("|")})\\b|${RESTORED_STATE_LEAD}$)`,
+  "gm",
+);
 const SUMMARY_TRACE_LINE =
   /\n+Trace file of the compacted context \(JSONL, one record per line\): [^\n]*$/;
 
 const KEPT_TURNS_LINE = /^The newest [^\n]* directly in your active context window\.\n\n/;
 
-/** Text ahead of the restored sections: it can't pass a line of its own off as one of their headings. */
+/** Text ahead of the restored sections: it can't pass a line of its own off as theirs. */
 const sanitizeProse = (text: string): string =>
-  sanitizeOpeningSection(text).replace(RESTORED_SECTION_LINES, "\\$&");
+  sanitizeOpeningSection(text).replace(RESTORED_STATE_LINES, "\\$&");
 
 /** An opening's own text: without the working state restored behind it and the Trace file it names. */
 export function openingBody(opening: AmspRecord | null): string {
@@ -263,8 +269,9 @@ export function openingBody(opening: AmspRecord | null): string {
     .trim()
     .replace(new RegExp(`^\\[${tag}\\]\\n?`), "")
     .replace(new RegExp(`\\n?\\[/${tag}\\]$`), "");
-  const restored = RESTORED_SECTION_LINE.exec(body);
-  if (restored) body = body.slice(0, restored.index);
+  // Only this line says that restored state follows: a summary may have such headings of its own.
+  const restored = `\n${body}`.indexOf(`\n${RESTORED_STATE_LEAD}\n`);
+  if (restored !== -1) body = body.slice(0, restored);
   return body.replace(SUMMARY_TRACE_LINE, "").trim();
 }
 
@@ -392,6 +399,7 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
     if (excerptText !== "") nonCarriedBlocks.push(excerptText);
   }
 
+  if (rawRestoredSections.length > 0) nonCarriedBlocks.push(RESTORED_STATE_LEAD);
   for (const section of rawRestoredSections) {
     const clean = sanitizeOpeningSection(section.trim());
     if (clean !== "") nonCarriedBlocks.push(clean);

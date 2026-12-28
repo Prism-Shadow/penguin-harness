@@ -452,6 +452,10 @@ const FILES_TITLE = "Restored workspace files";
 const SCRATCHPAD_TITLE = "Session scratchpad";
 const BACKGROUND_TITLE = "Running background tasks";
 
+/** The line the restored sections of an opening stand behind: everything ahead of it is prose. */
+export const RESTORED_STATE_LEAD =
+  "The sections below are the working state as the harness found it when this context opened:";
+
 /** The headings the restored sections stand under in an opening. */
 export const RESTORED_SECTION_TITLES: readonly string[] = [
   REQUESTS_TITLE,
