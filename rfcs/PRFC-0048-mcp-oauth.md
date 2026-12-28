@@ -36,7 +36,7 @@ The same is available as `penguin agent mcp ls`, `login` and `logout`, for an ow
 | --- | --- | --- |
 | Connected | The credential works | Nothing |
 | Sign in | No credential for this address | Sign in |
-| Sign in again | The grant was revoked or has expired | Sign in |
+| Sign in again | The grant was revoked or has expired, or the sign-in service no longer accepts this client | Sign in |
 | Could not check | The server or its sign-in service did not answer | Wait or retry; the credential is kept |
 
 If a tool needs more rights than were granted, only that call fails. The server stays connected, and the owner is offered **Grant more access**.
@@ -76,7 +76,7 @@ Starting, pasting, polling and signing out require the Project owner and a perso
 | `iss` in the response ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)) | Advertised but absent: refuse. Present: must equal the recorded issuer exactly. On a mismatch the response's error text is not shown |
 | PKCE | Refuse unless the metadata lists `S256`. A missing list counts as no |
 | `resource` ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)) | The metadata may name the entry's URL or a parent path on the same origin. That string is sent unchanged; without metadata, the entry's URL is sent |
-| Every OAuth URL | `https`. Loopback and private addresses only if the entry's own URL is one, checked on the address actually connected to. No redirect to another origin; limits on time and size |
+| Every OAuth URL | `https`. Loopback and private addresses only if the entry's own URL is one, checked on the address actually connected to. For an entry with a name, that is the address its server answered from during the sign-in; a separate DNS lookup proves nothing. No redirect to another origin; limits on time and size |
 | Authorization page | Opened only if `https`, or `http` on loopback |
 | The entry's headers | Sent only to the MCP server's origin, never to a discovery or OAuth URL |
 
@@ -84,9 +84,9 @@ Starting, pasting, polling and signing out require the Project owner and a perso
 
 In this order:
 
-1. The client id configured in the entry.
+1. The client id configured in the entry. A client secret beside it needs `oauth.issuer` in the entry and is sent to that issuer only. The MCP server names its own authorization server and could name one that collects secrets. Without the issuer the sign-in doesn't start; the message names the issuer that was found and the line to add.
 2. A [Client ID Metadata Document](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00) that the installation serves itself, if it has a public `https` origin and the authorization server supports such documents and `iss`.
-3. Dynamic Client Registration ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)). The registration is kept per issuer and redirect address. MCP 2026-07-28 deprecates this method, but many servers offer nothing else.
+3. Dynamic Client Registration ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)). The registration is kept per issuer and redirect address, once a sign-in with it has finished. It is dropped when a sign-in with it is never answered, and when no credential uses it after a sign-out. An authorization server that has forgotten the client shows its error to the person only, so nothing else would end the use of a dead registration. MCP 2026-07-28 deprecates this method, but many servers offer nothing else.
 4. Otherwise the owner is asked for a client id.
 
 An authorization server that doesn't support `iss` could be confused with another one: a malicious server could have an honest server's code delivered to itself. Such a server therefore gets a registration of its own for the entry and, where registration allows it, a callback path extended by a hash of the entry.
@@ -101,9 +101,9 @@ A Session asks the host for the current token before each request and reports a 
 
 - refreshes 30 seconds before expiry, or after a `401`; the request is then retried once;
 - runs one refresh per credential at a time and reads the stored credential again first, so that a token somebody else has just renewed is used;
-- saves the new tokens before they are used, and only if the stored version is still the one it started from;
+- saves the new tokens before they are used, and only if the stored version is still the one it started from. It checks that the database takes writes before it sends the request. If the database fails while the answer is on its way, the new tokens are used from memory and stored as soon as it works again;
 - never cancels a refresh because its caller has gone, since the old refresh token may already be spent; only the request's own time limit ends it;
-- treats only `invalid_grant` as a failed refresh that needs a person. A network error, a timeout or a server error is temporary and keeps the credential.
+- ends the sign-in and drops its tokens only on `invalid_grant`. On `invalid_client` or `unauthorized_client` it tries once more with the client id and secret the entry has now. If that is refused too, the server shows **Sign in again** but the tokens stay, and a later request tries again, at most once a minute. A new sign-in replaces the credential and the registration. A network error, a timeout or a server error is temporary and keeps the credential.
 
 A new sign-in is also needed when a token without a refresh token expires, and when the server refuses a token that has just been renewed.
 
@@ -131,7 +131,7 @@ All against a local fake authorization server:
 
 - A pasted URL without an `oauth` block leads to a sign-in; a static header wins.
 - A wrong `iss`, one that was advertised but is missing, a missing `S256`, a reused, expired or foreign `state`: refused, and no code is sent.
-- Ten Sessions, and two generations of the platform, cause one refresh. A temporary failure keeps the credential, `invalid_grant` doesn't.
+- Ten Sessions, and two generations of the platform, cause one refresh. A temporary failure keeps the credential, `invalid_grant` doesn't. `invalid_client` keeps the tokens and asks for a sign-in.
 - After a change of URL or issuer the server at the new address receives no token.
 - A member, the local API token and a Session are refused at every sign-in route.
 - Metadata that points to a private address, directly, by DNS or by redirect, is not fetched.
