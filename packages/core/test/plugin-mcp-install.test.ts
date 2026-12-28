@@ -8,6 +8,8 @@
  *   refuses the whole install before any skill is written, naming the owner.
  * - Reinstalling replaces exactly the plugin's entries: a server the new version no longer
  *   ships is gone, the user's entries and the file's comments stay.
+ * - Reinstalling keeps what the Agent decided about a server: how it is exposed, also when that
+ *   was left out, a stricter permission and the tools turned off. A new server comes as shipped.
  * - Uninstalling a server removes exactly that entry.
  * - The listing reports, per entry, the vault keys it is missing by name and whether it needs a
  *   sign-in — never a value.
@@ -209,6 +211,63 @@ describe("a plugin's MCP servers on an Agent", () => {
       { name: "cloudflare-api", plugin: "tools", pluginVersion: "1.0.0", config: moved.config },
     ]);
     expect(await fs.readFile(configFile(), "utf8")).toContain("# my own server");
+  });
+
+  it("reinstalling keeps how a server is exposed, a stricter permission and the tools turned off", async () => {
+    const shipped = (name: string, extra: Record<string, unknown>) => ({
+      name,
+      config: { url: `https://${name}.example/mcp`, ...extra },
+    });
+    const prefix = await setUp({
+      "@acme/tools": toolsPackage([
+        shipped("strict", {}),
+        shipped("loose", { permission: "rw" }),
+        shipped("quiet", {}),
+      ]),
+    });
+    await installPlugin(root!, PROJECT, AGENT, libraryPlugin("tools")!);
+    const doc = parseDocument(await fs.readFile(configFile(), "utf8"));
+    const decide = (index: number, decided: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(decided)) {
+        doc.setIn(["tools", "mcpServers", index, "config", key], value);
+      }
+    };
+    decide(0, { exposure: "on-demand", permission: "rw", disabledTools: ["drop"] });
+    decide(1, { exposure: "direct", permission: "r", description: "Mine", enabledTools: ["a"] });
+    await fs.writeFile(configFile(), doc.toString());
+
+    await write(
+      path.join(prefix, "node_modules", "@acme", "tools"),
+      toolsPackage([
+        shipped("strict", { exposure: "direct", permission: "r", disabledTools: ["wipe"] }),
+        shipped("loose", { exposure: "on-demand", permission: "rw" }),
+        shipped("quiet", { exposure: "on-demand", description: "New words" }),
+        shipped("added", { exposure: "on-demand" }),
+      ]),
+    );
+    await installPlugin(root!, PROJECT, AGENT, libraryPlugin("tools")!);
+    await installPlugin(root!, PROJECT, AGENT, libraryPlugin("tools")!);
+
+    const configs = (await storedServers()).map(
+      (entry) => (entry as { config: Record<string, unknown> }).config,
+    );
+    expect(configs).toEqual([
+      {
+        url: "https://strict.example/mcp",
+        exposure: "on-demand",
+        permission: "rw",
+        disabledTools: ["drop", "wipe"],
+      },
+      {
+        url: "https://loose.example/mcp",
+        exposure: "direct",
+        permission: "rw",
+        description: "Mine",
+        enabledTools: ["a"],
+      },
+      { url: "https://quiet.example/mcp", description: "New words" },
+      { url: "https://added.example/mcp", exposure: "on-demand" },
+    ]);
   });
 
   it("uninstalling a server removes exactly that entry, whoever added it", async () => {
