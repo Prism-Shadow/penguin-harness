@@ -14,7 +14,6 @@ export type {
   McpAuthorizationAnswer,
   McpChallenge,
   McpClientDocument,
-  McpEntryAddress,
   McpFlowRef,
   McpServerRef,
   McpSignInFlow,

@@ -47,12 +47,13 @@ import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { AgentEmploymentCensus, AgentRoutesSessions } from "../ports.js";
 import { deleteAgentEverywhere } from "../agent-deletion.js";
-import type { AgentDeletionWorkbenches } from "../agent-deletion.js";
+import type { AgentDeletionDeps, AgentDeletionWorkbenches } from "../agent-deletion.js";
 import { migrateEmployeeAuthors } from "../agent-author-migration.js";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface AgentsRouteDeps {
   agentApi: Pick<AgentApi, "enabledAgents" | "deleteByAgent">;
+  mcpCredentials: AgentDeletionDeps["mcpCredentials"];
   agentConfigService: Pick<AgentConfig, "requireExists" | "isBuiltinAgent" | "stampMissingAuthor">;
   agentService: Pick<
     AgentLifecycle,

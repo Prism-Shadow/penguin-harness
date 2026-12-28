@@ -15,7 +15,7 @@ import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { canonicalUrl } from "./entry.js";
 import { GuardedFetch, REFRESH_TIMEOUT_MS } from "./guarded-fetch.js";
 import { McpCredentials } from "./mcp.js";
-import type { McpChallenge, McpEntryAddress, McpServerRef } from "./mcp.js";
+import type { McpChallenge, McpServerRef } from "./mcp.js";
 import { revoke } from "./protocol.js";
 import type {
   McpCredentialKey,
@@ -196,14 +196,6 @@ export class McpCredentialsService implements McpCredentials {
 
   deleteByAgent(projectId: string, agentId: string): void {
     for (const row of this.repo.listByAgent(projectId, agentId)) this.forget(row);
-  }
-
-  prune(projectId: string, agentId: string, entries: McpEntryAddress[]): void {
-    const addresses = new Map(entries.map(({ name, url }) => [name, url]));
-    for (const row of this.repo.listByAgent(projectId, agentId)) {
-      const url = addresses.get(row.server);
-      if (url == null || canonicalUrl(url) !== row.serverUrl) this.forget(row);
-    }
   }
 
   /** Signs out: gone from here at once, and the authorization server is told after that. */

@@ -185,10 +185,13 @@ describe("whom a credential is for", () => {
   it("goes with the Agent, with the Project, and with an entry that is removed or moved", async () => {
     const rows = () => world.db.prepare("SELECT * FROM mcp_credentials").all().length;
     await world.signInTo(as);
-    world.credentials.prune("p1", "a1", [{ name: "mail", url: mcp.url }]);
+    const saved = world.entries;
+    await world.signIn.entriesEdited("p1", "a1");
     expect(rows()).toBe(1);
-    world.credentials.prune("p1", "a1", [{ name: "mail", url: "https://elsewhere.example/" }]);
+    world.entries = [{ name: "mail", config: { url: "https://elsewhere.example/" } }];
+    await world.signIn.entriesEdited("p1", "a1");
     expect(rows()).toBe(0);
+    world.entries = saved;
     await world.signInTo(as);
     world.credentials.deleteByAgent("p1", "other");
     expect(rows()).toBe(1);

@@ -16,6 +16,7 @@ import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-sessi
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
+import type { McpCredentials } from "@prismshadow/penguin-library-mcp";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace/trace";
 import { organizationRoutes } from "@prismshadow/penguin-library-organization/routes";
 import { fileContentResponse } from "@prismshadow/penguin-library-workspace/workspace-files-routes";
@@ -53,6 +54,7 @@ export class OrgRoutes {
   @Use() private readonly schedulesRepo!: Schedules;
   @Use() private readonly errorsRepo!: ErrorLog;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly mcpCredentials!: McpCredentials;
   @Bind("OrgRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     // The Agent machinery the delete runs through (services/agent-deletion): its deps stay
@@ -69,6 +71,7 @@ export class OrgRoutes {
       schedulesRepo: this.schedulesRepo,
       errorsRepo: this.errorsRepo,
       agentApi: this.agentApi,
+      mcpCredentials: this.mcpCredentials,
     };
     this.routes = organizationRoutes({
       orgService: this.orgService,

@@ -109,6 +109,9 @@ import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-
 import { UsageServiceProvider } from "./services/usage-service.js";
 import { ProjectConfigServiceProvider } from "./services/project-config-service.js";
 import { ModelOAuthProvider } from "./services/model-oauth-service.js";
+import { McpOAuthProvider } from "./services/mcp-oauth-service.js";
+import { McpOAuthRoutes } from "./http/routes/mcp-oauth.js";
+import { McpCredentials, McpSignIn } from "@prismshadow/penguin-library-mcp";
 import { PlatformAuth, PlatformAuthProvider } from "./services/platform-auth-service.js";
 import { ModelScopeAuth, ModelScopeAuthProvider } from "./services/modelscope-auth-service.js";
 import { TraceIndexServiceProvider } from "./services/trace-index.js";
@@ -581,6 +584,13 @@ export class TracesModule {}
 })
 export class AgentsModule {}
 
+/** What Agents are signed in to: the credentials of their MCP servers, and the sign-in itself. */
+@Module({
+  children: [McpOAuthProvider, McpOAuthRoutes],
+  exports: [McpCredentials, McpSignIn],
+})
+export class McpOAuthModule {}
+
 /** Desktop file reveal and preview token issuance. */
 @Module({
   children: [RevealService, PreviewModule],
@@ -710,6 +720,7 @@ export class PluginModulesModule {}
     ObservabilityModule,
     TracesModule,
     AgentsModule,
+    McpOAuthModule,
     AgentStateHistoryModule,
     WorkspaceModule,
     MessagingHubModule,

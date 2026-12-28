@@ -34,13 +34,6 @@ export interface McpChallenge {
   resourceMetadataUrl?: string;
 }
 
-/** One entry's identity, as it is kept or dropped after an edit. */
-export interface McpEntryAddress {
-  name: string;
-  /** Null for an entry without an address (stdio, or one that does not resolve). */
-  url: string | null;
-}
-
 /** McpCredentials: the mechanism McpCredentialsService implements. */
 @Interface()
 export abstract class McpCredentials {
@@ -59,8 +52,6 @@ export abstract class McpCredentials {
   /** Where the entry stands, without asking the server. */
   abstract state(ref: McpServerRef): McpSignInState;
   abstract deleteByAgent(projectId: string, agentId: string): void;
-  /** After an edit of the Agent's servers: signs out of those that are gone or moved to another address. */
-  abstract prune(projectId: string, agentId: string, entries: McpEntryAddress[]): void;
 }
 
 /** A sign-in that was opened, as its owner's dialog needs it. */
@@ -138,6 +129,8 @@ export abstract class McpSignIn {
   /** Finishes a flow with the address the browser ended on. */
   abstract paste(ref: McpFlowRef, url: string): Promise<McpSignInFlow>;
   abstract signOut(projectId: string, agentId: string, server: string): boolean;
+  /** After an edit of the Agent's servers: signs out of those that are gone or moved to another address. */
+  abstract entriesEdited(projectId: string, agentId: string): Promise<void>;
   /** This installation's client document, served at `origin`. */
   abstract clientDocument(origin: string): McpClientDocument;
 }

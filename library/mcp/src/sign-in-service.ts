@@ -472,6 +472,20 @@ export class McpSignInService implements McpSignIn {
     return true;
   }
 
+  async entriesEdited(projectId: string, agentId: string): Promise<void> {
+    const rows = this.deps.repo.listByAgent(projectId, agentId);
+    if (rows.length === 0) return;
+    const entries = await this.deps.entries(projectId, agentId);
+    for (const row of rows) {
+      const entry = entries.find((e) => e.name === row.server);
+      // With a vault key missing the address isn't known; the credential serves no other one anyway.
+      if (entry !== undefined && (entry.missingKeys.length > 0 || entry.url === row.serverUrl)) {
+        continue;
+      }
+      this.signOut(projectId, agentId, row.server);
+    }
+  }
+
   private dropFlows(projectId: string, agentId: string, server: string): void {
     for (const [id, flow] of this.flows) {
       if (flow.projectId === projectId && flow.agentId === agentId && flow.server === server) {

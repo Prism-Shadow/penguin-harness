@@ -1,0 +1,69 @@
+/**
+ * Signing in to MCP servers, assembled: the services are the MCP package's
+ * (@prismshadow/penguin-library-mcp); this file binds them to the database, the Agents' saved
+ * configs and vaults, and a connection that goes by the administrator's proxy settings.
+ */
+import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import { loadAgentVault } from "@prismshadow/penguin-core";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
+import {
+  GuardedFetch,
+  McpCredentials,
+  McpSignIn,
+  readMcpEntries,
+} from "@prismshadow/penguin-library-mcp";
+import { McpCredentialsService } from "@prismshadow/penguin-library-mcp/credentials-service";
+import { McpCredentialsRepo } from "@prismshadow/penguin-library-mcp/repos/mcp-credentials";
+import { McpSignInService } from "@prismshadow/penguin-library-mcp/sign-in-service";
+import type { Settings } from "@prismshadow/penguin-library-setting";
+import { Agent } from "undici";
+import type { Clock, Config, Db, Paths } from "../hmr/capabilities.js";
+import { buildProxyDispatcher } from "../net/proxy.js";
+
+/** The credentials a Session's MCP requests use, and the flows that obtain them. */
+@Module()
+export class McpOAuthProvider {
+  @Use() private readonly db!: Db;
+  @Use() private readonly paths!: Paths;
+  @Use() private readonly config!: Config;
+  @Use() private readonly settings!: Settings;
+  @Use() private readonly agentConfig!: AgentConfig;
+  @Use() private readonly clock!: Clock;
+  @Provide() credentials!: McpCredentials;
+  @Provide() signIn!: McpSignIn;
+
+  setup() {
+    const { clock } = this;
+    const { root } = this.paths;
+    const repo = new McpCredentialsRepo(this.db);
+    // The settings are read per request: a dispatcher is opened for each one, and the process-wide
+    // dispatcher can't be used because the address check has to sit in the connection itself.
+    const fetch = new GuardedFetch({
+      openDispatcher: (lookup) => {
+        const connect = { lookup: lookup as never };
+        return buildProxyDispatcher(
+          {
+            proxyForApp: this.settings.getProxyForApp(),
+            proxyUrl: this.settings.getProxyUrl(),
+          },
+          process.env,
+          new Agent({ connect }),
+          connect,
+        );
+      },
+    });
+    const credentials = new McpCredentialsService({ repo, root, fetch, clock });
+    this.credentials = credentials;
+    this.signIn = new McpSignInService({
+      repo,
+      credentials,
+      fetch,
+      clock,
+      localOrigin: () => `http://127.0.0.1:${this.config.port}`,
+      entries: async (projectId, agentId) => {
+        const { config } = await this.agentConfig.getConfig(projectId, agentId);
+        return readMcpEntries(config.mcpServers, await loadAgentVault(root, projectId, agentId));
+      },
+    });
+  }
+}

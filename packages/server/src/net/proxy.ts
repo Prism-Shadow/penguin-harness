@@ -230,17 +230,22 @@ export function envProxyAgentOptions(
  * app switch off → direct-connect Agent, on → local destinations direct and the rest through
  * EnvHttpProxyAgent (env-driven, or pinned to the explicit address; see
  * {@link envProxyAgentOptions}). `direct` is the dispatcher local destinations take; a test
- * hands in one that can reach a private address it cannot bind.
+ * hands in one that can reach a private address it cannot bind. `connect` names the lookup of
+ * the other direct connections: where no proxy is set, or NO_PROXY exempts the host.
  */
 export function buildProxyDispatcher(
   settings: ProxySettings,
   env?: NodeJS.ProcessEnv,
   direct: Dispatcher = new Agent(),
+  connect?: { lookup: net.LookupFunction },
 ): Dispatcher {
   if (!settings.proxyForApp) return direct;
   return new LocalFirstDispatcher(
     direct,
-    new EnvHttpProxyAgent(envProxyAgentOptions(settings.proxyUrl, env)),
+    new EnvHttpProxyAgent({
+      ...envProxyAgentOptions(settings.proxyUrl, env),
+      ...(connect !== undefined ? { connect } : {}),
+    }),
   );
 }
 

@@ -43,6 +43,8 @@ export interface AgentConfigRouteDeps {
   agentConfigService: AgentConfig;
   manager: Pick<AgentRoutesSessions, "activeCountForAgent" | "invalidateAgentRuntimes">;
   access: Access;
+  /** Signs out of MCP servers that an edit removed or moved. */
+  mcpSignIn: { entriesEdited(projectId: string, agentId: string): Promise<void> };
   /** The data root, for the Agent's vault the mcp-test probe fills an entry's references from. */
   config: Pick<Config, "root">;
 }
@@ -104,6 +106,9 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     // otherwise keep its hooks until its next compaction.
     if (req.config?.hooks !== undefined) {
       deps.manager.invalidateAgentRuntimes(projectId, agentId);
+    }
+    if (req.config?.mcpServers !== undefined) {
+      await deps.mcpSignIn.entriesEdited(projectId, agentId);
     }
     const view = await deps.agentConfigService.getConfig(projectId, agentId);
     return c.json({
@@ -221,6 +226,7 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     const agentId = requireValidId(c, "agentId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfigService.resetConfig(projectId, agentId);
+    await deps.mcpSignIn.entriesEdited(projectId, agentId);
     // The defaults carry no `hooks` section, so a reset can switch hooks back on; cached
     // runtimes are rebuilt for the same reason a switch write rebuilds them (see the PUT
     // above).

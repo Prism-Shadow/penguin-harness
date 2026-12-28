@@ -223,6 +223,7 @@ import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-a
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { McpCredentials, McpSignIn } from "@prismshadow/penguin-library-mcp";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
@@ -2144,6 +2145,8 @@ export class SessionApiRoutes {
   @Use() private readonly auth!: Auth;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly mcpCredentials!: McpCredentials;
+  @Use() private readonly mcpSignIn!: McpSignIn;
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
@@ -2250,6 +2253,7 @@ export class SessionApiRoutes {
     });
     this.agentsRoutes = agentsRoutes({
       agentApi: this.agentApi,
+      mcpCredentials: this.mcpCredentials,
       agentConfigService,
       agentService: this.agents,
       errorsRepo: this.errorsRepo,
@@ -2266,6 +2270,7 @@ export class SessionApiRoutes {
     this.agentDeletionsRoutes = agentDeletionsRoutes({ access, agentService: this.agents });
     this.agentConfigRoutes = agentConfigRoutes({
       agentConfigService,
+      mcpSignIn: this.mcpSignIn,
       manager,
       access,
       config: this.config,

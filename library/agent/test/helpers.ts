@@ -362,6 +362,7 @@ export class AgentWorld {
 
     const agentsDeps: AgentsRouteDeps = {
       agentApi: this.agentApi,
+      mcpCredentials: rows,
       agentConfigService: this.agentConfig,
       agentService: this.agentService,
       errorsRepo: rows,
@@ -397,6 +398,7 @@ export class AgentWorld {
     };
     const configDeps: AgentConfigRouteDeps = {
       agentConfigService: this.agentConfig,
+      mcpSignIn: { entriesEdited: async () => {} },
       manager,
       access: this.access,
       config: { root: this.root },
