@@ -99,6 +99,7 @@ import type {
   ControlEnvContext,
   AgentAssembly,
   AmspRecord,
+  McpCatalogStore,
   ProjectConfig,
   ProxyEnvPolicy,
   SpawnConfiner,
@@ -144,6 +145,7 @@ import type {
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import { McpCatalogsService, type McpCatalogs } from "./mcp-catalogs.js";
 import { QuiescenceWatchers } from "./quiescence-watchers.js";
 import type { QuiescenceEvent } from "./quiescence-watchers.js";
 
@@ -4780,6 +4782,8 @@ export abstract class SessionEnv {
   /** The directories at the FRONT of every command's PATH: the harness's own CLI shim (see CreateAgentOptions.pathPrepend). */
   abstract pathPrepend(): string[];
   abstract confineSpawn(ctx: ControlEnvContext): SpawnConfiner | null;
+  /** What is remembered of the Agent's on-demand MCP servers (see mcp-catalogs.ts). */
+  abstract mcpCatalogs(ctx: ControlEnvContext): McpCatalogStore;
 }
 
 @Module({
@@ -4822,6 +4826,7 @@ export class SessionsModule {
   @Provide() sessionService!: SessionServiceIface;
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
+  @Provide() mcpCatalogs!: McpCatalogs;
   setup() {
     const { config, settings, authState } = this;
     const log = (line: string) => this.log.info(line);
@@ -4854,6 +4859,9 @@ export class SessionsModule {
       },
     };
     projectConfig.setModelApiKeyResolver(assembly.resolveModelApiKey!);
+
+    const mcpCatalogs = new McpCatalogsService();
+    this.mcpCatalogs = mcpCatalogs;
 
     // Which commands run confined, under which policy, by which backend is policy — the
     // sandbox module's; core only carries the spawn seam, reached through this getter.
@@ -4910,6 +4918,7 @@ export class SessionsModule {
           },
           agentWritableRoots(config.root, ctx.projectId, ctx.agentId),
         ),
+      mcpCatalogs: (ctx: ControlEnvContext) => mcpCatalogs.of(ctx),
     };
 
     const notifyProjectUsers = (projectId: string, event: SessionServerEvent): void =>
@@ -4943,6 +4952,7 @@ export class SessionsModule {
         controlEnv: env.controlEnv,
         pathPrepend: env.pathPrepend,
         confineSpawn: env.confineSpawn,
+        mcpCatalogs: env.mcpCatalogs,
         assembly,
       });
     };
