@@ -104,13 +104,10 @@ const talk: MapNodeInput[] = [
     begin: [
       t("点「新建对话」，选好文件夹和模型。", "Select New chat, then choose a folder and a model."),
       t(
-        "想让它先问你，就在输入框旁的权限菜单里选「总是询问」。",
-        "To be asked first, choose Always ask in the permission menu beside the message box.",
+        "想让它先问你，就点输入框旁的盾牌图标，选「总是询问」。",
+        "To be asked first, select the shield beside the message box and choose Ask every time.",
       ),
-      t(
-        "写下想做的事，按发送。做到一半也能补充或叫停。",
-        "Write what you want done and send it. You can add to it or stop it at any time.",
-      ),
+      t("写下想做的事，点「发送」。", "Write what you want done and select Send."),
     ],
     wires: ["file:uploads", "skill:agent-development/penguin-orchestration"],
     code: [
@@ -263,9 +260,23 @@ const talk: MapNodeInput[] = [
 
   capability("a2ui", "talk", t("A2UI", "A2UI"), t("回答里的表单和图表", "Forms and charts"), {
     more: t(
-      "AI 要问你时，可以摆出选项或表单，你点一点就好，不用打字。选好的内容先填进输入框，还能改，按发送才算数。\n\n在命令行和聊天软件里，同样的内容会显示成文字。",
-      "When the AI needs to know something, it can offer choices or a form, so you click instead of typing. What you pick goes into the message box first, and nothing is sent until you press Send.\n\nIn the command line and in chat apps, the same content reads as plain text.",
+      "有些事点一点比打字快。AI 需要你做选择时，会在回答里放上选项或表单；讲数据和步骤时，会直接画成图表。\n\n你选的、填的，会先变成输入框里的一段文字，看过再发，点「发送」之前什么都不会发出去。",
+      "Some answers are quicker to click than to type. When the AI needs a decision, it puts options or a form in its reply; when it explains numbers or steps, it draws a chart.\n\nWhat you pick or fill in first becomes text in the message box. Nothing goes out until you select Send.",
     ),
+    caution: t(
+      "在命令行和聊天软件里，它们显示为文字，要打字回答。",
+      "In a terminal or a chat app they appear as plain text, and you answer by typing.",
+    ),
+    begin: [
+      t(
+        "照常提问，也可以直接说「给我几个选项」或「画成图表」。",
+        'Ask as usual, or say "give me options" or "draw this as a chart".',
+      ),
+      t(
+        "在回答里点选或填写，看看输入框里的文字，再点「发送」。",
+        "Click or fill in the reply, check the text in the message box, then select Send.",
+      ),
+    ],
     wires: ["plugin:a2ui"],
     code: [
       at("packages/a2ui/src/catalog.ts", "所有块的类型和上限", "Every block type and its limits"),
@@ -356,18 +367,21 @@ const manage: MapNodeInput[] = [
     t("在别的电脑上运行", "On other computers"),
     {
       more: t(
-        "实验室的服务器、有显卡的主机，只要能通过 SSH 登录，就可以连上。之后在那边做的事，和在本地做一样看、一样聊。\n\n连接机器要用管理员账号。自己一个人用时，管理员就是你。",
-        "A lab server or a machine with a graphics card: if you can log in to it over SSH, you can connect it. You then watch and chat as if the work were done here.\n\nOnly an admin can connect machines. If you use it on your own, the admin is you.",
+        "实验室的服务器、有显卡的主机，只要能通过 SSH 登录，就可以连上。之后在那边干的活，和在本地一样看、一样聊。\n\n添加机器要用管理员账号。自己一个人用时，管理员就是你。",
+        "A lab server or a computer with a graphics card: if you can log in to it over SSH, you can connect it. You then watch and chat as if the work were done here.\n\nOnly an admin can add machines. If you use it on your own, the admin is you.",
       ),
       caution: t(
         "模型的密钥会存到那台电脑上，只连接你信得过的。",
         "The keys of your models are stored on that computer, so connect only one you trust.",
       ),
       begin: [
-        t("打开「机器管理」，点「添加机器」。", "Open Machines and select Add machine."),
         t(
-          "填那台电脑的地址和登录方式，点「添加」，它会自动安装并连上。",
-          "Enter its address and how to sign in, then select Add. It installs and connects by itself.",
+          "在「应用中心」打开「机器管理」，点「添加机器」。",
+          "In the App Center open Machines and select Add machine.",
+        ),
+        t(
+          "选一台已有的主机，或在「手动填写」里填地址和登录方式，再点「添加」。它会自动安装并连上。",
+          "Pick a host, or choose Fill in by hand and enter its address and how to sign in. Then select Add. It installs and connects by itself.",
         ),
         t(
           "新建对话，选文件夹时先选那台机器，再选上面的文件夹。",
@@ -454,9 +468,23 @@ const manage: MapNodeInput[] = [
 
   capability("project", "manage", t("Project", "Project"), t("多人共用的空间", "A shared space"), {
     more: t(
-      "一个 Project 是一个独立的空间，里面的人共用同一批 Agent、模型和规则。手上有几件不相干的事，就各开一个；要和同事合作，就把他们加进来。",
-      "A Project is a space of its own: the people in it share the same assistants, models and rules. Keep unrelated work in separate Projects, and add colleagues to the ones you share.",
+      "一个 Project 就是一块独立的空间，有自己的助手、对话和模型设置。把同事加进来，大家用同一套，不用各自再配一遍。\n\n不同的事可以分开放，互不干扰。",
+      "A Project is a space of its own, with its own helpers, chats and model settings. Add colleagues and everyone uses the same setup; nobody has to configure it again.\n\nKeep unrelated work in separate Projects and they stay out of each other's way.",
     ),
+    caution: t(
+      "里面的每个成员都能打开其中的所有对话；不是成员的人打不开，管理员也一样。",
+      "Every member can open every chat in it. Nobody else can, not even an administrator.",
+    ),
+    begin: [
+      t(
+        "点左上角的 Project 名，选「新建 Project」。",
+        "Select the Project name at the top left, then New Project.",
+      ),
+      t(
+        "在同一个菜单里打开「Project 设置」，到「成员」里点「添加成员」。对方要先有这台服务器的账号。",
+        "In the same menu open Project settings, then Members, and select Add member. They need an account on this server first.",
+      ),
+    ],
     wires: [
       "file:projects/<project>/organizations/<org>",
       "file:projects/<project>/.project_config.toml",
@@ -562,9 +590,24 @@ const manage: MapNodeInput[] = [
 
   capability("agent", "manage", t("Agent", "Agent"), t("各有专长的助手", "Helpers with skills"), {
     more: t(
-      "写清它负责什么、注意什么，再装上需要的本领，它就成了做某件事的专门助手。可以自己建，也可以说一句话，让现有的 Agent 替你建。\n\n还可以给它出几道题，让它照着分数改进自己，得分更高的版本才留下。",
-      "Say what it is for and what to watch out for, add the abilities it needs, and you have an assistant for that job. Set it up yourself, or describe it in a sentence and let an existing Agent do it.\n\nYou can also give it a set of test tasks and let it improve itself: a new version stays only if it scores higher.",
+      "给不同的工作各准备一个助手：告诉它负责什么、怎么做，再装上需要的能力。以后遇到这类事就找它，不用每次重新交代。\n\n不想自己填，用一句话说清楚，让现有的助手替你建。",
+      "Set up a helper for each kind of work: say what it is for and how it should work, and add the abilities it needs. Next time, just pick it instead of explaining everything again.\n\nRather not fill in a form? Describe it in a sentence and an existing helper sets it up.",
     ),
+    caution: t(
+      "删掉一个助手，和它的对话也会一起删掉，找不回来。",
+      "Deleting a helper also deletes all its chats, for good.",
+    ),
+    begin: [
+      t(
+        "打开侧边栏的「智能体」，点「用 AI 创建」，说说你要什么样的助手。",
+        "Open Agents in the sidebar, select Create with AI and describe the helper you want.",
+      ),
+      t("想自己来，就点「手动创建」。", "To do it yourself, select Create manually."),
+      t(
+        "在它的卡片上点「新建对话」，试一件小事。",
+        "On its card, select New chat and try something small.",
+      ),
+    ],
     wires: [
       "library:agent-api",
       "command:config vault",
@@ -717,25 +760,21 @@ const manage: MapNodeInput[] = [
     t("干活的文件夹", "The working folder"),
     {
       more: t(
-        "开始对话前选好文件夹：资料放在那里，做出的文件也在那里。没想好可以不选，会给它一个临时的。对话开始后就不能换了。\n\n想管得更严，可以打开「沙箱」，也就是给 AI 划定活动范围。打开后，它只能改这个文件夹里的文件；别处的文件仍然读得到，但改不了。",
-        "Choose the folder before the chat begins: your material goes there, and so does what the AI makes. Choose none and it gets a temporary one. Once the chat has begun, the folder stays.\n\nTo hold it tighter, turn on the sandbox, which sets limits to where the AI may work. With it on, the AI can change files in this folder only. It can still read files elsewhere, but not change them.",
+        "开始对话前选一个文件夹，AI 就在里面读文件、写文件，结果也留在那里。不选也行，它会用一个临时文件夹。\n\n对话开始后就不能换了，要换就新建一段对话。",
+        "Before a chat begins, choose a folder. The AI reads and writes there, and the results stay there. Choose none and it uses a temporary one.\n\nThe folder is fixed once the chat has started. To use another, start a new chat.",
       ),
       caution: t(
-        "没打开沙箱时（默认如此），AI 能读也能改电脑上别处的文件。",
-        "Until you turn on the sandbox, the AI can both read and change files elsewhere on the computer.",
+        "没有打开沙箱时（默认不开），AI 也能读写其他地方的文件。打开后，它只能往这个文件夹里写，但仍能读别处。",
+        "Until the sandbox is on (it is off by default), the AI can also change files elsewhere. With it on, it writes only here but can still read elsewhere.",
       ),
       begin: [
         t(
-          "点「新建对话」，再点输入框上方的文件夹按钮，选一个文件夹。",
-          "Select New chat, then the folder button above the message box, and choose a folder.",
+          "点「新建对话」，再点输入框上方的文件夹按钮选一个。",
+          "Select New chat, then the folder button above the message box.",
         ),
         t(
-          "想管得更严，就在「设置」的「Agent 运行沙箱」页打开开关。",
-          "To hold it tighter, open Settings, go to Agent Sandbox and turn on the switch.",
-        ),
-        t(
-          "沙箱只有管理员能开，自己一个人用时就是你；它只管之后新建的对话。",
-          "Only an admin can do that; on your own, that is you. It counts for chats you start afterwards.",
+          "管理员可以在「设置」的「Agent 运行沙箱」里打开沙箱，对之后新建的对话生效。",
+          "An administrator can turn on the sandbox in Settings, under Agent Sandbox. It counts for chats started afterwards.",
         ),
       ],
       code: [
@@ -836,13 +875,27 @@ const manage: MapNodeInput[] = [
     t("可续聊的对话记录", "Chats to pick up again"),
     {
       more: t(
-        "对话都列在左边，点开哪段就接着哪段说，不用从头交代。想试别的做法，就把对话复制到之前的某条回答为止，从那里另说，原来的不动。\n\n聊得很长时，AI 会先把前面的内容写成摘要再继续，原文仍然完整保存。",
-        "Your chats are listed on the left. Open one and go on from there, with nothing to explain again. To try something else, copy the chat up to an earlier answer and leave the first one alone.\n\nWhen a chat gets very long, the AI writes a summary of it and goes on. The original text is kept.",
+        "每段对话都会留下来，列在页面左侧。点开就能接着聊，不用从头解释。\n\n想换个方向试试，可以从某条回答分出一段新对话，原来的不受影响。用完的对话归档就好，随时能找回来。",
+        "Every chat is kept and listed on the left. Open one and carry on; there is nothing to explain again.\n\nTo try another direction, start a copy from any answer and the original stays as it was. Archive the chats you are done with; you can always bring them back.",
       ),
       caution: t(
-        "复制出来的对话和原来的用同一个文件夹；文件不会变回以前的样子。",
-        "A copied chat uses the same folder as the first one. The files do not go back to how they were.",
+        "分出来的对话用的是同一个文件夹，文件不会退回到当时的样子。",
+        "A copied chat works in the same folder. Your files do not go back to how they were.",
       ),
+      begin: [
+        t(
+          "在左侧列表里点一段对话，接着写。",
+          "Select a chat in the list on the left and keep writing.",
+        ),
+        t(
+          "要分出一段新对话，把鼠标移到那条回答上，点「从这里分叉对话」。",
+          "To copy one, point at an answer and select Fork chat from here.",
+        ),
+        t(
+          "归档过的对话在「设置」里的「已归档对话」。",
+          "Archived chats are in Settings, under Archived chats.",
+        ),
+      ],
       wires: ["skill:agent-development/penguin-orchestration"],
       code: [
         at(
@@ -1011,8 +1064,8 @@ const core: MapNodeInput[] = [
 
   capability("model", "core", t("模型库", "Model"), t("接入各家模型", "Any model, your key"), {
     more: t(
-      "模型是 AI 的大脑，由 DeepSeek、OpenAI、Google 这样的公司提供。大多数公司会给你一个密钥：一长串字符，像密码一样。在那家公司的网站上注册后就能领到，复制过来便能用。\n\nTokenDance 和 Penguin Go 不用找密钥：点「连接」，登录就行。装在自己电脑上的模型也可以接。\n\n能力强的通常也更贵。小事选便宜的就好，对话进行到一半也能换。",
-      "A model is the brain of the AI, offered by companies such as OpenAI, Google and DeepSeek. Most of them give you a key: a long code that works like a password. You get it on the company's own website once you have signed up, and copy it here.\n\nTokenDance and Penguin Go need no key from you: select Connect and sign in. A model on your own computer works too.\n\nThe most capable ones usually cost more. Take a cheaper one for small jobs, and change it in the middle of a chat if you like.",
+      "用哪家的模型由你决定。DeepSeek、OpenAI、Google 这样的公司会给你一个密钥，填进来就能用。TokenDance 和 Penguin Go 点一下登录就行，装在自己电脑上的模型也能接。\n\n能力强的通常更贵。小事选便宜的，对话进行到一半也能换。",
+      "You decide whose model the AI runs on. Companies such as DeepSeek, OpenAI and Google give you a key: enter it here and their models work. TokenDance and Penguin Go only need you to sign in, and a model on your own computer works too.\n\nThe most capable ones usually cost more. Take a cheaper one for small jobs, and change it in the middle of a chat if you like.",
     ),
     caution: t(
       "用哪家的模型，对话内容就会发给哪家，费用也由它向你收。",
@@ -1020,16 +1073,16 @@ const core: MapNodeInput[] = [
     ),
     begin: [
       t(
-        "打开「模型库」。有「未连接」字样的几家，点它登录就行，不用密钥。",
-        "Open Models. Where a company shows Not connected, select that and sign in; you need no key.",
+        "打开「应用中心」里的「模型库」。有「未连接」字样的几家，点它登录就行，不用密钥。",
+        "Open Models in the App Center. Where a company shows Not connected, select that and sign in; you need no key.",
       ),
       t(
-        "别家点「设置」、「分组设置…」、「前往密钥管理」，注册后把密钥复制回来保存。",
-        "For the others: Settings, Group settings…, Manage keys. Sign up there, copy the key back here and save.",
+        "别家点齿轮、「分组设置…」、「前往密钥管理」，注册后把密钥复制回来保存。",
+        "For the others: the gear, Group settings…, Manage keys. Sign up there, copy the key back and save.",
       ),
       t(
-        "在「默认模型设置」里选一个模型，新对话就会用它。",
-        "Pick a model in Default model settings, and new chats will use it.",
+        "点「默认模型设置」选一个，新对话就会用它。",
+        "Select Default model settings and pick one. New chats will use it.",
       ),
     ],
     wires: [
@@ -1514,9 +1567,27 @@ const sidebar: MapNodeInput[] = [
     t("类似 VS Code 的本地编辑器", "A local VS Code"),
     {
       more: t(
-        "在对话旁边打开文件面板，AI 刚写好的东西马上能看：文档、图片、PDF、代码都行，文字文件可以当场改。\n\n选中一段内容，还能加进对话，请它照着改。",
-        "Open the Files panel beside the chat to see what the AI has just made: documents, pictures, PDFs or code. Text files can be edited on the spot.\n\nYou can also select a passage and add it to the chat, to say what should change.",
+        "AI 刚写好的东西，在对话旁边马上能看：文档、图片、PDF、代码、视频都行，文字文件可以当场改。\n\n选中一段内容加进对话，就能请它照着改。",
+        "See what the AI has just made without leaving the chat: documents, pictures, PDFs, code and video. Text files can be edited on the spot.\n\nSelect a passage and add it to the chat to say what should change.",
       ),
+      caution: t(
+        "在这里删除的文件不会进回收站。",
+        "A file you delete here does not go to a trash folder.",
+      ),
+      begin: [
+        t(
+          "在对话里点右上角的「右侧栏」，选「文件浏览」。",
+          "In a chat, select Right sidebar at the top right, then Files.",
+        ),
+        t(
+          "在左边的列表里点一个文件；回答里提到的文件，点一下也会在这里打开。",
+          "Pick a file in the list on the left. A file named in an answer opens here too when you select it.",
+        ),
+        t(
+          "想让 AI 改哪里，就选中那段文字，点右键，选「将选中内容添加到对话」。",
+          "To have a passage changed, select it, right-click and choose Add selection to conversation.",
+        ),
+      ],
       code: [
         at(
           "library/workspace/src/workspace-files-service.ts",
@@ -1603,9 +1674,23 @@ const sidebar: MapNodeInput[] = [
     t("对话旁的命令行", "A shell beside the chat"),
     {
       more: t(
-        "会用命令行的人，可以直接在这里输入命令，不用另开窗口。\n\n它是给你用的，和 AI 运行命令的地方分开。不会命令行也没关系，不影响用别的功能。",
-        "If you know your way around a command line, type here instead of opening another window.\n\nIt is for you, and separate from where the AI runs its own commands. If you never use a command line, you can leave it alone.",
+        "会用命令行的人，可以直接在对话旁边输入命令，不用另开窗口。关掉网页，正在运行的命令也不会停。\n\n它是给你用的，AI 看不到这里，也不能在这里输入。不会命令行也没关系，不影响用别的功能。",
+        "If you know your way around a command line, type here beside the chat instead of opening another window. A command keeps running after you close the page.\n\nIt is yours: the AI cannot see it or type in it. If you never use a command line, you can leave it alone.",
       ),
+      caution: t(
+        "在这里输入的命令直接作用于运行 PenguinHarness 的那台电脑，没有撤销。",
+        "What you type acts directly on the computer that runs PenguinHarness. There is no undo.",
+      ),
+      begin: [
+        t(
+          "打开一段已经开始的对话，点右上角的「右侧栏」，选「命令行终端」。",
+          "In a chat you have already started, select Right sidebar at the top right, then Terminal.",
+        ),
+        t(
+          "直接输入命令；要再开一个，点上面的「+」。",
+          "Type your command. Select + above it to open another one.",
+        ),
+      ],
       wires: ["file:shell-startup"],
       code: [
         at(
@@ -1677,24 +1762,24 @@ const sidebar: MapNodeInput[] = [
     {
       more: t(
         "对它说「每天早上八点写一份行业简报」，它就会按时动手，结果写在对话里。只做一次的事也可以定时间。",
-        'Tell it "write an industry brief at eight every morning" and it starts on time, with the result in the chat. It works for a single date too.',
+        'Tell it "write an industry brief at eight every morning" and it starts on time, with the result in the chat. You can also set something for one date only.',
       ),
       caution: t(
-        "到点时电脑没开，或 PenguinHarness 没在运行，这一次就跳过。",
-        "If the computer is off or PenguinHarness is not running at that time, that run is skipped.",
+        "到点时电脑没开，或 PenguinHarness 没在运行，这一次就跳过，不会补做。每次运行都会花模型费用。",
+        "If the computer is off or PenguinHarness is not running at that time, that run is skipped and not made up. Each run costs what the model costs.",
       ),
       begin: [
         t(
-          "在一段对话里打开右侧栏，选「定时任务」。",
-          "In a chat, open the right side panel and choose Scheduled tasks.",
+          "打开一段已经开始的对话，点右上角的「右侧栏」，选「定时任务」。",
+          "In a chat you have already started, select Right sidebar at the top right, then Scheduled tasks.",
         ),
         t(
-          "点「用 AI 创建」，写明做什么、什么时候做，再选「在本对话中编辑」。",
-          "Select Create with AI, say what to do and when, then Edit in this conversation.",
+          "点「用 AI 创建」，写明做什么、什么时候做，再点「在本对话中编辑」。",
+          "Select Create with AI, say what to do and when, then select Edit in this conversation.",
         ),
         t(
-          "看一遍输入框里的内容，按发送；AI 会建好，并告诉你定的时间。",
-          "Read what is in the message box and send it. The AI sets it up and tells you the time.",
+          "看一遍输入框里的内容，按发送。AI 会建好，并告诉你定的时间。",
+          "Read what is now in the message box and send it. The AI sets it up and tells you the time.",
         ),
       ],
       wires: ["skill:agent-development/penguin-orchestration"],
@@ -1812,6 +1897,20 @@ const sidebar: MapNodeInput[] = [
         "它用的是你的账号，网站会当成是你本人在操作。",
         "It works in your accounts, so a website takes what it does as done by you.",
       ),
+      begin: [
+        t(
+          "在桌面应用里打开一段对话，点右上角的「右侧栏」，选「浏览器」。",
+          "In the desktop app, open a chat, select Right sidebar at the top right, then Browser.",
+        ),
+        t(
+          "打开要用的网站，自己登录一次。",
+          "Go to the website you need and sign in yourself, once.",
+        ),
+        t(
+          "在对话里说要做什么。想自己来时点「接管」，做完点「交还给 Agent」。",
+          "Say in the chat what you want done. To step in, select Take control, then Hand back to Agent when you are finished.",
+        ),
+      ],
       wires: ["file:builtin-browser"],
       code: [
         at(
@@ -1919,8 +2018,8 @@ const sidebar: MapNodeInput[] = [
     t("在飞书、微信里派活", "Work from chat apps"),
     {
       more: t(
-        "把一段对话接到聊天软件的机器人上，在手机里就能派活、收结果。\n\n这段对话在哪台电脑上运行，哪台就要开着：可以是你自己的，也可以是一台远程机器。",
-        "Connect a chat to a bot in your messaging app, then give it work and get the results on your phone.\n\nThe computer the chat runs on has to be on. That can be your own or a remote machine.",
+        "把一段对话接到微信、飞书、QQ 或 Telegram 的机器人上，在手机里就能派活、收结果，写好的文件也会一起发来。\n\n这个功能在应用里叫「远程控制」。这段对话所在的电脑要开着。",
+        "Connect a chat to a bot in Telegram, WeChat, Feishu or QQ, then give it work and get the results on your phone, files included.\n\nIn the app this is called Remote control. The computer the chat runs on has to be on.",
       ),
       caution: t(
         "谁能给机器人发消息，谁就能指挥这段对话；别把它放进有陌生人的群。",
@@ -1928,16 +2027,16 @@ const sidebar: MapNodeInput[] = [
       ),
       begin: [
         t(
-          "在对话里发过消息后，右键点左边的它，选「远程控制」（这个功能在应用里的名字）。",
-          "In Telegram, write /newbot to @BotFather. It makes a bot for you and answers with a long code, the token.",
+          "在一段已经开始的对话上点右键，选「远程控制」。",
+          "In Telegram, send /newbot to @BotFather and follow it. It answers with a long code, the Bot Token.",
         ),
         t(
           "选「微信」，点「扫码连接」，用手机微信扫一扫并确认。",
-          "Right-click a chat you have begun and choose Remote control, the app's name for this. Paste the token under Telegram.",
+          "Right-click a chat you have started, choose Remote control, then Telegram. Paste the token and select Save.",
         ),
         t(
           "打开「启用连接」，然后在微信里给机器人发一句话。",
-          "Save, turn on Enable connection, then write to your bot in Telegram.",
+          "Turn on Enable connection, then write to your bot in Telegram.",
         ),
       ],
       code: [
