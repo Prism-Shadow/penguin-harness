@@ -1,5 +1,5 @@
 /** What the fixture's capabilities consist of. The numbers are examples, like the rest of it. */
-import type { Footprint, MapDocument, Reader, Text, Tree, TreeEntry } from "./types";
+import type { Footprint, Guide, MapDocument, Reader, Text, Tree, TreeEntry } from "./types";
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 const REPOSITORY = "https://github.com/Prism-Shadow/penguin-harness/blob/main/";
@@ -18,6 +18,11 @@ const file = (path: string, title: string, size: number): MapDocument => ({
   title: t(title, title),
   href: t(REPOSITORY + path, REPOSITORY + path),
   size,
+});
+const guide = (path: string, size: number): Guide => ({
+  href: t(REPOSITORY + path, REPOSITORY + path),
+  size: { zh: size, en: size },
+  path,
 });
 const skill = (plugin: string, name: string, always: number, used: number, further = 0) => ({
   id: `extensions/skills/${plugin}/${name}`,
@@ -268,6 +273,17 @@ export const fixtureFootprints: Record<string, Footprint> = Object.fromEntries(
       skills: skills ?? [],
       data: (data ?? []).map(idOf),
       usage,
+      guides: {
+        person: {
+          href: t(`/map/capabilities/${id}/`, `/map/capabilities/${id}/`),
+          size: { zh: 210, en: 120 },
+        },
+        agent: guide(
+          `plugins/agent-development/skills/penguin-orchestration/reference/${id}.md`,
+          2_400,
+        ),
+        developer: guide(`.agents/skills/penguin-harness-dev/reference/components/${id}.md`, 3_900),
+      },
       documents: { person: [], agent: [], developer: [], ...documents },
     },
   ]),
