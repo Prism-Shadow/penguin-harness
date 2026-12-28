@@ -430,17 +430,26 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       "一个会改动自己的 Agent，更要让人看清它改了什么、凭什么改。",
       "我们也相信，最后胜出的会是开源 AI。",
     ],
-    reasons: {
-      code: {
-        title: "代码开源",
-        desc: "PenguinHarness 采用 Apache\u00a02.0 许可证，可以阅读、修改、自己部署，也可以商用。",
-        link: "许可证",
-      },
-      models: {
-        title: "模型自选",
-        desc: "Agent 不绑定模型，在线的和本地的都能接。它学到的做法写在文件里，换了模型也还在。",
+    models: {
+      title: "深度适配各家模型，随时可换",
+      adapted: {
+        name: "深度适配",
+        desc: "直连 OpenAI、Anthropic、Google、DeepSeek、Z.ai、Moonshot 和 MiniMax 时，走的是它们各自的接口。思考等级、上下文长度和费用估算，都按你选的模型来。",
         link: "模型与 Provider",
       },
+      free: {
+        name: "自由更换",
+        desc: "每个对话单独选模型，聊到一半也能换，在线的和本地的都可以。Agent 学到的做法存成文件，换了模型也还在。",
+        link: "在对话里换模型",
+      },
+      picture: {
+        label: "模型换了，Agent 还是同一个",
+        agent: "你的 Agent",
+        files: ["提示词", "Skill", "历史版本"],
+        local: "本地模型",
+      },
+    },
+    reasons: {
       plugins: {
         title: "插件自己写",
         desc: "插件就是 npm 包。自进化算法、Skill、Hook 和应用，都可以自己写、自己发布。",
@@ -450,6 +459,11 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         title: "数据在自己手里",
         desc: "Agent、对话和设置都存在运行它的机器上。提示词和 Skill 是能直接打开的文件，每次升级前都有快照。",
         link: "配置参考",
+      },
+      code: {
+        title: "代码开源",
+        desc: "PenguinHarness 采用 Apache\u00a02.0 许可证，可以阅读、修改、自己部署，也可以商用。",
+        link: "许可证",
       },
     },
   },

@@ -5,6 +5,8 @@ description: What PenguinHarness is, what ships in the box, and where to start.
 
 Welcome to the PenguinHarness documentation. PenguinHarness is **open RSI infrastructure**: an open-source agent harness on which agents improve themselves through real work. RSI stands for recursive self-improvement. Fully automatic optimization: any model, any algorithm, any benchmark. The model stays fixed; the harness — prompts, Skills, tools, hooks — is what evolves, and every self-evolution algorithm runs on the same Benchmarks, scoreboards and snapshots. It is built as one TypeScript stack, deploys fully locally, runs on as little as a single CPU, and reaches 1000+ online and local models through one gateway.
 
+The model is your choice, and you can change it at any time. Connected directly, OpenAI, Anthropic, Google, DeepSeek, Z.ai, Moonshot and MiniMax are each called through their own API; thinking levels, context length and cost estimates follow [the model you pick](/models). Each conversation has its own model, and you can [switch it](/chat#switch-the-model) partway through. What the agent learned is kept in files and is still there on the next model.
+
 ## Get started
 
 Work through these pages in order:

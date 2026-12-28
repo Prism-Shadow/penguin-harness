@@ -430,17 +430,26 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       "An agent that changes itself owes you a clear view of what changed, and why.",
       "We also believe that in AI, open source will win in the end.",
     ],
-    reasons: {
-      code: {
-        title: "Open source",
-        desc: "PenguinHarness is licensed under Apache\u00a02.0. Read it, change it, host it yourself, or use it commercially.",
-        link: "License",
-      },
-      models: {
-        title: "Your choice of model",
-        desc: "An agent is not tied to a model; hosted and local ones both work. What it learns is kept in files, so it is still there after you switch.",
+    models: {
+      title: "Models adapted in depth, free to change",
+      adapted: {
+        name: "Adapted in depth",
+        desc: "Connected directly, OpenAI, Anthropic, Google, DeepSeek, Z.ai, Moonshot and MiniMax are each called through their own API. Thinking levels, context length and cost estimates follow the model you pick.",
         link: "Models & Providers",
       },
+      free: {
+        name: "Free to change",
+        desc: "Pick a model for each conversation, or change it halfway, hosted or local. What the agent learned is kept in files and is still there on the next model.",
+        link: "Change the model in a conversation",
+      },
+      picture: {
+        label: "The model changes; the agent stays the same",
+        agent: "Your agent",
+        files: ["Prompts", "Skills", "Past versions"],
+        local: "Local model",
+      },
+    },
+    reasons: {
       plugins: {
         title: "Plugins you can write",
         desc: "A plugin is an npm package. Self-evolution algorithms, Skills, hooks and apps can all be your own, and yours to publish.",
@@ -450,6 +459,11 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         title: "Your data in your hands",
         desc: "Agents, conversations and settings are stored on the machine that runs them. Prompts and Skills are files you can open, with a snapshot before every upgrade.",
         link: "Configuration reference",
+      },
+      code: {
+        title: "Open source",
+        desc: "PenguinHarness is licensed under Apache\u00a02.0. Read it, change it, host it yourself, or use it commercially.",
+        link: "License",
       },
     },
   },
