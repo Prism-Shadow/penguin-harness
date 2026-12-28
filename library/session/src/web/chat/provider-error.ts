@@ -13,6 +13,7 @@
  *
  * Null when the message does not say (the sentence: the message as it came): nothing is guessed.
  */
+import { redactSecrets } from "@prismshadow/penguin-web/internal";
 
 const LEADING_STATUS = /^\s*(?:HTTP\s*)?([1-5]\d\d)(?!\d)\b/i;
 const NAMED_STATUS =
@@ -145,11 +146,11 @@ const ADDED_CODE =
   / \([a-z]+(?:_[a-z]+)*_(?:error|exceeded|found|quota|denied|parameter|value|request|api_key|unsupported|failed|disabled|expired|reached|verification)\)$/;
 
 /**
- * The provider's sentence as a notice can show it, once and without a status, a code, a page or a
- * body; null for none. Only what came in a body or after an HTTP status is the provider's: any
- * other message is what an SDK or Node says of an answer it could not use.
+ * The provider's sentence, once and without a status, a code, a page or a body; null for none.
+ * Only what came in a body or after an HTTP status is the provider's: any other message is what an
+ * SDK or Node says of an answer it could not use.
  */
-export function providerSentenceOf(message: string | undefined): string | null {
+function sentenceIn(message: string | undefined): string | null {
   const whole = (message ?? "").replace(ASKED_WAIT, "").trim();
   const said = providerWordsOf(whole);
   if (said === whole && !LEADING_STATUS.test(whole)) return null;
@@ -162,6 +163,12 @@ export function providerSentenceOf(message: string | undefined): string | null {
   return words === "" || SDK_WORDS.test(words) || isWebPage(words) || /^[[{]/.test(words)
     ? null
     : words;
+}
+
+/** The provider's sentence as a notice can show it: without a key or password that it repeats. */
+export function providerSentenceOf(message: string | undefined): string | null {
+  const words = sentenceIn(message);
+  return words === null ? null : redactSecrets(words);
 }
 
 /** Whether a refusal says that the key lacks the right to what was asked for: in the sentence, for the body's own word for a 403 is "permission" whatever the cause. */
@@ -189,7 +196,7 @@ export function namesRate(message: string | undefined): boolean {
  * through ("this model is only supported in v1/responses").
  */
 export function missesModel(message: string | undefined): boolean {
-  const words = providerSentenceOf(message) ?? "";
+  const words = sentenceIn(message) ?? "";
   return /^model: \S+$/i.test(words) || (/\bmodels?\b|模型/i.test(words) && mayBeMissing(message));
 }
 
