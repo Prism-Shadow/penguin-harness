@@ -56,13 +56,8 @@ import {
 } from "@prismshadow/penguin-core";
 import type { IconImage, PageSource } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Log,
-  Paths,
-} from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Clock, Config, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
@@ -417,7 +412,7 @@ export class WorkbenchService implements Workbenches {
     return new AgentStateRepo({
       gitdir: agentStateRepoDir(agentDir(this.paths.root, projectId, agentId)),
       now: () => this.clock.now(),
-      log: (line) => this.log.line(`[workbenches] ${projectId}/${agentId}: ${line}`),
+      log: (line) => this.log.info(`${projectId}/${agentId}: ${line}`),
       engine: this.engines.current(),
     });
   }
@@ -427,7 +422,7 @@ export class WorkbenchService implements Workbenches {
     try {
       return await read();
     } catch (err) {
-      this.log.line(`[workbenches] ${k}: history not read: ${messageOf(err)}`);
+      this.log.error(`${k}: history not read: ${messageOf(err)}`);
       throw new HttpError(
         500,
         "workbench_history_unreadable",
@@ -880,9 +875,7 @@ export class WorkbenchService implements Workbenches {
           try {
             await fs.promises.rename(staged, folder.dir);
           } catch (restoreErr) {
-            this.log.line(
-              `[workbenches] ${k}: restore after failed remove failed: ${messageOf(restoreErr)}`,
-            );
+            this.log.warn(`${k}: restore after failed remove failed: ${messageOf(restoreErr)}`);
             throw new AggregateError(
               [err, restoreErr],
               `Failed to remove workbench ${workbenchId} and could not restore original folder from ${staged}.`,
@@ -898,7 +891,7 @@ export class WorkbenchService implements Workbenches {
             retryDelay: 100,
           })
           .catch((err: unknown) => {
-            this.log.line(`[workbenches] ${k}: ${staged} not removed: ${messageOf(err)}`);
+            this.log.warn(`${k}: ${staged} not removed: ${messageOf(err)}`);
           });
       } finally {
         this.removing.delete(k);
@@ -914,7 +907,7 @@ export class WorkbenchService implements Workbenches {
         [root, workbenchStateDir(root, projectId, agentId, folder.id)] as const,
       ]) {
         await removeBelow(base, dir).catch((err: unknown) => {
-          this.log.line(`[workbenches] ${k}: ${dir} not removed: ${messageOf(err)}`);
+          this.log.warn(`${k}: ${dir} not removed: ${messageOf(err)}`);
         });
       }
       this.forget(projectId, agentId, folder.id);
@@ -940,7 +933,7 @@ export class WorkbenchService implements Workbenches {
         await this.migrate(projectId, agentId);
       } catch (err) {
         unavailable?.agents.push(agentId);
-        this.log.line(`[workbenches] ${projectId}/${agentId}: ${messageOf(err)}`);
+        this.log.warn(`${projectId}/${agentId}: ${messageOf(err)}`);
         continue;
       }
       // An edit made while the App Center is open loads, and the load is announced.
@@ -1202,7 +1195,7 @@ export class WorkbenchService implements Workbenches {
     try {
       return openUiRuntime(this.webFiles());
     } catch (err) {
-      this.log.line(`[workbenches] ${messageOf(err)}`);
+      this.log.warn(messageOf(err));
       return null;
     }
   }
@@ -1548,7 +1541,7 @@ export class WorkbenchService implements Workbenches {
         channels: this.channels,
         statusOf: (sessionId) => this.runner.statusOf(sessionId),
         now: () => this.clock.now().getTime(),
-        log: (line) => this.log.line(`[workbench ${folder.id}] ${line}`),
+        log: (line) => this.log.info(`[workbench ${folder.id}] ${line}`),
       });
       subscriptions = own;
       let treeDisposed = false;
@@ -1596,7 +1589,7 @@ export class WorkbenchService implements Workbenches {
       };
     } catch (err) {
       const error = messageOf(err);
-      this.log.line(`[workbenches] ${k}@${folder.revision}: ${error}`);
+      this.log.error(`${k}@${folder.revision}: ${error}`);
       // A tree booted before the throw serves nobody: nothing holds it, so it is let go here
       // rather than left behind. The previous instance keeps answering — it was never
       // disposed, because that only happens once the new one is in place.
@@ -1650,8 +1643,8 @@ export class WorkbenchService implements Workbenches {
     });
     pruneBuilds(folder.dir, folder.revision);
     if (folder.refused.length > 0) {
-      this.log.line(
-        `[workbenches] ${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
+      this.log.warn(
+        `${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
       );
     }
     await this.recordRevision(projectId, agentId, folder, by);
@@ -1792,7 +1785,7 @@ export class WorkbenchService implements Workbenches {
         await writeState(folder.dir, next ?? null);
         state = next ?? null;
       },
-      log: (message: string) => service.log.line(`[workbench ${folder.id}] ${message}`),
+      log: (message: string) => service.log.info(`[workbench ${folder.id}] ${message}`),
     };
   }
 
@@ -1814,8 +1807,8 @@ export class WorkbenchService implements Workbenches {
       // Exactly the bytes that loaded: an edit since then is the next load's version.
       const files = await readLoadedSource(folder);
       if (files === null) {
-        this.log.line(
-          `[workbenches] ${k}@${folder.revision}: version not recorded: the files changed after they were read`,
+        this.log.warn(
+          `${k}@${folder.revision}: version not recorded: the files changed after they were read`,
         );
         return;
       }
@@ -1828,9 +1821,7 @@ export class WorkbenchService implements Workbenches {
       if (this.unrecorded.get(k)?.revision === folder.revision) this.unrecorded.delete(k);
     } catch (err) {
       this.unrecorded.set(k, { revision: folder.revision, by });
-      this.log.line(
-        `[workbenches] ${k}@${folder.revision}: version not recorded: ${messageOf(err)}`,
-      );
+      this.log.warn(`${k}@${folder.revision}: version not recorded: ${messageOf(err)}`);
     }
   }
 
@@ -1948,9 +1939,7 @@ export class WorkbenchService implements Workbenches {
       watcher.close();
       this.watchers.delete(k);
       // Watch before scanning: edits made during the first load must still be noticed.
-      void this.list(projectId, agentId).catch((err) =>
-        this.log.line(`[workbenches] ${k}: ${messageOf(err)}`),
-      );
+      void this.list(projectId, agentId).catch((err) => this.log.warn(`${k}: ${messageOf(err)}`));
     };
     const watcher = { close: () => fs.unwatchFile(declared, appeared) };
     try {
@@ -1979,7 +1968,7 @@ export class WorkbenchService implements Workbenches {
           }
           // Switched off between the check and the load: nothing to do.
           if (err instanceof WorkbenchDisabled) return;
-          this.log.line(`[workbenches] ${k}: ${messageOf(err)}`);
+          this.log.warn(`${k}: ${messageOf(err)}`);
         });
       }, WATCH_SETTLE_MS),
     );

@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-auth",
   "version": "0.2.23",
-  "description": "The auth domain: the Users, AuthSessions, Auth and Admin mechanisms, the SessionVia vocabulary, the UserInfo view, the users/auth_sessions repos, and what an account keeps beside its preferences (the UserDraftsStore and BackgroundImageStore mechanisms and their repos). A library package - the server imports it; nothing here imports the server.",
+  "description": "The auth domain: the AuthSessions, Auth and Admin mechanisms, the SessionVia vocabulary, the auth_sessions repo, and account data (UserDraftsStore and BackgroundImageStore). User identity lives in @prismshadow/penguin-library-principal.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -72,10 +72,6 @@
       "types": "./dist/repos/user-drafts.d.ts",
       "import": "./dist/repos/user-drafts.js"
     },
-    "./repos/users": {
-      "types": "./dist/repos/users.d.ts",
-      "import": "./dist/repos/users.js"
-    },
     "./repos": {
       "types": "./dist/repos/index.d.ts",
       "import": "./dist/repos/index.js"
@@ -134,6 +130,7 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "hono": "^4.13.24"
   },
