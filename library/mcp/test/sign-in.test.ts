@@ -160,13 +160,18 @@ describe("the page the person is sent to", () => {
 
 describe("servers by name", () => {
   let contacted: string[];
-  let answers: Record<string, string | undefined>;
+  let answers: Record<string, string | string[] | undefined>;
 
   /** The same two servers under names: `corp` is in the private network, `here` this machine. */
   function named(server: string, signIn: string, options: { proxied?: boolean } = {}): void {
     world.close();
     contacted = [];
-    answers = { example: "93.184.216.34", corp: "10.0.0.5", here: "127.0.0.1" };
+    answers = {
+      example: "93.184.216.34",
+      corp: "10.0.0.5",
+      here: "127.0.0.1",
+      local: ["fe80::1%en0", "169.254.7.7", "192.168.1.5"],
+    };
     const address = (host: string) => answers[host.split(".").at(-1)!];
     world = new McpWorld(answeredWith(address, { ...options, contacted }));
     const url = `${server}:${new URL(mcp.url).port}/mcp`;
@@ -188,6 +193,7 @@ describe("servers by name", () => {
     ["http://mcp.corp", "https://login.corp"],
     ["http://mcp.corp", "https://login.example"],
     ["http://mcp.here", "https://login.example"],
+    ["http://nas.local", "https://login.example"],
     ["https://mcp.corp", "https://login.corp"],
   ])("%s is signed in to at %s", async (server, signIn) => {
     named(server, signIn);
@@ -230,6 +236,12 @@ describe("servers by name", () => {
     named("http://mcp.example", "https://login.example");
     mcp.guarded = false;
     expect(await world.state(true)).toBe("not_needed");
+  });
+
+  it("a link-local address alone is no private network", async () => {
+    named("http://nas.local", "https://login.example");
+    answers["local"] = ["fe80::1%en0"];
+    expect(await refusal()).toEqual({ status: 422, code: "mcp_oauth_https_needed" });
   });
 
   it("behind a proxy nobody knows where a plain http name leads", async () => {

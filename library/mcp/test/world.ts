@@ -29,14 +29,16 @@ let worlds = 0;
  * them to a proxy.
  */
 export function answeredWith(
-  address: (host: string) => string | undefined,
+  address: (host: string) => string | readonly string[] | undefined,
   { contacted = [], proxied = false }: { contacted?: string[]; proxied?: boolean } = {},
 ): GuardedFetchOptions {
   return {
     lookup: async (host) => {
       const found = address(host);
       if (found === undefined) throw new Error("ENOTFOUND");
-      return [{ address: found, family: 4 }];
+      return [found]
+        .flat()
+        .map((address) => ({ address, family: net.isIP(address.split("%")[0]!) }));
     },
     openDispatcher: (resolve) =>
       new Agent({

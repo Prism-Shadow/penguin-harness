@@ -142,9 +142,13 @@ export class GuardedFetch {
       const dispatcher = this.openDispatcher((hostname, asked, callback) => {
         this.lookup(hostname).then(
           (found) => {
+            // A `.local` name often has a link-local address beside its real one. That says nothing
+            // about where the server is, and isn't needed to reach it.
+            const hasLocal = found.some(({ address }) => isLocal(zoneOfAddress(address)));
             const usable = found.filter(({ address }) => {
               const zone = zoneOfAddress(address);
               if (isPlain && !isLocal(zone)) return false;
+              if (hasLocal && zone === "forbidden") return false;
               return own || admits(policy, zone);
             });
             if (own && hostname === url.hostname) {
