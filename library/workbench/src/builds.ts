@@ -126,7 +126,8 @@ export class WorkbenchBuilds {
 
   /**
    * The output of `folder`: the kept one when it is still what compiling would give, else
-   * compiled now. `fresh` compiles in any case. Throws the load's error.
+   * compiled now. `fresh` compiles in any case. Throws the load's error. `check` runs right before
+   * the compiler writes into the folder: it throws when the folder has gone, so none is made again.
    */
   async build(
     agentDir: string,
@@ -134,6 +135,7 @@ export class WorkbenchBuilds {
     source: readonly SourceFile[],
     questions: IfaceQuestion[],
     fresh: boolean,
+    check: () => void = () => undefined,
   ): Promise<Build> {
     const nodeTypes = nodeTypesRoot(this.host.assets());
     const web = this.host.web();
@@ -154,14 +156,17 @@ export class WorkbenchBuilds {
       const kept = await this.kept(agentDir, folder, keyFor(harnessIdentity(folder.dir)));
       if (kept !== null) return kept;
     }
-    const output = await this.compile({
-      folder,
-      source: new Map(source.map((file) => [file.rel, file.body])),
-      questions,
-      nodeTypes,
-      web,
-      now: this.host.now(),
-    });
+    const output = await this.compile(
+      {
+        folder,
+        source: new Map(source.map((file) => [file.rel, file.body])),
+        questions,
+        nodeTypes,
+        web,
+        now: this.host.now(),
+      },
+      check,
+    );
     const whole = output.closed && folder.unread.length === 0;
     return this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null);
   }
@@ -171,8 +176,9 @@ export class WorkbenchBuilds {
     await fs.rm(recordFile(agentDir, id), { force: true });
   }
 
-  private async compile(job: BuildJob): Promise<BuildOutput> {
+  private async compile(job: BuildJob, check: () => void): Promise<BuildOutput> {
     const ts = await loadTypeScript(this.host.assets());
+    check();
     return buildWorkbench(ts, this.host.platform(), this.host.keys, job);
   }
 
