@@ -13,6 +13,7 @@ import {
   InteractiveSession,
 } from "@prismshadow/penguin-cli-runtime/interactive/session";
 import {
+  controlName,
   formatThinkingOutcome,
   parseSlashCommand,
 } from "@prismshadow/penguin-cli-runtime/interactive/slash-commands";
@@ -125,8 +126,14 @@ export async function runChatRepl(opts: InteractiveLaunchOptions, t: Messages): 
     return true;
   };
 
-  // Typed while a run is followed: sent via `steerIfBusy`, never awaited by the prompt.
+  // Typed while a run is followed: sent via `steerIfBusy`, never awaited by the prompt. A
+  // control is refused, over a pipe too: the notice names it, so no line is lost silently.
   const steer = (text: string): void => {
+    const control = controlName(text);
+    if (control !== null) {
+      renderer.printSubmissionResult(t.controlRefusedMidRun(control));
+      return;
+    }
     session
       .postMessage(text, { busyMode: "steer" })
       .then((response) => reportPostResult(text, response))
@@ -184,8 +191,8 @@ export async function runChatRepl(opts: InteractiveLaunchOptions, t: Messages): 
       const command = parseSlashCommand(text);
       if (command?.kind === "exit") break;
 
-      // Instant local commands (no Task runs, state stays idle). Typed mid-run they are
-      // steering text. Before the first message they change what the Session is created with.
+      // Instant local commands (no Task runs, state stays idle). Typed mid-run they are refused
+      // (`steer`). Before the first message they change what the Session is created with.
       if (command?.kind === "thinking") {
         const outcome = await session.applyThinkingCommand(command.result);
         out.write(`${formatThinkingOutcome(outcome, t).join("\n")}\n`);

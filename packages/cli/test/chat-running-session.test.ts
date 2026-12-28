@@ -6,6 +6,10 @@
  *   `chat --resume` comes to it, then the chat shows the history, the run so far and the rest of
  *   it, and gives the prompt back once the run ends; nothing is refused.
  * - Given a resumed running Task, when a line is typed, then it steers the Task.
+ * - Given a resumed running Task, when a control (`/compact`, `/goal …`) is typed on a terminal or
+ *   comes over a pipe, then the chat refuses it by name and nothing reaches the server; once the
+ *   run ends it works again.
+ * - Given a resumed running Task, when a path or an unknown command is typed, then it steers.
  * - Given a narrow terminal, editing a steering message shows its localized prompt before
  *   submission, preserves cursor edits, and keeps streamed output out of the draft.
  * - Given an unfinished steering draft, an approval answer and more typing in the same input
@@ -196,6 +200,52 @@ describe("chat --resume on a Session that is still running", () => {
     await endAndExit(chat, session);
     expect(session.tasks).toEqual([]);
   });
+
+  it.each([
+    ["on a terminal", true, "\r"],
+    ["over a pipe", false, "\n"],
+  ] as const)("refuses controls %s instead of steering with them", async (_name, tty, enter) => {
+    const session = runningSession();
+    const chat = await resumeRunning(tty);
+    const posts = (): string[] =>
+      server.requests.filter((r) => r.method !== "GET").map((r) => r.path.split("/").at(-1)!);
+    for (const [line, control] of [
+      ["/compact", "/compact"],
+      ["/clear", "/clear"],
+      ["/goal", "/goal"],
+      ["/goal:500k fix the tests", "/goal"],
+      ["/switch-model openai gpt-x", "/switch-model"],
+      ["/thinking high", "/thinking"],
+      ["/verbose", "/verbose"],
+    ] as const) {
+      const refused = chat.next(t.controlRefusedMidRun(control));
+      chat.type(`${line}${enter}`);
+      await refused();
+    }
+    expect(posts()).toEqual([]);
+
+    // The next line still steers, and the control works once the run is over.
+    chat.type(`go on${enter}`);
+    await vi.waitFor(() => expect(steerTexts(session)).toEqual(["go on"]));
+    const prompt = chat.next("> ");
+    endRun(session);
+    await prompt();
+    chat.type(`/compact${enter}`);
+    await vi.waitFor(() => expect(posts()).toEqual(["tasks", "compact"]));
+    chat.type(`/exit${enter}`);
+    await chat.done;
+  });
+
+  it.each(["/usr/bin/x is broken", "/goals are unclear", "/new", "/nope", "/compact now please"])(
+    "still steers with %s, which names no control",
+    async (line) => {
+      const session = runningSession();
+      const chat = await resumeRunning();
+      chat.type(`${line}\n`);
+      await vi.waitFor(() => expect(steerTexts(session)).toEqual([line]));
+      await endAndExit(chat, session);
+    },
+  );
 
   it.each([
     ["en", "> Steer "],

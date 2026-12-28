@@ -54,6 +54,16 @@ export function parseSlashCommand(text: string): ParsedSlashCommand | null {
   return null;
 }
 
+/**
+ * The control a line names, as typed (`/compact`, `/goal`), or null for text meant for the model:
+ * a path, an unknown command, an ordinary message. A client carries a control out or refuses it,
+ * and never sends it as steering.
+ */
+export function controlName(text: string): string | null {
+  if (parseSlashCommand(text) === null) return null;
+  return /^\/[a-z-]+/.exec(text)?.[0] ?? null;
+}
+
 export type ComposerModeResolution =
   | { matched: false }
   | { matched: true; name: string; command: string; enabled: boolean; body: string };
