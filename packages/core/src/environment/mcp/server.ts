@@ -23,7 +23,14 @@ import {
   wantsSignIn,
   wasNotRun,
 } from "./errors.js";
-import { describeError, redact, redactError, vaultValues, type GivenValue } from "./redaction.js";
+import {
+  describeError,
+  redact,
+  redactError,
+  redactStrings,
+  vaultValues,
+  type GivenValue,
+} from "./redaction.js";
 import { createTransport, type McpSpawnOptions } from "./transport.js";
 
 /**
@@ -71,13 +78,17 @@ export class McpServerClient {
   /** Access tokens this connection was handed, so an answer that repeats one is cleaned of it. */
   private readonly tokens = new Set<string>();
   private live: McpConnection | null = null;
+  /** Calls on their way, by the connection they were sent over; one taken out of use closes when its last has settled. */
+  private readonly running = new Map<McpConnection, number>();
+  /** Connections out of use that still carry calls. */
+  private readonly retired = new Set<McpConnection>();
   private attempt: Attempt | null = null;
   private catalog: readonly Tool[] = [];
   /** The connection whose tool list is being read again, and whether it changed once more meanwhile. */
   private refreshing: { connection: McpConnection; again: boolean } | null = null;
   private refused: McpAuthChallenge | null = null;
-  /** Why the last connection was lost, as it follows the words "closed its connection". */
-  private lossReason = "";
+  /** Why a connection was lost, where that is known. */
+  private readonly losses = new WeakMap<McpConnection, string>();
   private closed = false;
 
   constructor(
@@ -161,6 +172,11 @@ export class McpServerClient {
       onUnauthorized: (challenge) => auth.onUnauthorized(challenge),
       onInsufficientScope: (challenge) => auth.onInsufficientScope?.(challenge),
     };
+  }
+
+  /** What the server sent as part of a tool's definition, without the values it was given; the very object when it holds none. */
+  withoutGiven<T>(definition: T): T {
+    return redactStrings(definition, this.given());
   }
 
   /** What the server was given, for cleaning its answers. */
@@ -322,12 +338,18 @@ export class McpServerClient {
 
   /** The connection ended without us ending it. */
   private lost(connection: McpConnection, reason: string | undefined): void {
+    if (reason !== undefined) this.losses.set(connection, reason);
     if (this.live !== connection) return;
     this.live = null;
-    this.lossReason = reason !== undefined ? ` (${reason})` : "";
     this.host.warn(
-      `MCP server "${this.name}" closed its connection${this.lossReason}; it is connected again when it is next used.`,
+      `MCP server "${this.name}" closed its connection${this.whyLost(connection)}; it is connected again when it is next used.`,
     );
+  }
+
+  /** The reason of a loss as it follows the words "closed its connection". */
+  private whyLost(connection: McpConnection): string {
+    const reason = this.losses.get(connection);
+    return reason !== undefined ? ` (${reason})` : "";
   }
 
   /**
@@ -339,20 +361,20 @@ export class McpServerClient {
     args: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<{ result: CallToolResult; tool: Tool | undefined; given: GivenValue[] }> {
-    let connection = await this.connectForCall(signal);
+    const connection = await this.connectForCall(signal);
     let sent;
     try {
       sent = await this.send(connection, tool, args, signal);
     } catch (err) {
       const { sessionId } = connection.transport;
       if (signal?.aborted || !wasNotRun(err, sessionId)) {
-        if (refusedSession(err, sessionId)) this.drop(connection);
-        throw this.callError(err, signal);
+        if (refusedSession(err, sessionId)) this.retire(connection);
+        throw this.callError(err, connection, signal);
       }
-      this.drop(connection);
-      connection = await this.connectForCall(signal);
-      sent = await this.send(connection, tool, args, signal).catch((again: unknown) => {
-        throw this.callError(again, signal);
+      this.retire(connection);
+      const next = await this.connectForCall(signal);
+      sent = await this.send(next, tool, args, signal).catch((again: unknown) => {
+        throw this.callError(again, next, signal);
       });
     }
     this.refused = null;
@@ -372,7 +394,7 @@ export class McpServerClient {
   }
 
   private async send(
-    { client }: McpConnection,
+    connection: McpConnection,
     name: string,
     args: Record<string, unknown>,
     signal: AbortSignal | undefined,
@@ -385,23 +407,32 @@ export class McpServerClient {
       const { outputSchema: _checkedByUs, ...rest } = tool;
       definition = rest;
     }
-    const result = await client.callTool(
-      { name, arguments: args },
-      {
-        timeout: MAX_SDK_TIMEOUT_MS,
-        ...(signal ? { signal } : {}),
-        ...(definition !== undefined ? { toolDefinition: definition } : {}),
-      },
-    );
-    return { result, tool };
+    this.running.set(connection, (this.running.get(connection) ?? 0) + 1);
+    try {
+      const result = await connection.client.callTool(
+        { name, arguments: args },
+        {
+          timeout: MAX_SDK_TIMEOUT_MS,
+          ...(signal ? { signal } : {}),
+          ...(definition !== undefined ? { toolDefinition: definition } : {}),
+        },
+      );
+      return { result, tool };
+    } finally {
+      this.settled(connection);
+    }
   }
 
-  private callError(err: unknown, signal: AbortSignal | undefined): unknown {
+  private callError(
+    err: unknown,
+    connection: McpConnection,
+    signal: AbortSignal | undefined,
+  ): unknown {
     if (signal?.aborted) return redactError(err, this.given());
     if (connectionClosed(err)) {
       return new SdkError(
         SdkErrorCode.ConnectionClosed,
-        `MCP server "${this.name}" closed its connection during the call${this.lossReason}. The call was not sent again: it may have taken effect.`,
+        `MCP server "${this.name}" closed its connection during the call${this.whyLost(connection)}. The call was not sent again: it may have taken effect.`,
       );
     }
     if (wantsSignIn(err)) return this.connectError(err);
@@ -409,25 +440,38 @@ export class McpServerClient {
     return explained !== undefined ? new Error(explained) : redactError(err, this.given());
   }
 
-  /** Lets go of a connection that no longer serves. */
-  private drop(connection: McpConnection): void {
+  /** Takes a connection out of use: the next call opens another, and those on their way keep this one. */
+  private retire(connection: McpConnection): void {
     if (this.live === connection) this.live = null;
-    void connection.client.close().catch(() => {});
+    if (this.running.has(connection)) this.retired.add(connection);
+    else void connection.client.close().catch(() => {});
   }
 
-  /** Ends the connection or the attempt at one; the next use connects anew. */
-  disconnect(): void {
+  private settled(connection: McpConnection): void {
+    const left = this.running.get(connection)! - 1;
+    if (left > 0) return void this.running.set(connection, left);
+    this.running.delete(connection);
+    if (this.retired.delete(connection)) void connection.client.close().catch(() => {});
+  }
+
+  /** Every open connection, none of them in use any more. */
+  private release(): McpConnection[] {
     if (this.attempt) this.abandon(this.attempt);
-    if (this.live) this.drop(this.live);
+    const open = [...this.retired, ...(this.live ? [this.live] : [])];
+    this.retired.clear();
+    this.live = null;
+    return open;
+  }
+
+  /** Ends the connection or the attempt at one, and the calls on their way with it; the next use connects anew. */
+  disconnect(): void {
+    for (const { client } of this.release()) void client.close().catch(() => {});
   }
 
   /** Ends everything for good, child process included. Idempotent. */
   async close(): Promise<void> {
     this.closed = true;
-    if (this.attempt) this.abandon(this.attempt);
-    const { live } = this;
-    this.live = null;
-    await live?.client.close();
+    await Promise.all(this.release().map(({ client }) => client.close()));
   }
 }
 

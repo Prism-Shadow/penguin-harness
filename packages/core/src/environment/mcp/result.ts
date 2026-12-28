@@ -1,14 +1,17 @@
 /** Turns an MCP tool result into what the model reads: text, images and a note. */
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
-import { redact, type GivenValue } from "./redaction.js";
+import { redact, redactResult, type GivenValue } from "./redaction.js";
 import { schemaProblem } from "./schema-check.js";
+
+/** Longest account of how a result breaks its schema (chars): a long list breaks it once per row. */
+const MISMATCH_LIMIT = 300;
 
 export interface ProjectedResult {
   text: string;
   images: string[];
   /** The tool itself reported a failure (`isError`). */
   failed: boolean;
-  /** What the harness adds outside the output's length limit. */
+  /** What the harness says about the result. */
   note?: string;
 }
 
@@ -20,10 +23,11 @@ export function projectToolResult(
 ): ProjectedResult {
   const rendered = renderCallToolResult(result);
   const failed = result.isError === true;
+  const clean = failed ? redact : redactResult;
   const text =
     rendered.text === "" && failed && rendered.images.length === 0
       ? "[tool reported an error with no message]"
-      : redact(rendered.text, given);
+      : clean(rendered.text, given);
   const mismatch = failed ? undefined : outputMismatch(result, tool);
   return {
     text,
@@ -31,10 +35,14 @@ export function projectToolResult(
     failed,
     ...(mismatch !== undefined
       ? {
-          note: `[warning: this result doesn't match the tool's output schema: ${redact(mismatch, given)}]`,
+          note: `[warning: this result doesn't match the tool's output schema: ${shorten(clean(mismatch, given))}]`,
         }
       : {}),
   };
+}
+
+function shorten(text: string): string {
+  return text.length <= MISMATCH_LIMIT ? text : `${text.slice(0, MISMATCH_LIMIT - 1)}…`;
 }
 
 /**

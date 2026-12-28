@@ -12,7 +12,7 @@ import type { McpAuthChallenge } from "./auth.js";
 export const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 
 export interface ServerFetchOptions {
-  /** The server's address: the entry's headers go to its origin only. */
+  /** The server's address: the entry's headers go to its origin, and to nobody else (see {@link sameServer}). */
   url: string;
   headers?: Record<string, string>;
   onChallenge?: (challenge: McpAuthChallenge) => void;
@@ -21,10 +21,10 @@ export interface ServerFetchOptions {
 }
 
 export function serverFetch(options: ServerFetchOptions): FetchLike {
-  const { origin } = new URL(options.url);
+  const server = new URL(options.url);
   return async (url, init) => {
     const headers = new Headers(init?.headers);
-    if (new URL(url).origin === origin) {
+    if (sameServer(server, new URL(url))) {
       for (const [key, value] of Object.entries(options.headers ?? {})) {
         if (!headers.has(key)) headers.set(key, value);
       }
@@ -35,6 +35,18 @@ export function serverFetch(options: ServerFetchOptions): FetchLike {
     if (challenge) options.onChallenge?.(challenge);
     return bounded(response, options.onOversize);
   };
+}
+
+/**
+ * The server's own origin, or the https one of the same host with both at their default ports:
+ * where a server at an http address sends its clients on to, and the SDK follows.
+ */
+function sameServer(server: URL, target: URL): boolean {
+  if (target.origin === server.origin) return true;
+  const upgraded = server.protocol === "http:" && target.protocol === "https:";
+  return (
+    upgraded && target.hostname === server.hostname && server.port === "" && target.port === ""
+  );
 }
 
 /** What `response` says about the credential, when it refuses one. */

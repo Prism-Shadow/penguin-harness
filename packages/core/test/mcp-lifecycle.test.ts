@@ -11,6 +11,9 @@
  *   given and the next one takes the new list, without a new process.
  * - Given two callers waiting for one server, it is started once, and one giving up leaves the
  *   other its connection.
+ * - Given a connect phase that is cancelled, somebody else waiting for the same server gets it.
+ * - Given a provider that was closed, servers configured later are never started.
+ * - Given several calls after a server died, they share one new process.
  * - Given a result that repeats a vault value — in text, an embedded resource, a link, the
  *   structured content or a tool error — the model reads its `${KEY}` reference instead.
  * - Given a server that speaks only protocol revision 2026-07-28, over stdio or HTTP, its tools
@@ -176,6 +179,33 @@ describe("MCP servers over the life of a Session", () => {
     expect(server.connected).toBe(false);
     await server.connect();
     expect(server.tools.length).toBeGreaterThan(0);
+  });
+
+  it("leaves a server to whoever else waits for it when the connect phase is cancelled", async () => {
+    provider = new McpToolProvider([odd()], { warn: () => {} });
+    const elsewhere = provider.server("odd")!.call("pid", {});
+    const phase = provider.listTools();
+    provider.cancelConnect();
+    await expect(phase).rejects.toThrow("cancelled");
+    expect((await elsewhere).result.isError).not.toBe(true);
+    expect(await provider.listTools()).not.toEqual([]);
+    expect(await logged("start")).toBe(1);
+  });
+
+  it("starts nothing that is configured after it was closed", async () => {
+    provider = new McpToolProvider([], { warn: () => {} });
+    await provider.close();
+    provider.reconfigure([odd()]);
+    expect(await provider.listTools()).toEqual([]);
+    expect(provider.pendingServerNames()).toEqual(["odd"]);
+  });
+
+  it("starts one process for several calls after a death", async () => {
+    open([odd()]);
+    await call("mcp__odd__die");
+    const pids = await Promise.all([1, 2, 3].map(() => call("mcp__odd__pid")));
+    expect(new Set(pids.map(({ output }) => output)).size).toBe(1);
+    expect(await logged("start")).toBe(2);
   });
 
   it.each(["leak", "leak_structured", "leak_error"])(
