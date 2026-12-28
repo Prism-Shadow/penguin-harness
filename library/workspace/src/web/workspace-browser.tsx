@@ -184,8 +184,8 @@ import {
   useDockCovered,
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
-import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-frame";
-import { useRunningApps } from "./page-workspace/workbench-directory";
+import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web";
+import { useAgentWorkbenches } from "./use-agent-workbenches";
 import type {
   FilesScope,
   DragSignal,
@@ -505,7 +505,7 @@ export function WorkspaceBrowser({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
   const owner = active && scope.kind === "session" ? fileAgent : undefined;
-  const { rows: apps } = useRunningApps(owner?.projectId, owner?.agentId, files.machineId);
+  const { rows: apps } = useAgentWorkbenches(owner?.projectId, owner?.agentId, files.machineId);
   const handlerFor = useCallback(
     (name: string) => {
       if (!apps || !name.includes(".")) return;

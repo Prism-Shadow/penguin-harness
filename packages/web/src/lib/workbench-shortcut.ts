@@ -8,7 +8,7 @@
  */
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import type { RunningShortcut } from "./running-apps";
-import { workbenchAppPath } from "./workbench-tabs";
+import { workbenchAppPath, workbenchTabsOf } from "./workbench-tabs";
 
 export function shortcutOfWorkbench(
   projectId: string,
@@ -16,7 +16,7 @@ export function shortcutOfWorkbench(
   workbench: WorkbenchInfo,
   machineId: string | null,
 ): RunningShortcut {
-  const first = workbench.tabs.find((tab) => !tab.readExtensions?.length);
+  const first = workbenchTabsOf([workbench], machineId)[0];
   const declared = workbench.appCenter;
   const titleZh = declared?.titleZh ?? first?.titleZh;
   const tab = declared?.tab ?? first?.key;

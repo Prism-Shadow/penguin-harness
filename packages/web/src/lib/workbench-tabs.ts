@@ -100,12 +100,8 @@ export function workbenchTabsOf(
 ): WorkbenchTab[] {
   return workbenches.flatMap((w) =>
     w.tabs.flatMap((tab): WorkbenchTab[] => {
-      if (
-        extension === undefined
-          ? tab.readExtensions?.length
-          : !tab.readExtensions?.includes(extension)
-      )
-        return [];
+      const reads = Array.isArray(tab.readExtensions) ? tab.readExtensions : [];
+      if (extension === undefined ? reads.length : !reads.includes(extension)) return [];
       const shared = {
         tabId: w.id + "/" + tab.key,
         workbenchId: w.id,
