@@ -598,6 +598,38 @@ describe("persistence", () => {
     },
   );
 
+  it("gives an account its pages back, and another account none of them", async () => {
+    localStorage.clear();
+    const pages = () => JSON.stringify(stored()).includes("Board");
+    const one = await anotherWindow();
+    one.setDockUser("ana");
+    pair(one, "conv-1", board);
+    one.openNativePanel("trace", "right");
+    const two = await anotherWindow();
+    // Signed out and in again, with or without a reload.
+    one.setDockUser("ana");
+    const reloaded = await anotherWindow();
+    reloaded.setDockUser("ana");
+    for (const d of [one, reloaded]) {
+      d.setDockScope("conv-1");
+      expect(right(d)).toEqual([":" + board.id, "trace"]);
+    }
+
+    one.setDockUser("bo");
+    expect(pages()).toBe(false);
+    expect(right(one)).toEqual(["trace"]);
+    // A window that still holds the first account's docks brings none of them back.
+    two.setDockScope("conv-1");
+    two.openNativePanel("memory", "right");
+    expect(pages()).toBe(false);
+    // What the second account opens is its own, also there.
+    pair(one, "conv-1", { ...board, title: "Bo's own" });
+    two.setDockUser("bo");
+    expect(two.keptDockPage(":" + board.id)?.title).toBe("Bo's own");
+    expect(right(two)).toEqual(["trace", ":" + board.id]);
+    localStorage.clear();
+  });
+
   it("keeps nothing of a deleted conversation, on screen as it was deleted or not", () => {
     const kept = `kept-${scopeSeq}`;
     const saved = () =>

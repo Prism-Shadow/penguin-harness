@@ -5,6 +5,7 @@ import {
   sessionAppPair,
   subscribeUserEvents,
   useNarrow,
+  useAuth,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -16,7 +17,8 @@ import {
  * send creates; pages with no Session scope to a placeholder. A Session's paired tool page takes
  * its tab here; it brings a dock the user put away back only when the user asked for it. The
  * modules listening on `DockModule.scopeListeners` hear of each change first (dock-listeners.ts).
- * A deleted conversation's docks are forgotten, wherever it was deleted.
+ * A deleted conversation's docks are forgotten, wherever it was deleted, and an account finds none
+ * of the pages that another one had in its docks in this browser.
  * Layout effect, not a plain one: it has to land before the chat page's docks paint, or the
  * outgoing conversation's docks flash on the incoming one.
  */
@@ -34,6 +36,7 @@ import {
   keepDockPage,
   setDockFullscreen,
   setDockScope,
+  setDockUser,
   subscribeDock,
   tabHome,
 } from "./dock-state";
@@ -67,6 +70,11 @@ export function DockScope() {
   const paired = useRef({ workspace, session: pair ? pair.session : undefined });
   paired.current = { workspace, session: pair ? pair.session : undefined };
   const { currentProject } = useProject();
+  const userId = useAuth().user?.userId;
+  // Before anything below reads the docks.
+  useLayoutEffect(() => {
+    if (userId) setDockUser(userId);
+  }, [userId]);
   useLayoutEffect(() => {
     const projectId = currentProject?.projectId ?? null;
     const provisional = scope === "new" || scope?.startsWith("draft-");

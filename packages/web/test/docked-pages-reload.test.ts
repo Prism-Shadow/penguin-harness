@@ -13,6 +13,7 @@
  * - Given the conversation is deleted, here or anywhere else, what its panel showed is forgotten.
  * - Given the page in the panel has the focus, the panel is the conversation's all the same: its
  *   terminals and its folder are known before anyone clicks into the conversation.
+ * - Given the docks were another account's, none of its pages opens or stays stored.
  */
 import { createElement as h } from "react";
 import { Route, Routes, useLocation } from "react-router";
@@ -202,6 +203,17 @@ describe("a window that loads again on a conversation with tabs in its panel", (
     await load();
     await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect([beside(), running()]).toEqual([null, false]);
+  });
+
+  it("opens nothing of another account, and forgets its pages", async () => {
+    dock.setDockUser("somebody-else");
+    leftWith([boardPage]);
+    const stored = () => localStorage.getItem("penguin.dock.layout")!;
+    expect(stored()).toContain(boardPage.path);
+    await load();
+    await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect([beside(), running()]).toEqual([null, false]);
+    expect(stored()).not.toContain(boardPage.path);
   });
 
   it("is forgotten with a deleted conversation", async () => {

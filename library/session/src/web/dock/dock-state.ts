@@ -492,6 +492,8 @@ function savedEntry(key: string, s: ScopeLayout): SavedEntry | null {
 }
 
 interface StoredLayout {
+  /** Whose docks these are; absent in an entry written before anybody was asked (`setDockUser`). */
+  user: unknown;
   scopes: Record<string, unknown>;
   bottomRatio: unknown;
 }
@@ -522,10 +524,16 @@ let { scopes, bottomRatio: ratio } = loadStored();
  */
 const synced = new Map<string, string>();
 let syncedRatio = ratio;
-for (const [key, s] of Object.entries(scopes)) {
-  const entry = savedEntry(key, s);
-  if (entry) synced.set(key, JSON.stringify(entry));
+function noteLoaded(): void {
+  synced.clear();
+  for (const [key, s] of Object.entries(scopes)) {
+    const entry = savedEntry(key, s);
+    if (entry) synced.set(key, JSON.stringify(entry));
+  }
 }
+noteLoaded();
+/** Whose docks this window holds: the stored ones' account, until somebody else signs in. */
+let user = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).user;
 /** Conversations deleted in this window: what their docks showed is not kept. */
 const deleted = new Set<string>();
 let scope = NO_SCOPE;
@@ -586,6 +594,8 @@ function persist(owner = scope, arrangement = layout): void {
  */
 function writeScopes(touched?: string): void {
   const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {});
+  // Somebody else signed in in another window: nothing of this account's goes to them.
+  if (stored.user !== undefined && stored.user !== user) return;
   const saved = { ...(stored.scopes as Record<string, SavedEntry | undefined> | undefined) };
   for (const key of new Set([...synced.keys(), ...Object.keys(scopes)])) {
     const entry = scopes[key] ? savedEntry(key, scopes[key]) : null;
@@ -611,13 +621,39 @@ function writeScopes(touched?: string): void {
   }
   const bottomRatio = ratio === syncedRatio ? (stored.bottomRatio ?? ratio) : ratio;
   syncedRatio = ratio;
-  writeJson(LAYOUT_KEY, { scopes: saved, bottomRatio });
+  writeJson(LAYOUT_KEY, { user, scopes: saved, bottomRatio });
 }
 
 /** The conversation is deleted: what its docks showed goes from storage, and does not come back. */
 export function forgetDockScope(sessionId: string): void {
   deleted.add(sessionId);
   writeScopes();
+}
+
+/**
+ * Who is signed in. The same account finds its docks as it left them, also after signing out and
+ * in again; another one finds none of the pages in them, which name what the last one worked on.
+ */
+export function setDockUser(id: string): void {
+  const { user: owner, ...stored } = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {});
+  const another = (account: unknown) => account !== undefined && account !== id;
+  const held = user;
+  if (held === id && owner === id) return;
+  user = id;
+  writeJson(LAYOUT_KEY, { ...stored, user: id });
+  if (!another(held) && !another(owner)) return;
+  // What this window holds may be the last account's, and another window may have made room for
+  // this one already: what is stored counts.
+  windowScopes.clear();
+  scopes = loadStored().scopes;
+  noteLoaded();
+  layout = scopes[scope] ?? emptyScope();
+  if (another(owner)) {
+    clearDockPages();
+    writeScopes();
+  }
+  reconcileFullscreen();
+  notify();
 }
 
 const listeners = new Set<() => void>();
