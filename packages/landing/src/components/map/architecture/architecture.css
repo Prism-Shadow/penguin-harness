@@ -286,12 +286,8 @@
 .map .ar-plug button:is(:hover, [aria-pressed="true"]) {
   border-color: var(--dg-accent);
 }
-.ar-plug button > span {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
+.ar-into {
+  display: none;
 }
 .ar-plug .dg-arrow {
   position: absolute;
@@ -386,12 +382,8 @@
   .ar-plug .dg-arrow {
     display: none;
   }
-  .ar-plug button > span {
-    position: static;
+  .ar-into {
     display: block;
-    width: auto;
-    height: auto;
-    clip-path: none;
     color: var(--map-muted);
     font-size: 0.75rem;
     font-weight: 400;

@@ -167,8 +167,7 @@ for (const width of [1440, 1200, 1024, 768, 390])
         while (walk.nextNode()) {
           const node = walk.currentNode;
           const parent = node.parentElement;
-          if (!node.data.trim() || parent.closest(".sr-only, select, .ar-plug button > span"))
-            continue;
+          if (!node.data.trim() || parent.closest(".sr-only, select")) continue;
           if (!parent.checkVisibility({ visibilityProperty: true })) continue;
           const range = document.createRange();
           range.selectNodeContents(node);
