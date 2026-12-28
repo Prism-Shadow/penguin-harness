@@ -937,6 +937,30 @@ export async function uninstallPluginMcpServers(
   return removed;
 }
 
+/** Whether the Agent's `system_config.yaml` has its hooks switched on (`hooks.enabled`; absent = on). */
+export async function readHooksEnabled(
+  root: string,
+  projectId: string,
+  agentId: string,
+): Promise<boolean> {
+  const js = parseYaml(await fs.readFile(systemConfigPath(root, projectId, agentId), "utf8"));
+  return !(isRecord(js) && isRecord(js.hooks) && js.hooks.enabled === false);
+}
+
+/** Writes `hooks.enabled`; the rest of the file, comments included, is kept. */
+export async function writeHooksEnabled(
+  root: string,
+  projectId: string,
+  agentId: string,
+  enabled: boolean,
+): Promise<void> {
+  const file = systemConfigPath(root, projectId, agentId);
+  const doc = parseDocument(await fs.readFile(file, "utf8"));
+  if (!isMap(doc.get("hooks"))) doc.set("hooks", doc.createNode({}));
+  doc.setIn(["hooks", "enabled"], enabled);
+  await atomicWriteFile(file, doc.toString(), { followSymlinks: true });
+}
+
 /** One `tools.mcpServers` entry of an Agent, with what stands between it and a connection. */
 export interface InstalledMcpServer {
   entry: MCPServerConfig;

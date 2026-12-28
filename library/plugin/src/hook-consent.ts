@@ -6,7 +6,9 @@
  * from then on a context runs only what is kept here, in web.db, and never what is in the folder:
  * an Agent writes there with the same tools as anywhere else. A folder that differs becomes a
  * proposal, like one made through the API, and the version agreed to keeps running until the user
- * has decided. A version the user declines is taken out of the folder again.
+ * has decided. A version the user declines is taken out of the folder again. The switch that turns
+ * an Agent's hooks off (`hooks.enabled` in `system_config.yaml`) is kept the same way, under a name
+ * no package can have; a change to it that the user did not make is put back in the file at once.
  *
  * The scripts run from a copy beside `agent_state` (`<agent dir>/agreed_hooks/<package>/<hash>`),
  * checked against the kept content before every run and put back when it differs. The copy is for
@@ -24,8 +26,10 @@ import {
   assertSafeSkillFile,
   hooksDir,
   isIconFileName,
+  readHooksEnabled,
   removeHook,
   replaceSkillDirectory,
+  writeHooksEnabled,
 } from "@prismshadow/penguin-core";
 import type { HostedHook } from "@prismshadow/penguin-core";
 import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
@@ -128,12 +132,26 @@ export abstract class HookConsent {
     by: string,
   ): Promise<void>;
   /**
+   * The Agent's settings were written with this value of its hook switch: `by` a person, whose
+   * choice it is, or (null) by a program, whose change waits for the user.
+   */
+  abstract switched(
+    projectId: string,
+    agentId: string,
+    on: boolean,
+    by: string | null,
+  ): Promise<void>;
+  /**
    * A new Agent takes this id: nothing agreed to for an earlier one counts for it. One that a
    * program made in the place of a guarded Agent stays guarded, so all its hooks wait: deleting
    * the Agent and importing it again is no way round the user.
    */
   abstract forget(projectId: string, agentId: string, byPerson: boolean): void;
 }
+
+/** The switch among the packages: its content is the one setting `enabled`, 0 or 1. */
+const SWITCH = "hooks.enabled";
+const switchAt = (on: boolean): HookContent => ({ files: {}, settings: { enabled: on ? 1 : 0 } });
 
 const conflict = (code: string, message: string) => new HttpError(409, code, message);
 
@@ -150,6 +168,7 @@ export class HookConsentService implements HookConsent {
     const { projectId, agentId } = agent;
     const guard = await this.look(projectId, agentId);
     if (guard === null) return null;
+    if (!isOn(guard)) return [];
     const hooks: HostedHook[] = [];
     for (const [name, agreed] of Object.entries(guard.packages)) {
       if (agreed.content === null) continue;
@@ -185,7 +204,7 @@ export class HookConsentService implements HookConsent {
       .all(projectId, agentId, MAX_WAITING + DECIDED_SHOWN)
       .map((row) => rowOf(row as Record<string, unknown>));
     const packages = await Promise.all(
-      Object.entries(guard.packages).map(async ([name, agreed]) => {
+      packagesOf(guard).map(async ([name, agreed]) => {
         const manifest = agreed.content === null ? null : this.manifest(name, agreed.content);
         const folder = await this.folder(projectId, agentId, name);
         const values = agreed.content?.settings ?? {};
@@ -275,12 +294,12 @@ export class HookConsentService implements HookConsent {
   ): Promise<void> {
     const row = this.waiting(projectId, agentId, id);
     const guard = this.guard(projectId, agentId);
-    const now = guard?.packages[row.package];
+    const now = guard === null ? null : agreedIn(guard, row.package);
     // Three witnesses of one content: what the row was stored as, what it holds, what was on screen.
     if (hashOf(row.content) !== row.hash || shown.hash !== row.hash) {
       throw conflict("hook_proposal_changed", "The proposal is not the one that was shown.");
     }
-    if (hashOf(now?.content ?? null) !== row.baseHash || shown.base !== row.baseHash) {
+    if (hashOf(now) !== row.baseHash || shown.base !== row.baseHash) {
       throw conflict("hook_changed_since", "The hook has changed since this was proposed.");
     }
     if (guard === null) throw conflict("hook_consent_off", "Consent is off for this Agent.");
@@ -291,7 +310,7 @@ export class HookConsentService implements HookConsent {
   async decline(projectId: string, agentId: string, id: string, by: string): Promise<void> {
     const row = this.waiting(projectId, agentId, id);
     this.decided(id, "declined", by);
-    if (row.found) {
+    if (row.found && row.package !== SWITCH) {
       const agreed = this.guard(projectId, agentId)?.packages[row.package]?.content ?? null;
       await this.writeFolder(projectId, agentId, row.package, agreed);
     }
@@ -360,6 +379,20 @@ export class HookConsentService implements HookConsent {
     }
   }
 
+  async switched(
+    projectId: string,
+    agentId: string,
+    on: boolean,
+    by: string | null,
+  ): Promise<void> {
+    const guard = by === null ? null : this.guard(projectId, agentId);
+    if (by === null || guard?.guarded !== true) {
+      await this.look(projectId, agentId);
+    } else if (isOn(guard) !== on) {
+      await this.agree(projectId, agentId, SWITCH, switchAt(on), by);
+    }
+  }
+
   forget(projectId: string, agentId: string, byPerson: boolean): void {
     const guarded = this.guard(projectId, agentId)?.guarded === true;
     for (const table of ["hook_consent", "hook_proposals"]) {
@@ -412,8 +445,9 @@ export class HookConsentService implements HookConsent {
       this.save(projectId, agentId, { guarded: true, packages });
       return { guarded: true, packages };
     }
+    await this.lookAtSwitch(projectId, agentId);
     const names = new Set([
-      ...Object.keys(guard.packages),
+      ...packagesOf(guard).map(([name]) => name),
       ...(await this.folders(projectId, agentId)),
     ]);
     for (const name of names) {
@@ -442,13 +476,32 @@ export class HookConsentService implements HookConsent {
     return this.guard(projectId, agentId);
   }
 
+  /** A switch in the file that is not the one agreed to: the file is put back, and the user is asked. */
+  private async lookAtSwitch(projectId: string, agentId: string): Promise<void> {
+    const { root } = this.paths;
+    // A file that cannot be read opens no context, so there is nothing to decide.
+    const found = await readHooksEnabled(root, projectId, agentId).catch(() => null);
+    const guard = this.guard(projectId, agentId);
+    if (found === null || guard === null || found === isOn(guard)) return;
+    await writeHooksEnabled(root, projectId, agentId, isOn(guard));
+    const base = switchAt(isOn(guard));
+    const content = switchAt(found);
+    if (this.known(projectId, agentId, SWITCH, hashOf(base), hashOf(content))) return;
+    const says = { title: "", why: "" };
+    const made = { package: SWITCH, base, content, says, sessionId: null, found: true };
+    this.add(projectId, agentId, made);
+  }
+
   /** Everything in the folder as agreed to: what an Agent ran before it was guarded. */
   private async baseline(
     projectId: string,
     agentId: string,
     by: string | null,
   ): Promise<Record<string, AgreedPackage>> {
-    const packages: Record<string, AgreedPackage> = {};
+    const on = await readHooksEnabled(this.paths.root, projectId, agentId).catch(() => true);
+    const packages: Record<string, AgreedPackage> = on
+      ? {}
+      : { [SWITCH]: { content: switchAt(false), by, at: this.now() } };
     for (const name of await this.folders(projectId, agentId)) {
       const { content } = await this.folder(projectId, agentId, name, true);
       if (content === null) continue;
@@ -528,12 +581,12 @@ export class HookConsentService implements HookConsent {
   ): Promise<void> {
     const guard = this.guard(projectId, agentId);
     if (guard === null) return;
-    const before = guard.packages[name]?.content ?? null;
+    const before = agreedIn(guard, name);
     const settings = settingsFor(content === null ? null : this.manifest(name, content), {
       ...before?.settings,
       ...content?.settings,
     });
-    const next = content === null ? null : { ...content, settings };
+    const next = content === null || name === SWITCH ? content : { ...content, settings };
     guard.packages[name] = {
       content: next,
       ...(!undoes && hashOf(before) !== hashOf(next) ? { previous: before } : {}),
@@ -563,6 +616,10 @@ export class HookConsentService implements HookConsent {
     content: HookContent | null,
   ): Promise<void> {
     const { root } = this.paths;
+    if (name === SWITCH) {
+      await writeHooksEnabled(root, projectId, agentId, content?.settings.enabled !== 0);
+      return;
+    }
     if (content === null) {
       await removeHook(root, projectId, agentId, name);
       return;
@@ -667,7 +724,7 @@ export class HookConsentService implements HookConsent {
     return {
       id: row.id,
       package: row.package,
-      kind: row.content === null ? "remove" : row.baseHash === "" ? "add" : "change",
+      kind: kindOf(row),
       says: row.says,
       found: row.found,
       hash: row.hash,
@@ -715,6 +772,18 @@ export class HookConsentService implements HookConsent {
       agentId,
     });
   }
+}
+
+/** What is agreed to under a name; the switch is on until somebody turned it off. */
+const agreedIn = (guard: Guard, name: string): HookContent | null =>
+  guard.packages[name]?.content ?? (name === SWITCH ? switchAt(true) : null);
+const isOn = (guard: Guard) => agreedIn(guard, SWITCH)?.settings.enabled !== 0;
+const packagesOf = (guard: Guard) =>
+  Object.entries(guard.packages).filter(([name]) => name !== SWITCH);
+
+function kindOf(row: ProposalRow): HookProposalItem["kind"] {
+  if (row.package === SWITCH) return row.content?.settings.enabled === 0 ? "off" : "on";
+  return row.content === null ? "remove" : row.baseHash === "" ? "add" : "change";
 }
 
 function rowOf(r: Record<string, unknown>): ProposalRow {

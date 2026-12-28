@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { HookProposalItem } from "@prismshadow/penguin-library-plugin/types";
 import { Notice } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import { HookProposalReview } from "./hook-proposal-review";
+import { HookProposalReview, proposalTitle } from "./hook-proposal-review";
 import { useHookConsent } from "./store";
 import type { ConsentTarget } from "./store";
 
@@ -43,7 +43,7 @@ export function HookConsentNotice({ projectId, agentId, machineId }: ConsentTarg
           {waiting.length > 1
             ? t.waitingMany(waiting.length)
             : first.found
-              ? t.foundTitle(first.package)
+              ? proposalTitle(first)
               : t.waiting(first.says.title)}
         </Notice>
       )}

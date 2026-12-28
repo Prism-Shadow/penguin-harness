@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/explore",
   "version": "0.2.23",
-  "description": "Exploration mode: a background agent looks back over the conversation now and then, notes the user's habits, searches the web for the task at hand, and may propose a change to the Agent's hooks that runs only once the user agrees.",
+  "description": "Exploration mode: a background agent looks back over the conversation now and then, notes the user's habits, checks on the web whether what the task relies on is out of date, and may propose a change to the Agent's hooks that runs only once the user agrees.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",

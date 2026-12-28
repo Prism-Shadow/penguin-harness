@@ -13,6 +13,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
+import type { Context } from "hono";
 import {
   McpToolProvider,
   collectVaultRefs,
@@ -45,6 +46,13 @@ export interface AgentConfigRouteDeps {
   access: Access;
   /** The data root, for the Agent's vault the mcp-test probe fills an entry's references from. */
   config: Pick<Config, "root">;
+  /** The hook switch was written: `by` a person, or by a program (null), whose change waits for the user where hooks take their consent. */
+  hooksSwitched?: (
+    projectId: string,
+    agentId: string,
+    on: boolean,
+    by: string | null,
+  ) => Promise<void>;
 }
 
 /** Ceiling on a single mcp-test probe's connect budget (an entry may configure minutes). */
@@ -69,6 +77,7 @@ function canonicalJson(value: unknown): string {
 
 export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  const author = (c: Context<AppEnv>) => (c.var.byPerson === true ? c.var.user.userId : null);
 
   app.get("/", async (c) => {
     // Id validation happens before any path construction: prevents agentId path traversal for cross-Project privilege escalation.
@@ -103,6 +112,8 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     // saved feedback promises the next turn, and a conversation that is running would
     // otherwise keep its hooks until its next compaction.
     if (req.config?.hooks !== undefined) {
+      const { enabled } = req.config.hooks;
+      if (enabled !== undefined) await deps.hooksSwitched?.(projectId, agentId, enabled, author(c));
       deps.manager.invalidateAgentRuntimes(projectId, agentId);
     }
     const view = await deps.agentConfigService.getConfig(projectId, agentId);
@@ -224,6 +235,7 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     // The defaults carry no `hooks` section, so a reset can switch hooks back on; cached
     // runtimes are rebuilt for the same reason a switch write rebuilds them (see the PUT
     // above).
+    await deps.hooksSwitched?.(projectId, agentId, true, author(c));
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     const view = await deps.agentConfigService.getConfig(projectId, agentId);
     return c.json({

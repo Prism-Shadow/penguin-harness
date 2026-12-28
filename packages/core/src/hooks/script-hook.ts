@@ -39,6 +39,7 @@ import { bundledRipgrepDir } from "../environment/tools/command/ripgrep.js";
 import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
 import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
+import type { SubagentLimits } from "./confined-subagent.js";
 import type { StopHook, StopHookInput, StopHookResult } from "./stop-hook.js";
 import type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 import type { UserPromptHook, UserPromptHookInput, UserPromptHookResult } from "./prompt-hook.js";
@@ -205,8 +206,14 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
   if (output) result.output = output;
   const subagent = objectAnswer(v.subagent);
   if (subagent && typeof subagent.prompt === "string" && subagent.prompt.trim()) {
+    const only = limitsOf(subagent.only);
+    // An agent that was to be limited does not start without its limits.
+    if (subagent.only !== undefined && only === null) {
+      return { ...result, reason: "subagent not spawned: its limits cannot be read" };
+    }
     result.subagent = {
       prompt: subagent.prompt,
+      ...(only ? { only } : {}),
       ...(typeof subagent.agent_id === "string" ? { agentId: subagent.agent_id } : {}),
       ...(isLimit(subagent.max_seconds) ? { maxSeconds: subagent.max_seconds } : {}),
       ...(isLimit(subagent.max_tokens) ? { maxTokens: subagent.max_tokens } : {}),
@@ -220,6 +227,17 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
   if (typeof v.wake_after_s === "number" && Number.isFinite(v.wake_after_s))
     result.wakeAfterS = v.wake_after_s;
   return result;
+}
+
+/** `{ command, read_dir, write_dir }`, all of them, or null. */
+function limitsOf(value: unknown): SubagentLimits | null {
+  const v = objectAnswer(value);
+  if (!v) return null;
+  const { command, read_dir: readDir, write_dir: writeDir } = v;
+  if (typeof command !== "string" || !command.trim()) return null;
+  if (typeof readDir !== "string" || !path.isAbsolute(readDir)) return null;
+  if (typeof writeDir !== "string" || !path.isAbsolute(writeDir)) return null;
+  return { command, readDir, writeDir };
 }
 
 const stringList = (value: unknown): string[] =>

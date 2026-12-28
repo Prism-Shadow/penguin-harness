@@ -4324,7 +4324,19 @@ export const en: Strings = {
     says: (why: string): string => `The agent's reason: ${why}`,
     package: "Hook",
     what: "Change",
-    kinds: { add: "Adds a hook", change: "Changes a hook", remove: "Removes a hook" },
+    kinds: {
+      add: "Adds a hook",
+      change: "Changes a hook",
+      remove: "Removes a hook",
+      off: "Turns off all of this agent's hooks",
+      on: "Turns this agent's hooks on again",
+    },
+    switchTitle: {
+      off: "Something other than you turned this agent's hooks off",
+      on: "Something other than you turned this agent's hooks on",
+    },
+    switchWhy:
+      "The change was made in the agent's settings and has been taken back there. Accept it to make it, or decline it to leave the hooks as you set them.",
     when: "Runs",
     runs: {
       userPrompt: "with each of your messages",

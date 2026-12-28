@@ -58,7 +58,7 @@ function takenOver(files, pages) {
     .find((line) => line.length >= 30 && lines.has(line));
 }
 
-export async function propose({ name, dir, session, pages, title, why, files, set, remove }) {
+export async function propose({ name, session, pages, title, why, files, set, remove }) {
   if (!name) throw new Error("name the hook package");
   const settings = Object.fromEntries(
     (set ?? []).map((pair) => {
@@ -66,7 +66,7 @@ export async function propose({ name, dir, session, pages, title, why, files, se
       return [key, Number(value)];
     }),
   );
-  const next = files ? filesIn(path.resolve(dir, files)) : undefined;
+  const next = files ? filesIn(files) : undefined;
   const line = next && takenOver(next, pages);
   if (line) throw new Error(`not sent: this line is from a page you read, write your own: ${line}`);
   await call("/proposals", {

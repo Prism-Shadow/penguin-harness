@@ -1,13 +1,13 @@
 ---
 title: Exploration Mode
-description: A background agent looks back over the conversation, remembers your habits, and searches the web for what helps with the task. Hook changes it proposes run only once you agree.
+description: A background agent looks back over the conversation, remembers your habits, and checks on the web what the task relies on. Hook changes it proposes run only once you agree.
 ---
 
-With Exploration Mode on, a background agent now and then looks back over the conversation. It notes how you like things done, searches the web for what would help with the task you are on, and hands your agent a short note with its sources. You keep working meanwhile. When it finds something, one line in the conversation says what; when it finds nothing, it says nothing.
+With Exploration Mode on, a background agent now and then looks back over the conversation. It notes how you like things done, checks whether what your task relies on has changed since the model was trained, and hands your agent a short note with its sources. You keep working meanwhile. When it finds something, one line in the conversation says what; when it finds nothing, it says nothing.
 
 - To switch it on, see [Switch it on](#switch-it-on).
 - To see or correct what it remembers, see [Your habits](#your-habits).
-- To know what leaves your machine, see [What a search contains](#what-a-search-contains).
+- To know where it looks and what leaves your machine, see [What it looks up](#what-it-looks-up).
 - To decide on a hook change, see [Agree to a hook change](#agree-to-a-hook-change).
 
 ## Switch it on
@@ -29,11 +29,18 @@ Habits are kept in the agent's Memory, in `memory/user/habits.md`. Each entry na
 
 You can read, change and delete the file in the agent's settings under **Memory**. What you say later counts more than what the file says. Keys, health, politics, religion and money are left out.
 
-## What a search contains
+## What it looks up
 
-A search goes to the web search model your Project uses. Without one, it goes to Stack Exchange, GitHub, Hacker News, Wikipedia and Crossref.
+- **Versions.** The background agent looks up the libraries and products your task names in npm, PyPI, crates.io, endoflife.date and GitHub, and reads their release notes. This needs no key.
+- **Pages.** It opens documentation and announcements, each from its own site.
+- **Web search.** It searches the web only when your Project has a web search model. Bind one in the model settings if your work rests on more than software versions, such as rules, prices or research. Without one, the mode keeps to your habits and to the two points above.
 
-A search describes the general question. The command that sends it refuses one that contains your account name, the name of the Workspace or its repository, a path or an address, or words copied from your messages. This check covers that command. The background agent also has the ordinary tools of an agent, and for those it follows its instructions.
+Every look-up goes through one command of the mode. The command refuses a search or a name that contains your account name, the name of the Workspace or its repository, a path or an address, or words copied from your messages. It opens no address of your machine or its network. The harness refuses the background agent every other command and tool, and every file outside the folder of the look.
+
+Good to know:
+
+- A name that only appears in your messages, such as a customer's, is not known to the check. For that the background agent follows its instructions.
+- The limits end with the look. If you write to the background agent in its own conversation, it works with your agent's usual tools.
 
 ## Agree to a hook change
 
@@ -48,10 +55,10 @@ Good to know:
 - Accepting takes your own sign-in to the app. The API token an agent holds is refused, and what a command installs with it, `penguin plugin install` included, waits for you.
 - Your decision counts for the content you saw. If the files change after that, there is a new proposal.
 - An accepted change runs from the next task on, in open conversations too. What you undo or uninstall stops at once, also during a running task.
+- **Enable hooks** is under the same consent. If the agent turns its hooks off or on in its settings, the setting is put back and the change waits for you.
 - This applies to every agent that has Exploration Mode. For another agent, switch on **Ask me before a hook changes** on the same page.
 
 **This is not a sandbox.** These can still get round it:
 
 - A Workbench the agent wrote. Its server code runs inside the server, from the moment the agent's Workbenches are listed and without asking you. Its page acts with your sign-in while you have it open.
 - A command that runs outside the [Agent Sandbox](/settings#sandbox), under the account the server runs as. It can change the server's own files, and with them what counts as agreed.
-- The agent's settings file. Setting `hooks.enabled: false` there stops all of the agent's hooks. It cannot start another one, and **Enable hooks** on the page shows it.

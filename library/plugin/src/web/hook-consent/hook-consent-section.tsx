@@ -27,7 +27,7 @@ import {
   useInstantSetting,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
-import { HookProposalReview } from "./hook-proposal-review";
+import { HookProposalReview, proposalReason, proposalTitle } from "./hook-proposal-review";
 import { decideHook, useHookConsent } from "./store";
 import type { ConsentTarget } from "./store";
 
@@ -80,8 +80,8 @@ export function HookConsentSection({
             <ListRow
               key={p.id}
               as="li"
-              title={p.found ? t.foundTitle(p.package) : p.says.title}
-              description={p.found ? t.foundWhy : t.says(p.says.why)}
+              title={proposalTitle(p)}
+              description={proposalReason(p)}
               trailing={
                 <Button size="sm" variant="primary" onClick={() => setReviewing(p)}>
                   {t.review}

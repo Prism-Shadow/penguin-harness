@@ -10,9 +10,10 @@
 // stdin:  { "hook": "stop", "session_id", "trace_path", "modes", "settings": { "every_rounds" },
 //           "wake": true when asked because the time is over }
 // stdout: nothing, or one JSON object with
-//         "subagent": the background agent, "max_seconds" and "max_tokens" its limits;
+//         "subagent": the background agent, "max_seconds", "max_tokens" and "only" its limits;
 //         "wake_after_s": when to ask again;
 //         "output": { "notice" }: one line for the user, once per look that found something.
+import fs from "node:fs";
 import path from "node:path";
 import { brief } from "./brief.mjs";
 import { asMarkdown, cutOff, messagesOf, metaOf, readTrace, segmentOf } from "./conversation.mjs";
@@ -80,13 +81,21 @@ function startIfDue() {
     agentState: meta.agent_state,
     private: privateWords(meta.workspace),
   });
+  fs.mkdirSync(path.join(dir, "out"), { recursive: true });
   const command = writeLauncher(dir);
   Object.assign(state, { segment, looks: n, since: messages.at(-1).at });
   answer.output = { ...answer.output, look: n };
   answer.wake_after_s = LOOK_AGAIN_S;
   answer.subagent = {
-    prompt: brief({ dir, command, agentState: meta.agent_state }),
+    prompt: brief({
+      dir,
+      command,
+      agentState: meta.agent_state,
+      today: new Date().toISOString().slice(0, 10),
+    }),
     max_seconds: LOOK_SECONDS,
     max_tokens: LOOK_TOKENS,
+    // The harness refuses it every other command, tool and folder.
+    only: { command, read_dir: dir, write_dir: path.join(dir, "out") },
   };
 }

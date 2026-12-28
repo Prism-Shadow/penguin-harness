@@ -20,19 +20,20 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Exploration Mode",
         titleZh: "探索模式",
         descriptionZh:
-          "后台智能体不时回看对话：记下你的习惯，为手头的任务上网查资料，把有用的发现附在你的下一条消息后面交给智能体。它也可以提出改动钩子，但只有你点了同意才会生效。",
+          "后台智能体不时回看对话：记下你的习惯，核对手头任务依赖的版本和文档有没有变化，把有用的发现附在你的下一条消息后面交给智能体。它也可以提出改动钩子，但只有你点了同意才会生效。搜索网页需要项目绑定联网搜索模型；没有时只查版本、发布说明和文档。",
         shortDescription:
-          "Looks back in the background, notes your habits and searches the web for the task at hand. Uses extra tokens.",
+          "Looks back in the background, notes your habits and checks whether what your task relies on is out of date. Web search needs a search model in the Project. Uses extra tokens.",
         shortDescriptionZh:
-          "在后台回看对话，记下你的习惯，并为手头的任务上网查资料。会多用一些 Token。",
+          "在后台回看对话，记下你的习惯，并核对任务依赖的信息是否过时。搜索网页需要项目绑定联网搜索模型。会多用一些 Token。",
         category: "rsi",
         icon: "icon.svg",
         composerMode: true,
         composerTitle: "Exploration mode",
         composerTitleZh: "探索模式",
         composerDescription:
-          "In the background, notes your habits and searches the web for the task at hand. Uses extra tokens.",
-        composerDescriptionZh: "在后台记下你的习惯，并为手头的任务上网查资料。会多用一些 Token。",
+          "In the background, notes your habits and checks whether what your task relies on is out of date. Uses extra tokens.",
+        composerDescriptionZh:
+          "在后台记下你的习惯，并核对任务依赖的信息是否过时。会多用一些 Token。",
         composerCommand: "explore",
       },
     ],

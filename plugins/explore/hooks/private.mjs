@@ -69,7 +69,8 @@ function copied(query, texts) {
 /** Why `query` may not go out, or null. `names` are the private words, `texts` the user's messages. */
 export function refusal(query, names, texts) {
   if (query.length > 160 || words(query).length > 16) return "it is too long: use a few words";
-  if (/[\w.+-]+@[\w-]+\.\w+/.test(query)) return "it has an e-mail address";
+  // The end of a mail domain has letters: `name@1.2.3` is a version.
+  if (/[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i.test(query)) return "it has an e-mail address";
   if (/(^|[\s"'(])[~.]{0,2}[\\/][\w.-]+[\\/]|\b[a-z]:\\/i.test(query)) return "it has a path";
   if (/[{};=<>$`|]|\w\(|=>|::/.test(query)) return "it has code: describe it in words";
   if (/\d{6,}|\b[\da-f]{12,}\b/i.test(query)) return "it has a long number or an id";

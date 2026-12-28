@@ -18,6 +18,7 @@ export type {
   StopHookResult,
   StopHooksOutcome,
 } from "./stop-hook.js";
+export type { SubagentLimits } from "./confined-subagent.js";
 export { runPreToolUseHooks } from "./tool-hook.js";
 export type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 export { runUserPromptHooks } from "./prompt-hook.js";

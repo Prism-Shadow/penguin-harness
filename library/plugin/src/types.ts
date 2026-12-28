@@ -61,7 +61,8 @@ export interface HookProposalItem {
   id: string;
   /** Hook package name. */
   package: string;
-  kind: "add" | "change" | "remove";
+  /** `off` / `on`: no package but the switch for all the Agent's hooks. */
+  kind: "add" | "change" | "remove" | "off" | "on";
   /** The proposer's own words; empty strings when `found`. */
   says: { title: string; why: string };
   /** Nobody proposed it: the server found it in the Agent's hooks folder. */

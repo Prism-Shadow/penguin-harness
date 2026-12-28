@@ -4504,7 +4504,18 @@ export const zh = {
     says: (why: string): string => `Agent 给出的理由：${why}`,
     package: "钩子",
     what: "改动",
-    kinds: { add: "新增钩子", change: "修改钩子", remove: "移除钩子" },
+    kinds: {
+      add: "新增钩子",
+      change: "修改钩子",
+      remove: "移除钩子",
+      off: "关闭这个 Agent 的全部钩子",
+      on: "重新启用这个 Agent 的钩子",
+    },
+    switchTitle: {
+      off: "这个 Agent 的钩子被关闭，不是你操作的",
+      on: "这个 Agent 的钩子被启用，不是你操作的",
+    },
+    switchWhy: "这项改动写在 Agent 的设置里，现已改回。同意后才会生效；拒绝则保持你原来的设置。",
     when: "运行时机",
     runs: {
       userPrompt: "你每次发消息时",

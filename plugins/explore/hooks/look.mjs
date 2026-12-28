@@ -10,12 +10,16 @@ import { readJson, readText, writeJson, writeText } from "./files.mjs";
 import { resultOf } from "./looks.mjs";
 import { refusal } from "./private.mjs";
 import { listProposals, propose } from "./propose.mjs";
-import { PAGE_CHARS, asMaterial, read, search } from "./web.mjs";
+import { releases } from "./releases.mjs";
+import { PAGE_CHARS, asMaterial, passages, read, search } from "./web.mjs";
 
 const MAX_SEARCHES = 10;
+const MAX_RELEASES = 8;
 const MAX_PAGES = 12;
 const HEADLINE_CHARS = 120;
 const NOTE_CHARS = 2000;
+/** What the background agent may write: its note, and the files of a hook it proposes. */
+const OUT = "out";
 
 const [dir, command, ...rest] = process.argv.slice(2);
 const look = readJson(path.join(dir, "look.json"));
@@ -34,15 +38,44 @@ const { values, positionals } = parseArgs({
     files: { type: "string" },
     set: { type: "string", multiple: true },
     remove: { type: "boolean" },
+    find: { type: "string" },
   },
 });
 const text = positionals.join(" ").trim();
-const save = () => writeJson(path.join(dir, "look.json"), look);
-const known = () => new Set(look.urls ?? []);
+// The agent may call this several times at once, so what a look has used and seen is only ever
+// added to, a line a time: { "used" }, { "back" } for a call that came to nothing, { "urls" }.
+const LOG = path.join(dir, "log.jsonl");
+const add = (entry) => fs.appendFileSync(LOG, `${JSON.stringify(entry)}\n`);
+const log = () =>
+  (readText(LOG) ?? "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+const known = () => new Set(log().flatMap((entry) => entry.urls ?? []));
 const bare = (url) => url.replace(/#.*$/, "").replace(/\/$/, "");
-const remember = (urls) => {
-  look.urls = [...new Set([...known(), ...urls.map(bare)])].slice(0, 3000);
-};
+const remember = (urls) => add({ urls: [...new Set(urls.map(bare))].slice(0, 1000) });
+
+/** Runs `call` as one of the `most` a look has of its kind; a call that fails is not counted. */
+async function counted(what, most, call) {
+  add({ used: what });
+  const count = (key) => log().filter((entry) => entry[key] === what).length;
+  try {
+    if (count("used") - count("back") > most) {
+      throw new Error(`you have used your ${most} ${what} for this look`);
+    }
+    return await call();
+  } catch (err) {
+    add({ back: what });
+    throw err;
+  }
+}
+
+/** A path the agent gave, in the folder it writes to and nowhere else. */
+function written(name) {
+  const file = path.resolve(dir, OUT, name);
+  if (!file.startsWith(path.join(dir, OUT) + path.sep)) throw new Error(`write it into ${OUT}/`);
+  return file;
+}
 
 const COMMANDS = {
   async search() {
@@ -53,11 +86,21 @@ const COMMANDS = {
       said.map((m) => m.text),
     );
     if (why) throw new Error(`not sent: ${why}. Search for the subject in general words.`);
-    look.searches = spend(look.searches, MAX_SEARCHES, "searches");
-    const found = await search(text);
+    const found = await counted("searches", MAX_SEARCHES, () => search(text));
     remember(found.urls);
-    save();
     return asMaterial("search results", found.text);
+  },
+
+  async release() {
+    if (!/^@?[\w.-]+(\/[\w.-]+)?$/.test(text))
+      throw new Error("give the name of one package or product");
+    const why = refusal(text, look.private, []);
+    if (why) throw new Error(`not sent: ${why}`);
+    const from = values.from?.replace(/^v/, "");
+    if (from && !/^\d+(\.\d+){0,3}$/.test(from)) throw new Error("--from is a version such as 4.2");
+    const found = await counted("names", MAX_RELEASES, () => releases(text, from));
+    remember(found.urls);
+    return asMaterial("versions", found.text);
   },
 
   async read() {
@@ -73,12 +116,18 @@ const COMMANDS = {
           : refusal(parts.join(" ").slice(0, 160), look.private, []);
       if (why) throw new Error(`not fetched: ${why}`);
     }
-    look.pages = spend(look.pages, MAX_PAGES, "pages");
-    const page = await read(url.href);
+    const page = await counted("pages", MAX_PAGES, () => read(url.href));
     remember([url.href, page.url, ...page.urls]);
-    save();
-    const file = path.join(dir, "pages", `${look.pages}.txt`);
+    const file = path.join(dir, "pages", `${process.pid}.txt`);
     writeText(file, page.text);
+    if (values.find) {
+      const found = passages(page.text, values.find).slice(0, PAGE_CHARS);
+      const all = `[the whole page: ${file}]`;
+      return asMaterial(
+        page.url,
+        `${found || `Nothing on this page has “${values.find}”.`}\n${all}`,
+      );
+    }
     const shown = page.text.slice(0, PAGE_CHARS);
     const more =
       shown.length < page.text.length
@@ -120,13 +169,14 @@ const COMMANDS = {
     const pages = fs.existsSync(path.join(dir, "pages"))
       ? fs.readdirSync(path.join(dir, "pages")).map((f) => readText(path.join(dir, "pages", f)))
       : [];
-    return propose({ name: text, dir, session: look.session, pages, ...values });
+    const files = values.files && written(values.files);
+    return propose({ name: text, session: look.session, pages, ...values, files });
   },
 
   done() {
     if (resultOf(path.dirname(dir), look.n) !== null) throw new Error("this look is over already");
     const headline = (values.headline ?? "").replace(/\s+/g, " ").trim();
-    const note = values.note ? (readText(path.resolve(dir, values.note)) ?? "").trim() : "";
+    const note = values.note ? (readText(written(values.note)) ?? "").trim() : "";
     if (values.note && !note) throw new Error(`there is nothing in ${values.note}`);
     if (note && !headline)
       throw new Error("a note needs a --headline: the one line the user reads");
@@ -147,6 +197,11 @@ const COMMANDS = {
     if (unseen.length > 0) throw new Error(`you have not seen ${unseen[0]}: cite pages you read`);
     if (note && cited.length === 0)
       throw new Error("the note names no source: give the address behind each finding");
+    if (note && new Set(cited).size === 1 && !/one source/i.test(note)) {
+      throw new Error(
+        "the note rests on one page: confirm it in a second one, or write “one source” there",
+      );
+    }
     writeJson(path.join(dir, "result.json"), {
       at: new Date().toISOString(),
       headline,
@@ -155,11 +210,6 @@ const COMMANDS = {
     return "Done. Stop here.";
   },
 };
-
-function spend(used = 0, most, what) {
-  if (used >= most) throw new Error(`you have used your ${most} ${what} for this look`);
-  return used + 1;
-}
 
 try {
   if (!Object.hasOwn(COMMANDS, command ?? "")) {

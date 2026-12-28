@@ -9,6 +9,7 @@
  * - Nothing a program can make for itself stands for a person: the local API token, a session
  *   exchanged from it, one minted by the CLI, or a sign-in with a password a program set.
  * - On a machine nobody signs in to, the session its hub mints stands for the hub's user.
+ * - The switch that turns all hooks off is under the same consent as the hooks.
  * - A person's own install, import, uninstall or settings change needs no second click.
  * - Content that cannot be read in full is refused, and so is a decision about content that is no
  *   longer the one shown.
@@ -21,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hooksDir } from "@prismshadow/penguin-core";
 import { mintApiToken } from "@prismshadow/penguin-library-auth/auth-token";
 import type {
+  AgentConfigResponse,
   HookConsentView,
   ProjectCreateResponse,
   SessionCreateResponse,
@@ -234,6 +236,46 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
     await write("tone", saying("be rude"));
     expect(await say("two")).toContain("be brief");
     expect(await pending()).toEqual([]);
+  });
+
+  describe("the switch that turns all hooks off", () => {
+    const file = () => path.join(folder("tone"), "..", "..", "system_config.yaml");
+    const config = () => `/api/projects/${project}/agents/${agentId}/config`;
+    const off = { config: { hooks: { enabled: false } } };
+    const enabled = async () =>
+      ((await (await user.get(config())).json()) as AgentConfigResponse).config.hooks.enabled;
+
+    it("waits for the user when an Agent turns it, in the file or over the API", async () => {
+      await say("one");
+      await fs.appendFile(file(), "\nhooks:\n  enabled: false\n");
+      expect(await say("two", await open())).toContain("be brief");
+      expect(await enabled()).toBe(true);
+      const { proposal, url } = await waiting();
+      expect(proposal).toMatchObject({ kind: "off", found: true, files: [] });
+      expect((await user.post(`${url}/decline`)).status).toBe(200);
+
+      // Asked and answered: neither way runs nor asks again.
+      expect((await agent.put(config(), off)).status).toBe(200);
+      expect(await say("three")).toContain("be brief");
+      expect(await enabled()).toBe(true);
+      expect(await pending()).toEqual([]);
+    });
+
+    it("is turned by a person at once, and an Agent does not turn it back", async () => {
+      await say("one");
+      expect((await user.put(config(), off)).status).toBe(200);
+      expect(await say("two")).not.toContain("be brief");
+      expect(await pending()).toEqual([]);
+
+      expect((await agent.post(`${config()}/reset`)).status).toBe(200);
+      expect(await say("three")).not.toContain("be brief");
+      const { proposal, url, shown } = await waiting();
+      expect(proposal.kind).toBe("on");
+      expect((await agent.post(`${url}/accept`, shown)).status).toBe(403);
+      expect((await user.post(`${url}/accept`, shown)).status).toBe(200);
+      expect(await enabled()).toBe(true);
+      expect(await say("four")).toContain("be brief");
+    });
   });
 
   it("lets nothing a program can make for itself decide", async () => {

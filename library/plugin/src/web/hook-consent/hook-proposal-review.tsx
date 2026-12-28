@@ -14,6 +14,22 @@ import { S, localizedText, useLocale } from "@prismshadow/penguin-web/internal";
 import { decideHook } from "./store";
 import type { ConsentTarget } from "./store";
 
+/** The switch for all of an Agent's hooks, and no package. */
+const isSwitch = ({ kind }: HookProposalItem) => kind === "off" || kind === "on";
+
+/** What a proposal is called wherever it is listed; one nobody made is named by what was found. */
+export function proposalTitle(proposal: HookProposalItem): string {
+  const t = S.hookConsent;
+  if (proposal.kind === "off" || proposal.kind === "on") return t.switchTitle[proposal.kind];
+  return proposal.found ? t.foundTitle(proposal.package) : proposal.says.title;
+}
+
+export function proposalReason(proposal: HookProposalItem): string {
+  const t = S.hookConsent;
+  if (isSwitch(proposal)) return t.switchWhy;
+  return proposal.found ? t.foundWhy : t.says(proposal.says.why);
+}
+
 export function HookProposalReview({
   target,
   proposal,
@@ -45,9 +61,16 @@ export function HookProposalReview({
     ...(proposal.runs.stop ? [t.runs.stop] : []),
   ];
   const facts = [
-    { label: t.package, value: <span className="font-mono text-xs">{proposal.package}</span> },
+    ...(isSwitch(proposal)
+      ? []
+      : [
+          {
+            label: t.package,
+            value: <span className="font-mono text-xs">{proposal.package}</span>,
+          },
+        ]),
     { label: t.what, value: t.kinds[proposal.kind] },
-    ...(proposal.kind === "remove"
+    ...(proposal.kind === "remove" || isSwitch(proposal)
       ? []
       : [
           { label: t.when, value: runs.join(t.join) || t.never },
@@ -64,7 +87,7 @@ export function HookProposalReview({
   return (
     <Modal
       open
-      title={proposal.found ? t.foundTitle(proposal.package) : proposal.says.title}
+      title={proposalTitle(proposal)}
       onClose={onClose}
       widthClass="sm:max-w-3xl"
       footer={
@@ -90,12 +113,12 @@ export function HookProposalReview({
       }
     >
       <ChangeReview
-        reason={proposal.found ? t.foundWhy : t.says(proposal.says.why)}
+        reason={proposalReason(proposal)}
         facts={facts}
         files={proposal.files}
         labels={t.files}
       />
-      {proposal.kind !== "remove" && (
+      {proposal.kind !== "remove" && !isSwitch(proposal) && (
         <NoticeStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-xs">
           {t.caution}
         </NoticeStrip>

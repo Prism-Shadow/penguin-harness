@@ -23,6 +23,7 @@
  * directly. The loop that consults them is `Session.run`.
  * Docs: /docs/agent-loop § "Stop hooks".
  */
+import type { SubagentLimits } from "./confined-subagent.js";
 import { hookEvent } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ApproveFn, TaskEnding } from "../interfaces/index.js";
@@ -66,6 +67,8 @@ export interface HookSubagentRequest {
   maxSeconds?: number;
   /** Stops the child once it has spent this many tokens (input that missed the cache, plus output). Checked after each request. Absent = no limit. */
   maxTokens?: number;
+  /** The one command and the two folders the child may use (confined-subagent.ts). Absent = what the Session's approval allows. */
+  only?: SubagentLimits;
 }
 
 /**

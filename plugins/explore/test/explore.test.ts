@@ -91,6 +91,13 @@ function look(n: number, ...args: string[]) {
   return { ok: res.status === 0, text: `${res.stdout}${res.stderr}` };
 }
 
+/** Pages look `n` has come across. */
+const seen = (n: number, ...urls: string[]) =>
+  fs.appendFileSync(
+    path.join(scratchpad(), "explore", `look-${n}`, "log.jsonl"),
+    `${JSON.stringify({ urls })}\n`,
+  );
+
 /** A conversation that was just compacted, with look 1 under way. */
 function compacted(...said: string[]): void {
   task(1, "first");
@@ -121,6 +128,10 @@ describe("when a look starts", () => {
     expect(decision).toBeUndefined();
     expect(subagent.max_seconds).toBeGreaterThan(0);
     expect(subagent.max_tokens).toBeGreaterThan(0);
+    // The harness holds it to this command and these folders.
+    const dir = path.join(scratchpad(), "explore", "look-1");
+    expect(subagent.only).toMatchObject({ read_dir: dir, write_dir: path.join(dir, "out") });
+    expect(subagent.only.command).toContain(dir);
     task(2, "fourth");
     expect(stop(2).subagent).toBeUndefined();
   });
@@ -171,9 +182,8 @@ describe("what becomes of a look", () => {
     compacted("which database");
     const page = "https://sqlite.org/wal.html";
     const dir = path.join(scratchpad(), "explore", "look-1");
-    const facts = JSON.parse(fs.readFileSync(path.join(dir, "look.json"), "utf8"));
-    write(path.join(dir, "look.json"), JSON.stringify({ ...facts, urls: [page] }));
-    write(path.join(dir, "note.md"), `WAL needs a local disk. ${page}`);
+    seen(1, page);
+    write(path.join(dir, "out", "note.md"), `WAL needs a local disk (one source). ${page}`);
     expect(stop(2, { wake: true })).toEqual({ wake_after_s: expect.any(Number) });
     expect(
       look(1, "done", "--headline", "SQLite's WAL needs a local disk", "--note", "note.md").ok,
@@ -181,7 +191,7 @@ describe("what becomes of a look", () => {
 
     expect(stop(2, { wake: true }).output.notice).toBe("SQLite's WAL needs a local disk");
     expect(stop(2, { wake: true })).toBeUndefined();
-    expect(prompt().context).toContain(`WAL needs a local disk. ${page}`);
+    expect(prompt().context).toContain(`WAL needs a local disk (one source). ${page}`);
     expect(prompt()).toBeUndefined();
   });
 
@@ -196,9 +206,23 @@ describe("what becomes of a look", () => {
     compacted("which database");
     const dir = path.join(scratchpad(), "explore", "look-1");
     for (const note of ["WAL is fast.", "WAL is fast. https://example.org/made-up"]) {
-      write(path.join(dir, "note.md"), note);
+      write(path.join(dir, "out", "note.md"), note);
       expect(look(1, "done", "--headline", "WAL", "--note", "note.md").ok, note).toBe(false);
     }
+  });
+
+  it("refuses a note that rests on one page without saying so, and one from another folder", () => {
+    compacted("which database");
+    const dir = path.join(scratchpad(), "explore", "look-1");
+    const pages = ["https://sqlite.org/wal.html", "https://sqlite.org/faq.html"];
+    seen(1, ...pages);
+    const done = (note: string) => look(1, "done", "--headline", "WAL", "--note", note).ok;
+    write(path.join(dir, "out", "note.md"), `WAL needs a local disk. ${pages[0]}`);
+    expect(done("note.md")).toBe(false);
+    write(path.join(root, "note.md"), `WAL needs a local disk. ${pages.join(" ")}`);
+    expect(done(path.join(root, "note.md"))).toBe(false);
+    write(path.join(dir, "out", "note.md"), `WAL needs a local disk. ${pages.join(" ")}`);
+    expect(done("note.md")).toBe(true);
   });
 });
 
@@ -261,6 +285,29 @@ describe("what may leave the machine", () => {
       expect(ok, query).toBe(false);
       expect(text, query).toContain("not sent");
     }
+  });
+
+  it("looks up no package that is the user's own, and no text in place of a name", () => {
+    compacted("hello");
+    for (const name of ["@globex/invoice-runner", "acme-billing", "our export fails", "a?b=c"]) {
+      const { ok, text } = look(1, "release", name);
+      expect(ok, name).toBe(false);
+      expect(text, name).toMatch(/not sent|give the name/);
+    }
+  });
+
+  it("takes a package with its version for no e-mail address", () => {
+    compacted("hello");
+    // No network here: what counts is that the check let it go out.
+    const { text } = look(1, "read", "https://left-pad.invalid/left-pad@16.0.0/readme.md");
+    expect(text).not.toContain("not fetched");
+  });
+
+  it("searches nowhere when the Project has no search model, and says so", () => {
+    compacted("hello");
+    const { ok, text } = look(1, "search", "sqlite wal network filesystem");
+    expect(ok).toBe(false);
+    expect(text).toContain("no web search");
   });
 
   it("reads no address of this machine or its network, and none it made up with something in it", () => {

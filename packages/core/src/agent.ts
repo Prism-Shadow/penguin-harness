@@ -79,6 +79,7 @@ import {
 import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
+import { withSubagentLimits } from "./hooks/confined-subagent.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
 import type {
@@ -662,11 +663,13 @@ export class Agent {
     // Hook packages are not part of the request prefix, and are read on the same schedule
     // all the same: a package the model wrote during one context is consulted from the next.
     const child = spec.subagentDepth > 0 || spec.source === "subagent";
+    // Where the host decides, it decides on the switch too: the file is the Agent's to write.
+    const hosted = child ? [] : await this.hostedHooks?.({ projectId, agentId });
     const hookPackages =
-      child || state.systemConfig.hooks?.enabled === false
+      hosted ??
+      (state.systemConfig.hooks?.enabled === false
         ? []
-        : ((await this.hostedHooks?.({ projectId, agentId })) ??
-          (await listInstalledHooks(root, projectId, agentId)));
+        : await listInstalledHooks(root, projectId, agentId));
     let systemPrompt = opts.systemPrompt;
     if (systemPrompt === undefined) {
       const installedSkills = await listInstalledSkills(root, projectId, agentId);
@@ -1940,7 +1943,9 @@ export class Agent {
         // subagent listing) the way it does a tool-spawned one; the detached run then skips
         // its own meta forwarding.
         const meta = handle.takeMeta?.() ?? null;
-        runDetached(handle, [userText(request.prompt, "harness")], request, approve);
+        const approveChild =
+          approve && request.only ? withSubagentLimits(approve, request.only) : approve;
+        runDetached(handle, [userText(request.prompt, "harness")], request, approveChild);
         return { sessionId: handle.sessionId, meta };
       },
     };
