@@ -61,6 +61,8 @@ function Amount({ tab, marked, onMark }: { tab: TreeTab; marked: boolean; onMark
   );
 }
 
+const GROUPS: readonly (readonly ListName[])[] = [[COMPONENTS], TREES, TABLES];
+
 export function Lists() {
   const { locale } = useSiteLocale();
   const { nodes, selected, toggle } = useMapState();
@@ -159,9 +161,7 @@ export function Lists() {
       <div ref={root} className="st" onKeyDown={onKeyDown} onClick={onClick}>
         <Switch<ListName>
           label={words.views}
-          groups={[[COMPONENTS], TREES, TABLES].map((group) =>
-            group.map((id) => ({ id, title: words.tabs[id] })),
-          )}
+          groups={GROUPS.map((group) => group.map((id) => ({ id, title: words.tabs[id] })))}
           value={tab}
           onChange={switchTo}
           className="map-card"

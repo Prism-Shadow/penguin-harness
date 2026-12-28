@@ -47,7 +47,8 @@ export function Scenarios() {
     <ul className="sc">
       {scenarios.map(({ id }) => {
         const { title, walk } = nodes.get(id) as NodeSummary & { walk: Walk };
-        const works = walk.steps.every(({ missing }) => missing === undefined);
+        const done = walk.steps.filter(({ missing }) => missing === undefined).length;
+        const works = done === walk.steps.length;
         return (
           <li key={id} className="map-card" data-scenario={id}>
             <header>
@@ -55,7 +56,7 @@ export function Scenarios() {
               <p>{walk.goal[locale]}</p>
               <p className="sc-state" data-works={works ? "" : undefined}>
                 <MapIcon name={works ? "check" : "refresh"} />
-                {works ? words.works : words.partly}
+                {words.done(done, walk.steps.length)}
                 {walk.test ? (
                   <a href={sourceUrl(walk.test)} target="_blank" rel="noreferrer">
                     {words.tested}
