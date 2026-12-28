@@ -57,6 +57,9 @@ import type {
   ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
+  ModelsPatchRequest,
+  ModelUpdateEntry,
+  ModelFieldPatch,
   PresetSyncMode,
   PresetSyncResponse,
   ProviderConnectionDto,
@@ -2081,7 +2084,7 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * PUT replaces the whole models table: key =
+   * PATCH supplies only the rows it touches. PUT replaces the whole models table: key =
    * `(provider, modelId)`; model entries that no longer appear are deleted along
    * with their inline credential; omitting apiKey keeps the existing value,
    * providing one overwrites it and records created_at, clearApiKey clears it;
@@ -2109,16 +2112,98 @@ export class ProjectConfigService implements ProjectConfigStore {
    * settled, a user-defined group with no row left loses its table too — that is how
    * deleting the group cleans up after it.
    */
-  async updateModels(projectId: string, req: ModelsUpdateRequest): Promise<ModelsResponse> {
+  async updateModels(
+    projectId: string,
+    req: ModelsUpdateRequest | ModelsPatchRequest,
+  ): Promise<ModelsResponse> {
     await this.changeConfig(projectId, (raw) => this.updateModelsUnlocked(projectId, req, raw));
     return this.getModels(projectId);
   }
 
   private async updateModelsUnlocked(
     projectId: string,
-    req: ModelsUpdateRequest,
+    change: ModelsUpdateRequest | ModelsPatchRequest,
     raw: RawTable,
   ): Promise<void> {
+    const prevModels = asArray(raw.models);
+    const patch = "op" in change ? change : undefined;
+    const req: ModelsUpdateRequest = "op" in change ? { models: [] } : change;
+    const conflict = (message: string) => new HttpError(409, "model_conflict", message);
+    const newGroup =
+      patch?.op === "createGroup"
+        ? patch.provider
+        : patch?.op === "add" && patch.createGroup
+          ? patch.model.provider
+          : undefined;
+    if (
+      newGroup &&
+      (providerInfo(newGroup) ||
+        Object.hasOwn(asTable(raw.providers), newGroup) ||
+        prevModels.some((m) => m.provider === newGroup))
+    ) {
+      throw conflict("The group already exists. Refresh and try again.");
+    }
+
+    // Resolve the operation against the locked file. Only submitted rows pass through
+    // the credential, pricing and routing rules below; a stored row is not a request.
+    let source: RawTable | undefined;
+    if (patch?.op === "update" || patch?.op === "remove") {
+      const matches = prevModels.filter((m) =>
+        entryMatches(m, patch.ref.provider, patch.ref.modelId),
+      );
+      if (!matches.length && patch.op === "remove") return;
+      if (matches.length !== 1)
+        throw conflict("The model was removed, renamed or duplicated. Refresh and try again.");
+      source = matches[0]!;
+    }
+    switch (patch?.op) {
+      case "setVisionModel":
+        req.visionModel = patch.visionModel;
+        break;
+      case "createGroup":
+        req.models = patch.models;
+        req.providers = { [patch.provider]: patch.connection };
+        break;
+      case "add": {
+        const model = patch.model;
+        req.models = [model];
+        const current = optRef(raw.default_model);
+        if (
+          patch.defaultMode === "set" ||
+          (patch.defaultMode === "ifUnset" &&
+            (!current ||
+              !prevModels.some((m) => entryMatches(m, current.provider, current.model_id))) &&
+            catalogEntryFor(model.provider, model.modelId)?.tool !== true)
+        ) {
+          req.defaultModel = model;
+        }
+        if (patch.setVisionModel) req.visionModel = model;
+        break;
+      }
+      case "update": {
+        // A cleared override is absent from the replacement value, but still named in patch.
+        const values = Object.entries(patch.patch).filter(
+          ([key, value]) => value !== null || key === "discount" || key === "baseUrl",
+        );
+        const entry: ModelUpdateEntry = {
+          ...patch.ref,
+          ...Object.fromEntries(values),
+          renamedFrom: patch.ref,
+        };
+        // Policy checks use the protocol the edited row will actually have.
+        if (patch.patch.clientType === undefined && typeof source?.client_type === "string") {
+          entry.clientType = source.client_type;
+        }
+        req.models = [entry];
+        if (patch.setDefault) req.defaultModel = entry;
+        if (patch.setVisionModel) req.visionModel = entry;
+        break;
+      }
+    }
+    const removed = (provider: unknown, id: unknown) =>
+      patch?.op === "removeGroup"
+        ? provider === patch.provider
+        : patch?.op === "remove" && provider === patch.ref.provider && id === patch.ref.modelId;
     req.models.forEach((entry, i) => {
       const { discount } = entry;
       if (discount === undefined || discount === null) return;
@@ -2126,7 +2211,14 @@ export class ProjectConfigService implements ProjectConfigStore {
         throw badRequest(`models[${i}].discount must be null or a number above 0 and below 1.`);
       }
     });
-    const prevModels = asArray(raw.models);
+    if (
+      patch &&
+      req.models.some((entry) =>
+        prevModels.some((m) => m !== source && entryMatches(m, entry.provider, entry.modelId)),
+      )
+    ) {
+      throw conflict("The model already exists. Refresh and try again.");
+    }
 
     // A group whose protocol is fixed (Penguin Go) takes that protocol on the group and its rows,
     // nothing else. What is stored passes unchanged, so a row moved to the user's own proxy on
@@ -2174,8 +2266,8 @@ export class ProjectConfigService implements ProjectConfigStore {
     // time with a sentence listing client types the user never chose. Refused here, while the
     // request can still be sent somewhere that works.
     //
-    // Only an entry this request introduces is judged. The models page replaces the whole
-    // table on every save, so an id written before this rule existed would otherwise block
+    // Only an entry this request introduces is judged. A full-table sync can contain
+    // an id written before this rule existed; refusing that row would otherwise block
     // every later edit of every other row; such a row is left exactly as it is, and the page
     // marks it. A key change is a different entry — moving a model into a vendor group, or
     // renaming one inside it, is the act of writing it there — so it is judged like a new one.
@@ -2232,18 +2324,23 @@ export class ProjectConfigService implements ProjectConfigStore {
     }
 
     const seen = new Set<string>();
-    const nextModels: RawTable[] = [];
+    const nextModels = patch ? prevModels.filter((m) => !removed(m.provider, m.model_id)) : [];
     // Rename mapping (old reference key -> new reference): default model / vision model pointers follow a key change instead of being lost on a full table replacement.
     const renamed = new Map<string, ModelRefDto>();
-    // Each row's promotion, settled against the stored set once the file is written.
-    const promotionPlan: Array<{
-      provider: string;
-      modelId: string;
-      declared: number | null | undefined;
-      keep: boolean;
-      /** The same row at the same price: what a platform schedule needs to survive the save. */
-      samePrice: boolean;
-    }> = [];
+    const keepSchedule = new Set<string>();
+    const keepPromotion = new Set<string>();
+    const promotions: ModelPromotion[] = [];
+    const fields = patch?.op === "update" ? patch.patch : undefined;
+    const expected = patch?.op === "update" ? patch.expected : undefined;
+    const check = (field: string, current: unknown) => {
+      if (
+        expected &&
+        Object.hasOwn(expected, field) &&
+        !sameValue(expected[field], current ?? null)
+      ) {
+        throw conflict("This model changed while you were editing it. Refresh and try again.");
+      }
+    };
     for (const entry of req.models) {
       const key = refKey(entry.provider, entry.modelId);
       if (seen.has(key)) {
@@ -2267,73 +2364,84 @@ export class ProjectConfigService implements ProjectConfigStore {
         });
       }
 
-      // Model entry: uses the old entry (the entry for the original reference when
-      // the key changed) as the base, preserving unknown fields and inline
-      // credential; known fields are replaced wholesale per the request (omitted
-      // means removed).
-      const prevRef = entry.renamedFrom ?? { provider: entry.provider, modelId: entry.modelId };
+      const prevRef = entry.renamedFrom ?? entry;
       const stored = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId));
       const prev = stored ?? {};
-      // An omitted promotion survives only on the row it was taken off, at the price it was
-      // taken off: a renamed row is another row, and a changed price is not that price.
-      const samePrice =
-        renamedFrom === undefined && samePricing(entry.pricing, pricingDtoOf(prev.pricing));
-      promotionPlan.push({
-        provider: entry.provider,
-        modelId: entry.modelId,
-        declared: entry.discount,
-        keep: entry.discount === undefined && samePrice,
-        samePrice,
-      });
       const next: RawTable = { ...prev, provider: entry.provider, model_id: entry.modelId };
-      delete next.context_window;
-      delete next.client_type;
-      delete next.vision;
-      delete next.max_tokens;
-      delete next.fast_mode;
-      delete next.thinking_levels;
-      delete next.pricing;
-      delete next.display_name;
-      // Leftover key from the old concatenated format (request_model_id): defensively stripped, never written to disk again.
-      delete next.request_model_id;
-
-      // Display name: **only written to disk when it differs from the built-in
-      // catalog (looked up by the paired reference)** — preset models keep the
-      // config clean, only user-edited ones (including those not found in the
-      // catalog) get written into the TOML.
-      //
-      // An ABSENT name and an EMPTY one are different requests, and a client that confuses
-      // them destroys a name it never meant to touch: absent means "inherit whatever the
-      // catalog calls this model" (nothing is written, so the read path falls back to the
-      // catalog), empty means "the user cleared it".
+      // Omitted fields clear on a full replacement, but are not ours to write on PATCH.
+      const set = (
+        field: keyof ModelFieldPatch,
+        key: string,
+        value: unknown,
+        current = prev[key],
+      ) => {
+        if (fields && fields[field] === undefined) return;
+        check(field, current);
+        if (value === undefined) delete next[key];
+        else next[key] = value;
+      };
+      if (!fields) delete next.request_model_id;
       const catNew = catalogEntryFor(entry.provider, entry.modelId);
-      if (entry.displayName && entry.displayName !== catNew?.displayName) {
-        next.display_name = entry.displayName;
-      } else if (entry.displayName === "" && catNew?.displayName !== undefined) {
-        // Cleared on a model the catalog names. Writing nothing would leave the field absent,
-        // which reads as "inherit" — so the name the user just deleted would come back on the
-        // next load. The empty string is what records the deletion. Only reached for a catalog
-        // model: a custom one has no name to inherit, so absence already says it.
-        next.display_name = "";
+      // Empty explicitly hides a catalog name. Absence inherits it.
+      const name = entry.displayName;
+      set(
+        "displayName",
+        "display_name",
+        name === catNew?.displayName || (name === "" && catNew?.displayName === undefined)
+          ? undefined
+          : name,
+        typeof prev.display_name === "string"
+          ? prev.display_name.trim()
+          : catalogEntryFor(prevRef.provider, prevRef.modelId)?.displayName,
+      );
+      set("contextWindow", "context_window", entry.contextWindow);
+      set(
+        "clientType",
+        "client_type",
+        entry.clientType ? canonicalClientType(entry.clientType) : undefined,
+        canonicalClientType(optStr(prev.client_type)),
+      );
+      set("vision", "vision", entry.vision, prev.vision === false ? false : null);
+      set("maxTokens", "max_tokens", entry.maxTokens);
+      set("fastMode", "fast_mode", entry.fastMode || undefined, prev.fast_mode === true);
+      set(
+        "thinkingLevels",
+        "thinking_levels",
+        storedThinkingOverride(entry.thinkingLevels),
+        readThinkingOverride(prev.thinking_levels),
+      );
+      set(
+        "pricing",
+        "pricing",
+        entry.pricing && pricingTableOf(entry.pricing),
+        pricingDtoOf(prev.pricing),
+      );
+
+      // Only the same row at the same price keeps an existing promotion or schedule.
+      if (
+        stored &&
+        !renamedFrom &&
+        samePricing(pricingDtoOf(next.pricing), pricingDtoOf(prev.pricing))
+      ) {
+        keepSchedule.add(key);
+        if (entry.discount === undefined) keepPromotion.add(key);
       }
-      if (entry.contextWindow !== undefined) next.context_window = entry.contextWindow;
-      // Stored canonically: a client sending the deprecated "openai" alias persists
-      // "openai-chat" (see canonicalClientType).
-      if (entry.clientType) next.client_type = canonicalClientType(entry.clientType);
-      // Treated as supported by default: only written to disk when explicitly annotated (both true/false are kept; false drives a frontend blocking hint).
-      if (entry.vision !== undefined) next.vision = entry.vision;
-      // Inherit-the-Agent-value by default: only written to disk when explicitly annotated (omitted on a full-table PUT = the annotation is cleared).
-      if (entry.maxTokens !== undefined) next.max_tokens = entry.maxTokens;
-      // Off by default: only `true` is written to disk (absent = off); omitted or false clears the annotation.
-      if (entry.fastMode === true) next.fast_mode = true;
-      // The pickers' override: written only where it names two levels or more (omitted clears it).
-      const thinkingOverride = storedThinkingOverride(entry.thinkingLevels);
-      if (thinkingOverride !== undefined) next.thinking_levels = thinkingOverride;
-      if (entry.pricing !== undefined) next.pricing = pricingTableOf(entry.pricing);
+      if (typeof entry.discount === "number") {
+        promotions.push({
+          provider: entry.provider,
+          modelId: entry.modelId,
+          discount: entry.discount,
+        });
+      }
       // The row's own credential — an override of its group's — added/removed on top of the
       // old value per the request (migrates automatically with the base entry when the key
       // changes). It never touches the group's key, nor the ModelScope group's authorization,
       // which belongs to the group key.
+      if (entry.clearApiKey || entry.apiKey !== undefined) {
+        const key = optStr(prev.api_key);
+        check("apiKeyMasked", key && maskApiKey(key));
+        check("createdAt", optStr(prev.created_at));
+      }
       if (entry.clearApiKey) {
         delete next.api_key;
         delete next.created_at;
@@ -2342,6 +2450,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         next.api_key = entry.apiKey;
         next.created_at = new Date().toISOString();
       }
+      if (entry.baseUrl !== undefined) check("baseUrl", optStr(prev.base_url)?.trim() || null);
       if (entry.baseUrl === null) delete next.base_url;
       else if (entry.baseUrl !== undefined) next.base_url = entry.baseUrl;
       // Only a new model can declare support. Never copy the derived API badge back to disk.
@@ -2366,135 +2475,88 @@ export class ProjectConfigService implements ProjectConfigStore {
           delete next.audio_input;
         }
       }
-      nextModels.push(next);
+      if (source) nextModels[nextModels.indexOf(source)] = next;
+      else nextModels.push(next);
     }
 
-    // A user-defined group exists by its rows: once none is left, its connection goes too.
-    // Built-in groups keep theirs — the group is still on the page, and its key with it.
+    // Only deleting or moving the last row of a group removes its connection.
+    // An unrelated group can already have a key but no models yet.
+    const oldGroup =
+      patch?.op === "removeGroup"
+        ? patch.provider
+        : patch?.op === "remove" || patch?.op === "update"
+          ? patch.ref.provider
+          : undefined;
     for (const provider of Object.keys(providersTable)) {
+      if (patch && provider !== oldGroup) continue;
       if (providerInfo(provider) !== undefined) continue;
-      if (nextModels.some((m) => m.provider === provider)) continue;
-      delete providersTable[provider];
+      if (!nextModels.some((m) => m.provider === provider)) delete providersTable[provider];
     }
 
-    // default_model: when provided it must be present in models; when omitted the previous value is kept (the pointer follows a key rename; if it was deleted, it's removed).
-    let defaultModel: ModelRefDto | undefined;
-    if (req.defaultModel !== undefined) {
-      if (!seen.has(refKey(req.defaultModel.provider, req.defaultModel.modelId))) {
-        throw badRequest(
-          `defaultModel must be included in models: ${showRef(req.defaultModel.provider, req.defaultModel.modelId)}.`,
-        );
+    // All three kinds of pointer follow a rename, including bindings unknown to this server.
+    const pointer = (old: unknown, explicit: ModelRefDto | null | undefined, label: string) => {
+      if (explicit === null) return;
+      let ref = explicit;
+      if (!ref) {
+        const prev = optRef(old);
+        if (!prev) return patch ? old : undefined;
+        if (removed(prev.provider, prev.model_id)) return;
+        const key = refKey(prev.provider, prev.model_id);
+        ref = renamed.get(key);
+        if (!ref && patch && !seen.has(key)) return old;
+        ref ??= { provider: prev.provider, modelId: prev.model_id };
       }
-      defaultModel = req.defaultModel;
-    } else {
-      const prevRef = optRef(raw.default_model);
-      if (prevRef !== undefined) {
-        const prevKey = refKey(prevRef.provider, prevRef.model_id);
-        const followed = renamed.get(prevKey) ?? {
-          provider: prevRef.provider,
-          modelId: prevRef.model_id,
-        };
-        if (seen.has(refKey(followed.provider, followed.modelId))) defaultModel = followed;
-      }
-    }
-
-    // vision_model: same semantics as default_model; additionally must not be annotated vision=false (can't proxy-read images if unsupported).
-    const targetOf = (ref: ModelRefDto) =>
-      req.models.find((m) => m.provider === ref.provider && m.modelId === ref.modelId);
-    let visionModel: ModelRefDto | undefined;
-    if (req.visionModel === null) {
-      // Cleared: no model reads images for another.
-    } else if (req.visionModel !== undefined) {
-      if (!seen.has(refKey(req.visionModel.provider, req.visionModel.modelId))) {
-        throw badRequest(
-          `visionModel must be included in models: ${showRef(req.visionModel.provider, req.visionModel.modelId)}.`,
-        );
-      }
-      if (targetOf(req.visionModel)?.vision === false) {
-        throw badRequest(
-          `visionModel must not point to a model annotated as not supporting images: ${showRef(req.visionModel.provider, req.visionModel.modelId)}.`,
-        );
-      }
-      visionModel = req.visionModel;
-    } else {
-      const prevRef = optRef(raw.vision_model);
-      if (prevRef !== undefined) {
-        const prevKey = refKey(prevRef.provider, prevRef.model_id);
-        const followed = renamed.get(prevKey) ?? {
-          provider: prevRef.provider,
-          modelId: prevRef.model_id,
-        };
-        if (seen.has(refKey(followed.provider, followed.modelId))) {
-          // The former vision model is now annotated as not supporting images: the annotation takes priority, and the pointer is dropped as invalid.
-          if (targetOf(followed)?.vision !== false) visionModel = followed;
-        }
-      }
-    }
-
-    // [tools]: given, the table becomes exactly what was sent, every model in the table being
-    // written; omitted, each stored binding follows a renamed model and goes with a removed one.
-    const toolModels: Record<string, ModelRefDto> = {};
-    if (req.toolModels !== undefined) {
-      for (const [key, ref] of Object.entries(req.toolModels)) {
-        if (!seen.has(refKey(ref.provider, ref.modelId))) {
+      const { provider, modelId } = ref;
+      const matches = nextModels.filter((m) => entryMatches(m, provider, modelId));
+      if (!matches.length) {
+        if (explicit)
           throw badRequest(
-            `toolModels.${key} must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
+            label + " must be included in models: " + showRef(provider, modelId) + ".",
           );
-        }
-        toolModels[key] = ref;
+        return;
       }
-    } else {
-      for (const [key, ref] of Object.entries(parseToolModelTable(raw.tools) ?? {})) {
-        const followed = renamed.get(refKey(ref.provider, ref.model_id)) ?? {
-          provider: ref.provider,
-          modelId: ref.model_id,
-        };
-        if (seen.has(refKey(followed.provider, followed.modelId))) toolModels[key] = followed;
+      if (explicit && matches.length > 1) throw conflict("The model appears multiple times.");
+      if (label === "visionModel" && matches[0]!.vision === false) {
+        if (explicit)
+          throw badRequest(
+            "visionModel must not point to a model annotated as not supporting images: " +
+              showRef(provider, modelId) +
+              ".",
+          );
+        return;
       }
-    }
-
-    const toRaw = (ref: ModelRefDto): RawTable => ({
-      provider: ref.provider,
-      model_id: ref.modelId,
-    });
+      return { ...(patch ? asTable(old) : {}), provider, model_id: modelId };
+    };
     const next: RawTable = { ...raw, providers: providersTable, models: nextModels };
-    if (defaultModel !== undefined) next.default_model = toRaw(defaultModel);
-    else delete next.default_model;
-    if (visionModel !== undefined) next.vision_model = toRaw(visionModel);
-    else delete next.vision_model;
-    if (Object.keys(toolModels).length > 0) {
-      next.tools = Object.fromEntries(
-        Object.entries(toolModels).map(([key, ref]) => [key, toRaw(ref)]),
-      );
-    } else delete next.tools;
-    await this.writeRaw(projectId, next);
-    if (this.promotions !== undefined) {
-      const stored = new Map(
-        this.promotions.list(projectId).map((p) => [refKey(p.provider, p.modelId), p.discount]),
-      );
-      const rows: ModelPromotion[] = [];
-      for (const { provider, modelId, declared, keep } of promotionPlan) {
-        const discount = keep ? stored.get(refKey(provider, modelId)) : declared;
-        if (discount !== undefined && discount !== null) rows.push({ provider, modelId, discount });
-      }
-      // Built from the new table alone, so a dropped row's promotion is gone with it.
-      this.promotions.replaceAll(projectId, rows);
+    next.default_model = pointer(raw.default_model, req.defaultModel, "defaultModel");
+    next.vision_model = pointer(raw.vision_model, req.visionModel, "visionModel");
+    const tools: RawTable = {};
+    for (const key of Object.keys(req.toolModels ?? asTable(raw.tools))) {
+      const value = pointer(asTable(raw.tools)[key], req.toolModels?.[key], "toolModels." + key);
+      if (value !== undefined) tools[key] = value;
     }
-    if (this.offPeakSchedules !== undefined) {
-      // A platform schedule is never declared by a save: it stays exactly where an omitted
-      // promotion would (the same row, at the same price), since it describes the peak price
-      // the platform synced, and a changed price is not that price.
-      const stored = new Map(
-        this.offPeakSchedules
-          .list(projectId)
-          .map((p) => [refKey(p.provider, p.modelId), p.schedule]),
-      );
-      const rows: ModelOffPeak[] = [];
-      for (const { provider, modelId, samePrice } of promotionPlan) {
-        const schedule = samePrice ? stored.get(refKey(provider, modelId)) : undefined;
-        if (schedule !== undefined) rows.push({ provider, modelId, schedule });
-      }
-      this.offPeakSchedules.replaceAll(projectId, rows);
+    if (Object.keys(tools).length) next.tools = tools;
+    else delete next.tools;
+    await this.writeRaw(projectId, next);
+
+    const keep = (row: ModelPromotion | ModelOffPeak, samePrice: Set<string>) => {
+      const { provider, modelId } = row;
+      const key = refKey(provider, modelId);
+      if (seen.has(key)) return samePrice.has(key);
+      return patch && !removed(provider, modelId) && !renamed.has(key) && provider !== newGroup;
+    };
+    // A name edit must not rewrite every discount and schedule (including updated_at).
+    if (this.promotions) {
+      const stored = this.promotions.list(projectId);
+      const kept = stored.filter((p) => keep(p, keepPromotion));
+      if (!patch || promotions.length || kept.length !== stored.length)
+        this.promotions.replaceAll(projectId, [...kept, ...promotions]);
+    }
+    if (this.offPeakSchedules) {
+      const stored = this.offPeakSchedules.list(projectId);
+      const kept = stored.filter((p) => keep(p, keepSchedule));
+      if (!patch || kept.length !== stored.length)
+        this.offPeakSchedules.replaceAll(projectId, kept);
     }
     if (clearModelScopeProviderAuthToken) {
       this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);

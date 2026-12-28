@@ -75,6 +75,8 @@ export type {
   ModelVisionOutcome,
   ModelsResponse,
   ModelsUpdateRequest,
+  ModelsPatchRequest,
+  ModelFieldPatch,
   PresetSyncMode,
   PresetSyncResponse,
   ProtocolProbeOutcome,

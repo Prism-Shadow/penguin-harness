@@ -72,6 +72,7 @@ import type {
   ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
+  ModelsPatchRequest,
   PresetSyncMode,
   ProviderConnectionUpdate,
   ProviderConnectionDto,
@@ -238,7 +239,10 @@ export abstract class ProjectConfigStore {
     timeoutMs?: number,
   ): Promise<EndpointModelListResponse>;
   abstract getModels(projectId: string): Promise<ModelsResponse>;
-  abstract updateModels(projectId: string, req: ModelsUpdateRequest): Promise<ModelsResponse>;
+  abstract updateModels(
+    projectId: string,
+    req: ModelsUpdateRequest | ModelsPatchRequest,
+  ): Promise<ModelsResponse>;
   /**
    * One group's `[providers.<id>]` connection, merged per field; rows are never touched. The
    * group's first key may set missing defaults and reports its suggestion as `defaultOffer`.

@@ -67,7 +67,7 @@ import type {
   ModelProtocolDetectResponse,
   ModelTestRequest,
   ModelsResponse,
-  ModelsUpdateRequest,
+  ModelsPatchRequest,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "@prismshadow/penguin-server/model-catalog";
@@ -129,10 +129,6 @@ const ATLAS = model({
   credential: { baseUrl: "https://atlas.example/v1" },
 });
 
-/**
- * The models API: GET answers the table, PUT stores what it is sent (the way the server reads
- * a full-table replace) unless told to refuse the next one.
- */
 /** A DeepSeek preset with no key in the file: its client reads DEEPSEEK_API_KEY. */
 const deepseek = (envKeyMasked?: string) =>
   model({
@@ -158,7 +154,7 @@ function modelsServer(
 ) {
   let table: ModelsResponse = { providers: {}, models };
   let refuse = false;
-  const puts: ModelsUpdateRequest[] = [];
+  const saves: ModelsPatchRequest[] = [];
   /** Every binding change asked for (PATCH models/tool-bindings), as sent. */
   const patches: ToolBindingUpdate[] = [];
   /** Every connection or speed test asked for (POST models/test), by model id. */
@@ -169,12 +165,14 @@ function modelsServer(
   const lists: EndpointModelListRequest[] = [];
   /** While set, a listing's answer waits for it. */
   let listGate: Promise<void> | null = null;
+  let detectGate: Promise<void> | null = null;
   const inputProbes: { path: string; body: unknown }[] = [];
   const inputAnswers: (Response | Promise<Response>)[] = [];
   let detection: ModelProtocolDetectResponse = { probes: [] };
   stubFetch((req) => {
     if (req.path === "/api/projects/p1/models/detect" && req.method === "POST") {
-      return json(detection);
+      const answer = json(detection);
+      return detectGate === null ? answer : detectGate.then(() => answer);
     }
     if (req.method === "POST" && req.path.startsWith("/api/projects/p1/models/detect-")) {
       inputProbes.push({ path: req.path, body: req.body });
@@ -208,45 +206,19 @@ function modelsServer(
       }
       return json({ bindings });
     }
-    if (req.path === "/api/projects/p1/models" && req.method === "PUT") {
-      const body = req.body as ModelsUpdateRequest;
-      puts.push(body);
+    if (req.path === "/api/projects/p1/models" && req.method === "PATCH") {
+      const body = req.body as ModelsPatchRequest;
+      saves.push(body);
       if (refuse) {
         refuse = false;
         return apiError(400, "invalid_models", "refused by the test");
       }
-      table = {
-        providers: table.providers,
-        models: body.models.map((entry) => {
-          const before = table.models.find(
-            (m) => m.provider === entry.provider && m.modelId === entry.modelId,
-          );
-          const keepsPromotion =
-            before?.discount !== undefined &&
-            entry.renamedFrom === undefined &&
-            JSON.stringify(entry.pricing) === JSON.stringify(before.pricing);
-          return model({
-            provider: entry.provider,
-            modelId: entry.modelId,
-            ...(entry.displayName !== undefined ? { displayName: entry.displayName } : {}),
-            ...(entry.contextWindow !== undefined ? { contextWindow: entry.contextWindow } : {}),
-            ...(entry.clientType !== undefined ? { clientType: entry.clientType } : {}),
-            ...(entry.pricing !== undefined ? { pricing: entry.pricing } : {}),
-            ...(keepsPromotion ? { discount: before.discount } : {}),
-            ...(typeof entry.baseUrl === "string"
-              ? { credential: { baseUrl: entry.baseUrl } }
-              : before?.credential !== undefined
-                ? { credential: before.credential }
-                : {}),
-          });
-        }),
-      };
       return json(table);
     }
     return apiError(404, "not_found");
   });
   return {
-    puts,
+    saves,
     patches,
     tests,
     testBodies,
@@ -255,6 +227,19 @@ function modelsServer(
     inputAnswers,
     respondToDetection: (response: ModelProtocolDetectResponse) => {
       detection = response;
+    },
+    holdDetection: () => {
+      let release!: () => void;
+      detectGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        detectGate = null;
+        release();
+      };
+    },
+    respondWith: (rows: ModelInfo[]) => {
+      table = { providers: {}, models: rows };
     },
     refuseNext: () => {
       refuse = true;
@@ -362,9 +347,11 @@ async function fetchList(firstId: string) {
   await waitFor(() => pickBox(firstId) !== undefined);
 }
 
-/** The model ids a PUT wrote under `group`, in the order sent. */
-const idsIn = (put: ModelsUpdateRequest, group: string) =>
-  put.models.filter((m) => m.provider === group).map((m) => m.modelId);
+/** The model ids a PATCH wrote under `group`, in the order sent. */
+const idsIn = (save: ModelsPatchRequest, group: string) => {
+  const entries = save.op === "createGroup" ? save.models : save.op === "add" ? [save.model] : [];
+  return entries.filter((m) => m.provider === group).map((m) => m.modelId);
+};
 
 const promptOpen = () => hasButton(en.common.discard);
 
@@ -402,16 +389,22 @@ describe("the model config dialog", () => {
     await type(field(en.models.displayName), "Atlas Prime");
     server.refuseNext();
     await click(button(en.common.save));
-    await waitFor(() => server.puts.length === 1);
+    await waitFor(() => server.saves.length === 1);
 
     expect(dialogs()).toHaveLength(1);
     expect(field(en.models.displayName).value).toBe("Atlas Prime");
     expect(card("Atlas Prime")).toBeUndefined();
     expect(card("Atlas")).toBeDefined();
 
+    // A second model was added elsewhere while the draft was open.
+    server.respondWith([
+      { ...ATLAS, displayName: "Atlas Prime" },
+      model({ provider: "custom", modelId: "b", displayName: "Beta" }),
+    ]);
     await click(button(en.common.save));
     await waitFor(() => dialogs().length === 0);
     expect(card("Atlas Prime")).toBeDefined();
+    expect(card("Beta")).toBeDefined();
   });
 
   it("adds nothing to the list when adding a model is refused, and says Add", async () => {
@@ -424,14 +417,14 @@ describe("the model config dialog", () => {
 
     server.refuseNext();
     await click(button(en.models.addAction));
-    await waitFor(() => server.puts.length === 1);
+    await waitFor(() => server.saves.length === 1);
     expect(dialogs()).toHaveLength(1);
     expect(field(en.models.modelId).value).toBe("nova-2");
     expect(card("nova-2")).toBeUndefined();
     expect(server.inputProbes).toEqual([]);
-    expect(server.puts[0]!.models.find((m) => m.modelId === "nova-2")).not.toHaveProperty(
-      "audioInput",
-    );
+    const save = server.saves[0]!;
+    expect(save.op).toBe("add");
+    if (save.op === "add") expect(save.model).not.toHaveProperty("audioInput");
   });
 
   it("shows only badges for saved custom inputs and keeps fast mode editable", async () => {
@@ -449,8 +442,13 @@ describe("the model config dialog", () => {
     expect(switchNamed(en.models.fastMode).disabled).toBe(false);
     await type(field(en.models.displayName), "Atlas Prime");
     await click(button(en.common.save));
-    await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.models[0]).not.toHaveProperty("audioInput");
+    await waitFor(() => server.saves.length === 1);
+    expect(server.saves[0]).toEqual({
+      op: "update",
+      ref: { provider: "custom", modelId: "atlas-1" },
+      patch: { displayName: "Atlas Prime" },
+      expected: { displayName: "Atlas" },
+    });
     expect(server.inputProbes).toEqual([]);
   });
 
@@ -469,11 +467,12 @@ describe("the model config dialog", () => {
     await click(audio);
     await click(audio);
     await click(button(en.models.addAction));
-    await waitFor(() => server.puts.length === 1);
+    await waitFor(() => server.saves.length === 1);
     expect(server.inputProbes).toEqual([]);
-    expect(server.puts[0]!.models).toContainEqual(
-      expect.objectContaining({ modelId: "nova-2", audioInput: false }),
-    );
+    expect(server.saves[0]).toMatchObject({
+      op: "add",
+      model: expect.objectContaining({ modelId: "nova-2", audioInput: false }),
+    });
   });
 
   it("probes and adds an unknown custom id on the same compatible route", async () => {
@@ -495,20 +494,20 @@ describe("the model config dialog", () => {
     await click(button(en.models.detectVision));
     expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("false");
     await click(button(en.models.addAction));
-    await waitFor(() => server.puts.length === 1);
+    await waitFor(() => server.saves.length === 1);
     expect(server.inputProbes).toEqual([
       { path: "/api/projects/p1/models/detect-audio", body },
       { path: "/api/projects/p1/models/detect-vision", body },
     ]);
-    expect(server.puts[0]!.models[0]).not.toHaveProperty("audioInput");
-    expect(server.puts[0]!.models).toContainEqual(
-      expect.objectContaining({
+    expect(server.saves[0]).toMatchObject({
+      op: "add",
+      model: expect.objectContaining({
         modelId: "nova-2",
         clientType: "openai-responses",
         vision: false,
         audioInput: true,
       }),
-    );
+    });
   });
 
   it("drops a detected answer on a protocol change but preserves a manual choice", async () => {
@@ -521,10 +520,13 @@ describe("the model config dialog", () => {
     expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("false");
     expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("true");
     await click(button(en.models.addAction));
-    await waitFor(() => server.puts.length === 1);
-    const added = server.puts[0]!.models.find((m) => m.modelId === "nova-2")!;
-    expect(added.clientType).toBe("openai-responses");
-    expect(added).not.toHaveProperty("audioInput");
+    await waitFor(() => server.saves.length === 1);
+    const save = server.saves[0]!;
+    expect(save.op).toBe("add");
+    if (save.op === "add") {
+      expect(save.model.clientType).toBe("openai-responses");
+      expect(save.model).not.toHaveProperty("audioInput");
+    }
   });
 
   it("keeps manual input choices when detection fails or the request is refused", async () => {
@@ -601,17 +603,18 @@ describe("the model config dialog", () => {
     await type(field(en.models.priceOutput), "2");
     await click(button(en.common.save));
     expect(dialogs()).toHaveLength(2);
-    expect(server.puts).toHaveLength(0);
+    expect(server.saves).toHaveLength(0);
     // Keep the promotion: the price goes back, and a name alone writes without a question.
     await pressEscape();
     await type(field(en.models.priceOutput), "1");
     await type(field(en.models.displayName), "Atlas Prime");
     await click(button(en.common.save));
-    await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.models[0]!.pricing).toEqual({
-      cacheRead: 0.1,
-      cacheWrite: 0.2,
-      output: 1,
+    await waitFor(() => server.saves.length === 1);
+    expect(server.saves[0]).toEqual({
+      op: "update",
+      ref: { provider: "custom", modelId: "atlas-1" },
+      patch: { displayName: "Atlas Prime" },
+      expected: { displayName: "Atlas" },
     });
   });
   it("says a taken group name as it is typed, and asks before Esc drops a typed one", async () => {
@@ -716,7 +719,16 @@ describe("the model config dialog", () => {
     await click(button(en.common.confirm));
     await waitFor(() => dialogs().length === 0);
     expect(server.patches).toEqual([{ key: "s2t", model: ref(parakeet) }]);
+    expect(server.saves).toEqual([]);
     expect(tagsOf("Parakeet")).toContain(en.models.inUse);
+
+    // Changing a search-tool binding also sends only PATCH tool-bindings, never PUT /models.
+    await click(card("Seeker Search")!);
+    await waitFor(() => hasButton(en.models.stopUsing));
+    await click(button(en.models.stopUsing));
+    await waitFor(() => dialogs().length === 0);
+    expect(server.patches.at(-1)).toEqual({ key: "search", model: null });
+    expect(server.saves).toEqual([]);
 
     // Chosen for every job it can do, it offers to stop instead.
     await click(card("Parakeet")!);
@@ -730,9 +742,14 @@ describe("the model config dialog", () => {
     expect(choiceButtons()).toEqual([en.models.setDefault]);
     await click(button(en.models.setDefault));
     await click(button(en.common.confirm));
-    await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.defaultModel).toEqual(ref(ATLAS));
-    expect(server.patches).toHaveLength(1);
+    await waitFor(() => server.saves.length === 1);
+    expect(server.saves[0]).toEqual({
+      op: "update",
+      ref: ref(ATLAS),
+      patch: {},
+      setDefault: true,
+    });
+    expect(server.patches).toHaveLength(2);
   });
 
   it("reads a tool model's latency in the group speed test and leaves a video model out", async () => {
@@ -816,20 +833,24 @@ describe("the model config dialog", () => {
     // A repeated id is offered once, and every model starts ticked.
     expect(pickRows().map((row) => row.id)).toEqual(["m-a", "m-b", "m-c"]);
     expect(tickedIds()).toEqual(["m-a", "m-b", "m-c"]);
-    expect(server.puts).toHaveLength(0);
+    expect(server.saves).toHaveLength(0);
 
     await click(pickBox("m-b")!);
     await click(button(en.models.groupImportPicked(2)));
-    await waitFor(() => server.puts.length === 1);
+    await waitFor(() => server.saves.length === 1);
 
-    const put = server.puts[0]!;
-    expect(idsIn(put, "acme")).toEqual(["m-a", "m-c"]);
-    // The rows already configured are sent once, as they were.
-    expect(idsIn(put, "custom")).toEqual(["atlas-1"]);
-    expect(put.models).toHaveLength(3);
-    expect(put.providers).toEqual({
-      acme: { baseUrl: "https://acme.example/v1", clientType: "openai-chat", apiKey: "sk-acme" },
-    });
+    const save = server.saves[0]!;
+    expect(save.op).toBe("createGroup");
+    expect(idsIn(save, "acme")).toEqual(["m-a", "m-c"]);
+    expect(idsIn(save, "custom")).toEqual([]);
+    if (save.op === "createGroup") {
+      expect(save.models).toHaveLength(2);
+      expect(save.connection).toEqual({
+        baseUrl: "https://acme.example/v1",
+        clientType: "openai-chat",
+        apiKey: "sk-acme",
+      });
+    }
     await waitFor(() => dialogs().length === 0);
     // Two imported; the repeated m-b is skipped, the unticked m-b is not counted.
     expect(toastStore.getState().items.map((t) => t.text)).toContain(en.models.groupImported(2, 1));
@@ -847,12 +868,12 @@ describe("the model config dialog", () => {
         new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, detail: 2 }),
       ),
     );
-    expect(server.puts).toHaveLength(0);
+    expect(server.saves).toHaveLength(0);
     expect(dialogs()).toHaveLength(1);
 
     await click(action);
-    await waitFor(() => server.puts.length === 1);
-    expect(idsIn(server.puts[0]!, "acme")).toEqual(["m-a", "m-b", "m-c"]);
+    await waitFor(() => server.saves.length === 1);
+    expect(idsIn(server.saves[0]!, "acme")).toEqual(["m-a", "m-b", "m-c"]);
   });
 
   it("holds Import while nothing is ticked", async () => {
@@ -864,7 +885,7 @@ describe("the model config dialog", () => {
 
     await click(pickBox("m-b")!);
     expect(button(en.models.groupImportPicked(1)).disabled).toBe(false);
-    expect(server.puts).toHaveLength(0);
+    expect(server.saves).toHaveLength(0);
   });
 
   it("keeps the ticks a filter hides, and Select none clears only the rows it shows", async () => {
@@ -882,8 +903,8 @@ describe("the model config dialog", () => {
     await type(field(en.models.groupImportFilter), "");
     expect(tickedIds()).toEqual(plain.slice(1));
     await click(button(en.models.groupImportPicked(5)));
-    await waitFor(() => server.puts.length === 1);
-    expect(idsIn(server.puts[0]!, "acme")).toEqual(plain.slice(1));
+    await waitFor(() => server.saves.length === 1);
+    expect(idsIn(server.saves[0]!, "acme")).toEqual(plain.slice(1));
   });
 
   it("locks the key, the base URL and the protocol while the list is being fetched", async () => {
@@ -942,7 +963,7 @@ describe("the model config dialog", () => {
       await edit();
       await fetchList("m-a");
       expect(server.lists.map(sent)[1]).toBe(value);
-      expect(server.puts).toHaveLength(0);
+      expect(server.saves).toHaveLength(0);
     },
   );
 
@@ -982,7 +1003,7 @@ describe("the model config dialog", () => {
       expect(button(en.models.groupManualAdd(0)).disabled).toBe(true);
       expect(pickRows()).toEqual([]);
       expect(button(en.models.groupImportFetch).disabled).toBe(false);
-      expect(server.puts).toHaveLength(0);
+      expect(server.saves).toHaveLength(0);
     },
   );
 
@@ -998,18 +1019,23 @@ describe("the model config dialog", () => {
     const server = await openManual();
     await type(field(en.models.groupManualIds), "m-x\nm-y, m-x\n\n");
     await click(button(en.models.groupManualAdd(2)));
-    await waitFor(() => server.puts.length === 1);
+    await waitFor(() => server.saves.length === 1);
 
-    const put = server.puts[0]!;
-    expect(idsIn(put, "acme")).toEqual(["m-x", "m-y"]);
-    expect(idsIn(put, "custom")).toEqual(["atlas-1"]);
-    expect(put.providers).toEqual({
-      acme: { baseUrl: "https://acme.example/v1", clientType: "openai-chat", apiKey: "sk-acme" },
-    });
-    // Bare rows that follow the group, like imported ones.
-    const added = put.models.find((m) => m.modelId === "m-x")!;
-    expect(added.baseUrl).toBeUndefined();
-    expect(added.clientType).toBeUndefined();
+    const save = server.saves[0]!;
+    expect(save.op).toBe("createGroup");
+    expect(idsIn(save, "acme")).toEqual(["m-x", "m-y"]);
+    expect(idsIn(save, "custom")).toEqual([]);
+    if (save.op === "createGroup") {
+      expect(save.connection).toEqual({
+        baseUrl: "https://acme.example/v1",
+        clientType: "openai-chat",
+        apiKey: "sk-acme",
+      });
+      // Bare rows that follow the group, like imported ones.
+      const added = save.models.find((m) => m.modelId === "m-x")!;
+      expect(added.baseUrl).toBeUndefined();
+      expect(added.clientType).toBeUndefined();
+    }
     await waitFor(() => dialogs().length === 0);
     expect(toastStore.getState().items.map((t) => t.text)).toContain(
       en.models.groupManualAdded(2, 1),
@@ -1032,7 +1058,7 @@ describe("the model config dialog", () => {
     await waitFor(() =>
       toastStore.getState().items.some((t) => t.text === en.models.groupManualTestOk("m-x", 820)),
     );
-    expect(server.puts).toHaveLength(0);
+    expect(server.saves).toHaveLength(0);
     expect(dialogs()).toHaveLength(1);
   });
 
@@ -1046,6 +1072,76 @@ describe("the model config dialog", () => {
     await fetchList("m-a");
     expect(document.querySelector("textarea")).toBeNull();
     expect(hasButton(en.models.groupImportPicked(1))).toBe(true);
-    expect(server.puts).toHaveLength(0);
+    expect(server.saves).toHaveLength(0);
+  });
+
+  it("rotating only the API key on a custom row without protocol (even with trailing-space ID) does not trigger protocol detection or send clientType", async () => {
+    const server = await openModelsPage([
+      model({
+        provider: "custom",
+        modelId: "atlas-noproto ",
+        displayName: "Atlas",
+        clientType: undefined,
+        credential: { baseUrl: "https://gw.example/v1" },
+      }),
+    ]);
+    await editAtlas();
+    await type(field(en.models.apiKey), "sk-rotated-only");
+    await click(button(en.common.save));
+    await waitFor(() => server.saves.length === 1);
+    const req = server.saves[0]!;
+    expect(req.op).toBe("update");
+    if (req.op === "update") {
+      expect(req.patch).toEqual({ apiKey: "sk-rotated-only" });
+    }
+  });
+
+  it("ignores a late protocol probe started under another provider after reverting to the opening provider", async () => {
+    const server = await openModelsPage([
+      model({
+        provider: "openrouter",
+        modelId: "or-atlas",
+        displayName: "Atlas",
+        clientType: undefined,
+        credential: { baseUrl: "https://gw.example/v1" },
+      }),
+    ]);
+    server.respondToDetection({
+      detected: "anthropic-messages",
+      baseUrl: "https://other.example/v1",
+      probes: [],
+    });
+    const releaseDetect = server.holdDetection();
+    await editAtlas();
+    const pickProvider = async (label: string) => {
+      await click(
+        document.querySelector<HTMLButtonElement>(
+          '[role="dialog"] button[aria-haspopup="listbox"]',
+        )!,
+      );
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (o) => o.textContent?.trim() === label,
+      )!;
+      await click(option);
+    };
+    // Switch to custom, start a slow Detect probe, then revert back to OpenRouter before it lands.
+    await pickProvider(providerInfo("custom")!.label);
+    await waitFor(() => hasButton(en.models.detectProtocol));
+    await click(button(en.models.detectProtocol));
+    await pickProvider(providerInfo("openrouter")!.label);
+    await run(async () => {
+      releaseDetect();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await type(field(en.models.displayName), "Atlas Renamed");
+    await click(button(en.common.save));
+    await waitFor(() => server.saves.length === 1);
+    const req = server.saves[0]!;
+    expect(req.op).toBe("update");
+    if (req.op === "update") {
+      expect(req.patch).toEqual({ displayName: "Atlas Renamed" });
+    }
   });
 });

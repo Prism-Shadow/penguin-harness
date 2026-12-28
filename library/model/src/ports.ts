@@ -25,6 +25,7 @@ import type {
   ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
+  ModelsPatchRequest,
   PresetSyncMode,
   PresetSyncResponse,
   ProviderConnectionResponse,
@@ -85,7 +86,10 @@ export interface ModelRouteSessions {
 /** The Project's model config, as the routes read and write it (`ProjectConfigStore`). */
 export interface ModelRouteConfigStore {
   getModels(projectId: string): Promise<ModelsResponse>;
-  updateModels(projectId: string, req: ModelsUpdateRequest): Promise<ModelsResponse>;
+  updateModels(
+    projectId: string,
+    req: ModelsUpdateRequest | ModelsPatchRequest,
+  ): Promise<ModelsResponse>;
   setProviderConnection(
     projectId: string,
     provider: string,

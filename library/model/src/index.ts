@@ -30,6 +30,8 @@ export type {
   ModelsResponse,
   ModelUpdateEntry,
   ModelsUpdateRequest,
+  ModelsPatchRequest,
+  ModelFieldPatch,
   ProviderConnectionUpdate,
   ToolModelBindingView,
   ToolModelBindingsResponse,

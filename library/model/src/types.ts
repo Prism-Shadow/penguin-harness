@@ -259,6 +259,52 @@ export interface ModelUpdateEntry {
   baseUrl?: string | null;
 }
 
+export interface ModelFieldPatch {
+  provider?: string;
+  modelId?: string;
+  /** Empty string clears a catalog display name (persists `""`); `null` reverts to catalog/unset. */
+  displayName?: string | null;
+  contextWindow?: number | null;
+  clientType?: string | null;
+  vision?: boolean | null;
+  maxTokens?: number | null;
+  fastMode?: boolean;
+  thinkingLevels?: ThinkingLevelName[] | null;
+  pricing?: ModelPricingDto | null;
+  discount?: number | null;
+  apiKey?: string;
+  clearApiKey?: boolean;
+  baseUrl?: string | null;
+}
+
+/** PATCH changes one selection or row. PUT still replaces the table for machine sync. */
+export type ModelsPatchRequest =
+  | { op: "setVisionModel"; visionModel: ModelRefDto | null }
+  | {
+      op: "update";
+      ref: ModelRefDto;
+      patch: ModelFieldPatch;
+      /** Opening values of the fields being changed, not a version of the whole file. */
+      expected?: Record<string, unknown>;
+      setDefault?: boolean;
+      setVisionModel?: boolean;
+    }
+  | {
+      op: "add";
+      model: Omit<ModelUpdateEntry, "renamedFrom">;
+      createGroup?: boolean;
+      defaultMode?: "set" | "ifUnset";
+      setVisionModel?: boolean;
+    }
+  | { op: "remove"; ref: ModelRefDto }
+  | { op: "removeGroup"; provider: string }
+  | {
+      op: "createGroup";
+      provider: string;
+      connection: ProviderConnectionUpdate;
+      models: Omit<ModelUpdateEntry, "renamedFrom">[];
+    };
+
 export interface ModelsUpdateRequest {
   /** Must be included in models (matched by paired reference). */
   defaultModel?: ModelRefDto;

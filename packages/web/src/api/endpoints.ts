@@ -93,7 +93,7 @@ import type {
   SshHostsResponse,
   ModelRefDto,
   ModelsResponse,
-  ModelsUpdateRequest,
+  ModelsPatchRequest,
   PresetSyncRequest,
   PresetSyncResponse,
   ProviderConnectionResponse,
@@ -497,9 +497,9 @@ export const getModels = (projectId: string, machineId: string | null) =>
     server: machineId,
   });
 
-export const putModels = (projectId: string, body: ModelsUpdateRequest) =>
+export const patchModels = (projectId: string, body: ModelsPatchRequest) =>
   apiFetch<ModelsResponse>(`/api/projects/${encodeURIComponent(projectId)}/models`, {
-    method: "PUT",
+    method: "PATCH",
     body,
   });
 

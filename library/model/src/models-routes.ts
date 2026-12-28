@@ -1,6 +1,6 @@
 /**
  * Model & credential config routes:
- * GET|PUT /api/projects/:p/models, PUT /api/projects/:p/models/default,
+ * GET|PUT|PATCH /api/projects/:p/models, PUT /api/projects/:p/models/default,
  * PUT /api/projects/:p/models/providers/:provider, POST /api/projects/:p/models/sync-presets,
  * POST /api/projects/:p/models/test, POST /api/projects/:p/models/detect,
  * POST /api/projects/:p/models/list, POST /api/projects/:p/models/detect-vision,
@@ -19,6 +19,8 @@ import type {
   ModelTestRequest,
   ModelVisionDetectRequest,
   ModelsUpdateRequest,
+  ModelsPatchRequest,
+  ModelFieldPatch,
   PresetSyncMode,
   ProviderConnectionUpdate,
   ModelBalanceResponse,
@@ -30,6 +32,8 @@ import { providerInfo } from "./model-catalog/catalog.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import {
   badRequest,
+  optionalBoolean,
+  optionalEnum,
   pathParam,
   readJson,
   requireString,
@@ -398,6 +402,100 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
   return req;
 }
 
+/** PATCH deliberately shares PUT's row, pricing, and credential validation. */
+function parseModelsPatch(body: Record<string, unknown>): ModelsPatchRequest {
+  const { op } = body;
+  switch (op) {
+    case "setVisionModel":
+      return {
+        op,
+        visionModel: body.visionModel === null ? null : parseRef(body.visionModel, "visionModel"),
+      };
+    case "remove":
+      return { op, ref: parseRef(body.ref, "ref") };
+    case "removeGroup":
+      return { op, provider: requireString(body, "provider", { minLen: 1, maxLen: 64 }) };
+    case "update": {
+      const ref = parseRef(body.ref, "ref");
+      if (!body.patch || typeof body.patch !== "object" || Array.isArray(body.patch)) {
+        throw badRequest("patch must be an object.");
+      }
+      const { expected } = body;
+      if (
+        expected !== undefined &&
+        (!expected || typeof expected !== "object" || Array.isArray(expected))
+      ) {
+        throw badRequest("expected must be an object.");
+      }
+      // A null override means clear; a field not sent at all belongs to the current file.
+      const fields: Record<string, unknown> = { ...body.patch };
+      const patch: ModelFieldPatch = {};
+      for (const key of [
+        "displayName",
+        "contextWindow",
+        "clientType",
+        "vision",
+        "maxTokens",
+        "thinkingLevels",
+        "pricing",
+      ] as const) {
+        if (fields[key] === null) {
+          patch[key] = null;
+          delete fields[key];
+        }
+      }
+      const { provider, modelId, ...entry } = parseModelsUpdate({ models: [{ ...ref, ...fields }] })
+        .models[0]!;
+      if (entry.renamedFrom || entry.audioInput !== undefined)
+        throw badRequest("Use ref to edit an existing model; audioInput is for new models.");
+      if (provider !== ref.provider) patch.provider = provider;
+      if (modelId !== ref.modelId) patch.modelId = modelId;
+      return {
+        op,
+        ref,
+        patch: { ...patch, ...entry },
+        ...(expected ? { expected: { ...expected } } : {}),
+        ...(optionalBoolean(body, "setDefault") ? { setDefault: true } : {}),
+        ...(optionalBoolean(body, "setVisionModel") ? { setVisionModel: true } : {}),
+      };
+    }
+    case "add":
+    case "createGroup": {
+      const { models } = parseModelsUpdate({ models: op === "add" ? [body.model] : body.models });
+      if (models.some((m) => m.renamedFrom))
+        throw badRequest("A new model cannot have renamedFrom.");
+      if (op === "add") {
+        const model = models[0]!;
+        const createGroup = optionalBoolean(body, "createGroup");
+        if (createGroup) requireProviderId(model.provider, "model.provider");
+        const defaultMode = optionalEnum(body, "defaultMode", ["set", "ifUnset"]);
+        return {
+          op,
+          model,
+          ...(createGroup ? { createGroup } : {}),
+          ...(defaultMode ? { defaultMode } : {}),
+          ...(optionalBoolean(body, "setVisionModel") ? { setVisionModel: true } : {}),
+        };
+      }
+      const provider = requireProviderId(requireString(body, "provider"), "provider");
+      if (models.some((m) => m.provider !== provider))
+        throw badRequest("Models must belong to the new group.");
+      const connection = parseProviderUpdate(body.connection, "connection");
+      if (
+        !models.length &&
+        !connection.baseUrl?.trim() &&
+        !connection.clientType?.trim() &&
+        !connection.apiKey?.trim()
+      ) {
+        throw badRequest("The group needs a model or a connection.");
+      }
+      return { op, provider, models, connection };
+    }
+    default:
+      throw badRequest("Unknown models operation.");
+  }
+}
+
 export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   /** The balance reader and its 60 s cache, one per route group. */
@@ -415,10 +513,11 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     return c.json(await deps.projectConfigService.getModels(projectId));
   });
 
-  app.put("/", async (c) => {
+  app.on(["PUT", "PATCH"], "/", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
-    const req = parseModelsUpdate(await readJson(c));
+    const body = await readJson(c);
+    const req = c.req.method === "PATCH" ? parseModelsPatch(body) : parseModelsUpdate(body);
     const res = await deps.projectConfigService.updateModels(projectId, req);
     modelConfigChanged(deps, projectId);
     return c.json(res);

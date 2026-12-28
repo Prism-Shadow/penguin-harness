@@ -3,6 +3,8 @@
  * credentials, the groups' connections, rekeying, pricing fields, the connectivity test, the two
  * preset syncs, and what a save does to loaded Sessions.
  *
+ * - A dialog saves only the fields it edited. A concurrent change to one of those fields
+ *   or to the row identity is a conflict; renaming a model moves its bindings.
  * - A new Project, and default_project when the seeded admin adopts it, is preset with every
  *   built-in model (provider and model_id stored as separate fields, the pair the key), the
  *   default model, and each built-in group's endpoint and protocol in `[providers.<id>]`, so a
@@ -73,6 +75,9 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addModel,
+  parseProjectConfigToml,
+  projectConfigPath,
+  removeModel,
   renderProjectConfigToml,
   setProviderConnection,
   userText,
@@ -168,6 +173,104 @@ describe("models preset & catalog enrichment", () => {
       })
     ).json()) as ProjectCreateResponse;
     projectId = created.project.projectId;
+  });
+
+  it("keeps CLI edits and staged bindings, but rejects a stale name or identity", async () => {
+    const file = projectConfigPath(t.root, projectId);
+    const a = { provider: "custom", model_id: "a" };
+    const b = { provider: "custom", model_id: "b" };
+    const tools = {
+      search: { ...a, timeout: 5 },
+      future: { ...a, model_id: "later" },
+      flag: "keep",
+    };
+    await writeFile(
+      file,
+      renderProjectConfigToml({
+        models: [{ ...a, display_name: "Before", context_window: 1024, tag: "mine" }],
+        account_note: "keep",
+        tools,
+        providers: { staged: { api_key: "group" } },
+        default_model: a,
+      }),
+    );
+    const ref = { provider: "custom", modelId: "a" };
+    const opened = (await (await api.get(url())).json()) as ModelsResponse;
+    const expected = { displayName: opened.models[0]!.displayName };
+    const save = (displayName: string) =>
+      api.patch(url(), { op: "update", ref, patch: { displayName }, expected });
+    await addModel(t.root, projectId, b, { setDefault: true });
+    await addModel(t.root, projectId, { ...a, context_window: 2048 });
+    const promotion = t.deps.db.prepare(
+      "SELECT updated_at FROM model_promotions WHERE project_id = ? AND model_id = 'b'",
+    );
+    t.deps.db
+      .prepare(
+        "INSERT INTO model_promotions (project_id, provider, model_id, discount, updated_at) VALUES (?, 'custom', 'b', 0.2, 'original')",
+      )
+      .run(projectId);
+
+    const saved = await save("After");
+    expect(promotion.get(projectId)).toMatchObject({ updated_at: "original" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({
+      models: [{ ...ref, displayName: "After", contextWindow: 2048 }, { modelId: "b" }],
+      defaultModel: { provider: "custom", modelId: "b" },
+    });
+    expect((await save("Lost update")).status).toBe(409);
+    expect(parseProjectConfigToml(await readFile(file, "utf8"))).toMatchObject({
+      models: [{ ...a, display_name: "After", tag: "mine" }, b],
+      tools,
+      account_note: "keep",
+      providers: { staged: { api_key: "group" } },
+    });
+    const group = {
+      op: "createGroup",
+      provider: "staged",
+      connection: { apiKey: "other" },
+      models: [],
+    };
+    expect((await api.patch(url(), group)).status).toBe(409);
+    expect((await api.patch(url(), { op: "update", ref, patch: { modelId: "b" } })).status).toBe(
+      409,
+    );
+    await removeModel(t.root, projectId, a);
+    const stale = await save("Ghost");
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "model_conflict" } });
+  });
+
+  it("only moves pointers that named the changed row and never revives a discount", async () => {
+    const ref = { provider: "custom", modelId: "a" };
+    const other = { ...ref, modelId: "b" };
+    const moved = { provider: "proxy", modelId: "a" };
+    const add = { op: "add", model: { ...other, vision: false }, defaultMode: "ifUnset" };
+    await api.put(url(), {
+      models: [ref],
+      defaultModel: ref,
+      visionModel: ref,
+      toolModels: { search: ref },
+    });
+    expect((await api.patch(url(), add)).status).toBe(200);
+    expect((await api.patch(url(), add)).status).toBe(409);
+    expect((await api.patch(url(), { op: "setVisionModel", visionModel: other })).status).toBe(400);
+    const edit = await api.patch(url(), {
+      op: "update",
+      ref,
+      patch: { provider: "proxy", discount: 0.5 },
+    });
+    expect(await edit.json()).toMatchObject({
+      defaultModel: moved,
+      visionModel: moved,
+      toolModels: { search: moved },
+    });
+    await removeModel(t.root, projectId, { provider: "proxy", model_id: "a" });
+    const added = await api.patch(url(), { op: "add", model: moved, defaultMode: "ifUnset" });
+    const after = (await added.json()) as ModelsResponse;
+    expect(after.defaultModel).toEqual(moved);
+    expect(pick(after, "proxy", "a").discount).toBeUndefined();
+    const removed = await api.patch(url(), { op: "removeGroup", provider: "proxy" });
+    expect(await removed.json()).toMatchObject({ models: [other] });
   });
 
   it("credentials are inlined in one file: the apiKey from PUT lands in .project_config.toml (0600), GET returns only a mask", async () => {
