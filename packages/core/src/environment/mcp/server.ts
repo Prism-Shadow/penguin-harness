@@ -26,7 +26,8 @@ import {
   describeError,
   redact,
   redactError,
-  redactStrings,
+  redactResult,
+  redactSchema,
   vaultValues,
   type GivenValue,
 } from "./redaction.js";
@@ -161,9 +162,14 @@ export class McpServerClient {
     };
   }
 
-  /** What the server sent as part of a tool's definition, without the values it was given; the very object when it holds none. */
-  withoutGiven<T>(definition: T): T {
-    return redactStrings(definition, this.given());
+  /** A description from the server, without the values it was given. */
+  withoutGiven(text: string): string {
+    return redactResult(text, this.given());
+  }
+
+  /** A tool's input schema, its descriptions without the values the server was given (see {@link redactSchema}). */
+  schemaWithoutGiven<T>(schema: T): T {
+    return redactSchema(schema, this.given());
   }
 
   /** What the server was given, for cleaning its answers. */
