@@ -23,7 +23,8 @@ function FeatureIcon({ node }: { node: NodeSummary }) {
   return icon && <MapIcon name={icon} path={artOf(node.id)?.glyph} />;
 }
 
-function Tile({ node }: { node: NodeSummary }) {
+/** `bare` writes the name alone; what it does is still read out. */
+function Tile({ node, bare }: { node: NodeSummary; bare: boolean }) {
   const { locale } = useSiteLocale();
   const { selected, toggle } = useMapState();
   // A part of the feature may be what is chosen in its details.
@@ -41,7 +42,7 @@ function Tile({ node }: { node: NodeSummary }) {
       <FeatureIcon node={node} />
       <span>
         <strong id={`ft-${node.id}`}>{node.title[locale]}</strong>
-        <span id={`ft-${node.id}-line`} className="ft-line">
+        <span id={`ft-${node.id}-line`} className={bare ? "sr-only" : "ft-line"}>
           {node.line[locale]}
         </span>
       </span>
@@ -84,7 +85,7 @@ function Group({ name }: { name: string }) {
       <ul>
         {boxes.map((node) => (
           <li key={node.id}>
-            <Tile node={node} />
+            <Tile node={node} bare={single !== undefined} />
           </li>
         ))}
       </ul>

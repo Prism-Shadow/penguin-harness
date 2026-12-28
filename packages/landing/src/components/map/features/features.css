@@ -308,14 +308,6 @@
   font-size: 0.8125rem;
   font-weight: 500;
 }
-/* What each tool does is its name; the phrase is still read out. */
-[data-group="tools"] .ft-line {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-}
 .ft .ft-writes {
   min-height: 1.25rem;
   align-self: center;
