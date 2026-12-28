@@ -57,7 +57,10 @@ function Group({ name }: { name: string }) {
   const own = groups.find((group) => group.id === id)?.features ?? [];
   return (
     <section className="ft-group" data-group={name} aria-labelledby={`ft-${id}`}>
-      <h3 id={`ft-${id}`}>{nodes.get(id)?.title[locale]}</h3>
+      {/* The box of the tools has the name of its group already. */}
+      <h3 id={`ft-${id}`} className={name === "tools" ? "sr-only" : undefined}>
+        {nodes.get(id)?.title[locale]}
+      </h3>
       <ul>
         {own.map((feature) => (
           <li key={feature.id}>

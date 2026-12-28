@@ -265,7 +265,7 @@ function GuideCell({
         <a href={guide.href[locale]} target="_blank" rel="noreferrer" aria-label={name}>
           {size}
         </a>
-      )}
+      )}{" "}
       <span className="sf-label">{words.unit[reader]}</span>
     </td>
   );
@@ -310,18 +310,20 @@ function Row({
         <td role="cell" className="sf-code" data-none={print.lines > 0 ? undefined : ""}>
           {print.lines > 0 ? (
             <div>
-              <span>{grouped(print.lines)}</span>
+              <span>{grouped(print.lines)}</span>{" "}
               <span className="sf-label">{words.unit.code}</span>
               <i style={{ "--share": print.lines / mostLines } as CSSProperties} />
             </div>
           ) : (
-            words.counted
+            <div>
+              <small>{words.counted}</small>
+            </div>
           )}
         </td>
         {COUNTS.map((name) => (
           <td key={name} role="cell" className="sf-count" data-none={counts[name] ? undefined : ""}>
-            {counts[name]}
-            <span className="sf-label">{words.unit[name]}</span>
+            <span className="sf-wide">{counts[name]}</span>
+            <span className="sf-label">{words.count[name](counts[name])}</span>
           </td>
         ))}
         {READERS.map((reader) => (
@@ -362,7 +364,7 @@ function Row({
 
 export function Components() {
   const { locale } = useSiteLocale();
-  const { nodes, selected } = useMapState();
+  const { nodes } = useMapState();
   const location = useLocation();
   const navigate = useNavigate();
   const words = S.map.components;
@@ -375,7 +377,7 @@ export function Components() {
   const own = useArrival(root, asked, "[data-open]");
   // What is read about beside the table leaves the open row as it was.
   const [last, setLast] = useState<string | null>(null);
-  const open = asked ? mark && IDS + mark : selected !== null || tree !== null ? last : null;
+  const open = asked ? mark && IDS + mark : last;
   if (open !== last) setLast(open);
 
   // The row that is pressed stays under the pointer when the open one above it closes.

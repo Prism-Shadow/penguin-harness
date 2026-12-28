@@ -873,6 +873,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         developer: "字符",
         agent: "字符",
       },
+      count: { cli: (n: number) => `${n} 条命令`, data: (n: number) => `${n} 项数据` },
       guideOf: (component: string, reader: string) => `${component}：${reader}`,
       /** In the open row. */
       made: "由什么组成",
@@ -889,8 +890,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       skill: (always: string, used: string, further: string | null) =>
         `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
       shared: "所有组件共用",
-      /** A component whose code is counted with another. */
-      counted: "计入多模态",
+      /** A component whose code is counted in the next row. */
+      counted: "见下行",
     },
     /** What the harness aims at. A number is one that was published, or there is none. */
     goals: {
