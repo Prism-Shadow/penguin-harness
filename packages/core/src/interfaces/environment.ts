@@ -14,7 +14,7 @@
  * Docs: packages/docs/content/interfaces.{zh,en}.md (site path /docs/interfaces).
  */
 import type { AmspRecord, ToolCallPayload, ToolDefinition } from "@prismshadow/amsp/records";
-import type { ApproveFn, RunCutoff, ThinkingLevelName } from "./shared.js";
+import type { ApprovalTarget, ApproveFn, RunCutoff, ThinkingLevelName } from "./shared.js";
 import type { LLMInterface } from "./llm.js";
 // Concrete classes, used only for EnvironmentServices type annotations (type-only import; no runtime dependency, no circular reference).
 import type { CommandSessionManager } from "../environment/tools/command/session-manager.js";
@@ -567,6 +567,16 @@ export interface EnvironmentInterface {
   executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord>;
   /** Looks up a tool's permission level (for frontend permission-mode decisions); returns undefined for unknown tools. */
   toolPermission(name: string): ToolPermission | undefined;
+  /**
+   * What the Human boundary is told about one call (see {@link ApprovalContext}): always a
+   * permission, `"rw"` for an unknown tool, and the target of an MCP call. Takes the whole call,
+   * since a tool that runs others is as harmless as what its arguments name. Optional: without
+   * it the Session goes by `toolPermission`.
+   */
+  callFacts?(call: Pick<ToolCallPayload, "name" | "arguments">): {
+    permission: ToolPermission;
+    target?: ApprovalTarget;
+  };
   /** Background command processes this environment currently owns (host UI process list). Optional — standalone embedders may not track any. */
   listBackgroundCommands?(): BackgroundCommandInfo[];
   /** Kills one background command process by id (whole process group); false when the id is unknown. Optional, like listBackgroundCommands. */

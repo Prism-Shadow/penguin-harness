@@ -196,9 +196,11 @@ interface GenerativeModelConfig {
 type ApprovalDecision = "allow" | "deny" | "forbidden"; // "forbidden" = the command policy's veto
 type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
-  context?: ApprovalContext, // why the call needs a person, when the command policy says so
+  context?: ApprovalContext, // what the call is, and why it needs a person when the command policy says so
 ) => Promise<ApprovalDecision>;
 interface ApprovalContext {
+  permission?: "r" | "rw";                    // the tool's level in the Session that makes the call
+  target?: { server: string; tool: string }; // set for an MCP call
   reason?: ApprovalReason;
 }
 type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask` rule matched
@@ -211,9 +213,11 @@ type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask
 | 未注入回调 | 引擎拒绝一切（保守默认） |
 | 子 Agent | 子 Agent 继承父级的审批回调，调用时会带上 `origin` 标记，审批策略因此覆盖整棵委托树 |
 
-`"forbidden"` 永远不是宿主给出的答案。`Session.run` 会用 [Project 命令策略](/configuration#命令策略)包装注入的回调；策略打开时，命中 `deny` 规则的命令不会问到宿主，直接得到 `"forbidden"`。命中 `ask` 规则的命令会带着 `{ reason: { kind: "policy", rule } }` 交给回调：宿主不能只按审批模式作答，而要交给人决定（服务端在 `deny-all` 以外的所有模式下都这样做）。其余调用照旧不带第二个参数。引擎本身始终只传调用本身，从不读取这个原因。
+`"forbidden"` 永远不是宿主给出的答案。`Session.run` 会用 [Project 命令策略](/configuration#命令策略)包装注入的回调；策略打开时，命中 `deny` 规则的命令不会问到宿主，直接得到 `"forbidden"`。命中 `ask` 规则的命令会带着 `reason`（`{ kind: "policy", rule }`）交给回调：宿主不能只按审批模式作答，而要交给人决定（服务端在 `deny-all` 以外的所有模式下都这样做）。引擎本身始终只传调用本身，从不读取这个上下文。
 
-第二个参数是可选的，按单参数签名写的回调照样能通过编译，只是会像对待其他调用一样决定 `ask` 命中。子 Session 无需额外转发：它继承的回调就是父 Session 的策略包装，子 Session 给出的原因随调用一起经过它。
+Session 给每个调用加上 `permission`，给 MCP 调用再加上 `target`。请按 `context.permission` 决定，不要拿工具名到父 Session 里查：子 Agent 有自己的工具集，父级可能有另一个同名工具。
+
+第二个参数是可选的，按单参数签名写的回调照样能通过编译，只是会像对待其他调用一样决定 `ask` 命中。子 Session 无需额外转发：它继承的回调就是父 Session 的策略包装，子 Session 给出的原因、权限和目标随调用一起经过它。
 
 两种拒绝都只产生一行固定的 `aborted` 输出：`"deny"` 对应「Tool call denied by user.」，`"forbidden"` 对应「Tool call denied by policy.」。决定值本身随 `approval_decision` 事件传递，Trace 不用额外字段就能记录决策者。已有回调如果只返回 `"allow"` 或 `"deny"`，无需任何改动。
 
@@ -226,6 +230,7 @@ interface EnvironmentInterface {
   listTools(): Promise<ToolDefinition[]>;
   executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord>;
   toolPermission(name: string): "r" | "rw" | undefined;   // for frontend approval-mode decisions
+  callFacts?(call): { permission; target? };              // what the approval callback is told about one call
   dispose?(): void | Promise<void>;                        // release runtime resources; resolves once subagent children have finished writing; idempotent
 }
 ```
@@ -233,7 +238,7 @@ interface EnvironmentInterface {
 这个接口承载两个面，只有第一个属于 Agent 循环：
 
 - **消息面**是 `executeTool`，`context_engine` 在这里调用的唯一方法。进去一条 `tool_call` 记录，出来一条记录流。
-- **管理面**是 `listTools`、`toolPermission`、`dispose` 和下面的可选成员。它们都不经过引擎，服务于 Session 组装和宿主自己的 UI，比如 Web App 的进程面板和子 Agent 面板，或者审批模式的权限查询。这些都是返回普通数据的普通方法调用，所以不做成消息形态：把它们改成消息，引擎的边界也不会更纯粹。
+- **管理面**是 `listTools`、`toolPermission`、`callFacts`、`dispose` 和下面的可选成员。它们都不经过引擎，服务于 Session 组装和宿主自己的 UI，比如 Web App 的进程面板和子 Agent 面板，或者审批模式的权限查询。这些都是返回普通数据的普通方法调用，所以不做成消息形态：把它们改成消息，引擎的边界也不会更纯粹。
 
 | 可选管理成员 | 用途 |
 | --- | --- |

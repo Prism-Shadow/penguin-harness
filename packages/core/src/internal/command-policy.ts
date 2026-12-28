@@ -234,7 +234,7 @@ export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySour
     const veto = vetoForToolCall(toolCall.payload.name, toolCall.payload.arguments, policy);
     if (veto?.action === "deny") return "forbidden";
     if (veto?.action === "ask") {
-      return approve(toolCall, { reason: { kind: "policy", rule: veto.rule } });
+      return approve(toolCall, { ...context, reason: { kind: "policy", rule: veto.rule } });
     }
     // Forwarded as it came: an ordinary call still reaches `approve` with the call alone.
     return context === undefined ? approve(toolCall) : approve(toolCall, context);
