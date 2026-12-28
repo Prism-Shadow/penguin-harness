@@ -61,7 +61,6 @@ import {
   installPlugin,
   listInstalledHooks,
   listInstalledMcpServers,
-  type InstalledMcpServer,
   listInstalledSkills,
   groupPlugins,
   libraryParts,
@@ -71,7 +70,7 @@ import {
   uninstallMcpServer,
   VERSION,
 } from "@prismshadow/penguin-core";
-import type { IconImage, NpmPackage } from "@prismshadow/penguin-core";
+import type { IconImage, InstalledMcpServer, NpmPackage } from "@prismshadow/penguin-core";
 import type {
   AgentMcpServerItem,
   AgentMcpServersResponse,
