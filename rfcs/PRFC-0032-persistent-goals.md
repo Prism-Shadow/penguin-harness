@@ -58,6 +58,16 @@ Every message from the user that reaches a live persistent goal is an **update**
 
 A persistent goal has up to two limits: the token budget goals already have, and a time limit, which fixes a **deadline** when the goal starts. Time spent resting counts toward the deadline, and sending a message does not move it. When either limit is reached, the goal starts no new work. A limit takes effect at the goal's next step: a Task that is running is told to wrap up before its next model request, and a goal between two Tasks runs one wrap-up round. The wrap-up reports the evidence so far, what remains, and why the goal is stopping. A model that goes on regardless is cut off, and a call that holds up the Task at the deadline, waiting for the user's approval, is denied. So a goal nobody is watching ends at its deadline too, unless the server [restarts](#hot-updates-and-restarts) before it.
 
+What has begun may finish, and nothing new begins. The host enforces this itself, under every approval mode, automatic approval included:
+
+| Once a limit is reached | |
+| --- | --- |
+| goes on | Every command and subagent that is already running. One that ends before the goal has ended is reported to the wrap-up. |
+| stays possible | Reading, writing and editing files, waiting for running work, stopping it, and the reply. |
+| is refused | Every command, every new subagent, a message to a subagent, input to a running command, and any other tool that is not read-only. |
+
+So an evaluation that is running can finish, and is reported if it does so before the goal has ended. The next candidate's cannot begin. The refusals end with the goal: what the user asks for after that runs as in any conversation. The [reference](#no-new-work-after-a-limit) has the exact rule.
+
 The user can also stop a persistent goal at any time, including while it rests. A message sent while a round is running is an update and the goal goes on. Interrupting the round to send the message is a stop followed by a message: the goal ends as `cancelled`.
 
 A persistent goal ends in one of six ways:
@@ -147,10 +157,26 @@ Live work alone is not enough for a rest: a development server the Agent started
 
 One Task can run for hours, so a goal that is heard only between Tasks would meet its limits late and lose its context early. The host follows the Task that carries a persistent goal and, between two of its model requests, passes on what the goal plugin has to say:
 
-- **A limit was reached.** The request in progress and the tool calls it made finish. Before the next request the Task is told to wrap up, and what remains of it is the wrap-up. The Task may make a small, fixed number of further requests. After those the host stops it, and the goal still ends by the limit.
+- **A limit was reached.** The request in progress finishes, and so do the tool calls that have begun. From then on the host lets [no new work](#no-new-work-after-a-limit) begin. Before the next request the Task is told to wrap up, and what remains of it is the wrap-up. The Task may make a small, fixed number of further requests. After those the host stops it, and the goal still ends by the limit.
 - **The context was compacted.** The message that opened the round, and the messages the user sent during it, are no longer in the context. The Task is told the objective, all updates including those it has just received, how the goal works, and what still runs in the background.
 
 A Task that is about to end by itself is told nothing, because the stop hook decides at its end. Once a limit is reached, the running Task asks for no approval: a call that would need one is denied. If the deadline arrives while a Task runs, so is every call already waiting for one, a subagent's included, because the Task might wait for the answer forever.
+
+### No new work after a limit
+
+From the moment a limit is reached, the host checks each tool call of a Task that carries the goal. The check comes before the installed hooks and before any approval, so neither a hook that allows the call nor an approval mode that allows everything lets it through. It does not wait for the model to be told: when the deadline passes in the middle of a reply, the calls that follow in that reply are checked too. Tokens are counted as a reply ends, so the calls of the reply that uses up the budget are part of the request in progress.
+
+A call that may start work is refused. The tool and its arguments tell which may:
+
+- A tool whose permission level is read-only starts none, and neither do the file tools.
+- Waiting for a command or a subagent that is running starts none, and neither does stopping it.
+- Anything else may. That is every shell command, because its text does not tell a look at a result from the start of the next attempt; a message to a subagent and input to a command, even one that is running, because either can hand over the next attempt; and any other tool that is not read-only.
+
+The refusal is the call's output. It names the limit and what is still possible, and is recorded like the answer of a pre-tool-use hook. The model is told the same with the wrap-up message, so it need not find out by trying.
+
+The check covers the goal's own Session. A subagent that is running when the limit is reached goes on with what it was asked for, its own commands included. It is one piece of work, and its outcome may be the one the user is waiting for. Under an approval mode that asks, its calls are denied like the goal's own until the goal has ended. The model or the user can stop it.
+
+The core already consults the installed hooks ahead of each tool call. What it gains is that the host can pass a check of its own with a run, which is asked first.
 
 ### Re-entry
 
@@ -219,11 +245,11 @@ A change of the Project's models or of the Agent's plugins otherwise moves an id
 
 ### What does not change
 
-- Ordinary chat. A Session that never ran a persistent goal takes none of the paths above. What every Session gets are the two additions to the core, below, and the rule that a poll takes the report's place.
+- Ordinary chat. A Session that never ran a persistent goal takes none of the paths above. What every Session gets are the three additions to the core, below, and the rule that a poll takes the report's place.
 - Background work from before a goal. Once the goal has ended, it reports, or waits to be polled, as it would have without the goal.
 - Goals that are not persistent: their statuses, their endings and the meaning of the user's stop.
 - Approvals and the sandbox ([PRFC-0009](./PRFC-0009-sandbox.md#summary)). Every Task of a persistent goal runs under the Session's existing policy. An approval nobody is present to answer waits as it does today, but does not hold up a Task past the goal's deadline.
-- The core's ignorance of goals. The two additions to the core are general: stop hooks learn about the Session's background work; and a host can have every end of background work reported, or take back reports by since when they have been owed. The goal's state machine, messages and record stay in the goal plugin.
+- The core's ignorance of goals. The three additions to the core are general: stop hooks learn about the Session's background work; a host can have every end of background work reported, or take back reports by since when they have been owed; and a host can pass a check of its own for the tool calls of a run. The goal's state machine, messages and record stay in the goal plugin.
 
 ## Invariants
 [invariants]: #invariants
@@ -245,6 +271,12 @@ The model asks to rest; the harness grants it only against work it knows is runn
 > Once a persistent goal has reached a [limit](#limits-and-endings), it makes no request beyond the [wrap-up](#inside-a-running-task), whose length is bounded whatever the model does.
 
 A limit is the user's reason to leave the goal alone. Break this and a round that never ends, or a model that ignores what it is told, spends without bound, and the limit only decides what the ending is called.
+
+### Nothing new starts after a limit
+
+> Once a persistent goal has reached a [limit](#limits-and-endings), the host refuses every tool call of its Tasks that [may start work](#no-new-work-after-a-limit), whatever the approval mode, and whether or not the model has been told.
+
+The message at the limit asks; this makes sure. Break this and a goal left alone under automatic approval begins its next attempt after the deadline, and leaves running just what the limit was set to prevent.
 
 ### The goal takes only a status from the model
 
@@ -284,6 +316,7 @@ Running unattended is the reason a user needs the policy to hold. Break this and
 - **A report can cost a round too many.** When awaited work ends while the goal answers a message, the next round starts even if the model has dealt with the report in its answer. The harness cannot tell that from a report that went unnoticed.
 - **A rest on a command does not survive a restart.** Background commands die with the server process, so a goal that rested on nothing else ends as `aborted`. A rest on a subagent survives, and resumes only once its Session loads again.
 - **Updates only grow.** They are kept verbatim and restated in every goal message. A long goal with many messages pays for them in every round.
+- **A wrap-up cannot run a command**, not even to list a directory or copy an artifact. It has the file tools, and what they cannot do stays undone. To let harmless commands through, the harness would need a list of them, and a shell makes such a list easy to walk past.
 - **Ending a goal silences its work.** A user who cancels a goal and later wants the evaluation's result has to read it from the background work list.
 - **The usage figure leaves out subagents**, as it does for every goal. A persistent goal that delegates heavily under-reports.
 - **The host layer learns more about goals.** It routes wakes through the goal plugin, follows the Task that carries the goal, arms a deadline timer and offers a stop for a resting goal. The core stays unaware, but the server and the Web App are not.
@@ -297,6 +330,8 @@ Running unattended is the reason a user needs the policy to hold. Break this and
 **The model declares, the harness verifies.** Entering rest whenever reporting work is live needs no cooperation from the model, but it changes what ending a turn means. Goal mode tells the model that ending a turn does not end the goal, and models end turns freely. With a development server running, any such turn would put the goal to sleep for good. Whether the Agent is waiting is something only the model knows. Whether the wait can end is something only the harness knows. The design asks each for the fact it has.
 
 **Heard inside a Task, not only between Tasks.** Checking limits when a Task ends is simpler, and it is what a goal that is not persistent does. A persistent goal's Task may run for hours on its own, so a limit that waits for its end is not one the user can rely on. Stopping the Task at the limit would be exact, but it would also throw away the summary the user comes back for. The design tells the Task first and stops it second.
+
+**The host refuses; it does not only ask.** The message at the limit tells the model to start nothing new. A model that starts the next attempt all the same meets nothing else in its way under automatic approval. Cutting the Task off at the limit would prevent that too, but would lose the reply. Taking the tools out of the request would change its prefix, so the last requests would find nothing in the provider's cache. A refusal costs one request and tells the model why.
 
 **A record apart from the file the model edits.** One file for both is simpler, and is what goal mode has. A model that rewrites the file from the part it was shown then erases the rest, and with updates and a deadline in it there is much more to lose.
 
