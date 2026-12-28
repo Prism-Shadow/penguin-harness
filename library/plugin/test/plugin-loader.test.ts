@@ -107,10 +107,18 @@ describe("plugin list", () => {
 
   it("a Project whose config will not parse is skipped, not fatal for the rest", async () => {
     // Its models are just as unreadable; the deployment still has to come up for everyone else.
-    await writeProject("broken", "[plugins]\nx = [oops\n");
+    await writeProject("broken", '[[models]]\napi_key = "sk-invented-0123456789\n');
     await writeConfig({ plugins: ["a"] }, "p1");
-    expect(await readProjectPluginList(root, "broken")).toEqual([]);
-    expect(await readPluginClosure(root)).toEqual(["a"]);
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await readProjectPluginList(root, "broken")).toEqual([]);
+      expect(await readPluginClosure(root)).toEqual(["a"]);
+      const said = err.mock.calls.flat().join("\n");
+      expect(said).toMatch(/broken: .*could not be parsed.*line 2/);
+      expect(said).not.toContain("sk-invented");
+    } finally {
+      err.mockRestore();
+    }
   });
 
   it("a config that exists but cannot be read is skipped like one that will not parse", async () => {

@@ -22,7 +22,7 @@
  * mechanism as the config PUT); finally the config is stamped `kernel_version: KERNEL_VERSION`.
  */
 import fs from "node:fs/promises";
-import { parseDocument, parse as parseYaml } from "yaml";
+import { parseDocument } from "yaml";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import { defaultSystemConfig } from "./default-config.js";
 import {
@@ -37,6 +37,7 @@ import {
   type KernelTab,
 } from "./kernel-history.js";
 import { assertValidId } from "./agent-state.js";
+import { parseSystemConfigYaml } from "./key-file.js";
 import { systemConfigPath } from "./paths.js";
 
 /** Outcome of a kernel update, tab keys in the settings page's tab order (see KERNEL_TABS). */
@@ -74,7 +75,7 @@ export async function applyKernelUpdate(
   } catch {
     throw new Error(`Agent State config not found: ${configPath} (the Agent does not exist).`);
   }
-  const parsed = parseYaml(raw) as unknown;
+  const parsed = parseSystemConfigYaml(raw);
   const stored = isPlainObject(parsed) ? parsed : {};
   const doc = parseDocument(raw);
 

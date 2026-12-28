@@ -12,8 +12,8 @@
  * {@link isSystemAgentConfig}).
  */
 import fs from "node:fs/promises";
-import { parse as parseYaml } from "yaml";
 import { SYSTEM_AGENT_ID } from "./builtin-agents.js";
+import { parseSystemConfigYaml } from "./key-file.js";
 import { DEFAULT_AGENT_ID, systemConfigPath } from "./paths.js";
 
 /**
@@ -48,7 +48,7 @@ export async function isSystemAgent(
   if (agentId !== SYSTEM_AGENT_ID) return false;
   try {
     const raw = await fs.readFile(systemConfigPath(root, projectId, agentId), "utf8");
-    return isSystemAgentConfig(agentId, parseYaml(raw) as unknown);
+    return isSystemAgentConfig(agentId, parseSystemConfigYaml(raw));
   } catch {
     return false;
   }

@@ -17,7 +17,6 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parse as parseYaml } from "yaml";
 import {
   assertValidId,
   assembleSystemPrompt,
@@ -48,6 +47,7 @@ import {
   relocatedWorkspace,
   sameModelRef,
   sessionScratchpadDir,
+  parseSystemConfigYaml,
   systemConfigPath,
   tracesDir,
   type AgentState,
@@ -1149,7 +1149,7 @@ export class Agent {
       const window = contextWindow();
       const key = `${stat.mtimeNs}:${stat.size}:${stat.ino}:${window ?? "unknown"}`;
       if (cached !== null && key === cachedKey) return cached;
-      const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
+      const parsed = parseSystemConfigYaml(await fs.readFile(configPath, "utf8"));
       if (parsed === null || typeof parsed !== "object") {
         throw new Error(`Invalid Agent State config: ${configPath} is empty or corrupted.`);
       }
