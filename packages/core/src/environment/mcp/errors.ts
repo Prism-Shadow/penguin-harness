@@ -36,6 +36,14 @@ export function wasNotRun(err: unknown, sessionId: string | undefined): boolean 
   return sessionId !== undefined && httpStatus(err) === 404;
 }
 
+/**
+ * The server refused the session with a 400, as many do that were restarted, where the protocol
+ * says 404. A 400 can mean anything, so its call isn't sent again; the session is no use either way.
+ */
+export function refusedSession(err: unknown, sessionId: string | undefined): boolean {
+  return sessionId !== undefined && httpStatus(err) === 400 && /session/i.test(String(err));
+}
+
 /** The connection ended while the request was open. */
 export function connectionClosed(err: unknown): boolean {
   return err instanceof SdkError && err.code === SdkErrorCode.ConnectionClosed;
