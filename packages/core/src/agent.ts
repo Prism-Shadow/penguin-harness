@@ -78,6 +78,7 @@ import {
   resumeTrace,
 } from "./trace/index.js";
 import { lastSessionTokens, sameToolset } from "./trace/resume.js";
+import { thoughtBehindLostFile } from "./llm/audio-references.js";
 import { computeHeadroomLimits, withoutThinking } from "./engine/compaction/index.js";
 import type {
   IsolatedCompactionClientHandle,
@@ -1368,7 +1369,13 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         // The tools are today's and the system prompt may have been relocated: a model that binds
         // its thinking to them takes none of it back behind a change (see `withoutThinking`).
         const samePrefix =
-          context.systemPrompt === meta.system_prompt && sameToolset(toolset, resumed.toolset);
+          context.systemPrompt === meta.system_prompt &&
+          sameToolset(toolset, resumed.toolset) &&
+          !thoughtBehindLostFile(
+            resumed.history,
+            sessionScratchpadDirFrom(this.dir, sessionId),
+            context.modelHasAudio,
+          );
         const history = r.llm.thinkingBoundToPrefix
           ? withoutThinking(
               resumed.history,

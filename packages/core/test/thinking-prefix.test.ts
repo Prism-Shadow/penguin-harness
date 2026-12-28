@@ -28,7 +28,7 @@ import type { Session } from "../src/session.js";
 import { imageUrlMessage } from "@prismshadow/amsp/records";
 import { withoutThinking } from "../src/engine/compaction/index.js";
 import { thinkingBoundToPrefix } from "../src/llm/model-registry.js";
-import { systemConfigPath } from "../src/state/paths.js";
+import { sessionScratchpadDir, systemConfigPath } from "../src/state/paths.js";
 import { stubProviderKeys } from "./provider-keys.js";
 
 interface Block {
@@ -486,6 +486,23 @@ it("input that rode on through a compaction in a block's form costs the thinking
   expect(refused).toEqual([]);
   expect(said(requests.at(-1)!)).toContain("one");
   expect(thinkingIn(requests.at(-1)!)).toBe(1);
+});
+
+it("an image gone from the scratchpad takes the thinking behind it along", async () => {
+  const session = await open({ ...PRUNES, prune_tool_outputs: false });
+  reply = (n) => ({ text: `answer ${n}` });
+  await drain(
+    session.run([userText("look"), imageUrlMessage(PNG)], { approve: async () => "allow" }),
+  );
+  await say(session, "two");
+  const dir = sessionScratchpadDir(root, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, session.sessionId);
+  const files = await fs.readdir(dir);
+  expect(files).toHaveLength(1);
+  await fs.rm(path.join(dir, files[0]!));
+  await say(await reopen(session), "three");
+  expect(refused).toEqual([]);
+  expect(thinkingIn(requests.at(-1)!)).toBe(0);
+  expect(said(requests.at(-1)!)).toContain("answer 1");
 });
 
 it("leaves no message empty, and touches nothing but thinking", () => {

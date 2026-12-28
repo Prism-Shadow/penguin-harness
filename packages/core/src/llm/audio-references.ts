@@ -10,7 +10,12 @@
  * and bounded by size, oldest first out.
  */
 import fs from "node:fs";
-import { parseAudioFileReference } from "@prismshadow/amsp/records";
+import {
+  isAudioFileReference,
+  isImageFileReference,
+  parseAudioFileReference,
+} from "@prismshadow/amsp/records";
+import type { AmspRecord } from "@prismshadow/amsp/records";
 import { resolveImageReference } from "./image-references.js";
 
 /** The memo's ceiling, in bytes (~64 MB of audio); the oldest entries go first. */
@@ -69,3 +74,34 @@ export function unavailableAudioNote(data: string): string {
  */
 export const AUDIO_NOT_SENT_NOTE =
   "[attached audio not sent: this model does not take audio input]";
+
+/**
+ * Whether thinking in `history` stands behind an image or a clip that can't be sent any more, its
+ * file gone from the scratchpad or audio no longer taken: a line of text goes in its place, so what
+ * the thinking was written behind has changed.
+ */
+export function thoughtBehindLostFile(
+  history: readonly AmspRecord[],
+  scratchpadDir: string,
+  audioInput: boolean,
+): boolean {
+  const lost = history.findIndex(({ payload }) => {
+    const p = payload as { type?: string; image_url?: string; data?: string };
+    if (p.type === "image_url" && isImageFileReference(p.image_url ?? "")) {
+      return resolveImageReference(scratchpadDir, p.image_url!) === null;
+    }
+    return (
+      p.type === "inline_data" &&
+      isAudioFileReference(p.data ?? "") &&
+      (!audioInput || resolveImageReference(scratchpadDir, p.data!) === null)
+    );
+  });
+  return (
+    lost >= 0 &&
+    history
+      .slice(lost)
+      .some(({ payload }) =>
+        ["thinking", "inline_thinking"].includes((payload as { type?: string }).type ?? ""),
+      )
+  );
+}
