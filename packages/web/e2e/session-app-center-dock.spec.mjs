@@ -324,9 +324,10 @@ test("a page's search and buttons share one line in a panel with room for them, 
   await expect(catalog.getByRole("button", { name: "Create with AI", exact: true })).toBeVisible();
   await moveDock(page);
   await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
-  // How far below the title's line each control stands.
+  // How far below the title's line each control stands. The page's own header holds its h1: what
+  // Models has open beside its list, a provider, has a header of its own with an h2.
   const lines = (at) =>
-    at.locator('[data-slot="page-header"]').evaluate((header) => {
+    at.locator('[data-slot="page-header"]:has(h1)').evaluate((header) => {
       const middle = (el) => {
         const { top, bottom } = el.getBoundingClientRect();
         return (top + bottom) / 2;
