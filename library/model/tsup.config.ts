@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     "src/index.ts",
     "src/model.ts",
+    "src/types.ts",
     "src/origins.ts",
     "src/platform-auth-flow.ts",
     "src/model-oauth-service.ts",

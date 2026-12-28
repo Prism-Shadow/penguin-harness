@@ -5,6 +5,7 @@ export default defineConfig({
     "src/index.ts",
     "src/cli/index.ts",
     "src/project.ts",
+    "src/types.ts",
     "src/ports.ts",
     "src/semantic-id.ts",
     "src/semantic-id-kinds.ts",

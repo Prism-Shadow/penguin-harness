@@ -39,6 +39,10 @@
       "types": "./dist/trace.d.ts",
       "import": "./dist/trace.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
