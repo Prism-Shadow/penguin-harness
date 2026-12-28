@@ -230,13 +230,16 @@ export function FindBar() {
   // focus is. Either way it re-indexes: the point of pressing it again is to look at the page as
   // it is now.
   useEffect(() => {
+    const inBar = (active: Element | null): boolean =>
+      openRef.current && active !== null && (panelRef.current?.contains(active) ?? false);
+    const targetOf = (active: Element | null): FindRegion | null =>
+      regionOf(active) ?? conversationRegion(findRegions());
+    const canBegin = (): boolean =>
+      inBar(document.activeElement) || targetOf(document.activeElement) !== null;
     const begin = (all: boolean): boolean => {
       const active = document.activeElement;
-      const panel = panelRef.current;
-      const fromBar =
-        openRef.current && panel !== null && active !== null && panel.contains(active);
-      if (!fromBar) {
-        const target = regionOf(active) ?? conversationRegion(findRegions());
+      if (!inBar(active)) {
+        const target = targetOf(active);
         if (target === null) return false;
         restoreRef.current = active instanceof HTMLElement ? active : null;
         setRegion(target.element);
@@ -252,8 +255,8 @@ export function FindBar() {
       return true;
     };
     const offs = [
-      onCommand("find.open", () => begin(false)),
-      onCommand("find.all", () => begin(true)),
+      onCommand("find.open", () => begin(false), canBegin),
+      onCommand("find.all", () => begin(true), canBegin),
     ];
     return () => {
       for (const off of offs) off();
