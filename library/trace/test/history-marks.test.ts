@@ -19,6 +19,8 @@
  *   what was there before; a file written a moment ago is never taken for unchanged.
  * - Given the database of a 0.2.23 server that a hot update has migrated, a long conversation opens,
  *   and its marks are kept.
+ * - Given a database that takes no writes, as on a full disk, the pages are the same, without marks,
+ *   with marks and with marks that no longer fit. Once there is room, the marks are written.
  */
 import { renameSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -404,6 +406,46 @@ describe("marks and files that change", () => {
     await write(S, 1, [meta(S), ...conversation(dice(22), 12, [])]);
     await walks();
     expect(marks()).toBeGreaterThan(3);
+  });
+
+  it("opens while the disk is full, and writes the marks once there is room", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await write(S, 1, [meta(S), ...conversation(dice(23), 12, [])]);
+    h.refuseIndexWrites(true);
+    await walks();
+    const stored = () =>
+      h.db.prepare("SELECT marks FROM trace_files WHERE session_id = ?").get(S)?.marks ?? null;
+    expect(stored()).toBeNull();
+    h.refuseIndexWrites(false);
+    await walk(1);
+    expect(stored()).not.toBeNull();
+    // Kept from before the disk filled up, and of use.
+    h.refuseIndexWrites(true);
+    bytesRead = 0;
+    await marked.readMessagesPage(P, A, S, { kind: "tail", limit: 1, budget: 500 });
+    expect(bytesRead).toBeLessThan(10_000);
+  });
+
+  it("opens a file replaced while the disk is full, though its old marks stay on disk", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const file = await write(S, 1, [meta(S), ...conversation(dice(24), 12, [])]);
+    await walks();
+    h.refuseIndexWrites(true);
+    const other = [meta(S), ...conversation(dice(25), 14, [])];
+    await fs.writeFile(
+      `${file}.new`,
+      other.map((record) => `${JSON.stringify(record)}\n`).join(""),
+    );
+    // In the middle of a read: its marks were found to fit, and are no longer.
+    const { repo } = h.traceIndex;
+    const getMarks = repo.getMarks.bind(repo);
+    vi.spyOn(repo, "getMarks").mockImplementationOnce((...of) => {
+      const kept = getMarks(...of);
+      renameSync(`${file}.new`, file);
+      return kept;
+    });
+    await marked.readMessagesPage(P, A, S, { kind: "tail", limit: 3, budget: 1500 });
+    await walks();
   });
 
   it("knows a file by its stamp only once it has been still for a while", async () => {
