@@ -424,9 +424,9 @@ server serves, and the npm server package's `web-dist/`.
 
 The Web App's sidebar and settings draw with Kubai Icons (`kubai-icons-react` and `kubai-icons`), the
 marks of model providers come from Simple Icons (`simple-icons`; OpenAI's is copied from its version
-15.22.0). Both are compiled into the application's JavaScript. The Credits list in the App info
-dialog names them, with Lucide and Octicons, each with its licence's full text; the texts are in
-`packages/kit/src/fonts/icons/`.
+15.22.0). Both are compiled into the application's JavaScript. The Web App's
+settings (General & updates → Credits / 通用与更新 → 版权信息) name them, with Lucide and Octicons,
+each with its licence's full text; the texts are in `packages/kit/src/fonts/icons/`.
 
 **Kubai Icons: MIT**, reproduced in full below. Some of its line icons may contain material of Lucide
 (ISC) and Feather (MIT), whose notices are in `packages/kit/src/fonts/icons/lucide.txt`. Its style
@@ -501,6 +501,19 @@ SOFTWARE.
 ```
 
 Source: <https://github.com/shadcn-ui/ui>
+
+## Debian logo — a brand mark of the kit's documentation site
+
+Compiled into the documentation site only (`packages/kit-site/src/site/brand-mark.tsx`); not in the
+Web App. The site's brand marks come from Simple Icons, above, and this one has a licence of its own.
+
+The Debian "Open Use Logo", Copyright (c) 1999 Software in the Public Interest, Inc. Changed from the
+original: Simple Icons redrew it as one path in one colour.
+
+**License: [Creative Commons Attribution-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/)**
+(CC-BY-SA-3.0); the redrawn mark stays under it.
+
+Source: <https://www.debian.org/logos/>
 
 ## Emojibase — the emoji picker's data
 
