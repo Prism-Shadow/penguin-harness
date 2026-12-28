@@ -277,19 +277,29 @@ const KEPT_TURNS_LINE = /^The newest [^\n]* directly in your active context wind
 const sanitizeProse = (text: string): string =>
   sanitizeOpeningSection(text).replace(RESTORED_STATE_LINES, "\\$&");
 
-/** An opening's own text: without the working state restored behind it and the Trace file it names. */
-export function openingBody(opening: AmspRecord | null): string {
+/** An opening's text between its tags, without the input it names. */
+function openingText(opening: AmspRecord | null): string {
   const wire = wireOpening(opening);
   if (!wire || !isText(wire)) return "";
   const tag = MARKER_TAGS.contextSummary;
-  let body = textOf(wire)
+  return textOf(wire)
     .trim()
     .replace(new RegExp(`^\\[${tag}\\]\\n?`), "")
     .replace(new RegExp(`\\n?\\[/${tag}\\]$`), "");
+}
+
+/** An opening's own text: without the working state restored behind it and the Trace file it names. */
+export function openingBody(opening: AmspRecord | null): string {
+  let body = openingText(opening);
   // Only this line says that restored state follows: a summary may have such headings of its own.
   const restored = `\n${body}`.indexOf(`\n${RESTORED_STATE_LEAD}\n`);
   if (restored !== -1) body = body.slice(0, restored);
   return body.replace(SUMMARY_TRACE_LINE, "").trim();
+}
+
+/** What a note quotes of an opening: its own text and the Trace file it names, not the state of its moment. */
+export function quotedOpening(opening: AmspRecord): string {
+  return openingBody(opening) + (SUMMARY_TRACE_LINE.exec(openingText(opening))?.[0] ?? "");
 }
 
 /**

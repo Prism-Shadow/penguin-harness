@@ -1,8 +1,9 @@
 /** What of an opening a compaction that writes no new summary carries on. */
 import { describe, expect, it } from "vitest";
 import { buildContextSummaryText } from "@prismshadow/amsp/markers";
-import { userText } from "@prismshadow/amsp/records";
+import { assistantText, requestBegin, requestEnd, userText } from "@prismshadow/amsp/records";
 import type { TextPayload } from "@prismshadow/amsp/records";
+import { buildCompactionHandoff } from "../src/engine/compaction-carry.js";
 import { assembleOpeningMessage, openingProse } from "../src/engine/compaction/opening-assembly.js";
 
 const SUMMARY = [
@@ -49,6 +50,24 @@ describe("openingProse", () => {
     expect(prose).toContain("NEVER touch billing");
     expect(prose).toContain("notes at x");
     expect(prose).not.toContain("- the build");
+  });
+
+  it("doesn't cut a hand-off note that quotes an opening with restored state", () => {
+    const note = buildCompactionHandoff(
+      [
+        opening("SHORT SUMMARY")!,
+        userText("ASKED"),
+        requestBegin(),
+        assistantText("ANSWERED"),
+        requestEnd("completed"),
+      ],
+      { tracePath: "/t/s_002.jsonl" },
+    );
+    expect(note).toContain("SHORT SUMMARY");
+    expect(note).not.toContain("- the build");
+    const prose = openingProse(userText(note, "harness"))!;
+    expect(prose).toContain("ANSWERED");
+    expect(prose).toContain("/t/s_002.jsonl");
   });
 
   it("isn't cut by a summary that quotes the line the restored state stands behind", () => {

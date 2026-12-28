@@ -25,7 +25,7 @@ import {
   transcribeToolCallOutput,
   transcribeUserInput,
 } from "@prismshadow/amsp/markers";
-import { wireOpening } from "./compaction/opening-assembly.js";
+import { quotedOpening } from "./compaction/opening-assembly.js";
 
 /** User messages quoted after the context's first one, and the characters each is cut to. */
 const LAST_USER_MESSAGES = 3;
@@ -155,7 +155,7 @@ function userLines(context: readonly AmspRecord[]): string[] {
     const opening = OPENING_TAGS.some((tag) => startsWithMarker(p.text!, tag));
     const named = opening ? extractCarriedUserRequest(p.text).carriedItems : [];
     return [
-      ...(opening ? [(wireOpening(msg)?.payload as Partial<TextPayload>)?.text ?? ""] : []),
+      ...(opening ? [quotedOpening(msg)] : []),
       ...(i >= answered
         ? []
         : opening
