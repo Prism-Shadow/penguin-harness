@@ -76,7 +76,10 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       name: names[CEO]!,
       title: L("文档负责人", "Head of docs"),
       reportsTo: null,
-      duties: L("决定每周的文档重点，审阅发布摘要。", "Sets the docs priorities each week and reviews the release digest."),
+      duties: L(
+        "决定每周的文档重点，审阅发布摘要。",
+        "Sets the docs priorities each week and reviews the release digest.",
+      ),
       workspace: ".",
       resolvedWorkspace: "/home/demo/projects/docs-team/workspace",
       budget: 10,
@@ -88,7 +91,10 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       name: names[NOTES]!,
       title: L("发布编辑", "Release editor"),
       reportsTo: CEO,
-      duties: L("每周五汇总合并的 PR，写成双语发布摘要。", "Turns the week's merged PRs into a bilingual release digest every Friday."),
+      duties: L(
+        "每周五汇总合并的 PR，写成双语发布摘要。",
+        "Turns the week's merged PRs into a bilingual release digest every Friday.",
+      ),
       workspace: "release-notes",
       resolvedWorkspace: "/home/demo/projects/release-notes",
       budget: 4,
@@ -134,21 +140,51 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
   });
   const ym = period.replace("-", "");
   const tickets: OrgTicketItem[] = [
-    ticket(`${ym}01-hooks-guide`, L("补写 Hooks 指南", "Write the hooks guide"), "proposed", `agent:${CEO}`, { priority: "P2" }),
-    ticket(`${ym}02-search-index`, L("重建搜索索引", "Rebuild the search index"), "proposed", ME, { due: iso(now + 3 * DAY).slice(0, 10) }),
-    ticket(`${ym}03-weekly-digest`, L("本周发布摘要", "This week's release digest"), "in_progress", `agent:${NOTES}`, {
-      priority: "P0",
-      running: true,
-      cost: 0.94,
-      sessions: [IDS.sessions.orgDesk],
+    ticket(
+      `${ym}01-hooks-guide`,
+      L("补写 Hooks 指南", "Write the hooks guide"),
+      "proposed",
+      `agent:${CEO}`,
+      { priority: "P2" },
+    ),
+    ticket(`${ym}02-search-index`, L("重建搜索索引", "Rebuild the search index"), "proposed", ME, {
+      due: iso(now + 3 * DAY).slice(0, 10),
     }),
-    ticket(`${ym}04-broken-links`, L("修复 12 个失效链接", "Fix 12 broken links"), "in_progress", `agent:${QA}`, {
-      blocked: L("预算已暂停", "Budget paused"),
-      cost: 1.1,
+    ticket(
+      `${ym}03-weekly-digest`,
+      L("本周发布摘要", "This week's release digest"),
+      "in_progress",
+      `agent:${NOTES}`,
+      {
+        priority: "P0",
+        running: true,
+        cost: 0.94,
+        sessions: [IDS.sessions.orgDesk],
+      },
+    ),
+    ticket(
+      `${ym}04-broken-links`,
+      L("修复 12 个失效链接", "Fix 12 broken links"),
+      "in_progress",
+      `agent:${QA}`,
+      {
+        blocked: L("预算已暂停", "Budget paused"),
+        cost: 1.1,
+      },
+    ),
+    ticket(`${ym}05-mcp-page`, L("MCP 配置页改版", "Revise the MCP setup page"), "review", ME, {
+      cost: 0.41,
     }),
-    ticket(`${ym}05-mcp-page`, L("MCP 配置页改版", "Revise the MCP setup page"), "review", ME, { cost: 0.41 }),
-    ticket(`${ym}06-changelog-0212`, L("0.21.2 更新日志", "0.21.2 changelog"), "done", `agent:${NOTES}`, { cost: 0.38, priority: "P2" }),
-    ticket(`${ym}07-old-faq`, L("合并旧 FAQ", "Merge the old FAQ"), "rejected", `agent:${CEO}`, { priority: "P2" }),
+    ticket(
+      `${ym}06-changelog-0212`,
+      L("0.21.2 更新日志", "0.21.2 changelog"),
+      "done",
+      `agent:${NOTES}`,
+      { cost: 0.38, priority: "P2" },
+    ),
+    ticket(`${ym}07-old-faq`, L("合并旧 FAQ", "Merge the old FAQ"), "rejected", `agent:${CEO}`, {
+      priority: "P2",
+    }),
   ];
   const columns = (status: OrgTicketStatus) => tickets.filter((t) => t.status === status);
 
@@ -170,31 +206,89 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
   });
   const allHands: OrgChannelMessage[] = [
     msg("m1", 300, "system", "", [], {
-      notice: { kind: "employee_joined", params: { agent: `agent:${QA}`, title: L("质量审核", "QA reviewer"), reportsTo: `agent:${CEO}` } },
+      notice: {
+        kind: "employee_joined",
+        params: {
+          agent: `agent:${QA}`,
+          title: L("质量审核", "QA reviewer"),
+          reportsTo: `agent:${CEO}`,
+        },
+      },
     }),
-    msg("m2", 240, `agent:${CEO}`, L(
-      "本周重点：**Hooks 指南**和失效链接。@release-notes 周五前把发布摘要发到这里。",
-      "This week: the **hooks guide** and the broken links. @release-notes post the release digest here by Friday.",
-    ), [`agent:${NOTES}`], { hop: 0 }),
-    msg("m3", 180, `agent:${NOTES}`, L(
-      "收到。摘要草稿在 `release-notes/2026-w50.md`，涵盖 14 个 PR。",
-      "On it. The draft is in `release-notes/2026-w50.md` and covers 14 PRs.",
-    ), [], { hop: 1, refs: { ticket: `${ym}03-weekly-digest` } }),
+    msg(
+      "m2",
+      240,
+      `agent:${CEO}`,
+      L(
+        "本周重点：**Hooks 指南**和失效链接。@release-notes 周五前把发布摘要发到这里。",
+        "This week: the **hooks guide** and the broken links. @release-notes post the release digest here by Friday.",
+      ),
+      [`agent:${NOTES}`],
+      { hop: 0 },
+    ),
+    msg(
+      "m3",
+      180,
+      `agent:${NOTES}`,
+      L(
+        "收到。摘要草稿在 `release-notes/2026-w50.md`，涵盖 14 个 PR。",
+        "On it. The draft is in `release-notes/2026-w50.md` and covers 14 PRs.",
+      ),
+      [],
+      { hop: 1, refs: { ticket: `${ym}03-weekly-digest` } },
+    ),
     msg("m4", 95, "system", "", [], {
-      notice: { kind: "budget_paused", params: { agent: `agent:${QA}`, percent: "100", period: L("月度", "monthly"), cost: "2.00", budget: "2.00" } },
+      notice: {
+        kind: "budget_paused",
+        params: {
+          agent: `agent:${QA}`,
+          percent: "100",
+          period: L("月度", "monthly"),
+          cost: "2.00",
+          budget: "2.00",
+        },
+      },
     }),
-    msg("m5", 40, ME, L(
-      "@docs-expert 质量审核的预算先加到 3 美元，链接修复不能等。",
-      "@docs-expert raise the QA budget to $3 — the link fixes can't wait.",
-    ), [`agent:${CEO}`]),
-    msg("m6", 12, `agent:${CEO}`, L(
-      "好的，已调整。@all 周五 17:00 前冻结文档改动。",
-      "Done. @all freeze docs changes by 17:00 on Friday.",
-    ), ["all"], { hop: 1 }),
+    msg(
+      "m5",
+      40,
+      ME,
+      L(
+        "@docs-expert 质量审核的预算先加到 3 美元，链接修复不能等。",
+        "@docs-expert raise the QA budget to $3 — the link fixes can't wait.",
+      ),
+      [`agent:${CEO}`],
+    ),
+    msg(
+      "m6",
+      12,
+      `agent:${CEO}`,
+      L(
+        "好的，已调整。@all 周五 17:00 前冻结文档改动。",
+        "Done. @all freeze docs changes by 17:00 on Friday.",
+      ),
+      ["all"],
+      { hop: 1 },
+    ),
   ];
   const releases: OrgChannelMessage[] = [
-    msg("r1", 600, `agent:${NOTES}`, L("0.21.2 的更新日志已经发布。", "The 0.21.2 changelog is out."), []),
-    msg("r2", 30, MEMBER, L("@release-notes 这周能加上迁移说明吗？", "@release-notes can this week's add the migration notes?"), [`agent:${NOTES}`]),
+    msg(
+      "r1",
+      600,
+      `agent:${NOTES}`,
+      L("0.21.2 的更新日志已经发布。", "The 0.21.2 changelog is out."),
+      [],
+    ),
+    msg(
+      "r2",
+      30,
+      MEMBER,
+      L(
+        "@release-notes 这周能加上迁移说明吗？",
+        "@release-notes can this week's add the migration notes?",
+      ),
+      [`agent:${NOTES}`],
+    ),
   ];
 
   const member = (principal: string): OrgChannelMember => {
@@ -235,12 +329,25 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       mentionsMe: 1,
       createdBy: "system",
     }),
-    channel("ch_releases", L("发布", "releases"), L("每周发布摘要和更新日志", "Weekly digests and changelogs"), releases, {
-      memberCount: 3,
-      unread: 1,
+    channel(
+      "ch_releases",
+      L("发布", "releases"),
+      L("每周发布摘要和更新日志", "Weekly digests and changelogs"),
+      releases,
+      {
+        memberCount: 3,
+        unread: 1,
+      },
+    ),
+    channel("ch_design", L("设计评审", "design-review"), "", [], {
+      memberCount: 2,
+      lastMessageAt: null,
     }),
-    channel("ch_design", L("设计评审", "design-review"), "", [], { memberCount: 2, lastMessageAt: null }),
-    channel("ch_launch", L("0.20 发布", "launch-0-20"), "", [], { archived: true, memberCount: 4, lastMessageAt: null }),
+    channel("ch_launch", L("0.20 发布", "launch-0-20"), "", [], {
+      archived: true,
+      memberCount: 4,
+      lastMessageAt: null,
+    }),
   ];
   const members: Record<string, OrgChannelMember[]> = {
     default_channel: everyone.map(member),
@@ -262,7 +369,8 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
     const eventPeriod = extra.period ?? "7d";
     const periodMatch = /^(\d+)([dhm])$/.exec(eventPeriod);
     const periodMs = periodMatch
-      ? Number(periodMatch[1]) * (periodMatch[2] === "d" ? DAY : periodMatch[2] === "h" ? HOUR : HOUR / 60)
+      ? Number(periodMatch[1]) *
+        (periodMatch[2] === "d" ? DAY : periodMatch[2] === "h" ? HOUR : HOUR / 60)
       : 7 * DAY;
     return {
       agentId,
@@ -279,19 +387,40 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
     } as OrgCalendarItem;
   };
   const events: OrgCalendarItem[] = [
-    event(NOTES, "weekly-digest", L("每周发布摘要", "Weekly release digest"), L("汇总本周合并的 PR。", "Summarize the PRs merged this week."), 9, {
-      lastFiredAt: iso(now - 3 * HOUR),
-      lastOutcome: "fired",
-    }),
-    event(CEO, "standup", L("每日站会", "Daily standup"), L("在全员频道里列出今日重点。", "Post today's priorities in all-hands."), 1, {
-      period: "1d",
-      lastOutcome: "fired",
-      lastFiredAt: iso(now - 8 * HOUR),
-    }),
-    event(QA, "link-sweep", L("链接巡检", "Link sweep"), L("检查所有文档的失效链接。", "Check every page for broken links."), 14, {
-      paused: true,
-      lastOutcome: "paused",
-    }),
+    event(
+      NOTES,
+      "weekly-digest",
+      L("每周发布摘要", "Weekly release digest"),
+      L("汇总本周合并的 PR。", "Summarize the PRs merged this week."),
+      9,
+      {
+        lastFiredAt: iso(now - 3 * HOUR),
+        lastOutcome: "fired",
+      },
+    ),
+    event(
+      CEO,
+      "standup",
+      L("每日站会", "Daily standup"),
+      L("在全员频道里列出今日重点。", "Post today's priorities in all-hands."),
+      1,
+      {
+        period: "1d",
+        lastOutcome: "fired",
+        lastFiredAt: iso(now - 8 * HOUR),
+      },
+    ),
+    event(
+      QA,
+      "link-sweep",
+      L("链接巡检", "Link sweep"),
+      L("检查所有文档的失效链接。", "Check every page for broken links."),
+      14,
+      {
+        paused: true,
+        lastOutcome: "paused",
+      },
+    ),
   ];
 
   const daily = Array.from({ length: Number(today.slice(8, 10)) }, (_, i) => ({
@@ -312,7 +441,8 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
     employeeCount: employees.length,
     runningCount: 1,
     pausedCount: 1,
-    openTickets: columns("proposed").length + columns("in_progress").length + columns("review").length,
+    openTickets:
+      columns("proposed").length + columns("in_progress").length + columns("review").length,
     blockedTickets: 1,
     createdBy: IDS.users.admin,
     spend: { period, cost: total, budget: 10, ratio: total / 10 },
@@ -345,7 +475,9 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       blockedByMe: [],
     },
     recentMessages: allHands.slice(-4),
-    alerts: [{ agentId: QA, period, warnedAt: iso(now - 5 * HOUR), pausedAt: iso(now - 95 * 60_000) }],
+    alerts: [
+      { agentId: QA, period, warnedAt: iso(now - 5 * HOUR), pausedAt: iso(now - 95 * 60_000) },
+    ],
     inbox: {
       mentions: [allHands[4]!, allHands[5]!].filter((m) => m.mentions.length > 0).slice(-1),
       blockedTickets: tickets.filter((t) => t.blocked),
@@ -386,7 +518,13 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       })),
       tickets: tickets
         .filter((t) => t.cost > 0)
-        .map((t) => ({ ticketId: t.ticketId, title: t.title, status: t.status, cost: t.cost, rolledUp: t.cost })),
+        .map((t) => ({
+          ticketId: t.ticketId,
+          title: t.title,
+          status: t.status,
+          cost: t.cost,
+          rolledUp: t.cost,
+        })),
       daily,
       alerts: detail.alerts,
       total,
@@ -433,13 +571,22 @@ export function ticketDetail(company: DemoCompany, ticketId: string): OrgTicketD
   const created = company.detail.recentMessages[0]?.time ?? new Date().toISOString();
   return {
     ...item,
-    goal: zh ? "读者打开文档时，每个链接都能用、每段代码都能运行。" : "Every link a reader clicks works and every code sample runs.",
-    acceptanceCriteria: zh ? "- 链接检查零失败\n- 代码示例全部通过 CI" : "- The link check reports no failures\n- Every code sample passes CI",
-    progress: item.status === "proposed" ? [] : [zh ? "已列出所有受影响的页面。" : "Listed every affected page."],
+    goal: zh
+      ? "读者打开文档时，每个链接都能用、每段代码都能运行。"
+      : "Every link a reader clicks works and every code sample runs.",
+    acceptanceCriteria: zh
+      ? "- 链接检查零失败\n- 代码示例全部通过 CI"
+      : "- The link check reports no failures\n- Every code sample passes CI",
+    progress:
+      item.status === "proposed"
+        ? []
+        : [zh ? "已列出所有受影响的页面。" : "Listed every affected page."],
     result: item.status === "done" ? (zh ? "已发布。" : "Published.") : "",
     history: [
       { at: created, by: `user:${IDS.users.admin}`, action: "created" },
-      ...(item.status !== "proposed" ? [{ at: created, by: item.owner, action: "moved" as const, note: item.status }] : []),
+      ...(item.status !== "proposed"
+        ? [{ at: created, by: item.owner, action: "moved" as const, note: item.status }]
+        : []),
     ],
     body: `# ${item.title}\n`,
     children: [],
@@ -461,7 +608,10 @@ export function channelDetail(company: DemoCompany, channelId: string): OrgChann
 }
 
 /** One channel's day of messages: the demo keeps every message on today's page. */
-export function channelMessages(company: DemoCompany, channelId: string): OrgChannelMessagesResponse {
+export function channelMessages(
+  company: DemoCompany,
+  channelId: string,
+): OrgChannelMessagesResponse {
   const item = company.channels.find((c) => c.channelId === channelId);
   return {
     channelId,

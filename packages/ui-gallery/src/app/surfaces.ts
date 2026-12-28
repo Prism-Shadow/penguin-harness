@@ -124,13 +124,33 @@ export const SURFACES: readonly Surface[] = [
   { id: "desktop-window", group: "system", route: "/plugins", window: "win32" },
   { id: "login", group: "system", route: "/login", signedOut: true },
   // Company mode, on the demo organization (mock/company-demo.ts).
-  { id: "company-overview", group: "company", route: "/org/demo/docs-team/overview", company: true },
-  { id: "company-channel", group: "company", route: "/org/demo/docs-team/channels/default_channel", company: true },
+  {
+    id: "company-overview",
+    group: "company",
+    route: "/org/demo/docs-team/overview",
+    company: true,
+  },
+  {
+    id: "company-channel",
+    group: "company",
+    route: "/org/demo/docs-team/channels/default_channel",
+    company: true,
+  },
   { id: "company-chart", group: "company", route: "/org/demo/docs-team/chart", company: true },
-  { id: "company-calendar", group: "company", route: "/org/demo/docs-team/calendar", company: true },
+  {
+    id: "company-calendar",
+    group: "company",
+    route: "/org/demo/docs-team/calendar",
+    company: true,
+  },
   { id: "company-tickets", group: "company", route: "/org/demo/docs-team/tickets", company: true },
   { id: "company-finance", group: "company", route: "/org/demo/docs-team/finance", company: true },
-  { id: "company-handbook", group: "company", route: "/org/demo/docs-team/handbook", company: true },
+  {
+    id: "company-handbook",
+    group: "company",
+    route: "/org/demo/docs-team/handbook",
+    company: true,
+  },
 ];
 
 const BY_ID = new Map<string, Surface>(SURFACES.map((surface) => [surface.id, surface]));

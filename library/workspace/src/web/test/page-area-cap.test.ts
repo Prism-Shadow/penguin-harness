@@ -30,12 +30,7 @@ import {
   tabKey,
 } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import {
-  click,
-  mount,
-  unmountAll,
-  waitFor,
-} from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 
@@ -83,7 +78,13 @@ describe("selectMountedPages", () => {
     expect(mountedAtRest.map((p) => p.id)).toEqual(["settings", "app:wb1", "chat:s5"]);
 
     // While s2's exit fade is running: s2 stays mounted alongside s5 in original order.
-    const mountedMidFade = selectMountedPages(pages, layout, "chat:s5", MAX_MOUNTED_SESSIONS, "chat:s2");
+    const mountedMidFade = selectMountedPages(
+      pages,
+      layout,
+      "chat:s5",
+      MAX_MOUNTED_SESSIONS,
+      "chat:s2",
+    );
     expect(mountedMidFade.map((p) => p.id)).toEqual(["settings", "chat:s2", "app:wb1", "chat:s5"]);
   });
 
@@ -106,15 +107,16 @@ describe("selectMountedPages", () => {
 
   it("N4: retains multiple lingering sessions simultaneously on fast A -> B -> C switches", () => {
     const pages: OpenPage[] = [sessionPage("s1"), sessionPage("s2"), sessionPage("s3")];
-    const layout = { visible: ["chat:s3"], focus: "chat:s3", recent: ["chat:s3", "chat:s2", "chat:s1"] };
+    const layout = {
+      visible: ["chat:s3"],
+      focus: "chat:s3",
+      recent: ["chat:s3", "chat:s2", "chat:s1"],
+    };
     // Passing an array/set of lingering ids keeps both s1 and s2 mounted until each fade ends.
-    const mounted = selectMountedPages(
-      pages,
-      layout,
-      "chat:s3",
-      MAX_MOUNTED_SESSIONS,
-      ["chat:s1", "chat:s2"],
-    );
+    const mounted = selectMountedPages(pages, layout, "chat:s3", MAX_MOUNTED_SESSIONS, [
+      "chat:s1",
+      "chat:s2",
+    ]);
     expect(mounted.map((p) => p.id)).toEqual(["chat:s1", "chat:s2", "chat:s3"]);
   });
 });
@@ -240,7 +242,11 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
       const checked = [...document.querySelectorAll<HTMLButtonElement>("[role='radio']")].find(
         (b) => b.getAttribute("aria-checked") === "true",
       );
-      return checked !== undefined && checked.textContent !== "" && document.querySelector("[data-slot='document-reader-content']") === null;
+      return (
+        checked !== undefined &&
+        checked.textContent !== "" &&
+        document.querySelector("[data-slot='document-reader-content']") === null
+      );
     });
   });
 
@@ -397,9 +403,7 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
         if (ws === "/tmp/folder-a" && dir === "") {
           return json({
             path: "",
-            entries: [
-              { name: "docs", kind: "dir", sizeBytes: 0, mtime: "2026-11-16T00:00:00Z" },
-            ],
+            entries: [{ name: "docs", kind: "dir", sizeBytes: 0, mtime: "2026-11-16T00:00:00Z" }],
           });
         }
         if (ws === "/tmp/folder-a" && dir === "docs") {

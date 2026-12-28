@@ -257,7 +257,10 @@ export function TracePanel({
   // It paints the canvas itself, the surface the sticky toolbar and the timeline's sticky lane
   // labels paint too, so neither shows as a patch on whatever the dock is drawn on.
   return (
-    <div data-scroll-box className="min-h-0 flex-1 overflow-y-auto bg-background px-(--dock-gutter) pb-3">
+    <div
+      data-scroll-box
+      className="min-h-0 flex-1 overflow-y-auto bg-background px-(--dock-gutter) pb-3"
+    >
       {/* A re-list that failed keeps everything below it and says so here; the listing on
           screen is the last one that arrived, so it may be a turn or two behind. */}
       {error !== null && (
