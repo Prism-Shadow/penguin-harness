@@ -17,7 +17,9 @@
  * snapshot per connection: `tools/list_changed` notifications are ignored. When a compaction
  * opens the next model context, `reconfigure` keeps every connection whose resolved entry —
  * vault values included — is unchanged (no respawn, no re-discovery), closes the removed or
- * changed ones, and leaves the new or changed ones pending for the next phase.
+ * changed ones, and leaves the new or changed ones pending for the next phase. A context that
+ * is prepared beside the running one has a provider of its own, which shares those same
+ * connections until one of the two is ended (`shareConnections`, `closeExcept`).
  *
  * A server may repeat what it was sent when it fails — a refusal quoting the request line or
  * a header, a process printing its environment on stderr — so every error text reported for a
@@ -125,6 +127,11 @@ interface McpConnection {
 
 function describeError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/** Closes connections nobody waits for. */
+function closeAll(connections: readonly McpConnection[]): void {
+  for (const conn of connections) void conn.client.close().catch(() => {});
 }
 
 /** A server's vault values, each with the key it fills, longest first: what its error texts are cleaned of. */
@@ -252,7 +259,7 @@ export class McpToolProvider {
   /** Attempt token + abort handle of the in-flight connect; cancelConnect() invalidates the token so a cancelled attempt registers nothing. */
   private attempt = 0;
   private connectAbort: AbortController | null = null;
-  /** Live connections, kept across `reconfigure` while their entry is unchanged, and closed by close(). */
+  /** Live connections, kept across `reconfigure` while their entry is unchanged, and closed by close(); a provider being prepared may hold some of them too. */
   private connections: McpConnection[] = [];
   /** Full tool name (`mcp__server__tool`) → executable wrapper. */
   private readonly byName = new Map<string, BuiltinTool>();
@@ -302,18 +309,41 @@ export class McpToolProvider {
    */
   reconfigure(entries: MCPServerConfig[], vault: Readonly<Record<string, string>> = {}): void {
     this.configure(entries, vault);
-    // The resolved server is plain data produced by one resolver — vault values filled in, so
-    // a changed value reconnects — and its JSON is a stable identity for "the same entry".
-    const wanted = new Map(this.servers.map((s) => [s.name, JSON.stringify(s)]));
-    const kept: McpConnection[] = [];
-    for (const conn of this.connections) {
-      if (wanted.get(conn.server.name) === JSON.stringify(conn.server)) kept.push(conn);
-      else void conn.client.close().catch(() => {});
-    }
-    this.connections = kept;
+    const before = this.connections;
+    this.connections = this.unchanged(before);
+    closeAll(before.filter((conn) => !this.connections.includes(conn)));
     this.ensurePromise = null;
     this.results = [];
     this.rebuildRegistry();
+  }
+
+  /**
+   * Holds, together with `running`, every connection of it that `reconfigure` would keep. For
+   * the provider of a context that is only being prepared, before its first listTools(): the
+   * running context loses nothing, and once it is decided which of the two goes on, the other
+   * lets go with {@link closeExcept}.
+   */
+  shareConnections(running: McpToolProvider): void {
+    this.connections = this.unchanged(running.connections);
+    this.rebuildRegistry();
+  }
+
+  /** Ends this provider, closing its connections but the ones `other` holds too. */
+  closeExcept(other: McpToolProvider | null): void {
+    this.closed = true;
+    closeAll(this.connections.splice(0).filter((conn) => !other?.connections.includes(conn)));
+  }
+
+  /**
+   * The connections whose server the current list still has as it was when they opened. The
+   * resolved server is plain data produced by one resolver — vault values filled in, so a
+   * changed value reconnects — and its JSON is a stable identity for "the same entry".
+   */
+  private unchanged(connections: readonly McpConnection[]): McpConnection[] {
+    const wanted = new Map(this.servers.map((s) => [s.name, JSON.stringify(s)]));
+    return connections.filter(
+      (conn) => wanted.get(conn.server.name) === JSON.stringify(conn.server),
+    );
   }
 
   /** Resolves a server list against the vault into the connectable servers, the skipped ones and the config warnings, keeping config order across both. */

@@ -252,11 +252,8 @@ export class Environment implements EnvironmentInterface {
       backgroundForward: (msg: AmspRecord) => this.emitBackgroundForward(msg),
     };
     this.equip(config.toolConfig);
-    this.currentVault = { ...(config.vault ?? {}) };
-    this.mcp = this.newMcpProvider(config.toolConfig.mcpServers, this.currentVault);
+    this.mcp = this.newMcpProvider(config.toolConfig.mcpServers, { ...config.vault });
   }
-
-  private currentVault: Record<string, string> = {};
 
   /**
    * Assembles the builtin half of a model context's toolset from its configuration: the
@@ -359,7 +356,6 @@ export class Environment implements EnvironmentInterface {
       else this.services.visionDescriber = config.visionDescriber;
     }
     this.equip(config.toolConfig);
-    this.currentVault = { ...config.vault };
     this.commandSessions.setVault(config.vault);
   }
 
@@ -368,6 +364,10 @@ export class Environment implements EnvironmentInterface {
    * outgoing Environment (tools, vault, vision describer, or MCP provider). Callers invoke
    * `commit(visionDescriber)` ONLY once compaction commits durably, or `abort()` to discard
    * any staged MCP provider cleanly without disturbing the running context.
+   *
+   * MCP servers follow `reconfigure`'s rule: the staged provider shares the live connection of
+   * every unchanged server and connects only the others, beside the running ones. Commit closes
+   * the connections the new context does not have; abort closes those only it had.
    */
   async prepareTools(config: { toolConfig: ToolConfig; vault: Record<string, string> }): Promise<{
     pendingServers: string[];
@@ -384,60 +384,38 @@ export class Environment implements EnvironmentInterface {
         ...(tool.parameters !== undefined ? { parameters: tool.parameters } : {}),
       }));
 
-    const servers = config.toolConfig.mcpServers;
-    const sameMcp =
-      JSON.stringify(servers) === JSON.stringify(this.toolConfig.mcpServers) &&
-      JSON.stringify(config.vault) === JSON.stringify(this.currentVault);
-
-    let stagedMcp: McpToolProvider | null = null;
-    let pendingServers: string[] = [];
-    let mcpTools: ToolDefinition[] = [];
-    let mcpResults: McpServerConnectResult[] = [];
-
-    if (servers.length > 0) {
-      if (sameMcp && this.mcp) {
-        pendingServers = this.mcp.pendingServerNames();
-        mcpTools = await this.mcp.listTools();
-        mcpResults = this.mcp.connectResults();
-      } else {
-        stagedMcp = this.newMcpProvider(servers, config.vault);
-        if (stagedMcp) {
-          pendingServers = stagedMcp.pendingServerNames();
-          try {
-            mcpTools = await stagedMcp.listTools();
-            mcpResults = stagedMcp.connectResults();
-          } catch (err) {
-            stagedMcp.closeQuietly();
-            throw err;
-          }
-        }
-      }
+    const stagedMcp = this.newMcpProvider(config.toolConfig.mcpServers, config.vault);
+    if (this.mcp) stagedMcp?.shareConnections(this.mcp);
+    const pendingServers = stagedMcp?.pendingServerNames() ?? [];
+    let mcpTools: ToolDefinition[];
+    try {
+      mcpTools = (await stagedMcp?.listTools()) ?? [];
+    } catch (err) {
+      stagedMcp?.closeExcept(this.mcp);
+      throw err;
     }
 
     let settled = false;
     return {
       pendingServers,
       tools: [...builtin, ...mcpTools],
-      mcpResults,
+      mcpResults: stagedMcp?.connectResults() ?? [],
       commit: (visionDescriber) => {
         if (settled) return;
         settled = true;
-        if (!sameMcp) {
-          this.mcp?.closeQuietly();
-          this.mcp = stagedMcp;
-        }
+        this.mcp?.closeExcept(stagedMcp);
+        this.mcp = stagedMcp;
         if (visionDescriber !== undefined) {
           if (visionDescriber === null) delete this.services.visionDescriber;
           else this.services.visionDescriber = visionDescriber;
         }
         this.equip(config.toolConfig);
-        this.currentVault = { ...config.vault };
         this.commandSessions.setVault(config.vault);
       },
       abort: () => {
         if (settled) return;
         settled = true;
-        stagedMcp?.closeQuietly();
+        stagedMcp?.closeExcept(this.mcp);
       },
     };
   }

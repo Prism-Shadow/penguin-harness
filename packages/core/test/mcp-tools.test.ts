@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -174,6 +174,145 @@ describe("Environment.reconfigure with MCP Servers (a new model context's server
       expect.objectContaining({ server: "fx2", status: "completed" }),
     ]);
     expect(finalPayload(await runTool(env, "mcp__fx2__probe", {})).output).toMatch(/^v2\|/);
+  }, 30_000);
+});
+
+describe("Environment.prepareTools with MCP Servers (a context that is staged, then committed or aborted)", () => {
+  let dir: string;
+  let env: Environment;
+
+  /** A fixture server that adds its process id to `<name>.pids` as it starts. */
+  const server = (name: string, extra: Record<string, unknown> = {}): MCPServerConfig => ({
+    name,
+    config: {
+      command: process.execPath,
+      args: [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(
+          'import fs from "node:fs"; fs.appendFileSync(process.env.PID_FILE, process.pid + "\\n");',
+        )}`,
+        FIXTURE,
+      ],
+      ...extra,
+      env: {
+        PID_FILE: path.join(dir, `${name}.pids`),
+        ...(extra["env"] as Record<string, string> | undefined),
+      },
+    },
+  });
+  /** Every process the server was started as, oldest first. */
+  const pids = async (name: string): Promise<number[]> =>
+    (await readFile(path.join(dir, `${name}.pids`), "utf8")).trim().split("\n").map(Number);
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const secretOf = async (name: string): Promise<string> =>
+    finalPayload(await runTool(env, `mcp__${name}__probe`, {})).output!.split("|")[0]!;
+
+  beforeEach(async () => {
+    dir = await realpath(await mkdtemp(path.join(tmpdir(), "penguin-mcp-stage-")));
+    env = new Environment({
+      workspaceDir: dir,
+      toolConfig: {
+        customTools: [],
+        mcpServers: [
+          server("kept", { env: { FIXTURE_SECRET: "${KEPT_KEY}" } }),
+          server("moved", { env: { FIXTURE_SECRET: "${MOVED_KEY}" } }),
+          server("gone"),
+        ],
+      },
+      vault: { KEPT_KEY: "kept-1", MOVED_KEY: "moved-1" },
+    });
+    await env.listTools();
+  }, 30_000);
+
+  afterEach(async () => {
+    env.dispose();
+    await rmEventually(dir);
+  }, 30_000);
+
+  /** The next context: `kept` as it was, a new value for `moved`, `gone` removed, an unrelated vault key added. */
+  const stage = () =>
+    env.prepareTools({
+      toolConfig: {
+        customTools: [],
+        mcpServers: [
+          server("kept", { env: { FIXTURE_SECRET: "${KEPT_KEY}" } }),
+          server("moved", { env: { FIXTURE_SECRET: "${MOVED_KEY}" } }),
+        ],
+      },
+      vault: { KEPT_KEY: "kept-1", MOVED_KEY: "moved-2", UNRELATED: "x" },
+    });
+
+  it("commit hands over the unchanged server's connection and closes only the changed and the removed", async () => {
+    const [[kept], [moved], [gone]] = [await pids("kept"), await pids("moved"), await pids("gone")];
+    const prepared = await stage();
+    expect(prepared.pendingServers).toEqual(["moved"]);
+    expect(prepared.mcpResults.map((r) => [r.server, r.status])).toEqual([["moved", "completed"]]);
+    const names = prepared.tools.map((t) => t.name);
+    expect(names).toContain("mcp__kept__echo");
+    expect(names).toContain("mcp__moved__echo");
+    expect(names).not.toContain("mcp__gone__echo");
+    // Until the commit the running context keeps every server it has.
+    expect([kept, moved, gone].map((pid) => alive(pid!))).toEqual([true, true, true]);
+    expect(await secretOf("moved")).toBe("moved-1");
+
+    prepared.commit();
+
+    await vi.waitFor(
+      () => expect([moved, gone].map((pid) => alive(pid!))).toEqual([false, false]),
+      {
+        timeout: 10_000,
+      },
+    );
+    expect(await pids("kept")).toEqual([kept]);
+    expect(await secretOf("kept")).toBe("kept-1");
+    expect(await secretOf("moved")).toBe("moved-2");
+    expect(env.pendingMcpServerNames()).toEqual([]);
+  }, 30_000);
+
+  it("abort closes only what was connected for the staged context", async () => {
+    const running = [...(await pids("kept")), ...(await pids("moved")), ...(await pids("gone"))];
+    const prepared = await stage();
+
+    prepared.abort();
+
+    const [, staged] = await pids("moved");
+    await vi.waitFor(() => expect(alive(staged!)).toBe(false), { timeout: 10_000 });
+    expect(await pids("kept")).toHaveLength(1);
+    expect(running.map(alive)).toEqual([true, true, true]);
+    expect(await secretOf("kept")).toBe("kept-1");
+    expect(await secretOf("moved")).toBe("moved-1");
+    expect((await env.listTools()).map((t) => t.name)).toContain("mcp__gone__echo");
+  }, 30_000);
+
+  it("tries a server that failed in the running context again, though its entry is unchanged", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      const mcpServers = [
+        server("kept", { env: { FIXTURE_SECRET: "${KEPT_KEY}" } }),
+        { name: "ghost", config: { command: "penguin-no-such-mcp-server" } },
+      ];
+      const next = { toolConfig: { customTools: [], mcpServers }, vault: { KEPT_KEY: "kept-1" } };
+      (await env.prepareTools(next)).commit();
+      const attempts = () =>
+        stderr.mock.calls.filter(([line]) => String(line).includes('"ghost" unavailable')).length;
+      expect(attempts()).toBe(1);
+
+      const again = await env.prepareTools(next);
+      expect(again.pendingServers).toEqual(["ghost"]);
+      expect(again.mcpResults.map((r) => [r.server, r.status])).toEqual([["ghost", "fatal"]]);
+      expect(attempts()).toBe(2);
+      again.commit();
+      expect(await pids("kept")).toHaveLength(1);
+    } finally {
+      stderr.mockRestore();
+    }
   }, 30_000);
 });
 
