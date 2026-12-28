@@ -52,7 +52,7 @@ tools:
 | 模型一开始看到什么 | 每个工具及其 Schema | `mcp_search` 描述中的一行 |
 | 何时连接 | 上下文的第一个请求之前 | 第一次使用时 |
 | 如何调用工具 | `mcp__<server>__<tool>` | `mcp_call` |
-| 工具列表变化时 | 重新连接该 Server 时才会发现 | 下一次搜索就能看到 |
+| 工具列表变化时 | 模型在下一个上下文拿到新列表；同一上下文内重新连接不会改变列表 | Server 已连接时，下一次搜索就能看到；未连接时见[工具目录](#搜索与工具目录) |
 
 `direct` 适合工具少、大多数轮次都会用到的 Server；`on-demand` 适合工具多或只是偶尔使用的 Server。
 
@@ -63,13 +63,13 @@ Agent 至少有一个按需 Server 时，会多出两个工具；没有按需 Se
 ```text
 mcp_search { "query": "list open pull requests" }
   → github  list_pull_requests  "List pull requests in a repository"  { owner, repo, state?, … }
-    … up to 8 matches, each with its input schema
+    … up to 8 matches, each with its input schema while the answer has room
 
 mcp_call { "server": "github", "tool": "list_pull_requests",
            "arguments": { "owner": "Prism-Shadow", "repo": "penguin-harness", "state": "open" } }
 ```
 
-搜索结果自带 Schema，所以下一步就可以调用。`mcp_search` 只给 `server`、不给 `query` 时，列出该 Server 的工具。`mcp_call` 也接受完整名称 `mcp__github__list_pull_requests`，因此按这种名称书写的 Skill 仍然可用。
+搜索结果自带 Schema，所以下一步就可以调用。`mcp_search` 只给 `server`、不给 `query` 时，列出该 Server 的工具；Server 较大时只列出名称和描述的开头，Schema 要再搜索才能看到。`mcp_call` 也接受完整名称 `mcp__github__list_pull_requests`，因此按这种名称书写的 Skill 仍然可用。
 
 用户看到的审批卡片与直接调用时相同，上面写明这次调用对应的 Server 和工具。
 
@@ -93,19 +93,20 @@ Server 自带的 `instructions` 绝不进入列表。它们是外来文本，放
 
 ### 搜索与工具目录
 
-搜索用 BM25 对 Server 名、工具名、标题、描述以及参数的名称和描述排序，名称的权重更高。默认返回 8 条结果。过大的输入 Schema 先压缩再显示。
+搜索用 BM25 对 Server 名、工具名、标题、描述以及参数的名称和描述排序，名称的权重更高。默认返回 8 条结果。过大的输入 Schema 先压缩再显示。一次答复最多 15,000 个字符：最匹配的工具带有 Schema，放不下的只列出名称。不带查询列出某个 Server 时，全部 Schema 不超过 6,000 个字符就完整显示，否则只显示各工具的名称和描述的开头。
 
 宿主为每个 Server 保存一份工具目录，搜索从目录中作答，因此搜索已知的 Server 不必先启动它。第一次搜索未知的 Server 时会连接它。连接不上的 Server 会在结果中点名，其余 Server 照常作答。
 
-一份目录只属于一种传输配置和一个凭据，用哈希标识。描述中出现的 Vault 值和 token 会被替换；Server 自己写进 `enum`、`const` 或名称里的值则保留，否则调用无法与之匹配。配置改变或账号登出时，目录被丢弃；Server 连接或通知列表有变时，目录被刷新。
+一份目录只属于一种传输配置和一个凭据，用哈希标识。描述中出现的 Vault 值和 token 会被替换。Server 自己写进 `enum`、`const` 或名称里的 Vault 值则保留，否则调用无法与之匹配。有了 [PRFC-0048](https://github.com/Prism-Shadow/penguin-harness/pull/2049) 之后，在这些位置带有登录 token 的工具会被略去，直接 Server 也一样。配置改变或账号登出时，目录被丢弃；Server 连接或通知列表有变时，目录被刷新。
 
 一份工具目录自读取起 30 分钟内有效；空目录从不保留，因为 Server 可能只是还没准备好。没有 Session 连接时，没有人会得知 Server 改变了工具，所以只凭记忆得出的答复需要核实：列出某个 Server 的工具，或搜索没有任何匹配时，会连接所涉及的、仅凭记忆的 Server 再查一次，每个上下文对每个 Server 最多一次。这时若连不上，答复会给出记住的内容并写明这一点。对已保存的条目测试连接，会丢弃它的目录。目录只保存在宿主的内存里，总大小有固定上限，因此重启的代价是每个 Server 重新连接一次。
 
 ### 一次调用
 
-1. **找到目标。** 宿主在必要时先连接，再到 Server 的实时列表中查找工具，绝不只凭目录。工具不存在时，返回名称最接近的几个。参数不符合 Schema 时，在到达 Server 之前就被拒绝。
-2. **作出决定。** pre-tool hook 和审批针对的是目标工具。权限取条目的 `permission`；没有设置时取实时的 `readOnlyHint` 注解；两者都没有说明时按 `rw` 处理。卡片显示 Server 和工具。
-3. **执行。** 超时、取消、Trace、图片结果和输出上限都与普通工具相同。超出上限的输出会截断，全文存成模型可以读取的文件。
+1. **Hook。** pre-tool hook 只凭调用本身判断目标工具，此时还没有建立任何连接。hook 放行或拒绝后，决定就此作出。
+2. **审批。** hook 没有作决定时，宿主在必要时先连接，再到 Server 的实时列表中查找工具，绝不只凭目录，然后就目标工具请求审批。权限取条目的 `permission`；没有设置时取实时的 `readOnlyHint` 注解；两者都没有说明时按 `rw` 处理。卡片显示 Server 和工具。
+3. **检查。** 审批之后、发出之前：工具不存在时，返回名称最接近的几个；参数不符合工具的 Schema 时，拒绝调用。校验器无法编译的 Schema 不能说明参数对错，这时参数原样发给 Server。
+4. **执行。** 超时、取消、Trace、图片结果和输出上限都与普通工具相同。超出上限的输出会截断，全文存成模型可以读取的文件。
 
 判断一次调用就会连接它的 Server：目录不说明工具会做什么，只有实时列表带有注解。因此 Server 可能在人作出答复之前就已启动，但工具不会运行。连不上 Server，或列表里没有该工具时，权限为 `rw`。判为 `r` 的调用受这个判断约束：如果到发出时 Server 已把该工具列为可写（包括在此期间新建的连接上），调用会在到达 Server 之前被拒绝；模型可以再次调用，重新判断。
 
@@ -115,7 +116,7 @@ Hook 收到的调用与直接调用相同：无论模型怎么写，名称都是
 
 ### 连接中断
 
-断开的 Server 在下一次调用或下一个上下文时重新连接。列表和读取可以重试一次。已经发出的工具调用不会重发，唯一的例外是对方明确表示没有执行：`401` 之后换了新令牌，或会话已过期，这时重发一次。如果 Server 在调用中途要求用户输入，本版本不支持，调用会失败并说明原因。
+断开的 Server 在下一次用到时重新连接，直接 Server 在下一个上下文也会重新连接。读取工具列表（`tools/list`）可以重试一次。已经发出的工具调用不会重发，唯一的例外是对方明确表示没有执行：`401` 之后换了新令牌，或会话已过期，这时重发一次。如果 Server 在调用中途要求用户输入，本版本不支持，调用会失败并说明原因。
 
 ### MCP provider 的前置修复
 
@@ -124,8 +125,8 @@ Hook 收到的调用与直接调用相同：无论模型怎么写，名称都是
 ### 兼容性
 
 - **已有的 Agent。** 没有 `exposure` 的条目，工具名称、连接时机和在 `tools` 中的位置都不变。没有任何迁移。
-- **旧版本。** 旧版本忽略新字段，把按需条目当作直接条目。
-- **插件。** 重新安装插件的 Server 时，保留已安装条目的 `exposure`；原有 `permission` 更严格时也予以保留。
+- **旧版本。** 旧版本忽略新字段，把按需条目当作直接条目。它们也忽略 `enabledTools` 和 `disabledTools`，因此关掉的工具会重新提供给模型。
+- **插件。** 重新安装插件的 Server 时，保留已安装条目的 `exposure` 和 `enabledTools`；原有 `permission` 更严格时也予以保留。已安装条目和插件各自禁用的工具全部保持禁用。插件没有自带 `description` 时，沿用已安装条目的描述。
 - **AMSP。** `mcp_search` 和 `mcp_call` 是普通的工具调用。没有新的记录类型，`mcp_connect_begin` 和 `mcp_connect_end` 仍然只描述直接 Server。
 - **OAuth。** 凭据由宿主在连接时附加（[PRFC-0048](https://github.com/Prism-Shadow/penguin-harness/pull/2049)），这两个工具都不会携带凭据。
 
@@ -136,7 +137,7 @@ Hook 收到的调用与直接调用相同：无论模型怎么写，名称都是
 - 没有 `exposure` 的配置产生与以前相同的 `tools`，文件不被改写。
 - 只读模式放行搜索和只读工具，对写入工具和未知工具则询问用户。子 Agent 的 Server 与父 Agent 的同名时，按子 Agent 自己的条目判断。
 - Server 在调用途中被杀掉时，只收到过一次该调用；下一次调用会重新连接。
-- 被禁用的工具既搜不到也调不了。无效参数绝不到达 Server。图片结果以图片形式返回。
+- 被禁用的工具既搜不到也调不了。只要校验器能读懂 Schema，不符合它的参数绝不到达 Server。图片结果以图片形式返回。
 
 ## Invariants
 [invariants]: #invariants
@@ -175,10 +176,10 @@ Hook 收到的调用与直接调用相同：无论模型怎么写，名称都是
 [drawbacks]: #drawbacks
 
 - **多一步。** 模型第一次调用前必须先搜索。对大多数轮次都会用到的小型 Server，`direct` 更省。
-- **供应商对参数的约束变弱。** 供应商只把 `arguments` 看作任意对象，无法强制执行工具的 Schema。校验改由宿主完成，出错要多花一轮。
+- **供应商对参数的约束变弱。** 供应商只把 `arguments` 看作任意对象，无法强制执行工具的 Schema。校验改由宿主完成，出错要多花一轮；Schema 无法编译时，错误的参数会到达 Server。
 - **弱模型上的效果未经证实。** 公开的收益数据针对供应商内建的搜索。小模型使用网关的效果需要实测。
 - **结果未经过滤就到达模型。** 与 shell 管道或脚本不同，模型无法在看到结果之前先做精简。输出上限和存盘的全文能缓解这一点。
-- **一次搜索或尚未答复的审批就可能启动 Server。** `mcp_search` 不需要审批，但首次搜索 `stdio` Server 会启动它的进程；`mcp_call` 为了得知目标的权限也会启动它，即使人随后拒绝。今天的直接 Server 同样不经询问就启动。
+- **一次搜索或尚未答复的审批就可能启动 Server。** 只读模式下 `mcp_search` 不需要审批，但首次搜索 `stdio` Server 会启动它的进程；「每次询问」模式（`always-ask`）对每个工具都会询问，包括它。`mcp_call` 为了得知目标的权限会启动 Server，即使人随后拒绝。今天的直接 Server 同样不经询问就启动。
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives

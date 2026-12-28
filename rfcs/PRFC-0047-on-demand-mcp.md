@@ -52,7 +52,7 @@ tools:
 | What the model sees at the start | Every tool with its schema | One line in the description of `mcp_search` |
 | When it connects | Before the context's first request | On first use |
 | How a tool is called | `mcp__<server>__<tool>` | `mcp_call` |
-| If its tool list changes | Noticed when the server is connected anew | Visible in the next search |
+| If its tool list changes | The model gets the new list at the next context; a reconnect within one changes nothing | Visible in the next search while the server is connected; otherwise see [the catalog](#search-and-the-catalog) |
 
 `direct` suits a small server that is used in most turns. `on-demand` suits large servers and those used now and then.
 
@@ -63,13 +63,13 @@ An Agent with at least one on-demand server has two more tools. An Agent without
 ```text
 mcp_search { "query": "list open pull requests" }
   → github  list_pull_requests  "List pull requests in a repository"  { owner, repo, state?, … }
-    … up to 8 matches, each with its input schema
+    … up to 8 matches, each with its input schema while the answer has room
 
 mcp_call { "server": "github", "tool": "list_pull_requests",
            "arguments": { "owner": "Prism-Shadow", "repo": "penguin-harness", "state": "open" } }
 ```
 
-A search returns schemas, so the next step is the call. `mcp_search` with a `server` and no `query` lists that server's tools. `mcp_call` also accepts the full name `mcp__github__list_pull_requests`, so a Skill that names tools that way still works.
+A search returns schemas, so the next step is the call. `mcp_search` with a `server` and no `query` lists that server's tools; for a large server the list has only names and first words, and a search shows the schemas. `mcp_call` also accepts the full name `mcp__github__list_pull_requests`, so a Skill that names tools that way still works.
 
 A person sees the same approval card as for a direct tool. It names the server and the tool behind the call.
 
@@ -93,19 +93,20 @@ A server's own `instructions` never enter the list. They are text from outside, 
 
 ### Search and the catalog
 
-Search ranks tools with BM25 over server name, tool name, title, description, and parameter names and descriptions; names weigh more. It returns 8 matches by default. A large input schema is compacted before it is shown.
+Search ranks tools with BM25 over server name, tool name, title, description, and parameter names and descriptions; names weigh more. It returns 8 matches by default. A large input schema is compacted before it is shown. An answer stops at 15,000 characters: the best matches come with their schemas, and those that no longer fit are only named. A server listed without a query is shown with all schemas if they fit into 6,000 characters, and otherwise by the names and first words of its tools.
 
 The host keeps a catalog of each server's tools and answers searches from it, so a known server need not be started to be searched. The first search of an unknown server connects to it. A server that cannot connect is named in the result, and the others still answer.
 
-A catalog belongs to one transport configuration and one credential, identified by a hash. Vault values and tokens are replaced in its descriptions; one that a server itself puts into an `enum`, a `const` or a name stays, since a call could not match it otherwise. It is dropped when the configuration changes or the account is signed out, and refreshed when the server connects or announces a changed list.
+A catalog belongs to one transport configuration and one credential, identified by a hash. Vault values and tokens are replaced in its descriptions. A vault value that a server itself puts into an `enum`, a `const` or a name stays, since a call could not match it otherwise. With [PRFC-0048](https://github.com/Prism-Shadow/penguin-harness/pull/2049), a tool that carries a sign-in token in such a place is left out, for direct servers too. The catalog is dropped when the configuration changes or the account is signed out, and refreshed when the server connects or announces a changed list.
 
 A catalog is good for 30 minutes from when it was read, and an empty list is never kept: a server may only not have been ready. While no Session is connected, nobody hears that a server changed its tools, so an answer that would rest on memory alone is checked. A listing of one server, and a search that matches nothing, connect the remembered servers they concern and look again, at most once per server and context. When such a server can't be reached, the answer shows what is remembered and says so. A connection test of a saved entry drops its catalog. Catalogs are kept in the host's memory only, within a fixed total size, so a restart costs one connection per server.
 
 ### A call
 
-1. **Find the target.** The host connects if necessary and looks the tool up in the server's live list, never only in the catalog. An unknown tool is answered with the nearest names. Arguments that don't fit the schema are refused before they reach the server.
-2. **Decide.** Pre-tool hooks and approval judge the target. The permission is the entry's `permission`, or else the live `readOnlyHint` annotation, with `rw` when neither says otherwise. The card shows server and tool.
-3. **Run.** Timeout, cancellation, Trace, image results and the output limit are those of an ordinary tool. Output over the limit is cut and the full text saved to a file that the model can read.
+1. **Hooks.** Pre-tool hooks judge the target from the call alone, before anything connects. A hook that allows or denies the call settles it.
+2. **Approval.** Otherwise the host connects if necessary, looks the tool up in the server's live list, never only in the catalog, and asks for approval of the target. The permission is the entry's `permission`, or else the live `readOnlyHint` annotation, with `rw` when neither says otherwise. The card shows server and tool.
+3. **Check.** After the approval and before anything is sent, an unknown tool is answered with the nearest names, and arguments that don't fit the tool's schema are refused. A schema that the validator can't compile says nothing about the arguments, so they go to the server as they are.
+4. **Run.** Timeout, cancellation, Trace, image results and the output limit are those of an ordinary tool. Output over the limit is cut and the full text saved to a file that the model can read.
 
 Judging a call connects its server: the catalog doesn't say what a tool may do, and only the live list carries the annotation. So a server may start before the person has answered, though its tool doesn't run. If the server can't be reached or doesn't list the tool, the permission is `rw`. A call judged `r` is held to that answer: if the server lists its tool as a writing one by the time the call is sent, also over a connection opened in between, the call is refused before it reaches the server, and the model may make it again to have it judged anew.
 
@@ -115,7 +116,7 @@ Hooks receive the call as if it had been direct: the name is `mcp__<server>__<to
 
 ### Lost connections
 
-A dropped server is reconnected at the next call or the next context. Lists and reads may be repeated once. A tool call that was sent is not repeated, except once after a definite refusal, when the server says it did not run it: a `401` answered with a new token, or an expired session. If a server asks for input in the middle of a call, which this version does not support, the call fails and says so.
+A dropped server is reconnected when it is next used, a direct one also at the next context. Reading its tool list (`tools/list`) may be repeated once. A tool call that was sent is not repeated, except once after a definite refusal, when the server says it did not run it: a `401` answered with a new token, or an expired session. If a server asks for input in the middle of a call, which this version does not support, the call fails and says so.
 
 ### Groundwork in the MCP provider
 
@@ -124,8 +125,8 @@ Some of the above needs fixes that also help direct servers and ship before this
 ### Compatibility
 
 - **Existing Agents.** An entry without `exposure` keeps its tool names, its connection timing and its place in `tools`. Nothing is migrated.
-- **Older versions.** They ignore the new fields and read an on-demand entry as direct.
-- **Plugins.** Reinstalling a plugin's server keeps the installed entry's `exposure`, and its `permission` where that is stricter.
+- **Older versions.** They ignore the new fields and read an on-demand entry as direct. They ignore `enabledTools` and `disabledTools` too, so a tool that was turned off is offered to the model again.
+- **Plugins.** Reinstalling a plugin's server keeps the installed entry's `exposure` and `enabledTools`, and its `permission` where that is stricter. The tools disabled by the installed entry and by the plugin are all disabled. The installed `description` stays if the plugin ships none.
 - **AMSP.** `mcp_search` and `mcp_call` are ordinary tool calls. There is no new record type, and `mcp_connect_begin` and `mcp_connect_end` still describe direct servers only.
 - **OAuth.** Credentials are attached in the host when it connects ([PRFC-0048](https://github.com/Prism-Shadow/penguin-harness/pull/2049)); neither tool ever carries one.
 
@@ -136,7 +137,7 @@ Some of the above needs fixes that also help direct servers and ship before this
 - A configuration without `exposure` produces the same `tools` as before and is not rewritten.
 - Read-only mode allows a search and a read tool, and asks for a write tool and for an unknown one. A subagent whose server has the same name as its parent's is judged by its own entry.
 - A server killed during a call receives that call once. The next call reconnects.
-- A disabled tool can be neither found nor called. Invalid arguments never reach the server. An image result arrives as an image.
+- A disabled tool can be neither found nor called. Arguments that break a schema the validator can read never reach the server. An image result arrives as an image.
 
 ## Invariants
 [invariants]: #invariants
@@ -175,10 +176,10 @@ An upgrade must not take tools away from an Agent, and an entry must be readable
 [drawbacks]: #drawbacks
 
 - **One more step.** The model must search before the first call. For a small server that is used in most turns, `direct` is cheaper.
-- **Weaker argument checking by the provider.** The provider sees `arguments` as a free object, so it can't enforce the tool's schema. The host checks it instead, and a mistake costs a turn.
+- **Weaker argument checking by the provider.** The provider sees `arguments` as a free object, so it can't enforce the tool's schema. The host checks it instead, and a mistake costs a turn, or reaches the server if the schema can't be compiled.
 - **Unproven with weak models.** Published gains are for search built into the provider. How well small models use a gateway has to be measured.
 - **Results reach the model unfiltered.** Unlike in a shell pipeline or a script, the model can't reduce a result before it sees it. The output limit and the saved file soften this.
-- **A search or an unanswered approval can start a server.** `mcp_search` needs no approval, although the first search of a `stdio` server starts its process, and an `mcp_call` starts it to learn the permission of its target, even if the person then refuses. Direct servers start without asking today.
+- **A search or an unanswered approval can start a server.** In read-only mode `mcp_search` needs no approval, although the first search of a `stdio` server starts its process; always-ask mode asks for every tool, this one included. An `mcp_call` starts the server to learn the permission of its target, even if the person then refuses. Direct servers start without asking today.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
