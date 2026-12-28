@@ -117,6 +117,12 @@ describe("a first version that is good already", () => {
     expect(stage.file("double.sh")).toBe(doubles(20));
   });
 
+  it("does not count as good while it misses a wish the user has stated", () => {
+    on(PROGRAM, { first: 20, final: 20, missesWish: true }).evolve();
+    expect(stage.started).toContain("work");
+    expect(stage.said.join("\n")).not.toContain("already good");
+  });
+
   it("ends the run when the harder one is good as well", () => {
     on(PROGRAM, { first: 20, harder: 20, final: 20 }).evolve();
     expect(stage.said.at(-1)).toContain("did the harder task “Harder doubles” well, too");

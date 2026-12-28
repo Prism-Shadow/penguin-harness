@@ -82,11 +82,16 @@ export function begin(scratchpad) {
   const blocked = unwritable(agentDir);
   if (blocked)
     throw new RunError(`${blocked}. Tell the user in one sentence, then do the task as usual`);
+  // Read here and not when the run was offered: before its first answer a conversation has no Trace.
+  const meta = readSession(agentDir, offer.session).find((r) => r.type === "session_meta");
+  const workspace = meta?.payload?.workspace;
+  if (!workspace) throw new RunError("this conversation has no Workspace; do the task as usual");
   const stamp = offer.at.replace(/[-:]|\.\d+Z/g, "").replace("T", "-");
   const run = {
     run: `${stamp}-${randomId()}`,
     status: "running",
     ...offer,
+    workspace,
     scratchpad,
     agent_dir: agentDir,
     started_at: new Date().toISOString(),
@@ -296,7 +301,8 @@ export function advance(run) {
     const { checks, marks } = readJson(at.open);
     const { passed, of } = tally(marks, "result");
     p.program = isProgram(checks);
-    p.good = passed >= GOOD * of;
+    const wishMissed = checks.some((c, i) => c.wish && !marks[i].void && !marks[i].right.result);
+    p.good = passed >= GOOD * of && !wishMissed;
     p.flawless = passed === of;
     if (p.good && p.kind === "own") run.tell.push("good");
   }

@@ -7,7 +7,6 @@ import path from "node:path";
 import { readInput, visiblePath, writeJson, writeLauncher } from "./files.mjs";
 import { undoIn } from "./report.mjs";
 import { loadRun } from "./run.mjs";
-import { readTrace } from "./trace.mjs";
 
 const input = readInput();
 const scratchpad = String(input.scratchpad_dir || "");
@@ -21,7 +20,6 @@ if (loadRun(scratchpad)?.status === "running" || undoIn(prompt) !== undefined) p
 
 const dir = path.join(scratchpad, "evolve");
 const command = writeLauncher(dir, "evolve", ["run", scratchpad]);
-const meta = readTrace(String(input.trace_path || "")).find((r) => r.type === "session_meta");
 const chinese =
   /\p{Script=Han}/u.test(prompt) && !/[\p{Script=Hiragana}\p{Script=Hangul}]/u.test(prompt);
 writeJson(path.join(dir, "offer.json"), {
@@ -29,7 +27,6 @@ writeJson(path.join(dir, "offer.json"), {
   session: String(input.session_id || ""),
   request: prompt,
   language: chinese ? "zh" : "en",
-  workspace: meta?.payload?.workspace || process.cwd(),
   command,
 });
 const context = `Self-evolution mode is on for this message.

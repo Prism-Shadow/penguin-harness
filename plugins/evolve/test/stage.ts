@@ -37,6 +37,8 @@ export interface Script {
   having?: number[];
   /** The same for the first version of a harder task. */
   harder?: number;
+  /** Whether the first version fails the wish about the form in the open checks. */
+  missesWish?: boolean;
   /** Whether the worker leaves no lesson, or does not come back in time. */
   noLesson?: boolean;
   slowWorker?: boolean;
@@ -92,10 +94,6 @@ export class Stage {
     write(path.join(this.state, "system_config.yaml"), "name: tester\nversion: 4\n");
     write(path.join(this.state, "AGENTS.md"), "# Notes\n");
     write(path.join(this.workspace, "notes.txt"), "the user's own\n");
-    this.record(this.trace, {
-      type: "session_meta",
-      payload: { session_id: "s1", agent_state: this.state, workspace: this.workspace },
-    });
   }
   dispose() {
     fs.rmSync(this.root, { recursive: true, force: true });
@@ -184,12 +182,18 @@ export class Stage {
 
   /** The user's message, and what the hooks add to it. */
   send(prompt: string, { mode = true } = {}): string {
-    this.event_({ type: "task_begin" });
-    this.text(this.trace, "user", prompt);
     const input = { hook: "user_prompt", scratchpad_dir: this.scratchpad, prompt };
     const context = [mode && this.hook("start.mjs", input), this.hook("message.mjs", input)]
       .map((a) => a?.context ?? "")
       .join("\n");
+    // As in the harness: before the first answer to it, a conversation has no Trace.
+    if (!fs.existsSync(this.trace))
+      this.record(this.trace, {
+        type: "session_meta",
+        payload: { session_id: "s1", agent_state: this.state, workspace: this.workspace },
+      });
+    this.event_({ type: "task_begin" });
+    this.text(this.trace, "user", prompt);
     this.command = /`"?([^`"]*\/evolve\/evolve(?:\.cmd)?)"? /.exec(context)?.[1] ?? this.command;
     return context;
   }
@@ -357,6 +361,12 @@ export class Stage {
       const seen = path.join(dir, "seen");
       const answer = path.join(dir, "../../pass-1/first/answer.md");
       this.mark(file("marks.json"), () => this.quality(seen, answer));
+      if (script.missesWish) {
+        const rows = JSON.parse(read(file("marks.json"))!);
+        rows[0].right.result = false;
+        rows[0].came.result = "far too long";
+        write(file("marks.json"), JSON.stringify(rows));
+      }
     } else if (kind === "sealed" || kind === "sibling") {
       write(file("checks.json"), JSON.stringify(this.checks(" in secret")));
       if (kind === "sibling")
