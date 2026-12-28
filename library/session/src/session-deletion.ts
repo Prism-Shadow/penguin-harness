@@ -52,6 +52,8 @@ export interface SessionDeletionDeps {
   drafts: Pick<UserDraftsStore, "deleteBySession">;
   /** Where a deletion that left files on disk is recorded (one error per deleted tree). */
   errors: ErrorSink;
+  /** Disposes live session-scoped Dock terminals owned by the deleted Session. */
+  disposeTerminals?: (sessionId: string) => void;
 }
 
 /** The Session to delete: its id, where its files live, and when it was created. */
@@ -159,6 +161,9 @@ async function deleteOne(
       ...(await deps.traces.deleteSessionTraces(row.projectId, row.agentId, row.sessionId)),
     );
     deps.sessions.deleteById(row.sessionId);
+    // A deleted Session has no dock to return to; dispose its shells after the row is gone so
+    // no concurrent open can attach a fresh terminal to the same id.
+    deps.disposeTerminals?.(row.sessionId);
     // A bound Session takes its messaging bindings with it: close the channel connection and
     // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next
     // start()).

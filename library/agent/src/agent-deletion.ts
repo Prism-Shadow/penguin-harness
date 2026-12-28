@@ -55,7 +55,9 @@ export interface AgentDeletionDeps {
   workbenches: AgentDeletionWorkbenches;
   /** Users' unsent drafts, which go with the Agent's Sessions. */
   drafts: Pick<UserDraftsStore, "deleteByAgent">;
-  sessionsRepo: Pick<SessionIndex, "deleteByAgent">;
+  sessionsRepo: Pick<SessionIndex, "listByAgent" | "deleteByAgent">;
+  /** Disposes any live Dock terminals bound to a Session that is leaving with the Agent. */
+  disposeTerminals?: (sessionId: string) => void;
   traceIndex: Pick<TraceIndex, "removeAgent">;
   schedulesRepo: Pick<Schedules, "deleteByAgent">;
   errorsRepo: Pick<ErrorLog, "deleteByAgent">;
@@ -153,9 +155,14 @@ async function removeOne(
   // One rename takes the folder out of every list and route; its contents are removed in
   // the background, which the answer reports and GET /agent-deletions/:id follows.
   const deletion = await deps.agentService.deleteAgent(projectId, agentId);
+  const sessionIds = deps.disposeTerminals
+    ? deps.sessionsRepo.listByAgent(projectId, agentId).map((s) => s.sessionId)
+    : [];
   // Found through the Session index, so before its rows go.
   deps.drafts.deleteByAgent(projectId, agentId);
   deps.sessionsRepo.deleteByAgent(projectId, agentId);
+  // Session rows are gone so no new Dock terminal can attach to them; now dispose any live ones.
+  for (const sessionId of sessionIds) deps.disposeTerminals?.(sessionId);
   // Trace-index rows describe files that just left: drop them with the Agent.
   deps.traceIndex.removeAgent(projectId, agentId);
   // Per-Agent runtime state keyed on the now-removed sessions/agent: drop it so nothing is

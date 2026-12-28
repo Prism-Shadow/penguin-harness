@@ -270,7 +270,9 @@ export class TerminalSession {
   private titleTimer: ReturnType<typeof setTimeout> | null = null;
   private sizeState: TerminalSizeState;
   private exitInfo: TerminalExitInfo | null = null;
+  private ptyExited = false;
   private disposed = false;
+  private terminalDisposed = false;
 
   constructor(options: CreateTerminalSessionOptions) {
     this.id = options.id ?? randomUUID();
@@ -320,6 +322,7 @@ export class TerminalSession {
     this.registerCapabilityResponders();
 
     this.terminal.onTitleChange((next) => {
+      if (this.disposed) return;
       this.pendingTitle = next.trim() || null;
       if (this.titleTimer) return;
       // A shell that writes the title on every prompt would otherwise fan out an event per
@@ -333,6 +336,7 @@ export class TerminalSession {
     });
 
     this.ptyProcess.onData((chunk) => {
+      if (this.terminalDisposed) return;
       this.inputMode.feed(chunk);
       // Publish only once the emulator has consumed the chunk (`write` parses async).
       // Publishing eagerly opens a gap where a client attaches after the publication but
@@ -346,6 +350,7 @@ export class TerminalSession {
     });
 
     this.ptyProcess.onExit(({ exitCode, signal }) => {
+      this.ptyExited = true;
       // The screen is still readable after the shell exits, so the tail is captured and the
       // session is kept (briefly) by the manager — a reload right after `exit` shows what
       // happened instead of an empty box. Capture must wait for the emulator to drain its
@@ -355,13 +360,14 @@ export class TerminalSession {
         this.exitInfo = {
           exitCode,
           signal: signal ?? null,
-          lastOutputLines: this.disposed
+          lastOutputLines: this.terminalDisposed
             ? []
             : lastNonEmptyLines(this.terminal, EXIT_OUTPUT_LINE_LIMIT),
         };
         for (const listener of [...this.exitListeners]) safely(() => listener(this.exitInfo!));
+        if (this.disposed) this.releaseEmulator();
       };
-      if (this.disposed) return finalize(); // a disposed emulator accepts no more writes
+      if (this.terminalDisposed) return finalize(); // a disposed emulator accepts no more writes
       this.terminal.write("", finalize);
     });
   }
@@ -518,17 +524,26 @@ export class TerminalSession {
     // Order matters: kill() no-ops once `disposed` flips `alive` to false, so the polite
     // SIGHUP has to go out first (that ordering bug once left every shell running after
     // server shutdown — only the test process exiting hid it).
-    this.kill();
+    if (!this.ptyExited) this.kill();
     this.disposed = true;
     // SIGHUP is also advisory: a server started under `nohup` has HUP ignored, children
     // inherit that, and the hangup silently does nothing. Disposal is final — escalate.
-    if (process.platform !== "win32" && this.exitInfo === null) {
+    if (process.platform !== "win32" && !this.ptyExited && this.exitInfo === null) {
       try {
         this.ptyProcess.kill("SIGKILL");
       } catch {
         // Already gone.
       }
     }
+    // If the real OS exit already finished draining, tear down the emulator now. Otherwise
+    // let xterm drain queued final output through `ptyProcess.onExit`'s `finalize()` first so
+    // attached viewers receive the final bytes before the one observed Exit.
+    if (this.exitInfo !== null) this.releaseEmulator();
+  }
+
+  private releaseEmulator(): void {
+    if (this.terminalDisposed) return;
+    this.terminalDisposed = true;
     this.outputListeners.clear();
     this.exitListeners.clear();
     this.titleListeners.clear();

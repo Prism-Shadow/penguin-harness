@@ -14,6 +14,7 @@ import type { Socket as NetSocket } from "node:net";
 import { WebSocket } from "ws";
 import { createTestApp, loginAdmin, provisionUser, apiClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+import { sessionRow } from "./fixtures/session.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import {
   TerminalStreamOpcode,
@@ -94,17 +95,48 @@ afterAll(async () => {
 
 interface TerminalInfoJson {
   id: string;
+  pid: number;
   cols: number;
   rows: number;
   alive: boolean;
+  exit: { exitCode: number; signal: number | null; lastOutputLines: string[] } | null;
 }
 
-async function createTerminal(cols = 80, rows = 24): Promise<TerminalInfoJson> {
+async function createTerminal(
+  cols = 80,
+  rows = 24,
+  options: { cwd?: string; sessionId?: string } = {},
+): Promise<TerminalInfoJson> {
   // Pinned to /bin/sh: the default (the developer's login shell) may repaint prompts or
   // flip terminal modes on its own, which would make mode/restore assertions racy.
-  const res = await api.post("/api/terminals", { cwd: "~", cols, rows, shell: "/bin/sh" });
+  const res = await api.post("/api/terminals", {
+    cwd: options.cwd ?? "~",
+    cols,
+    rows,
+    shell: "/bin/sh",
+    ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
+  });
   expect(res.status).toBe(201);
   return (await res.json()) as TerminalInfoJson;
+}
+
+/** POSIX signal-0 probe: checks whether an isolated test child still exists without signaling it. */
+function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
+async function waitForPidExit(pid: number, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (isPidAlive(pid)) {
+    if (Date.now() > deadline)
+      throw new Error(`process ${pid} survived disposal past ${timeoutMs}ms`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 async function terminalInfo(id: string): Promise<TerminalInfoJson> {
@@ -838,6 +870,148 @@ describePty("terminal stream robustness", () => {
       // The control plane agrees: keystrokes to an exited shell are a 409, not a hang.
       const res = await api.post(`/api/terminals/${terminal.id}/keys`, { keys: "Enter" });
       expect(res.status).toBe(409);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "delivers queued final output before the one observed Exit even when disposal runs on the pty exit tick",
+    async () => {
+      const sessionId = "sess-boundary-drain";
+      t.deps.sessionsRepo.insert(sessionRow(sessionId, { workspace: t.root }));
+      const dock = await createTerminal(80, 24, { cwd: t.root, sessionId });
+      let client: StreamClient | null = null;
+
+      try {
+        client = await attach(dock.id);
+        await client.waitFor(() => client!.frames.length > 0, "first restore frame");
+
+        // Trigger disposal synchronously on node-pty's real onExit tick — right after
+        // TerminalSession queued `terminal.write("", finalize)` and before xterm drains the
+        // final output chunk — to prove final output arrives strictly before the single Exit.
+        const terminals = (await t.deps.hmr.ensure()).api.terminals!();
+        const raw = terminals.get(dock.id) as unknown as {
+          ptyProcess: { onExit: (cb: () => void) => void };
+        };
+        raw.ptyProcess.onExit(() => {
+          terminals.disposeBySession(sessionId);
+        });
+
+        client.sendInput(`exec sh -c 'printf "BOUNDARY_FINAL_%s\\n" "LINE"; exit 7'\r`);
+
+        await client.waitFor(
+          () => client!.frames.some((f) => f.opcode === TerminalStreamOpcode.Exit),
+          "observed exit frame at drain boundary",
+        );
+        await waitForPidExit(dock.pid);
+
+        const exitIdx = client.frames.findIndex((f) => f.opcode === TerminalStreamOpcode.Exit);
+        const exitFrames = client.frames.filter((f) => f.opcode === TerminalStreamOpcode.Exit);
+        expect(exitFrames).toHaveLength(1);
+        expect(JSON.parse(exitFrames[0]!.text)).toMatchObject({ exitCode: 7 });
+
+        const outputBeforeExit = client.frames
+          .slice(0, exitIdx)
+          .filter((f) => f.opcode === TerminalStreamOpcode.Output)
+          .map((f) => f.text)
+          .join("");
+        expect(outputBeforeExit).toContain("BOUNDARY_FINAL_LINE");
+        expect((await api.get(`/api/terminals/${dock.id}`)).status).toBe(404);
+      } finally {
+        if (client !== null) await client.close();
+      }
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "keeps a running command across tab reconnect without duplicating it, then disposes it with one observed Exit on Session delete",
+    async () => {
+      const ownedSessionId = "sess-stream-dispose-owned";
+      const otherSessionId = "sess-stream-dispose-other";
+      t.deps.sessionsRepo.insert(sessionRow(ownedSessionId, { workspace: t.root }));
+      t.deps.sessionsRepo.insert(sessionRow(otherSessionId, { workspace: t.root }));
+
+      const dock = await createTerminal(80, 24, { cwd: t.root, sessionId: ownedSessionId });
+      const free = await createTerminal(80, 24, { cwd: t.root });
+      const other = await createTerminal(80, 24, { cwd: t.root, sessionId: otherSessionId });
+      let first: StreamClient | null = null;
+      let second: StreamClient | null = null;
+
+      try {
+        first = await attach(dock.id);
+        await first.waitFor(() => first!.frames.length > 0, "first restore frame");
+        // Isolated short-lived child inside the PTY itself (self-exits in 10s as a backstop).
+        first.sendInput(
+          `exec sh -c 'printf "RUN_START:%s\\n" "$$"; i=0; while [ "$i" -lt 100 ]; do i=$((i+1)); printf "RUN_TICK:%s\\n" "$i"; sleep 0.1; done'\r`,
+        );
+        const startMarker = `RUN_START:${dock.pid}`;
+        await first.waitFor(() => first!.outputText().includes(startMarker), "command start");
+        await first.waitFor(() => /RUN_TICK:\d+/.test(first!.outputText()), "initial live tick");
+
+        // UI tab disconnect: closing the viewer leaves the PTY and running command alive.
+        await first.close();
+        first = null;
+        expect(await terminalInfo(dock.id)).toMatchObject({
+          id: dock.id,
+          pid: dock.pid,
+          alive: true,
+        });
+        expect(isPidAlive(dock.pid)).toBe(true);
+
+        // UI tab reconnect: Restore carries the prior start marker once and live ticks resume.
+        second = await attach(dock.id);
+        await second.waitFor(
+          () => second!.restoreText().includes(startMarker),
+          "reattached Restore containing running command start",
+        );
+        await second.waitFor(
+          () => /RUN_TICK:\d+/.test(second!.outputText()),
+          "live tick after reconnect",
+        );
+        const combined = second.restoreText() + second.outputText();
+        expect(combined.split(startMarker).length - 1).toBe(1);
+
+        // Real owner disposal: deleting the owning Session removes the terminal, delivers one
+        // real OS-observed Exit notification, stops the process, and leaves unrelated ones alive.
+        expect((await api.delete(`/api/sessions/${ownedSessionId}`)).status).toBe(204);
+
+        await second.waitFor(
+          () => second!.frames.some((f) => f.opcode === TerminalStreamOpcode.Exit),
+          "observed exit frame on Session delete",
+          5_000,
+        );
+        await waitForPidExit(dock.pid);
+        const exitFrames = second.frames.filter((f) => f.opcode === TerminalStreamOpcode.Exit);
+        expect(exitFrames).toHaveLength(1);
+        const observed = JSON.parse(exitFrames[0]!.text) as {
+          exitCode: number;
+          signal: number | null;
+        };
+        expect(observed.exitCode).toBeGreaterThanOrEqual(0);
+        expect(observed.signal !== null || observed.exitCode !== 0).toBe(true);
+
+        expect((await api.get(`/api/terminals/${dock.id}`)).status).toBe(404);
+        await expectRefused(dock.id, { cookie: adminCookie }, 404);
+
+        // Unrelated terminals stay alive and usable.
+        expect(await terminalInfo(free.id)).toMatchObject({ id: free.id, alive: true });
+        expect(await terminalInfo(other.id)).toMatchObject({ id: other.id, alive: true });
+        expect(isPidAlive(free.pid)).toBe(true);
+        expect(isPidAlive(other.pid)).toBe(true);
+        expect(
+          (
+            await api.post(`/api/terminals/${free.id}/keys`, {
+              keys: `printf "FREE_OK_%s\\n" "ALIVE"\r`,
+              literal: true,
+            })
+          ).status,
+        ).toBe(200);
+        await waitForCapture(free.id, "FREE_OK_ALIVE");
+      } finally {
+        if (first !== null) await first.close();
+        if (second !== null) await second.close();
+      }
     },
     TEST_TIMEOUT,
   );
