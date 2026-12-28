@@ -163,6 +163,7 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
     "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-scope": "workspace:*",

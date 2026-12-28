@@ -72,6 +72,7 @@ import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-s
 import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { ReassemblyChange, Replacements, ShellFrames } from "../src/hmr/capabilities.js";
+import { sinkLog } from "@prismshadow/penguin-library-log";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
@@ -453,7 +454,7 @@ export function replacementsFor(
   root?: string,
 ): Replacements {
   const out: Array<readonly [ModuleClass, object]> = [];
-  if (o.log) out.push([ConsoleLog, { line: o.log }]);
+  if (o.log) out.push([ConsoleLog, sinkLog(o.log)]);
   if (o.now) out.push([SystemClock, { now: o.now }]);
   if (o.passwordHashCost !== undefined) {
     const cost = o.passwordHashCost;
