@@ -10,16 +10,24 @@
  *   then it does not run and is asked again, saying so; allowed once more, it runs. So does a call
  *   whose question was put twice while it stood (a subagent's that moves to the background): each
  *   of the two takes the second look, and the person is asked once.
+ * - Given a disk that takes its time, when the run is stopped during the look before the question
+ *   or the one after the answer, then nothing more is asked and the call is not allowed.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toolCall, userText } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { RunOpts } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ServerEvent } from "../src/api/types.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { createTestApp, makeTempRoot, provisionUser, removeTempRoot, waitFor } from "./helpers.js";
+import {
+  createTestApp,
+  makeTempRoot,
+  provisionUser,
+  removeTempRoot,
+  waitFor,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const CHILD = "session-2026-09-01-10-00-00-0000c41d";
@@ -51,6 +59,12 @@ describe("a waiting call that names a path outside the workspace", () => {
    * question. It is put `times` times.
    */
   async function askToWrite(file_path: string, origin?: string[], times = 1): Promise<void> {
+    await startWriting(file_path, origin, times);
+    await waitFor(() => t.deps.manager.pendingApprovalCount(sid) === 1);
+  }
+
+  /** The same without waiting for the question. */
+  async function startWriting(file_path: string, origin?: string[], times = 1): Promise<void> {
     const call = toolCall({
       name: "write_file",
       arguments: JSON.stringify({ file_path, content: "x" }),
@@ -69,7 +83,6 @@ describe("a waiting call that names a path outside the workspace", () => {
       workspace,
     });
     await t.deps.manager.startTask(sid, [userText("go")]);
-    await waitFor(() => t.deps.manager.pendingApprovalCount(sid) === 1);
   }
 
   /** The requests published on a Session's stream from here on. */
@@ -141,5 +154,34 @@ describe("a waiting call that names a path outside the workspace", () => {
     await waitFor(() => t.deps.manager.statusOf(sid) === "idle");
     expect(decisions).toEqual(Array.from({ length: times }, () => "allow"));
     expect(seen).toHaveLength(2);
+  });
+
+  it.each([
+    ["before the question", false],
+    ["after the answer", true],
+  ])("lets nothing run, and asks nothing, when stopped during the look %s", async (_when, asks) => {
+    const seen = requestsOn(sid);
+    if (asks) await askToWrite("src/notes.md");
+    // From here on the disk answers about the workspace when the test lets it.
+    const held: (() => void)[] = [];
+    const real = fs.realpath;
+    const disk = vi.spyOn(fs, "realpath").mockImplementation((async (at: string) => {
+      if (at.startsWith(workspace)) await new Promise<void>((go) => held.push(go));
+      return real(at);
+    }) as typeof fs.realpath);
+    try {
+      if (asks) t.deps.manager.decideApproval(sid, "tc-write", "allow", seen[0]!.id);
+      else await startWriting("src/notes.md");
+      await waitFor(() => held.length > 0);
+      expect(decisions).toBeNull();
+      expect(t.deps.manager.abortTask(sid)).toBe(true);
+    } finally {
+      disk.mockRestore();
+      for (const go of held) go();
+    }
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle");
+    expect(decisions).toEqual(["deny"]);
+    expect(seen).toHaveLength(asks ? 1 : 0);
+    expect(t.deps.manager.pendingApprovalCount(sid)).toBe(0);
   });
 });

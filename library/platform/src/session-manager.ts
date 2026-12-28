@@ -1531,6 +1531,7 @@ export class SessionManager {
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
       workspace: () => this.deps.sessions.findById(entry.sessionId)?.workspace,
+      runSignal: () => entry.abort?.signal,
       publishRequest: (pending) =>
         this.publishQuestion(entry.sessionId, "approval_request", pending),
     });

@@ -1654,7 +1654,7 @@ describe("session-manager", () => {
 
     const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "call-1" });
     const answer = ask(withOrigin(call, "session-child"));
-    expect(manager.pendingApprovalCount("session-1")).toBe(1);
+    await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
 
     // The open question does not hold back the next change of the settings.
     manager.invalidateProjectRuntimes("p1");
@@ -1681,6 +1681,7 @@ describe("session-manager", () => {
         "session-child",
       );
     const first = ask(call('{"cmd":"ls"}'));
+    await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
     expect(manager.decideApproval("session-1", "call-1", "deny")).toBe(true);
     expect(await first).toBe("deny");
 
@@ -1688,6 +1689,7 @@ describe("session-manager", () => {
     await manager.preload("session-1");
     const stop = new AbortController();
     const second = ask(call('{"cmd":"rm x"}'), undefined, stop.signal);
+    await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
     // Whoever answers without an id may have seen the first question.
     expect(() => manager.decideApproval("session-1", "call-1", "allow")).toThrow(
       /more than one question/,

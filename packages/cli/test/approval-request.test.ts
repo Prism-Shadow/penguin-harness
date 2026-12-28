@@ -166,5 +166,10 @@ describe("approvalRequestLines", () => {
       "file_path: a.md",
       t.approveMoved("/srv/a.md"),
     ]);
+    const unchecked = { argument: "file_path", path: "/mnt/a", unchecked: true as const };
+    expect(lines("read_file", { file_path: "/mnt/a" }, { outside: [unchecked] })).toEqual([
+      "file_path: /mnt/a",
+      t.approveUnchecked("/mnt/a", false),
+    ]);
   });
 });

@@ -134,8 +134,13 @@ export function approvalRequestLines(call: ToolCallPayload, view: ApprovalReques
     );
   }
   // Next to the question, where they are in sight however long the call is.
-  for (const { path, moved } of outside) {
-    print(moved ? t.approveMoved("") : t.approveOutside(""), [visibleText(path)], c.magenta);
+  for (const { path, moved, unchecked } of outside) {
+    const label = unchecked
+      ? t.approveUnchecked("", moved === true)
+      : moved
+        ? t.approveMoved("")
+        : t.approveOutside("");
+    print(label, [visibleText(path)], c.magenta);
   }
   if (repeated !== "") print(t.approveRepeated(""), [repeated], c.magenta);
   if (hidden > 0) say(t.approveHidden(hidden), c.magenta);

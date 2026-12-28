@@ -28,6 +28,15 @@ const ROWS = { alone: 16, shared: 8 };
 /** The parts of the approval block that show the call itself. */
 export type ShownRequest = Pick<ApprovalRequest, "fields" | "noFields" | "said" | "warnings">;
 
+/** What to say about the paths that lead outside the workspace, or may: a line for each. */
+export function outsideWarnings(outside: readonly OutsidePath[]): string[] {
+  return outside.map(({ path, moved, unchecked }) => {
+    const shown = visibleText(path);
+    if (unchecked) return S.chat.approvalUnchecked(shown, moved === true);
+    return moved ? S.chat.approvalMoved(shown) : S.chat.approvalOutside(shown);
+  });
+}
+
 /** The call of `tool` as sent, with the paths the server says lead outside the workspace. */
 export function shownRequest(
   tool: string,
@@ -63,9 +72,7 @@ export function shownRequest(
   for (const field of fields) hidden += hiddenCount(field.lines);
   const repeated = request.repeated.map(visibleText).join(", ");
   const warnings = [
-    ...outside.map(({ path, moved }) =>
-      (moved ? S.chat.approvalMoved : S.chat.approvalOutside)(visibleText(path)),
-    ),
+    ...outsideWarnings(outside),
     ...(repeated !== "" ? [S.chat.approvalRepeated(repeated)] : []),
     ...(hidden > 0 ? [S.chat.approvalHidden(hidden)] : []),
   ];

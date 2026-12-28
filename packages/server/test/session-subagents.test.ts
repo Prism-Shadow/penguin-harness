@@ -32,7 +32,7 @@ import { ApprovalRegistry } from "@prismshadow/penguin-library-session/runtime/a
 import type { ServerEvent, SubagentMessageResponse } from "../src/api/types.js";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "subuser-default_project";
@@ -404,7 +404,7 @@ describe("session subagent routes and liveness", () => {
         childId,
       ),
     );
-    expect(t.deps.manager.pendingApprovalCount(childId)).toBe(1);
+    await waitFor(() => t.deps.manager.pendingApprovalCount(childId) === 1);
     expect(t.deps.manager.pendingApprovals(childId)[0]?.origin).toBeUndefined();
     const approvalEvt = childServerEvents.find((e) => e.type === "approval_request");
     expect(approvalEvt).toBeDefined();

@@ -154,7 +154,7 @@ export function readToolRequest(tool: string, argsJson: string): ToolRequest {
   return { fields, said, raw: null, repeated: repeatedNames(argsJson) };
 }
 
-/** Where a path argument really leads, when that is outside the Session's workspace. */
+/** Where a path argument really leads, when that is outside the Session's workspace or could not be checked. */
 export interface OutsidePath {
   /** The argument that names it. */
   argument: string;
@@ -162,4 +162,6 @@ export interface OutsidePath {
   path: string;
   /** The person allowed the call before the path led here, so it is asked again. */
   moved?: true;
+  /** The disk did not answer in time: `path` is the place as named, and may lead anywhere. */
+  unchecked?: true;
 }

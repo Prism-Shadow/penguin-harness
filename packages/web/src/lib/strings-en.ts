@@ -4843,6 +4843,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The same for a path that has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) =>
       `Asked again: this path now leads outside the workspace, to ${path}`,
+    /** The same for a path the disk gave no answer about in time; `again`: the person allowed the call before. */
+    approvalUnchecked: (path: string, again: boolean) =>
+      `${again ? "Asked again: could" : "Could"} not be checked in time, may lead outside the workspace: ${path}`,
     /** Arguments the call names more than once, `names` separated by commas. */
     approvalRepeated: (names: string) =>
       `Unusual: given more than once, only the last counts: ${names}`,

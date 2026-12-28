@@ -121,6 +121,8 @@ export interface SessionRuntimeText {
   approveOutside(path: string): string;
   /** The same for a path that has come to lead there since the person allowed the call. */
   approveMoved(path: string): string;
+  /** The same for a path the disk gave no answer about in time; `again`: the person allowed the call before. */
+  approveUnchecked(path: string, again: boolean): string;
   /** Near the question: arguments the call names more than once, `names` separated by commas. */
   approveRepeated(names: string): string;
   /** The model's own description of the call that waits: its word, not what runs. */
@@ -198,6 +200,8 @@ export const sessionruntimeEn: SessionRuntimeText = {
     `The server did not confirm this answer, so it may not have counted: ${reason}`,
   approveOutside: (path) => `Outside the workspace: ${path}`,
   approveMoved: (path) => `Asked again: this path now leads outside the workspace, to ${path}`,
+  approveUnchecked: (path, again) =>
+    `${again ? "Asked again: could" : "Could"} not be checked in time, may lead outside the workspace: ${path}`,
   approveRepeated: (names) => `Unusual: given more than once, only the last counts: ${names}`,
   approveSaid: (text) => `The agent says: ${text}`,
   approveHidden: (count) =>
@@ -268,6 +272,8 @@ export const sessionruntimeZh: SessionRuntimeText = {
   approveUnconfirmed: (reason) => `服务器没有确认这个回答，它可能没有生效：${reason}`,
   approveOutside: (path) => `在工作区之外：${path}`,
   approveMoved: (path) => `再次询问：这个路径现在指向工作区之外：${path}`,
+  approveUnchecked: (path, again) =>
+    `${again ? "再次询问：" : ""}未能及时检查，可能指向工作区之外：${path}`,
   approveRepeated: (names) => `异常：重复给出，只有最后一个生效：${names}`,
   approveSaid: (text) => `Agent 的说明：${text}`,
   approveHidden: (count) => `这里有 ${count} 个看不见的字符，已用标记显示。`,

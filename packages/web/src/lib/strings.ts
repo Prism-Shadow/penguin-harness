@@ -5038,6 +5038,9 @@ export const zh = {
     approvalOutside: (path: string) => `在工作区之外：${path}`,
     /** The same for a path that has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
+    /** The same for a path the disk gave no answer about in time; `again`: the person allowed the call before. */
+    approvalUnchecked: (path: string, again: boolean) =>
+      `${again ? "再次询问：" : ""}未能及时检查，可能指向工作区之外：${path}`,
     /** Arguments the call names more than once, `names` separated by commas. */
     approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */

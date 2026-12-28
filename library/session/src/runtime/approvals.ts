@@ -23,7 +23,9 @@
  * The request also names the paths that lead outside the Session's workspace
  * (outside-workspace.ts): a path alone does not show where its links end. An allowed call starts
  * at once, so they are looked at again right before: when one of them leads somewhere outside that
- * the person was not told of (a link made while the question stood), the call is asked again.
+ * the person was not told of (a link made while the question stood), or can no longer be checked,
+ * the call is asked again. No question is open during a look, so a run that is stopped meanwhile is
+ * known by its signal alone: nothing is asked or allowed for it any more.
  *
  * Every new call re-reads the current approval_mode (`getMode` reads the DB), so a mode change
  * takes effect with the next one. A question that is open waits for its person whatever the mode
@@ -243,22 +245,28 @@ export function makeApprove(args: {
    * out of it. Absent = the request says nothing about where a path leads.
    */
   workspace?: () => string | undefined;
+  /** Aborts when the Session's own run is stopped; a subagent's call brings its signal along. */
+  runSignal?: () => AbortSignal | undefined;
 }): ApproveFn {
-  const { getMode, toolPermission, registry, publishRequest, unattended, workspace } = args;
+  const { getMode, toolPermission, registry, publishRequest, unattended, workspace, runSignal } =
+    args;
   const openQuestion = (toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined =>
     registry.list().find((pending) => isSameCall(pending.toolCall, toolCall));
-  /** Asks, or waits with whoever asked about this call already: a question is published once. */
+  /**
+   * Asks, or waits with whoever asked about this call already: a question is published once.
+   * `told` is what the open question says, whoever put it.
+   */
   const ask = (
     toolCall: AmspRecord<ToolCallPayload>,
     { reason }: ApprovalContext,
     signal: AbortSignal | undefined,
     paths: OutsidePath[],
-  ): Promise<ApprovalDecision> => {
+  ): { answer: Promise<ApprovalDecision>; told: OutsidePath[] } => {
     const isOpen = openQuestion(toolCall) !== undefined;
     const answer = registry.wait(toolCall, reason, signal, paths.length > 0 ? paths : undefined);
-    const question = isOpen ? undefined : openQuestion(toolCall);
-    if (question !== undefined) publishRequest(question);
-    return answer;
+    const question = openQuestion(toolCall);
+    if (question !== undefined && !isOpen) publishRequest(question);
+    return { answer, told: question?.outside ?? [] };
   };
   const manual = async (
     toolCall: AmspRecord<ToolCallPayload>,
@@ -266,23 +274,31 @@ export function makeApprove(args: {
     signal?: AbortSignal,
   ): Promise<ApprovalDecision> => {
     if (unattended?.() === true) return "deny";
-    const look = (): OutsidePath[] => {
+    const stopped = signal ?? (toolCall.origin?.length ? undefined : runSignal?.());
+    const look = async (): Promise<OutsidePath[]> => {
       const root = workspace?.();
       const { name, arguments: argsJson } = toolCall.payload;
       return root === undefined ? [] : outsideWorkspace(name, argsJson, root);
     };
-    // What the person was told: by the question that is open, when this call has one.
-    const open = openQuestion(toolCall);
-    let told = open === undefined ? look() : (open.outside ?? []);
+    // A question that is open already has told the person what it looked at.
+    let paths = openQuestion(toolCall) === undefined ? await look() : [];
     for (;;) {
-      const decision = await ask(toolCall, context, signal, told);
+      if (stopped?.aborted) return "deny";
+      const { answer, told } = ask(toolCall, context, signal, paths);
+      const decision = await answer;
       if (decision !== "allow") return decision;
-      const known = told;
       const isKnown = (now: OutsidePath): boolean =>
-        known.some((then) => then.argument === now.argument && then.path === now.path);
-      const now = look();
+        told.some(
+          (then) =>
+            then.argument === now.argument &&
+            then.path === now.path &&
+            // Told that it leads there, the person has not been told that nobody knows any more.
+            (then.unchecked === true || now.unchecked !== true),
+        );
+      const now = await look();
+      if (stopped?.aborted) return "deny";
       if (now.every(isKnown)) return decision;
-      told = now.map((place) => (isKnown(place) ? place : { ...place, moved: true }));
+      paths = now.map((place) => (isKnown(place) ? place : { ...place, moved: true }));
     }
   };
   return async (toolCall, context, signal) => {

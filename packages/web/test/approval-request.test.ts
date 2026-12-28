@@ -61,6 +61,15 @@ describe("shownRequest", () => {
       { argument: "file_path", path: "/srv/a", moved: true },
     ]);
     expect(since.warnings).toEqual([en.chat.approvalMoved("/srv/a")]);
+    const unchecked = { argument: "file_path", path: "/mnt/a", unchecked: true as const };
+    const silent = shown("read_file", { file_path: "/mnt/a" }, [
+      unchecked,
+      { ...unchecked, moved: true },
+    ]);
+    expect(silent.warnings).toEqual([
+      en.chat.approvalUnchecked("/mnt/a", false),
+      en.chat.approvalUnchecked("/mnt/a", true),
+    ]);
   });
 
   it("warns of an argument the call names twice", () => {
