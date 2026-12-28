@@ -9,6 +9,8 @@
 - Given a 1-ULP tampered stddev (including the legacy libm pow value 11.496376240653687),
   mean, min, max, or resealed score, When replayed locally or cross-SDK, Then both SDKs
   refuse with inconsistent_evidence without mutating the tree (no loose tolerance).
+- Given a judge failure from the other SDK, when its peer has malformed evidence, then
+  pending and promoted challengers survive unchanged. Valid failures still retire non-root versions.
 - Given a failed record with invalid failed_runs (case_id "missing", run_index 3), When
   replayed across SDKs, Then both sides refuse with incomplete_matrix without rejecting the
   challenger; a legitimate failed record rejects the challenger identically on both sides.
@@ -475,6 +477,74 @@ class TestCrossSdkReplay(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(ts_res["result"]["approved"])
                 self.assertEqual(ts_res["result"]["reasons"], ["inconsistent_evidence"])
                 self.assertEqual(ts_res["tree_after"], py["tree_json"])
+
+    async def test_ts_judge_failure_cannot_mask_invalid_evidence_or_retire_v2(self):
+        benchmark = {"id": "B", "status": "published", "cases": [{"id": "a", "prompt": "p"}]}
+        scores = {"a": [42.1, 63.6, 68.6]}
+        bad_scores = {"a": [42.1, -1, 68.6]}
+        options = dict(
+            benchmark=benchmark, root_files={"a": "x"}, challenger_files={"a": "y"},
+            baseline_input_tokens=2, challenger_input_tokens=1, runs_per_case=3, gate_policy="pareto",
+        )
+        good = await py_evaluate_pair(**options, baseline_scores=scores, challenger_scores=scores)
+        failed = call_node(dict(
+            **options, action="evaluate_pair", runtime=RUNTIME,
+            baseline_scores=bad_scores, challenger_scores=bad_scores,
+        ))
+        for side in ("baseline", "challenger"):
+            cells = failed[side]["failed_runs"]
+            self.assertEqual([(cell["case_id"], cell["run_index"]) for cell in cells], [("a", 1)])
+
+        async def replay(tree, baseline, challenger):
+            return await update(tree, benchmark, baseline, challenger, RUNTIME, gate_policy="pareto")
+
+        for current, snapshot in ((1, good["tree_json"]), (2, good["local_tree_after"])):
+            before = CandidateTree.from_json(snapshot)
+            self.assertEqual(before.current()["version"], current)
+            for side in ("baseline", "challenger"):
+                complete = good[side]
+                entry = complete["per_case"][0]
+                missing = dict(complete)
+                del missing["per_case"]
+                bad_usage = dict(complete["metrics"], tokens={"input": 2, "output": -1})
+                variants = [
+                    ("evaluation_id_mismatch", dict(complete, evaluation_id="forged")),
+                    ("incomplete_evidence", dict(complete, per_case=[])),
+                    ("incomplete_evidence", missing),
+                    ("inconsistent_evidence", dict(complete, per_case=[dict(entry, stddev=11.496376240653687)])),
+                    ("invalid_score", dict(complete, per_case=[dict(entry, scores=[42.1, 101, 68.6])])),
+                    ("evaluation_id_mismatch", dict(complete, evaluation_id="forged", per_case=[])),
+                    ("invalid_usage", dict(complete, metrics=bad_usage, per_case=[])),
+                ]
+                for reason, broken in variants:
+                    with self.subTest(current=current, side=side, reason=reason):
+                        tree = CandidateTree.from_json(snapshot)
+                        result = await replay(
+                            tree, broken if side == "baseline" else failed["baseline"],
+                            broken if side == "challenger" else failed["challenger"],
+                        )
+                        self.assertEqual(result, dict(approved=False, proof=None, reasons=[reason], regressions=[]))
+                        persisted = json.dumps(tree.to_json())
+                        self.assertEqual(persisted, json.dumps(snapshot))
+                        for view in (tree, CandidateTree.from_json(json.loads(persisted))):
+                            self.assertEqual(view.get(2), before.get(2))
+                            self.assertEqual(view.current(), before.current())
+                            self.assertEqual(view.to_json(), snapshot)
+
+            for baseline, challenger in (
+                (good["baseline"], failed["challenger"]),
+                (failed["baseline"], good["challenger"]),
+                (failed["baseline"], failed["challenger"]),
+            ):
+                tree = CandidateTree.from_json(snapshot)
+                self.assertEqual((await replay(tree, baseline, challenger))["reasons"], ["incomplete_matrix"])
+                self.assertEqual(tree.get(2)["status"], "rejected")
+                self.assertEqual(tree.get(2)["reject_reason"], "incomplete_matrix")
+                self.assertEqual(tree.current()["version"], 1)
+            tree = CandidateTree.from_json(snapshot)
+            result = await replay(tree, good["challenger"], failed["baseline"])
+            self.assertEqual(result["reasons"], ["incomplete_matrix"])
+            self.assertEqual(tree.to_json(), snapshot)
 
     async def test_invalid_failed_runs_missing_3_preserves_state_while_valid_failure_rejects(self):
         benchmark = {

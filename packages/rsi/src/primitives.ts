@@ -575,9 +575,9 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   const expectedIds = benchmark.cases.map((c) => c.id);
   const expectedIdSet = new Set(expectedIds);
 
-  let failed = false;
-  // A malformed replay says nothing about the candidate. Only an actual
-  // failed evaluation or a policy refusal consumes its version.
+  // A genuine failure can retire the challenger only after the other record
+  // passes every applicable check. Failed records have no metrics or scores.
+  const completeRecords: EvaluationRecord[] = [];
   for (const record of [baseline, challenger]) {
     if (
       record.benchmark_id !== benchmark.id ||
@@ -603,7 +603,6 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
         !validFailedRuns(record.failed_runs, expectedIdSet, record.runs_per_case)
       )
         return invalid("incomplete_matrix");
-      failed = true;
       continue;
     }
     const m = record.metrics;
@@ -616,6 +615,7 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     if (!validMetricsUsage(m)) return invalid("invalid_usage");
     if (typeof record.bundle_sha256 !== "string" || typeof record.evaluation_id !== "string")
       return invalid("evaluation_id_mismatch");
+    completeRecords.push(record);
   }
   let benchmarkSha: string;
   try {
@@ -625,11 +625,8 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   }
   if (benchmarkSha !== baseline.benchmark_content_sha256) return invalid("benchmark_mismatch");
   if (benchmark.status !== "published") return invalid("benchmark_not_published");
-  if (failed) return refuse(["incomplete_matrix"]);
 
-  const b = baseline.metrics!;
-  const c = challenger.metrics!;
-  for (const record of [baseline, challenger]) {
+  for (const record of completeRecords) {
     const recomputed = await evaluationId({
       benchmark_content_sha256: record.benchmark_content_sha256,
       bundle_sha256: record.bundle_sha256,
@@ -642,7 +639,7 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
 
   // The evaluation ID seals the metrics, not the per-case evidence: a record with
   // intact metrics but missing, duplicated or short per_case entries must not pass.
-  for (const record of [baseline, challenger]) {
+  for (const record of completeRecords) {
     if (!Array.isArray(record.per_case)) return invalid("incomplete_evidence");
     const ids = Array.from(record.per_case, (entry) =>
       isPlainObject(entry) && typeof entry.case_id === "string" ? entry.case_id : undefined,
@@ -665,7 +662,7 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
 
   // Every individual run must be a finite score in 0–100 before its mean is trusted:
   // a record with an out-of-range score is void whatever its means say.
-  for (const record of [baseline, challenger]) {
+  for (const record of completeRecords) {
     for (const entry of record.per_case) {
       // Array iterators visit holes as undefined, unlike some() and reduce().
       for (const s of entry.scores) {
@@ -676,7 +673,7 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
 
   // Nor may the evidence contradict the metrics: every per-case mean, spread and the overall
   // score are recomputed from the individual runs, in benchmark order, left to right.
-  for (const record of [baseline, challenger]) {
+  for (const record of completeRecords) {
     const byId = new Map(record.per_case.map((entry) => [entry.case_id, entry]));
     for (const entry of record.per_case) {
       const mean = entry.scores.reduce((sum, s) => sum + s, 0) / entry.scores.length;
@@ -693,6 +690,10 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     if (score !== record.metrics!.score) return invalid("inconsistent_evidence");
   }
 
+  if (completeRecords.length < 2) return refuse(["incomplete_matrix"]);
+
+  const b = baseline.metrics!;
+  const c = challenger.metrics!;
   const baselineCases = new Map(baseline.per_case.map((entry) => [entry.case_id, entry]));
   const challengerCases = new Map(challenger.per_case.map((entry) => [entry.case_id, entry]));
   const regressions: Regression[] = expectedIds.flatMap((caseId) => {

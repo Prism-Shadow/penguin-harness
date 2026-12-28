@@ -10,6 +10,8 @@
  * - Given a 1-ULP tampered stddev (including the legacy libm pow value 11.496376240653687),
  *   mean, min, max, or resealed score, When replayed locally or cross-SDK, Then both SDKs
  *   refuse with inconsistent_evidence without mutating the tree (no loose tolerance).
+ * - Given a judge failure from the other SDK, when its peer has malformed evidence, then
+ *   pending and promoted challengers survive unchanged. Valid failures still retire non-root versions.
  * - Given a failed record with invalid failed_runs (case_id "missing", run_index 3), When
  *   replayed across SDKs, Then both sides refuse with incomplete_matrix without rejecting the
  *   challenger; a legitimate failed record rejects the challenger identically on both sides.
@@ -544,6 +546,118 @@ describe("bidirectional TS <-> Python JSON replay", () => {
       expect(pyRes.result.approved, `Python ${label}`).toBe(false);
       expect(pyRes.result.reasons, `Python ${label}`).toEqual(["inconsistent_evidence"]);
       expect(pyRes.tree_after, `Python ${label}`).toEqual(ts.treeJson);
+    }
+  });
+
+  it("checks all evidence before a Python judge failure can retire pending or promoted v2", async () => {
+    const benchmark: Benchmark = {
+      id: "B",
+      status: "published",
+      cases: [{ id: "a", prompt: "p" }],
+    };
+    const scores = { a: [42.1, 63.6, 68.6] };
+    const badScores = { a: [42.1, -1, 68.6] };
+    const rootFiles = { a: "x" };
+    const challengerFiles = { a: "y" };
+    const good = await tsEvaluatePair({
+      benchmark,
+      rootFiles,
+      challengerFiles,
+      baselineScores: scores,
+      challengerScores: scores,
+      baselineInputTokens: 2,
+      challengerInputTokens: 1,
+      runsPerCase: 3,
+      gatePolicy: "pareto",
+    });
+    const failed = callPython<PythonEvaluatePairResponse>({
+      action: "evaluate_pair",
+      benchmark,
+      root_files: rootFiles,
+      challenger_files: challengerFiles,
+      baseline_scores: badScores,
+      challenger_scores: badScores,
+      baseline_input_tokens: 2,
+      challenger_input_tokens: 1,
+      runs_per_case: 3,
+      runtime: RUNTIME,
+      gate_policy: "pareto",
+    });
+    for (const record of [failed.baseline, failed.challenger]) {
+      expect(record.failed_runs).toMatchObject([{ case_id: "a", run_index: 1 }]);
+    }
+    const replay = (
+      tree: CandidateTree,
+      baseline: EvaluationRecord,
+      challenger: EvaluationRecord,
+    ) => update({ tree, benchmark, baseline, challenger, runtime: RUNTIME, gate_policy: "pareto" });
+    for (const [current, snapshot] of [
+      [1, good.treeJson],
+      [2, good.localTreeAfter],
+    ] as const) {
+      const before = CandidateTree.fromJSON(snapshot);
+      expect(before.current().version).toBe(current);
+      for (const side of ["baseline", "challenger"] as const) {
+        const complete = good[side];
+        const entry = complete.per_case[0]!;
+        const variants: [string, EvaluationRecord][] = [
+          ["evaluation_id_mismatch", { ...complete, evaluation_id: "forged" }],
+          ["incomplete_evidence", { ...complete, per_case: [] }],
+          ["incomplete_evidence", JSON.parse(JSON.stringify({ ...complete, per_case: undefined }))],
+          [
+            "inconsistent_evidence",
+            { ...complete, per_case: [{ ...entry, stddev: 11.496376240653687 }] },
+          ],
+          ["invalid_score", { ...complete, per_case: [{ ...entry, scores: [42.1, 101, 68.6] }] }],
+          ["evaluation_id_mismatch", { ...complete, evaluation_id: "forged", per_case: [] }],
+          [
+            "invalid_usage",
+            {
+              ...complete,
+              metrics: { ...complete.metrics!, tokens: { input: 2, output: -1 } },
+              per_case: [],
+            },
+          ],
+        ];
+        for (const [reason, broken] of variants) {
+          const tree = CandidateTree.fromJSON(snapshot);
+          const result =
+            side === "baseline"
+              ? await replay(tree, broken, failed.challenger)
+              : await replay(tree, failed.baseline, broken);
+          expect(result).toEqual({
+            approved: false,
+            proof: null,
+            reasons: [reason],
+            regressions: [],
+          });
+          const persisted = JSON.stringify(tree.toJSON());
+          expect(persisted).toBe(JSON.stringify(snapshot));
+          for (const view of [tree, CandidateTree.fromJSON(JSON.parse(persisted))]) {
+            expect(view.get(2)).toEqual(before.get(2));
+            expect(view.current()).toEqual(before.current());
+            expect(view.toJSON()).toEqual(snapshot);
+          }
+        }
+      }
+      for (const [baseline, challenger] of [
+        [good.baseline, failed.challenger],
+        [failed.baseline, good.challenger],
+        [failed.baseline, failed.challenger],
+      ] as const) {
+        const tree = CandidateTree.fromJSON(snapshot);
+        expect((await replay(tree, baseline, challenger)).reasons).toEqual(["incomplete_matrix"]);
+        expect(tree.get(2)).toMatchObject({
+          status: "rejected",
+          reject_reason: "incomplete_matrix",
+        });
+        expect(tree.current().version).toBe(1);
+      }
+      const tree = CandidateTree.fromJSON(snapshot);
+      expect((await replay(tree, good.challenger, failed.baseline)).reasons).toEqual([
+        "incomplete_matrix",
+      ]);
+      expect(tree.toJSON()).toEqual(snapshot);
     }
   });
 

@@ -473,8 +473,9 @@ async def update(
     expected_ids = [c["id"] for c in benchmark["cases"]]
     expected_id_set = set(expected_ids)
 
-    failed = False
-    # Malformed replays do not consume the version. An actual failed evaluation does.
+    # Validate all available evidence before retiring a challenger. Failed
+    # records have no metrics or scores to recompute.
+    complete_records = []
     for record in (baseline, challenger):
         if (
             record.get("benchmark_id") != benchmark["id"]
@@ -496,7 +497,6 @@ async def update(
                 or not _valid_failed_runs(record["failed_runs"], expected_id_set, int(runs))
             ):
                 return invalid("incomplete_matrix")
-            failed = True
             continue
         if not _complete_metrics(record.get("metrics")):
             return invalid("incomplete_matrix")
@@ -504,6 +504,7 @@ async def update(
             return invalid("invalid_usage")
         if not isinstance(record.get("bundle_sha256"), str) or not isinstance(record.get("evaluation_id"), str):
             return invalid("evaluation_id_mismatch")
+        complete_records.append(record)
     try:
         benchmark_sha = benchmark_content_sha256(benchmark)
     except (ValueError, TypeError):
@@ -512,12 +513,8 @@ async def update(
         return invalid("benchmark_mismatch")
     if benchmark.get("status") != "published":
         return invalid("benchmark_not_published")
-    if failed:
-        return refuse(["incomplete_matrix"])
 
-    b = baseline["metrics"]
-    c = challenger["metrics"]
-    for record in (baseline, challenger):
+    for record in complete_records:
         recomputed = evaluation_id(
             record["benchmark_content_sha256"],
             record["bundle_sha256"],
@@ -530,7 +527,7 @@ async def update(
 
     # The evaluation ID seals the metrics, not the per-case evidence: a record with
     # intact metrics but missing, duplicated or short per_case entries must not pass.
-    for record in (baseline, challenger):
+    for record in complete_records:
         if not isinstance(record.get("per_case"), list) or any(
             not isinstance(entry, dict) or not isinstance(entry.get("case_id"), str)
             for entry in record["per_case"]
@@ -552,14 +549,14 @@ async def update(
 
     # Every individual run must be a finite score in 0–100 before its mean is trusted:
     # a record with an out-of-range score is void whatever its means say.
-    for record in (baseline, challenger):
+    for record in complete_records:
         for entry in record["per_case"]:
             if any(not _finite(score) or score < 0 or score > 100 for score in entry["scores"]):
                 return invalid("invalid_score")
 
     # Nor may the evidence contradict the metrics: every per-case mean, spread and the overall
     # score are recomputed from the individual runs, in benchmark order, left to right.
-    for record in (baseline, challenger):
+    for record in complete_records:
         by_id = {entry["case_id"]: entry for entry in record["per_case"]}
         for entry in record["per_case"]:
             mean = _sum(entry["scores"]) / len(entry["scores"])
@@ -575,6 +572,11 @@ async def update(
         if score != record["metrics"]["score"]:
             return invalid("inconsistent_evidence")
 
+    if len(complete_records) < 2:
+        return refuse(["incomplete_matrix"])
+
+    b = baseline["metrics"]
+    c = challenger["metrics"]
     baseline_cases = {entry["case_id"]: entry for entry in baseline["per_case"]}
     challenger_cases = {entry["case_id"]: entry for entry in challenger["per_case"]}
     regressions = []

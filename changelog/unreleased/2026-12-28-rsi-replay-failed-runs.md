@@ -11,3 +11,5 @@
 The TypeScript and Python SDKs aligned per-case standard deviation calculations by multiplying each deviation by itself and adding the squares from left to right. Both retained exact checks when replaying JSON records.
 
 `update` began checking `failed_runs` on both the baseline and challenger before changing the tree. Unknown case IDs, non-integer or out-of-range run indices and duplicate case/run pairs left the candidate unchanged.
+
+When one evaluation failed, `update` also checked the other record’s evaluation ID, per-case scores and statistics before rejecting the challenger. Malformed evidence left pending candidates and previously promoted versions in place.
