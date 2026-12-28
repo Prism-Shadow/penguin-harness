@@ -452,7 +452,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     reasons: {
       plugins: {
         title: "Plugins you can write",
-        desc: "A plugin is an npm package. Self-evolution algorithms, Skills, hooks and apps can all be your own, and yours to publish.",
+        desc: "A plugin is an npm package. Write your own Skills, hooks, apps and self-evolution algorithms, and publish them yourself.",
         link: "Plugins",
       },
       data: {
