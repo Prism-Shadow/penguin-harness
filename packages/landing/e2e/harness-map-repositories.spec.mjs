@@ -143,6 +143,7 @@ test("a search from the picture of the repositories opens beside it", async ({ p
   await open(page, "/map/repositories/");
   await page.keyboard.press("Control+k");
   await page.keyboard.type("Terminal");
+  await expect(page.getByRole("option").first()).toContainText("Terminal");
   await page.keyboard.press("Enter");
   // The picture stays, so nothing above what is being read moves; the details open beside it.
   await expect(page.getByRole("complementary").getByRole("heading", { level: 2 })).toContainText(
