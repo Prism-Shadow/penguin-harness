@@ -159,8 +159,8 @@ export const designs: MapNodeInput[] = [
     t("新请求先等着，换好了再处理。", "New requests wait and go to the new version."),
     {
       more: t(
-        "底层一小块代码一直在，它替旧版本保管打开的终端、SSH 连接和正在做的 Task，再交给新版本。新版本启动不了，就退回旧版本。",
-        "A small layer stays. It holds the open terminals, the SSH connections and the running Tasks for the old version and hands them to the new one. If the new version cannot start, the old one goes on.",
+        "底层一小块代码一直在，它替旧版本保管打开的终端、SSH 连接和正在做的 Task，再交给新版本。新版本启动不了，就退回旧版本。\n\n新版本接不上正在做的 Task 时，会先停下它，再自动接着做。",
+        "A small layer stays. It holds the open terminals, the SSH connections and the running Tasks for the old version and hands them to the new one. If the new version cannot start, the old one goes on.\n\nA running Task that the new version cannot take over is stopped and started again.",
       ),
       code: [
         at("packages/hmr/src/host.ts", "更新的主流程", "The update itself", "HmrHost"),
@@ -201,8 +201,8 @@ export const designs: MapNodeInput[] = [
     t("错在哪里写进 Skill，用新题检验。", "What went wrong becomes a Skill, checked on new tasks."),
     {
       more: t(
-        "自进化工作台让 Agent 做一套练习题，根据得分和过程修改自己的 Skill，再用没见过的题检验。\n\n在 GDPEVO Essential 的 30 道新题上，DeepSeek-V4.1-Flash 平均 56.32 分；用 SkillOpt 练过之后 70.25 分，训练花费 3.89 美元。不是每种方法在每个领域都有效，6 个领域里也有几乎没提高的。",
-        "The self-evolution workbench gives an Agent practice tasks, has it change its own Skill by the scores and the record of its work, and checks it on tasks it has not seen.\n\nOn the 30 held-out tasks of GDPEVO Essential, DeepSeek-V4.1-Flash scores 56.32 on average, and 70.25 after practice with SkillOpt, which cost $3.89. Not every method helps in every field: in some of the six it changed little.",
+        "自进化工作台让 Agent 做一套练习题，根据得分和过程修改自己的 Skill，再用没见过的题检验。\n\n在 GDPEVO Essential 的 30 道新题上，DeepSeek-V4.1-Flash 平均 56.32 分；用 SkillOpt 练过之后 70.25 分，训练花费 3.89 美元。不是每种方法在每个领域都有效：6 个领域里有一个，两种方法的得分反而略有下降。",
+        "The self-evolution workbench gives an Agent practice tasks, has it change its own Skill by the scores and the record of its work, and checks it on tasks it has not seen.\n\nOn the 30 held-out tasks of GDPEVO Essential, DeepSeek-V4.1-Flash scores 56.32 on average, and 70.25 after practice with SkillOpt, which cost $3.89. Not every method helps in every field: in one of the six, two methods even scored a little lower.",
       ),
       code: [
         at(
