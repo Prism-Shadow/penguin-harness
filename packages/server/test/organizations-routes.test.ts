@@ -307,7 +307,7 @@ describe("organization routes", () => {
     expect((await owner.patch(`${base}/acme`, { language: "en" })).status).toBe(200);
     expect(calls.at(-1)).toEqual({
       method: "patch",
-      args: [ownerProject, "acme", { language: "en" }, "olivia"],
+      args: [ownerProject, "acme", { language: "en" }, "olivia", "password"],
     });
   });
 

@@ -81,7 +81,8 @@ const json = (res: http.ServerResponse, status: number, body: unknown) => {
 /** The machine's server: its Session routes, answered from `held`. */
 function answer(req: http.IncomingMessage, res: http.ServerResponse): void {
   seen.push({ method: req.method ?? "", url: req.url ?? "", headers: req.headers });
-  const [, id, rest = ""] = /^\/api\/sessions\/([^/?]+)([^?]*)/.exec(req.url ?? "") ?? [];
+  const [, id, rest = ""] =
+    /^\/api\/sessions\/([^/?]+)([^?]*)/.exec(decodeURI(req.url ?? "")) ?? [];
   if (id === undefined || !held.has(id)) {
     json(res, 404, { error: { code: "session_not_found", message: "No such Session." } });
   } else if (rest === "/goal") {
