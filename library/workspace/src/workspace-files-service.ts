@@ -31,8 +31,8 @@ export type {
 };
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
-import { workspaceTrouble } from "@prismshadow/penguin-core";
 import { Component } from "@prismshadow/penguin-core/kernel";
+import { workspaceTrouble } from "@prismshadow/penguin-core/workspace-access";
 import { contentTypeForPath, MAX_UPLOAD_BYTES } from "./workspace-file-policy.js";
 
 /**
