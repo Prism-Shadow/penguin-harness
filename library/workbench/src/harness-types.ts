@@ -100,14 +100,11 @@ function collectSlotTypes(
  * tagged with a slice-scoped SHA-256 `hash` so unrelated platform edits do not invalidate
  * workbench `.harness/` caches.
  */
-export function sliceWorkbenchTable(
+function sliceWorkbenchTable(
   raw: IfaceTable,
   ifaces: readonly string[],
   slots: Readonly<Record<string, readonly string[]>> = {},
 ): HashedIfaceTable {
-  if (!isRecord(raw) || !isRecord(raw.ifaces) || !isRecord(raw.types)) {
-    throw new Error("Server ifaces.json is missing required ifaces or types tables");
-  }
   const { slice } = renderDts(raw, ifaces);
   const outIfaces: Record<string, IfaceDecl> = { ...slice.ifaces };
   const outTypes: TypeTable = { ...slice.types };
@@ -135,6 +132,11 @@ export function sliceWorkbenchTable(
     Object.assign(outTypes, codeSlice.types);
   };
 
+  const collectSlot = (slot: IfaceDecl["slots"][string]) => {
+    collectSlotTypes(slot.data, raw.types, outTypes, seenSlotTypes);
+    if (slot.code !== undefined) collectCode(slot.code);
+  };
+
   const slotOnly: Array<[string, IfaceDecl]> = [];
   for (const [hostKey, slotNames] of Object.entries(slots)) {
     const decl = Object.hasOwn(raw.ifaces, hostKey) ? raw.ifaces[hostKey] : undefined;
@@ -147,8 +149,7 @@ export function sliceWorkbenchTable(
       if (!slot) {
         throw new Error(`${hostKey} declares no slot '${name}' (regenerate ifaces.json)`);
       }
-      collectSlotTypes(slot.data, raw.types, outTypes, seenSlotTypes);
-      if (slot.code !== undefined) collectCode(slot.code);
+      collectSlot(slot);
       picked[name] = slot;
     }
     slotOnly.push([hostKey, { name: decl.name, methods: {}, slots: picked }]);
@@ -165,8 +166,7 @@ export function sliceWorkbenchTable(
       const decl = outIfaces[key]!;
       if (!isRecord(decl.slots)) continue;
       for (const slot of Object.values(decl.slots)) {
-        collectSlotTypes(slot.data, raw.types, outTypes, seenSlotTypes);
-        if (slot.code !== undefined) collectCode(slot.code);
+        collectSlot(slot);
       }
     }
   }
@@ -487,8 +487,8 @@ function verifiedCacheKey(
     ) {
       return null;
     }
-    const signature = questions.map((q) => `${q.direction}\t${q.key}`).join("\n");
-    return `${tsVersion.length}:${tsVersion}|${platform.hash.length}:${platform.hash}|${ours.text.length}:${ours.text}|${signature}`;
+    const signature = questions.map((q) => [q.direction, q.key]);
+    return JSON.stringify([tsVersion, platform.hash, ours.text, signature]);
   } catch {
     return null;
   }

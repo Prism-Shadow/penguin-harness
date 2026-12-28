@@ -2036,7 +2036,7 @@ function webSlotsDecl(platformTable: IfaceTable): IfaceDecl {
   return { name: "WorkbenchWebSlots", methods: {}, slots };
 }
 
-export function extraManifestIfaceKeys(manifests: readonly Manifest[]): string[] {
+function extraManifestIfaceKeys(manifests: readonly Manifest[]): string[] {
   const out = new Set<string>();
   for (const m of manifests) {
     for (const need of Object.values(m.requires)) {
