@@ -248,6 +248,12 @@ export const dataFolder: MapNodeInput[] = [
     t("每段对话的完整记录，按日期。", "Every conversation in full, by date."),
   ),
   at(
+    "multimodal-results",
+    `${PROJECT}/.multimodal-tools/`,
+    t("生成的图片、视频和语音。", "Images, video and speech it made."),
+    made("plugins/multimodal-tools/src/store.ts", "DIR"),
+  ),
+  at(
     "snapshots",
     `${AGENT}/snapshots/`,
     t("agent_state 的旧版本。", "Earlier versions of agent_state."),
