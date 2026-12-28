@@ -16,11 +16,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import {
+  EVOLUTION_FREEZE_AUDIT_FILENAME,
+  EVOLUTION_FREEZE_SEAL_FILENAME,
   agentDir,
-  agentStateDir,
-  evolutionFreezeAuditPath,
+  agentStateDirFrom,
   evolutionFreezeRegistryPath,
-  evolutionFreezeSealPath,
 } from "./paths.js";
 
 /** Current schema version of `evolution_freeze.json`. */
@@ -94,6 +94,13 @@ export interface EvolutionFreezeAgentCoords {
   root: string;
   projectId: string;
   agentId: string;
+  /**
+   * Optional authoritative Agent directory on disk (e.g. when opened via `Agent.openAtDirectory`
+   * against an independent directory copy). When provided, seal, audit log, and `agent_state/`
+   * resolve under `agentDir`; the Project-level registry is consulted only when `agentDir`
+   * matches the canonical `agentDir(root, projectId, agentId)`.
+   */
+  agentDir?: string;
 }
 
 /** File-level drift detected when verifying a frozen Agent against its seal. */
@@ -256,9 +263,48 @@ const FORBIDDEN_HUMAN_ACTORS = new Set([
 /** Vault filename inside `agent_state/` excluded only when `allow_vault_updates` is true. */
 const VAULT_REL_PATH = ".vault.toml";
 
-/** Deterministic UTF-8 code-point comparison, independent of OS locale. */
-function compareCodePoints(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+/**
+ * Deterministic Unicode code-point (UTF-8 byte-order equivalent) comparison, independent of OS
+ * locale and UTF-16 surrogate pair ordering (e.g. U+FF21 `Ａ` < U+1F4DD `📝`).
+ */
+export function compareCodePoints(a: string, b: string): number {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const cpA = a.codePointAt(i)!;
+    const cpB = b.codePointAt(j)!;
+    if (cpA !== cpB) return cpA < cpB ? -1 : 1;
+    i += cpA > 0xffff ? 2 : 1;
+    j += cpB > 0xffff ? 2 : 1;
+  }
+  return i < a.length ? 1 : j < b.length ? -1 : 0;
+}
+
+function resolveFreezeAgentDir(coords: EvolutionFreezeAgentCoords): string {
+  return coords.agentDir !== undefined
+    ? path.resolve(coords.agentDir)
+    : path.resolve(agentDir(coords.root, coords.projectId, coords.agentId));
+}
+
+function usesCanonicalRegistry(coords: EvolutionFreezeAgentCoords): boolean {
+  if (coords.agentDir === undefined) return true;
+  if (!coords.root || !coords.projectId || !coords.agentId) return false;
+  return (
+    path.resolve(coords.agentDir) ===
+    path.resolve(agentDir(coords.root, coords.projectId, coords.agentId))
+  );
+}
+
+function sealPathFor(coords: EvolutionFreezeAgentCoords): string {
+  return path.join(resolveFreezeAgentDir(coords), EVOLUTION_FREEZE_SEAL_FILENAME);
+}
+
+function auditPathFor(coords: EvolutionFreezeAgentCoords): string {
+  return path.join(resolveFreezeAgentDir(coords), EVOLUTION_FREEZE_AUDIT_FILENAME);
+}
+
+function stateDirFor(coords: EvolutionFreezeAgentCoords): string {
+  return agentStateDirFrom(resolveFreezeAgentDir(coords));
 }
 
 /** Base class for every typed fail-closed Evolution Freeze error. */
@@ -472,7 +518,7 @@ export async function appendEvolutionFreezeAudit(
     timestamp?: string;
   },
 ): Promise<void> {
-  const auditFile = evolutionFreezeAuditPath(coords.root, coords.projectId, coords.agentId);
+  const auditFile = auditPathFor(coords);
   await fs.mkdir(path.dirname(auditFile), { recursive: true });
   const record: EvolutionFreezeAuditEvent = {
     timestamp: event.timestamp ?? new Date().toISOString(),
@@ -492,7 +538,7 @@ export async function appendEvolutionFreezeAudit(
 export async function readEvolutionFreezeAudit(
   coords: EvolutionFreezeAgentCoords,
 ): Promise<EvolutionFreezeAuditEvent[]> {
-  const auditFile = evolutionFreezeAuditPath(coords.root, coords.projectId, coords.agentId);
+  const auditFile = auditPathFor(coords);
   let raw: string;
   try {
     raw = await fs.readFile(auditFile, "utf8");
@@ -665,10 +711,79 @@ async function readEvolutionFreezeRegistry(
   };
 }
 
+const projectRegistryQueues = new Map<string, Promise<void>>();
+const REGISTRY_LOCK_TIMEOUT_MS = 10_000;
+const REGISTRY_LOCK_STALE_MS = 30_000;
+
+async function sleepMs(ms: number): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Serializes read-modify-write transitions of `<projectDir>/evolution_freeze_registry.json` per
+ * Project across both concurrent async calls in this process and concurrent processes via an
+ * exclusive lockfile (`wx`).
+ */
+async function withProjectFreezeRegistryLock<T>(regFile: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(regFile);
+  const prev = projectRegistryQueues.get(key) ?? Promise.resolve();
+  let releaseQueue!: () => void;
+  const tail = new Promise<void>((resolve) => {
+    releaseQueue = resolve;
+  });
+  const chained = prev.then(() => tail);
+  projectRegistryQueues.set(key, chained);
+
+  await prev;
+  const lockFile = `${key}.lock`;
+  await fs.mkdir(path.dirname(key), { recursive: true });
+
+  const deadline = Date.now() + REGISTRY_LOCK_TIMEOUT_MS;
+  let fh: Awaited<ReturnType<typeof fs.open>> | null = null;
+  let attempt = 0;
+  try {
+    while (fh === null) {
+      try {
+        fh = await fs.open(lockFile, "wx", 0o600);
+        await fh.writeFile(`${process.pid}:${Date.now()}\n`, "utf8");
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException | null)?.code !== "EEXIST") {
+          throw err;
+        }
+        try {
+          const st = await fs.lstat(lockFile);
+          if (Date.now() - st.mtimeMs > REGISTRY_LOCK_STALE_MS) {
+            await fs.unlink(lockFile).catch(() => undefined);
+            continue;
+          }
+        } catch {
+          continue;
+        }
+        if (Date.now() >= deadline) {
+          throw new Error(`Timed out waiting for Evolution Freeze registry lock at "${lockFile}".`);
+        }
+        attempt += 1;
+        await sleepMs(Math.min(50, 5 + attempt * 5));
+      }
+    }
+    return await fn();
+  } finally {
+    if (fh !== null) {
+      await fh.close().catch(() => undefined);
+      await fs.unlink(lockFile).catch(() => undefined);
+    }
+    releaseQueue();
+    if (projectRegistryQueues.get(key) === chained) {
+      projectRegistryQueues.delete(key);
+    }
+  }
+}
+
 /** Reads the durable Project-level freeze commitment for one Agent, or `null` if not committed. */
 export async function readEvolutionFreezeCommitment(
   coords: EvolutionFreezeAgentCoords,
 ): Promise<EvolutionFreezeCommitment | null> {
+  if (!usesCanonicalRegistry(coords)) return null;
   const reg = await readEvolutionFreezeRegistry(coords.root, coords.projectId, coords.agentId);
   if (reg === null) return null;
   return reg.agents[coords.agentId] ?? null;
@@ -678,37 +793,50 @@ async function writeEvolutionFreezeCommitment(
   coords: EvolutionFreezeAgentCoords,
   commitment: EvolutionFreezeCommitment,
 ): Promise<void> {
+  if (!usesCanonicalRegistry(coords)) return;
   const regFile = evolutionFreezeRegistryPath(coords.root, coords.projectId);
-  const existing = await readEvolutionFreezeRegistry(coords.root, coords.projectId, coords.agentId);
-  const next: EvolutionFreezeRegistry = {
-    schema_version: EVOLUTION_FREEZE_SCHEMA_VERSION,
-    project_id: coords.projectId,
-    agents: {
-      ...(existing?.agents ?? {}),
-      [coords.agentId]: commitment,
-    },
-  };
-  await fs.mkdir(path.dirname(regFile), { recursive: true });
-  await atomicWriteFile(regFile, `${JSON.stringify(next, null, 2)}\n`, {
-    mode: 0o600,
-    followSymlinks: false,
+  await withProjectFreezeRegistryLock(regFile, async () => {
+    const existing = await readEvolutionFreezeRegistry(
+      coords.root,
+      coords.projectId,
+      coords.agentId,
+    );
+    const next: EvolutionFreezeRegistry = {
+      schema_version: EVOLUTION_FREEZE_SCHEMA_VERSION,
+      project_id: coords.projectId,
+      agents: {
+        ...(existing?.agents ?? {}),
+        [coords.agentId]: commitment,
+      },
+    };
+    await atomicWriteFile(regFile, `${JSON.stringify(next, null, 2)}\n`, {
+      mode: 0o600,
+      followSymlinks: false,
+    });
   });
 }
 
 async function clearEvolutionFreezeCommitment(coords: EvolutionFreezeAgentCoords): Promise<void> {
+  if (!usesCanonicalRegistry(coords)) return;
   const regFile = evolutionFreezeRegistryPath(coords.root, coords.projectId);
-  const existing = await readEvolutionFreezeRegistry(coords.root, coords.projectId, coords.agentId);
-  if (existing === null || !(coords.agentId in existing.agents)) return;
-  const remaining = { ...existing.agents };
-  delete remaining[coords.agentId];
-  const next: EvolutionFreezeRegistry = {
-    schema_version: EVOLUTION_FREEZE_SCHEMA_VERSION,
-    project_id: coords.projectId,
-    agents: remaining,
-  };
-  await atomicWriteFile(regFile, `${JSON.stringify(next, null, 2)}\n`, {
-    mode: 0o600,
-    followSymlinks: false,
+  await withProjectFreezeRegistryLock(regFile, async () => {
+    const existing = await readEvolutionFreezeRegistry(
+      coords.root,
+      coords.projectId,
+      coords.agentId,
+    );
+    if (existing === null || !(coords.agentId in existing.agents)) return;
+    const remaining = { ...existing.agents };
+    delete remaining[coords.agentId];
+    const next: EvolutionFreezeRegistry = {
+      schema_version: EVOLUTION_FREEZE_SCHEMA_VERSION,
+      project_id: coords.projectId,
+      agents: remaining,
+    };
+    await atomicWriteFile(regFile, `${JSON.stringify(next, null, 2)}\n`, {
+      mode: 0o600,
+      followSymlinks: false,
+    });
   });
 }
 
@@ -719,7 +847,7 @@ async function clearEvolutionFreezeCommitment(coords: EvolutionFreezeAgentCoords
 async function readLatestFreezeAuditTransition(
   coords: EvolutionFreezeAgentCoords,
 ): Promise<"freeze" | "unfreeze" | null> {
-  const auditFile = evolutionFreezeAuditPath(coords.root, coords.projectId, coords.agentId);
+  const auditFile = auditPathFor(coords);
   let st: Awaited<ReturnType<typeof fs.lstat>>;
   try {
     st = await fs.lstat(auditFile);
@@ -785,7 +913,7 @@ async function readLatestFreezeAuditTransition(
  */
 export async function hasEvolutionFreezeSeal(coords: EvolutionFreezeAgentCoords): Promise<boolean> {
   try {
-    await fs.lstat(evolutionFreezeSealPath(coords.root, coords.projectId, coords.agentId));
+    await fs.lstat(sealPathFor(coords));
     return true;
   } catch (err) {
     if ((err as NodeJS.ErrnoException | null)?.code !== "ENOENT") return true;
@@ -959,7 +1087,7 @@ function parseAndValidateSeal(
 export async function readEvolutionFreezeSeal(
   coords: EvolutionFreezeAgentCoords,
 ): Promise<EvolutionFreezeSeal | null> {
-  const sealFile = evolutionFreezeSealPath(coords.root, coords.projectId, coords.agentId);
+  const sealFile = sealPathFor(coords);
   let st: Awaited<ReturnType<typeof fs.lstat>>;
   try {
     st = await fs.lstat(sealFile);
@@ -1010,7 +1138,7 @@ export async function freezeAgentEvolution(
 ): Promise<EvolutionFreezeSeal> {
   const frozenBy = validateHumanActor(opts.frozenBy, "frozenBy");
   const reason = validateReason(opts.reason);
-  const stateDir = agentStateDir(opts.root, opts.projectId, opts.agentId);
+  const stateDir = stateDirFor(opts);
   const policy: EvolutionFreezePolicy = {
     memory_mode: opts.policy?.memory_mode ?? DEFAULT_EVOLUTION_FREEZE_POLICY.memory_mode,
     hooks_policy: opts.policy?.hooks_policy ?? DEFAULT_EVOLUTION_FREEZE_POLICY.hooks_policy,
@@ -1044,7 +1172,7 @@ export async function freezeAgentEvolution(
     ...(opts.signature !== undefined ? { signature: opts.signature } : {}),
   };
 
-  const sealFile = evolutionFreezeSealPath(opts.root, opts.projectId, opts.agentId);
+  const sealFile = sealPathFor(opts);
   await fs.mkdir(path.dirname(sealFile), { recursive: true });
   await atomicWriteFile(sealFile, `${JSON.stringify(seal, null, 2)}\n`, {
     mode: opts.mode ?? 0o644,
@@ -1203,7 +1331,7 @@ export async function verifyAgentEvolutionFreeze(
     }
   }
 
-  const stateDir = agentStateDir(coords.root, coords.projectId, coords.agentId);
+  const stateDir = stateDirFor(coords);
   let live: FrozenSurfaceManifest;
   try {
     live = await computeFrozenSurfaceManifest(stateDir, {
@@ -1348,7 +1476,7 @@ export async function unfreezeAgentEvolution(
         : {}),
     },
   });
-  await fs.rm(evolutionFreezeSealPath(opts.root, opts.projectId, opts.agentId), {
+  await fs.rm(sealPathFor(opts), {
     force: previousSeal === null,
   });
   await clearEvolutionFreezeCommitment(opts);
@@ -1357,12 +1485,15 @@ export async function unfreezeAgentEvolution(
 
 /** Returns the lexical protected roots for a frozen Agent (agent_state/, seal, audit log). */
 export function frozenProtectedRoots(coords: EvolutionFreezeAgentCoords): string[] {
-  return [
-    path.resolve(agentStateDir(coords.root, coords.projectId, coords.agentId)),
-    path.resolve(evolutionFreezeSealPath(coords.root, coords.projectId, coords.agentId)),
-    path.resolve(evolutionFreezeAuditPath(coords.root, coords.projectId, coords.agentId)),
-    path.resolve(evolutionFreezeRegistryPath(coords.root, coords.projectId)),
+  const roots = [
+    path.resolve(stateDirFor(coords)),
+    path.resolve(sealPathFor(coords)),
+    path.resolve(auditPathFor(coords)),
   ];
+  if (usesCanonicalRegistry(coords)) {
+    roots.push(path.resolve(evolutionFreezeRegistryPath(coords.root, coords.projectId)));
+  }
+  return roots;
 }
 
 /**
@@ -1405,5 +1536,5 @@ export function isPathWithinRoot(candidate: string, protectedRoot: string): bool
 
 /** Returns the Agent directory path for convenience in diagnostics. */
 export function frozenAgentDirectory(coords: EvolutionFreezeAgentCoords): string {
-  return path.resolve(agentDir(coords.root, coords.projectId, coords.agentId));
+  return resolveFreezeAgentDir(coords);
 }

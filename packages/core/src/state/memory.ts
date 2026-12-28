@@ -114,6 +114,8 @@ export interface SessionMemory {
   userIndex: string;
   /** The Workspace scope; `undefined` in a temporary Workspace, where the User scope is the only place to write. */
   workspace?: SessionWorkspaceMemory;
+  /** True under Post-Deployment Evolution Freeze (`memory_mode: "read_only"`): indexes are injected read-only without save/delete instructions. */
+  readOnly?: boolean;
 }
 
 /**
@@ -339,7 +341,7 @@ export async function resolveSessionMemoryFrom(args: {
           args.legacyScope.projectId,
           args.workspaceDir,
         )));
-    if (isTemp) return { userDir, userIndex };
+    if (isTemp) return { userDir, userIndex, ...(args.readOnly ? { readOnly: true } : {}) };
     const identity = await workspaceMemoryIdentity(args.workspaceDir);
     if (args.readOnly) {
       const dir = memoryScopeDirFrom(args.agentDir, identity.workspaceKey);
@@ -349,10 +351,11 @@ export async function resolveSessionMemoryFrom(args: {
       } catch {
         dirExists = false;
       }
-      if (!dirExists) return { userDir, userIndex };
+      if (!dirExists) return { userDir, userIndex, readOnly: true };
       return {
         userDir,
         userIndex,
+        readOnly: true,
         workspace: { key: identity.workspaceKey, dir, index: await readScopeIndex(dir) },
       };
     }

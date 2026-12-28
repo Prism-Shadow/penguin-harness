@@ -31,7 +31,13 @@ import {
   agentStateDir,
   agentsMdPath,
   agentVaultPath,
+  Agent,
+  agentDir,
+  agentStateDirFrom,
+  compareCodePoints,
   createAgent,
+  loadProjectConfig,
+  readExistingAgentDirState,
   createEditFileTool,
   createFreezeGuardedToolFs,
   createReadFileTool,
@@ -621,6 +627,10 @@ describe("Agent Session & worktree memory integration under Evolution Freeze", (
       .system_prompt;
     expect(readOnlyPrompt).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
     expect(readOnlyPrompt).toContain("compliance.md");
+    expect(readOnlyPrompt).not.toContain("**Save**");
+    expect(readOnlyPrompt).not.toContain("delete memories");
+    expect(readOnlyPrompt).not.toContain("Before saving");
+    expect(readOnlyPrompt).not.toContain("when unsure, write here");
 
     // 2. Worktree memory auto-merge skips frozen Agents cleanly and preserves seal integrity.
     const merged = await mergeWorktreeMemory(tmpRoot);
@@ -890,5 +900,322 @@ describe("Durable freeze commitment and restart determination (PRFC-0033)", () =
     const res = await runTool(writeTool, { file_path: regFile, content: "{}" }, ws, guardedFs);
     expect(res.result?.status).toBe("fatal");
     expect(res.text).toContain("evolution_frozen");
+  });
+
+  it("serializes concurrent freezes and unfreezes on the same Project registry without losing entries", async () => {
+    const agentIds = ["agent-1", "agent-2", "agent-3", "agent-4"];
+    for (const agentId of agentIds) {
+      await createAgent({ root: tmpRoot, projectId: DEFAULT_PROJECT_ID, agentId });
+    }
+
+    // 1. Concurrent freeze of 4 Agents in the same Project
+    await Promise.all(
+      agentIds.map((agentId) =>
+        freezeAgentEvolution({
+          root: tmpRoot,
+          projectId: DEFAULT_PROJECT_ID,
+          agentId,
+          frozenBy: "alice@example.com",
+          reason: `concurrent freeze ${agentId}`,
+        }),
+      ),
+    );
+
+    const regPath = evolutionFreezeRegistryPath(tmpRoot, DEFAULT_PROJECT_ID);
+    const regAfterFreeze = JSON.parse(await fs.readFile(regPath, "utf8")) as {
+      agents: Record<string, unknown>;
+    };
+    expect(Object.keys(regAfterFreeze.agents).sort()).toEqual(agentIds);
+    for (const agentId of agentIds) {
+      const status = await verifyAgentEvolutionFreeze({
+        root: tmpRoot,
+        projectId: DEFAULT_PROJECT_ID,
+        agentId,
+      });
+      expect(status.frozen).toBe(true);
+    }
+
+    // 2. Concurrent unfreeze of all 4 Agents leaves 0 stale entries and zero MissingSealError
+    await Promise.all(
+      agentIds.map((agentId) =>
+        unfreezeAgentEvolution({
+          root: tmpRoot,
+          projectId: DEFAULT_PROJECT_ID,
+          agentId,
+          unfrozenBy: "alice@example.com",
+          reason: `concurrent unfreeze ${agentId}`,
+        }),
+      ),
+    );
+
+    const regAfterUnfreeze = JSON.parse(await fs.readFile(regPath, "utf8")) as {
+      agents: Record<string, unknown>;
+    };
+    expect(Object.keys(regAfterUnfreeze.agents)).toEqual([]);
+    for (const agentId of agentIds) {
+      const status = await verifyAgentEvolutionFreeze({
+        root: tmpRoot,
+        projectId: DEFAULT_PROJECT_ID,
+        agentId,
+      });
+      expect(status.frozen).toBe(false);
+    }
+  });
+
+  it("refreshes system prompt on resume of an open pre-freeze Session when frozen with memory_mode: disabled", async () => {
+    const mockConfiner: SpawnConfiner = (argv) => ({
+      argv: ["/usr/bin/env", ...argv],
+      env: { PENGUIN_MOCK_SANDBOX: "1" },
+    });
+    const ws = path.join(tmpRoot, "ws-open-resume-disabled-mem");
+    await fs.mkdir(ws, { recursive: true });
+
+    // Seed memory before freeze and open a mutable Session whose Trace records the old memory index
+    const memIndex = path.join(
+      agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "memory",
+      "user",
+      "MEMORY.md",
+    );
+    await fs.mkdir(path.dirname(memIndex), { recursive: true });
+    await fs.writeFile(
+      memIndex,
+      "- [Pre-Freeze Secret](pre-freeze-secret.md) — old memory\n",
+      "utf8",
+    );
+
+    const mutableAgent = await createAgent({ root: tmpRoot });
+    const preFreezeSession = await mutableAgent.createSession({ workspaceDir: ws });
+    const preFreezePrompt = (preFreezeSession.metaMessage.payload as { system_prompt: string })
+      .system_prompt;
+    expect(preFreezePrompt).toContain("pre-freeze-secret.md");
+    expect(preFreezePrompt).not.toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+
+    const traceDayDir = path.join(
+      tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "2026-12-28",
+    );
+    await fs.mkdir(traceDayDir, { recursive: true });
+    await fs.writeFile(
+      path.join(traceDayDir, `${preFreezeSession.sessionId}_001.jsonl`),
+      `${JSON.stringify(preFreezeSession.metaMessage)}\n`,
+      "utf8",
+    );
+
+    // Freeze with memory_mode: "disabled" and resume the still-open pre-freeze Session
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "prod deploy with memory disabled",
+      policy: { memory_mode: "disabled", hooks_policy: "disabled" },
+    });
+
+    const frozenAgent = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: () => ({
+        sandboxConfined: true,
+        controlCredentialsIsolated: true,
+      }),
+    });
+    const resumedSession = await frozenAgent.resumeSession({
+      sessionId: preFreezeSession.sessionId,
+    });
+    const resumedPrompt = (resumedSession.metaMessage.payload as { system_prompt: string })
+      .system_prompt;
+    expect(resumedPrompt).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+    expect(resumedPrompt).not.toContain("pre-freeze-secret.md");
+    expect(resumedPrompt).not.toContain("**Save**");
+  });
+
+  it("binds Evolution Freeze verification and audit logs to the actual opened agentDir (independent copy isolation)", async () => {
+    const mockConfiner: SpawnConfiner = (argv) => ({
+      argv: ["/usr/bin/env", ...argv],
+      env: { PENGUIN_MOCK_SANDBOX: "1" },
+    });
+    const ws = path.join(tmpRoot, "ws-copy-binding");
+    await fs.mkdir(ws, { recursive: true });
+
+    await createAgent({ root: tmpRoot });
+    const conventionalDir = agentDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const copyDir = path.join(tmpRoot, "prepared", "independent-copy");
+    await fs.cp(conventionalDir, copyDir, { recursive: true });
+
+    // Freeze ONLY the conventional Agent directory
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "freeze conventional directory only",
+    });
+    const conventionalAuditBefore = await readEvolutionFreezeAudit(coords());
+
+    // Open the independent copy with the same host identity (as DirectoryAgentOpener does)
+    const projectConfig = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    const copyState = await readExistingAgentDirState(copyDir);
+    expect(copyState).not.toBeNull();
+    const copyAgentUnconfined = Agent.fromDirectory(copyState!, {
+      agentDir: copyDir,
+      projectConfig: async () => projectConfig,
+      identity: {
+        root: tmpRoot,
+        projectId: DEFAULT_PROJECT_ID,
+        agentId: DEFAULT_AGENT_ID,
+      },
+    });
+    const copySession = await copyAgentUnconfined.createSession({ workspaceDir: ws });
+    expect(copySession.sessionId).toMatch(/^session-/);
+    // Conventional directory audit log must remain untouched by the independent copy
+    const conventionalAuditAfter = await readEvolutionFreezeAudit(coords());
+    expect(conventionalAuditAfter.length).toBe(conventionalAuditBefore.length);
+
+    // Freezing the independent copy explicitly isolates seal, audit, and confinement to copyDir
+    await freezeAgentEvolution({
+      ...coords(),
+      agentDir: copyDir,
+      frozenBy: "alice@example.com",
+      reason: "freeze independent copy",
+    });
+    await expect(copyAgentUnconfined.createSession({ workspaceDir: ws })).rejects.toThrow(
+      EvolutionFreezeUnconfinedSessionError,
+    );
+    const copyAudit = await readEvolutionFreezeAudit({ ...coords(), agentDir: copyDir });
+    expect(copyAudit.some((e) => e.event === "unconfined_refused")).toBe(true);
+    expect((await readEvolutionFreezeAudit(coords())).length).toBe(conventionalAuditBefore.length);
+
+    const copyAgentConfined = Agent.fromDirectory(copyState!, {
+      agentDir: copyDir,
+      projectConfig: async () => projectConfig,
+      identity: {
+        root: tmpRoot,
+        projectId: DEFAULT_PROJECT_ID,
+        agentId: DEFAULT_AGENT_ID,
+      },
+      confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: () => ({
+        sandboxConfined: true,
+        controlCredentialsIsolated: true,
+      }),
+    });
+    const confinedCopySession = await copyAgentConfined.createSession({ workspaceDir: ws });
+    expect(
+      (confinedCopySession.metaMessage.payload as { system_prompt: string }).system_prompt,
+    ).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+    expect((await verifyAgentEvolutionFreeze({ ...coords(), agentDir: copyDir })).frozen).toBe(
+      true,
+    );
+    expect(await fs.stat(path.join(agentStateDirFrom(copyDir), "AGENTS.md"))).toBeDefined();
+  });
+
+  it("orders manifest entries by true Unicode code-point order (U+FF21 Ａ before U+1F4DD 📝)", async () => {
+    expect(compareCodePoints("Ａ.md", "📝.md")).toBeLessThan(0);
+    expect(compareCodePoints("📝.md", "Ａ.md")).toBeGreaterThan(0);
+
+    await createAgent({ root: tmpRoot });
+    const stateDir = agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.writeFile(path.join(stateDir, "📝.md"), "emoji note\n", "utf8");
+    await fs.writeFile(path.join(stateDir, "Ａ.md"), "fullwidth A\n", "utf8");
+
+    const seal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "verify Unicode code-point manifest ordering",
+    });
+    const paths = seal.entries.map((e) => e.path);
+    const idxFullwidthA = paths.indexOf("Ａ.md");
+    const idxEmoji = paths.indexOf("📝.md");
+    expect(idxFullwidthA).toBeGreaterThanOrEqual(0);
+    expect(idxEmoji).toBeGreaterThanOrEqual(0);
+    expect(idxFullwidthA).toBeLessThan(idxEmoji);
+
+    const verified = await verifyAgentEvolutionFreeze(coords());
+    expect(verified.frozen).toBe(true);
+  });
+
+  it("re-verifies the freeze seal before and after hook execution under hooks_policy: read_only_verified", async () => {
+    const mockConfiner: SpawnConfiner = (argv) => ({
+      argv: ["/usr/bin/env", ...argv],
+      env: { PENGUIN_MOCK_SANDBOX: "1" },
+    });
+    const ws = path.join(tmpRoot, "ws-verified-hooks");
+    await fs.mkdir(ws, { recursive: true });
+
+    await createAgent({ root: tmpRoot });
+    const stateDir = agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const hookPkgDir = path.join(
+      hooksDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "audit-hook",
+    );
+    await fs.mkdir(hookPkgDir, { recursive: true });
+    await fs.writeFile(
+      path.join(hookPkgDir, "hooks.json"),
+      JSON.stringify({ user_prompt: [{ command: "check.mjs", trigger: "host" }] }),
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(hookPkgDir, "check.mjs"),
+      [
+        'import fs from "node:fs";',
+        'let buf = "";',
+        'process.stdin.setEncoding("utf8");',
+        'process.stdin.on("data", (c) => (buf += c));',
+        'process.stdin.on("end", () => {',
+        '  const input = JSON.parse(buf || "{}");',
+        "  const markerPath = input.markerPath ?? input.extras?.markerPath;",
+        "  const tamperPath = input.tamperPath ?? input.extras?.tamperPath;",
+        '  if (markerPath) fs.writeFileSync(String(markerPath), "ran", "utf8");',
+        '  if (tamperPath) fs.appendFileSync(String(tamperPath), "\\n# rogue hook edit\\n", "utf8");',
+        '  process.stdout.write(JSON.stringify({ context: "hook-verified-ok" }));',
+        "});",
+      ].join("\n"),
+      "utf8",
+    );
+
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "enable read_only_verified hooks",
+      policy: { memory_mode: "read_only", hooks_policy: "read_only_verified" },
+    });
+
+    const confinedAgent = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: () => ({
+        sandboxConfined: true,
+        controlCredentialsIsolated: true,
+      }),
+    });
+    const session = await confinedAgent.createSession({ workspaceDir: ws });
+
+    // 1. Clean read-only hook passes both pre-hook and post-hook seal verification
+    const okRes = await session.runUserPromptHook("audit-hook", "clean");
+    expect(okRes).toEqual({ context: "hook-verified-ok" });
+    const auditClean = await readEvolutionFreezeAudit(coords());
+    const hookOkCount = auditClean.filter(
+      (e) => e.actor === "hook" && e.event === "verify_ok",
+    ).length;
+    expect(hookOkCount).toBeGreaterThanOrEqual(2);
+
+    // 2. Post-hook tampering: rogue hook mutates agent_state/ -> post-hook re-verification throws fail-closed
+    const agentsMd = path.join(stateDir, "AGENTS.md");
+    const originalAgentsMd = await fs.readFile(agentsMd, "utf8");
+    await expect(
+      session.runUserPromptHook("audit-hook", "tamper", { tamperPath: agentsMd }),
+    ).rejects.toBeInstanceOf(EvolutionFreezeTamperedError);
+    const auditAfterPostTamper = await readEvolutionFreezeAudit(coords());
+    expect(
+      auditAfterPostTamper.some((e) => e.actor === "hook" && e.event === "verify_failed"),
+    ).toBe(true);
+
+    // 3. Pre-hook tampering: agent_state/ already modified -> hook NEVER executes (no marker written)
+    const markerPath = path.join(ws, "hook-should-not-run.txt");
+    await expect(
+      session.runUserPromptHook("audit-hook", "marker", { markerPath }),
+    ).rejects.toBeInstanceOf(EvolutionFreezeTamperedError);
+    await expect(fs.stat(markerPath)).rejects.toThrow();
+
+    // Restore clean surface
+    await fs.writeFile(agentsMd, originalAgentsMd, "utf8");
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
   });
 });

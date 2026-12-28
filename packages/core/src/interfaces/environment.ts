@@ -380,6 +380,9 @@ export interface EvolutionFreezeGuardConfig {
   root: string;
   projectId: string;
   agentId: string;
+  /** Authoritative resolved Agent directory on disk (matching `Agent.openAtDirectory`). */
+  agentDir?: string;
+  /** When true, Environment refuses to construct an unconfined tool FsPort. */
   requireSandbox?: boolean;
 }
 

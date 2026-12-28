@@ -539,6 +539,32 @@ function memorySection(
   memory: SessionMemory | null | undefined,
 ): string {
   if (!memory) return "";
+  if (memory.readOnly) {
+    const blocks = [
+      [
+        "# Memory (Read-Only under Evolution Freeze)",
+        "Existing memory indexes are provided below for read-only reference only. Under Post-Deployment Evolution Freeze, memory files and indexes are immutable; do not create, edit, update, or remove any memory files.",
+        "",
+        "## User memory (read-only)",
+        "User Memory Dir: `<app_data_dir>/agents/<agent_id>/agent_state/memory/user`",
+        "",
+        "Index:",
+        indexForInjection(memory.userIndex),
+      ].join("\n"),
+    ];
+    if (memory.workspace) {
+      blocks.push(
+        [
+          "## Workspace memory (read-only)",
+          `Workspace Memory Dir: \`${memory.workspace.dir}\``,
+          "",
+          "Index:",
+          indexForInjection(memory.workspace.index),
+        ].join("\n"),
+      );
+    }
+    return blocks.join("\n\n").trim();
+  }
   // Missing keys fall back to the built-in defaults — matching compaction and the config DTO —
   // so an Agent whose yaml predates Memory injects the very prompts the Memory tab shows it.
   // An explicitly emptied half drops that half alone (`??`, not `||`): the two are edited

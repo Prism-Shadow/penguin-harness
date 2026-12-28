@@ -23,9 +23,12 @@ import {
   appendEvolutionFreezeAudit,
   assertValidId,
   EvolutionFreezeError,
+  EvolutionFreezeInvalidSealError,
+  EvolutionFreezeMissingSealError,
   EvolutionFreezeUnconfinedSessionError,
   FROZEN_READ_ONLY_PROMPT_NOTICE,
   verifyAgentEvolutionFreeze,
+  type EvolutionFreezeAgentCoords,
   assembleSystemPrompt,
   buildToolConfig,
   selectBuiltinToolsForModel,
@@ -768,13 +771,13 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     return root !== undefined && projectId !== undefined ? { root, projectId } : undefined;
   }
 
-  private freezeCoords(): { root: string; projectId: string; agentId: string } | undefined {
-    const root = this.identity?.root;
-    const projectId = this.identity?.projectId;
-    const agentId = this.identity?.agentId;
-    return root !== undefined && projectId !== undefined && agentId !== undefined
-      ? { root, projectId, agentId }
-      : undefined;
+  private freezeCoords(): EvolutionFreezeAgentCoords {
+    return {
+      root: this.identity?.root ?? path.dirname(this.dir),
+      projectId: this.identity?.projectId ?? "",
+      agentId: this.identity?.agentId ?? path.basename(this.dir),
+      agentDir: this.dir,
+    };
   }
 
   private controlContext(sessionId: string): ControlEnvContext {
@@ -860,13 +863,10 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
   ): Promise<AssembledContext> {
     const dir = this.dir;
     const freezeCoords = this.freezeCoords();
-    // Verify Evolution Freeze seal fail-closed before reading any file from agent_state/ (PRFC-0033).
-    const freezeStatus =
-      freezeCoords !== undefined
-        ? await verifyAgentEvolutionFreeze(freezeCoords)
-        : ({ frozen: false } as const);
+    // Verify Evolution Freeze seal fail-closed against the actual opened agentDir before reading agent_state/ (PRFC-0033).
+    const freezeStatus = await verifyAgentEvolutionFreeze(freezeCoords);
     const frozenSeal = freezeStatus.frozen ? freezeStatus.seal : undefined;
-    if (frozenSeal?.policy.require_sandbox && freezeCoords !== undefined) {
+    if (frozenSeal?.policy.require_sandbox) {
       const lifecycle = opts.lifecycle ?? "start";
       const scratchpadDir = sessionScratchpadDirFrom(dir, spec.sessionId);
       const hostCtx = this.controlContext(spec.sessionId);
@@ -928,7 +928,10 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       frozenSeal?.policy.hooks_policy === "disabled"
         ? []
         : await listInstalledHooksFrom(dir);
-    let systemPrompt = opts.systemPrompt;
+    // Under Evolution Freeze, always assemble the system prompt fresh from the verified frozen
+    // surface and active freeze policy so a resumed pre-freeze Session never carries stale memory
+    // indexes, mutable memory instructions, or a missing read-only freeze notice.
+    let systemPrompt = frozenSeal !== undefined ? undefined : opts.systemPrompt;
     if (systemPrompt === undefined) {
       const installedSkills = await listInstalledSkillsFrom(dir);
       // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
@@ -1452,7 +1455,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         sessionTurns: resumed.sessionTurns,
         sessionTokens: resumed.sessionTokens,
         lastRequestTotal: resumed.lastRequestTotal,
-        pendingTraceRotation: resumed.contextClosed,
+        pendingTraceRotation:
+          resumed.contextClosed ||
+          (context.frozenSeal !== undefined && context.meta.system_prompt !== meta.system_prompt),
         // A closed context is one a completed compaction (or switch) opened: the same fact drives
         // the deferred Trace rotation above and the "just compacted" compaction reason, but they
         // are separate meanings and stay separate fields. A file past the first was opened by
@@ -1535,7 +1540,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       trace,
       openNextContext: rt.openNextContext,
       // The first context's hooks; each context `openNextContext` opens brings its own.
-      hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec),
+      hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec, context.frozenSeal),
 
       createBareLLM: rt.createBareLLM,
       compaction: context.compaction,
@@ -1925,11 +1930,12 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     const visionDescriber = visionDescriberFor(initial.modelEntry);
     const freezeCoords = this.freezeCoords();
     const freezeGuardFor = (context: AssembledContext) =>
-      context.frozenSeal !== undefined && freezeCoords !== undefined
+      context.frozenSeal !== undefined
         ? {
             root: freezeCoords.root,
             projectId: freezeCoords.projectId,
             agentId: freezeCoords.agentId,
+            ...(freezeCoords.agentDir !== undefined ? { agentDir: freezeCoords.agentDir } : {}),
             requireSandbox: context.frozenSeal.policy.require_sandbox,
           }
         : null;
@@ -2066,7 +2072,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       compaction: context.compaction,
       modelHasVision: context.modelEntry.vision !== false,
       modelHasAudio: context.modelHasAudio,
-      hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec),
+      hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec, context.frozenSeal),
     });
     // A switch target's entry once the switch is under way (the opener, or the never-run
     // re-assembly): validated a moment ago, so one that is gone by now is a failure, not the
@@ -2240,13 +2246,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     runner: SubagentRunner,
     installed: readonly InstalledHook[],
     spec: SessionSpec,
+    frozenSeal?: EvolutionFreezeSeal,
   ): SessionHooks {
     const ctx = this.controlContext(spec.sessionId);
-    // A hook script is spawned the way a command is: the same PATH front (see
-    // CreateAgentOptions.pathPrepend — only the environment half applies, a hook is run
-    // as `node <script>` with no shell to re-order PATH afterwards), and the same sandbox
-    // (CreateAgentOptions.confineSpawn, bound to this Session's coordinates and re-read
-    // at every run), with the Session's Workspace and scratchpad as its scope.
     const options: ScriptHookOptions = {
       ...(this.pathPrepend ? { pathPrepend: this.pathPrepend } : {}),
       ...(this.confineSpawn ? { confineSpawn: () => this.confineSpawn!(ctx) } : {}),
@@ -2259,23 +2261,85 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       ...options,
       ...(timeoutS !== undefined ? { timeoutS } : {}),
     });
+    const verifyCoords =
+      frozenSeal?.policy.hooks_policy === "read_only_verified" ? this.freezeCoords() : null;
+    const verifyHookSurface = async (
+      hookKind: "stop" | "pre_tool_use" | "user_prompt",
+      hookName: string,
+      phase: "pre_hook" | "post_hook",
+    ): Promise<void> => {
+      if (verifyCoords === null) return;
+      const status = await verifyAgentEvolutionFreeze(verifyCoords, {
+        actor: "hook",
+        recordAuditOk: true,
+      });
+      if (!status.frozen) {
+        throw new EvolutionFreezeMissingSealError(verifyCoords.projectId, verifyCoords.agentId);
+      }
+      if (status.seal.policy.hooks_policy !== "read_only_verified") {
+        throw new EvolutionFreezeInvalidSealError(
+          verifyCoords.projectId,
+          verifyCoords.agentId,
+          `hook "${hookName}" (${hookKind}/${phase}) refused because active hooks_policy is "${status.seal.policy.hooks_policy}".`,
+        );
+      }
+    };
+    const wrapVerifiedHook = <
+      TInput,
+      TResult,
+      THook extends { name: string; run(input: TInput): Promise<TResult> },
+    >(
+      hookKind: "stop" | "pre_tool_use" | "user_prompt",
+      inner: THook,
+    ): THook => {
+      if (verifyCoords === null) return inner;
+      return {
+        ...inner,
+        async run(input: TInput): Promise<TResult> {
+          await verifyHookSurface(hookKind, inner.name, "pre_hook");
+          let hookErr: unknown;
+          let hasErr = false;
+          let result!: TResult;
+          try {
+            result = await inner.run(input);
+          } catch (err) {
+            hookErr = err;
+            hasErr = true;
+          }
+          // Always re-verify the sealed surface after hook execution even if the hook failed,
+          // so a script that mutates agent_state/ and exits non-zero cannot evade tamper detection.
+          await verifyHookSurface(hookKind, inner.name, "post_hook");
+          if (hasErr) throw hookErr;
+          return result;
+        },
+      };
+    };
     const stop = installed.flatMap((hook) =>
       hook.stop.map((cmd) =>
-        scriptStopHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        wrapVerifiedHook(
+          "stop",
+          scriptStopHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        ),
       ),
     );
     const preToolUse = installed.flatMap((hook) =>
       hook.pre_tool_use.map((cmd) =>
-        scriptPreToolUseHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        wrapVerifiedHook(
+          "pre_tool_use",
+          scriptPreToolUseHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        ),
       ),
     );
     const userPrompt = installed.flatMap((hook) => {
       remindToUpdate(hook);
       return hook.user_prompt.map((cmd) =>
-        scriptUserPromptHook(hook.name, hook.dir, cmd.command, {
-          ...withTimeout(cmd.timeout),
-          trigger: userPromptTrigger(hook.version, cmd),
-        }),
+        wrapVerifiedHook(
+          "user_prompt",
+          scriptUserPromptHook(hook.name, hook.dir, cmd.command, {
+            ...withTimeout(cmd.timeout),
+            trigger: userPromptTrigger(hook.version, cmd),
+          }),
+        ),
       );
     });
     return {

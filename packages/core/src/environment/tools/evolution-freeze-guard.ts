@@ -110,6 +110,7 @@ export function createFreezeGuardedToolFs(base: ToolFs, opts: FreezeGuardedToolF
     root: opts.root,
     projectId: opts.projectId,
     agentId: opts.agentId,
+    ...(opts.agentDir !== undefined ? { agentDir: opts.agentDir } : {}),
   };
   const recordAudit = opts.recordAudit !== false;
 

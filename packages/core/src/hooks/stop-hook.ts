@@ -23,6 +23,7 @@
 import { hookEvent } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ApproveFn } from "../interfaces/index.js";
+import { EvolutionFreezeError } from "../state/evolution-freeze.js";
 import { errorMessage, failedAnswer } from "./answer.js";
 import type { PreToolUseHook } from "./tool-hook.js";
 import type { UserPromptHook } from "./prompt-hook.js";
@@ -128,6 +129,7 @@ export async function runStopHooks(
     try {
       result = await hook.run(input);
     } catch (err) {
+      if (err instanceof EvolutionFreezeError) throw err;
       result = failedAnswer(err);
     }
     if (!result) continue;
