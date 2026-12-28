@@ -7264,6 +7264,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     unsaved: "Unsaved changes",
     /** The editor's ✓: writes the draft and goes back to the preview (the save shortcut saves and stays). */
     saveAndClose: "Save and close",
+    unsavedShort: "Unsaved",
     editTooLarge: (kb: number): string =>
       `The file is larger than ${kb}KB and cannot be edited here — download it instead`,
     saveTooLarge: (mb: number): string =>

@@ -7668,6 +7668,8 @@ export const zh = {
     unsaved: "有未保存的修改",
     /** The editor's ✓: writes the draft and goes back to the preview (the save shortcut saves and stays). */
     saveAndClose: "保存并退出",
+    /** The same where the file's name needs the room. */
+    unsavedShort: "未保存",
     editTooLarge: (kb: number): string => `文件超过 ${kb}KB，无法在此编辑，请下载后编辑`,
     saveTooLarge: (mb: number): string => `内容超过 ${mb}MB 写入上限，未保存`,
     discardTitle: "放弃未保存的修改",
