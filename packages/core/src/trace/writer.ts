@@ -196,10 +196,10 @@ function isRecordable(msg: AmspRecord): boolean {
  * be resumed, so it goes in itself, not its keeper, ahead of the next record, and as long as the
  * disk refuses it the records behind it are held too.
  * `unsaved()` says that records are missing, and why, and `onUnsavedChange` when that begins,
- * changes and ends; what is missing is gone only with the process. A record that cannot be
- * serialized rejects its caller and is not held. A **hung** append blocks the Session's chain
- * until it settles — deliberate head-of-line blocking, because ordering cannot be preserved
- * around an append whose outcome is still unknown.
+ * changes and ends; what is missing is gone with the process, or when the writer is closed. A
+ * record that cannot be serialized rejects its caller and is not held. A **hung** append blocks
+ * the Session's chain until it settles — deliberate head-of-line blocking, because ordering cannot
+ * be preserved around an append whose outcome is still unknown.
  */
 export class Writer {
   private readonly tracesDir: string;
@@ -360,7 +360,9 @@ export class Writer {
 
   /**
    * Ends the retries, after a last one: the Session is being let go, and a retry later on could
-   * bring back the file of a Session deleted meanwhile. True when nothing was left missing.
+   * bring back the file of a Session deleted meanwhile. What is missing after it is lost, also
+   * where the process lives on: a server update whose new version cannot take the running Sessions
+   * over closes them all. True when nothing was left missing.
    */
   async close(): Promise<boolean> {
     this.closed = true;
