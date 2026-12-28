@@ -16,6 +16,7 @@ import {
 } from "@prismshadow/penguin-ui/site";
 import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
 import type { AtlasIndex } from "../../../../docs/map/src/types";
+import { ArchitectureDiagram } from "../../components/map/architecture/architecture";
 import { CopyButton } from "../../components/map/copy-button";
 import { Designs } from "../../components/map/designs/designs";
 import { Drawer } from "../../components/map/drawer";
@@ -47,7 +48,7 @@ interface PlaceResult extends SiteSearchResult {
 const textUrl = (locale: "zh" | "en") =>
   new URL(siteHref(locale === "zh" ? "/harness-map.zh.md" : "/harness-map.md"), location.href).href;
 
-type PartName = "features" | "designs" | "repositories" | "lists";
+type PartName = "features" | "architecture" | "designs" | "repositories" | "lists";
 
 function Part({ name, children }: { name: PartName; children: ReactNode }) {
   return (
@@ -122,8 +123,8 @@ export function MapPage() {
   const still = location.state?.still === true;
   useEffect(() => {
     if (selected === null || inPlace || still) return;
-    // One repository is always chosen.
-    const chosen = '[aria-pressed="true"]:not([data-repository])';
+    // One repository is always chosen, and a component of the architecture is a choice of its own.
+    const chosen = '[aria-pressed="true"]:not([data-repository], [data-mark])';
     const reveal = () => {
       const boxes = [...root.current!.querySelectorAll<HTMLElement>(chosen)].filter(
         (box) => box.getClientRects().length > 0,
@@ -203,6 +204,9 @@ export function MapPage() {
         </header>
         <Part name="features">
           <Features />
+        </Part>
+        <Part name="architecture">
+          <ArchitectureDiagram />
         </Part>
         <Part name="designs">
           <Designs />

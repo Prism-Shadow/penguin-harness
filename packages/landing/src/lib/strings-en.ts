@@ -842,6 +842,37 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         core: "Models, plugins, and what it cost",
       },
     },
+    architecture: {
+      title: "Code architecture",
+      choose: "Choose a component to see where its code is",
+      bands: {
+        entrances: "Ways in",
+        server: "Server",
+        libraries: "Domain libraries",
+        engine: "Engine and protocols",
+        data: "Data folder",
+      },
+      rows: ["Upper", "Middle", "Base"],
+      notes: {
+        messaging: "Telegram, WeChat, others",
+        api: "for your own programs",
+        mmsp: "one format, any model",
+      },
+      plugins: "Plugins",
+      texts: (n) => `${n} more, mostly texts`,
+      plugs: {
+        entrances: "Pages, commands",
+        server: "Server modules",
+        engine: "Skills, hooks, MCP",
+      },
+      into: (band) => `into: ${band}`,
+      aside: "Sites and tools",
+      lines: " lines",
+      legend:
+        "Numbers are lines of code without tests. What is above uses what is below, never the reverse.",
+      made: (title, lines, boxes) =>
+        `${title}: ${lines} lines in ${boxes} ${boxes === 1 ? "box" : "boxes"}`,
+    },
     designs: {
       title: "Key designs",
       chapters: {
