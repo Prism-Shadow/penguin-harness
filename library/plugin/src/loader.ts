@@ -22,6 +22,7 @@
  */
 import fs from "node:fs/promises";
 import { parse as parseToml } from "smol-toml";
+import { unscopedPackageName } from "@prismshadow/penguin-core";
 import {
   effectivePluginTable,
   IFACES_FILE,
@@ -473,6 +474,17 @@ async function readPackageTable(file: string | null): Promise<{
   }
 }
 
+/** Walks root definitions and all nested child definitions to collect every manifest for interface checks. */
+function collectManifests(defs: readonly ModuleDef[]): ModuleDef["manifest"][] {
+  const out: ModuleDef["manifest"][] = [];
+  const visit = (def: ModuleDef) => {
+    out.push(def.manifest);
+    for (const child of def.children ?? []) visit(child);
+  };
+  for (const def of defs) visit(def);
+  return out;
+}
+
 /**
  * Whether the host interfaces this package compiled against — its own table copies them —
  * still fit this platform's, both for what its modules require and for what they provide.
@@ -497,7 +509,7 @@ async function interfaceMisfits(
   /** The package's own name: an interface it declares itself is no host interface to compare. */
   ownPackage: string | null,
 ): Promise<string[]> {
-  const questions = ifaceQuestions(defs.map((d) => d.manifest)).filter(
+  const questions = ifaceQuestions(collectManifests(defs)).filter(
     (q) => ownPackage === null || packageOf(q.key) !== ownPackage,
   );
   if (questions.length === 0) return [];
@@ -519,11 +531,11 @@ async function interfaceMisfits(
   return fit.problems;
 }
 
-/** The `name` in a package.json, or null when it has none or cannot be read. */
+/** The non-empty `name` in a package.json, or null when it has none or cannot be read. */
 function packageNameOf(manifest: string): string | null {
   try {
     const name = (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name;
-    return typeof name === "string" ? name : null;
+    return typeof name === "string" && name.trim() !== "" ? name.trim() : null;
   } catch {
     return null;
   }
@@ -593,7 +605,29 @@ export async function loadPluginSpecifiers(
       heldFile === resolvePlugin(specifier, bases)?.file &&
       held.stamp === entryStamp(heldFile)
     ) {
-      loaded.push(held);
+      try {
+        const defs = [...held.modules, ...held.replaces];
+        if (held.ifaces !== undefined) {
+          const misfits = await interfaceMisfits(
+            specifier,
+            held.ifaces,
+            defs,
+            pushedAssets,
+            held.packageName ?? null,
+          );
+          if (misfits.length > 0) throw new Error(misfits.join("\n"));
+        }
+        if (defs.some((d) => d.plugin === undefined)) {
+          const pluginName = unscopedPackageName(held.packageName ?? specifier);
+          const tag = (list: readonly ModuleDef[]): ModuleDef[] =>
+            list.map((d) => (d.plugin !== undefined ? d : { ...d, plugin: pluginName }));
+          loaded.push({ ...held, modules: tag(held.modules), replaces: tag(held.replaces) });
+        } else {
+          loaded.push(held);
+        }
+      } catch (err) {
+        failed.set(specifier, err instanceof Error ? err.message : String(err));
+      }
       continue;
     }
     try {
@@ -621,9 +655,11 @@ export async function loadPluginSpecifiers(
       // Each class is checked against its generated manifest here (a stale table is a
       // named error); the manifest is checked against the tree at boot.
       const seen = new Set<string>();
+      const pkgName = packageNameOf(read.where);
+      const pluginName = unscopedPackageName(pkgName ?? specifier);
       const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
         (classes ?? []).map((cls) => {
-          const def = moduleDefOf(cls, { manifests: read.manifests });
+          const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
           if (seen.has(def.manifest.name)) {
             throw new Error(`the default export lists '${def.manifest.name}' twice`);
           }
@@ -637,10 +673,18 @@ export async function loadPluginSpecifiers(
         read.ifaces,
         [...modules, ...replaces],
         pushedAssets,
-        packageNameOf(read.where),
+        pkgName,
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      loaded.push({ specifier, file, stamp, modules, replaces, ifaces: read.ifaces });
+      loaded.push({
+        specifier,
+        file,
+        stamp,
+        modules,
+        replaces,
+        ifaces: read.ifaces,
+        packageName: pkgName,
+      });
     } catch (err) {
       failed.set(specifier, err instanceof Error ? err.message : String(err));
     }

@@ -838,7 +838,7 @@ describe("indexChannelLookup", () => {
     let time = 0;
     const lookup = indexChannelLookup(() => ["https://registry.example/index.json"], {
       fetchImpl: fetchImpl as unknown as typeof fetch,
-      now: () => time,
+      clock: { now: () => new Date(time) },
     });
     expect(await lookup("@penguinharness/language-typst")).toEqual({ channel, fault: null });
     expect(await lookup("@penguinharness/language-typst")).toEqual({ channel, fault: null });
@@ -881,7 +881,7 @@ describe("indexChannelLookup", () => {
     let time = 0;
     const lookup = indexChannelLookup(
       () => ["https://first.example/index.json", "https://second.example/index.json"],
-      { fetchImpl: fetchImpl as unknown as typeof fetch, now: () => time },
+      { fetchImpl: fetchImpl as unknown as typeof fetch, clock: { now: () => new Date(time) } },
     );
     expect(await lookup("@penguinharness/language-typst")).toEqual({ channel, fault: null });
     // A version only the later source carries is not in the merged pool: the first
@@ -910,7 +910,7 @@ describe("indexChannelLookup", () => {
     let time = 0;
     const lookup = indexChannelLookup(
       () => ["https://first.example/index.json", "https://second.example/index.json"],
-      { fetchImpl: fetchImpl as unknown as typeof fetch, now: () => time },
+      { fetchImpl: fetchImpl as unknown as typeof fetch, clock: { now: () => new Date(time) } },
     );
     // No version: the owning source's newest row — the later source's 9.9.9 never joins.
     expect(await lookup("@penguinharness/language-typst")).toEqual({

@@ -30,6 +30,7 @@
  * API and which token names an import is checked against. The clean baseline's rules (R1, R2,
  * R5–R11) come from the UI package's own table, and an import may hit none of them.
  */
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -91,7 +92,7 @@ export interface ThemeStoreDeps {
   root: string;
   /** The Web App's files this server serves, where the built-in packs travel. */
   webFiles: () => WebFiles;
-  now: () => Date;
+  clock: Clock;
   /** The clean baseline: what a rule says and how a pack's stylesheets are held to it. */
   cleanliness: ThemeContract["cleanliness"];
 }
@@ -403,7 +404,7 @@ export class ThemeStore {
 
       const record: Installed = {
         sha256,
-        installedAt: this.deps.now().toISOString(),
+        installedAt: this.deps.clock.now().toISOString(),
         by: options.by,
         api: pack.manifest.api,
         v: pack.v,

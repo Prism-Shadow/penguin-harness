@@ -24,6 +24,7 @@
  * installing (`holding`).
  */
 import { spawn, spawnSync } from "node:child_process";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -73,7 +74,7 @@ export class CheckoutImage {
     /** The release a machine downloads under the image: the checkout's own VERSION. */
     private readonly baseVersion: string,
     private readonly pack: CheckoutPacker,
-    private readonly now: () => Date = () => new Date(),
+    private readonly clock: Clock = systemClock,
     /** The server's own store writer (hmr/pushed-build.ts); null where none runs, and a build then fails. */
     private readonly writeBuild: MachineBuildWriter | null = null,
   ) {}
@@ -154,7 +155,7 @@ export class CheckoutImage {
       if (this.writeBuild === null) {
         return this.#failed("this server cannot lay a build's store down (no push seam).");
       }
-      const harness = await this.writeBuild(path.join(staging, "hmr"), build, this.now());
+      const harness = await this.writeBuild(path.join(staging, "hmr"), build, this.clock.now());
       const id = imageId(harness);
       // Built before, byte for byte: that image stays as it is, its harness.json included,
       // so a machine that already carries it reads as current.
