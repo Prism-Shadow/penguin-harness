@@ -21,4 +21,4 @@ An agent can sign in to `http` and `sse` MCP servers that require OAuth. The Pro
 - `penguin agent mcp ls` and `logout` list the sign-ins and end one.
 - Changing a server's URL, or removing the server, signs the agent out of it.
 - Tokens are kept in the server's database. They are not in exports, API answers, Traces or tool results.
-- `read_file` refuses the server's database, `web.db`. An agent whose shell runs without a sandbox can still read it.
+- `read_file` refuses the server's database, `web.db`. An agent's shell can still read it, also under the sandbox presets.

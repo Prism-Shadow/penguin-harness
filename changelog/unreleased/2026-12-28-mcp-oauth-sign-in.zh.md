@@ -21,4 +21,4 @@ Agent 可以登录需要 OAuth 的 `http` 与 `sse` MCP Server。Project owner �
 - `penguin agent mcp ls` 与 `logout` 列出登录状态和退出登录。
 - 修改 Server 的 URL 或移除 Server，会让 Agent 退出登录。
 - token 保存在服务器的数据库中，不出现在导出文件、API 响应、Trace 或工具结果里。
-- `read_file` 拒绝读取服务器的数据库 `web.db`。shell 不在沙箱中运行的 Agent 仍能读到它。
+- `read_file` 拒绝读取服务器的数据库 `web.db`。Agent 的 shell 仍能读到它，使用沙盒预设时也一样。

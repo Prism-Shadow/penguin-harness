@@ -504,7 +504,7 @@ An `http` or `sse` Server can require OAuth. The Project owner signs the agent i
 - The credential is kept in the server's database, not in the vault, the agent's folder or an export. An agent imported or copied to another server has to sign in there. No API answer, Trace or tool result contains it.
 
 > [!WARNING]
-> An agent whose commands run without a sandbox can read what the server's user can read, the database included. `read_file` refuses it, a shell does not. See [Security](/security#what-is-on-disk).
+> An agent's commands can read what the server's user can read, the database included: `read_file` refuses it, a shell does not. The sandbox presets don't change that. See [Security](/security#what-is-on-disk).
 
 ### Connection and discovery
 

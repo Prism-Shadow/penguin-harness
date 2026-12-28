@@ -12,12 +12,14 @@
  *   (the browser-automation plugin's routes, plugins/browser-automation/src/server/routes.ts).
  *
  * This narrows the credential the harness hands an Agent; it is not a boundary. A process that
- * runs as the data root's OS user outside the sandbox can mint a sign-in of its own
+ * runs as the data root's OS user and can read the data root can mint a sign-in of its own
  * (`penguin auth token`), or reset a password with the token and sign in; and an Agent holding
  * the token can exchange it for a Remote session (POST /api/remote/session) that passes here.
- * The sandbox is the boundary. A per-Session credential (design PR #235) is the structural fix:
- * when it lands, this check becomes "a Session's credential is refused, a person's login is
- * not", and the routes calling it do not change.
+ * The sandbox presets stop neither: they leave reads and the network open. A boundary takes
+ * masked paths over the data root and a network that doesn't reach this server. A per-Session
+ * credential (design PR #235) is the structural fix: when it lands, this check becomes "a
+ * Session's credential is refused, a person's login is not", and the routes calling it do not
+ * change.
  *
  * Its own module, beside the middleware that re-exports it: code plugins reach it through
  * `@prismshadow/penguin-server/plugin`, and bundling it must not bring the whole middleware along.
