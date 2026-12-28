@@ -16,17 +16,15 @@ import {
 } from "@prismshadow/penguin-ui/site";
 import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
 import type { AtlasIndex } from "../../../../docs/map/src/types";
-import { ArchitectureDiagram } from "../../components/map/architecture/architecture";
 import { CopyButton } from "../../components/map/copy-button";
-import { Components } from "../../components/map/components/components";
 import { Drawer } from "../../components/map/drawer";
-import { Features } from "../../components/map/features/features";
-import { Goals } from "../../components/map/goals/goals";
+import { Lessons } from "../../components/map/lessons/lessons";
 import { Lists } from "../../components/map/lists/lists";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
-import { Repositories } from "../../components/map/repositories/repositories";
+import { Scenarios } from "../../components/map/scenarios/scenarios";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
+import { WorldMap } from "../../components/map/world/world";
 import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, REPOSITORIES, siteHref, writeAddress } from "../../lib/map/address";
@@ -49,7 +47,7 @@ interface PlaceResult extends SiteSearchResult {
 const textUrl = (locale: "zh" | "en") =>
   new URL(siteHref(locale === "zh" ? "/harness-map.zh.md" : "/harness-map.md"), location.href).href;
 
-type PartName = "features" | "architecture" | "components" | "goals" | "repositories" | "lists";
+type PartName = "world" | "lists" | "scenarios" | "lessons";
 
 function Part({ name, children }: { name: PartName; children: ReactNode }) {
   return (
@@ -182,7 +180,7 @@ export function MapPage() {
 
   return (
     <MapStateContext.Provider value={state}>
-      <div ref={root} className="map site-ui" onClick={onClick}>
+      <div ref={root} className="map site-ui" data-ready={atlas ? "" : undefined} onClick={onClick}>
         <header className="map-top">
           {/* The light the site's other pages stand in, here behind the head alone. */}
           <div className="map-ground">
@@ -190,6 +188,7 @@ export function MapPage() {
           </div>
           <h1>{S.map.title}</h1>
           <p>{S.map.lead}</p>
+          <p className="map-about">{S.map.about}</p>
           <div className="map-tools">
             <SiteSearchButton
               label={S.map.search.button}
@@ -203,26 +202,20 @@ export function MapPage() {
             />
           </div>
         </header>
-        <Part name="features">
-          <Features />
-        </Part>
-        <Part name="architecture">
-          <ArchitectureDiagram />
-        </Part>
-        <Part name="components">
-          <Components />
-        </Part>
-        <Part name="goals">
-          <Goals />
-        </Part>
-        <Part name="repositories">
-          <Repositories
-            data={atlas?.repositories ?? null}
+        <Part name="world">
+          <WorldMap
+            repositories={atlas?.repositories ?? null}
             prompt={atlas?.repositories?.setupPrompt[locale] ?? null}
           />
         </Part>
         <Part name="lists">
           <Lists />
+        </Part>
+        <Part name="scenarios">
+          <Scenarios />
+        </Part>
+        <Part name="lessons">
+          <Lessons />
         </Part>
         {selected !== null && !inPlace && (
           <Drawer escape={!searching} onClose={clear}>

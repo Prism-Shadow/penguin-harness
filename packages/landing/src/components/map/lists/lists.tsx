@@ -1,6 +1,6 @@
 /**
- * What the product is made of, one list at a time behind a switch: the trees wired to the
- * components, and the tables of what to know. Which one is shown and what is marked in it are in
+ * The product in numbers, one list at a time behind a switch: the table of the components, the
+ * trees wired to them, and the tables of what to know. Which one is shown and what is marked in it are in
  * the address (lib/map/address.ts), so that any link can ask for them.
  */
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -24,6 +24,7 @@ import { grouped, sizeOf } from "../../../lib/map/wiring";
 import type { Focus } from "../../../lib/map/wiring";
 import { S } from "../../../lib/strings";
 import { useArrival } from "../arrival";
+import { Components } from "../components/components";
 import { useMapState } from "../state";
 import { Switch } from "../switch";
 import { Numbers } from "./numbers";
@@ -69,15 +70,14 @@ export function Lists() {
   const words = S.map.lists;
   const root = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(openFirst);
-  const [last, setLast] = useState<ListName>("code");
+  const [last, setLast] = useState<ListName>(COMPONENTS);
 
   // ---- what the address asks for ---------------------------------------------------------------
   const address = useMemo(
     () => readAddress(location.pathname, location.search),
     [location.pathname, location.search],
   );
-  const asked = address.tree === COMPONENTS ? null : address.tree;
-  const mark = asked === null ? null : address.mark;
+  const { tree: asked, mark } = address;
   /** The chosen place, or the nearest that holds it and stands in a tree or is a component. */
   const holder = useMemo(() => {
     for (let at = selected; at !== null; at = nodes.get(at)?.parent ?? null)
@@ -87,7 +87,7 @@ export function Lists() {
   const place = holder === null ? undefined : wiring.treeOf.get(holder);
   const table = tableOf(selected);
   // Letting go of an entry leaves its tree shown; Back and a reload go by the address alone.
-  const shown = arrival === NavigationType.Pop ? "code" : last;
+  const shown = arrival === NavigationType.Pop ? COMPONENTS : last;
   // What the components' table names is read about beside that table: nothing changes here.
   const beside = location.state?.still === true;
   const tab = asked ?? (beside ? shown : (table ?? (place ? TAB_OF[place] : shown)));
@@ -106,7 +106,7 @@ export function Lists() {
   const unserved = chosen !== null && "unserved" in chosen;
 
   // ---- what the reader does --------------------------------------------------------------------
-  const own = useArrival(root, asked !== null);
+  const own = useArrival(root, asked !== null && asked !== COMPONENTS);
   const go = useCallback(
     (list: ListName, next: string | null) => {
       const to = writeAddress({ tree: list, mark: next });
@@ -152,14 +152,14 @@ export function Lists() {
   // In a Chinese sentence a Latin name stands between spaces, a Chinese one does not.
   const inText = locale === "zh" ? title.replace(/^(?=[!-~])|(?<=[!-~])$/g, " ") : title;
   const made = feature === null || tree === null ? 0 : wiring.countOf(feature, TREE_OF[tree]);
-  const Table = isTree(tab) ? null : TABLE[tab];
+  const Table = isTree(tab) || tab === COMPONENTS ? null : TABLE[tab];
   return (
     <>
       <Numbers onChoose={hold} />
       <div ref={root} className="st" onKeyDown={onKeyDown} onClick={onClick}>
         <Switch<ListName>
           label={words.views}
-          groups={[TREES, TABLES].map((group) =>
+          groups={[[COMPONENTS], TREES, TABLES].map((group) =>
             group.map((id) => ({ id, title: words.tabs[id] })),
           )}
           value={tab}
@@ -198,6 +198,7 @@ export function Lists() {
               />
             </>
           )}
+          {tab === COMPONENTS && <Components />}
           {Table && <Table />}
         </Switch>
       </div>

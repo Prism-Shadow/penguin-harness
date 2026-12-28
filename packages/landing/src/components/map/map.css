@@ -83,6 +83,9 @@
   color: var(--map-muted);
   font-size: 1.125rem;
 }
+.map-top .map-about {
+  font-size: 0.9375rem;
+}
 .map-tools {
   display: flex;
   flex-wrap: wrap;
@@ -139,14 +142,6 @@
   letter-spacing: -0.02em;
   line-height: 2.5rem;
   text-align: center;
-}
-/* The diagram stands right under the page's own title. */
-#features > h2 {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
 }
 .map-card {
   padding: 1.5rem;

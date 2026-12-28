@@ -21,11 +21,7 @@ export function Numbers({ onChoose }: { onChoose(): void }) {
     <ul className="ls-numbers">
       {NUMBERS.map(({ name, tree, value }) => (
         <li key={name}>
-          <Link
-            to={writeAddress({ tree })}
-            state={tree === COMPONENTS ? undefined : { still: true }}
-            onClick={onChoose}
-          >
+          <Link to={writeAddress({ tree })} state={{ still: true }} onClick={onChoose}>
             <strong>{grouped(value)}</strong>
             <span>{S.map.lists.numbers[name]}</span>
           </Link>

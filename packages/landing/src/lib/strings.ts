@@ -820,8 +820,15 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     comma: "，",
     description:
       "PenguinHarness 的技术全览图：它会做什么、怎样运行、由什么组成，以及怎样参与开发。让你的 Agent 快速了解项目全貌。",
-    /** Beneath the title. */
+    /** Beneath the title: what it is, then how it is used. */
     lead: "PenguinHarness 的技术全览图，让你的 Agent 快速了解项目全貌",
+    about: "由代码自动生成，和当前版本一致。点任何一处看它做什么、代码在哪里。",
+    /** Part 2: three pictures, one at a time. */
+    world: {
+      title: "世界地图",
+      views: "选一张图",
+      tabs: { features: "产品", architecture: "代码", repositories: "仓库" },
+    },
     /** The head's button: a prompt that has an Agent read the whole map as text. */
     forAgent: {
       copy: "复制给 Agent",
@@ -934,9 +941,21 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       /** A component whose code is counted in the next row. */
       counted: "见下行",
     },
-    /** What the harness aims at. A number is one that was published, or there is none. */
-    goals: {
-      title: "质量、成本、速度",
+    /** The scenarios that are the long-term goals. */
+    scenarios: {
+      title: "场景",
+      works: "已经走通",
+      partly: "还没有全部走通",
+      tested: "每次改动自动检查",
+      untested: "还没有自动检查",
+      missing: "还缺：",
+    },
+    /** What was learned. A number is one that was published, or there is none. */
+    lessons: {
+      title: "经验",
+      principles: "设计原则",
+      goals: "怎样算好",
+      research: "先试再定",
       of: {
         quality: {
           title: "质量",
@@ -950,10 +969,16 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         },
         speed: { title: "速度", aim: "能同时做的，不排队", measured: null },
       },
+      steps: [
+        { title: "一个新想法", note: "写成可以被推翻的猜测" },
+        { title: "对照原则和目标", note: "说得清的，直接做决定" },
+        { title: "最小的实验", note: "同样的任务，新旧各跑几遍" },
+        { title: "留下，或放弃", note: "学到的写回原则和目标" },
+      ],
     },
     /** The last part: everything that is a list, one at a time. */
     lists: {
-      title: "清单",
+      title: "统计",
       /** Over the switch: how big it all is. */
       numbers: {
         features: "个组件",
@@ -964,6 +989,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       },
       views: "选一张清单",
       tabs: {
+        features: "组件",
         code: "代码",
         cli: "CLI 命令",
         data: "数据文件夹",

@@ -27,7 +27,6 @@ import { PlaceLink } from "../place-link";
 import { BrokenPath, sourceUrl } from "../source-link";
 import { useMapState } from "../state";
 import "../figure.css";
-import "../lists/lists.css";
 import "./components.css";
 
 const IDS = "capabilities/";
@@ -405,7 +404,7 @@ export function Components() {
   };
 
   return (
-    <div ref={root} className="st map-card">
+    <div ref={root} id="components" className="st">
       <div className="sf-whole" aria-hidden="true">
         {shares.map((lines, index) => (
           <i key={index} style={{ ...colourOf(index), flexGrow: lines }} />

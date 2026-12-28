@@ -813,6 +813,13 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     description:
       "The technical map of PenguinHarness: what it does, how it runs, what it is made of, and how to take part. Let your Agent know the whole project in minutes.",
     lead: "The technical map of PenguinHarness. Let your Agent know the whole project in minutes",
+    about:
+      "Made from the code, and as old as this version. Select anything to see what it does and where its code is.",
+    world: {
+      title: "World map",
+      views: "Choose a picture",
+      tabs: { features: "Product", architecture: "Code", repositories: "Repositories" },
+    },
     forAgent: {
       copy: "Copy for your Agent",
       prompt: (url) =>
@@ -914,8 +921,19 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       shared: "Shared by all",
       counted: "see below",
     },
-    goals: {
-      title: "Quality, cost, speed",
+    scenarios: {
+      title: "Scenarios",
+      works: "Works from end to end",
+      partly: "Works in part",
+      tested: "checked on every change",
+      untested: "no automatic check yet",
+      missing: "Missing: ",
+    },
+    lessons: {
+      title: "What we learned",
+      principles: "Design principles",
+      goals: "What good means",
+      research: "Try it, then decide",
       of: {
         quality: {
           title: "Quality",
@@ -925,16 +943,19 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         cost: {
           title: "Cost",
           aim: "Pay only for what is used",
-          measured: {
-            value: "80% less",
-            of: "for input, with the cache (estimated)",
-          },
+          measured: { value: "80% less", of: "for input, with the cache (estimated)" },
         },
         speed: { title: "Speed", aim: "What can run at once does", measured: null },
       },
+      steps: [
+        { title: "A new idea", note: "written as a guess that can fail" },
+        { title: "Principles and goals", note: "where they are clear, decide" },
+        { title: "The smallest experiment", note: "the same tasks, old and new, a few times" },
+        { title: "Keep it or drop it", note: "write back what was learned" },
+      ],
     },
     lists: {
-      title: "The lists",
+      title: "In numbers",
       numbers: {
         features: "components",
         lines: "lines of code",
@@ -944,6 +965,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       },
       views: "Choose a list",
       tabs: {
+        features: "Components",
         code: "Code",
         cli: "CLI",
         data: "Data folder",
