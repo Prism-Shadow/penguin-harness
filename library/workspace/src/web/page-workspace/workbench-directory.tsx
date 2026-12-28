@@ -36,7 +36,10 @@ export function useRunningApps(
     failure?: ReactNode;
   }>();
   useEffect(() => {
-    if (!projectId || !agentId || safe) return;
+    if (!projectId || !agentId || safe) {
+      setResult(undefined);
+      return;
+    }
     let current = 0;
     let live = true;
     const load = async () => {
