@@ -11,6 +11,8 @@
  * concrete Session runtime environment fields. Built-in tools and MCP Server config
  * come from `system_config.yaml`.
  */
+import { randomUUID } from "node:crypto";
+import type { BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isMap, isSeq, parseDocument, parse as parseYaml, stringify as stringifyYaml } from "yaml";
@@ -581,15 +583,128 @@ export async function installSkill(
   await replaceSkillDirectory(dir, files);
 }
 
+const MAX_REPLACE_ATTEMPTS = 32;
+const MAX_DIR_READ_ATTEMPTS = 8;
+
+function isRenameContention(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return (
+    code === "EEXIST" ||
+    code === "ENOTEMPTY" ||
+    code === "EBUSY" ||
+    code === "EPERM" ||
+    code === "EACCES"
+  );
+}
+
+function isMoveAsideContention(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === "EBUSY" || code === "EPERM" || code === "EACCES";
+}
+
+function sameDirIdentity(a: BigIntStats, b: BigIntStats): boolean {
+  return a.dev === b.dev && a.ino === b.ino && a.ctimeNs === b.ctimeNs;
+}
+
 /**
- * Replaces one Skill directory with exactly `files` (relative path → content, subdirectories
- * created as needed). Everything is written into a staging directory and swapped in as the last
- * step, so an interrupted install cannot leave a half-written Skill standing under the real name
- * — the loader's only completeness criterion is that `<name>/SKILL.md` exists, which a directory
- * written file-by-file satisfies long before it is complete. The staging name is dot-prefixed
- * (never a valid Skill name, so it is skipped by the listings) and is cleared first, so a
- * leftover from an earlier crash is never merged into this install. A directory that already holds
- * exactly `files` is left as it is, so reinstalling an unchanged Skill writes nothing.
+ * Reads multiple files from a Skill or Hook directory only when the directory identity stays
+ * stable across the read, preventing a concurrent `replaceSkillDirectory` swap from pairing one
+ * version's manifest or frontmatter with another version's icon (or mixing files during
+ * `folderHoldsExactly`).
+ */
+async function lstatDir(dir: string): Promise<BigIntStats | null> {
+  try {
+    const stat = await fs.lstat(dir, { bigint: true });
+    return stat.isDirectory() ? stat : null;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw err;
+  }
+}
+
+async function readDirConsistent<T>(dir: string, read: () => Promise<T | null>): Promise<T | null> {
+  for (let attempt = 0; attempt < MAX_DIR_READ_ATTEMPTS; attempt++) {
+    const before = await lstatDir(dir);
+    if (before === null) return null;
+    const value = await read();
+    const after = await lstatDir(dir);
+    if (after !== null && sameDirIdentity(before, after)) return value;
+  }
+  return null;
+}
+
+/**
+ * Moves `dir` to a dot-prefixed sibling so listings ignore it immediately and recursive deletion
+ * never walks a replacement swapped into `dir`. Returns `false` only when contention warrants a
+ * retry for `attempt`.
+ */
+async function moveAsideDirectory(dir: string, trash: string[], attempt: number): Promise<boolean> {
+  const aside = path.join(path.dirname(dir), `.old.${randomUUID()}`);
+  try {
+    await fs.rename(dir, aside);
+    trash.push(aside);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === "ENOENT") return true;
+    if (isMoveAsideContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
+      await new Promise((r) => setTimeout(r, 5));
+      return false;
+    }
+    throw err;
+  }
+}
+
+const RM_PRIVATE_OPTS = { recursive: true, force: true, maxRetries: 3, retryDelay: 25 } as const;
+
+async function removeDirectoryEntries(trash: string[]): Promise<void> {
+  if (trash.length === 0) return;
+  await Promise.all(trash.map((p) => fs.rm(p, RM_PRIVATE_OPTS).catch(() => undefined)));
+}
+
+async function removeDirectoryAside(dir: string): Promise<void> {
+  const trash: string[] = [];
+  for (let attempt = 0; ; attempt++) {
+    if (await moveAsideDirectory(dir, trash, attempt)) break;
+  }
+  const aside = trash[0];
+  if (aside === undefined) return;
+  try {
+    await fs.rm(aside, RM_PRIVATE_OPTS);
+  } catch (err) {
+    // Keep failed uninstalls visible and erroring (e.g. a read-only directory) without overwriting
+    // a newer entry that may have landed at `dir`.
+    const occupied = await fs.lstat(dir).then(
+      () => true,
+      (e: NodeJS.ErrnoException) => e.code !== "ENOENT" && e.code !== "ENOTDIR",
+    );
+    if (!occupied) await fs.rename(aside, dir).catch(() => undefined);
+    throw err;
+  }
+}
+
+/**
+ * Replaces one Skill (or Hook) directory with exactly `files` (relative path → content,
+ * subdirectories created as needed). A directory that already holds exactly `files` (checked
+ * under a consistent directory identity) is left as it is, so reinstalling an unchanged Skill
+ * writes nothing.
+ *
+ * Lock-free across concurrent writers (including across processes and HMR generations): each
+ * call stages its full tree into a unique dot-prefixed sibling (`.incoming.<uuid>`, skipped by
+ * listings), moves any existing directory aside with a single `rename(dir, .old.<uuid>)`
+ * (never calling `rm` on the live path), and renames the staged tree into place. Moving
+ * aside shrinks the absence window to two renames instead of a recursive `rm`; if another
+ * concurrent writer places `dir` in between, the swap retries with a fresh move-aside so the
+ * last successful `rename(staging, dir)` wins with a coherent tree (not necessarily the last
+ * promise to return, because superseded trash is removed after the swap).
+ *
+ * Failure contract (same as prior `rm` + `rename`): a failure during staging leaves the live
+ * directory untouched; a failure during the final swap leaves `dir` absent rather than corrupt
+ * and intentionally does not roll back moved-aside snapshots (under lock-free concurrency,
+ * rolling back a stale snapshot could overwrite a newer concurrent install or resurrect a
+ * concurrent uninstall). Superseded `.old.<uuid>` and failed `.incoming.<uuid>` directories
+ * are removed on a best-effort basis.
  *
  * Shared with the server's archive-import route, which installs the same directory from a zip.
  */
@@ -602,32 +717,68 @@ export async function replaceSkillDirectory(
   if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
     throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
   }
-  const entries = [...files];
-  // A reinstall of what is already there writes nothing: the folder already is the result.
-  if (await folderHoldsExactly(dir, entries)) return;
-  const staging = `${path.join(path.dirname(dir), `.${path.basename(dir)}`)}.incoming`;
-  await fs.rm(staging, { recursive: true, force: true });
-  await fs.mkdir(staging, { recursive: true });
+  const seen = new Set<string>();
+  const entries: Array<[string, string | Uint8Array]> = [];
+  for (const [rawRel, data] of files) {
+    const rel = path.posix.normalize(rawRel);
+    if (seen.has(rel)) {
+      throw new Error(`Duplicate file path ${JSON.stringify(rel)} in skill directory.`);
+    }
+    seen.add(rel);
+    entries.push([rel, data]);
+  }
+  // A reinstall of what is already there writes nothing; check directory identity so a concurrent
+  // swap cannot let `folderHoldsExactly` combine files from two different versions.
+  if ((await readDirConsistent(dir, () => folderHoldsExactly(dir, entries))) === true) return;
+  const parent = path.dirname(dir);
+  const staging = path.join(parent, `.incoming.${randomUUID()}`);
+  const trash: string[] = [];
+  let swapped = false;
   try {
-    await Promise.all(
+    await fs.mkdir(staging, { recursive: true });
+    // Wait for every sibling write to settle before `finally` removes `staging`, so a late
+    // recursive `mkdir` cannot recreate the directory after cleanup on partial failure.
+    const results = await Promise.allSettled(
       entries.map(async ([rel, data]) => {
         const file = path.join(staging, rel);
         await fs.mkdir(path.dirname(file), { recursive: true });
         await fs.writeFile(file, data);
       }),
     );
-    // rename(2) refuses to replace a non-empty directory, so the old one goes first. The window
-    // between the two is the one case this cannot make atomic; it is bounded by a single rm and
-    // leaves the Skill absent rather than corrupt.
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.rename(staging, dir);
-  } catch (err) {
-    await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
-    throw err;
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (failed !== undefined) throw failed.reason;
+
+    let needMoveAside = true;
+    for (let attempt = 0; ; attempt++) {
+      if (needMoveAside) {
+        if (!(await moveAsideDirectory(dir, trash, attempt))) continue;
+        needMoveAside = false;
+      }
+      try {
+        await fs.rename(staging, dir);
+        swapped = true;
+        break;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException | null)?.code;
+        if (isRenameContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
+          // Only destination contention warrants moving `dir` aside again; a staging-side
+          // EBUSY/EPERM/EACCES must retry the rename directly so a newer install is not discarded.
+          needMoveAside = code === "EEXIST" || code === "ENOTEMPTY";
+          if (attempt >= 2) await new Promise((r) => setTimeout(r, Math.min(10, attempt)));
+          continue;
+        }
+        throw err;
+      }
+    }
+  } finally {
+    if (!swapped) {
+      await fs.rm(staging, RM_PRIVATE_OPTS).catch(() => undefined);
+    }
+    await removeDirectoryEntries(trash);
   }
 }
 
-/** Uninstalls a Skill: deletes the entire `skills/<name>/` directory; idempotent, no error if it doesn't exist. */
+/** Uninstalls a Skill: moves `skills/<name>/` aside and removes it; idempotent when absent. */
 export async function removeSkill(
   root: string,
   projectId: string,
@@ -637,10 +788,7 @@ export async function removeSkill(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   assertValidId("skill_name", name);
-  await fs.rm(path.join(skillsDir(root, projectId, agentId), name), {
-    recursive: true,
-    force: true,
-  });
+  await removeDirectoryAside(path.join(skillsDir(root, projectId, agentId), name));
 }
 
 /** An installed Skill entry: frontmatter metadata (including an optional short description) + the icon in its directory, if any. */
@@ -667,35 +815,39 @@ export async function listInstalledSkills(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   const dir = skillsDir(root, projectId, agentId);
-  let entries;
+  let names: string[];
   try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
+    names = await fs.readdir(dir);
   } catch {
     return [];
   }
   const skills: InstalledSkill[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    // A Skill name never starts with a dot (assertValidId), so a dot-prefixed directory is
-    // this Agent's staging directory, mid-install or left behind by an interrupted one.
-    if (entry.name.startsWith(".")) continue;
-    let raw: string;
-    try {
-      raw = await fs.readFile(path.join(dir, entry.name, "SKILL.md"), "utf8");
-    } catch {
-      continue;
-    }
-    const icon = await readInstalledIcon(path.join(dir, entry.name));
+  for (const name of names) {
+    // A Skill name never starts with a dot (assertValidId), so a dot-prefixed entry is
+    // this Agent's staging or trash directory; filtering before lstat avoids DT_UNKNOWN races.
+    if (name.startsWith(".")) continue;
+    const skillDir = path.join(dir, name);
+    const loaded = await readDirConsistent(skillDir, async () => {
+      let raw: string;
+      try {
+        raw = await fs.readFile(path.join(skillDir, "SKILL.md"), "utf8");
+      } catch {
+        return null;
+      }
+      const icon = await readInstalledIcon(skillDir);
+      return { raw, icon };
+    });
+    if (loaded === null) continue;
     // The directory name is the Skill's identity (install / uninstall / Prompt read guidance all
     // address by directory name): frontmatter only supplies display fields like description; when
     // its `name` doesn't match the directory name (a hand-written or network-sourced Skill), the
     // directory name always wins — otherwise the model would read a nonexistent path using the
     // injected name, and the API couldn't uninstall it either.
-    const parsed = parseSkillFrontmatter(raw);
+    const parsed = parseSkillFrontmatter(loaded.raw);
     skills.push({
       ...(parsed ?? { description: "", version: "" }),
-      name: entry.name,
-      ...(icon !== undefined ? { icon } : {}),
+      name,
+      ...(loaded.icon !== undefined ? { icon: loaded.icon } : {}),
     });
   }
   return skills.sort((a, b) => a.name.localeCompare(b.name));
@@ -1076,7 +1228,7 @@ export async function installHook(
   ]);
 }
 
-/** Uninstalls a hook package: deletes the entire `hooks/<name>/` directory; idempotent. */
+/** Uninstalls a hook package: moves `hooks/<name>/` aside and removes it; idempotent. */
 export async function removeHook(
   root: string,
   projectId: string,
@@ -1086,10 +1238,7 @@ export async function removeHook(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   assertValidId("skill_name", name);
-  await fs.rm(path.join(hooksDir(root, projectId, agentId), name), {
-    recursive: true,
-    force: true,
-  });
+  await removeDirectoryAside(path.join(hooksDir(root, projectId, agentId), name));
 }
 
 /** An installed hook package: its manifest plus the directory its commands resolve against. */
@@ -1115,20 +1264,29 @@ export async function listInstalledHooks(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   const base = hooksDir(root, projectId, agentId);
-  let entries;
+  let names: string[];
   try {
-    entries = await fs.readdir(base, { withFileTypes: true });
+    names = await fs.readdir(base);
   } catch {
     return [];
   }
   const hooks: InstalledHook[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-    const dir = path.join(base, entry.name);
-    const manifest = await readHookManifest(dir);
-    if (manifest === null) continue;
-    const icon = await readInstalledIcon(dir);
-    hooks.push({ ...manifest, name: entry.name, dir, ...(icon !== undefined ? { icon } : {}) });
+  for (const name of names) {
+    if (name.startsWith(".")) continue;
+    const dir = path.join(base, name);
+    const loaded = await readDirConsistent(dir, async () => {
+      const manifest = await readHookManifest(dir);
+      if (manifest === null) return null;
+      const icon = await readInstalledIcon(dir);
+      return { manifest, icon };
+    });
+    if (loaded === null) continue;
+    hooks.push({
+      ...loaded.manifest,
+      name,
+      dir,
+      ...(loaded.icon !== undefined ? { icon: loaded.icon } : {}),
+    });
   }
   return hooks.sort((a, b) => a.name.localeCompare(b.name));
 }
