@@ -47,6 +47,7 @@ export type NodeKind =
   | "file"
   | "default"
   | "standard"
+  | "principle"
   | "stage"
   | "doc"
   | "repository";
