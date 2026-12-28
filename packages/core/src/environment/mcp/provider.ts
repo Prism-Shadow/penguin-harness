@@ -75,13 +75,11 @@ export class McpToolProvider {
   private order: string[] = [];
   private configWarnings: string[] = [];
   private readonly host: McpServerHost;
+  /** Set by close(): a client made later is a closed one, since nobody would close it. */
+  private closed = false;
   private readonly warned = new Set<string>();
   /** The connect phase of the current model context, once it began; every later listTools() answers from it. */
-  private phase: {
-    done: Promise<void>;
-    abort: AbortController;
-    pending: McpServerClient[];
-  } | null = null;
+  private phase: { done: Promise<void>; abort: AbortController } | null = null;
   /** Whether that phase is still connecting, so that there is something to cancel. */
   private connecting = false;
   /** Full tool name (`mcp__server__tool`) → what the current model context was told it is. */
@@ -152,7 +150,9 @@ export class McpToolProvider {
       const kept = before.get(server.name);
       before.delete(server.name);
       kept?.configure(server, vault);
-      this.servers.set(server.name, kept ?? new McpServerClient(server, vault, this.host));
+      const client = kept ?? new McpServerClient(server, vault, this.host);
+      if (this.closed) void client.close();
+      this.servers.set(server.name, client);
     }
     for (const gone of before.values()) void gone.close().catch(() => {});
     this.skipped = resolved.skipped;
@@ -187,8 +187,9 @@ export class McpToolProvider {
     return this.byName.get(name)?.target;
   }
 
-  /** Closes every client (stdio child processes included). Idempotent. */
+  /** Closes every client (stdio child processes included), for good. Idempotent. */
   async close(): Promise<void> {
+    this.closed = true;
     await Promise.allSettled([...this.servers.values()].map((server) => server.close()));
   }
 
@@ -202,25 +203,24 @@ export class McpToolProvider {
       const abort = new AbortController();
       const pending = [...this.servers.values()].filter((server) => !server.connected);
       this.connecting = true;
-      this.phase = { abort, pending, done: this.connectAll(pending, abort.signal) };
+      this.phase = { abort, done: this.connectAll(pending, abort.signal) };
     }
     return this.phase.done;
   }
 
   /**
-   * Cancels the in-flight connect attempt (a user abort mid-connect): the servers it set out
-   * to connect are disconnected, those already done included, and the provider resets to the
-   * unconnected state — the next listTools() reconnects from scratch. A no-op when no attempt
-   * is in flight (an already-connected provider keeps its toolset).
+   * Cancels the in-flight connect phase (a user abort mid-connect). It gives up its own wait
+   * alone: an attempt somebody else waits for goes on, one nobody waits for ends, and a server
+   * already connected stays so. The next listTools() opens a phase for those still missing. A
+   * no-op when no phase is in flight (an already-connected provider keeps its toolset).
    */
   cancelConnect(): void {
     if (this.phase === null || !this.connecting) return;
-    const { abort, pending } = this.phase;
+    const { abort } = this.phase;
     this.phase = null;
     this.connecting = false;
     this.results = [];
     abort.abort();
-    for (const server of pending) server.disconnect();
     this.publish();
   }
 
