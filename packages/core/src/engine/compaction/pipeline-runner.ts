@@ -487,46 +487,6 @@ export async function* executeCompactionPipeline(
       return { status: "aborted", inBandCommittedTurns };
     }
 
-    // Verify destination capacity even for `discard` (e.g. oversized carried user request).
-    const targetMeta = opened.sessionMeta ?? opts.activeContextMeta;
-    const targetWindow = resolveContextWindow(targetMeta?.model_context_window);
-    const targetLimits = computeHeadroomLimits({
-      ...(targetWindow !== undefined ? { contextWindow: targetWindow } : {}),
-      effectiveThreshold: opened.maxContextLength ?? policy.maxContextLength,
-      ...(opened.postTurnRatio !== undefined
-        ? { postTurnRatio: opened.postTurnRatio }
-        : policy.postTurnRatio !== undefined
-          ? { postTurnRatio: policy.postTurnRatio }
-          : {}),
-    });
-    const targetBaseTokens = resolveTargetBaseTokens(
-      opened,
-      opts.activeContextMeta,
-      opts.activeTools,
-      opts.activeBaseTokens,
-    );
-    const discardTotal = estimateFirstRequestTotalTokens({
-      targetBaseTokens,
-      openingMessage: openingMsg,
-      retainedTail: [],
-      extraPendingInputs: [...opts.heldInput],
-    });
-    if (Number.isFinite(targetLimits.windowCeiling) && discardTotal > targetLimits.windowCeiling) {
-      opened.onAbort?.();
-      const errorMessage = "Compacted opening exceeds destination model context window ceiling.";
-      applyCircuitBreakerTransition(opts.compactionState, {
-        kind: "compaction_end",
-        reason,
-        mode: "discard",
-        status: "fatal",
-      });
-      yield* callbacks.emitCompactionEnd(reason, "discard", "fatal", {
-        errorCode: "invalid_input",
-        errorMessage,
-      });
-      return { status: "fatal", errorMessage, inBandCommittedTurns };
-    }
-
     const commitRes = yield* commitClosingSpan({
       reason,
       mode: "discard",
@@ -2070,9 +2030,10 @@ async function* finalizeOpenedContext(args: {
     };
   }
 
-  // Never commit an unusable destination whose mandatory payload exceeds the model's window ceiling.
-  // Retain the current context, report the capacity failure, and do NOT arm no-reclaim.
-  if (exceededWindowCeiling) {
+  // A switch to a model whose window can't hold what it must open with is refused: the user stays
+  // on the model that can. Elsewhere the size is an estimate that ends nothing: the context opens,
+  // and the provider says whether its first request fits.
+  if (exceededWindowCeiling && opts.isModelSwitch) {
     opened.onAbort?.();
     const errorMessage = "Compacted opening exceeds destination model context window ceiling.";
     applyCircuitBreakerTransition(opts.compactionState, {

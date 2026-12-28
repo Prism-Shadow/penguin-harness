@@ -2090,6 +2090,56 @@ describe("what may compact a context by itself", () => {
   const say = (engine: ContextEngine, text: string) =>
     drain(engine.run([userText(text)], { approve: allowAll }));
 
+  it("an estimate never refuses an input: it is sent, and the provider's answer counts", async () => {
+    const llm = new StatefulScriptedLLM([{ messages: [assistantText("read")], requestTotal: 900 }]);
+    const events = await say(engineWith(llm, [], {}), "文".repeat(WINDOW * 2));
+    expect(llm.calls).toHaveLength(1);
+    expect(eventOf(events, "request_end")).toMatchObject({ status: "completed" });
+  });
+
+  it("an input too large behind the history compacts once, and is sent even if it looks too large then", async () => {
+    const llm = new StatefulScriptedLLM([
+      { messages: [assistantText("one")], requestTotal: 3000 },
+      { messages: [assistantText("[summary]sum[/summary]")] },
+    ]);
+    const next = new StatefulScriptedLLM([
+      { messages: [assistantText("read")], requestTotal: 900 },
+    ]);
+    const engine = engineWith(llm, [next], {});
+    await say(engine, "q1");
+    const text = "文".repeat(WINDOW * 2);
+    const events = await say(engine, text);
+    expect(next.calls.map((call) => timesSaid(call, text))).toEqual([1]);
+    expect(eventOf(events, "request_end")).toMatchObject({ status: "completed" });
+  });
+
+  it("the history counts as the provider counted it, not as its characters", async () => {
+    const llm = new StatefulScriptedLLM([
+      { messages: [assistantText("文".repeat(WINDOW * 2))], requestTotal: 5000 },
+      { messages: [assistantText("two")], requestTotal: 5100 },
+    ]);
+    const engine = engineWith(llm, [], {});
+    await say(engine, "q1");
+    expect(eventOf(await say(engine, "q2"), "compaction_begin")).toBeUndefined();
+    expect(llm.calls).toHaveLength(2);
+  });
+
+  it("max_context_length -1: no size compacts, only /compact does", async () => {
+    const llm = new StatefulScriptedLLM([
+      { messages: [assistantText("one")], requestTotal: WINDOW - 100 },
+      { messages: [assistantText("two")], requestTotal: WINDOW },
+      { messages: [assistantText("[summary]sum[/summary]")] },
+    ]);
+    const next = new StatefulScriptedLLM([]);
+    const engine = engineWith(llm, [next], { max_context_length: -1 });
+    await say(engine, "q1");
+    const events = await say(engine, "x".repeat(WINDOW * 8));
+    expect(eventOf(events, "compaction_begin")).toBeUndefined();
+    expect(llm.calls).toHaveLength(2);
+    const manual = await drain(engine.compact({ approve: allowAll }));
+    expect(eventOf(manual, "compaction_end")).toMatchObject({ status: "completed" });
+  });
+
   it("contexts that open without a summary name the running tasks once, and no failed summary", async () => {
     const turnsOf = (k: number) =>
       new StatefulScriptedLLM([

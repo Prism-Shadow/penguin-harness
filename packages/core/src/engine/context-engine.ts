@@ -780,7 +780,7 @@ export class ContextEngine {
       };
       const first = yield* this.startTask(prompt, opts?.userPrompt, task);
       if (!Array.isArray(first)) return first;
-      const input = yield* this.fitWindow(first, task, true);
+      const input = yield* this.makeRoom(first, task, true);
       if (!Array.isArray(input)) return input;
 
       let turn = newTurn(input);
@@ -819,7 +819,7 @@ export class ContextEngine {
               return yield* this.abortRun("max_turns", `reached max turns (${this.maxTurns})`);
             }
             turnsStarted += 1;
-            const input = yield* this.fitWindow(next, task, false);
+            const input = yield* this.makeRoom(next, task, false);
             if (!Array.isArray(input)) return input;
             turn = newTurn(input);
             break;
@@ -960,9 +960,8 @@ export class ContextEngine {
       this.fromCompaction &&
       this.localTurns.length === 0 &&
       this.retainedTurns.length > 0 &&
-      this.compaction !== undefined &&
-      this.compaction.mode !== "discard" &&
-      this.deps.openNextContext !== undefined &&
+      this.compactsBySize() &&
+      this.compaction?.mode !== "discard" &&
       !input.some(isToolOutput) &&
       this.exceedsHardLimit(input)
     ) {
@@ -971,41 +970,38 @@ export class ContextEngine {
     return input;
   }
 
+  /** Whether the context's size may start a compaction: a threshold is set and the breaker has not paused it. */
+  private compactsBySize(): boolean {
+    const settings = this.compaction;
+    return (
+      settings !== undefined &&
+      settings.maxContextLength > 0 &&
+      this.deps.openNextContext !== undefined &&
+      !compactionPaused(settings, this.compactionState)
+    );
+  }
+
   /**
-   * Keeps a turn's input inside the model's window. An input that would not fit behind the
-   * context's history compacts the context first; when it does not fit even then, no request
-   * goes out: a `request_begin`/`request_end` pair says why, and the run ends with the input
-   * held. A context in `discard` mode is dropped here only where a discard may be: at the very
-   * start of a Task, with no tool output to answer.
+   * Compacts the context ahead of an input that looks too large for the window behind it.
+   * Returns what to send, or a cut-off when the user stopped the compaction. The size is an
+   * estimate, so this only brings a compaction forward: whatever comes of it is sent, and the
+   * provider has the last word (a refusal is handed off, see `Next`). A context in `discard` mode
+   * is dropped here only where a discard may be: at the very start of a Task, with no tool output
+   * to answer.
    */
-  private async *fitWindow(
+  private async *makeRoom(
     input: AmspRecord[],
     task: Task,
     firstTurn: boolean,
   ): AsyncGenerator<AmspRecord, AmspRecord[] | RunCutoff> {
-    if (!this.exceedsWindow(input)) return input;
-    let fitted: AmspRecord[] = input;
     const mayCompact =
-      this.compaction !== undefined &&
-      this.deps.openNextContext !== undefined &&
+      this.compactsBySize() &&
+      !this.compactionState.noReclaimArmed &&
       this.retainedTurns.length + this.localTurns.length > 0 &&
-      (this.compaction.mode !== "discard" ||
+      (this.compaction?.mode !== "discard" ||
         (firstTurn && this.taskEnds(input.some(isToolOutput))));
-    if (mayCompact) {
-      const shed = yield* this.shedContext(input, task);
-      if (!Array.isArray(shed)) return shed;
-      if (!this.exceedsWindow(shed)) return shed;
-      fitted = shed;
-    }
-    const error = {
-      errorCode: "invalid_input" as const,
-      errorMessage:
-        "Input exceeds model context window ceiling with no evictable conversation history.",
-    };
-    yield* this.emit(requestBegin(this.levelFor(this.llm)));
-    yield* this.emit(requestEnd("fatal", error));
-    this.carryOver = fitted;
-    return { kind: "llm_failure", ...error };
+    if (!mayCompact || !this.exceedsWindow(input)) return input;
+    return yield* this.shedContext(input, task);
   }
 
   /**
@@ -2363,16 +2359,6 @@ export class ContextEngine {
         extraPendingInputs,
         protectRetainedTail: true,
       });
-      if (fitted.exceededWindowCeiling) {
-        next.onAbort?.();
-        const errorMessage =
-          "Refusal hand-off opening exceeds destination model context window ceiling.";
-        fail();
-        yield* this.emit(
-          compactionEnd({ ...span, status: "fatal", errorCode: "invalid_input", errorMessage }),
-        );
-        return { errorMessage };
-      }
       opening = ensureHarnessSender(fitted.openingMessage);
       kept = fitted.retainedTail;
       if (fitted.exceededHardLimit) noReclaimFloor = fitted.minimalTotal;
@@ -2621,18 +2607,17 @@ export class ContextEngine {
     return this.estimateWith(this.retainedTurns, input) > hardLimit;
   }
 
-  /** Whether `input` would not fit the model's window behind the context's history. */
+  /**
+   * Whether `input` looks too large for the model's window behind the context's history. The
+   * history is what the provider counted for the latest turn, its reply included; only what came
+   * after it is estimated, and all of a context no request completed on yet.
+   */
   private exceedsWindow(input: readonly AmspRecord[]): boolean {
     const { windowCeiling } = this.headroomLimits();
-    if (!Number.isFinite(windowCeiling)) return false;
-    const turns = [...this.retainedTurns, ...this.localTurns];
-    if (turns.length === 0) {
-      const base = this.baseTokens(this.llm, this.contextMeta);
-      return base + approximateMessagesTokens([...input]) > windowCeiling;
+    if (this.lastRequestTotal > 0) {
+      return this.lastRequestTotal + approximateMessagesTokens([...input]) > windowCeiling;
     }
-    // The outputs an input answers calls with are counted with the turn that made the calls.
-    const uncounted = turns.at(-1)!.toolOutputs.length === 0 ? input.filter(isToolOutput) : [];
-    return this.estimateWith(turns, input) + approximateMessagesTokens(uncounted) > windowCeiling;
+    return this.estimateWith(this.retainedTurns, input) > windowCeiling;
   }
 
   private estimateWith(turns: CanonicalTurn[], input: readonly AmspRecord[]): number {
