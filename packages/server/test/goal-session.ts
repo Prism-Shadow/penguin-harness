@@ -165,7 +165,9 @@ export class GoalSession {
       sessions: this.sessions,
       channels: this.channels,
       sources: new SessionSources(),
-      loader: createCoreSessionLoader(this.root),
+      loader: createCoreSessionLoader(this.root, (projectId, agentId) =>
+        createAgent({ root: this.root, projectId, agentId }),
+      ),
       recorder: { record: async () => {} },
       log: () => {},
       root: this.root,

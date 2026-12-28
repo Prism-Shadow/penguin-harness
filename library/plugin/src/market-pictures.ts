@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile, sniffIconFormat, userAgent } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { readCapped } from "./market.js";
 import { fetchWithFallback } from "./mirror-fetch.js";
 import { pluginProxyMirrors } from "./registry.js";
@@ -71,7 +72,7 @@ export interface MarketPicturesOptions {
   /** The deployment's mirror rules, read per fetch. */
   proxy?: () => readonly PluginProxyRule[];
   fetchImpl?: typeof fetch;
-  now?: () => number;
+  clock?: Clock;
   /** Hears a picture refused, or a copy that could not be written. */
   log?: (line: string) => void;
 }
@@ -107,7 +108,7 @@ export function marketPictures({
   dir,
   proxy = () => [],
   fetchImpl = fetch,
-  now = Date.now,
+  clock = systemClock,
   log = () => undefined,
 }: MarketPicturesOptions): MarketPictures {
   const inFlight = new Map<string, Promise<MarketPicture | null>>();
@@ -216,7 +217,7 @@ export function marketPictures({
     if (revalidating.has(url)) return;
     const work = (async () => {
       const got = await fetchPicture(url, kept.etag);
-      const checkedAt = now();
+      const checkedAt = clock.now().getTime();
       if (got.kind === "picture") await keep(url, { url, etag: got.etag, checkedAt }, got.picture);
       else {
         const etag = got.kind === "unchanged" ? got.etag : kept.etag;
@@ -229,18 +230,18 @@ export function marketPictures({
   const load = async (url: string): Promise<MarketPicture | null> => {
     const kept = await readKept(url);
     if (kept !== null) {
-      if (now() - kept.checkedAt >= MARKET_PICTURE_FRESH_MS) revalidate(url, kept);
+      if (clock.now().getTime() - kept.checkedAt >= MARKET_PICTURE_FRESH_MS) revalidate(url, kept);
       return kept.picture;
     }
     const failed = failedAt.get(url);
-    if (failed !== undefined && now() - failed < PICTURE_RETRY_MS) return null;
+    if (failed !== undefined && clock.now().getTime() - failed < PICTURE_RETRY_MS) return null;
     const got = await fetchPicture(url, null);
     if (got.kind !== "picture") {
-      failedAt.set(url, now());
+      failedAt.set(url, clock.now().getTime());
       return null;
     }
     failedAt.delete(url);
-    await keep(url, { url, etag: got.etag, checkedAt: now() }, got.picture);
+    await keep(url, { url, etag: got.etag, checkedAt: clock.now().getTime() }, got.picture);
     return got.picture;
   };
 

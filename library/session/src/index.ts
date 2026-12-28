@@ -52,6 +52,7 @@ export type {
   PersistentGoalState,
   RuntimeEntry,
   RuntimeSession,
+  RuntimeSubagentResolution,
   SessionBackgroundTasks,
   SwitchModelOpts,
 } from "./session.js";
