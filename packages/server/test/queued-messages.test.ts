@@ -25,6 +25,9 @@
  *   server ends before there is room.
  * - Given a Trace the disk refuses, a message its run was given stays in the database until it is
  *   saved: it comes back when the server dies before that, and does not afterwards.
+ * - Given a Trace that cannot be read, no message is offered and none is dropped: the open page has
+ *   those that come back as soon as it can be, with the Session loaded meanwhile or not, and the
+ *   next server has them when that never was.
  * - Given a message that nobody takes back, the Trace is asked about it once, not each time somebody
  *   opens the conversation; and with a long conversation since, in few steps.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
@@ -498,6 +501,69 @@ describe("messages no run has recorded, across the end of the server", () => {
       expect(await transcript()).toEqual(["the first question", "the next one", "another message"]);
     },
   );
+
+  /** The first state of an open page that names messages which came back. */
+  const comeBack = async (page: { next: () => Promise<Snapshot> }) => {
+    let state = await page.next();
+    while (state.returnedSteering === undefined) state = await page.next();
+    return state.returnedSteering;
+  };
+
+  it("offers a message the Trace holds at no time, and the other once the Trace can be read", async () => {
+    await send("a recorded input", { queueIfBusy: true });
+    await send("never begun", { queueIfBusy: true });
+    noRoom();
+    answer[0]!();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    const next = await afterCrash();
+    const read = vi.spyOn(TraceService.prototype, "readMessagesPage");
+    read.mockRejectedValueOnce(new Error("the file is held"));
+
+    const page = await watch(next.api);
+    expect((await page.next()).returnedSteering).toBeUndefined();
+    expect(await comeBack(page)).toMatchObject([{ text: "never begun" }]);
+    await page.close();
+    expect(await transcript(next.api)).toEqual(["the first question", "a recorded input"]);
+  }, 20_000);
+
+  it("a message stays undecided while the Trace can't be read, through a run and a restart", async () => {
+    answer.forEach((go) => go());
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    await t.deps.manager.shutdown();
+    // Given to a run that recorded nothing: its picture alone, and words that never began.
+    const put = t.deps.db.prepare(
+      "INSERT INTO queued_messages (id, session_id, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?)",
+    );
+    const at = new Date().toISOString();
+    put.run("alone", sid, `{"text":"","images":["${PNG}"],"files":[]}`, `${at}-`, at);
+    put.run("words", sid, '{"text":"waiting","images":[],"files":[]}', `${at}-`, null);
+    const both = [{ id: "alone" }, { id: "words" }];
+    const refuse = () =>
+      vi
+        .spyOn(TraceService.prototype, "readMessagesPage")
+        .mockRejectedValue(new Error("the file is held"));
+
+    refuse();
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+    const one = `/api/sessions/${sid}/steer/words`;
+    expect((await api.get(one)).status).toBe(503);
+    expect((await api.delete(`${one}?read=1`)).status).toBe(503);
+
+    // The next server cannot read it either, until after a run.
+    await restart();
+    const page = await watch();
+    // Not in the millisecond of that look.
+    await new Promise((go) => setTimeout(go, 5));
+    await send("another message");
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+    vi.mocked(TraceService.prototype.readMessagesPage).mockRestore();
+    expect(await comeBack(page)).toMatchObject(both);
+    await page.close();
+    expect((await api.delete(`${one}?read=1`)).status).toBe(204);
+    expect((await snapshot()).returnedSteering).toMatchObject([{ id: "alone" }]);
+  }, 30_000);
 
   it("the Trace is asked once about a message that nobody takes back", async () => {
     await send("still waiting", { queueIfBusy: true });

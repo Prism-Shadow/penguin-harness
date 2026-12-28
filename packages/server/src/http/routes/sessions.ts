@@ -1546,6 +1546,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // once it was delivered to the model (or the id is unknown) — nothing left to take back.
   app.delete("/:sessionId/steer/:steerId", async (c) => {
     const row = resolveSession(c);
+    // A server that has just started has not asked the Trace yet, and knows of none that came back.
+    await deps.manager.settleQueued(row.sessionId);
     const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"), signedIn(c));
     // `read=1`: the caller has the content from the GET below, and is not sent it again.
     if (c.req.query("read") === "1") {
@@ -1561,6 +1563,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // being_taken while another page (`page`, a name it gives itself) is at it.
   app.get("/:sessionId/steer/:steerId", async (c) => {
     const row = resolveSession(c);
+    await deps.manager.settleQueued(row.sessionId);
     const recall = deps.manager.returnedMessage(
       row.sessionId,
       pathParam(c, "steerId"),

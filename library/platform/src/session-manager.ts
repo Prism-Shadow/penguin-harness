@@ -580,6 +580,8 @@ const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
 /** How long a returned message is the page's that read it last: a page asks again every minute. */
 const TAKING_MS = 3 * 60 * 1000;
+/** How long after a look into the Trace that failed the next one follows ({@link SessionManager.lookAgain}). */
+const LOOK_AGAIN_MS = 3000;
 /** How often the rows of subagents that the database's disk refused are written again. */
 const REFUSED_ROWS_RETRY_MS = 3000;
 
@@ -645,6 +647,15 @@ function waitingInfo(id: string, recall: RecallStore): PendingSteeringInfo {
   };
 }
 
+/** The messages a loaded Session has in its queues, has handed back or has given to its run. */
+function idsWith(entry: RuntimeEntry): Set<string> {
+  return new Set([
+    ...entry.followUps.map((f) => f.id),
+    ...[...entry.pendingSteering, ...entry.returnedSteering].map((p) => p.info.id),
+    ...entry.takenMessages,
+  ]);
+}
+
 /** Whether `by` may take a message back that no run delivered: its sender, or anybody when it has none. */
 function belongsTo(message: PendingSteeringEntry, by: string | undefined): boolean {
   return message.sender === null || message.sender === by;
@@ -689,9 +700,14 @@ function isInPlaceHandoff(msg: AmspRecord, sessionId: string): boolean {
  * Whether these main-session records hold a message a run was given (see QueuedMessage). A Task's
  * input keeps the record it was sent as, timestamp included. Steering is recorded as a new text
  * around the same words when it is delivered, and so is a message of attachments alone, as the
- * paths they were stored under: those two are known by the time the run was given them.
+ * paths they were stored under: those two are known by the time the run was given them. `until`: a
+ * time by which that run was over. What was recorded later is of another message.
  */
-function recordsMessage(records: readonly AmspRecord[], message: QueuedMessage): boolean {
+function recordsMessage(
+  records: readonly AmspRecord[],
+  message: QueuedMessage,
+  until?: string,
+): boolean {
   const { sentAt, takenAt, recall } = message;
   return records.some((m) => {
     const p = m.payload as { type?: string; role?: string; text?: string };
@@ -701,6 +717,7 @@ function recordsMessage(records: readonly AmspRecord[], message: QueuedMessage):
       p.type === "text" &&
       takenAt !== null &&
       m.timestamp >= takenAt &&
+      (until === undefined || m.timestamp <= until) &&
       (recall.text === "" || parseUserSteeringText(p.text ?? "")?.includes(recall.text) === true)
     );
   });
@@ -852,6 +869,10 @@ export class SessionManager {
    * becomes of them from here on is on their rows ({@link settleTaken}).
    */
   private readonly settled = new Set<string>();
+  /** Messages the Trace could not be asked about so far, and when that was first tried. */
+  private readonly undecided = new Map<string, string>();
+  /** The next look for each Session that has such messages ({@link lookAgain}). */
+  private readonly looks = new Map<string, NodeJS.Timeout>();
   /** Which page is taking a returned message, and until when no other one may ({@link returnedMessage}). */
   private readonly takers = new Map<string, { page: string; until: number }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
@@ -1108,22 +1129,88 @@ export class SessionManager {
   }
 
   /**
-   * Decides, for a Session that is not loaded, about the messages its last run was given and is
-   * not known to have recorded: the process ended in between. The Trace has the last word. A
-   * message it holds was sent, and its row goes; one it does not hold waits again, for the
-   * composer to take back. Never both, so nothing is sent twice.
+   * Decides about the messages a Session's last run was given and is not known to have recorded:
+   * the process ended in between. The Trace has the last word. A message it holds was sent, and
+   * its row goes; one it does not hold waits again, for the composer to take back. Never both, so
+   * nothing is sent twice. For a loaded Session that is what no look into the Trace could decide
+   * before; what is in its queues, or given to its run, is not in question.
    */
   async settleQueued(sessionId: string): Promise<void> {
-    if (!this.entries.has(sessionId)) await this.settleTaken(sessionId);
+    const entry = this.entries.get(sessionId);
+    await this.settleTaken(sessionId, [], entry && idsWith(entry));
+    const now = this.entries.get(sessionId);
+    if (now) this.takeInLeftBehind(now);
   }
 
-  /** `held`: records of this Session that wait for the disk. The messages among them stay as they are. */
-  private async settleTaken(sessionId: string, held: readonly AmspRecord[] = []): Promise<void> {
+  /** Hands back what a loaded Session does not have yet of the messages its rows hold; answers which. */
+  private takeInLeftBehind(entry: RuntimeEntry): PendingSteeringEntry[] {
+    const known = idsWith(entry);
+    const back = this.leftBehind(entry.sessionId).filter((p) => !known.has(p.info.id));
+    if (back.length > 0) entry.returnedSteering = [...entry.returnedSteering, ...back];
+    return back;
+  }
+
+  /**
+   * After a look into the Trace that failed: tries again until one succeeds, for as long as the
+   * Session is loaded or a page may have it open, and tells the pages what comes back by it. Once
+   * neither is so, the next page to open the Session asks.
+   */
+  private lookAgain(sessionId: string): void {
+    if (this.closed || this.looks.has(sessionId)) return;
+    const look = async (): Promise<void> => {
+      this.looks.delete(sessionId);
+      if (!this.entries.has(sessionId) && !this.deps.channels.peek(sessionId)) return;
+      await this.settleQueued(sessionId);
+      if (this.closed || this.looks.has(sessionId)) return;
+      const entry = this.entries.get(sessionId);
+      if (entry) return this.publishState(entry, entry.status, this.idleQuiescent.get(entry));
+      const back = this.leftBehind(sessionId).map((p) => p.info);
+      if (back.length === 0) return;
+      const state = this.statusOf(sessionId);
+      this.deps.channels.peek(sessionId)?.publish(
+        {
+          type: "task_state",
+          state,
+          ...(state === "idle" ? { quiescent: this.isQuiescent(sessionId) } : {}),
+          queued: 0,
+          returnedSteering: back,
+        } satisfies SessionServerEvent,
+        "server_event",
+      );
+    };
+    const timer = setTimeout(() => {
+      look().catch((err: unknown) => {
+        this.log(
+          `[session] messages of ${sessionId} not looked up again: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    }, LOOK_AGAIN_MS);
+    timer.unref?.();
+    this.looks.set(sessionId, timer);
+  }
+
+  private stopLooks(): void {
+    for (const timer of this.looks.values()) clearTimeout(timer);
+    this.looks.clear();
+  }
+
+  /**
+   * `held`: records of this Session that wait for the disk. The messages among them stay as they
+   * are, and so do those in `known`, which the caller answers for.
+   */
+  private async settleTaken(
+    sessionId: string,
+    held: readonly AmspRecord[] = [],
+    known?: ReadonlySet<string>,
+  ): Promise<void> {
     this.writeOwed();
     // One left waiting by an earlier process is looked up as well: that one may have ended before
     // it could write that a run had been given the message.
     const kept = this.queuedRows(sessionId).filter(
-      (m) => (m.takenAt !== null || !this.settled.has(m.id)) && !recordsMessage(held, m),
+      (m) =>
+        (m.takenAt !== null || !this.settled.has(m.id)) &&
+        !known?.has(m.id) &&
+        !recordsMessage(held, m),
     );
     const row = kept.length > 0 ? this.deps.sessions.findById(sessionId) : null;
     if (row === null) return;
@@ -1131,6 +1218,7 @@ export class SessionManager {
     // input in the Trace and its row still here, and any number of such runs can follow each other.
     const since = kept.reduce((first, m) => (m.sentAt < first ? m.sentAt : first), kept[0]!.sentAt);
     let open = kept;
+    const began = new Date().toISOString();
     try {
       let cursor: MessageCursor | null = null;
       // Each step reads its whole file again, so it goes back four times as far as the one before.
@@ -1144,23 +1232,28 @@ export class SessionManager {
         );
         limit *= 4;
         const records: AmspRecord[] = (page?.messages ?? []).filter((m) => !m.origin?.length);
-        open = open.filter((message) => !recordsMessage(records, message));
+        open = open.filter((m) => !recordsMessage(records, m, this.undecided.get(m.id)));
         // What the run wrote itself has the time it was written; an input has the time it was sent,
         // which says nothing about its place.
         const older = records.some((m) => m.timestamp < since && !isUserMessage(m));
         cursor = open.length > 0 && !older && page?.before ? decodeCursor(page.before) : null;
       } while (cursor);
     } catch (err) {
-      // Undecided until the Trace can be read: neither shown nor forgotten.
-      this.log(
-        `[session] messages of ${sessionId} not settled: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      // Undecided until the Trace can be read: neither shown (see leftBehind) nor forgotten.
+      if (kept.some((m) => !this.undecided.has(m.id))) {
+        this.log(
+          `[session] messages of ${sessionId} not settled: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      for (const { id } of kept) if (!this.undecided.has(id)) this.undecided.set(id, began);
+      this.lookAgain(sessionId);
       return;
     }
     for (const message of kept) {
       if (!open.includes(message)) this.updateQueued(message.id, "gone");
       else if (message.takenAt !== null) this.updateQueued(message.id, { takenAt: null });
       this.settled.add(message.id);
+      this.undecided.delete(message.id);
     }
   }
 
@@ -1169,7 +1262,7 @@ export class SessionManager {
    * could not be saved, a context that could not be opened), and core holds none of that for the
    * next run. A message that is neither in the Trace nor waiting for the disk goes back to its
    * sender, and out of what the conversation shows of `input`, the run's own. One the Trace could
-   * not be asked about keeps its row, for the next load to decide. Answers whether any went back.
+   * not be asked about keeps its row, for a later look to decide. Answers whether any went back.
    */
   private async returnUnrecorded(
     entry: RuntimeEntry,
@@ -1184,8 +1277,7 @@ export class SessionManager {
       await this.settleTaken(entry.sessionId, held);
       entry.takenMessages = given.filter((m) => recordsMessage(held, m)).map((m) => m.id);
       const sentAt = new Map(given.map((m) => [m.id, m.sentAt]));
-      const back = this.leftBehind(entry.sessionId).filter((p) => sentAt.has(p.info.id));
-      entry.returnedSteering = [...entry.returnedSteering, ...back];
+      const back = this.takeInLeftBehind(entry);
       if (back.some((p) => input.some((m) => m.timestamp === sentAt.get(p.info.id))))
         entry.pendingInputs = entry.pendingInputs.filter((m) => !input.includes(m));
       return back.length > 0;
@@ -1197,10 +1289,13 @@ export class SessionManager {
     }
   }
 
-  /** What an earlier runtime's queues left behind for this Session, oldest first (see QueuedMessages). */
+  /**
+   * What an earlier runtime's queues left behind for this Session, oldest first (see
+   * QueuedMessages). Without what the Trace has not been asked about: it may hold the message.
+   */
   private leftBehind(sessionId: string): PendingSteeringEntry[] {
     return this.queuedRows(sessionId)
-      .filter((m) => m.takenAt === null)
+      .filter((m) => m.takenAt === null && this.settled.has(m.id))
       .map(({ id, recall, sender }) => ({
         info: waitingInfo(id, recall),
         input: [],
@@ -2852,11 +2947,20 @@ export class SessionManager {
         return left.recall;
       }
     }
+    this.assertDecided(sessionId, steerId, by);
     throw new HttpError(
       409,
       "not_pending",
       "This steering message was already delivered to the model and can no longer be recalled.",
     );
+  }
+
+  /** Not "gone", which a page believes for good, of a message that the Trace could not be asked about: 503. */
+  private assertDecided(sessionId: string, id: string, by: string | undefined): void {
+    if (!this.undecided.has(id)) return;
+    const row = this.queuedRows(sessionId).find((m) => m.id === id);
+    if (row !== undefined && (row.sender === null || row.sender === by))
+      throw new HttpError(503, "not_settled", "The conversation can't be read now. Try again.");
   }
 
   /**
@@ -2870,8 +2974,10 @@ export class SessionManager {
   returnedMessage(sessionId: string, id: string, by?: string, page = ""): RecallStore {
     const returned = this.entries.get(sessionId)?.returnedSteering ?? this.leftBehind(sessionId);
     const message = returned.find((p) => p.info.id === id && belongsTo(p, by));
-    if (message === undefined)
+    if (message === undefined) {
+      this.assertDecided(sessionId, id, by);
       throw new HttpError(409, "not_pending", "This message is no longer here to be taken back.");
+    }
     const taker = this.takers.get(id);
     if (taker !== undefined && taker.page !== page && taker.until > Date.now())
       throw new HttpError(409, "being_taken", "Another page is taking this message back.");
@@ -3313,6 +3419,7 @@ export class SessionManager {
    */
   detach(): void {
     clearInterval(this.sweepTimer);
+    this.stopLooks();
     clearTimeout(this.refusedRowsTimer);
   }
 
@@ -3341,6 +3448,7 @@ export class SessionManager {
   async shutdown(timeoutMs = 5000): Promise<void> {
     this.closed = true;
     clearInterval(this.sweepTimer);
+    this.stopLooks();
     this.writeOwed();
     clearTimeout(this.refusedRowsTimer);
     const pending = this.releasedFor(() => true);
