@@ -11,7 +11,7 @@ async function open(page, path, { locale = "en", width = 1440, height = 900 } = 
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  await expect(page.locator(".rp-details").first()).toBeAttached();
+  await expect(page.locator(".map[data-ready]")).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
 

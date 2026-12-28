@@ -927,7 +927,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         done === all ? "Works from end to end" : `${done} of ${all} steps work`,
       tested: "checked on every change",
       untested: "no automatic check yet",
-      missing: "Missing: ",
+      missing: "Missing",
     },
     lessons: {
       title: "What we learned",
