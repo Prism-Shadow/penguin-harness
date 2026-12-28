@@ -10,7 +10,7 @@ export const hookConsent: Migration = {
     // because the declarative track may already have created it (RE-RUNNABLE in index.ts).
     db.exec(`
       CREATE TABLE IF NOT EXISTS hook_consent (
-        project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+        project_id TEXT NOT NULL,
         agent_id   TEXT NOT NULL,
         guarded    INTEGER NOT NULL DEFAULT 1,
         packages   TEXT NOT NULL,

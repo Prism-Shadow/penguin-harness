@@ -48,6 +48,7 @@ import type {
   ProjectPreinstall,
   ProjectAppSeeds,
   ProjectDataMigrationLedger,
+  ProjectHookConsent,
   ProjectOrgCache,
 } from "./ports.js";
 import type { Schedules, SessionIndex, ProjectSummary } from "@prismshadow/penguin-library-session";
@@ -89,6 +90,7 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly schedules!: Schedules;
   /** Company-mode caches: a destroyed Project takes its organization projections with it. */
   @Use() private readonly orgCache!: ProjectOrgCache;
+  @Use() private readonly hookConsent!: ProjectHookConsent;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   /** What destroying a Project needs of the session runtime — declared at the consumer. */
   @Use() private readonly manager!: ProjectRuns;
@@ -317,7 +319,7 @@ export class ProjectService implements ProjectLifecycle {
    * Project provisioned at signup); active runs are drained first, then the DB and
    * directory are cleared.
    */
-  async deleteProject(userId: string, projectId: string): Promise<SkippedPath[]> {
+  async deleteProject(userId: string, projectId: string, byPerson = false): Promise<SkippedPath[]> {
     this.requireProjectOwner(userId, projectId);
     if (projectId === DEFAULT_PROJECT_ID) {
       throw new HttpError(
@@ -333,7 +335,7 @@ export class ProjectService implements ProjectLifecycle {
         "This is the account's last Project; deleting it would leave no Project available. Create a new Project first.",
       );
     }
-    return this.destroyProject(projectId);
+    return this.destroyProject(projectId, byPerson);
   }
 
   /**
@@ -349,7 +351,7 @@ export class ProjectService implements ProjectLifecycle {
    * failed request. What stays is returned and recorded once, unattributed — the Project is gone,
    * and only an admin can act on its leftovers.
    */
-  async destroyProject(projectId: string): Promise<SkippedPath[]> {
+  async destroyProject(projectId: string, byPerson = false): Promise<SkippedPath[]> {
     const runnings = this.manager.abortProject(projectId);
     if (runnings.length > 0) {
       await Promise.race([
@@ -369,6 +371,7 @@ export class ProjectService implements ProjectLifecycle {
     // names its creator.
     this.agentApi.deleteByProject(projectId);
     this.orgCache.deleteProject(projectId);
+    this.hookConsent.deleteProject(projectId, byPerson);
     this.traceIndex.removeProject(projectId);
     const skipped = await removeTree(projectDir(this.root, projectId));
     // The link at its old place, from the migration or from linkOldPlace, now reaches nothing.

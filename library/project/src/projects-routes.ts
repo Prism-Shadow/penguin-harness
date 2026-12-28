@@ -98,6 +98,7 @@ export function projectsRoutes(deps: ProjectsRouteDeps): Hono<AppEnv> {
     const skipped = await deps.projectService.deleteProject(
       c.var.user.userId,
       requireValidId(c, "projectId"),
+      c.var.byPerson === true,
     );
     if (skipped.length > 0) return c.json(skippedPaths(skipped) satisfies ProjectDeleteResponse);
     return c.body(null, 204);

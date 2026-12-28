@@ -35,6 +35,12 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         composerDescriptionZh:
           "在后台记下你的习惯，并核对任务依赖的信息是否过时。会多用一些 Token。",
         composerCommand: "explore",
+        quickStart: {
+          prompt:
+            "List the dependencies of the project in this Workspace that are a major version behind, and for each one what I have to change in the code to move to the current version.",
+          promptZh:
+            "列出当前工作区项目里落后一个主版本的依赖，并逐个说明：升级到当前版本，代码里要改什么。",
+        },
       },
     ],
     "PluginLibraryModule.hooks": [

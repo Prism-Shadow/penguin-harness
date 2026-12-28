@@ -129,6 +129,8 @@ export class AgentServiceProvider {
         }
         return createAgent(opts);
       },
+      // What it is made with is what counts as agreed, not what a program adds before its first run.
+      agentMade: (projectId: string, agentId: string) => this.hookConsent.view(projectId, agentId),
     });
     this.AgentLifecycle = this.AgentService;
     // The service's own setup ran on its node before the move; its dispose effect (ending the

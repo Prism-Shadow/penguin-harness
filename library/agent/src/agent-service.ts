@@ -203,6 +203,8 @@ export class AgentService implements AgentLifecycle {
     opts: Parameters<typeof coreCreateAgent>[0],
     byPerson: boolean,
   ) => Promise<unknown>;
+  /** Called once a new Agent has everything it was made with; injected by the assembly. */
+  private readonly agentMade?: (projectId: string, agentId: string) => Promise<unknown>;
 
   /** Deletions this process knows, by `${projectId}/${deletionId}`. */
   private readonly deletions = new Map<string, AgentDeletionInfo>();
@@ -874,6 +876,7 @@ export class AgentService implements AgentLifecycle {
       for (const skill of directorySeed) {
         await installSkill(this.root, projectId, agentId, skill);
       }
+      await this.agentMade?.(projectId, agentId);
     } catch (err) {
       // If initialization fails partway through, clean up the directory: an orphaned
       // directory would make retries with this agent id 409 forever.

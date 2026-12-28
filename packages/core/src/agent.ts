@@ -207,6 +207,11 @@ export interface HostedHook extends InstalledHook {
    * stdin (the harness's own win); a throw is recorded as the hook's failure and nothing runs.
    */
   beforeRun?: () => Promise<Record<string, unknown>>;
+  /**
+   * The package's files, by path within it. With them, a command's script and the modules it
+   * imports from the package are run from this content, whatever the files in `dir` hold by then.
+   */
+  files?: Readonly<Record<string, string>>;
 }
 
 /** See {@link CreateAgentOptions.hostedHooks}. */
@@ -1909,6 +1914,7 @@ export class Agent {
     const optionsFor = (hook: HostedHook, timeoutS: number | undefined): ScriptHookOptions => ({
       ...options,
       ...(hook.beforeRun ? { beforeRun: hook.beforeRun } : {}),
+      ...(hook.files ? { files: hook.files } : {}),
       ...(timeoutS !== undefined ? { timeoutS } : {}),
     });
     const stop = installed.flatMap((hook) =>

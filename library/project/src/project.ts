@@ -251,8 +251,12 @@ export abstract class ProjectLifecycle {
   abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
   abstract renameProject(userId: string, projectId: string, name: string): Promise<ProjectSummary>;
   /** Resolves with the entries of the Project's folder the OS refused to remove. */
-  abstract deleteProject(userId: string, projectId: string): Promise<SkippedPath[]>;
-  abstract destroyProject(projectId: string): Promise<SkippedPath[]>;
+  abstract deleteProject(
+    userId: string,
+    projectId: string,
+    byPerson?: boolean,
+  ): Promise<SkippedPath[]>;
+  abstract destroyProject(projectId: string, byPerson?: boolean): Promise<SkippedPath[]>;
   abstract listMembers(userId: string, projectId: string): MemberInfo[];
   abstract addMember(userId: string, projectId: string, targetUserId: string): MemberInfo;
   abstract removeMember(userId: string, projectId: string, targetUserId: string): void;

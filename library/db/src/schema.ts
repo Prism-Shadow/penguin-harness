@@ -391,7 +391,7 @@ CREATE TABLE IF NOT EXISTS org_desk_notices (   -- DERIVED CACHE (company mode):
 );
 CREATE INDEX IF NOT EXISTS idx_org_desk_notices_agent ON org_desk_notices(project_id, org_id, agent_id);
 CREATE TABLE IF NOT EXISTS hook_consent (      -- the hook content a user agreed to, per Agent whose hooks take the user's consent (PRFC-0058); a context of that Agent runs these and never agent_state/hooks/
-  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,                  -- no reference: a row outlives a Project a program deleted, so that one it makes under the same id is no way round the consent
   agent_id   TEXT NOT NULL,
   guarded    INTEGER NOT NULL DEFAULT 1,     -- 0 = a user turned the consent off for this Agent; the row stays so that nothing turns it on again by itself
   packages   TEXT NOT NULL,                  -- JSON { <package>: { content, previous?, by, at } }

@@ -95,3 +95,10 @@ export abstract class ProjectMachines {
 export abstract class ProjectOrgCache {
   abstract deleteProject(projectId: string): void;
 }
+
+/** What users agreed to for the hooks of a Project's Agents; the server's `HookConsent` satisfies it. */
+@Interface()
+export abstract class ProjectHookConsent {
+  /** `byPerson`: a signed-in person deletes it, and not a program with the local API token. */
+  abstract deleteProject(projectId: string, byPerson: boolean): void;
+}

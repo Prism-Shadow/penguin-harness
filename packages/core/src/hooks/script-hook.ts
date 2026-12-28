@@ -41,6 +41,7 @@ import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
 import type { SubagentLimits } from "./confined-subagent.js";
 import type { StopHook, StopHookInput, StopHookResult } from "./stop-hook.js";
+import { fromMemory } from "./from-memory.js";
 import type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 import type { UserPromptHook, UserPromptHookInput, UserPromptHookResult } from "./prompt-hook.js";
 
@@ -69,6 +70,8 @@ export interface RunHookScriptOptions {
    * unconfined. Absent = unconfined (SDK/CLI standalone use).
    */
   confine?: (argv: readonly string[]) => ConfinedSpawn;
+  /** The package's files as the host holds them: the script runs from these and not from the disk (see from-memory.ts). */
+  files?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -84,7 +87,10 @@ export async function runHookScript(
   const timeoutMs = (opts.timeoutS ?? DEFAULT_HOOK_TIMEOUT_S) * 1000;
   // Confined before anything is spawned, so a policy nothing can enforce is the hook's
   // failure and not a script running outside the sandbox.
-  const argv = [process.execPath, script];
+  const held = opts.files
+    ? fromMemory(script, opts.cwd ?? path.dirname(script), opts.files)
+    : { args: [script], ahead: "" };
+  const argv = [process.execPath, ...held.args];
   let confined: ConfinedSpawn;
   try {
     confined = opts.confine ? opts.confine(argv) : { argv };
@@ -161,6 +167,7 @@ export async function runHookScript(
     child.stdin.on("error", () => {
       // A script that exits without reading stdin closes the pipe; the exit code says the rest.
     });
+    child.stdin.write(held.ahead);
     child.stdin.end(`${JSON.stringify(input)}\n`);
   });
 }
@@ -275,6 +282,8 @@ export interface ScriptHookOptions {
   confineSpawn?: () => SpawnConfiner | null;
   /** The host's say before every run (see {@link HostedHook.beforeRun}): a throw keeps the script from running and is the hook's failure. */
   beforeRun?: () => Promise<Record<string, unknown>>;
+  /** See {@link HostedHook.files}. */
+  files?: Readonly<Record<string, string>>;
   /** The Session's Workspace and scratchpad, the confiner's scope; absent = the package directory stands in for the Workspace. */
   scope?: { workspaceDir: string; scratchpadDir?: string };
 }
@@ -301,6 +310,7 @@ function scriptRunner(
       { ...fromHost, ...input },
       {
         cwd: dir,
+        ...(opts.files ? { files: opts.files } : {}),
         ...(opts.timeoutS !== undefined ? { timeoutS: opts.timeoutS } : {}),
         ...(signal ? { signal } : {}),
         ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend() } : {}),

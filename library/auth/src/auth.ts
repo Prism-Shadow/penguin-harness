@@ -98,5 +98,5 @@ export abstract class Admin {
   /** `byProgram` says that no person's sign-in is behind the call; the same for a reset. */
   abstract createUser(userId: string, password: string, byProgram: boolean): Promise<UserInfo>;
   abstract resetPassword(userId: string, password: string, byProgram: boolean): Promise<void>;
-  abstract deleteUser(userId: string): Promise<void>;
+  abstract deleteUser(userId: string, byPerson?: boolean): Promise<void>;
 }

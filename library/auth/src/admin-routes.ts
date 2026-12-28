@@ -74,7 +74,7 @@ export function adminUsersRoutes(deps: AdminRouteDeps): Hono<AppEnv> {
   });
 
   app.delete("/:userId", async (c) => {
-    await deps.adminService.deleteUser(pathParam(c, "userId"));
+    await deps.adminService.deleteUser(pathParam(c, "userId"), c.var.byPerson === true);
     return c.body(null, 204);
   });
 

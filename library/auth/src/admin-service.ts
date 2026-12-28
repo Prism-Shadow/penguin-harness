@@ -116,7 +116,7 @@ export class AdminService implements Admin {
   }
 
   /** Delete user: the built-in admin cannot be deleted; owned Projects (including data directories) are deleted along with it. */
-  async deleteUser(userId: string): Promise<void> {
+  async deleteUser(userId: string, byPerson = false): Promise<void> {
     const target = this.users.findById(userId);
     if (!target) {
       throw new HttpError(404, "user_not_found", `User does not exist: ${userId}.`);
@@ -125,7 +125,7 @@ export class AdminService implements Admin {
       throw new HttpError(409, "cannot_delete_admin", "The built-in admin cannot be deleted.");
     }
     for (const project of this.projects.listByOwner(userId)) {
-      await this.projectService.destroyProject(project.projectId);
+      await this.projectService.destroyProject(project.projectId, byPerson);
     }
     this.users.delete(userId); // project_members / ui_prefs cascade-deleted
     // The session rows went with the user row (ON DELETE CASCADE), so this is about the

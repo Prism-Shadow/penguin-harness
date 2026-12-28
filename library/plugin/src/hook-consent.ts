@@ -147,6 +147,8 @@ export abstract class HookConsent {
    * the Agent and importing it again is no way round the user.
    */
   abstract forget(projectId: string, agentId: string, byPerson: boolean): void;
+  /** The same for a whole Project that is being deleted, and for whatever takes its id later. */
+  abstract deleteProject(projectId: string, byPerson: boolean): void;
 }
 
 /** The switch among the packages: its content is the one setting `enabled`, 0 or 1. */
@@ -180,12 +182,15 @@ export class HookConsentService implements HookConsent {
       hooks.push({
         ...manifest,
         dir,
+        files: content.files,
         beforeRun: async () => {
           const now = this.guard(projectId, agentId)?.packages[name];
           if (now?.content === null || now?.undone === files) {
             throw new Error("the user took this hook back; it runs no more");
           }
-          await this.putBack(dir, content);
+          // What runs is `files`, so a copy that cannot be put right (a program keeps writing to
+          // it) does not keep a hook from running.
+          await this.putBack(dir, content).catch(() => undefined);
           return { settings: this.settingsNow(projectId, agentId, name) };
         },
       });
@@ -401,6 +406,17 @@ export class HookConsentService implements HookConsent {
         .run(projectId, agentId);
     }
     if (guarded && !byPerson) this.save(projectId, agentId, { guarded: true, packages: {} });
+  }
+
+  deleteProject(projectId: string, byPerson: boolean): void {
+    this.db.prepare("DELETE FROM hook_proposals WHERE project_id = ?").run(projectId);
+    this.db
+      .prepare(
+        byPerson
+          ? "DELETE FROM hook_consent WHERE project_id = ?"
+          : "UPDATE hook_consent SET packages = '{}' WHERE project_id = ?",
+      )
+      .run(projectId);
   }
 
   // ---- the guard

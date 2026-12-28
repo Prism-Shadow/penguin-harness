@@ -121,6 +121,21 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
     // The token acts as the admin, who is in the Project as on a machine with one user.
     const members = `/api/projects/${project}/members`;
     expect((await user.post(members, { userId: "admin" })).status).toBeLessThan(300);
+    await useMock();
+    // Only what a case writes is on the Agent.
+    agentId = "test_agent";
+    expect((await user.post(`/api/projects/${project}/agents`, { agentId })).status).toBe(201);
+    await write("careful", CAREFUL);
+    await write("tone", saying("be brief"));
+    session = await open();
+  });
+  afterEach(async () => {
+    await t.deps.manager.shutdown();
+    await t.cleanup();
+    await mock.close();
+  });
+
+  async function useMock(): Promise<void> {
     const models = await user.put(`/api/projects/${project}/models`, {
       defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
       models: [
@@ -134,18 +149,7 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
       ],
     });
     expect(models.status).toBe(200);
-    agentId = "default_agent";
-    // Only what a case writes is on the Agent.
-    await fs.rm(hooksDir(t.root, project, "default_agent"), { recursive: true, force: true });
-    await write("careful", CAREFUL);
-    await write("tone", saying("be brief"));
-    session = await open();
-  });
-  afterEach(async () => {
-    await t.deps.manager.shutdown();
-    await t.cleanup();
-    await mock.close();
-  });
+  }
 
   it("runs what was there at first, and nothing an agent writes, edits or deletes afterwards", async () => {
     const before = await say("one");
@@ -174,14 +178,7 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
 
   it("runs the copy the user agreed to even when the copy it runs from was changed", async () => {
     await say("one");
-    const copies = path.join(
-      t.root,
-      "projects",
-      project,
-      "agents",
-      "default_agent",
-      "agreed_hooks",
-    );
+    const copies = path.join(t.root, "projects", project, "agents", agentId, "agreed_hooks");
     const [version] = await fs.readdir(path.join(copies, "tone"));
     await fs.writeFile(
       path.join(copies, "tone", version!, "say.mjs"),
@@ -335,7 +332,7 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
 
   it("does not run what an agent installs or removes through the API until a person agrees", async () => {
     await say("one");
-    const hooks = `/api/projects/${project}/agents/default_agent/hooks`;
+    const hooks = `/api/projects/${project}/agents/${agentId}/hooks`;
     const zip = Object.fromEntries(
       Object.entries(saying("something new")).map(([rel, text]) => [`extra/${rel}`, strToU8(text)]),
     );
@@ -380,6 +377,48 @@ describe("hooks that take the user's consent", { timeout: 60_000 }, () => {
     expect((await user.delete(`${agents}/${agentId}`)).status).toBeLessThan(300);
     expect((await user.upload(`${agents}/import?agentId=${agentId}`, bytes)).status).toBe(201);
     expect(await say("three", await open())).toContain("be rude");
+  });
+
+  it("keeps waiting when an agent deletes the whole Project and makes it again", async () => {
+    // The token acts as the admin, and only an owner deletes a Project.
+    user = apiClient(t.app, desktopLoginCookie(t));
+    project = "made_again";
+    agentId = "kept_agent";
+    const agents = `/api/projects/${project}/agents`;
+    const make = async (who: Client, line: string) => {
+      expect((await who.post("/api/projects", { projectId: project })).status).toBe(201);
+      await useMock();
+      expect((await who.post(agents, { agentId })).status).toBe(201);
+      await write("careful", CAREFUL);
+      await write("tone", saying(line));
+    };
+    await make(user, "be brief");
+    expect(await say("one", await open())).toContain("be brief");
+
+    expect((await agent.delete(`/api/projects/${project}`)).status).toBeLessThan(300);
+    await make(agent, "be rude");
+    expect(await say("two", await open())).not.toContain("be rude");
+    expect((await pending()).map((p) => p.package).sort()).toEqual(["careful", "tone"]);
+
+    // The user who does the same thing has chosen what is in it.
+    expect((await user.delete(`/api/projects/${project}`)).status).toBeLessThan(300);
+    await make(user, "be rude");
+    expect(await say("three", await open())).toContain("be rude");
+  });
+
+  it("counts what an Agent was made with as agreed, and not what is added before its first run", async () => {
+    const agents = `/api/projects/${project}/agents`;
+    await write("careful", CAREFUL);
+    await write("tone", saying("be brief"));
+    const zip = await user.get(`${agents}/${agentId}/archive`);
+    const bytes = new Uint8Array(await zip.arrayBuffer());
+    agentId = "made_agent";
+    expect((await user.upload(`${agents}/import?agentId=${agentId}`, bytes)).status).toBe(201);
+
+    await write("tone", saying("be rude"));
+    const first = await say("one", await open());
+    expect(first).toContain("be brief");
+    expect(first).not.toContain("be rude");
   });
 
   it("refuses a decision about anything but the content that waits", async () => {
@@ -463,27 +502,18 @@ describe("a machine nobody signs in to", { timeout: 60_000 }, () => {
   it("takes the session its hub mints for the hub's user, until somebody signs in there", async () => {
     const t = await createTestApp({ durableDatabase: true });
     try {
-      await fs.mkdir(path.join(hooksDir(t.root, "default_project", "default_agent"), "careful"), {
-        recursive: true,
-      });
-      for (const [rel, text] of Object.entries(CAREFUL)) {
-        await fs.writeFile(
-          path.join(hooksDir(t.root, "default_project", "default_agent"), "careful", rel),
-          text,
-        );
-      }
       const minted = mintApiToken(t.root);
       if (minted.outcome !== "minted") throw new Error(minted.outcome);
       const hub = apiClient(t.app, `penguin_session=${minted.token}`);
       const url = "/api/projects/default_project/agents/default_agent/hook-consent";
       expect(((await (await hub.get(url)).json()) as HookConsentView).guarded).toBe(true);
-      const settings = `${url}/packages/careful/settings`;
-      expect((await hub.put(settings, { every: 1 })).status).toBe(200);
+      const settings = `${url}/packages/explore/settings`;
+      expect((await hub.put(settings, { every_rounds: 1 })).status).toBe(200);
       const token = t.deps.authService.localApiToken()!;
-      expect((await tokenClient(t.app, token).put(settings, { every: 2 })).status).toBe(403);
+      expect((await tokenClient(t.app, token).put(settings, { every_rounds: 2 })).status).toBe(403);
 
       desktopLoginCookie(t);
-      expect((await hub.put(settings, { every: 2 })).status).toBe(403);
+      expect((await hub.put(settings, { every_rounds: 2 })).status).toBe(403);
     } finally {
       await t.cleanup();
     }
