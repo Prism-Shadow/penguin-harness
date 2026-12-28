@@ -828,25 +828,30 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       prompt: (url: string) =>
         `请先读完 ${url} ，这是 PenguinHarness 的技术全览图：功能、代码、命令、插件和仓库都在里面。\n\n读完后用几句话告诉我它由哪些部分组成，再问我想做什么。`,
     },
-    /** Part 1: the block diagram, and the numbers under it. */
+    /** Part 1: PenguinHarness in one picture, the loop with the features around it. */
     features: {
-      title: "核心功能",
-      base: {
-        title: "共用底座",
-        parts: [
-          { id: "engine/core", name: "Agent 引擎" },
-          { id: "engine/server", name: "服务端" },
-          { id: "engine/ui", name: "界面组件" },
-          { id: "engine/amsp", name: "AMSP 对话协议" },
-          { id: "engine/mmsp", name: "MMSP 模型协议" },
-        ],
+      title: "全貌",
+      loop: {
+        engine: "Agent 引擎",
+        where: "在你的电脑，或一台远程机器上",
+        model: "模型",
+        modelNote: "由你选，各家都能接",
+        call: "调用工具",
+        again: "直到做完",
+        result: "看到结果",
+        tools: "工具",
+        hands: { shell: "命令行", files: "读写文件", subagents: "子 Agent" },
+        trace: "Trace",
+        traceNote: "每一步都记下，重启后接着做",
       },
-      numbers: {
-        features: "个核心功能",
-        lines: "行代码",
-        packages: "个包和库",
-        commands: "条 CLI 命令",
-        skills: "个 Skill",
+      /** How each group meets the loop, on its arrow. */
+      ways: {
+        manage: "谁来做，在哪做",
+        ask: "交代任务",
+        answer: "回答",
+        work: "和你共用",
+        wake: "叫它开工",
+        core: "提供模型和插件，记下花费",
       },
     },
     /** Part 2: one idea to a figure. Claims and sentences are the places' own. */

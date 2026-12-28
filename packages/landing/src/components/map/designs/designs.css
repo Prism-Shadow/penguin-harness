@@ -16,20 +16,23 @@
 .dg + .dg {
   margin-top: 1rem;
 }
-.dg {
+.dg,
+.ft {
   --dg-ink: #6b7280;
   --dg-line: #b4bac4;
   --dg-fill: #f3f4f6;
   --dg-accent: var(--color-brand-600);
   --dg-accent-ink: var(--color-brand-700);
   --dg-accent-fill: color-mix(in srgb, var(--color-brand-600) 9%, var(--map-raised));
+}
+.dg {
   display: grid;
   align-items: center;
   gap: 1.5rem 2.5rem;
   grid-template-columns: 17rem minmax(0, 1fr);
   scroll-margin-top: 5rem;
 }
-:root.dark .dg {
+:root.dark :is(.dg, .ft) {
   --dg-ink: #9a9a9a;
   --dg-line: #5c5c5c;
   --dg-fill: #282828;
