@@ -339,6 +339,12 @@ function Row({
         <tr role="row" className="sf-detail" id={detail}>
           <td role="cell" colSpan={COLUMNS}>
             <div>
+              {print.goal && (
+                <p className="sf-goal">
+                  <b>{words.goal}</b>
+                  {print.goal[locale]}
+                </p>
+              )}
               <MadeOf print={print} locale={locale} />
               <dl className="sf-documents">
                 {(["person", "agent"] as const).map((user) => (
