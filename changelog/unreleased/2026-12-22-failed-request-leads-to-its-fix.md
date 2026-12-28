@@ -15,6 +15,7 @@ When a model request fails, its line now says what happened in one sentence, wha
 - Another model chosen from the failed request's line gets the message at once. After a model chosen elsewhere, the line's button is Retry.
 - Too many requests, no answer, no connection, and a provider in trouble lead to Retry, after the number of attempts.
 - A rate limit is never called an empty account, also where a provider, like Google, words both alike.
+- A key is not blamed where a provider answers an empty account, a used-up quota or a missing model with the code for a rejected key.
 - An account whose quota is used up is called that, since it may have no credit left or a limit of its own.
 - A model that the account may not use, or that is asked through the wrong endpoint, is not called missing.
 - Somebody who may not change the key, the model's settings or the proxy is told who can, and gets a button that works for them: another model, or Retry.
