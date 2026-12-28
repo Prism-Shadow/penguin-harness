@@ -27,6 +27,7 @@ them when the task reaches them:
 | The `artspec-rfcs` skill (`.agents/skills/artspec-rfcs/SKILL.md`) | **Drafting, revising, versioning, or validating any design RFC under `rfcs/` (`PRFC-NNNN-*.md`)**: invariant-focused design (not plans or full interface dumps), no code permalinks, single SemVer per PR, and the required PR description checkbox |
 | The `artspec-changelog` skill (`.agents/skills/artspec-changelog/SKILL.md`) + `reference/changelog.md` | **Writing or auditing any changelog entry** under `changelog/unreleased/` or cutting `RELEASE.md` |
 | `reference/verification.md` | A test fails oddly, CI reads green when it should not, or the user asks you to run the suite on another machine |
+| `reference/components/<component>.md` | **Before changing a component**: where its code is, its rules, the traps, its tests. One of `chat`, `a2ui`, `machines`, `project`, `agent`, `workspace`, `session`, `model`, `plugins`, `app-center`, `cost`, `resources`, `file-browser`, `terminal`, `trigger`, `browser`, `world`, `search`, `multimodal` |
 | `reference/model-catalog.md` | Touching the server's model catalog, pricing, provider groups, which environment variable a keyless row reads, or glyphs |
 | `reference/authoring.md` | Writing a blog post, auditing prose, or proposing a simplification |
 | [`penguin-harness-writing`](../penguin-harness-writing/SKILL.md) | **Every time** you draft, revise, translate or review a PR title or description, documentation, a blog post or landing copy. Write and check it yourself. |
