@@ -103,7 +103,7 @@ export function McpSignInCell({
     );
   }
   const label = {
-    connected: more ? S.mcpAuth.grantMore : S.mcpAuth.signedIn,
+    connected: more ? S.mcpAuth.grantMoreShort : S.mcpAuth.signedIn,
     sign_in: S.mcpAuth.signIn,
     sign_in_again: S.mcpAuth.signInAgain,
     unreachable: S.mcpAuth.unreachable,

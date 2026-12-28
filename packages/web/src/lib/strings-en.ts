@@ -2039,6 +2039,7 @@ export const en: Strings = {
     signedIn: "Signed in",
     signOut: "Sign out",
     grantMore: "Grant more access",
+    grantMoreShort: "Grant access",
     needsSignIn: "Needs sign-in",
     ownerSignsIn: "The Project owner signs in to this server",
     signedInAs: (user: string): string => `${user} signed in`,

@@ -2154,6 +2154,8 @@ export const zh = {
     signedIn: "已登录",
     signOut: "退出登录",
     grantMore: "授予更多权限",
+    /** The same in the servers table, whose rows are narrow. */
+    grantMoreShort: "授予权限",
     needsSignIn: "需要登录",
     ownerSignsIn: "由 Project 所有者登录此 Server",
     signedInAs: (user: string): string => `由 ${user} 登录`,

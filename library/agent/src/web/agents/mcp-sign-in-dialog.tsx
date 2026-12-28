@@ -9,16 +9,7 @@
  * HTTP in the local network), the owner pastes the address it ended on.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  Button,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Input,
-  Modal,
-  Spinner,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { Button, Input, Modal, Spinner, toastSuccess } from "@prismshadow/penguin-ui";
 import type {
   McpServerSignIn,
   McpSignInErrorCode,
@@ -131,7 +122,12 @@ function SignedIn({
           <Button size="sm" disabled={busy} onClick={() => void signOut()}>
             {S.mcpAuth.signOut}
           </Button>
-          <Button size="sm" variant="primary" disabled={busy} onClick={onSignIn}>
+          <Button
+            size="sm"
+            variant={wantedScopes.length > 0 ? "primary" : "secondary"}
+            disabled={busy}
+            onClick={onSignIn}
+          >
             {wantedScopes.length > 0 ? S.mcpAuth.grantMore : S.mcpAuth.signInAgain}
           </Button>
         </>
@@ -356,8 +352,7 @@ function SignInFlow({
               className="font-mono"
               autoComplete="off"
             />
-            <Button size="sm" variant="ghost" onClick={openPage}>
-              <GlyphIcon d={ICONS.signIn} size={ICON_SIZE.iconButton} />
+            <Button size="sm" variant="link" onClick={openPage}>
               {S.mcpAuth.openPageAgain}
             </Button>
           </>
