@@ -14,6 +14,7 @@ Agent 可以登录需要 OAuth 的 `http` 与 `sse` MCP Server。Project owner �
 - 登录属于 Agent：所有使用它的人都以该账户访问这个 Server。
 - 对话框在打开授权页之前，先写明要求授权的主机。
 - 浏览器跳不回 PenguinHarness 时，owner 粘贴它最后停留的地址。
+- 条目自带客户端密钥（`oauth.client_secret`）时，还需要写 `oauth.issuer`；密钥只发往这个登录服务。
 - 访问权限会自动续期。需要重新登录或更多权限时，行上会显示。
 - `penguin agent mcp ls` 与 `logout` 列出登录状态和退出登录。
 - 修改 Server 的 URL 或移除 Server，会让 Agent 退出登录。

@@ -5,9 +5,16 @@
  *   refresh, and what they get is already stored.
  * - Given a refresh that fails for a passing reason, the credential stays: a token that is still
  *   good is used, an expired one is an error for now, and the next request tries again.
+ * - A request that still holds a valid token doesn't wait long for the new one.
+ * - Given a database that takes no writes, no refresh token is spent; given one that fails while
+ *   the answer is on its way, the new tokens are used and stored as soon as it works again.
+ * - Given invalid_client, the tokens stay: the server asks to be signed in to again, the client the
+ *   entry names by then is tried too, and a later request tries again, once a minute.
+ * - Given a clock that was set back, or a lifetime no date can hold, nothing is lost.
  * - Given invalid_grant, a refused new token, or an expired token without a refresh token, the
  *   server asks to be signed in to again, and the old tokens are gone.
- * - Given an entry with another address or issuer, no token is handed out for it.
+ * - Given an entry with another address or issuer, no token is handed out for it; a slash at the
+ *   end of the issuer makes no other one.
  * - Given a 403 for a scope, nothing is lost, and the next sign-in asks for both.
  * - Given a sign-out during a refresh, the refreshed tokens are not kept.
  * - Deleting the Agent or the Project, or moving the entry, drops the credential.
@@ -40,7 +47,7 @@ describe("renewing", () => {
   it("ten Sessions over two generations of the platform cause one refresh", async () => {
     await world.signInTo(as);
     const old = await token();
-    world.now += HOUR - 20_000;
+    world.now += HOUR;
     const other = world.generation();
     let release!: () => void;
     as.hold = new Promise((done) => (release = done));
@@ -100,6 +107,149 @@ describe("renewing", () => {
   });
 });
 
+describe("a renewal that can't go its way", () => {
+  /** Holds the authorization server's token answers until the returned function is called. */
+  const holdTokens = () => {
+    let release!: () => void;
+    as.hold = new Promise((done) => (release = done));
+    return release;
+  };
+  const stored = () => world.repo.get(world.ref())!;
+
+  it("a request with a valid token goes out with it while the renewal takes its time", async () => {
+    await world.signInTo(as);
+    const old = await token();
+    world.now += HOUR - 20_000;
+    const release = holdTokens();
+    expect(await token()).toBe(old);
+    release();
+    await expect.poll(() => stored().accessToken).not.toBe(old);
+    expect(refreshes()).toHaveLength(1);
+  });
+
+  it("a database that takes no writes costs no refresh token", async () => {
+    await world.signInTo(as);
+    world.now += HOUR;
+    world.db.exec("PRAGMA query_only = ON");
+    await expect(token()).rejects.toMatchObject({ code: "mcp_credential_unavailable" });
+    expect(refreshes()).toEqual([]);
+    world.db.exec("PRAGMA query_only = OFF");
+    expect(as.valid.has((await token())!)).toBe(true);
+    expect(await world.state()).toBe("connected");
+  });
+
+  it("tokens the database didn't take are used, by every generation, and stored once it does", async () => {
+    await world.signInTo(as);
+    const before = stored();
+    world.now += HOUR;
+    const release = holdTokens();
+    const asked = token();
+    await expect.poll(() => refreshes().length).toBe(1);
+    world.db.exec("PRAGMA query_only = ON");
+    release();
+    const fresh = (await asked)!;
+    expect(as.valid.has(fresh)).toBe(true);
+    expect(stored().refreshToken).toBe(before.refreshToken);
+    expect(await world.generation().token(world.ref())).toBe(fresh);
+    expect(world.credentials.secrets(world.ref())).toContain(before.refreshToken);
+    // The token at hand has run out as well: nothing more is asked that couldn't be kept.
+    world.now += HOUR;
+    await expect(token()).rejects.toMatchObject({ code: "mcp_credential_unavailable" });
+    expect(refreshes()).toHaveLength(1);
+    world.db.exec("PRAGMA query_only = OFF");
+    expect(as.valid.has((await token())!)).toBe(true);
+    expect(refreshes()).toHaveLength(2);
+    expect(stored().accessToken).toBe(await token());
+  });
+
+  it("a sign-out gives unsaved tokens back", async () => {
+    await world.signInTo(as);
+    world.now += HOUR;
+    const release = holdTokens();
+    const asked = token();
+    await expect.poll(() => refreshes().length).toBe(1);
+    world.db.exec("PRAGMA query_only = ON");
+    release();
+    await asked;
+    world.db.exec("PRAGMA query_only = OFF");
+    world.signIn.signOut("p1", "a1", "mail");
+    await expect.poll(() => as.asked("/revoke").length).toBe(1);
+    expect(await token()).toBeUndefined();
+    await expect.poll(() => as.tokens()).toBe(0);
+  });
+
+  it.each(["invalid_client", "unauthorized_client"])(
+    "%s keeps the tokens, asks for a sign-in, and is tried again once a minute",
+    async (error) => {
+      await world.signInTo(as);
+      const { refreshToken } = stored();
+      world.now += HOUR;
+      as.tokenFailure = { status: 401, body: { error } };
+      expect(await token()).toBeUndefined();
+      expect(await world.state()).toBe("sign_in_again");
+      expect(world.signIn.signedIn("p1", "a1")).toEqual([]);
+      // The request that went out without a token is answered 401 and must not be sent again.
+      expect(await world.credentials.refused(world.ref(), {})).toBe(false);
+      expect(stored().refreshToken).toBe(refreshToken);
+      world.now += 59_000;
+      expect(await token()).toBeUndefined();
+      expect(refreshes()).toHaveLength(1);
+      as.tokenFailure = null;
+      world.now += 1_000;
+      expect(as.valid.has((await token())!)).toBe(true);
+      expect(await world.state()).toBe("connected");
+    },
+  );
+
+  it("renews with the secret the entry has now, and only then", async () => {
+    as.clients.set("mine", {
+      redirectUris: ["http://127.0.0.1:7364/api/mcp-oauth/callback"],
+      secret: "one",
+    });
+    const oauth = { client_id: "mine", client_secret: "${SECRET}", issuer: as.origin };
+    world.entries = [{ name: "mail", config: { url: mcp.url, oauth } }];
+    world.vault = { SECRET: "one" };
+    await world.signInTo(as);
+    as.clients.get("mine")!.secret = "two";
+    world.vault = { SECRET: "two" };
+    world.now += HOUR;
+    expect(as.valid.has((await token())!)).toBe(true);
+    expect(refreshes()).toHaveLength(2);
+    world.now += HOUR;
+    await token();
+    expect(refreshes()).toHaveLength(3);
+  });
+
+  it("a new sign-in after a refused client registers anew", async () => {
+    await world.signInTo(as);
+    as.tokenFailure = { status: 401, body: { error: "invalid_client" } };
+    world.now += HOUR;
+    await token();
+    as.tokenFailure = null;
+    as.clients.clear();
+    expect((await world.signInTo(as)).status).toBe("done");
+    expect(await world.state()).toBe("connected");
+    expect(as.asked("/register")).toHaveLength(2);
+  });
+
+  it("after the clock was set back, a refused token is renewed instead of ending the sign-in", async () => {
+    await world.signInTo(as);
+    world.now += 24 * HOUR;
+    const old = (await token())!;
+    world.now -= 22 * HOUR;
+    expect(await world.credentials.refused(world.ref(), { token: old })).toBe(true);
+    expect(await world.state()).toBe("connected");
+  });
+
+  it("a lifetime that no date can hold is a long one", async () => {
+    as.expiresIn = 1e15;
+    expect((await world.signInTo(as)).status).toBe("done");
+    world.now += 1000 * HOUR;
+    expect(await token()).toMatch(/^access-/);
+    expect(refreshes()).toEqual([]);
+  });
+});
+
 describe("the end of a sign-in", () => {
   it("invalid_grant asks for a new sign-in and drops the tokens; that sign-in works again", async () => {
     await world.signInTo(as);
@@ -150,6 +300,14 @@ describe("whom a credential is for", () => {
     }
     // The same address, spelled another way, is the same server.
     expect(await world.credentials.token({ ...ref, url: `${mcp.url}#part` })).toBeDefined();
+  });
+
+  it("an issuer written with a slash at its end is the same one", async () => {
+    const oauth = { issuer: `${as.origin}/` };
+    world.entries = [{ name: "mail", config: { url: mcp.url, oauth } }];
+    expect((await world.signInTo(as)).status).toBe("done");
+    expect(await world.state()).toBe("connected");
+    expect(await token()).toBeDefined();
   });
 
   it("a scope refusal loses nothing, and the next sign-in asks for the union", async () => {

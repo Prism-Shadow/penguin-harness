@@ -6,6 +6,7 @@
  * the one that was refreshed: same version and same refresh token (`replaceTokens`, `end`).
  */
 import type { Db } from "@prismshadow/penguin-library-db";
+import type { Reach } from "../address-policy.js";
 import type { AuthorizationServerMetadata, OAuthClient } from "../protocol.js";
 
 export interface McpCredentialKey {
@@ -22,6 +23,12 @@ export interface McpRegistrationKey {
   entry: string;
 }
 
+/** A registration, and when its secret ends; null: never. */
+export interface McpRegistration {
+  client: OAuthClient;
+  secretExpiresAt: string | null;
+}
+
 export interface McpCredentialTokens {
   accessToken: string;
   refreshToken: string | null;
@@ -32,6 +39,8 @@ export interface McpCredentialTokens {
 
 export interface McpCredentialRow extends McpCredentialKey {
   serverUrl: string;
+  /** Where the server was when it was signed in to: how far a later request may go. */
+  reach: Reach;
   issuer: string;
   metadata: AuthorizationServerMetadata;
   client: OAuthClient;
@@ -55,6 +64,7 @@ function toRow(row: Row): McpCredentialRow {
     agentId: row.agent_id as string,
     server: row.server_name as string,
     serverUrl: row.server_url as string,
+    reach: row.server_reach as Reach,
     issuer: row.issuer as string,
     metadata: JSON.parse(row.metadata as string) as AuthorizationServerMetadata,
     client: JSON.parse(row.client as string) as OAuthClient,
@@ -98,12 +108,13 @@ export class McpCredentialsRepo {
     this.db
       .prepare(
         `INSERT INTO mcp_credentials
-           (project_id, agent_id, server_name, server_url, issuer, metadata, client, resource,
+           (project_id, agent_id, server_name, server_url, server_reach, issuer, metadata, client, resource,
             scope, wanted_scope, access_token, refresh_token, access_expires_at, state,
             signed_in_by, signed_in_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 'signed_in', ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 'signed_in', ?, ?, ?)
          ON CONFLICT(project_id, agent_id, server_name) DO UPDATE SET
            server_url = excluded.server_url,
+           server_reach = excluded.server_reach,
            issuer = excluded.issuer,
            metadata = excluded.metadata,
            client = excluded.client,
@@ -124,6 +135,7 @@ export class McpCredentialsRepo {
         row.agentId,
         row.server,
         row.serverUrl,
+        row.reach,
         row.issuer,
         JSON.stringify(row.metadata),
         JSON.stringify(row.client),
@@ -138,12 +150,33 @@ export class McpCredentialsRepo {
       );
   }
 
-  /** Writes a refresh's tokens over the credential it refreshed; false when that is no longer the stored one. */
-  replaceTokens(over: McpCredentialRow, tokens: McpCredentialTokens, now: string): boolean {
+  /**
+   * Writes to a credential without changing it: whether its tokens could be stored now. False when
+   * it is no longer the stored one; throws when the database takes no writes.
+   */
+  touch(row: McpCredentialRow, now: string): boolean {
+    const done = this.db
+      .prepare(
+        `UPDATE mcp_credentials SET updated_at = ? WHERE ${KEY} AND version = ? AND refresh_token IS ?`,
+      )
+      .run(now, row.projectId, row.agentId, row.server, row.version, row.refreshToken);
+    return Number(done.changes) === 1;
+  }
+
+  /**
+   * Writes a refresh's tokens, and the client that got them, over the credential it refreshed;
+   * false when that is no longer the stored one.
+   */
+  replaceTokens(
+    over: McpCredentialRow,
+    tokens: McpCredentialTokens,
+    client: OAuthClient,
+    now: string,
+  ): boolean {
     const done = this.db
       .prepare(
         `UPDATE mcp_credentials
-         SET access_token = ?, refresh_token = ?, access_expires_at = ?, scope = ?,
+         SET access_token = ?, refresh_token = ?, access_expires_at = ?, scope = ?, client = ?,
              version = version + 1, updated_at = ?
          WHERE ${KEY} AND version = ? AND refresh_token IS ?`,
       )
@@ -152,6 +185,7 @@ export class McpCredentialsRepo {
         tokens.refreshToken,
         tokens.accessExpiresAt,
         tokens.scope,
+        JSON.stringify(client),
         now,
         over.projectId,
         over.agentId,
@@ -188,22 +222,22 @@ export class McpCredentialsRepo {
       .run(key.projectId, key.agentId, key.server);
   }
 
-  registration(key: McpRegistrationKey, now: string): OAuthClient | undefined {
+  registration(key: McpRegistrationKey, now: string): McpRegistration | undefined {
     const row = this.db
       .prepare(
-        `SELECT client FROM mcp_client_registrations
+        `SELECT client, secret_expires_at FROM mcp_client_registrations
          WHERE issuer = ? AND redirect_uri = ? AND entry = ?
            AND (secret_expires_at IS NULL OR secret_expires_at > ?)`,
       )
       .get(key.issuer, key.redirectUri, key.entry, now) as Row | undefined;
-    return row === undefined ? undefined : (JSON.parse(row.client as string) as OAuthClient);
+    if (row === undefined) return undefined;
+    return {
+      client: JSON.parse(row.client as string) as OAuthClient,
+      secretExpiresAt: row.secret_expires_at as string | null,
+    };
   }
 
-  saveRegistration(
-    key: McpRegistrationKey,
-    made: { client: OAuthClient; secretExpiresAt: string | null },
-    now: string,
-  ): void {
+  saveRegistration(key: McpRegistrationKey, made: McpRegistration, now: string): void {
     this.db
       .prepare(
         `INSERT INTO mcp_client_registrations
@@ -224,7 +258,7 @@ export class McpCredentialsRepo {
       );
   }
 
-  /** Forgets a client the authorization server does not know any more, so that the next sign-in registers anew. */
+  /** Forgets a client the authorization server may not know any more, so that the next sign-in registers anew. */
   dropRegistration(issuer: string, clientId: string): void {
     this.db
       .prepare(
@@ -234,15 +268,16 @@ export class McpCredentialsRepo {
       .run(issuer, clientId);
   }
 
-  /** Whether another credential was issued to this client. */
-  clientInUse(issuer: string, clientId: string): boolean {
-    return (
-      this.db
-        .prepare(
-          `SELECT 1 FROM mcp_credentials
-           WHERE issuer = ? AND json_extract(client, '$.client_id') = ? LIMIT 1`,
-        )
-        .get(issuer, clientId) !== undefined
+  /** Forgets every registration that no credential was issued to. */
+  dropUnusedRegistrations(): void {
+    this.db.exec(
+      `DELETE FROM mcp_client_registrations
+       WHERE NOT EXISTS (
+         SELECT 1 FROM mcp_credentials AS used
+         WHERE used.issuer = mcp_client_registrations.issuer
+           AND json_extract(used.client, '$.client_id') =
+             json_extract(mcp_client_registrations.client, '$.client_id')
+       )`,
     );
   }
 }

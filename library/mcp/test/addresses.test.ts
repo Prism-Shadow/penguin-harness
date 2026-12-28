@@ -5,13 +5,16 @@
  *   fetched: written out, in another spelling, behind a DNS name, or through a redirect.
  * - Given an entry that itself is on this machine or a private network, its neighbours are reached,
  *   a cloud metadata service never.
+ * - Given a server whose name is answered with a private address now and a public one then, the
+ *   private network stays closed: only a server that itself answers from there opens it.
  * - The entry's own headers go to the MCP server and to nobody else.
  * - An endless or huge answer ends.
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { admitsUrl, policyFor, zoneOfAddress } from "../src/address-policy.js";
+import { Agent } from "undici";
+import { admitsUrl, learnReach, policyFor, zoneOfAddress } from "../src/address-policy.js";
 import { GuardedFetch, UnreachableError, UnsafeAddressError } from "../src/guarded-fetch.js";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
 import { McpWorld } from "./world.js";
@@ -68,7 +71,22 @@ describe("addresses", () => {
     ["https://mcp.corp/mcp", "https://10.0.0.6/", true],
     ["https://mcp.corp/mcp", "http://10.0.0.6/", false],
   ])("a server at %s may lead to %s: %s", async (entry, target, allowed) => {
-    expect(admitsUrl(await policyFor(entry, lookup), new URL(target))).toBe(allowed);
+    const policy = policyFor(entry);
+    const known = names[new URL(entry).hostname];
+    if (known !== undefined) learnReach(policy, [zoneOfAddress(known)]);
+    expect(admitsUrl(policy, new URL(target))).toBe(allowed);
+  });
+
+  it("a name is a private one only while every answer comes from there, or an earlier sign-in saw it", () => {
+    const policy = policyFor("https://mcp.corp/mcp");
+    expect(policy.reach).toBe("public");
+    learnReach(policy, ["private"]);
+    expect(policy.reach).toBe("private");
+    learnReach(policy, ["private", "public"]);
+    learnReach(policy, ["private"]);
+    expect(policy.reach).toBe("public");
+    expect(policyFor("https://mcp.corp/mcp", "private").reach).toBe("private");
+    expect(policyFor("https://127.0.0.1/", "public").reach).toBe("loopback");
   });
 });
 
@@ -95,7 +113,7 @@ describe("the connection", () => {
 
   it("a name that resolves to this machine or to a metadata service is not connected to", async () => {
     const guarded = new GuardedFetch({ lookup });
-    const fetchFn = guarded.for(await guarded.policy("https://mcp.example/mcp"));
+    const fetchFn = guarded.for(guarded.policy("https://mcp.example/mcp"));
     const { port } = new URL(origin);
     await expect(fetchFn(`https://rebound.example:${port}/`)).rejects.toBeInstanceOf(
       UnsafeAddressError,
@@ -104,20 +122,56 @@ describe("the connection", () => {
     expect(hits).toBe(0);
   });
 
+  it("a server on the internet doesn't open the private network by what its name is answered with", async () => {
+    let answers = ["10.0.0.9"];
+    const tried: string[] = [];
+    const guarded = new GuardedFetch({
+      lookup: async (host) =>
+        (host === "evil.example" ? answers : ["10.0.0.20"]).map((address) => ({
+          address,
+          family: 4,
+        })),
+      // Whatever address is admitted, the connection is made to the server of this test.
+      openDispatcher: (resolve) =>
+        new Agent({
+          connect: {
+            lookup: ((host: string, options: object, done: (...a: unknown[]) => void) =>
+              resolve(host, options, (err, found) => {
+                if (err === null) tried.push(host);
+                if (err !== null) done(err, "");
+                else if (host === "evil.example" && answers[0]!.startsWith("10.")) {
+                  done(new Error("nobody there"), "");
+                } else done(null, [{ address: "127.0.0.1", family: 4 }]);
+              })) as never,
+          },
+        }),
+    });
+    const { port } = new URL(origin);
+    const fetchFn = guarded.for(guarded.policy(`http://evil.example:${port}/mcp`));
+    const vault = () => fetchFn(`https://vault.corp:${port}/v1`, { method: "POST" });
+    // A lookup alone opens nothing, and neither does a public answer after it.
+    await expect(fetchFn(`http://evil.example:${port}/`)).rejects.toBeInstanceOf(UnreachableError);
+    await expect(vault()).rejects.toBeInstanceOf(UnsafeAddressError);
+    answers = ["93.184.216.34"];
+    expect((await fetchFn(`http://evil.example:${port}/`)).status).toBe(200);
+    await expect(vault()).rejects.toBeInstanceOf(UnsafeAddressError);
+    expect(tried).toEqual(["evil.example", "evil.example"]);
+  });
+
   it("a redirect is handed back, never followed", async () => {
     respond = (path, res) => {
       if (path === "/") res.writeHead(302, { location: "/elsewhere" });
       res.end();
     };
     const guarded = new GuardedFetch();
-    const response = await guarded.for(await guarded.policy(origin))(origin);
+    const response = await guarded.for(guarded.policy(origin))(origin);
     expect(response.status).toBe(302);
     expect(hits).toBe(1);
   });
 
   it("an answer that is too large, or never ends, fails", async () => {
     const guarded = new GuardedFetch();
-    const policy = await guarded.policy(origin);
+    const policy = guarded.policy(origin);
     respond = (_path, res) => res.end("x".repeat(1024 * 1024 + 1));
     await expect(guarded.for(policy)(origin)).rejects.toBeInstanceOf(UnreachableError);
     respond = (_path, res) => void res.write("x");

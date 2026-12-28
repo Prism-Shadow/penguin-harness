@@ -7,15 +7,19 @@ import {
 } from "@modelcontextprotocol/client";
 import { UnreachableError, UnsafeAddressError } from "./guarded-fetch.js";
 
-/** A sign-in that cannot go on, by the reason the person is told. Holds nothing a remote server wrote. */
+/** A sign-in that cannot go on, by the reason the person is told. Holds no text a remote server wrote. */
 export class McpSignInError extends Error {
   override readonly name = "McpSignInError";
-  constructor(readonly code: McpSignInErrorCode) {
+  constructor(
+    readonly code: McpSignInErrorCode,
+    /** With `issuer_needed`: the issuer whose metadata was found. */
+    readonly issuer?: string,
+  ) {
     super(code);
   }
 }
 
-/** Whether a token endpoint answered that it does not know this client any more. */
+/** Whether a token endpoint refused the client itself: unknown, or not with this secret. */
 export function isUnknownClient(err: unknown): boolean {
   return (
     err instanceof OAuthError &&
@@ -23,11 +27,9 @@ export function isUnknownClient(err: unknown): boolean {
   );
 }
 
-/** Whether a refresh failed for good: the grant, or the client it was given to, is gone. */
+/** Whether a refresh failed for good: the grant is gone. */
 export function isGrantGone(err: unknown): boolean {
-  return (
-    (err instanceof OAuthError && err.code === OAuthErrorCode.InvalidGrant) || isUnknownClient(err)
-  );
+  return err instanceof OAuthError && err.code === OAuthErrorCode.InvalidGrant;
 }
 
 /** Whatever a step threw, as the reason shown for it; `otherwise` names the step's own refusal. */

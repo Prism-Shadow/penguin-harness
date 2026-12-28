@@ -416,7 +416,7 @@ npm 标准字段：
 
 - `config` 中任意字符串值里的 `${KEY}`（`KEY` 为 Vault 变量名）在 Server 连接时从 Agent 的 Vault 读取，Agent 的配置里保留的始终是引用。每个机密都应这样写：包里从不携带机密。`url` 的主机部分不能使用引用。见 [Vault 引用](/tools#vault-引用)。
 - `${PLUGIN_ROOT}` 不是 Vault 键。把插件安装到 Agent 时，它会替换为插件包在服务器上的目录，供命令随包分发的 stdio Server 使用。
-- `config.oauth`（`{ "scopes": […], "client_id": "…", "client_secret": "${…}" }`，各字段均可选）表示该 Server 用 OAuth 登录。它照常安装，在 Project owner 让 Agent 登录之前按「需登录」跳过，除非它的 `headers` 自带 `Authorization`（例如来自 Vault 的 token）。各字段见 [MCP 登录](/tools#mcp-登录)。
+- `config.oauth`（`{ "scopes": […], "client_id": "…", "client_secret": "${…}", "issuer": "…" }`，各字段均可选，但 `client_secret` 需要 `issuer`）表示该 Server 用 OAuth 登录。它照常安装，在 Project owner 让 Agent 登录之前按「需登录」跳过，除非它的 `headers` 自带 `Authorization`（例如来自 Vault 的 token）。各字段见 [MCP 登录](/tools#mcp-登录)。
 - 不是有效 Server 的条目、名称不合规或重名的条目会被略过并告警；配置中没有任何地方引用的 `setup` 键同样如此。
 
 ### 插件命名与版本

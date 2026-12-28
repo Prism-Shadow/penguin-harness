@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { collectVaultRefs, resolveMCPServer, substituteVaultRefs } from "@prismshadow/penguin-core";
 import type { MCPServerConfig } from "@prismshadow/penguin-core";
+import type { OAuthClient } from "./protocol.js";
 
 export interface McpEntry {
   name: string;
@@ -31,6 +32,26 @@ export function canonicalUrl(url: string): string {
   const parsed = new URL(url);
   parsed.hash = "";
   return parsed.href;
+}
+
+/** Whether two spellings name one issuer: a single slash at the end apart, as in discovery. */
+export function sameIssuer(a: string, b: string): boolean {
+  const plain = (issuer: string) => issuer.replace(/\/$/, "");
+  return plain(a) === plain(b);
+}
+
+/**
+ * The client the entry names, as `issuer` may know it. Its secret is given to nobody but the issuer
+ * that the entry names itself: the MCP server says who its authorization server is, and could
+ * name one of its own.
+ */
+export function configuredClient(entry: McpEntry, issuer: string): OAuthClient | undefined {
+  if (entry.clientId === undefined) return undefined;
+  const isNamed = entry.issuer !== undefined && sameIssuer(entry.issuer, issuer);
+  return {
+    client_id: entry.clientId,
+    ...(entry.clientSecret !== undefined && isNamed ? { client_secret: entry.clientSecret } : {}),
+  };
 }
 
 /** A short name for an address, for a callback path that only this server's sign-in uses. */

@@ -458,15 +458,15 @@ An `http` or `sse` Server can require OAuth. The Project owner signs the agent i
 | --- | --- |
 | `scopes` | The access to ask for, in place of what the Server names |
 | `client_id` | The app registered by hand at a sign-in service that takes no automatic registration |
-| `client_secret` | That app's secret, as a `${KEY}` reference |
-| `issuer` | The sign-in service to use when the Server names several; any other is refused |
+| `client_secret` | That app's secret, as a `${KEY}` reference. Needs `issuer` beside it |
+| `issuer` | The sign-in service to use, whatever the Server names; required with `client_secret`, which is sent to no other one |
 
 - The sign-in is the agent's, not a person's: every Session of the agent uses it, whoever started it.
 - The credential is bound to the entry's name and URL. After a change of the URL the agent has to sign in again; the old credential is deleted, not sent to the new address.
 - An `Authorization` header in the entry wins; the sign-in is then not used.
-- An access token that runs out is renewed on its own. When the sign-in service refuses to renew it, the Server is skipped as sign-in required until the owner signs in again. When the service doesn't answer, the sign-in is kept and tried again later.
+- An access token that runs out is renewed on its own. When the sign-in service ends the sign-in, the Server is skipped as sign-in required until the owner signs in again. When the service refuses the app instead, for example because its secret was replaced, correct `client_id` and `client_secret` in the entry: the sign-in is kept and tried again. When the service doesn't answer, the sign-in is kept and tried again later.
 - A Server can refuse a call because the sign-in lacks a permission. The call fails with a message that names it, and the owner can grant it from the list.
-- The addresses a Server names for its sign-in must use `https` and must not lead into a private network, unless the Server's own URL is on that network.
+- The addresses a Server names for its sign-in must use `https` and must not lead into a private network, unless the Server itself answers from that network.
 - The credential is kept in the server's database, not in the vault, the agent's folder or an export. An agent imported or copied to another server has to sign in there. No API answer, Trace or tool result contains it.
 
 > [!WARNING]

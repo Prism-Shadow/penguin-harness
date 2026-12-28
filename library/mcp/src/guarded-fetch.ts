@@ -13,11 +13,14 @@ import { userAgent } from "@prismshadow/penguin-core";
 import {
   admits,
   admitsUrl,
+  learnReach,
   policyFor,
   systemLookup,
   zoneOfAddress,
   type AddressPolicy,
   type Lookup,
+  type Reach,
+  type Zone,
 } from "./address-policy.js";
 
 export const REQUEST_TIMEOUT_MS = 10_000;
@@ -100,8 +103,9 @@ export class GuardedFetch {
     this.lookup = options.lookup ?? systemLookup;
   }
 
-  policy(entryUrl: string): Promise<AddressPolicy> {
-    return policyFor(entryUrl, this.lookup);
+  /** The policy of one entry; its fetches settle how far it reaches, so one sign-in keeps to one. */
+  policy(entryUrl: string, reach?: Reach): AddressPolicy {
+    return policyFor(entryUrl, reach);
   }
 
   /** A fetch for one entry's sign-in. `headersOnly` drops the body, for a stream that never ends. */
@@ -110,12 +114,16 @@ export class GuardedFetch {
       const url = new URL(input);
       if (!admitsUrl(policy, url)) throw new UnsafeAddressError();
       const own = url.origin === policy.ownOrigin;
+      let zones: Zone[] = [];
       const dispatcher = this.openDispatcher((hostname, asked, callback) => {
         this.lookup(hostname).then(
           (found) => {
             const usable = found.filter(
               ({ address }) => own || admits(policy, zoneOfAddress(address)),
             );
+            if (own && hostname === url.hostname) {
+              zones = usable.map(({ address }) => zoneOfAddress(address));
+            }
             if (usable.length === 0) callback(new UnsafeAddressError(), "");
             else if (asked.all === true) callback(null, usable);
             else callback(null, usable[0]!.address, usable[0]!.family);
@@ -135,6 +143,7 @@ export class GuardedFetch {
           // Two type packages of one library: the runtime's fetch takes npm undici's dispatchers.
           dispatcher: dispatcher as never,
         });
+        learnReach(policy, zones);
         const bodiless = options.headersOnly === true || [204, 205, 304].includes(response.status);
         const body = bodiless ? null : await readBody(response);
         return new Response(body, { status: response.status, headers: response.headers });

@@ -52,7 +52,11 @@ export class McpOAuthProvider {
         );
       },
     });
-    const credentials = new McpCredentialsService({ repo, root, fetch, clock });
+    const entries = async (projectId: string, agentId: string) => {
+      const { config } = await this.agentConfig.getConfig(projectId, agentId);
+      return readMcpEntries(config.mcpServers, await loadAgentVault(root, projectId, agentId));
+    };
+    const credentials = new McpCredentialsService({ repo, entries, root, fetch, clock });
     this.credentials = credentials;
     this.signIn = new McpSignInService({
       repo,
@@ -60,10 +64,7 @@ export class McpOAuthProvider {
       fetch,
       clock,
       localOrigin: () => `http://127.0.0.1:${this.config.port}`,
-      entries: async (projectId, agentId) => {
-        const { config } = await this.agentConfig.getConfig(projectId, agentId);
-        return readMcpEntries(config.mcpServers, await loadAgentVault(root, projectId, agentId));
-      },
+      entries,
     });
   }
 }

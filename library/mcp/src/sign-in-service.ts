@@ -8,6 +8,10 @@
  *
  * Flows are kept in memory for ten minutes and are good for one answer. A restart drops them, which
  * costs a new sign-in. The PKCE verifier never leaves this process.
+ *
+ * A registration of this installation is kept once a sign-in with it has finished, and dropped
+ * when a person was sent to the authorization server with it and never came back: a server that
+ * has forgotten the client shows its error to that person only, and nothing here would learn of it.
  */
 import { randomBytes } from "node:crypto";
 import {
@@ -20,7 +24,7 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { zoneOfHost, type AddressPolicy } from "./address-policy.js";
 import { storedTokens, type McpCredentialsService } from "./credentials-service.js";
-import { entryTag, type McpEntry } from "./entry.js";
+import { configuredClient, entryTag, type McpEntry } from "./entry.js";
 import { GuardedFetch, type FetchFn } from "./guarded-fetch.js";
 import { McpSignIn } from "./mcp.js";
 import type {
@@ -42,10 +46,15 @@ import {
   type AuthorizationServer,
   type OAuthClient,
 } from "./protocol.js";
-import type { McpCredentialsRepo } from "./repos/mcp-credentials.js";
+import type {
+  McpCredentialsRepo,
+  McpCredentialTokens,
+  McpRegistration,
+  McpRegistrationKey,
+} from "./repos/mcp-credentials.js";
 import { missingScopes, scopesToAsk, splitScopes } from "./scopes.js";
 import { rememberSpent, type Observation } from "./shared-state.js";
-import { isUnknownClient, McpSignInError, signInError } from "./sign-in-error.js";
+import { McpSignInError, signInError } from "./sign-in-error.js";
 import type { McpServerSignIn, McpSignInMode } from "./types.js";
 
 export const FLOW_TTL_MS = 10 * 60_000;
@@ -61,6 +70,8 @@ interface Identity {
   redirectUri: string;
   /** The callback path's own segment, when this sign-in has a path of its own. */
   tag: string | null;
+  /** The registration `client` comes from; absent for the entry's own client and for our document. */
+  registration?: { key: McpRegistrationKey } & McpRegistration;
 }
 
 interface Flow extends McpFlowRef, Identity {
@@ -68,6 +79,8 @@ interface Flow extends McpFlowRef, Identity {
   serverUrl: string;
   state: string;
   authorization: AuthorizationServer;
+  /** What this sign-in may contact, as its first requests to the server settled it. */
+  policy: AddressPolicy;
   scope: string | null;
   /** Dropped the moment the flow is spent. */
   verifier: string | null;
@@ -93,6 +106,12 @@ const flowGone = () =>
     "mcp_oauth_flow_not_found",
     "This sign-in has expired or does not exist. Start a new one.",
   );
+
+/** Says which line is missing, without saying that this issuer is the right one: only a person knows. */
+const issuerNeeded = (issuer: string) =>
+  "The entry has an oauth.client_secret but doesn't say which authorization server it is for. " +
+  `The MCP server names ${issuer}. If the client is registered there, add this line to the ` +
+  `entry's oauth block: issuer: ${issuer}`;
 
 const START_MESSAGES: Partial<Record<McpSignInError["code"], string>> = {
   not_supported: "The server does not offer an OAuth sign-in that this version can use.",
@@ -154,7 +173,7 @@ export class McpSignInService implements McpSignIn {
         if (row === undefined) {
           const seen = credentials.observed(ref);
           const stale = seen === undefined || this.now() - seen.at > OBSERVATION_TTL_MS;
-          if (check && stale) await this.probe(ref, entry);
+          if (check && stale) await this.probe(ref, entry, this.fetch.policy(entry.url));
           const state = credentials.state(ref);
           // An entry that declares a sign-in wants one, also where the server lets strangers in.
           const asks = entry.declared && (state === "unchecked" || state === "not_needed");
@@ -177,11 +196,14 @@ export class McpSignInService implements McpSignIn {
   }
 
   /** Asks the server something small without a credential, and remembers whether it wants one. */
-  private async probe(ref: McpServerRef, entry: McpEntry): Promise<Observation> {
+  private async probe(
+    ref: McpServerRef,
+    entry: McpEntry,
+    policy: AddressPolicy,
+  ): Promise<Observation> {
     const at = this.now();
     let seen: Observation;
     try {
-      const policy = await this.fetch.policy(entry.url);
       const headers = new Headers(entry.headers);
       headers.set("accept", "application/json, text/event-stream");
       const post = entry.transport === "http";
@@ -250,14 +272,20 @@ export class McpSignInService implements McpSignIn {
     try {
       return await this.open(entry, { projectId, agentId, userId }, mode, base);
     } catch (err) {
-      const { code } = signInError(err, "refused");
+      const { code, issuer } = signInError(err, "refused");
       throw new HttpError(
         code === "unreachable" ? 502 : 422,
         `mcp_oauth_${code}`,
-        START_MESSAGES[code] ?? "The sign-in could not be started.",
+        issuer !== undefined
+          ? issuerNeeded(issuer)
+          : (START_MESSAGES[code] ?? "The sign-in could not be started."),
         undefined,
-        // What the person has to enter where they register a client by hand.
-        code === "client_id_needed" ? { redirectUri: `${base}${CALLBACK_PATH}` } : undefined,
+        issuer !== undefined
+          ? { issuer }
+          : // What the person has to enter where they register a client by hand.
+            code === "client_id_needed"
+            ? { redirectUri: `${base}${CALLBACK_PATH}` }
+            : undefined,
       );
     }
   }
@@ -269,12 +297,20 @@ export class McpSignInService implements McpSignIn {
     base: string,
   ): Promise<McpSignInStarted> {
     const ref = this.ref(owner.projectId, owner.agentId, entry);
-    const seen = await this.probe(ref, entry);
+    const policy = this.fetch.policy(entry.url);
+    const seen = await this.probe(ref, entry, policy);
     if (seen.answer === "silent") throw new McpSignInError("unreachable");
-    const policy = await this.fetch.policy(entry.url);
     const fetchFn = this.fetch.for(policy);
     const authorization = await discover(entry, seen.resourceMetadataUrl, fetchFn);
     const { metadata } = authorization;
+    if (entry.clientSecret !== undefined && entry.issuer === undefined) {
+      // Shown to a person, in a terminal too: a spelling with anything unprintable is escaped.
+      const { issuer } = metadata;
+      throw new McpSignInError(
+        "issuer_needed",
+        OPAQUE_RE.test(issuer) ? issuer : new URL(issuer).href,
+      );
+    }
 
     const before = this.deps.credentials.current(ref);
     const scopes = scopesToAsk({
@@ -290,6 +326,12 @@ export class McpSignInService implements McpSignIn {
         : {}),
     });
     const scope = scopes.length > 0 ? scopes.join(" ") : undefined;
+    if (before !== undefined && this.deps.credentials.isClientRefused(ref)) {
+      this.deps.repo.dropRegistration(before.issuer, before.client.client_id);
+    }
+    this.sweep();
+    // One sign-in per server at a time: an answer to an earlier one must not land in this one's place.
+    this.dropFlows(owner.projectId, owner.agentId, entry.name);
     const identity = await this.identify(entry, authorization, base, scope, fetchFn);
 
     const state = randomBytes(32).toString("base64url");
@@ -305,8 +347,7 @@ export class McpSignInService implements McpSignIn {
     });
     if (!mayOpen(authorizationUrl, policy)) throw new McpSignInError("unsafe_address");
 
-    this.sweep();
-    // One sign-in per server at a time: an answer to an earlier one must not land in this one's place.
+    // Again, for one that was started beside this one.
     this.dropFlows(owner.projectId, owner.agentId, entry.name);
     const flowId = randomBytes(32).toString("base64url");
     const expiresAt = this.now() + FLOW_TTL_MS;
@@ -318,6 +359,7 @@ export class McpSignInService implements McpSignIn {
       serverUrl: entry.url,
       state,
       authorization,
+      policy,
       scope: scope ?? null,
       verifier: codeVerifier,
       answer: null,
@@ -353,14 +395,9 @@ export class McpSignInService implements McpSignIn {
     fetchFn: FetchFn,
   ): Promise<Identity> {
     const shared = `${base}${CALLBACK_PATH}`;
-    if (entry.clientId !== undefined) {
-      const client = {
-        client_id: entry.clientId,
-        ...(entry.clientSecret !== undefined ? { client_secret: entry.clientSecret } : {}),
-      };
-      return { client, redirectUri: shared, tag: null };
-    }
     const { metadata } = authorization;
+    const own = configuredClient(entry, metadata.issuer);
+    if (own !== undefined) return { client: own, redirectUri: shared, tag: null };
     if (advertisesIss(metadata)) {
       if (
         metadata.client_id_metadata_document_supported === true &&
@@ -371,39 +408,36 @@ export class McpSignInService implements McpSignIn {
         const client = { client_id, token_endpoint_auth_method: "none" };
         return { client, redirectUri: shared, tag: null };
       }
-      const client = await this.registered(authorization, shared, "", scope, fetchFn);
-      return { client, redirectUri: shared, tag: null };
+      return this.registered(authorization, shared, "", null, scope, fetchFn);
     }
     const tag = entryTag(entry.url);
-    const own = `${shared}/${tag}`;
     const key = { issuer: metadata.issuer, redirectUri: shared, entry: tag };
-    const known = this.deps.repo.registration(key, this.clock.now().toISOString());
-    if (known !== undefined) return { client: known, redirectUri: shared, tag: null };
-    try {
-      const client = await this.registered(authorization, own, tag, scope, fetchFn);
-      return { client, redirectUri: own, tag };
-    } catch (err) {
-      if (!(err instanceof McpSignInError) || err.code !== "registration_refused") throw err;
-      const client = await this.registered(authorization, shared, tag, scope, fetchFn);
-      return { client, redirectUri: shared, tag: null };
+    const known = this.deps.repo.registration(key, this.clock.now().toISOString()) !== undefined;
+    if (!known) {
+      try {
+        const path = `${shared}/${tag}`;
+        return await this.registered(authorization, path, tag, tag, scope, fetchFn);
+      } catch (err) {
+        if (!(err instanceof McpSignInError) || err.code !== "registration_refused") throw err;
+      }
     }
+    return this.registered(authorization, shared, tag, null, scope, fetchFn);
   }
 
-  /** The kept registration, or a new one. */
+  /** The kept registration, or a new one, which is kept once this sign-in has finished. */
   private async registered(
     authorization: AuthorizationServer,
     redirectUri: string,
     entry: string,
+    tag: string | null,
     scope: string | undefined,
     fetchFn: FetchFn,
-  ): Promise<OAuthClient> {
+  ): Promise<Identity> {
     const key = { issuer: authorization.metadata.issuer, redirectUri, entry };
-    const now = this.clock.now().toISOString();
-    const known = this.deps.repo.registration(key, now);
-    if (known !== undefined) return known;
-    const made = await register(authorization, redirectUri, scope, fetchFn);
-    this.deps.repo.saveRegistration(key, made, now);
-    return made.client;
+    const made =
+      this.deps.repo.registration(key, this.clock.now().toISOString()) ??
+      (await register(authorization, redirectUri, scope, this.now(), fetchFn));
+    return { client: made.client, redirectUri, tag, registration: { key, ...made } };
   }
 
   /**
@@ -416,7 +450,12 @@ export class McpSignInService implements McpSignIn {
     const known = this.publicOrigins.get(origin);
     if (known !== undefined && this.now() - known.at < FLOW_TTL_MS) return known.served;
     const { client_id } = this.clientDocument(origin);
-    const outside: AddressPolicy = { ownOrigin: "", reach: "public", literal: false };
+    const outside: AddressPolicy = {
+      ownOrigin: "",
+      reach: "public",
+      literal: false,
+      settled: true,
+    };
     const served = await this.fetch
       .for(outside)(client_id)
       .then(async (response) => {
@@ -450,7 +489,10 @@ export class McpSignInService implements McpSignIn {
 
   async poll(ref: McpFlowRef): Promise<McpSignInFlow> {
     const flow = this.require(ref);
-    if (flow.answer !== null) await this.finish(flow);
+    if (flow.answer !== null) {
+      await this.finish(flow);
+      if (this.flows.get(flow.flowId) !== flow) throw flowGone();
+    }
     return { server: flow.server, ...flow.outcome };
   }
 
@@ -470,15 +512,20 @@ export class McpSignInService implements McpSignIn {
 
   signOut(projectId: string, agentId: string, server: string): boolean {
     this.dropFlows(projectId, agentId, server);
-    const row = this.deps.repo.get({ projectId, agentId, server });
-    if (row === undefined) return false;
-    this.deps.credentials.forget(row);
+    const key = { projectId, agentId, server };
+    if (this.deps.repo.get(key) === undefined) {
+      this.deps.repo.dropUnusedRegistrations();
+      return false;
+    }
+    this.deps.credentials.forget(key);
     return true;
   }
 
   signedIn(projectId: string, agentId: string): string[] {
     const rows = this.deps.repo.listByAgent(projectId, agentId);
-    return rows.filter((row) => !row.ended).map((row) => row.server);
+    return rows
+      .filter((row) => !row.ended && !this.deps.credentials.isClientRefused(row))
+      .map((row) => row.server);
   }
 
   async entriesEdited(projectId: string, agentId: string): Promise<void> {
@@ -498,8 +545,19 @@ export class McpSignInService implements McpSignIn {
   private dropFlows(projectId: string, agentId: string, server: string): void {
     for (const [id, flow] of this.flows) {
       if (flow.projectId === projectId && flow.agentId === agentId && flow.server === server) {
-        this.flows.delete(id);
+        this.drop(id, flow);
       }
+    }
+  }
+
+  private drop(id: string, flow: Flow): void {
+    this.flows.delete(id);
+    if (flow.verifier !== null && flow.answer === null) this.dropRegistration(flow);
+  }
+
+  private dropRegistration({ registration, client }: Flow): void {
+    if (registration !== undefined) {
+      this.deps.repo.dropRegistration(registration.key.issuer, client.client_id);
     }
   }
 
@@ -513,10 +571,10 @@ export class McpSignInService implements McpSignIn {
       await this.redeem(flow, answer, verifier);
       flow.outcome = { status: "done" };
     } catch (err) {
-      if (isUnknownClient(err)) {
-        this.deps.repo.dropRegistration(flow.authorization.metadata.issuer, flow.client.client_id);
-      }
-      flow.outcome = { status: "error", error: signInError(err, "refused").code };
+      const { code } = signInError(err, "refused");
+      flow.outcome = { status: "error", error: code };
+      // It may be the client that is refused, and a new registration costs nothing.
+      if (code === "refused") this.dropRegistration(flow);
     }
   }
 
@@ -536,8 +594,7 @@ export class McpSignInService implements McpSignIn {
       throw new McpSignInError(answer.error === "access_denied" ? "denied" : "refused");
     }
     await this.requireUnchanged(flow);
-    const policy = await this.fetch.policy(flow.serverUrl);
-    const tokens = await exchangeAuthorization(metadata.issuer, {
+    const answered = await exchangeAuthorization(metadata.issuer, {
       metadata,
       clientInformation: flow.client,
       authorizationCode: answer.code,
@@ -545,14 +602,29 @@ export class McpSignInService implements McpSignIn {
       codeVerifier: verifier,
       redirectUri: flow.redirectUri,
       resource,
-      fetchFn: this.fetch.for(policy),
+      fetchFn: this.fetch.for(flow.policy),
     });
-    if (tokens.token_type.toLowerCase() !== "bearer") throw new McpSignInError("refused");
-    // Edited while the code was redeemed: the tokens are for an address the entry no longer has.
-    await this.requireUnchanged(flow);
+    const tokens = storedTokens(answered, flow.scope, this.now());
+    const issued = { ...flow, reach: flow.policy.reach, metadata };
+    try {
+      if (answered.token_type.toLowerCase() !== "bearer") throw new McpSignInError("refused");
+      // Edited while the code was redeemed: the tokens are for an address the entry no longer has.
+      await this.requireUnchanged(flow);
+      // Signed out, or started anew, meanwhile: nobody waits for these any more.
+      if (this.flows.get(flow.flowId) !== flow) throw new McpSignInError("entry_changed");
+      this.keep(flow, tokens);
+    } catch (err) {
+      this.deps.credentials.giveBack(issued, tokens);
+      throw err;
+    }
+  }
+
+  /** Stores a finished sign-in in place of whatever the entry had, and the registration it proved good. */
+  private keep(flow: Flow, tokens: McpCredentialTokens): void {
+    const { metadata, resource } = flow.authorization;
     const key = { projectId: flow.projectId, agentId: flow.agentId, server: flow.server };
     const { credentials, repo } = this.deps;
-    const before = repo.get(key);
+    const before = credentials.stored(key);
     if (before !== undefined) {
       rememberSpent(credentials.id(key), [
         before.accessToken,
@@ -560,18 +632,23 @@ export class McpSignInService implements McpSignIn {
         before.client.client_secret,
       ]);
     }
+    const now = this.clock.now().toISOString();
+    if (flow.registration !== undefined) {
+      repo.saveRegistration(flow.registration.key, flow.registration, now);
+    }
     repo.save(
       {
         ...key,
-        ...storedTokens(tokens, flow.scope, this.now()),
+        ...tokens,
         serverUrl: flow.serverUrl,
+        reach: flow.policy.reach,
         issuer: metadata.issuer,
         metadata,
         client: flow.client,
         resource,
         signedInBy: flow.userId,
       },
-      this.clock.now().toISOString(),
+      now,
     );
     credentials.renewedBySignIn(key);
   }
@@ -600,7 +677,10 @@ export class McpSignInService implements McpSignIn {
 
   private sweep(): void {
     const now = this.now();
-    for (const [id, flow] of this.flows) if (flow.expiresAt <= now) this.flows.delete(id);
+    for (const [id, flow] of this.flows) {
+      const redeeming = flow.verifier === null && flow.outcome.status === "pending";
+      if (flow.expiresAt <= now && !redeeming) this.drop(id, flow);
+    }
   }
 }
 
@@ -624,7 +704,8 @@ export function answerOf(query: URLSearchParams): McpAuthorizationAnswer | null 
   const state = read("state");
   const code = read("code");
   const error = read("error");
-  const iss = read("iss");
+  // One that can't be read is another issuer's, not a missing one.
+  const iss = query.has("iss") ? (read("iss") ?? "unreadable") : undefined;
   if (state === undefined || (code === undefined && error === undefined)) return null;
   return {
     state,

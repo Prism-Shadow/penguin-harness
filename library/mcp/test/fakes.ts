@@ -153,6 +153,22 @@ export class FakeAuthorizationServer extends Loopback {
     });
   }
 
+  /** Refresh tokens that would still be taken. */
+  tokens(): number {
+    return this.refreshTokens.size;
+  }
+
+  /** Whether a client that was given a secret sent it. */
+  private knows(seen: Seen, p: URLSearchParams): boolean {
+    const basic = /^Basic (.+)$/.exec(String(seen.headers.authorization ?? ""))?.[1];
+    const [id, secret] =
+      basic !== undefined
+        ? Buffer.from(basic, "base64").toString("utf8").split(":")
+        : [p.get("client_id"), p.get("client_secret")];
+    const expected = this.clients.get(id ?? "")?.secret;
+    return expected === undefined || expected === secret;
+  }
+
   protected async answer(seen: Seen, res: ServerResponse): Promise<void> {
     if (seen.path === "/.well-known/oauth-authorization-server") {
       this.json(res, 200, this.document());
@@ -190,6 +206,10 @@ export class FakeAuthorizationServer extends Loopback {
       return;
     }
     const p = new URLSearchParams(seen.body);
+    if (!this.knows(seen, p)) {
+      this.json(res, 401, { error: "invalid_client" });
+      return;
+    }
     if (p.get("grant_type") === "authorization_code") {
       const grant = this.codes.get(p.get("code")!);
       this.codes.delete(p.get("code")!);

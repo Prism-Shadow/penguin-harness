@@ -96,28 +96,50 @@ export function zoneOfHost(hostname: string): Zone | null {
   return name === "localhost" || name.endsWith(".localhost") ? "loopback" : null;
 }
 
+export type Reach = Exclude<Zone, "forbidden">;
+
 /** What one entry's sign-in may contact. */
 export interface AddressPolicy {
   /** The entry's own origin: contacted wherever it is, because a person wrote it down. */
   ownOrigin: string;
   /** The narrowest zone the entry's own address is in. */
-  reach: "public" | "private" | "loopback";
+  reach: Reach;
   /** The entry spells a local address out, so plain http on such an address is its own choice. */
   literal: boolean;
+  /** `reach` is settled: by the entry's spelling, or by where its server was connected to. */
+  settled: boolean;
 }
 
-/** The policy of an entry's address. Its name is resolved once, to learn whether it is a private one. */
-export async function policyFor(entryUrl: string, lookup: Lookup): Promise<AddressPolicy> {
+/**
+ * The policy of an entry's address. A name is taken for a public one until connections to it say
+ * otherwise ({@link learnReach}); `reach` is what an earlier sign-in learned. Never from a lookup
+ * of its own: whoever answers for the name could answer that one differently.
+ */
+export function policyFor(entryUrl: string, reach?: Reach): AddressPolicy {
   const url = new URL(entryUrl);
   const written = zoneOfHost(url.hostname);
   if (written !== null) {
-    const reach = written === "forbidden" ? "public" : written;
-    return { ownOrigin: url.origin, reach, literal: reach !== "public" };
+    const own = written === "forbidden" ? "public" : written;
+    return { ownOrigin: url.origin, reach: own, literal: own !== "public", settled: true };
   }
-  const found = await lookup(url.hostname).catch(() => []);
-  const isPrivate =
-    found.length > 0 && found.every(({ address }) => zoneOfAddress(address) === "private");
-  return { ownOrigin: url.origin, reach: isPrivate ? "private" : "public", literal: false };
+  return {
+    ownOrigin: url.origin,
+    reach: reach ?? "public",
+    literal: false,
+    settled: reach !== undefined,
+  };
+}
+
+/**
+ * Takes in where the entry's own server answered from. It is a private one only as long as every
+ * answer came from a private address; one public answer settles it for good.
+ */
+export function learnReach(policy: AddressPolicy, zones: readonly Zone[]): void {
+  if (policy.literal || zones.length === 0) return;
+  const isPrivate = zones.every((zone) => zone === "private");
+  if (!isPrivate) policy.reach = "public";
+  else if (!policy.settled) policy.reach = "private";
+  policy.settled = true;
 }
 
 /** Whether the policy admits an address of this zone. */

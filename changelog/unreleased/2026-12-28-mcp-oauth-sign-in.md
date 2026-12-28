@@ -14,6 +14,7 @@ An agent can sign in to `http` and `sse` MCP servers that require OAuth. The Pro
 - The sign-in belongs to the agent: everyone who uses it acts on the server with that account.
 - The dialog names the host that asks for the approval before it opens the page.
 - Where the browser can't come back to PenguinHarness, the owner pastes the address it ended on.
+- An entry that has a client secret of its own (`oauth.client_secret`) also needs `oauth.issuer`; the secret goes to that sign-in service only.
 - Access is renewed on its own. The row says when a new sign-in or more access is needed.
 - `penguin agent mcp ls` and `logout` list the sign-ins and end one.
 - Changing a server's URL, or removing the server, signs the agent out of it.

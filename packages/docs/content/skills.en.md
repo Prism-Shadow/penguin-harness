@@ -416,7 +416,7 @@ Each `PluginLibraryModule.mcpServers` entry is one MCP server that installing th
 
 - `${KEY}` in any string value of `config`, where `KEY` is a vault variable name, is read from the agent's vault when the server connects and stays a reference in the agent's configuration. Write every secret this way: a package never carries one. A reference cannot sit in the host of `url`. See [Vault references](/tools#vault-references).
 - `${PLUGIN_ROOT}` is not a vault key. Installing the plugin on an agent replaces it with the directory of the plugin's package on the server, for a stdio server whose command ships in the package.
-- `config.oauth`, `{ "scopes": […], "client_id": "…", "client_secret": "${…}" }` with every field optional, says the server signs in with OAuth. It installs like any other and is skipped as sign-in required until the Project owner signs the agent in, unless its `headers` carry an `Authorization` of their own, such as a token from the vault. See [MCP sign-in](/tools#mcp-sign-in) for the fields.
+- `config.oauth`, `{ "scopes": […], "client_id": "…", "client_secret": "${…}", "issuer": "…" }` with every field optional (`client_secret` needs `issuer`), says the server signs in with OAuth. It installs like any other and is skipped as sign-in required until the Project owner signs the agent in, unless its `headers` carry an `Authorization` of their own, such as a token from the vault. See [MCP sign-in](/tools#mcp-sign-in) for the fields.
 - An entry that is not a valid server, has a bad name or repeats a name is left out with a warning, and so is a `setup` key that nothing in the config references.
 
 ### Plugin naming and versioning

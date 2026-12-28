@@ -30,6 +30,14 @@ import { McpSignInError, signInError } from "./sign-in-error.js";
 
 export type { AuthorizationServerMetadata };
 
+/** The longest lifetime believed. A date further away would be none at all. */
+const MAX_LIFETIME_S = 10 * 365 * 24 * 60 * 60;
+
+/** The end of a lifetime an authorization server named, as it is stored. */
+export function endOfLifetime(now: number, seconds: number): string {
+  return new Date(now + Math.min(Math.max(seconds, 0), MAX_LIFETIME_S) * 1000).toISOString();
+}
+
 /** This installation as one authorization server knows it. */
 export interface OAuthClient {
   client_id: string;
@@ -141,6 +149,7 @@ export async function register(
   server: AuthorizationServer,
   redirectUri: string,
   scope: string | undefined,
+  now: number,
   fetchFn: FetchFn,
 ): Promise<{ client: OAuthClient; secretExpiresAt: string | null }> {
   if (server.metadata.registration_endpoint === undefined) {
@@ -167,7 +176,7 @@ export async function register(
           : {}),
       },
       secretExpiresAt:
-        expires !== undefined && expires > 0 ? new Date(expires * 1000).toISOString() : null,
+        expires !== undefined && expires > 0 ? endOfLifetime(now, expires - now / 1000) : null,
     };
   } catch (err) {
     throw signInError(err, "registration_refused");

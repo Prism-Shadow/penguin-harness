@@ -80,6 +80,8 @@ export class McpWorld {
   generation(): McpCredentialsService {
     return new McpCredentialsService({
       repo: this.repo,
+      entries: async () => readMcpEntries(this.entries, this.vault),
+      patienceMs: 50,
       root: this.root,
       fetch: this.fetch,
       clock: this.clock,

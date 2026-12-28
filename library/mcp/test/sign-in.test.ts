@@ -153,6 +153,53 @@ describe("the page the person is sent to", () => {
 });
 
 describe("who this installation is to the authorization server", () => {
+  it("keeps no registration that nobody came back with, and none that a sign-out left over", async () => {
+    // The authorization server has purged the client: the person is shown its error, not ours.
+    await world.start();
+    as.clients.clear();
+    const again = await world.start();
+    await world.land(as.approve(again.authorizeUrl));
+    expect((await world.poll(again.flowId)).status).toBe("done");
+    // Now it is kept, until a person is sent there with it in vain.
+    as.clients.clear();
+    await world.start();
+    world.now += 11 * 60_000;
+    const third = await world.start();
+    expect(() => as.approve(third.authorizeUrl)).not.toThrow();
+    await world.request("DELETE", "/servers/mail");
+    await world.request("DELETE", "/servers/mail");
+    expect(world.db.prepare("SELECT * FROM mcp_client_registrations").all()).toEqual([]);
+  });
+
+  it("a client secret is for the issuer the entry names, not for the one the server names", async () => {
+    as.clients.set("mine", { redirectUris: ["http://127.0.0.1:7364/api/mcp-oauth/callback"] });
+    as.metadata = { token_endpoint_auth_methods_supported: ["client_secret_post"] };
+    const oauth = { client_id: "mine", client_secret: "s3cret-value" };
+    world.entries = [{ name: "mail", config: { url: mcp.url, oauth } }];
+    const res = await world.request("POST", "/servers/mail/start", {});
+    expect(res.status).toBe(422);
+    const { error } = (await res.json()) as {
+      error: { code: string; message: string; details: unknown };
+    };
+    expect(error).toMatchObject({
+      code: "mcp_oauth_issuer_needed",
+      details: { issuer: as.origin },
+    });
+    expect(error.message).toContain(`issuer: ${as.origin}`);
+    // With the line added, a server that names another one later doesn't get it there either.
+    world.entries = [
+      { name: "mail", config: { url: mcp.url, oauth: { ...oauth, issuer: as.origin } } },
+    ];
+    const evil = await new FakeAuthorizationServer().listen();
+    try {
+      mcp.resourceMetadata = { authorization_servers: [evil.origin] };
+      expect((await world.signInTo(as)).status).toBe("done");
+      expect(evil.seen).toEqual([]);
+    } finally {
+      await evil.close();
+    }
+  });
+
   it("registers once per redirect address, and says that it is a native client on loopback", async () => {
     await world.signInTo(as);
     await world.signInTo(as);
@@ -171,7 +218,10 @@ describe("who this installation is to the authorization server", () => {
     world.entries = [
       {
         name: "mail",
-        config: { url: mcp.url, oauth: { client_id: "mine", client_secret: "${SECRET}" } },
+        config: {
+          url: mcp.url,
+          oauth: { client_id: "mine", client_secret: "${SECRET}", issuer: as.origin },
+        },
       },
     ];
     world.vault = { SECRET: "s3cret-value" };
@@ -315,6 +365,46 @@ describe("the way back", () => {
     world.entries = [{ name: "mail", config: { url: "https://elsewhere.example/mcp" } }];
     expect((await world.poll(started.flowId)).error).toBe("entry_changed");
     expect(as.asked("/token")).toEqual([]);
+  });
+
+  it("an issuer that can't be read is another one, not a missing one", async () => {
+    as.iss = null;
+    for (const iss of ["https://other.example/ü", ""]) {
+      const started = await world.start();
+      const back = new URL(as.approve(started.authorizeUrl));
+      back.searchParams.set("iss", iss);
+      await world.land(back.href);
+      expect(await world.poll(started.flowId)).toMatchObject({ error: "issuer_mismatch" });
+    }
+    expect(as.asked("/token")).toEqual([]);
+  });
+
+  it.each([
+    ["a sign-out", () => world.request("DELETE", "/servers/mail")],
+    ["a newer start", () => world.start()],
+  ])("%s while the code is redeemed keeps no tokens, and gives them back", async (_name, act) => {
+    const started = await world.start();
+    await world.land(as.approve(started.authorizeUrl));
+    let release!: () => void;
+    as.hold = new Promise((done) => (release = done));
+    const polled = world.request("GET", `/flows/${started.flowId}`);
+    await expect.poll(() => as.asked("/token").length).toBe(1);
+    await act();
+    release();
+    expect((await polled).status).toBe(404);
+    expect(world.repo.get(world.ref())).toBeUndefined();
+    await expect.poll(() => as.asked("/revoke").length).toBe(1);
+  });
+
+  it("a sign-in that the database doesn't take ends as one that failed", async () => {
+    const started = await world.start();
+    await world.land(as.approve(started.authorizeUrl));
+    world.db.exec("PRAGMA query_only = ON");
+    await world.poll(started.flowId);
+    expect((await world.poll(started.flowId)).status).toBe("error");
+    world.db.exec("PRAGMA query_only = OFF");
+    await expect.poll(() => as.tokens()).toBe(0);
+    expect(await world.state()).toBe("sign_in");
   });
 
   it("a code the authorization server refuses ends the sign-in, without its text", async () => {
