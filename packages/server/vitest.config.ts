@@ -188,6 +188,10 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../library/http/src", import.meta.url)),
       },
       {
+        find: "@prismshadow/penguin-library-log",
+        replacement: fileURLToPath(new URL("../../library/log/src", import.meta.url)),
+      },
+      {
         find: "@prismshadow/penguin-library-machine",
         replacement: fileURLToPath(new URL("../../library/machine/src", import.meta.url)),
       },
@@ -232,6 +236,10 @@ export default defineConfig({
       {
         find: "@prismshadow/penguin-library-setting",
         replacement: fileURLToPath(new URL("../../library/setting/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-sys",
+        replacement: fileURLToPath(new URL("../../library/sys/src", import.meta.url)),
       },
       {
         find: "@prismshadow/penguin-library-trace",

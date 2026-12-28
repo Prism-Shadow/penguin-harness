@@ -44,6 +44,10 @@
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./cli": {
       "types": "./dist/cli/index.d.ts",
       "import": "./dist/cli/index.js"
@@ -119,6 +123,7 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-principal": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "hono": "^4.13.24"
   },
   "devDependencies": {

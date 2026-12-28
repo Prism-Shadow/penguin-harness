@@ -39,6 +39,7 @@ export default defineConfig({
     "src/zip-entries.ts",
     "src/iface-check.ts",
     "src/plugin-ports.ts",
+    "src/types.ts",
     "src/typescript.ts",
   ],
   format: ["esm"],

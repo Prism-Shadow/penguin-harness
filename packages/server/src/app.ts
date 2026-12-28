@@ -101,7 +101,6 @@ import { STREAM_IDLE_MS } from "./http/sse.js";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
-  createCoreSessionLoader,
   SessionLoader,
   SessionManager,
 } from "@prismshadow/penguin-library-platform/session-manager";
@@ -325,7 +324,7 @@ export async function bootAppDeps(
     // Pre-boot, so the Log mechanism is not up yet: a ConsoleLog replacement (the double a
     // test hands the tree) is honoured here too, and the process's own console otherwise.
     const logDouble = replacements.find(([cls]) => cls === ConsoleLog)?.[1] as Log | undefined;
-    const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).line(line);
+    const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).info(line);
     // Which entry `penguin` is, answered once by the shared procedure rather than privately
     // here: this server's own entry — the record decides only whether a pushed bundle rides
     // with it. Asked pre-boot for the same reason the shim is written pre-boot — it describes

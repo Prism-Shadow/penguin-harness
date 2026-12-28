@@ -22,7 +22,7 @@ import type { AuthSessions } from "@prismshadow/penguin-library-auth";
 import type { PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { MIN_PASSWORD_LENGTH } from "@prismshadow/penguin-library-auth/service";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { Clock } from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import { SEMANTIC_ID_RULE, USERNAME_PATTERN } from "@prismshadow/penguin-library-http/ids";
 import type { ProjectLifecycle, Projects } from "@prismshadow/penguin-library-project";
 import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
