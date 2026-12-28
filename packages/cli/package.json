@@ -55,6 +55,7 @@
     "detect-libc": "^2.1.2",
     "dotenv": "^17.0.0",
     "fflate": "^0.8.3",
+    "proper-lockfile": "4.1.2",
     "semver": "^7.8.6",
     "smol-toml": "^1.9.1",
     "yaml": "^2.5.0"

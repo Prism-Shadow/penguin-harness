@@ -9,7 +9,7 @@
  * specifies the data root directory (takes priority over PENGUIN_HOME); persisted to a
  * single hidden .project_config.toml (mode 0600, credentials inline, provider and
  * model_id as separate columns); list displays provider and model_id as separate
- * columns.
+ * columns. A concurrent server edit to [tools] must survive a CLI model change and vice versa.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -18,8 +18,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { parse as parseToml } from "smol-toml";
 import { DEFAULT_PROJECT_ID, projectConfigPath } from "@prismshadow/penguin-core";
+import { wire } from "@prismshadow/penguin-core/kernel";
 import { registerConfigCommand } from "../src/cli/config.js";
 import { configEn, type ConfigMessages } from "../src/cli/config.messages.js";
+import { ProjectConfigService } from "../src/project-config-service.js";
 import { seedProject } from "./seeded-project.js";
 
 /** The config command's bundle in English: the locale, the shared options it registers, and its own groups. */
@@ -989,5 +991,26 @@ describe("penguin config model remove", () => {
     expect(
       parsed.models.find((m) => m.provider === "custom" && m.model_id === "guard-me"),
     ).toBeDefined();
+  });
+});
+
+it("saves a CLI vision choice and a simultaneous server tool binding in the same file", async () => {
+  const service = wire(ProjectConfigService, { paths: { root: tmpRoot } });
+  const ref = { provider: "custom", model_id: "a" };
+  await service.writeRaw(DEFAULT_PROJECT_ID, {
+    account_note: "keep",
+    models: [ref],
+    tools: { future: { ...ref, timeout: 7 } },
+  });
+  const [vision] = await Promise.all([
+    runModel(["vision", "--provider", "custom", "--model-id", "a", "--root", tmpRoot]),
+    service.setToolModel(DEFAULT_PROJECT_ID, "search", { provider: "custom", modelId: "a" }),
+  ]);
+  expect(vision.code, vision.err).toBe(0);
+  const text = await fs.readFile(projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID), "utf8");
+  expect(parseToml(text)).toMatchObject({
+    account_note: "keep",
+    vision_model: ref,
+    tools: { search: ref, future: { ...ref, timeout: 7 } },
   });
 });

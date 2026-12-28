@@ -103,6 +103,7 @@ import {
   parseToolModelTable,
   projectConfigFromTable,
   projectConfigPath,
+  withProjectConfigLock,
   providerConnectionShape,
   renderProjectConfigToml,
   resolveEntryCredential,
@@ -900,7 +901,6 @@ export class ProjectConfigService implements ProjectConfigStore {
    * or a service write (writeRaw deletes the entry) falls back to a full read.
    */
   private readonly cache = new Map<string, { stamp: string; table: RawTable }>();
-  private readonly providerCredentialLocks = new Map<string, Promise<unknown>>();
   private connectBindings?: ConnectToolBindings;
   private modelApiKeyResolver:
     ((context: ModelRequestContext) => Promise<string | undefined>) | undefined;
@@ -945,25 +945,11 @@ export class ProjectConfigService implements ProjectConfigStore {
     };
   }
 
-  private async withProviderCredentialLock<T>(
-    projectId: string,
-    provider: string,
-    task: () => Promise<T>,
-  ): Promise<T> {
-    const key = `${projectId}\0${provider}`;
-    const previous = this.providerCredentialLocks.get(key) ?? Promise.resolve();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const current = previous.catch(() => undefined).then(() => gate);
-    this.providerCredentialLocks.set(key, current);
-    await previous.catch(() => undefined);
-    try {
-      return await task();
-    } finally {
-      release();
-      if (this.providerCredentialLocks.get(key) === current)
-        this.providerCredentialLocks.delete(key);
-    }
+  /** The CLI and the server edit the same file, even for different providers or sections. */
+  private changeConfig<T>(projectId: string, edit: (raw: RawTable) => Promise<T>): Promise<T> {
+    return withProjectConfigLock(this.root, projectId, async () =>
+      edit((await this.readTable(projectId, true)) ?? {}),
+    );
   }
 
   /**
@@ -1058,7 +1044,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * pre-existing missing-file behaviors). Serving the shared cached object is safe
    * because no consumer mutates it (see the class header).
    */
-  private async readTable(projectId: string): Promise<RawTable | null> {
+  private async readTable(projectId: string, locked = false): Promise<RawTable | null> {
     const file = this.filePath(projectId);
     let stamp: string;
     let mtimeMs: number;
@@ -1072,7 +1058,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       return null;
     }
     const cached = this.cache.get(projectId);
-    if (cached && cached.stamp === stamp) return cached.table;
+    if (!locked && cached && cached.stamp === stamp) return cached.table;
     let raw: string;
     try {
       raw = await fs.readFile(file, "utf8");
@@ -1089,12 +1075,9 @@ export class ProjectConfigService implements ProjectConfigStore {
     const migrated = migrateProjectConfigTable(table);
     const routed = migratePenguinGoRoutes(table) > 0;
     if (migrated || routed) {
-      // A file from before MMSP 0.5.0 or before group-level connections, or one with pre-MMSP
-      // Penguin Go routes: rewritten once, before it is served; the next read parses the
-      // rewritten file (writeRaw drops the cache). Every file writeRaw renders carries a
-      // `[providers]` table, which is what keeps the key hoist from ever running on it again,
-      // and none of those routes, so the next read migrates nothing. All of them go at the 0.3.0
-      // release preparation.
+      // A concurrent model save may have won since the optimistic read.
+      if (!locked)
+        return withProjectConfigLock(this.root, projectId, () => this.readTable(projectId, true));
       await this.writeRaw(projectId, table);
       return table;
     }
@@ -1173,14 +1156,15 @@ export class ProjectConfigService implements ProjectConfigStore {
    * are to be seeded too (seedPresetPromotions).
    */
   async ensurePresetModels(projectId: string): Promise<boolean> {
-    const raw = await this.readRaw(projectId);
-    if (asArray(raw.models).length > 0) return false;
-    const { providers, added } = presetAdditions(raw);
-    // A table with no rows can name no valid default (nor vision model): the stale pointers go,
-    // and the Project starts with no default model, as a new one does.
-    const { default_model: _default, vision_model: _vision, ...rest } = raw;
-    await this.writeRaw(projectId, { ...rest, providers, models: added });
-    return true;
+    return this.changeConfig(projectId, async (raw) => {
+      if (asArray(raw.models).length > 0) return false;
+      const { providers, added } = presetAdditions(raw);
+      // A table with no rows can name no valid default (nor vision model): the stale pointers go,
+      // and the Project starts with no default model, as a new one does.
+      const { default_model: _default, vision_model: _vision, ...rest } = raw;
+      await this.writeRaw(projectId, { ...rest, providers, models: added });
+      return true;
+    });
   }
 
   /**
@@ -1205,8 +1189,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * immutable — only this label changes.
    */
   async setName(projectId: string, name: string): Promise<void> {
-    const raw = await this.readRaw(projectId);
-    await this.writeRaw(projectId, { ...raw, name });
+    await this.changeConfig(projectId, (raw) => this.writeRaw(projectId, { ...raw, name }));
   }
 
   /** Paired reference of the default Model; returns undefined if unconfigured (or in the old string format). */
@@ -1225,8 +1208,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     ref: ModelRefDto,
     useConnectDefaults = false,
   ): Promise<ModelRefDto> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
-      const raw = await this.readRaw(projectId);
+    return this.changeConfig(projectId, async (raw) => {
       if (!asArray(raw.models).some((m) => entryMatches(m, ref.provider, ref.modelId))) {
         throw badRequest(
           `defaultModel must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
@@ -1332,8 +1314,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     key: string,
     model: ModelRefDto | null,
   ): Promise<Record<string, ModelRefDto>> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
-      const raw = await this.readRaw(projectId);
+    return this.changeConfig(projectId, async (raw) => {
       if (
         model !== null &&
         !asArray(raw.models).some((m) => entryMatches(m, model.provider, model.modelId))
@@ -1397,17 +1378,18 @@ export class ProjectConfigService implements ProjectConfigStore {
    * default model) is preserved. Returns the stored block as re-read from disk.
    */
   async setChatDefaults(projectId: string, req: ChatDefaultsDto): Promise<ChatDefaultsDto> {
-    const raw = await this.readRaw(projectId);
     const block: RawTable = {
       ...(req.agentId !== undefined ? { agent_id: req.agentId } : {}),
       ...(req.workspace !== undefined ? { workspace: req.workspace } : {}),
       ...(req.approvalMode !== undefined ? { approval_mode: req.approvalMode } : {}),
       ...(req.thinkingLevel !== undefined ? { thinking_level: req.thinkingLevel } : {}),
     };
-    const next: RawTable = { ...raw };
-    if (Object.keys(block).length > 0) next.default_chat = block;
-    else delete next.default_chat;
-    await this.writeRaw(projectId, next);
+    await this.changeConfig(projectId, async (raw) => {
+      const next: RawTable = { ...raw };
+      if (Object.keys(block).length > 0) next.default_chat = block;
+      else delete next.default_chat;
+      await this.writeRaw(projectId, next);
+    });
     return this.getChatDefaults(projectId);
   }
 
@@ -1454,7 +1436,6 @@ export class ProjectConfigService implements ProjectConfigStore {
       }[];
     },
   ): Promise<CommandPolicyDto> {
-    const raw = await this.readRaw(projectId);
     const block: RawTable = { enabled: req.enabled === true };
     block.rules = req.rules.map((r) => ({
       name: r.name,
@@ -1465,7 +1446,9 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...(r.enabled === false ? { enabled: false } : {}),
       ...(r.action === "ask" ? { action: "ask" } : {}),
     }));
-    await this.writeRaw(projectId, { ...raw, command_policy: block });
+    await this.changeConfig(projectId, (raw) =>
+      this.writeRaw(projectId, { ...raw, command_policy: block }),
+    );
     return this.getCommandPolicy(projectId);
   }
 
@@ -1484,8 +1467,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    * decision, and a reader cannot tell it from "never configured" if the key vanishes.
    */
   async setPluginTables(projectId: string, tables: PluginTables): Promise<PluginTables> {
-    const raw = await this.readRaw(projectId);
-    await this.writeRaw(projectId, { ...raw, plugins: pluginTablesToToml(tables) });
+    await this.changeConfig(projectId, (raw) =>
+      this.writeRaw(projectId, { ...raw, plugins: pluginTablesToToml(tables) }),
+    );
     return this.getPluginTables(projectId);
   }
 
@@ -2126,15 +2110,15 @@ export class ProjectConfigService implements ProjectConfigStore {
    * deleting the group cleans up after it.
    */
   async updateModels(projectId: string, req: ModelsUpdateRequest): Promise<ModelsResponse> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
-      this.updateModelsUnlocked(projectId, req),
-    );
+    await this.changeConfig(projectId, (raw) => this.updateModelsUnlocked(projectId, req, raw));
+    return this.getModels(projectId);
   }
 
   private async updateModelsUnlocked(
     projectId: string,
     req: ModelsUpdateRequest,
-  ): Promise<ModelsResponse> {
+    raw: RawTable,
+  ): Promise<void> {
     req.models.forEach((entry, i) => {
       const { discount } = entry;
       if (discount === undefined || discount === null) return;
@@ -2142,7 +2126,6 @@ export class ProjectConfigService implements ProjectConfigStore {
         throw badRequest(`models[${i}].discount must be null or a number above 0 and below 1.`);
       }
     });
-    const raw = await this.readRaw(projectId);
     const prevModels = asArray(raw.models);
 
     // A group whose protocol is fixed (Penguin Go) takes that protocol on the group and its rows,
@@ -2484,43 +2467,38 @@ export class ProjectConfigService implements ProjectConfigStore {
         Object.entries(toolModels).map(([key, ref]) => [key, toRaw(ref)]),
       );
     } else delete next.tools;
-    const commit = async (): Promise<ModelsResponse> => {
-      await this.writeRaw(projectId, next);
-      if (this.promotions !== undefined) {
-        const stored = new Map(
-          this.promotions.list(projectId).map((p) => [refKey(p.provider, p.modelId), p.discount]),
-        );
-        const rows: ModelPromotion[] = [];
-        for (const { provider, modelId, declared, keep } of promotionPlan) {
-          const discount = keep ? stored.get(refKey(provider, modelId)) : declared;
-          if (discount !== undefined && discount !== null)
-            rows.push({ provider, modelId, discount });
-        }
-        // Built from the new table alone, so a dropped row's promotion is gone with it.
-        this.promotions.replaceAll(projectId, rows);
+    await this.writeRaw(projectId, next);
+    if (this.promotions !== undefined) {
+      const stored = new Map(
+        this.promotions.list(projectId).map((p) => [refKey(p.provider, p.modelId), p.discount]),
+      );
+      const rows: ModelPromotion[] = [];
+      for (const { provider, modelId, declared, keep } of promotionPlan) {
+        const discount = keep ? stored.get(refKey(provider, modelId)) : declared;
+        if (discount !== undefined && discount !== null) rows.push({ provider, modelId, discount });
       }
-      if (this.offPeakSchedules !== undefined) {
-        // A platform schedule is never declared by a save: it stays exactly where an omitted
-        // promotion would (the same row, at the same price), since it describes the peak price
-        // the platform synced, and a changed price is not that price.
-        const stored = new Map(
-          this.offPeakSchedules
-            .list(projectId)
-            .map((p) => [refKey(p.provider, p.modelId), p.schedule]),
-        );
-        const rows: ModelOffPeak[] = [];
-        for (const { provider, modelId, samePrice } of promotionPlan) {
-          const schedule = samePrice ? stored.get(refKey(provider, modelId)) : undefined;
-          if (schedule !== undefined) rows.push({ provider, modelId, schedule });
-        }
-        this.offPeakSchedules.replaceAll(projectId, rows);
+      // Built from the new table alone, so a dropped row's promotion is gone with it.
+      this.promotions.replaceAll(projectId, rows);
+    }
+    if (this.offPeakSchedules !== undefined) {
+      // A platform schedule is never declared by a save: it stays exactly where an omitted
+      // promotion would (the same row, at the same price), since it describes the peak price
+      // the platform synced, and a changed price is not that price.
+      const stored = new Map(
+        this.offPeakSchedules
+          .list(projectId)
+          .map((p) => [refKey(p.provider, p.modelId), p.schedule]),
+      );
+      const rows: ModelOffPeak[] = [];
+      for (const { provider, modelId, samePrice } of promotionPlan) {
+        const schedule = samePrice ? stored.get(refKey(provider, modelId)) : undefined;
+        if (schedule !== undefined) rows.push({ provider, modelId, schedule });
       }
-      if (clearModelScopeProviderAuthToken) {
-        this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
-      }
-      return this.getModels(projectId);
-    };
-    return commit();
+      this.offPeakSchedules.replaceAll(projectId, rows);
+    }
+    if (clearModelScopeProviderAuthToken) {
+      this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
+    }
   }
 
   /**
@@ -2538,12 +2516,11 @@ export class ProjectConfigService implements ProjectConfigStore {
     provider: string,
     patch: ProviderConnectionUpdate,
   ): Promise<ProviderConnectionResponse> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
-      const raw = await this.readRaw(projectId);
+    const defaultOffer = await this.changeConfig(projectId, async (raw) => {
       checkGroupProtocol(raw, provider, patch.clientType);
       const { table, keyChanged } = patchProviderTable(asTable(raw.providers), provider, patch);
       const next = { ...raw, providers: table };
-      const defaultOffer = await this.writeConnection(
+      const offer = await this.writeConnection(
         projectId,
         raw,
         next,
@@ -2553,9 +2530,10 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (keyChanged && provider === MODELSCOPE_PROVIDER_ID) {
         this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
       }
-      const res = await this.getModels(projectId);
-      return defaultOffer === undefined ? res : { ...res, defaultOffer };
+      return offer;
     });
+    const res = await this.getModels(projectId);
+    return defaultOffer === undefined ? res : { ...res, defaultOffer };
   }
 
   /**
@@ -2573,17 +2551,12 @@ export class ProjectConfigService implements ProjectConfigStore {
     provider: string,
     apiKey: string,
   ): Promise<GroupKeyApplied> {
-    if (provider === MODELSCOPE_PROVIDER_ID) {
-      return this.withProviderCredentialLock(projectId, provider, async () => {
-        const written = await this.setGroupApiKeyUnlocked(projectId, provider, apiKey);
-        // Written by hand: the authorization's refresh token belongs to the key it replaced.
-        this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
-        return written;
-      });
-    }
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
-      this.setGroupApiKeyUnlocked(projectId, provider, apiKey),
-    );
+    return this.changeConfig(projectId, async (raw) => {
+      const written = await this.setGroupApiKeyUnlocked(projectId, provider, apiKey, raw);
+      // A manually replaced key no longer belongs to the stored refresh token.
+      if (provider === MODELSCOPE_PROVIDER_ID) this.providerAuthTokens?.delete(projectId, provider);
+      return written;
+    });
   }
 
   /**
@@ -2599,12 +2572,12 @@ export class ProjectConfigService implements ProjectConfigStore {
     token: Omit<ModelProviderAuthToken, "provider" | "updatedAt">,
     options: { expectedRefreshToken?: string } = {},
   ): Promise<number> {
-    return this.withProviderCredentialLock(projectId, provider, async () => {
+    return this.changeConfig(projectId, async (raw) => {
       if (options.expectedRefreshToken !== undefined) {
         const current = this.providerAuthTokens?.get(projectId, provider);
         if (current?.refreshToken !== options.expectedRefreshToken) return 0;
       }
-      const { applied } = await this.setGroupApiKeyUnlocked(projectId, provider, apiKey);
+      const { applied } = await this.setGroupApiKeyUnlocked(projectId, provider, apiKey, raw);
       this.providerAuthTokens?.upsert(projectId, {
         provider,
         refreshToken: token.refreshToken,
@@ -2618,8 +2591,8 @@ export class ProjectConfigService implements ProjectConfigStore {
     projectId: string,
     provider: string,
     apiKey: string,
+    raw: RawTable,
   ): Promise<GroupKeyApplied> {
-    const raw = await this.readRaw(projectId);
     const { table } = patchProviderTable(asTable(raw.providers), provider, { apiKey });
     const next = { ...raw, providers: table };
     const defaultOffer = await this.writeConnection(projectId, raw, next, provider);
@@ -2700,8 +2673,15 @@ export class ProjectConfigService implements ProjectConfigStore {
     apiKey: string,
     applyKeyToExisting: boolean,
   ): Promise<PlatformModelApplyResult> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
-      this.mergePlatformModelsUnlocked(projectId, provider, catalog, apiKey, applyKeyToExisting),
+    return this.changeConfig(projectId, (raw) =>
+      this.mergePlatformModelsUnlocked(
+        projectId,
+        provider,
+        catalog,
+        apiKey,
+        applyKeyToExisting,
+        raw,
+      ),
     );
   }
 
@@ -2711,8 +2691,8 @@ export class ProjectConfigService implements ProjectConfigStore {
     catalog: PlatformModelCatalog,
     apiKey: string,
     applyKeyToExisting: boolean,
+    before: RawTable,
   ): Promise<PlatformModelApplyResult> {
-    const before = await this.readRaw(projectId);
     const raw = structuredClone(before);
     const routesUpdated =
       provider === PENGUIN_GO_PROVIDER_ID && catalog.models.length > 0
@@ -2902,13 +2882,13 @@ export class ProjectConfigService implements ProjectConfigStore {
    * rows the file held that changed; 0 for `add`). Nothing is written when nothing changes.
    */
   async syncPresets(projectId: string, mode: PresetSyncMode): Promise<PresetSyncResponse> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
-      mode === "add" ? this.addPresets(projectId) : this.restorePresets(projectId),
+    const counts = await this.changeConfig(projectId, (raw) =>
+      mode === "add" ? this.addPresets(projectId, raw) : this.restorePresets(projectId, raw),
     );
+    return { ...(await this.getModels(projectId)), ...counts };
   }
 
-  private async addPresets(projectId: string): Promise<PresetSyncResponse> {
-    const raw = await this.readRaw(projectId);
+  private async addPresets(projectId: string, raw: RawTable) {
     const { providers, added } = presetAdditions(raw);
     if (added.length > 0) {
       await this.writeRaw(projectId, {
@@ -2926,11 +2906,10 @@ export class ProjectConfigService implements ProjectConfigStore {
         ]);
       }
     }
-    return { ...(await this.getModels(projectId)), added: added.length, restored: 0 };
+    return { added: added.length, restored: 0 };
   }
 
-  private async restorePresets(projectId: string): Promise<PresetSyncResponse> {
-    const raw = await this.readRaw(projectId);
+  private async restorePresets(projectId: string, raw: RawTable) {
     const current = asArray(raw.models);
     const fresh = presetProjectConfig();
     const keyOf = (row: RawTable) => refKey(String(row.provider), String(row.model_id));
@@ -2981,7 +2960,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     // Only a platform writes schedules, and the restored rows carry the catalog's prices: the
     // platform's next sync brings its schedules back with its prices.
     this.offPeakSchedules?.replaceAll(projectId, []);
-    return { ...(await this.getModels(projectId)), added, restored };
+    return { added, restored };
   }
 }
 

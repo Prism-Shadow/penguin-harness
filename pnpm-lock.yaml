@@ -1647,6 +1647,9 @@ importers:
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
+      proper-lockfile:
+        specifier: 4.1.2
+        version: 4.1.2
       semver:
         specifier: ^7.8.6
         version: 7.8.6
@@ -1723,6 +1726,9 @@ importers:
       detect-libc:
         specifier: ^2.1.2
         version: 2.1.2
+      proper-lockfile:
+        specifier: 4.1.2
+        version: 4.1.2
       semver:
         specifier: ^7.8.6
         version: 7.8.6
@@ -9541,6 +9547,7 @@ snapshots:
       detect-libc: 2.1.2
       dotenv: 17.4.2
       fflate: 0.8.3
+      proper-lockfile: 4.1.2
       semver: 7.8.6
       smol-toml: 1.9.1
       yaml: 2.9.0
@@ -9586,6 +9593,7 @@ snapshots:
       detect-libc: 2.1.2
       dotenv: 17.4.2
       fflate: 0.8.3
+      proper-lockfile: 4.1.2
       semver: 7.8.6
       smol-toml: 1.9.1
       yaml: 2.9.0
@@ -9611,6 +9619,7 @@ snapshots:
       arktype: 2.2.3
       chevrotain: 13.2.0
       detect-libc: 2.1.2
+      proper-lockfile: 4.1.2
       semver: 7.8.6
       smol-toml: 1.9.1
       yaml: 2.9.0
@@ -9632,6 +9641,7 @@ snapshots:
       arktype: 2.2.3
       chevrotain: 13.2.0
       detect-libc: 2.1.2
+      proper-lockfile: 4.1.2
       semver: 7.8.6
       smol-toml: 1.9.1
       yaml: 2.9.0
@@ -9653,6 +9663,7 @@ snapshots:
       arktype: 2.2.3
       chevrotain: 13.2.0
       detect-libc: 2.1.2
+      proper-lockfile: 4.1.2
       semver: 7.8.6
       smol-toml: 1.9.1
       yaml: 2.9.0
