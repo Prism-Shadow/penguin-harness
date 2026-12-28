@@ -312,6 +312,8 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 - **Task 正在运行：** 报告搭乘下一个轮次边界送达。已经在流式输出的最终回复不会错过它；Task 会再多走一轮来作出反应。
 - **Session 空闲：** 托管服务器会启动一个新 Task 来承载报告。SDK 嵌入方可以通过 `Session.onBackgroundNotice` / `takeBackgroundNotices` 订阅，或者让报告前置到下一次运行的开头。
 
+单次调用不会等待所有报告。`penguin run`、Agent API 的运行和子 Agent 的一轮会等待用 `run_in_background` 启动的工作，但不等待只是超过前台等待时间仍在运行的命令，因为它可能是永不结束的服务。如果答案需要某个命令的结果，请用 `run_in_background: true` 启动它。
+
 以下情况不发送报告：
 
 - 通过 `input_command` 的 `kill` 终止的命令：那次调用自身的结果已经说明了结局；

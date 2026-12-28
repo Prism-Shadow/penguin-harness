@@ -312,6 +312,8 @@ When the report is delivered depends on the Session:
 - **A Task is running:** the report rides the next turn boundary. A final reply that is already streaming does not lose it; the Task continues for one more turn to react.
 - **The Session is idle:** the hosting server starts a new Task that carries the report. SDK embedders subscribe through `Session.onBackgroundNotice` / `takeBackgroundNotices`, or get the report prepended to the next run.
 
+One-shot callers do not wait for every report. `penguin run`, an Agent API run and a subagent's round wait for work started with `run_in_background`, but not for a command that only outlived its foreground wait, because it may be a server that never ends. When the answer needs a command's result, start it with `run_in_background: true`.
+
 No report is sent for:
 
 - a command terminated through `input_command`'s `kill`, because that call's own result already carries the outcome;
