@@ -2957,6 +2957,8 @@ export abstract class OrgService {
     orgId: string,
     req: OrganizationPatchRequest,
     userId: string,
+    /** How the caller signed in: the local API token may not loosen the approval mode. */
+    sessionVia?: SessionVia,
   ): Promise<OrganizationSettings>;
 
   /** Removes the employee from the tree (subordinates move up to its manager); the Agent and its sessions stay. */
