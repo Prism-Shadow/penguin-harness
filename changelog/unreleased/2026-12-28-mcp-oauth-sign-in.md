@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** feature
 - **Scope:** `library/mcp`, `library/agent`, `packages/core`, `packages/server`, `packages/web`
+- **PR:** [#2572](https://github.com/Prism-Shadow/penguin-harness/pull/2572)
 
 [中文版](2026-12-28-mcp-oauth-sign-in.zh.md)
 
