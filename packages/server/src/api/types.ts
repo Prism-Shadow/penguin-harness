@@ -249,6 +249,7 @@ export type {
   PluginModuleStatus,
   UnsatisfiedPlugin,
 } from "@prismshadow/penguin-library-plugin/types";
+export type { UserInfo } from "@prismshadow/penguin-library-principal/types";
 export type * from "@prismshadow/penguin-library-project/types";
 export type * from "@prismshadow/penguin-library-session/contract";
 

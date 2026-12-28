@@ -16,9 +16,7 @@ export {
   pluginPlatformPorts,
   PluginChannel,
   PluginChannels,
-  PluginClock,
   PluginHmr,
-  PluginLog,
   PluginProcessConfig,
   PluginUninstallWorkbenches,
 } from "@prismshadow/penguin-library-http/plugin-ports";

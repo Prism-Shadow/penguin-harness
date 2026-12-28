@@ -44,6 +44,7 @@
       "@prismshadow/penguin-library-plugin/types": ["../../library/plugin/dist/types.d.ts"],
       "@prismshadow/penguin-library-plugin/web": ["../../library/plugin/src/web/index.ts"],
       "@prismshadow/penguin-library-plugin/web/*": ["../../library/plugin/src/web/*"],
+      "@prismshadow/penguin-library-principal/types": ["../../library/principal/dist/types.d.ts"],
       "@prismshadow/penguin-library-project/types": ["../../library/project/dist/types.d.ts"],
       "@prismshadow/penguin-library-project/web": ["../../library/project/src/web/index.ts"],
       "@prismshadow/penguin-library-project/web/*": ["../../library/project/src/web/*"],
@@ -81,6 +82,7 @@
       "@prismshadow/penguin-web/internal-hub": ["../web/src/internal-hub.ts"],
       "@prismshadow/penguin-library-auth/web": ["../../library/auth/src/web/index.ts"],
       "@prismshadow/penguin-library-auth/web/*": ["../../library/auth/src/web/*"],
+      "@prismshadow/penguin-library-log": ["../../library/log/src/index.ts"],
       "@prismshadow/penguin-library-session/contract": ["../../library/session/dist/contract.d.ts"]
     }
   },

@@ -2,26 +2,8 @@
  * The auth mechanisms: what a node may require, declared apart from what implements it.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { UserRow } from "./repos/users.js";
+import type { UserInfo, UserRow } from "@prismshadow/penguin-library-principal";
 import type { AuthSessionRow, SessionViaValue } from "./repos/auth-sessions.js";
-import type { UserInfo } from "./types.js";
-
-export type { UserInfo };
-
-/** Users: the mechanism UsersRepo implements. */
-@Interface()
-export abstract class Users {
-  abstract insert(row: UserRow): void;
-  abstract findById(userId: string): UserRow | null;
-  abstract list(): UserRow[];
-  abstract count(): number;
-  abstract updatePassword(userId: string, passwordHash: string, isInitial: boolean): void;
-  abstract updateProfile(
-    userId: string,
-    patch: { displayName?: string | null; avatar?: string | null },
-  ): void;
-  abstract delete(userId: string): void;
-}
 
 /** AuthSessions: the mechanism AuthSessionsRepo implements. */
 @Interface()

@@ -16,7 +16,7 @@ import type { AccessibleProjectRow, ProjectRow } from "./repos/projects.js";
 import type { MemberRow } from "./repos/members.js";
 import type { AgentRow } from "./repos/agents.js";
 
-import type { UserRow } from "@prismshadow/penguin-library-auth";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api/types";
 
 /**

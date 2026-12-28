@@ -491,7 +491,7 @@ describe("the hub's copy of a machine's Trace lines", () => {
     const file = traceFile(4);
     const cache = new TraceCache(root, {
       capBytes: Math.floor(file.bytes.length * 2.5),
-      now: () => now,
+      clock: { now: () => new Date(now) },
     });
     for (const session of ["s-old", "s-mid", "s-new"]) {
       now += 1000;
@@ -539,7 +539,7 @@ describe("the hub's copy of a machine's Trace lines", () => {
   it("deletes the copy of a Session not read for a week, and the machine directory that leaves empty", async () => {
     let now = 0;
     const file = traceFile(2);
-    const cache = new TraceCache(root, { now: () => now });
+    const cache = new TraceCache(root, { clock: { now: () => new Date(now) } });
     /** A Session's file brought over and read, as a stream does it. */
     const read = async (machineId: string, sessionId: string) => {
       const k = `default_agent/${sessionId}/1`;

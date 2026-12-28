@@ -2,30 +2,10 @@
  * Browser-safe wire DTOs and shared constants for `@prismshadow/penguin-library-auth`.
  */
 
+import type { UserInfo } from "@prismshadow/penguin-library-principal/types";
+
 /** The cap enforced for a background image, in characters of the data URL. */
 export const BACKGROUND_IMAGE_MAX_CHARS = 1024 * 1024;
-
-/** Public view of a user record (omits passwordHash and unset profile fields). */
-export interface UserInfo {
-  /** Semantic id, i.e. login name: `^[a-z][a-z0-9_-]{1,31}$`, immutable after creation. */
-  userId: string;
-  /** Built-in admin (seeded at startup). */
-  isAdmin: boolean;
-  /** Still using the initial password (seeded/set by admin): frontend prompts the user to change it soon. */
-  passwordIsInitial: boolean;
-  /**
-   * Nickname the account chose (1-32 characters), shown wherever the id would otherwise be.
-   * Omitted when unset — every account that predates the Profile page starts without one, and
-   * a surface with no value falls back to `userId`.
-   */
-  displayName?: string;
-  /**
-   * Avatar as a `data:image/...;base64,` URL, at most 131072 characters. Omitted when unset,
-   * and a surface with no value draws the letter placeholder instead.
-   */
-  avatar?: string;
-  createdAt: string;
-}
 
 /** The custom background's display settings, as the Web App stores them. */
 export interface BackgroundSettingsDto {
