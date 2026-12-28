@@ -964,17 +964,10 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       source: spec.source,
     };
 
-    const connectionConfig = opts.connectionConfig ?? projectConfig;
-    const connection = contextCredential(modelEntry, connectionConfig, spec);
-    const supportsChatAudio = this.assembly?.supportsChatAudio ?? registeredChatAudio;
     return {
       projectConfig,
       modelEntry,
-      modelHasAudio:
-        typeof modelEntry.audio_input === "boolean" &&
-        connection.baseUrl === entryCredential(modelEntry, connectionConfig, {}).baseUrl
-          ? modelEntry.audio_input
-          : supportsChatAudio(modelEntry.model_id, connection.clientType, connection.baseUrl),
+      modelHasAudio: this.entryHasAudio(modelEntry, opts.connectionConfig ?? projectConfig, spec),
       systemPrompt,
       vault,
       toolConfig,
@@ -993,6 +986,23 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       hookPackages,
       meta,
     };
+  }
+
+  /**
+   * Whether a client of this Session on `entry` may be sent audio: what the entry declares,
+   * which holds for the endpoint it configures, else what the host — or core's registry without
+   * one — knows of the model on the connection it is reached over.
+   */
+  private entryHasAudio(entry: ModelEntry, config: ProjectConfig, spec: SessionSpec): boolean {
+    const connection = contextCredential(entry, config, spec);
+    if (
+      typeof entry.audio_input === "boolean" &&
+      connection.baseUrl === entryCredential(entry, config, {}).baseUrl
+    ) {
+      return entry.audio_input;
+    }
+    const supportsChatAudio = this.assembly?.supportsChatAudio ?? registeredChatAudio;
+    return supportsChatAudio(entry.model_id, connection.clientType, connection.baseUrl);
   }
 
   /**
@@ -2374,8 +2384,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
           const llm = new GenerativeModel({
             modelId: auxEntry.model_id,
             toolCallIds,
-            // Input images are recorded by reference: the turns it summarizes name them.
+            // Input images and audio are recorded by reference: the turns it summarizes name them.
             scratchpadDir: scratchpad,
+            audioInput: this.entryHasAudio(auxEntry, fresh, spec),
             ...credentials,
             ...thinkingGate(auxEntry, credentials),
             tools: [],
