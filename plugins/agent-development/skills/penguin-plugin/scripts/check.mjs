@@ -308,7 +308,6 @@ async function sync() {
   // Installing again rewrites the Agent's copy from the library as it is now.
   const install = await request("POST", `${agentRoute}/plugins`, { names: [pluginName] });
   const ids = (install.workbenches ?? []).filter((w) => w.plugin === pluginName).map((w) => w.name);
-  const appCenter = await readJson(`/api/projects/${encodeURIComponent(project)}/app-center`);
   const report = { plugin: pluginName, agentId, workbenches: [] };
   let ok = true;
   for (const id of ids) {
@@ -316,6 +315,8 @@ async function sync() {
       const body = await readJson(`${agentRoute}/workbenches?id=${encodeURIComponent(id)}`);
       return body.workbenches?.find((item) => item.id === id);
     });
+    // Asked after the load, or it would still tell of the version before.
+    const appCenter = await readJson(`/api/projects/${encodeURIComponent(project)}/app-center`);
     const tile = appCenter.shortcuts?.find((s) => s.agentId === agentId && s.workbenchId === id);
     const shown = workbench?.appCenter?.show !== false;
     report.workbenches.push({
