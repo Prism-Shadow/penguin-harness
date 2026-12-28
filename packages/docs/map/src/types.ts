@@ -112,8 +112,8 @@ interface NodeBase {
   title: Text;
   /**
    * One plain sentence for a person: zh at most 30 characters, en at most 80. On a capability a
-   * short phrase, for it stands on one row of its tile: 30 columns in zh (a Chinese character
-   * takes two), 34 in en.
+   * short phrase, for it stands on one row of its box: 26 columns in zh (a Chinese character
+   * takes two), 24 in en.
    */
   line: Text;
   /**
@@ -206,6 +206,11 @@ export interface Footprint {
   data: string[];
   usage: { person: Text; agent: Text | null };
   documents: Record<Reader, MapDocument[]>;
+}
+
+/** A footprint in the page's own chunk: how many documents each reader has, not yet which. */
+export interface FootprintSummary extends Omit<Footprint, "documents"> {
+  documents: Record<Reader, number>;
 }
 
 /** In characters, as they go into the model's context; without the line numbers of `read_file`. */
@@ -324,7 +329,6 @@ export interface Wire {
 /** Which Skill for what, by who reads it. */
 export interface SkillGuide {
   reader: Text;
-  line: Text;
   skills: GuideSkill[];
 }
 
@@ -397,12 +401,18 @@ export type NodeSummary = Omit<MapNode, "more" | "caution" | "begin" | "facts" |
  */
 export interface AtlasWorld extends Pick<
   Atlas,
-  "commit" | "date" | "version" | "budgets" | "trees" | "wires" | "footprints" | "lines"
+  "commit" | "date" | "version" | "budgets" | "trees" | "wires" | "lines"
 > {
   nodes: NodeSummary[];
+  /** By capability. */
+  footprints: Record<string, FootprintSummary>;
 }
 
-/** Loaded after the first paint: every place by name, how they connect, and the journeys. */
-export interface AtlasIndex extends Pick<Atlas, "edges" | "journeys" | "guide" | "repositories"> {
+/**
+ * Loaded after the first paint: every place by name, how they connect, and the documents about
+ * each capability.
+ */
+export interface AtlasIndex extends Pick<Atlas, "edges" | "guide" | "repositories"> {
   nodes: NodeSummary[];
+  documents: Record<string, Footprint["documents"]>;
 }

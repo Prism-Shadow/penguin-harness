@@ -458,7 +458,7 @@ export class StorageCleanupService {
         aside.push(at);
       } catch (err) {
         skipped.push({ id: plan.id, reason: "failed" });
-        this.deps.log(`[storage] could not move ${plan.abs} aside: ${(err as Error).message}`);
+        this.deps.log(`could not move ${plan.abs} aside: ${(err as Error).message}`);
       }
     }
 

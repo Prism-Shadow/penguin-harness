@@ -12,21 +12,12 @@ import { requireValidId } from "@prismshadow/penguin-library-http/validate";
 import { modelConfigChanged } from "./models-routes.js";
 import type { ModelConfigChangeDeps } from "./models-routes.js";
 import type { ModelRouteConfigStore } from "./ports.js";
+import type { PlatformModelSyncResponse } from "./types.js";
+export type { PlatformModelSyncResponse } from "./types.js";
 
 export interface PlatformAuthRouteDeps extends ModelConfigChangeDeps {
   platformAuth: PlatformAuth;
   projectConfigService: Pick<ModelRouteConfigStore, "getModels">;
-}
-
-/** Result of refreshing Penguin Go's catalog with the Project's stored platform key. */
-export interface PlatformModelSyncResponse extends ModelsResponse {
-  added: number;
-  updated: number;
-  /**
-   * The ids of Penguin Go's built-in presets the table lacks and the platform's catalog did not
-   * list, which this sync therefore could not add ("Add new models" can). Absent when none.
-   */
-  unlisted?: string[];
 }
 
 const FLOW_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;

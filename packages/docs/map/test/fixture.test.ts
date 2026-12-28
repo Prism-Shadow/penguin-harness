@@ -30,6 +30,12 @@ describe("splitting an atlas for the page", () => {
     });
   });
 
+  it("counts the documents of a feature on the first screen and names them later", () => {
+    const id = "capabilities/chat";
+    expect(world.footprints[id]!.documents.person).toBe(index.documents[id]!.person.length);
+    expect(index.documents[id]!.person[0]).toHaveProperty("title");
+  });
+
   it("finds every place in full in the chunk its own address names", () => {
     for (const { id } of index.nodes) {
       const region = regions[regionOf(id) as keyof typeof regions];
