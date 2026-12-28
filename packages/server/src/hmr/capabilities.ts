@@ -27,15 +27,15 @@ import type { AuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime
 import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import {
   Channels,
-  Clock,
   Config,
   Db,
   HmrControl,
-  Log,
   Paths,
   Proxy,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
+import { ConsoleLog, Log } from "@prismshadow/penguin-library-log";
+import { Clock, SystemClock } from "@prismshadow/penguin-library-sys";
 import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
@@ -415,14 +415,26 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  */
 
 /**
- * The interface classes for the published capabilities are declared once in the library
- * package (`@prismshadow/penguin-library-http/host-ports`), so a domain library can name
- * the same handles without reaching into the server. This file imports and re-exports
- * them: the re-export keeps every server-side consumer's import site here, and the
- * Runtime* providers below are the compile-time proof that the claimed objects still
- * satisfy the published classes.
+ * The interface classes for the published capabilities are declared once in their L1 library
+ * packages (HTTP host ports, Log and Sys),
+ * so a domain library can name the same handles without reaching into the server. This file
+ * imports and re-exports them with ConsoleLog and SystemClock, keeping every server-side
+ * consumer's import site here, and the Runtime* providers below are the compile-time proof that
+ * the claimed objects still satisfy the published classes.
  */
-export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
+export {
+  Channels,
+  Clock,
+  Config,
+  ConsoleLog,
+  Db,
+  HmrControl,
+  Log,
+  Paths,
+  Proxy,
+  ResourceGroups,
+  SystemClock,
+};
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<
@@ -589,22 +601,6 @@ export class RuntimeResourceGroups {
   constructor(private readonly adoptable: (group: string) => boolean) {}
   setup() {
     this.resourceGroups = { adoptable: this.adoptable };
-  }
-}
-
-/** The process log; a test replaces it with a sink. */
-@Component()
-export class ConsoleLog implements Log {
-  line(text: string): void {
-    console.log(text);
-  }
-}
-
-/** Wall-clock time; a test replaces it with a frozen one. */
-@Component()
-export class SystemClock implements Clock {
-  now(): Date {
-    return new Date();
   }
 }
 

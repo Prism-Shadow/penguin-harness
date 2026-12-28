@@ -81,7 +81,7 @@ export class AdminPluginRoutes {
         closure: () => readPluginClosure(root, machineId),
         removePackage: (name) => this.packages.remove(root, name),
         invalidate: (projectId, agentId) => manager.invalidateAgentRuntimes(projectId, agentId),
-        log: (line) => log.line(line),
+        log: (line) => log.info(line),
       }),
     );
   }

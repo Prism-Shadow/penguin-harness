@@ -3,10 +3,16 @@ import path from "node:path";
 import { modelVisiblePath } from "../internal/model-visible-path.js";
 import { projectDirectories } from "../internal/project-directories.js";
 import { parseSkillFrontmatter } from "../plugin/skill-frontmatter.js";
-import { listInstalledSkills, type InstalledSkill } from "./agent-state.js";
+import { listInstalledSkillsFrom, type InstalledSkill } from "./agent-state.js";
 import { assertValidId } from "./ids.js";
-import { isTemporaryWorkspace } from "./memory.js";
-import { DEFAULT_AGENT_ID, DEFAULT_PROJECT_ID, resolveRoot, skillsDir } from "./paths.js";
+import { isTemporaryWorkspaceFrom } from "./memory.js";
+import {
+  agentDir,
+  DEFAULT_AGENT_ID,
+  DEFAULT_PROJECT_ID,
+  resolveRoot,
+  skillsDirFrom,
+} from "./paths.js";
 
 export type SkillSource = "project" | "user" | "installed";
 
@@ -24,20 +30,46 @@ export interface DiscoverSkillsOptions {
   userHomeDir?: string;
 }
 
-/** Discovers Skills (nearest project > explicit user home > installed), deduplicated and sorted. */
+export interface DiscoverSkillsFromOptions {
+  /** Resolved Agent directory holding the installed Skills. */
+  agentDir: string;
+  workspaceDir?: string;
+  userHomeDir?: string;
+  /** Project coordinates, when known: a sibling Agent's temporary Workspace is recognized too. */
+  legacyScope?: { root: string; projectId: string };
+}
+
+/** {@link discoverSkillsFrom} for an Agent named by its data-root coordinates. */
 export async function discoverSkills(opts: DiscoverSkillsOptions = {}): Promise<DiscoveredSkill[]> {
   const root = opts.root ?? resolveRoot();
   const projectId = opts.projectId ?? DEFAULT_PROJECT_ID;
   const agentId = opts.agentId ?? DEFAULT_AGENT_ID;
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
+  return discoverSkillsFrom({
+    agentDir: agentDir(root, projectId, agentId),
+    ...(opts.workspaceDir !== undefined ? { workspaceDir: opts.workspaceDir } : {}),
+    ...(opts.userHomeDir !== undefined ? { userHomeDir: opts.userHomeDir } : {}),
+    legacyScope: { root, projectId },
+  });
+}
 
+/** Discovers Skills (nearest project > explicit user home > installed), deduplicated and sorted. */
+export async function discoverSkillsFrom(
+  opts: DiscoverSkillsFromOptions,
+): Promise<DiscoveredSkill[]> {
   const roots: Array<{ dir: string; source: Exclude<SkillSource, "installed"> }> = [];
   const rawWorkspace = opts.workspaceDir?.trim();
   if (rawWorkspace) {
     const ws = path.resolve(rawWorkspace);
     const wsStat = await fs.stat(ws).catch(() => null);
-    if (wsStat?.isDirectory() && !(await isTemporaryWorkspace(root, projectId, ws))) {
+    const temporary = () =>
+      isTemporaryWorkspaceFrom({
+        agentDir: opts.agentDir,
+        workspaceDir: ws,
+        ...(opts.legacyScope !== undefined ? { legacyScope: opts.legacyScope } : {}),
+      });
+    if (wsStat?.isDirectory() && !(await temporary())) {
       for (const dir of (await projectDirectories(ws)).reverse()) {
         roots.push(
           { dir: path.join(dir, ".agents", "skills"), source: "project" },
@@ -85,8 +117,8 @@ export async function discoverSkills(opts: DiscoverSkillsOptions = {}): Promise<
     }
   }
 
-  const installedRoot = skillsDir(root, projectId, agentId);
-  for (const skill of await listInstalledSkills(root, projectId, agentId)) {
+  const installedRoot = skillsDirFrom(opts.agentDir);
+  for (const skill of await listInstalledSkillsFrom(opts.agentDir)) {
     if (byName.has(skill.name)) continue;
     const skillDir = path.join(installedRoot, skill.name);
     const dir = await fs.realpath(skillDir).catch(() => path.resolve(skillDir));
