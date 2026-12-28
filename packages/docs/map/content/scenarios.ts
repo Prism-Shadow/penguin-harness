@@ -3,7 +3,7 @@ import type { MapEdge, MapNodeInput, Text, Walk } from "../src/types";
 /**
  * Scenarios: the product's long-term goals. Each says what it is like when it fully works, and the
  * way a user takes through the components. A step that does not work yet says what is missing; the
- * spec it names walks the ones that work. The titles are those of the Skill `project-goals`.
+ * spec walks the steps marked `tested`, the others that work were judged from the code. The titles are those of the Skill `project-goals`.
  */
 
 const t = (zh: string, en: string): Text => ({ zh, en });
@@ -13,7 +13,14 @@ const doc = (page: string, zh: string, en: string) => ({
   href: `/docs/${page}/`,
 });
 
-/** The component, what the user does there, and what does not work yet. */
+/** A step the scenario's spec walks. */
+const tested = (component: string, does: Text): Walk["steps"][number] => ({
+  node: `capabilities/${component}`,
+  do: does,
+  tested: true,
+});
+
+/** A step no spec walks: what the user does there, and what does not work yet. */
 const step = (component: string, does: Text, missing?: Text): Walk["steps"][number] => ({
   node: `capabilities/${component}`,
   do: does,
@@ -62,9 +69,9 @@ export const nodes: MapNodeInput[] = [
       ),
       steps: [
         step("model", t("填一次模型密钥", "Add a model key once")),
-        step("app-center", t("开一个应用提问", "Open an app and ask")),
-        step("app-center", t("再开一个应用", "Open another meanwhile")),
-        step("resources", t("看谁在运行", "See what is running")),
+        tested("app-center", t("开一个应用提问", "Open an app and ask")),
+        tested("app-center", t("再开一个应用", "Open another meanwhile")),
+        tested("resources", t("看谁在运行", "See what is running")),
         step("cost", t("看各花了多少钱", "See what each cost")),
         step(
           "cost",
@@ -93,10 +100,10 @@ export const nodes: MapNodeInput[] = [
         "Say what it should do well. It writes the test, improves, and scores higher.",
       ),
       steps: [
-        step("app-center", t("打开自进化", "Open Self-Evolution")),
+        tested("app-center", t("打开自进化", "Open Self-Evolution")),
         step("agent", t("选一个 Agent", "Choose an Agent")),
         step("session", t("它出题、打分", "It writes and scores")),
-        step("agent", t("改进，再考一遍", "Improve and test again")),
+        tested("agent", t("改进，再考一遍", "Improve and test again")),
         step("cost", t("看花了多少钱", "See what it cost")),
         step(
           "session",
@@ -128,10 +135,10 @@ export const nodes: MapNodeInput[] = [
         "One sentence makes a working app. Change it in use and share it in one click.",
       ),
       steps: [
-        step("chat", t("写一句需求", "Write one sentence")),
-        step("app-center", t("打开做好的应用", "Open the new app")),
-        step("chat", t("说哪里要改", "Say what to change")),
-        step("app-center", t("页面当场换新", "It updates in place")),
+        tested("chat", t("写一句需求", "Write one sentence")),
+        tested("app-center", t("打开做好的应用", "Open the new app")),
+        tested("chat", t("说哪里要改", "Say what to change")),
+        tested("app-center", t("页面当场换新", "It updates in place")),
         step("app-center", t("退回上一版", "Or go back a version")),
         step(
           "plugins",
@@ -160,21 +167,22 @@ export const nodes: MapNodeInput[] = [
         "Send a picture from your phone; images, files and speech come back.",
       ),
       steps: [
-        step("world", t("接入聊天软件", "Connect a chat app")),
-        step("chat", t("发图并说要求", "Send a picture and ask")),
-        step("multimodal", t("收到做好的图", "Get an image back")),
-        step("world", t("收到做好的文件", "Get the finished file")),
-        step("trigger", t("到点它先开口", "It writes first, on time")),
+        tested("world", t("接入聊天软件", "Connect a chat app")),
+        tested("chat", t("发图并说要求", "Send a picture and ask")),
+        tested("multimodal", t("收到做好的图", "Get an image back")),
+        tested("world", t("收到做好的文件", "Get the finished file")),
+        tested("trigger", t("到点它先开口", "It writes first, on time")),
         step(
           "world",
           t("用语音和它说话", "Speak to it"),
           t("飞书等收不了语音", "voice in Feishu and Telegram"),
         ),
       ],
+      test: "packages/web/e2e/journey-chat-robot.spec.mjs",
     },
     t(
-      "**谁需要**：不想打开新软件的团队，和手边只有手机的人。\n\n**怎么做到**：消息渠道把机器人接到一段对话；模型看图，多模态工具负责画图和配音；定时任务让它主动发消息。\n\n**现在还做不到**：飞书和 Telegram 的语音、所有渠道的视频，以及实时通话。需要审批的操作也不能在聊天软件里点同意。",
-      "**Who needs it**: a team that will not open one more app, and anyone with only a phone at hand.\n\n**What carries it**: World connects a bot to a conversation. The model reads the picture, the multimodal tools make images and speech, and a schedule lets it write first.\n\n**Not possible yet**: voice messages in Feishu and Telegram, watching a video, and live calls. A call that needs approval cannot be approved from the chat app either.",
+      "**谁需要**：不想打开新软件的团队，和手边只有手机的人。\n\n**怎么做到**：消息渠道把机器人接到一段对话；模型看图，多模态工具负责画图和配音；定时任务让它主动发消息。\n\n**现在还做不到**：飞书和 Telegram 的语音、所有渠道的视频，以及实时通话。需要审批的操作也不能在聊天软件里点同意。管理员不在其中的 Project 里，Agent 还不能画图。",
+      "**Who needs it**: a team that will not open one more app, and anyone with only a phone at hand.\n\n**What carries it**: World connects a bot to a conversation. The model reads the picture, the multimodal tools make images and speech, and a schedule lets it write first.\n\n**Not possible yet**: voice messages in Feishu and Telegram, watching a video, and live calls. A call that needs approval cannot be approved from the chat app either. In a Project the administrator is not in, the Agent cannot draw yet.",
     ),
     [doc("remote-control", "远程控制", "Remote control")],
   ),
@@ -191,10 +199,10 @@ export const nodes: MapNodeInput[] = [
         "Sign in once. The web chores are done every day and the result is sent to you.",
       ),
       steps: [
-        step("browser", t("登录一次网站", "Sign in to a site once")),
-        step("chat", t("交代要做的事", "Say what to do there")),
+        tested("browser", t("登录一次网站", "Sign in to a site once")),
+        tested("chat", t("交代要做的事", "Say what to do there")),
         step("browser", t("随时接管", "Watch, or take over")),
-        step("trigger", t("设成每天自动做", "Repeat it every day")),
+        tested("trigger", t("设成每天自动做", "Repeat it every day")),
         step("world", t("在手机上收结果", "Get the result in chat")),
         step(
           "browser",
@@ -202,6 +210,7 @@ export const nodes: MapNodeInput[] = [
           t("要你重新登录", "you sign in again yourself"),
         ),
       ],
+      test: "packages/web/e2e/journey-web-operations.spec.mjs",
     },
     t(
       "**谁需要**：每天在几个后台之间抄数据、发内容、查状态的人。\n\n**怎么做到**：浏览器里你先登录一次，Agent 用同一个账号操作；定时任务每天启动它；结果发回聊天软件。\n\n**现在还做不到**：登录过期或遇到验证码时，Agent 会停下来等你。电脑和服务都要保持运行，错过的时间不会补跑。",
@@ -223,8 +232,8 @@ const uses = (scene: string, ...capabilities: string[]): MapEdge[] =>
 
 export const edges: MapEdge[] = [
   ...uses("many-apps", "app-center", "model", "resources", "cost"),
-  ...uses("robots", "world", "chat", "model", "trigger"),
+  ...uses("robots", "world", "chat", "model", "multimodal", "trigger"),
   ...uses("self-improving-agent", "agent", "session", "plugins", "cost"),
   ...uses("plugin-app", "chat", "plugins", "agent"),
-  ...uses("browser-operations", "browser", "trigger", "world"),
+  ...uses("browser-operations", "browser", "chat", "trigger", "world"),
 ];
