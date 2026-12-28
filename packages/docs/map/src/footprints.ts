@@ -30,7 +30,7 @@ const characters = (text: string) => [...text].length;
 
 type Written = Pick<
   Extract<MapNodeInput, { source?: undefined }>,
-  "owns" | "usage" | "guides" | "documents"
+  "owns" | "usage" | "goal" | "guides" | "documents"
 >;
 
 /** Where the reference of each component for the coding agents that change it is. */
@@ -240,7 +240,7 @@ export function buildFootprints(
       .filter(({ features }) => features.includes(feature));
 
   const footprintOf = (id: string): Footprint => {
-    const { usage, guides, documents } = written.get(id) ?? {};
+    const { usage, goal, guides, documents } = written.get(id) ?? {};
     if (usage === undefined) errors.push(`${id}: \`usage\` is missing`);
     if (guides === undefined) errors.push(`${id}: \`guides\` is missing`);
     if (documents === undefined) errors.push(`${id}: \`documents\` is missing`);
@@ -316,6 +316,7 @@ export function buildFootprints(
         .flatMap((node) => measureSkill(repo, node, errors)),
       data: inTree("data", id).map(({ entry }) => entry.id),
       usage: usage ?? { person: none, agent: null },
+      ...(goal && { goal }),
       guides: {
         person: guideForPerson(),
         agent: guideFor("agent"),

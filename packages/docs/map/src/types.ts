@@ -138,6 +138,8 @@ interface NodeBase {
    */
   begin?: Text[];
   links?: MapLink[];
+  /** A scenario: what it is like when it fully works, and how far a user gets today. */
+  walk?: Walk;
   /**
    * In a tree: shared by every capability, or needed to make the product at all, so it gets no
    * wire. What has neither a wire nor this mark counts as serving no feature.
@@ -171,6 +173,8 @@ export interface WrittenNode extends NodeBase {
    * of a person is the place itself: `line`, `more`, `caution` and `begin`.
    */
   guides?: Record<Exclude<Reader, "person">, DocumentRef>;
+  /** A capability: what it is like when it succeeds, as in the Skill `project-goals`. */
+  goal?: Text;
   /** A capability: what else is written about it, by who reads it. */
   documents?: Record<Reader, DocumentRef[]>;
 }
@@ -220,6 +224,7 @@ export interface Footprint {
   /** Entries of the data folder's tree, by id. */
   data: string[];
   usage: { person: Text; agent: Text | null };
+  goal?: Text;
   guides: Record<Reader, Guide>;
   documents: Record<Reader, MapDocument[]>;
 }
@@ -276,6 +281,21 @@ export interface MapEdge {
   from: string;
   to: string;
   kind: "uses" | "serves" | "ships";
+}
+
+/** A scenario as a long-term goal, walked through the components. */
+export interface Walk {
+  goal: Text;
+  steps: {
+    /** The component it happens in. */
+    node: string;
+    /** A phrase: at most 24 columns in zh, 24 in en. */
+    do: Text;
+    /** What does not work yet; without it the step works. */
+    missing?: Text;
+  }[];
+  /** The end-to-end spec that walks every step that works. */
+  test?: string;
 }
 
 export interface JourneyStep {

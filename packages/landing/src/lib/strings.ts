@@ -854,6 +854,47 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         core: "提供模型和插件，记下花费",
       },
     },
+    /** Part 3: the code in bands, and the component whose code is lit. */
+    architecture: {
+      title: "代码架构",
+      choose: "选一个组件，看它的代码在哪里",
+      component: "组件",
+      /** On a phone: no component chosen. */
+      all: "全部代码",
+      bands: {
+        entrances: "入口",
+        server: "服务端",
+        libraries: "领域库",
+        engine: "引擎与协议",
+        data: "数据文件夹",
+      },
+      /** The rows of the libraries, by their layers. */
+      rows: ["上层", "中层", "底层"],
+      /** What the atlas has no few words for: these have no folder of their own. */
+      notes: {
+        messaging: "飞书、Telegram、微信等",
+        api: "接进你自己的程序",
+        mmsp: "对接各家模型的格式",
+      },
+      plugins: "插件",
+      texts: (n: number) => `另外 ${n} 个以文字为主`,
+      /** What a plugin brings to a band. */
+      plugs: {
+        entrances: "页面、命令",
+        server: "服务器模块",
+        engine: "Skill、钩子、MCP",
+      },
+      into: (band: string) => `接入${band}`,
+      aside: "网站与工具",
+      /** Behind a number, for who hears it. */
+      lines: " 行",
+      /** Behind the lines of the chosen component, for the same reader. */
+      linesOf: (all: string) => ` 行，共 ${all} 行`,
+      legend: "数字是代码行数，不含测试。上面的用下面的，不会反过来。",
+      uses: (name: string, uses: number, by: number) => `${name} 用到 ${uses} 个，被 ${by} 个用到`,
+      made: (title: string, lines: string, boxes: number) =>
+        `${title}：${lines} 行，分在 ${boxes} 处`,
+    },
     /** The components, a row to each, and the three guides written for it. */
     components: {
       title: "组件和说明",
