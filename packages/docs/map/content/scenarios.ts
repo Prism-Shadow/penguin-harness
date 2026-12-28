@@ -63,13 +63,13 @@ export const nodes: MapNodeInput[] = [
       steps: [
         step("model", t("填一次模型密钥", "Add a model key once")),
         step("app-center", t("开一个应用提问", "Open an app and ask")),
-        step("app-center", t("不等它，再开一个", "Open another meanwhile")),
+        step("app-center", t("再开一个应用", "Open another meanwhile")),
         step("resources", t("看谁在运行", "See what is running")),
         step("cost", t("看各花了多少钱", "See what each cost")),
         step(
           "cost",
           t("给花费设上限", "Set a spending limit"),
-          t("普通对话没有上限", "chats have no limit yet"),
+          t("对话没有上限", "chats have no limit yet"),
         ),
       ],
       test: "packages/web/e2e/journey-many-apps.spec.mjs",
@@ -132,11 +132,11 @@ export const nodes: MapNodeInput[] = [
         step("app-center", t("打开做好的应用", "Open the new app")),
         step("chat", t("说哪里要改", "Say what to change")),
         step("app-center", t("页面当场换新", "It updates in place")),
-        step("app-center", t("不满意就退回上一版", "Or go back a version")),
+        step("app-center", t("退回上一版", "Or go back a version")),
         step(
           "plugins",
           t("发布给别人用", "Publish it"),
-          t("提交两个 PR 后等审核", "one click; today two pull requests"),
+          t("要发 PR 等审核", "one click; today two pull requests"),
         ),
       ],
       test: "packages/web/e2e/journey-one-sentence-app.spec.mjs",
@@ -168,7 +168,7 @@ export const nodes: MapNodeInput[] = [
         step(
           "world",
           t("用语音和它说话", "Speak to it"),
-          t("飞书、Telegram 收不了语音", "voice in Feishu and Telegram"),
+          t("飞书等收不了语音", "voice in Feishu and Telegram"),
         ),
       ],
     },
@@ -193,7 +193,7 @@ export const nodes: MapNodeInput[] = [
       steps: [
         step("browser", t("登录一次网站", "Sign in to a site once")),
         step("chat", t("交代要做的事", "Say what to do there")),
-        step("browser", t("看它操作，随时接管", "Watch, or take over")),
+        step("browser", t("随时接管", "Watch, or take over")),
         step("trigger", t("设成每天自动做", "Repeat it every day")),
         step("world", t("在手机上收结果", "Get the result in chat")),
         step(
