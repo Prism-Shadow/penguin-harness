@@ -586,6 +586,8 @@ export interface McpServerTestResponse {
   saveFirst?: boolean;
   /** Connect + discovery wall time (both outcomes) — the models test reports latency, this matches. */
   latencyMs?: number;
+  /** The size of these tools' definitions as JSON, present on success: what every request carries while the server is direct. */
+  definitionBytes?: number;
 }
 
 /** From packages/server (api/types.ts): what PUT …/agents/:a/avatar answers — the picture's new revision, absent once it was removed. */

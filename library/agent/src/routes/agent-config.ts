@@ -161,6 +161,9 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     if (resolved.connectTimeoutMs > MCP_TEST_TIMEOUT_CAP_MS) {
       entry.config = { ...entry.config, connectTimeoutMs: MCP_TEST_TIMEOUT_CAP_MS };
     }
+    // An on-demand server is tested as a direct one: that is what lists its tools, and what
+    // measures the room they would take in every request.
+    entry.config = { ...entry.config, exposure: "direct" };
     const warnings: string[] = [];
     // A fresh empty directory stands in for the Session Workspace (a new session's
     // temporary workspace is exactly that), so a stdio server that resolves relative
@@ -194,6 +197,11 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
         ok: true,
         tools: tools.map((t) => t.name),
         latencyMs,
+        definitionBytes: Buffer.byteLength(
+          JSON.stringify(
+            tools.map(({ name, description, parameters }) => ({ name, description, parameters })),
+          ),
+        ),
       } satisfies McpServerTestResponse);
     } finally {
       await provider.close();
