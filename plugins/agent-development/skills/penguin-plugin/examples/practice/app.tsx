@@ -343,8 +343,8 @@ function App() {
           </div>
         </main>
         <aside
-          // ui-allow hand-box: the metronome, as high as the window; on a phone it lies under the thumb
-          className={`flex items-center gap-4 px-5 py-3 text-white lg:flex-col lg:items-stretch lg:gap-0 lg:p-6 ${open ? "" : "max-md:hidden"}`}
+          data-open={open || undefined}
+          className="flex items-center gap-4 px-5 py-3 text-white max-md:not-data-open:hidden lg:flex-col lg:items-stretch lg:gap-0 lg:p-6"
           style={{ background: piece.color }}
         >
           <div className="min-w-0 flex-1 lg:flex-none">
