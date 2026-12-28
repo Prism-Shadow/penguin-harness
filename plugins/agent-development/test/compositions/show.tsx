@@ -116,10 +116,10 @@ const STATES: Record<string, Record<string, ReactNode>> = {
   },
   "figures-chart": {
     data: <FiguresChart />,
-    empty: <FiguresChart sales={[]} />,
-    loading: <FiguresChart sales={null} />,
-    failed: <FiguresChart sales={null} failed />,
-    long: <FiguresChart sales={[{ day: "2020-01-01", kind: "shop", amount: 1 }]} />,
+    empty: <FiguresChart readings={[]} />,
+    loading: <FiguresChart readings={null} />,
+    failed: <FiguresChart readings={null} failed />,
+    long: <FiguresChart readings={[{ day: "2020-01-01", kind: "bath", amount: 1 }]} />,
   },
   "settings-groups": {
     data: <SettingsGroups />,
@@ -133,24 +133,15 @@ const STATES: Record<string, Record<string, ReactNode>> = {
   },
   "filter-list": {
     data: <FilterList />,
-    empty: <FilterList expenses={[]} />,
-    loading: <FilterList expenses={null} />,
-    failed: <FilterList expenses={null} failed />,
+    empty: <FilterList loans={[]} />,
+    loading: <FilterList loans={null} />,
+    failed: <FilterList loans={null} failed />,
     long: (
       <FilterList
-        expenses={[
-          {
-            id: "1",
-            name: LONG,
-            kind: "office",
-            day: "2027-01-31",
-            amount: 1234567.89,
-            paid: true,
-          },
-        ]}
+        loans={[{ id: "1", name: LONG, to: LONG, since: "2020-01-31", due: "2020-02-01" }]}
       />
     ),
-    refused: <FilterList pay={fails} remove={fails} />,
+    refused: <FilterList take={fails} remove={fails} />,
   },
 };
 

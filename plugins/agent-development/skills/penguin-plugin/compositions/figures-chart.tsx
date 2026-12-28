@@ -1,7 +1,7 @@
-// A row of figures and the chart they come from: sales, visits, hours, costs, by kind and by week.
-// Take it where people ask "how is it going, and what is it made of?".
+// What the figures say, in one large sentence, with the chart they come from and the share of each kind.
+// Take it where people ask "how is it going, and what is it made of?": use, visits, hours, costs.
 // Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
-// Replace `Sale`, the kinds, the three figures and TEXT; delete `Example`.
+// Replace `Reading`, the kinds, the sentence and TEXT; delete `Example`.
 // Which chart fits: reference/any-page.md. A long wait or a failure: kit/flows/loading.md.
 import { useState } from "react";
 import { ChartColumnIcon, CircleAlertIcon } from "lucide-react";
@@ -10,50 +10,46 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   Alert, AlertAction, AlertTitle, Button, ChartContainer, ChartLegend, ChartLegendContent,
   ChartTooltip, ChartTooltipContent, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle,
-  kindColorsOf, kindPaint, Section, SectionContent, SectionHeader, SectionTitle, Segmented, SegmentedItem, Skeleton, Stat, StatDescription, StatGroup,
-  StatLabel, StatValue, useKitLocale, type ChartConfig, type KitLocale,
+  kindColorsOf, kindPaint, Progress, Section, SectionAction, SectionContent, SectionHeader,
+  SectionTitle, Segmented, SegmentedItem, Skeleton, useKitLocale, type ChartConfig, type KitLocale,
 } from "@prismshadow/penguin-kit";
 
-type Kind = "shop" | "market" | "online";
-/** `day` is YYYY-MM-DD. */
-type Sale = { day: string; kind: Kind; amount: number };
+type Kind = "kitchen" | "bath" | "garden";
+/** `day` is YYYY-MM-DD, `amount` in litres. */
+type Reading = { day: string; kind: Kind; amount: number };
 
 const en = {
-  kinds: { shop: "Shop", market: "Market stall", online: "Online" } satisfies Record<Kind, string>,
+  kinds: { kitchen: "Kitchen", bath: "Bathroom", garden: "Garden" } satisfies Record<Kind, string>,
   period: "Period",
   weeks: (count: number) => `${count} weeks`,
-  sales: "Sales",
-  orders: "Orders",
-  average: "Average order",
+  most: "Uses the most water",
+  sum: (sum: string) => `${sum} in all`,
   more: (share: string) => `${share} more than the period before`,
   less: (share: string) => `${share} less than the period before`,
-  same: "As in the period before",
-  none: "Nothing in the period before",
-  chart: "Sales per week",
+  same: "as in the period before",
+  chart: "Water per week",
   week: (day: string) => `Week from ${day}`,
-  empty: "No sales yet",
-  emptyHint: "The first one you record shows here.",
-  loadFailed: "The sales couldn’t be loaded",
+  empty: "No readings yet",
+  emptyHint: "The first one you enter shows here.",
+  loadFailed: "The readings couldn’t be loaded",
   again: "Try again",
 };
 const TEXT: Record<KitLocale, typeof en> = {
   en,
   zh: {
-    kinds: { shop: "门店", market: "市集", online: "网店" },
+    kinds: { kitchen: "厨房", bath: "浴室", garden: "花园" },
     period: "时间范围",
     weeks: (count) => `${count} 周`,
-    sales: "销售额",
-    orders: "订单",
-    average: "平均每单",
+    most: "用水最多的是",
+    sum: (sum) => `一共 ${sum}`,
     more: (share) => `比上一期多 ${share}`,
     less: (share) => `比上一期少 ${share}`,
     same: "和上一期持平",
-    none: "上一期没有销售",
-    chart: "每周销售额",
+    chart: "每周用水",
     week: (day) => `${day}起的一周`,
-    empty: "还没有销售",
-    emptyHint: "记录第一笔销售后，会显示在这里。",
-    loadFailed: "销售数据加载失败",
+    empty: "还没有读数",
+    emptyHint: "填上第一次读数后，会显示在这里。",
+    loadFailed: "读数加载失败",
     again: "重试",
   },
 };
@@ -67,31 +63,25 @@ const dayBefore = (count: number) => {
   day.setDate(day.getDate() - count);
   return day;
 };
-const total = (sales: Sale[]) => sales.reduce((sum, sale) => sum + sale.amount, 0);
+const total = (readings: Reading[]) => readings.reduce((sum, one) => sum + one.amount, 0);
 
 type Props = {
   /** `null` while they load. For the comparison they reach back twice as far as is shown. */
-  sales: Sale[] | null;
+  readings: Reading[] | null;
   failed?: boolean;
   again: () => void;
 };
 
-export function SalesFigures({ sales, failed, again }: Props) {
+export function WaterFigures({ readings, failed, again }: Props) {
   const locale = useKitLocale();
   const t = TEXT[locale];
   const [period, setPeriod] = useState("6");
   const number = (value: number, options?: Intl.NumberFormatOptions) =>
     new Intl.NumberFormat(locale, options).format(value);
-  const money = (value: number, digits = 0) =>
-    number(value, {
-      style: "currency",
-      currency: "USD",
-      currencyDisplay: "narrowSymbol",
-      maximumFractionDigits: digits,
-    });
+  const litres = (value: number) => number(value, { style: "unit", unit: "liter" });
   const dayName = (day: Date) => day.toLocaleDateString(locale, { month: "short", day: "numeric" });
 
-  if (!sales)
+  if (!readings)
     return failed ? (
       <Alert variant="destructive">
         <CircleAlertIcon />
@@ -111,7 +101,7 @@ export function SalesFigures({ sales, failed, again }: Props) {
         <Skeleton className="h-72 w-full" />
       </div>
     );
-  if (sales.length === 0)
+  if (readings.length === 0)
     return (
       <Empty>
         <EmptyHeader>
@@ -125,23 +115,21 @@ export function SalesFigures({ sales, failed, again }: Props) {
     );
 
   const weeks = Number(period);
-  /** The sales of the weeks from `from` to `to`, counted back from today. */
+  /** The readings of the weeks from `from` to `to`, counted back from today. */
   const between = (from: number, to: number) =>
-    sales.filter(({ day }) => daysAgo(day) >= from * 7 && daysAgo(day) < to * 7);
+    readings.filter(({ day }) => daysAgo(day) >= from * 7 && daysAgo(day) < to * 7);
   const now = between(0, weeks);
   const before = between(weeks, 2 * weeks);
-  const average = (some: Sale[]) => (some.length > 0 ? total(some) / some.length : 0);
-  const figures = [
-    { label: t.sales, value: money(total(now)), now: total(now), before: total(before) },
-    { label: t.orders, value: number(now.length), now: now.length, before: before.length },
-    { label: t.average, value: money(average(now), 2), now: average(now), before: average(before) },
-  ];
-  const against = (figure: { now: number; before: number }) => {
-    if (figure.before === 0) return t.none;
-    const change = figure.now / figure.before - 1;
-    const share = number(Math.abs(change), { style: "percent" });
-    return Math.abs(change) < 0.005 ? t.same : change > 0 ? t.more(share) : t.less(share);
-  };
+  const change = total(before) > 0 ? total(now) / total(before) - 1 : null;
+  const share = (part: number) => number(part, { style: "percent" });
+  const against =
+    change === null
+      ? null
+      : Math.abs(change) < 0.005
+        ? t.same
+        : change > 0
+          ? t.more(share(change))
+          : t.less(share(-change));
 
   // A kind keeps its color when another period lacks one of them.
   const kinds = Object.keys(t.kinds) as Kind[];
@@ -149,31 +137,60 @@ export function SalesFigures({ sales, failed, again }: Props) {
   const config: ChartConfig = Object.fromEntries(
     kinds.map((kind) => [kind, { label: t.kinds[kind], color: kindPaint(colors.get(kind)!) }]),
   );
+  /** The largest first. */
+  const parts = kinds
+    .map((kind) => ({ kind, amount: total(now.filter((one) => one.kind === kind)) }))
+    .sort((a, b) => b.amount - a.amount);
   const rows = Array.from({ length: weeks }, (_, i) => {
     const back = weeks - 1 - i;
-    const sold = between(back, back + 1);
-    const sums = kinds.map((kind) => [kind, total(sold.filter((sale) => sale.kind === kind))]);
+    const week = between(back, back + 1);
+    const sums = kinds.map((kind) => [kind, total(week.filter((one) => one.kind === kind))]);
     return { week: dayName(dayBefore(back * 7 + 6)), ...Object.fromEntries(sums) };
   });
 
   return (
-    <div className="flex flex-col gap-8">
-      <Segmented value={period} onValueChange={setPeriod} aria-label={t.period}>
-        <SegmentedItem value="6">{t.weeks(6)}</SegmentedItem>
-        <SegmentedItem value="12">{t.weeks(12)}</SegmentedItem>
-      </Segmented>
-      <StatGroup columns={3} className="[--stat-min:6rem]">
-        {figures.map((figure) => (
-          <Stat key={figure.label}>
-            <StatLabel>{figure.label}</StatLabel>
-            <StatValue>{figure.value}</StatValue>
-            <StatDescription>{against(figure)}</StatDescription>
-          </Stat>
-        ))}
-      </StatGroup>
+    <div className="grid gap-x-12 gap-y-8 md:grid-cols-[17rem_1fr]">
+      <div className="flex flex-col gap-6">
+        <div>
+          <h2 className="text-base text-muted-foreground">{t.most}</h2>
+          <p className="font-serif text-4xl leading-tight font-semibold sm:text-5xl sm:leading-tight">
+            {t.kinds[parts[0]!.kind]}
+          </p>
+          <p className="text-base">
+            {t.sum(litres(total(now)))}
+            {against ? ` · ${against}` : ""}
+          </p>
+        </div>
+        <ul className="flex flex-col gap-4">
+          {parts.map(({ kind, amount }) => (
+            <li key={kind} className="flex flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-base font-medium">{t.kinds[kind]}</span>
+                <span className="tabular-nums">
+                  {litres(amount)}{" "}
+                  <span className="text-muted-foreground">
+                    {share(amount / Math.max(total(now), 1))}
+                  </span>
+                </span>
+              </div>
+              <Progress
+                value={(100 * amount) / Math.max(total(now), 1)}
+                color={colors.get(kind)}
+                aria-label={t.kinds[kind]}
+              />
+            </li>
+          ))}
+        </ul>
+      </div>
       <Section>
         <SectionHeader>
           <SectionTitle>{t.chart}</SectionTitle>
+          <SectionAction>
+            <Segmented value={period} onValueChange={setPeriod} aria-label={t.period}>
+              <SegmentedItem value="6">{t.weeks(6)}</SegmentedItem>
+              <SegmentedItem value="12">{t.weeks(12)}</SegmentedItem>
+            </Segmented>
+          </SectionAction>
         </SectionHeader>
         <SectionContent>
           <ChartContainer config={config} className="aspect-auto h-72 w-full">
@@ -190,7 +207,7 @@ export function SalesFigures({ sales, failed, again }: Props) {
                 content={
                   <ChartTooltipContent
                     labelFormatter={(week) => t.week(String(week))}
-                    valueFormatter={(value) => money(Number(value))}
+                    valueFormatter={(value) => litres(Number(value))}
                   />
                 }
               />
@@ -213,11 +230,11 @@ export function SalesFigures({ sales, failed, again }: Props) {
 }
 
 // Example data, made by a formula. Your page passes what its handler has.
-const SALES: Sale[] = Array.from({ length: 168 }, (_, i) => ({
+const READINGS: Reading[] = Array.from({ length: 168 }, (_, i) => ({
   day: dayBefore(i).toLocaleDateString("sv"),
-  kind: (["online", "shop", "online", "market"] as const)[i % 4]!,
+  kind: (["bath", "kitchen", "bath", "garden"] as const)[i % 4]!,
   amount: 60 + ((i * 37) % 90) + Math.round((168 - i) / 4),
 }));
 export function Example(props: Partial<Props>) {
-  return <SalesFigures sales={SALES} again={() => {}} {...props} />;
+  return <WaterFigures readings={READINGS} again={() => {}} {...props} />;
 }

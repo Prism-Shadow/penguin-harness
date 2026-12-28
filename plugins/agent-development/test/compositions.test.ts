@@ -30,6 +30,9 @@ beforeAll(async () => {
 }, 180_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
+/** Those that show how a page gets an area and a drawing of its own: the only colors written out. */
+const DRAWN = ["lead", "list-and-detail"];
+
 describe("the compositions", () => {
   it("each compile as a page of an app", () => {
     for (const name of names) expect([...made.files.keys()]).toContain(`ui/${name}.js`);
@@ -40,7 +43,10 @@ describe("the compositions", () => {
     const components = Object.keys(made.runtime.manifest.kit!.parts!);
     expect(components).toContain("Button");
     expect(findHints({ pages: [page], components })).toEqual([]);
-    expect(scan([page], { surface: "app-tsx" }).findings).toEqual([]);
+    const { findings } = scan([page], { surface: "app-tsx" });
+    expect(
+      findings.filter(({ rule }) => !(DRAWN.includes(name) && rule === "fixed-color")),
+    ).toEqual([]);
   });
 
   it.each(names)("%s says when to take it, and names what is there", (name) => {
