@@ -26,7 +26,8 @@ import { jsonValidators } from "@prismshadow/penguin-library-http/json-validator
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { declined } from "../hmr/hono-seam.js";
-import type { Auth, Users } from "@prismshadow/penguin-library-auth";
+import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Settings } from "@prismshadow/penguin-library-setting";

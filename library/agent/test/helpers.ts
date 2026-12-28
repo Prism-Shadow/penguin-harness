@@ -14,7 +14,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
 import { wire } from "@prismshadow/penguin-core/kernel";

@@ -66,7 +66,7 @@ import type { TraceSessionIndex } from "../src/services/trace-service.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { ServerConfig } from "../src/config.js";
-import type { UserInfo } from "@prismshadow/penguin-library-auth";
+import type { UserInfo } from "@prismshadow/penguin-library-principal";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { FakeLinkSocket } from "./helpers/fake-link-socket.js";

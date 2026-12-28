@@ -71,6 +71,7 @@
     "hono": "4.13.24"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@types/node": "^24",
     "tsup": "^8",
     "typescript": "^5.9.3",

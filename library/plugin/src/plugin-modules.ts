@@ -41,7 +41,7 @@ import {
   type LibraryPlugin,
   type PluginTables,
 } from "@prismshadow/penguin-core";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {

@@ -62,8 +62,8 @@ import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import {
   authMiddleware,
   jsonOnlyWrites,
