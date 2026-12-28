@@ -253,7 +253,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
   it("names what pushes the work out of the first view, and leaves a page that opens at it", async () => {
     const row = (name: string) => `<li><b>${name}</b><br>Friday at ten</li>`;
     const css = `ul{list-style:none;padding:0} li{padding:12px 0} header{padding:0}
-      .area{background:#174a43;color:#fff;height:300px;padding:20px} .area b{font-size:32px}
+      .area{background:#174a43;color:#fff;height:300px;padding:20px;border-radius:12px} .area b{font-size:32px}
       .two{display:grid;grid-template-columns:1fr 2fr;gap:24px} canvas{width:600px;height:300px}`;
     const banner = await look([
       "--url",
@@ -267,6 +267,16 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       /<section\.area> .*is 340 px high at 1280 × 800.*\[area-over-work\]/,
     );
     expect(banner.out).toMatch(/<section\.area> .*says “Harbour”.*\[said-twice\]/);
+    expect(banner.out).toMatch(/A question, no fault: <section\.area>.*across the page/);
+    const beside = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><div class="two"><section class="area"><b>Harbour</b><p>Friday at ten</p><button>Done</button></section>
+         <ul>${["Station", "Old mill", "Tower"].map(row).join("")}</ul></div>`,
+        css,
+      ),
+    ]);
+    expect(beside.out).not.toContain("A question, no fault");
     expect(banner.out).toMatch(
       /first row, chart, field or text at 4\d\d px of 800.*\[work-starts-low\]/,
     );

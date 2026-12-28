@@ -70,7 +70,7 @@ export function firstView() {
 
   // An area with a color of its own, over the work and with none of it inside.
   const colored = ([r, g, b, a]) =>
-    a > 0.9 && (Math.max(r, g, b) - Math.min(r, g, b) >= 24 || Math.max(r, g, b) < 90);
+    a > 0.9 && (Math.max(r, g, b) - Math.min(r, g, b) >= 16 || Math.max(r, g, b) < 90);
   const areas = all.filter((el) => {
     const b = box(el);
     return (
@@ -84,6 +84,7 @@ export function firstView() {
     );
   });
   const most = phone ? 230 : 210;
+  let question = "";
   for (const el of areas) {
     if (areas.some((other) => other !== el && other.contains(el))) continue;
     const b = box(el);
@@ -99,6 +100,12 @@ export function firstView() {
         el,
         `has a color of its own and is ${Math.round(b.height)} px high at ${W} × ${H}, with nothing in it to work with. It pushes down what people came for: ${most} px at most. Say its facts in one line, leave out what the rows say again, or put a part of the work into it: the chart, the steps, the entry.`,
       );
+    // Across the page with the work under it: every page's habit, and right for some.
+    const under = [...lists.map(({ rows: [row] }) => row), ...texts.map(box)].some(
+      (r) => r.top >= b.bottom - 2 && r.left < b.right - 40 && r.right > b.left + 40,
+    );
+    if (!phone && under && b.width >= b.height * 2.2 && parseFloat(style(el).borderRadius) >= 8)
+      question = ` A question, no fault: ${name(el)} is a filled box across the page with the work under it, as most apps have it. Is that this thing's own form, as a ticket's is, or the default? Its own: leave it. The default: design.md, “Where its face sits”, has four other pages.`;
     const [loud] = [...el.querySelectorAll("*")]
       .filter((e) => e.children.length === 0 && shown(e) && words(e).length > 2)
       .toSorted((x, y) => parseFloat(style(y).fontSize) - parseFloat(style(x).fontSize));
@@ -480,6 +487,6 @@ export function firstView() {
     start === null ? "no row, chart, field or text in it" : `the work begins at ${start} px`;
   return {
     found,
-    says: `First view at ${W} × ${H}: ${begins}${seen.length ? `; whole rows seen: ${seen.join(", ")}` : ""}.`,
+    says: `First view at ${W} × ${H}: ${begins}${seen.length ? `; whole rows seen: ${seen.join(", ")}` : ""}.${question}`,
   };
 }
