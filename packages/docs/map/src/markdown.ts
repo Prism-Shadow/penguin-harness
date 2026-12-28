@@ -50,6 +50,8 @@ const WORDS = {
 /** The largest paths of a capability, and the first ones of another place: the rest is near them. */
 const CAPABILITY_PATHS = 6;
 const PLACE_PATHS = 2;
+/** The group whose places are told in full. */
+const DESIGNS = "engine/designs";
 
 const quoted = (names: readonly string[], comma: string) =>
   names.map((name) => `\`${name}\``).join(comma);
@@ -130,6 +132,9 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
     );
     for (const [label, value] of facts(node))
       out.push(`${indent}  - ${label}${words.colon}${value}`);
+    // A key design is its reasoning and what was measured, which the page draws.
+    if (node.parent === DESIGNS)
+      out.push(...(node.more?.[locale].split("\n\n") ?? []).map((part) => `${indent}  - ${part}`));
     for (const child of children.get(node.id) ?? []) item(child, depth + 1);
   };
   for (const region of children.get(null) ?? []) {
