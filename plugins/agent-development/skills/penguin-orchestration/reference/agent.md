@@ -7,11 +7,11 @@ Creating the folder is one command; what makes an Agent good is its `AGENTS.md` 
 ```bash
 penguin agent ls                              # id, name, number of chats, description
 penguin agent create --agent-id researcher --name "Researcher" \
-  --description "Finds and checks sources" --default-plugins --json
+  --description "Finds and checks sources" --plugins software-development,data-analysis --json
 ```
 
 - The id: a lower-case letter, then lower-case letters, digits or `_`, 2 to 64 characters. It cannot be changed later. Look with `agent ls` first and reuse an Agent that fits.
-- Plugins carry the Skills. `--default-plugins` installs the usual set, `--plugins a,b` exactly those; with neither the Agent has none. There is no `--skills` option. A name the server does not know is refused and nothing is created.
+- Plugins carry the Skills, and a new Agent has only those you name with `--plugins` (`plugins.md` lists them); `--default-plugins` adds none today, and there is no `--skills` option. An unknown name is refused and nothing is created.
 - Then write its persona to `<App Data Dir>/agents/<id>/agent_state/AGENTS.md` and try it:
 
 ```bash
@@ -25,7 +25,7 @@ penguin agent plugin add <plugin...> --agent-id <id>    # all or none
 penguin agent plugin rm <plugin> --agent-id <id>        # ask first; --delete-data also removes the plugin's data
 ```
 
-It must be in the server's library; `plugins.md` says how to find and add one. It works in the Agent's new chats at once. A plugin with server code may wait for an administrator; the command says so.
+It must be in the server's library (`plugins.md`). It works in the Agent's new chats at once. A plugin with server code may wait for an administrator; the command says so.
 
 ## Settings and secrets
 
@@ -46,6 +46,8 @@ penguin agent export <id> --out ./<id>.zip --json              # settings, Skill
 penguin agent export <id> --schedules --traces last:20         # with schedules and the last 20 chats
 penguin agent import ./<id>.zip --agent-id <new id> --json     # refused when the id is taken
 ```
+
+Chats this server already has are skipped on import, so a copy made on the same server starts without them.
 
 Leave parts out with `--no-skills`, `--no-hooks`, `--no-memory`, `--no-workbenches`, `--no-workbench-data`. The vault never travels: tell the user which keys to fill in. From another tool (Claude Code, Codex and others) use the `agent-porting` Skill (plugin `skill-porting`).
 
