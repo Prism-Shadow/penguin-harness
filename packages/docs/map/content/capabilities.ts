@@ -203,7 +203,7 @@ const talk: MapNodeInput[] = [
         "There are four settings: approve everything, approve what only reads, always ask, deny everything. Change it at any point in a chat.",
       ),
       code: [
-        at("library/session/src/session.ts", "各种审批方式", "The approval modes", "ApprovalMode"),
+        at("library/session/src/contract.ts", "各种审批方式", "The approval modes", "ApprovalMode"),
         at(
           "library/session/src/runtime/approvals.ts",
           "保存等待你回答的调用",
