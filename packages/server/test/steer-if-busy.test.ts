@@ -15,7 +15,7 @@ import { approvalDecision, assistantText, toolCall } from "@prismshadow/penguin-
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { RecalledMessageResponse, TaskCreateResponse } from "../src/api/types.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "steerifbusy-default_project";
@@ -67,7 +67,7 @@ describe("steer if busy", () => {
         runs.push(texts(input));
         const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-sib" });
         yield tc;
-        yield approvalDecision(await opts.approve(tc), "tc-sib");
+        yield approvalDecision(onRecord(await opts.approve(tc)), "tc-sib");
         yield assistantText("done");
       },
       async *compact() {

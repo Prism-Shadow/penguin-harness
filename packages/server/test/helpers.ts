@@ -8,7 +8,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Hono } from "hono";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, ApprovalAnswer, ApprovalDecision } from "@prismshadow/penguin-core";
 import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
@@ -901,4 +901,9 @@ export function pageAsWritten(served: string): string {
   const audio = /<script data-penguin-audio>[\s\S]*?<\/script>/.exec(served);
   if (audio === null) throw new Error("the page came without the audio script");
   return served.slice(0, audio.index) + served.slice(audio.index + audio[0].length);
+}
+
+/** What the engine writes down for an approval answer: nobody watching is a deny on the record. */
+export function onRecord(answer: ApprovalAnswer): ApprovalDecision {
+  return answer === "unattended" ? "deny" : answer;
 }

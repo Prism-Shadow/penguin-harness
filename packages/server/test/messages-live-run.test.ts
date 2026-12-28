@@ -42,7 +42,14 @@ import type { RuntimeSession } from "@prismshadow/penguin-library-platform/sessi
 import { sessionMessages } from "@prismshadow/penguin-library-trace/session-history";
 import type { SessionHistoryDeps } from "@prismshadow/penguin-library-trace/session-history";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  provisionUser,
+  waitFor,
+  writeTraceFile,
+  onRecord,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "runreader-default_project";
@@ -128,7 +135,7 @@ describe("messages run form", () => {
       yield call;
       yield partialToolCallOutput({ eventType: "start", toolCallId: "tc-run" });
       yield partialToolCallOutput({ eventType: "delta", output: "line 1\n", toolCallId: "tc-run" });
-      yield approvalDecision(await opts.approve(call), "tc-run");
+      yield approvalDecision(onRecord(await opts.approve(call)), "tc-run");
     });
     await t.deps.manager.startTask(SID, [userText("go")]);
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
@@ -199,7 +206,7 @@ describe("messages run form", () => {
       yield requestBegin();
       const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-held" });
       yield call;
-      yield approvalDecision(await opts.approve(call), "tc-held");
+      yield approvalDecision(onRecord(await opts.approve(call)), "tc-held");
     });
     await t.deps.manager.startTask(SID, [userText("go")]);
     expect(t.deps.manager.statusOf(SID)).toBe("running");
@@ -229,7 +236,7 @@ describe("messages run form", () => {
       for (let i = 0; i < sent; i += 1) yield assistantText(`${i}:${big}`);
       const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-big" });
       yield call;
-      yield approvalDecision(await opts.approve(call), "tc-big");
+      yield approvalDecision(onRecord(await opts.approve(call)), "tc-big");
     });
     await t.deps.manager.startTask(SID, [userText("go")]);
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
@@ -261,7 +268,7 @@ describe("messages run form", () => {
       yield second;
       yield again;
       yield call;
-      yield approvalDecision(await opts.approve(call), "tc-goal");
+      yield approvalDecision(onRecord(await opts.approve(call)), "tc-goal");
     });
     await t.deps.manager.startTask(SID, [userText("go")]);
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
@@ -289,7 +296,7 @@ describe("messages run form", () => {
     adopt(async function* (_input: AmspRecord[], opts: { approve: ApproveFn }) {
       const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-before" });
       yield call;
-      yield approvalDecision(await opts.approve(call), "tc-before");
+      yield approvalDecision(onRecord(await opts.approve(call)), "tc-before");
     });
     await t.deps.manager.startTask(SID, [userText("go")]);
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);

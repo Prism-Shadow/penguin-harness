@@ -31,7 +31,14 @@ import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel
 import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  makeTempRoot,
+  provisionUser,
+  waitFor,
+  onRecord,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
 
@@ -83,7 +90,7 @@ describe("the composer's switches on a Task", () => {
         runs.push(texts(input));
         const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-sw" });
         yield tc;
-        yield approvalDecision(await opts.approve(tc), "tc-sw");
+        yield approvalDecision(onRecord(await opts.approve(tc)), "tc-sw");
         if (!opts.signal.aborted) yield assistantText("done");
       },
     });

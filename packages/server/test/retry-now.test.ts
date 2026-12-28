@@ -27,7 +27,7 @@ import {
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { RetryNowResponse, TaskCreateResponse } from "../src/api/types.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 describe("retry-now route", () => {
@@ -59,7 +59,7 @@ describe("retry-now route", () => {
       async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
         const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-retry" });
         yield tc;
-        yield approvalDecision(await opts.approve(tc), "tc-retry");
+        yield approvalDecision(onRecord(await opts.approve(tc)), "tc-retry");
         yield assistantText("done");
       },
     });

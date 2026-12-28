@@ -123,7 +123,7 @@ import { FILE_BYTES, FakeFeishuSdk, IMAGE_BYTES, oneChunk } from "./fixtures/fei
 import type { SentMedia } from "./fixtures/feishu.js";
 import { forwardingTo } from "./fixtures/forwarding.js";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp, TestAppOptions } from "./helpers.js";
 
 const BASE = (sid: string) => `/api/sessions/${sid}/messaging/feishu`;
@@ -160,7 +160,7 @@ function parkingFakeSession(sessionId: string): RuntimeSession {
     async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
       const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-feishu" });
       yield tc;
-      const decision = await opts.approve(tc);
+      const decision = onRecord(await opts.approve(tc));
       yield approvalDecision(decision, "tc-feishu");
       yield assistantText("after approval");
     },
@@ -197,7 +197,7 @@ function replyThenApprovalFakeSession(sessionId: string, text: string): RuntimeS
       yield assistantText(text);
       const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-lines" });
       yield tc;
-      yield approvalDecision(await opts.approve(tc), "tc-lines");
+      yield approvalDecision(onRecord(await opts.approve(tc)), "tc-lines");
     },
   });
 }

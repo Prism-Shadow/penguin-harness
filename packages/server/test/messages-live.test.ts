@@ -31,7 +31,14 @@ import type { MessagesResponse } from "../src/api/types.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  provisionUser,
+  waitFor,
+  writeTraceFile,
+  onRecord,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 /**
@@ -57,7 +64,7 @@ function midStreamFakeSession(sessionId: string): RuntimeSession {
       yield withOrigin(partialText("start", "child says "), "child-1");
       yield partialToolCallOutput({ eventType: "start", toolCallId: "tc-lv" });
       yield partialToolCallOutput({ eventType: "delta", output: "line 1\n", toolCallId: "tc-lv" });
-      const decision = await opts.approve(tc); // blocks until the test decides
+      const decision = onRecord(await opts.approve(tc)); // blocks until the test decides
       yield approvalDecision(decision, "tc-lv");
       yield toolCallOutput({
         output: "line 1\nline 2\n",

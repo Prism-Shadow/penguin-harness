@@ -80,7 +80,7 @@ import {
 } from "@prismshadow/penguin-library-messaging/qq-connector";
 import { forwardingTo } from "./fixtures/forwarding.js";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const BASE = (sid: string) => `/api/sessions/${sid}/messaging/qq`;
@@ -235,7 +235,7 @@ function parkingAfterMessagesSession(sessionId: string, texts: readonly string[]
       for (const text of texts) yield assistantText(text);
       const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-qq" });
       yield tc;
-      const decision = await opts.approve(tc);
+      const decision = onRecord(await opts.approve(tc));
       yield approvalDecision(decision, "tc-qq");
     },
   });

@@ -32,7 +32,7 @@ import type {
   RuntimeSession,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
 import type { MockLLM } from "./live-session.js";
@@ -57,7 +57,7 @@ function askingSession(sessionId: string, answers: ApprovalAnswer[]): RuntimeSes
       yield tc;
       const decision = await opts.approve(tc, { reason: REASON });
       answers.push(decision);
-      yield approvalDecision(decision === "unattended" ? "deny" : decision, "tc-ask");
+      yield approvalDecision(onRecord(decision), "tc-ask");
       yield assistantText("done");
     },
   });

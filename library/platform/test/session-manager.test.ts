@@ -87,7 +87,7 @@ import type { RuntimeSession, SessionLoader } from "../src/session-manager.js";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import type { TitleRequest } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { fakeSession } from "./fixtures/session.js";
-import { waitFor } from "./helpers.js";
+import { waitFor, onRecord } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
 const ROW: SessionRow = {
@@ -102,11 +102,6 @@ const ROW: SessionRow = {
   createdAt: "2026-07-06T00:00:00.000Z",
   lastActiveAt: "2026-07-06T00:00:00.000Z",
 };
-
-/** What the engine writes for an answer: nobody watching is a deny on the record. */
-function onRecord(answer: Awaited<ReturnType<ApproveFn>>): Parameters<typeof approvalDecision>[0] {
-  return answer === "unattended" ? "deny" : answer;
-}
 
 /** A simple, scriptable fake Session: run yields one tool_call and requests approval for it. */
 function approvalFakeSession(sessionId: string, toolName = "write_file"): RuntimeSession {
