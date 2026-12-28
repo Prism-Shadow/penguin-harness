@@ -77,7 +77,11 @@ export function checkDecisions(
     }
     if (walk.test !== undefined && !fs.existsSync(path.join(repo, walk.test)))
       errors.push(`${id}: there is no test ${walk.test}`);
-    if (walk.test === undefined && walk.steps.every(({ missing }) => missing === undefined))
+    if ((walk.test !== undefined) !== walk.steps.some(({ tested }) => tested))
+      errors.push(`${id}: name the test and mark the steps it walks, or neither`);
+    if (walk.steps.some(({ missing, tested }) => missing !== undefined && tested))
+      errors.push(`${id}: a step cannot be missing and tested`);
+    if (walk.steps.every(({ missing, tested }) => missing === undefined && !tested))
       errors.push(`${id}: every step works, and no test shows it`);
   }
   const placed = nodes.filter(({ parent }) => parent === PRINCIPLE_GROUP);

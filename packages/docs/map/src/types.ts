@@ -294,8 +294,10 @@ export interface Walk {
     do: Text;
     /** What does not work yet; without it the step works. */
     missing?: Text;
+    /** `test` walks this step. A step that works without it was judged from the code. */
+    tested?: true;
   }[];
-  /** The end-to-end spec that walks every step that works. */
+  /** The end-to-end spec that walks the steps marked `tested`. */
   test?: string;
 }
 
