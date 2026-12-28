@@ -1537,6 +1537,59 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     }
   });
 
+  it("a Task a stop hook continues into runs the compaction hooks of the context it starts in", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-hooks-continue");
+    await fs.mkdir(ws, { recursive: true });
+    const hookDir = path.join(hooksDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "flow");
+    const log = path.join(tmpRoot, "compaction-hooks.log");
+    const answers = (line: string, answer: object) =>
+      `import fs from "node:fs";\nfs.appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(`${line}\n`)});\n` +
+      `process.stdout.write(${JSON.stringify(JSON.stringify(answer))});\n`;
+    const manifest = (hooks: object) =>
+      fs.writeFile(path.join(hookDir, "hooks.json"), JSON.stringify(hooks));
+    await fs.mkdir(hookDir, { recursive: true });
+    await fs.writeFile(path.join(hookDir, "old.mjs"), answers("old", { decision: "compact" }));
+    await fs.writeFile(path.join(hookDir, "new.mjs"), answers("new", {}));
+    // Continues the first time it is asked, and never again.
+    await fs.writeFile(
+      path.join(hookDir, "again.mjs"),
+      `import fs from "node:fs";\nconst asked = ${JSON.stringify(path.join(tmpRoot, "asked"))};\n` +
+        `const first = !fs.existsSync(asked);\nfs.writeFileSync(asked, "");\n` +
+        `process.stdout.write(JSON.stringify(first ? { decision: "continue", input: "Go on." } : {}));\n`,
+    );
+    await manifest({ compaction: [{ command: "old.mjs" }] });
+    scriptedProvider.state.replies = [
+      "Started.",
+      "[summary]\n## Request\nFinish the task.\n[/summary]",
+      "Carrying on.",
+    ];
+    const session = await agent.createSession({
+      workspaceDir: ws,
+      provider: "anthropic",
+      modelId: "claude-sonnet-4-6",
+    });
+    try {
+      const records: AmspRecord[] = [];
+      for await (const record of session.run([userText("Start the task.")])) {
+        // Written while the first Task runs, so they are the next context's.
+        if (typeOf(record) === "text" && records.every((r) => typeOf(r) !== "text")) {
+          await manifest({
+            compaction: [{ command: "new.mjs" }],
+            stop: [{ command: "again.mjs" }],
+          });
+        }
+        records.push(record);
+      }
+      expect(records.filter((r) => typeOf(r) === "task_begin")).toHaveLength(2);
+      expect(records.filter((r) => typeOf(r) === "compaction_end")).toHaveLength(1);
+      expect(await fs.readFile(log, "utf8")).toBe("old\nnew\n");
+      expect(scriptedProvider.state.replies).toEqual([]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   it("session_meta records no level; the config default and a null pin shape only the LLM base", async () => {
     const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-thinking-meta");
