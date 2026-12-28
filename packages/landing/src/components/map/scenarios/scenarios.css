@@ -28,13 +28,21 @@
   font-size: 0.8125rem;
   font-weight: 500;
 }
-.sc-state svg {
-  width: 1rem;
-  height: 1rem;
-  color: var(--map-muted);
+/* A bar to a step, filled where it works. */
+.sc-bar {
+  display: flex;
+  flex-basis: 100%;
+  margin-bottom: 0.25rem;
+  gap: 3px;
 }
-.sc-state[data-works] svg {
-  color: var(--dg-accent);
+.sc-bar i {
+  width: 1.25rem;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--dg-accent);
+}
+.sc-bar i[data-missing] {
+  background: var(--map-line-strong);
 }
 .sc-state :is(a, span) {
   color: var(--map-muted);
@@ -82,7 +90,6 @@
   display: flex;
   width: 100%;
   height: 100%;
-  min-height: 7rem;
   flex-direction: column;
   align-items: flex-start;
   padding: 0.75rem;
@@ -118,10 +125,17 @@
   color: var(--map-muted);
   font-size: 0.8125rem;
   line-height: 1.125rem;
+  text-wrap: pretty;
 }
 .sc button small {
-  margin-top: 0.25rem;
+  margin-top: 0.375rem;
   color: var(--map-ink);
+}
+.sc button em {
+  display: block;
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  font-style: normal;
 }
 @media (max-width: 1199px) {
   .sc > li {
@@ -133,23 +147,35 @@
     display: block;
   }
   .sc ol > li + li {
-    margin-top: 1.375rem;
+    margin-top: 1.125rem;
   }
   .sc ol > li + li::before {
-    top: -1.125rem;
+    top: -0.9375rem;
     left: 1.25rem;
     width: 0;
-    height: 0.875rem;
+    height: 0.6875rem;
     border-top: 0;
     border-left: 1.5px solid var(--dg-line);
   }
   .sc ol > li + li::after {
-    top: -0.75rem;
+    top: -0.6875rem;
     left: calc(1.25rem - 2.25px);
     margin: 0;
     rotate: 135deg;
   }
   .map .sc button {
-    min-height: 0;
+    display: grid;
+    align-items: baseline;
+    padding: 0.5rem 0.75rem;
+    column-gap: 0.625rem;
+    grid-template-columns: 1.125rem auto minmax(0, 1fr);
+  }
+  .sc button svg {
+    align-self: center;
+    margin: 0;
+  }
+  .sc button small {
+    margin: 0;
+    grid-column: 2 / -1;
   }
 }

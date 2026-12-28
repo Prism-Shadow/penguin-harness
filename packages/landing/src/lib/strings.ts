@@ -948,7 +948,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         done === all ? "全程走通" : `${all} 步走通了 ${done} 步`,
       tested: "每次改动自动检查",
       untested: "还没有自动检查",
-      missing: "还缺：",
+      missing: "还缺",
     },
     /** What was learned. A number is one that was published, or there is none. */
     lessons: {

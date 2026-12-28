@@ -21,8 +21,7 @@ async function open(page, path, { locale = "en", width = 1440, height = 900 } = 
   await page.goto(path);
   await expect(part(page).getByRole("tabpanel")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  // The late chunk brings what is told of the repositories and moves what is below it.
-  await expect(page.locator(".rp-details").first()).toBeAttached();
+  await expect(page.locator(".map[data-ready]")).toBeAttached();
   // A link to a tree shows it from its switch on, under the site's bar.
   if (path.includes("tree="))
     await expect
