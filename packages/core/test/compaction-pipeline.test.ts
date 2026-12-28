@@ -949,7 +949,7 @@ describe("Compaction trigger hooks, subagent exclusion, and preview", () => {
         openNextContext: () => ({ llm: llm2 }),
       });
       return drain(
-        engine.run([userText("do work")], { approve: allowAll, compactionHooks: [hook] }),
+        engine.run([userText("do work")], { approve: allowAll, compactionHooks: () => [hook] }),
       );
     };
 
@@ -969,6 +969,53 @@ describe("Compaction trigger hooks, subagent exclusion, and preview", () => {
           e.type === "event_msg" && (e.payload as { type?: string }).type === "compaction_begin",
       ),
     ).toBe(false);
+  });
+
+  it("asks the hooks in force at each checkpoint, and finishes a checkpoint with those it began with", async () => {
+    const asked: string[] = [];
+    const hook = (name: string, run: () => void = () => {}): CompactionHook => ({
+      name,
+      async run() {
+        asked.push(name);
+        await Promise.resolve();
+        run();
+      },
+    });
+    // The first hook replaces the whole list while it runs.
+    const next = [hook("next")];
+    let inForce: CompactionHook[] = [
+      hook("first", () => {
+        inForce = next;
+      }),
+      hook("second"),
+    ];
+    const policy = resolveCompactionPolicy({
+      project: { mode: "summarize", max_context_length: 100_000, restore_state: false },
+      contextWindow: 128_000,
+    });
+    const engine = new ContextEngine({
+      llm: new StatefulScriptedLLM([
+        { messages: [toolCall({ name: "look", arguments: "{}", toolCallId: "t1" })] },
+        { messages: [assistantText("Done.")] },
+      ]),
+      environment: makeEnv(tempDir, { look: async () => "seen" }),
+      sessionMeta: makeMeta("sess_hooks_in_force", tempDir),
+      compaction: {
+        maxContextLength: policy.maxContextLength,
+        maxSessionTurns: -1,
+        mode: "summarize",
+        prompt: policy.prompt,
+        maxRounds: 2,
+        reminder: policy.reminder,
+        handoffNote: policy.handoffNote,
+        policy,
+      },
+      openNextContext: () => ({ llm: new StatefulScriptedLLM([]) }),
+    });
+    await drain(
+      engine.run([userText("look")], { approve: allowAll, compactionHooks: () => inForce }),
+    );
+    expect(asked).toEqual(["first", "second", "next"]);
   });
 
   it("evaluates compaction preview read-only with zero disk writes, static stop hooks, and not_executed compaction hooks without strict confiner", async () => {

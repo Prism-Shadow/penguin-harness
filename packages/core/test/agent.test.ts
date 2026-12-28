@@ -1537,6 +1537,57 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     }
   });
 
+  it("a Task that goes on after a rotation runs the compaction hooks of the context it is in", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-hooks-mid-task");
+    await fs.mkdir(ws, { recursive: true });
+    const hookDir = path.join(hooksDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "flow");
+    const log = path.join(tmpRoot, "compaction-hooks.log");
+    await fs.mkdir(hookDir, { recursive: true });
+    for (const name of ["old", "new"]) {
+      await fs.writeFile(
+        path.join(hookDir, `${name}.mjs`),
+        `import fs from "node:fs";\nfs.appendFileSync(${JSON.stringify(log)}, "${name}\\n");\n` +
+          `process.stdout.write('{"decision":"compact"}');\n`,
+      );
+    }
+    const manifest = (command: string) =>
+      fs.writeFile(path.join(hookDir, "hooks.json"), JSON.stringify({ compaction: [{ command }] }));
+    await manifest("old.mjs");
+    scriptedProvider.state.replies = [
+      "Started.",
+      "[summary]\n## Request\nFinish the task.\n[/summary]",
+      "Carrying on.",
+      "[summary]\n## Request\nNothing is left.\n[/summary]",
+    ];
+    const session = await agent.createSession({
+      workspaceDir: ws,
+      provider: "anthropic",
+      modelId: "claude-sonnet-4-6",
+    });
+    try {
+      const records: AmspRecord[] = [];
+      for await (const record of session.run([userText("Start the task.")])) {
+        if (typeOf(record) === "text" && records.every((r) => typeOf(r) !== "text")) {
+          await manifest("new.mjs");
+          // A message that waits keeps the Task going behind the rotation.
+          expect(session.steer([userText("And the rest.")])).toBe(true);
+        }
+        records.push(record);
+      }
+      expect(records.filter((r) => typeOf(r) === "task_begin")).toHaveLength(1);
+      expect(
+        records
+          .filter((r) => typeOf(r) === "compaction_end")
+          .map((r) => (r.payload as { status: string }).status),
+      ).toEqual(["completed", "completed"]);
+      expect(await fs.readFile(log, "utf8")).toBe("old\nnew\n");
+      expect(scriptedProvider.state.replies).toEqual([]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   it("a Task a stop hook continues into runs the compaction hooks of the context it starts in", async () => {
     const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-hooks-continue");

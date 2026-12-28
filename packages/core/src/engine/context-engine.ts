@@ -274,8 +274,8 @@ interface Task {
   signal?: AbortSignal | undefined;
   approve: ApproveFn;
   preToolUse?: PreToolUseFn | undefined;
-  /** The compaction hooks, asked at a checkpoint where no threshold is reached. */
-  compactionHooks: readonly CompactionHook[];
+  /** The compaction hooks in force, asked at a checkpoint where no threshold is reached. */
+  compactionHooks: () => readonly CompactionHook[];
   /** Refusals this Task answered by a hand-off (at most `MAX_REFUSAL_HANDOFFS`). */
   handOffs: number;
 }
@@ -783,7 +783,7 @@ export class ContextEngine {
         // Unattended by default: nothing runs that nobody approved.
         approve: opts?.approve ?? DENY_ALL,
         preToolUse: opts?.preToolUse,
-        compactionHooks: opts?.compactionHooks ?? [],
+        compactionHooks: opts?.compactionHooks ?? (() => []),
         handOffs: 0,
       };
       const first = yield* this.startTask(prompt, opts?.userPrompt, task);
@@ -1194,13 +1194,15 @@ export class ContextEngine {
       noReclaimArmed: this.compactionState.noReclaimArmed,
     });
     if (due) return due;
-    if (task.compactionHooks.length === 0 || this.metaOfContext()?.source === "subagent") {
+    // Read once: the checkpoint is finished with the hooks it began with.
+    const hooks = task.compactionHooks();
+    if (hooks.length === 0 || this.metaOfContext()?.source === "subagent") {
       return null;
     }
 
     const { mode: _mode, ...metrics } = this.compactionMetrics();
     const tracePath = this.deps.trace?.currentPath?.();
-    const answer = await runCompactionHooks(task.compactionHooks, {
+    const answer = await runCompactionHooks(hooks, {
       sessionId: this.sessionId(),
       ...(tracePath !== undefined ? { tracePath } : {}),
       ...(this.deps.sessionScratchpadDir !== undefined

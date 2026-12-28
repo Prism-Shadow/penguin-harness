@@ -141,8 +141,8 @@ export interface RunOptions {
   preToolUse?: PreToolUseFn;
   /** User-prompt hook consult, called once with this call's Prompt after it is written and before the first request — never for a call with no new input, which has no Prompt; its records follow the Prompt on the stream and in the Trace, and the user texts among them join the request input (see {@link UserPromptFn}). */
   userPrompt?: UserPromptFn;
-  /** Compaction trigger hooks consulted at the turn and Task checkpoints when no built-in trigger fired (PRFC-0046). */
-  compactionHooks?: readonly CompactionHook[];
+  /** Compaction trigger hooks consulted at the turn and Task checkpoints when no built-in trigger fired (PRFC-0046). Read once at each checkpoint: a compaction inside the run opens a context with hooks of its own. */
+  compactionHooks?: () => readonly CompactionHook[];
 }
 
 /**

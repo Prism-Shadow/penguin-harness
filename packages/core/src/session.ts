@@ -796,12 +796,12 @@ export class Session {
     // User-prompt hooks ride the engine's consult seam too (RunOptions.userPrompt), for the
     // call's own Prompt only: a Task a stop hook continues into starts from the hook's
     // input, which no user submitted. Child subagent Sessions run zero compaction/stop hooks.
-    // The compaction hooks are the ones in force as a Task starts: a compaction in the Task
-    // before it opened a context with hooks of its own.
-    const taskOptions = (): RunOptions => ({
+    // The compaction hooks are read at each checkpoint, as the pre-tool-use hooks above are at
+    // each consult: a compaction inside this call opens a context with hooks of its own.
+    const taskOpts: RunOptions = {
       ...opts,
-      compactionHooks: isSubagentSession ? [] : this.compactionHooks,
-    });
+      compactionHooks: () => (isSubagentSession ? [] : this.compactionHooks),
+    };
     let input = newMessages;
     /** Whether `input` is a stop hook's `continue`: yielded by the Session, since no host submitted it. */
     let continued = false;
@@ -834,7 +834,7 @@ export class Session {
           // Manual iteration (not for-await) so the engine's return value — how the Task ended —
           // is read: a cutoff means the model never finished, which no `continue` may override.
           it = this.runTask(input, {
-            ...taskOptions(),
+            ...taskOpts,
             ...(continued
               ? {}
               : { userPrompt: (prompt, signal) => this.consultUserPromptHooks(prompt, signal) }),
@@ -906,7 +906,7 @@ export class Session {
               !opts?.signal?.aborted
             ) {
               this.inStopHooks = false;
-              it = this.runTask([], taskOptions());
+              it = this.runTask([], taskOpts);
               for (;;) {
                 const res = await it.next();
                 if (res.done) {
