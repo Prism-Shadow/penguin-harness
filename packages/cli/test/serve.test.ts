@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { Command } from "commander";
 import {
@@ -12,6 +13,7 @@ import {
   registerServerCommand,
   registerWebCommand,
   resolvePort,
+  serviceNodeArgs,
   supervisorDecision,
   waitForReady,
 } from "../src/commands/serve.js";
@@ -123,6 +125,35 @@ describe("supervisorDecision (the service child's exit → respawn or exit)", ()
       action: "exit",
       code: 0,
     });
+  });
+});
+
+describe("serviceNodeArgs (the memory the service child keeps for new objects)", () => {
+  /** MB of young generation a process holds once it has allocated and dropped a lot. */
+  const youngGeneration = (args: string[], env: NodeJS.ProcessEnv): number => {
+    const churn = `
+      let kept = [];
+      for (let i = 0; i < 3e6; i++) { kept.push({ i }); if (kept.length > 5e5) kept = []; }
+      const spaces = require("node:v8").getHeapSpaceStatistics();
+      console.log(spaces.find((space) => space.space_name === "new_space").space_size / 2 ** 20);`;
+    const run = spawnSync(process.execPath, [...args, "-e", churn], {
+      encoding: "utf8",
+      env: { ...process.env, ...env },
+    });
+    expect(run.status, run.stderr).toBe(0);
+    return Number(run.stdout);
+  };
+
+  it("holds a fraction of what Node would let it grow to", () => {
+    const node = youngGeneration([], { NODE_OPTIONS: "" });
+    expect(youngGeneration(serviceNodeArgs(undefined), { NODE_OPTIONS: "" })).toBeLessThanOrEqual(
+      node / 2,
+    );
+  });
+
+  it("leaves a size the user gave in NODE_OPTIONS as it is", () => {
+    const own = "--max-old-space-size=2048 --max-semi-space-size=2";
+    expect(youngGeneration(serviceNodeArgs(own), { NODE_OPTIONS: own })).toBeLessThanOrEqual(4);
   });
 });
 

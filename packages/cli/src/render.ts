@@ -69,13 +69,8 @@ import type {
   ToolDefinition,
   ToolListReadyPayload,
 } from "@prismshadow/penguin-core";
-import {
-  isEventMessage,
-  isHarnessInput,
-  isModelMessage,
-  parseInPlaceModelSwitch,
-  parseUserSteeringText,
-} from "@prismshadow/penguin-core";
+import { parseInPlaceModelSwitch, parseUserSteeringText } from "@prismshadow/amsp/markers";
+import { isEventMessage, isHarnessInput, isModelMessage } from "@prismshadow/amsp/records";
 
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { A2uiStreamFilter } from "./a2ui-stream.js";

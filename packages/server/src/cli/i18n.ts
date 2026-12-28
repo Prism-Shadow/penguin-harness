@@ -84,7 +84,7 @@ import {
   type WebProbeFailureKind,
 } from "@prismshadow/penguin-library-cli/messages";
 import { maskApiKey, resolveLanguage, type Language } from "@prismshadow/penguin-library-cli/i18n";
-import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core/interfaces";
 
 // The language primitives and the masking helper moved to the CLI face; re-exported so this
 // table's existing consumers, and the `@prismshadow/penguin-server/cli` subpath, keep their spelling.
@@ -110,7 +110,7 @@ export {
  * /thinking validate against, so the printed ladder is always the accepted one (#322).
  */
 const listLevels = (separator: string, last: string): string =>
-  `${DEFAULT_CHAT_THINKING_LEVELS.slice(0, -1).join(separator)}${last}${DEFAULT_CHAT_THINKING_LEVELS.at(-1)}`;
+  `${THINKING_LEVEL_NAMES.slice(0, -1).join(separator)}${last}${THINKING_LEVEL_NAMES.at(-1)}`;
 const EN_LEVELS = listLevels(", ", ", or ");
 const ZH_LEVELS = listLevels("、", " 或 ");
 

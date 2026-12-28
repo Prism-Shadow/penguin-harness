@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { browserEn, browserZh } from "@penguinharness/browser-automation/cli";
 import { getMessages, maskApiKey, resolveLanguage } from "@prismshadow/penguin-server/cli";
-import { bootBuiltinCommands } from "../src/cli-commands.js";
+import { builtinCommands } from "../src/cli-commands.js";
 
 describe("resolveLanguage (env PENGUIN_LANG, default en)", () => {
   let prev: string | undefined;
@@ -216,7 +216,7 @@ describe("getMessages", () => {
 describe("command summaries (declared with each command)", () => {
   it("every command of the CLI is summarized in both languages, and not with one text twice", async () => {
     const summaries = new Map(
-      (await bootBuiltinCommands()).map((command) => [command.key, command.summary]),
+      (await builtinCommands()).map((command) => [command.key, command.summary]),
     );
     for (const summary of summaries.values()) {
       expect(summary.en.length).toBeGreaterThan(0);

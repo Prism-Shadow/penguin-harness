@@ -19,10 +19,10 @@
  */
 import path from "node:path";
 import type { Command } from "commander";
-import { buildInfo, resolveRoot } from "@prismshadow/penguin-core";
+import { buildInfo, resolveRoot } from "@prismshadow/penguin-core/runtime-env";
 import { versionReport } from "@prismshadow/penguin-server/version-report";
 import type { CliMessages } from "../messages/index.js";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 /** The node the host located for a key, typed with this package's commander. */

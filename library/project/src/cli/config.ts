@@ -55,15 +55,9 @@
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
 import type { Command } from "commander";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
-import {
-  DEFAULT_AGENT_ID,
-  DEFAULT_PROJECT_ID,
-  loadAgentVault,
-  removeVaultEntry,
-  setVaultEntry,
-} from "@prismshadow/penguin-core";
+import { DEFAULT_AGENT_ID, DEFAULT_PROJECT_ID } from "@prismshadow/penguin-core/runtime-env";
 import { parseApprovalAnswer } from "@prismshadow/penguin-library-session/cli";
 import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
 import { resolveProjectRoot } from "@prismshadow/penguin-library-cli/root-option";
@@ -98,6 +92,7 @@ export function registerConfigCommand(config: Command, t: ConfigMessages): void 
     .option("--agent-id <id>", t.common.agentId, DEFAULT_AGENT_ID)
     .option("--root <dir>", t.common.root)
     .action(async (opts) => {
+      const { setVaultEntry } = await import("@prismshadow/penguin-core");
       const root = await resolveProjectRoot(opts.root);
       try {
         await setVaultEntry(root, opts.projectId, opts.agentId, opts.key, opts.value);
@@ -117,6 +112,7 @@ export function registerConfigCommand(config: Command, t: ConfigMessages): void 
     .option("--agent-id <id>", t.common.agentId, DEFAULT_AGENT_ID)
     .option("--root <dir>", t.common.root)
     .action(async (opts) => {
+      const { loadAgentVault } = await import("@prismshadow/penguin-core");
       const root = await resolveProjectRoot(opts.root);
       const entries = Object.entries(await loadAgentVault(root, opts.projectId, opts.agentId));
       if (entries.length === 0) {
@@ -138,6 +134,7 @@ export function registerConfigCommand(config: Command, t: ConfigMessages): void 
     .option("--agent-id <id>", t.common.agentId, DEFAULT_AGENT_ID)
     .option("--root <dir>", t.common.root)
     .action(async (opts) => {
+      const { loadAgentVault, removeVaultEntry } = await import("@prismshadow/penguin-core");
       const root = await resolveProjectRoot(opts.root);
       const vaultEntries = await loadAgentVault(root, opts.projectId, opts.agentId);
       if (vaultEntries[opts.key] === undefined) {

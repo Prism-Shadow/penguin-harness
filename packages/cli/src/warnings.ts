@@ -1,13 +1,10 @@
 /**
  * Drops one Node warning, and only that one.
  *
- * `commands/serve.ts` pulls in `commands/reset-password.ts`, which imports
- * `@prismshadow/penguin-server/reset-admin-password` — that reaches `node:sqlite` while
- * the module graph loads, so on a Node that still flags the builtin experimental every
- * `penguin` invocation prints
- * `ExperimentalWarning: SQLite is an experimental feature ...`, including the ones whose
- * whole output is a usage error. Nothing in the CLI's own behavior depends on the
- * builtin's stability, and the user has no action to take.
+ * `penguin server` and `penguin server reset-admin-password` load code that reaches
+ * `node:sqlite`, so on a Node that still flags the builtin experimental they print
+ * `ExperimentalWarning: SQLite is an experimental feature ...`. Nothing in the CLI's own
+ * behavior depends on the builtin's stability, and the user has no action to take.
  *
  * The filter lives in the entry module rather than in a launcher flag because both ways
  * of starting the CLI reach it: the release tarball's `bin/penguin` execs
@@ -17,7 +14,7 @@
  * future experimental warning instead of this one.
  *
  * Import this module BEFORE anything else in the entry: ESM evaluates imports in source
- * order, and the filter has to be in place before the graph reaches `node:sqlite`.
+ * order, and the filter has to be in place before anything reaches `node:sqlite`.
  */
 
 /** Text of the warning Node emits for the `node:sqlite` builtin. */

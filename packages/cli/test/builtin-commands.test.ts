@@ -1,9 +1,10 @@
 /**
  * The CLI's own commands as contributions (cli-commands.ts): each is one `@Component` whose
  * `CliCommandsModule.commands` entry carries its key and summary and whose `@Bind` field
- * carries its code, and `CliCommandsModule` collects them.
+ * carries its code, and `builtinCommands()` reads them off the classes (that a module tree
+ * collects the same: command-trees.test.ts).
  *
- * - Booting the module yields every command once, in source-file path order (the order
+ * - The collection holds every command once, in source-file path order (the order
  *   help lists them in): an id of the form `cli.<key>`, a well-formed key, a summary in
  *   both languages and a bound code half.
  * - `penguin --help` lists the top-level commands in that order, each described by its
@@ -13,11 +14,11 @@
  *   description the host wrote from the entry.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cliCommandKeyFault } from "@prismshadow/penguin-core/cli";
-import { bootBuiltinCommands } from "../src/cli-commands.js";
+import { cliCommandKeyFault, contributedCommands } from "@prismshadow/penguin-core/cli";
+import { builtinCommands } from "../src/cli-commands.js";
 import type { BuiltinCommand } from "../src/cli-commands.js";
-import { bootCompanyCommands } from "@prismshadow/penguin-server/cli";
-import { bootCliModule, shippedCliModules } from "../src/cli-modules.js";
+import { companyCommands } from "@prismshadow/penguin-server/cli";
+import { shippedCliModules } from "../src/cli-modules.js";
 import { cli } from "../src/index.js";
 
 /** The commands in the generated table's order (source-file path order), which help follows. */
@@ -82,10 +83,10 @@ async function run(argv: string[]): Promise<{ code: number; out: string }> {
   return { code, out: stdout.join("") };
 }
 
-describe("CliCommandsModule", () => {
+describe("the CLI's own commands", () => {
   let commands: readonly BuiltinCommand[];
   beforeEach(async () => {
-    commands = await bootBuiltinCommands();
+    commands = await builtinCommands();
   });
 
   it("collects every command once, in declaration order", () => {
@@ -105,15 +106,17 @@ describe("CliCommandsModule", () => {
 
 describe("help lists the collected commands", () => {
   it("penguin --help lists the top-level commands in order, each with its summary, in each language", async () => {
-    const commands = await bootBuiltinCommands();
+    const commands = await builtinCommands();
     const shipped = [];
-    for (const entry of shippedCliModules())
-      shipped.push(...(await bootCliModule(await entry.load())));
+    for (const entry of shippedCliModules()) {
+      const { modules } = await entry.load();
+      shipped.push(...(await contributedCommands(modules, "ShippedCommandsModule.commands")));
+    }
     // Help lists the CLI's own commands first, then the commands the server contributes
     // through the company module (`org` among them), then the shipped CLI modules' (`browser`).
     const topLevel = [
       ...commands.filter((c) => !c.key.includes(".")),
-      ...(await bootCompanyCommands()).filter((c) => !c.key.includes(".")),
+      ...(await companyCommands()).filter((c) => !c.key.includes(".")),
       ...shipped.filter((c) => !c.key.includes(".")),
     ];
     for (const language of ["en", "zh"] as const) {
@@ -127,7 +130,7 @@ describe("help lists the collected commands", () => {
 
   it("penguin server --help lists the commands under server, and keeps server's own options", async () => {
     process.env.PENGUIN_LANG = "en";
-    const commands = await bootBuiltinCommands();
+    const commands = await builtinCommands();
     const { code, out } = await run(["server", "--help"]);
     expect(code).toBe(0);
     expect(listedCommands(out)).toEqual(["reset-admin-password", "status", "stop"]);
@@ -140,7 +143,7 @@ describe("help lists the collected commands", () => {
 
   it("every command's own --help opens with its summary", async () => {
     process.env.PENGUIN_LANG = "en";
-    for (const command of await bootBuiltinCommands()) {
+    for (const command of await builtinCommands()) {
       const { code, out } = await run([...command.key.split("."), "--help"]);
       expect(code).toBe(0);
       expect(out).toContain(`Usage: penguin ${command.key.split(".").join(" ")}`);

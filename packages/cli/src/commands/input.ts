@@ -32,7 +32,8 @@
  * Docs: /docs/cli § "penguin session input".
  */
 import type { Command } from "commander";
-import { isEventMessage, isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
+import { isEventMessage, isModelMessage } from "@prismshadow/amsp/records";
+import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { StreamRenderer, dim } from "../render.js";

@@ -10,9 +10,12 @@
  *   the file says now: an error the old declaration caused is gone, and one the new one causes
  *   is reported.
  * - Given programs under settings that change how a file is read, none of them shares a tree.
+ * - Given two compilers of the same version in one process, each checks the same files as it would
+ *   alone, and neither is handed a tree the other parsed.
  * - A program's own sources are always read afresh: an edit to one is checked at once.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
@@ -34,10 +37,17 @@ const OPTIONS: ts.CompilerOptions = {
 };
 
 /** A program over the folder's two files, through a host that keeps declarations. */
-function program(options: ts.CompilerOptions = OPTIONS) {
-  const host = ts.createCompilerHost(options);
-  keepDeclarationFiles(ts, host, options);
-  return ts.createProgram([source(), decl()], options, host);
+function program(options: ts.CompilerOptions = OPTIONS, compiler: typeof ts = ts) {
+  const host = compiler.createCompilerHost(options);
+  keepDeclarationFiles(compiler, host, options);
+  return compiler.createProgram([source(), decl()], options, host);
+}
+
+/** The installed compiler evaluated once more, as a push's copy of the same version is. */
+function anotherCompiler(): typeof ts {
+  const require = createRequire(import.meta.url);
+  delete require.cache[require.resolve("typescript")];
+  return require("typescript") as typeof ts;
 }
 
 /** The program's diagnostics, as their codes. */
@@ -98,6 +108,24 @@ describe("declaration files kept between programs", () => {
     const es5 = program({ ...OPTIONS, target: ts.ScriptTarget.ES5 });
     expect(jsx.getSourceFile(decl())).not.toBe(es2022.getSourceFile(decl()));
     expect(es5.getSourceFile(decl())).not.toBe(es2022.getSourceFile(decl()));
+  });
+
+  it("shares no tree between two compilers of the same version", () => {
+    fs.writeFileSync(
+      source(),
+      `const names: string[] = [String(count)];
+       export const lengths = new Map(names.map((name) => [name, name.length * count]));
+       export const wrong: string = lengths.get("a");\n`,
+    );
+    const other = anotherCompiler();
+    expect(other.version).toBe(ts.version);
+    expect(other).not.toBe(ts);
+
+    const first = program();
+    expect(codes(first)).toEqual([2322]);
+    const second = program(OPTIONS, other);
+    expect(other.getPreEmitDiagnostics(second).map((d) => d.code)).toEqual([2322]);
+    expect(second.getSourceFile(decl())).not.toBe(first.getSourceFile(decl()));
   });
 
   it("reads a program's own source afresh every time", () => {

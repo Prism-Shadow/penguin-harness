@@ -294,6 +294,49 @@ export interface IfaceCheckResult {
   uncompared: string[];
 }
 
+const label = (q: IfaceQuestion) => `${q.module}: ${q.direction}.${q.alias} '${q.key}'`;
+
+/** The questions both tables can answer, and a label for each one a side carries no copy for. */
+function comparable(
+  platform: IfaceTable,
+  consumer: IfaceTable,
+  questions: readonly IfaceQuestion[],
+): { asked: IfaceQuestion[]; uncompared: string[] } {
+  const uncompared: string[] = [];
+  const asked = questions.filter((q) => {
+    // Either side missing its copy means there is nothing to compare — and it is recorded,
+    // never answered from the other side's entry. Both are counted, so the log's tally is
+    // the number of questions that went unanswered rather than half of it.
+    if (platform.ifaces[q.key] === undefined || consumer.ifaces[q.key] === undefined) {
+      uncompared.push(label(q));
+      return false;
+    }
+    return true;
+  });
+  return { asked, uncompared };
+}
+
+/**
+ * What the two tables answer by themselves, or null when the compiler has to: a type is assignable
+ * to itself, so interfaces both sides declare in the same words — each with everything it reaches
+ * — fit in either direction. That is every plugin built with this platform, and a server that asks
+ * this first never loads the compiler for them.
+ */
+export function sameDeclarations(
+  platform: IfaceTable,
+  consumer: IfaceTable,
+  questions: readonly IfaceQuestion[],
+): IfaceCheckResult | null {
+  const { asked, uncompared } = comparable(platform, consumer, questions);
+  const keys = [...new Set(asked.map((q) => q.key))];
+  try {
+    if (renderDts(platform, keys).text !== renderDts(consumer, keys).text) return null;
+  } catch {
+    return null; // An expression with no rendering: checkIfaces says whose it is.
+  }
+  return { problems: [], uncompared };
+}
+
 /**
  * Answers every question with the compiler. A question about an interface this platform
  * does not declare is not one for here (the tree check names it). One the consumer's table
@@ -307,20 +350,9 @@ export function checkIfaces(
   questions: readonly IfaceQuestion[],
 ): IfaceCheckResult {
   const problems: string[] = [];
-  const uncompared: string[] = [];
-  const label = (q: IfaceQuestion) => `${q.module}: ${q.direction}.${q.alias} '${q.key}'`;
   const base = path.join(os.tmpdir(), "penguin-iface-check");
   const files = new Map<string, string>();
-  const asked = questions.filter((q) => {
-    // Either side missing its copy means there is nothing to compare — and it is recorded,
-    // never answered from the other side's entry. Both are counted, so the log's tally is
-    // the number of questions that went unanswered rather than half of it.
-    if (platform.ifaces[q.key] === undefined || consumer.ifaces[q.key] === undefined) {
-      uncompared.push(label(q));
-      return false;
-    }
-    return true;
-  });
+  const { asked, uncompared } = comparable(platform, consumer, questions);
   if (asked.length === 0) return { problems, uncompared };
 
   const keys = [...new Set(asked.map((q) => q.key))];

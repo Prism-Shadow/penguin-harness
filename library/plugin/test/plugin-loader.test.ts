@@ -21,6 +21,7 @@ import {
   listProjectIds,
 } from "../src/loader.js";
 import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
+import { loadTypeScript } from "../src/typescript.js";
 import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
 
 /**
@@ -29,11 +30,18 @@ import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
  * its own: the assets dir stands in as is, and the interface table stays empty — a fixture
  * package's ifaces are its own, so the loader asks the platform nothing.
  */
-bindPluginPlatformPorts({
+const ports: PluginPlatformPorts = {
   unpackedAssetsDir: (dir) => dir,
   platformIfaceTable: { ifaces: {}, types: {} },
   isDevProfile: () => false,
-} satisfies PluginPlatformPorts);
+};
+bindPluginPlatformPorts(ports);
+
+/** The compiler the interface check asks, as it is; the spy only tells whether it was loaded. */
+vi.mock("../src/typescript.js", async (original) => {
+  const actual = await original<typeof import("../src/typescript.js")>();
+  return { ...actual, loadTypeScript: vi.fn(actual.loadTypeScript) };
+});
 
 let root: string;
 
@@ -319,6 +327,54 @@ describe("plugin loading", () => {
     await writeConfig({ plugins: [file] });
     const result = await loadPlugins(root);
     expect(result.failed.get(file)).toMatch(/ifaces\.json is missing — build the package/);
+  });
+
+  it("asks the compiler about a platform interface only when the package's copy differs", async () => {
+    const LOG = "@prismshadow/penguin-server#Log";
+    const log = (returns: string) => ({
+      [LOG]: {
+        name: "Log",
+        slots: {},
+        methods: { line: { params: [], returns: { data: returns } } },
+      },
+    });
+    /** A package whose module requires the platform's `Log`, with the copy it was built against. */
+    const requiring = (name: string, returns: string) =>
+      writePackage(
+        name,
+        {
+          ifaces: log(returns),
+          types: {},
+          modules: {
+            Reader: {
+              name: "Reader",
+              requires: { log: { iface: LOG } },
+              provides: {},
+              contributes: {},
+              children: [],
+            },
+          },
+        },
+        `import { Module, Use } from ${JSON.stringify(decorators)};
+         @Module() export class Reader { @Use() log!: unknown; }
+         export default { modules: [Reader] };`,
+      );
+    bindPluginPlatformPorts({ ...ports, platformIfaceTable: { ifaces: log("string"), types: {} } });
+    vi.mocked(loadTypeScript).mockClear();
+    try {
+      const same = await requiring("@acme/same", "string");
+      await writeConfig({ plugins: [same] });
+      expect((await loadPlugins(root)).loaded.map((p) => p.specifier)).toEqual([same]);
+      expect(loadTypeScript).not.toHaveBeenCalled();
+
+      const changed = await requiring("@acme/changed", "number");
+      await writeConfig({ plugins: [same, changed] });
+      const result = await loadPlugins(root);
+      expect(result.loaded.map((p) => p.specifier)).toEqual([same]);
+      expect(result.failed.get(changed)).toMatch(/does not fit the version/);
+    } finally {
+      bindPluginPlatformPorts(ports);
+    }
   });
 
   it("a malformed manifest in the table is a load failure naming the module", async () => {

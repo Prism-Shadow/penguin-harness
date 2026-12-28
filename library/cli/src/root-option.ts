@@ -6,7 +6,7 @@
  * root. Two copies of that rule is two chances for one of them to drift.
  */
 import path from "node:path";
-import { ensureDataRootLayout, resolveRoot } from "@prismshadow/penguin-core";
+import { resolveRoot } from "@prismshadow/penguin-core/runtime-env";
 
 /** Data root: `--root` first (relative paths against cwd), else PENGUIN_HOME / ~/.penguin/data. */
 export function resolveRootOption(root: string | undefined): string {
@@ -22,6 +22,7 @@ export function resolveRootOption(root: string | undefined): string {
  */
 export async function resolveProjectRoot(root: string | undefined): Promise<string> {
   const resolved = resolveRootOption(root);
+  const { ensureDataRootLayout } = await import("@prismshadow/penguin-core");
   await ensureDataRootLayout(resolved);
   return resolved;
 }

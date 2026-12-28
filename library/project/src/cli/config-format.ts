@@ -3,15 +3,17 @@
  * effective values, as column-aligned lines. Read from the file alone; shared by the command
  * and its unit tests.
  */
+import type {
+  ProviderConnection,
+  ConnectionSource,
+  EffectiveConnection,
+  ModelEntry,
+  ProjectConfig,
+} from "@prismshadow/penguin-core";
 import {
   effectiveConnection,
   providerConnectionShape,
-  type ProviderConnection,
-  type ConnectionSource,
-  type EffectiveConnection,
-  type ModelEntry,
-  type ProjectConfig,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/model-connection";
 
 import { modelEnvPreviewKey } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import { maskApiKey } from "@prismshadow/penguin-library-cli/i18n";

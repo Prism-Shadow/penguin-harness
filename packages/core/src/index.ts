@@ -15,10 +15,6 @@
  * ```
  */
 
-import type { BuildInfo } from "./version-info.js";
-import { resolveBuildInfo } from "./internal/build-info.js";
-import { BUILD_COMMIT, BUILD_DATE, VERSION } from "./internal/version.js";
-
 // Protocol and interface contracts (foundation). The records and markers live in @prismshadow/amsp;
 // rejected-images is the engine's fallback for a request whose images the provider refused.
 export * from "@prismshadow/amsp/records";
@@ -202,14 +198,11 @@ export type {
 } from "./agent.js";
 
 /**
- * Identity of the running build — the sole producer behind `penguin version [--json]` and
- * GET /api/version. The three stamped constants live in `./internal/version.js` so core's own
- * LLM and MCP modules can read `VERSION` / `userAgent()` without importing this barrel
+ * Identity of the running build. The three stamped constants live in `./internal/version.js` so
+ * core's own LLM and MCP modules can read `VERSION` / `userAgent()` without importing this barrel
  * circularly, and are re-exported here to preserve the public SDK surface.
  */
-export function buildInfo(): BuildInfo {
-  return resolveBuildInfo({ version: VERSION, buildDate: BUILD_DATE, commit: BUILD_COMMIT });
-}
+export { buildInfo } from "./internal/build-info.js";
 export {
   BUILD_COMMIT,
   BUILD_DATE,

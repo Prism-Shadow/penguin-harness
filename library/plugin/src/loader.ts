@@ -51,7 +51,7 @@ import { pluginPlatformPorts } from "./ports.js";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import type { LoadedPlugin } from "./host.js";
 import { PluginHost, pluginHostFrom } from "./host.js";
-import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
+import { checkIfaces, ifaceQuestions, packageOf, sameDeclarations } from "./iface-check.js";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
 
 /**
@@ -501,16 +501,20 @@ async function interfaceMisfits(
     (q) => ownPackage === null || packageOf(q.key) !== ownPackage,
   );
   if (questions.length === 0) return [];
-  let ts: TypeScript;
-  try {
-    ts = await loadTypeScript(assets);
-  } catch (err) {
-    if (!(err instanceof TypeScriptUnavailable)) throw err;
-    if (!compilerMissingLogged) console.log(`[plugins] interfaces not compared: ${err.message}`);
-    compilerMissingLogged = true;
-    return [];
+  const platform = pluginPlatformPorts().platformIfaceTable;
+  let fit = sameDeclarations(platform, own, questions);
+  if (fit === null) {
+    let ts: TypeScript;
+    try {
+      ts = await loadTypeScript(assets);
+    } catch (err) {
+      if (!(err instanceof TypeScriptUnavailable)) throw err;
+      if (!compilerMissingLogged) console.log(`[plugins] interfaces not compared: ${err.message}`);
+      compilerMissingLogged = true;
+      return [];
+    }
+    fit = checkIfaces(ts, platform, own, questions);
   }
-  const fit = checkIfaces(ts, pluginPlatformPorts().platformIfaceTable, own, questions);
   if (fit.uncompared.length > 0) {
     console.log(
       `[plugins] ${specifier}: ${fit.uncompared.length} interface(s) not compared — its table carries no copy of them`,
@@ -565,14 +569,14 @@ export async function loadPluginSpecifiers(
   specifiers: readonly string[],
   bases: readonly PluginBase[],
   options: {
-    assetsDir?: string | null;
+    /** The pushed build's assets (hmr.assetsDir()); null when nothing was pushed. */
+    assetsDir: string | null;
     reuse?: ReadonlyMap<string, LoadedPlugin>;
     /** When true, refuse ambient `import(specifier)` fallback if `bases` does not resolve it. */
     strict?: boolean;
-  } = {},
+  },
 ): Promise<PluginLoadResult> {
   const failed = new Map<string, string>();
-  const pushedAssets = options.assetsDir ?? null;
   const reuse = options.reuse ?? new Map<string, LoadedPlugin>();
   const strict = options.strict === true;
   const loaded: LoadedPlugin[] = [];
@@ -636,7 +640,7 @@ export async function loadPluginSpecifiers(
         specifier,
         read.ifaces,
         [...modules, ...replaces],
-        pushedAssets,
+        options.assetsDir,
         packageNameOf(read.where),
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));

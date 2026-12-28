@@ -3,10 +3,10 @@
  * table spreads this file in. Field names and shapes are unchanged.
  */
 
-import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core/interfaces";
 
-const EN_LEVELS = `${DEFAULT_CHAT_THINKING_LEVELS.slice(0, -1).join(", ")}, or ${DEFAULT_CHAT_THINKING_LEVELS.at(-1)}`;
-const ZH_LEVELS = DEFAULT_CHAT_THINKING_LEVELS.join("、");
+const EN_LEVELS = `${THINKING_LEVEL_NAMES.slice(0, -1).join(", ")}, or ${THINKING_LEVEL_NAMES.at(-1)}`;
+const ZH_LEVELS = THINKING_LEVEL_NAMES.join("、");
 
 function headerEn(
   kind: "chat" | "run",
