@@ -5,7 +5,8 @@
  *   after one that failed; an uninstall, a kernel update and a reset are such writers.
  * - Whoever watches the data root hears which MCP servers a write adds before the file has them,
  *   and which it changed or removed after it. Added again is added; written again as it was is
- *   nothing. A refusal of the first leaves the file as it is.
+ *   nothing. A refusal of the first leaves the file as it is; a failure of the second is logged
+ *   without its message, and the write is done.
  * - A hand-written file with an empty entry, or one that is no YAML, stops nobody.
  * - Of two watchers the later one hears, and the earlier one again once that is gone.
  */
@@ -121,6 +122,26 @@ describe("who watches the MCP servers", () => {
     heard.length = 0;
     await inSystemConfigTurn(root, P, A, (file) => file.write(config([])));
     expect(heard).toEqual([]);
+  });
+
+  it("doesn't undo or fail a write that has landed", async () => {
+    await save([entry("a")]);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const stopLater = watchMcpServers(root, {
+      adding: () => {},
+      edited: async () => {
+        throw Object.assign(new Error("near KEY=hunter2"), { code: "ERR_X" });
+      },
+    });
+    try {
+      await write([]);
+      expect(await names()).toBe("");
+      expect(warned.mock.calls).toEqual([[expect.stringMatching(/p1\/a1.* a .*ERR_X/)]]);
+      expect(JSON.stringify(warned.mock.calls)).not.toContain("hunter2");
+    } finally {
+      stopLater();
+      warned.mockRestore();
+    }
   });
 
   it("can keep the file as it is", async () => {

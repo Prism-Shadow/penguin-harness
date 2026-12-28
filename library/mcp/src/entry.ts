@@ -131,7 +131,8 @@ export function readMcpEntries(
 ): McpEntry[] {
   const byName = new Map<string, McpEntry>();
   for (const entry of entries) {
-    if (byName.has(entry.name)) continue;
+    // A file edited by hand may hold an empty entry.
+    if (typeof entry?.name !== "string" || byName.has(entry.name)) continue;
     const read = readMcpEntry(entry, vault);
     if (read !== null) byName.set(read.name, read);
   }

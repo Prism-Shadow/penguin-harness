@@ -8,7 +8,9 @@
  * - The Agent's server list marks an entry with an `oauth` block as waiting only until then.
  * - Removing the server, moving the entry to another address, a reset, an import over the Agent, taking its plugin off
  *   the server, deleting the Agent and deleting the Project each drop the credential. An update of its plugin and an
- *   edit of another server don't.
+ *   edit of another server don't. An empty entry in the file is in nobody's way.
+ * - While the database takes no writes, removing the server still answers that it is done; the credential that is left
+ *   isn't for a server added later.
  * - An entry removed in the file by hand and added again, by whomever, starts signed out.
  * - A server added in the settings while another is uninstalled: both happen, or the settings are told.
  * - The token an Agent's commands hold signs nobody in or out.
@@ -139,10 +141,28 @@ describe("an Agent's MCP sign-in on the assembled server", () => {
     expect(await tested.json()).not.toMatchObject({ ok: true });
   });
 
-  it("goes with a reset, also of a file with an empty entry", async () => {
+  it("goes with a reset and with a removal, also in a file with an empty entry", async () => {
+    expect(await signIn()).toBe("done");
+    await byHand([null, mail()]);
+    expect((await owner.delete(`${agent()}/mcp-servers/mail`)).status).toBe(204);
+    expect(rows()).toBe(0);
+    await put([mail()]);
     expect(await signIn()).toBe("done");
     await byHand([null, mail()]);
     expect((await owner.post(`${agent()}/config/reset`, {})).status).toBe(200);
+    expect(rows()).toBe(0);
+  });
+
+  it("isn't taken over later when the database refused to drop it", async () => {
+    expect(await signIn()).toBe("done");
+    t.deps.db.exec("PRAGMA query_only = ON");
+    try {
+      expect((await owner.delete(`${agent()}/mcp-servers/mail`)).status).toBe(204);
+    } finally {
+      t.deps.db.exec("PRAGMA query_only = OFF");
+    }
+    expect(rows()).toBe(1);
+    expect((await put([mail()], [])).status).toBe(200);
     expect(rows()).toBe(0);
   });
 
@@ -161,7 +181,7 @@ describe("an Agent's MCP sign-in on the assembled server", () => {
       });
       expect(res.status, await res.clone().text()).toBe(201);
     };
-    await put([other()]);
+    await byHand([null, other()]);
     const without = await exported();
     await put([mail()]);
     const having = await exported();

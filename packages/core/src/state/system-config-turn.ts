@@ -19,7 +19,7 @@ import { systemConfigPath } from "./paths.js";
 export interface McpServersWatcher {
   /** Before the file names servers that it didn't name. A rejection leaves the file as it is. */
   adding(projectId: string, agentId: string, names: string[]): void | Promise<void>;
-  /** After entries that the file had were changed or removed. */
+  /** After entries that the file had were changed or removed. A rejection is logged: the file is written. */
   edited(projectId: string, agentId: string, names: string[]): void | Promise<void>;
 }
 
@@ -93,7 +93,16 @@ export function inSystemConfigTurn<T>(
       const edited = [...before.keys()].filter(
         (name) => !isDeepStrictEqual(before.get(name), after.get(name)),
       );
-      if (edited.length > 0) await watcher.edited(projectId, agentId, edited);
+      if (edited.length === 0) return;
+      try {
+        await watcher.edited(projectId, agentId, edited);
+      } catch (err) {
+        // The kind of error only: its message may quote the file or the vault.
+        const { code, name } = err as NodeJS.ErrnoException;
+        console.warn(
+          `[agent-config] ${projectId}/${agentId}: the MCP servers ${edited.join(", ")} were changed, but their sign-ins could not be updated (${code ?? name}).`,
+        );
+      }
     }
   };
   const { last } = turns();
