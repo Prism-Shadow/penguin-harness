@@ -26,7 +26,6 @@ export default defineConfig({
     "src/repos/background-images.ts",
     "src/repos/index.ts",
     "src/repos/user-drafts.ts",
-    "src/repos/users.ts",
   ],
   format: ["esm"],
   target: "node24",
