@@ -335,6 +335,23 @@ describe(
         await waitUntilIdle(1);
         expect(mock.requests).toHaveLength(1);
 
+        // Every file of the Project, its Traces included, as it was before the preview.
+        const folder = path.dirname(projectConfigPath(t.root, projectId));
+        const files = async () => {
+          const names = (await fs.readdir(folder, { recursive: true, withFileTypes: true }))
+            .filter((entry) => entry.isFile())
+            .map((entry) => path.join(entry.parentPath, entry.name))
+            .sort();
+          return Promise.all(
+            names.map(async (name) => {
+              const { size, mtimeMs } = await fs.stat(name);
+              return `${name} ${size} ${mtimeMs}`;
+            }),
+          );
+        };
+        const filesBefore = await files();
+        expect(filesBefore.some((line) => line.includes(sid))).toBe(true);
+
         // Preview runs with ZERO LLM calls and returns structured automatic_checkpoint + manual_compact_plan
         const prevRes = await alice.post(`/api/sessions/${sid}/compact/preview`, {
           focus: "keep API surface",
@@ -345,6 +362,7 @@ describe(
         expect(preview.manual_compact_plan.available).toBe(true);
         expect(preview.manual_compact_plan.focus).toBe("keep API surface");
         expect(mock.requests).toHaveLength(1);
+        expect(await files()).toEqual(filesBefore);
 
         // Validation errors on /compact
         expect(
