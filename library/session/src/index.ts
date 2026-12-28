@@ -52,6 +52,7 @@ export type {
   RuntimeEntry,
   RuntimeSession,
   SessionAttachment,
+  RuntimeSubagentResolution,
   SessionBackgroundTasks,
   SessionHolder,
   SessionHoldTable,

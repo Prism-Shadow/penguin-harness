@@ -50,12 +50,24 @@ export interface ModuleCtx<Use = Record<string, unknown>> {
   effect(dispose: () => void): void;
 }
 
+/** Identity of a consuming module/component passed to a provider's optional `resolveFor` hook during boot wiring. */
+export interface UseConsumer {
+  /** The consuming module/component's manifest name (e.g. `WorkbenchService`). */
+  readonly name: string;
+  /** Owning plugin name inherited from the subtree root when loaded as a plugin. */
+  readonly plugin?: string;
+  /** Root-to-consumer module path (`[...ancestors, name]`). */
+  readonly path: readonly string[];
+}
+
 /** Value returned by a module's `create()` function: provided interface implementations and an optional `park()` snapshot hook. */
 export interface ModuleInstance<Api = Record<string, unknown>> {
   /** Provided implementations, by the manifest's provides alias. */
   api: Api;
   /** Implementations of this module's own contributions, by contribution id. */
   bind?: Record<string, unknown>;
+  /** Optional hook to tailor a provided interface value per consuming node (e.g. auto-bound `Log`). */
+  resolveFor?(alias: string, consumer: UseConsumer): unknown;
   park?(): Json;
 }
 
@@ -66,6 +78,8 @@ export interface ModuleDef<
   Api = Record<string, unknown>,
 > {
   manifest: M;
+  /** Optional runtime plugin owner tag inherited by descendant nodes during boot (not serialized into `ifaces.json`). */
+  plugin?: string;
   /** Context migrations by from-version, chained (1→2→3). */
   migrations?: Record<number, (old: Json) => Json>;
   create(ctx: ModuleCtx<Use>, context: Json): ModuleInstance<Api> | Promise<ModuleInstance<Api>>;
@@ -161,6 +175,8 @@ export function moduleDefOf(
     manifests: ManifestTable;
     instances?: ReadonlyMap<ModuleClass, object>;
     extra?: ModuleDef[];
+    /** Optional runtime plugin owner tag attached to this subtree root (inherited by descendants at boot). */
+    plugin?: string;
     /**
      * Definitions standing in for nodes, by name — an extension's replacements. A
      * replaced class is not looked at (its table entry, its fields): the definition is
@@ -203,6 +219,7 @@ export function moduleDefOf(
     unknown
   > & {
     setup?: (ctx: ClassCtx, context: Json) => void | Promise<void>;
+    resolveFor?: (alias: string, consumer: UseConsumer) => unknown;
     park?: () => Json;
     migrations?: Record<number, (old: Json) => Json>;
   };
@@ -282,14 +299,20 @@ export function moduleDefOf(
         bind[id] = instance[field];
       }
       const out: ModuleInstance = { api, bind };
+      if (typeof instance.resolveFor === "function") {
+        out.resolveFor = (alias, consumer) => instance.resolveFor!(alias, consumer);
+      }
       if (typeof instance.park === "function") out.park = () => instance.park!();
       return out;
     },
     children: [
-      ...(meta.children ?? []).map((child) => moduleDefOf(child, { ...opts, extra: undefined })),
+      ...(meta.children ?? []).map((child) =>
+        moduleDefOf(child, { ...opts, extra: undefined, plugin: undefined }),
+      ),
       ...extra,
     ],
   };
+  if (opts.plugin !== undefined) def.plugin = opts.plugin;
   if (instance.migrations !== undefined) def.migrations = instance.migrations;
   return def;
 }
@@ -332,16 +355,20 @@ interface Flat {
   childrenDefs: ModuleDef[];
   /** Module names above this one; a node never wires to an ancestor (its exports are for outsiders). */
   ancestors: Set<string>;
+  /** Owning plugin name inherited from this node or an ancestor, when loaded as a plugin. */
+  plugin?: string;
 }
 
 function flatten(root: ModuleDef): { nodes: Flat[]; tree: ManifestNode } {
   const nodes: Flat[] = [];
   const walk = (def: ModuleDef, parent: Flat | null): ManifestNode => {
+    const plugin = def.plugin ?? parent?.plugin;
     const flat: Flat = {
       def,
       parent,
       childrenDefs: def.children ?? [],
       ancestors: new Set(parent ? [...parent.ancestors, parent.def.manifest.name] : []),
+      ...(plugin !== undefined ? { plugin } : {}),
     };
     nodes.push(flat);
     return { manifest: def.manifest, children: flat.childrenDefs.map((c) => walk(c, flat)) };
@@ -561,10 +588,16 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
   try {
     for (const n of order) {
       const mf = n.def.manifest;
+      const consumer: UseConsumer = {
+        name: mf.name,
+        ...(n.plugin !== undefined ? { plugin: n.plugin } : {}),
+        path: [...n.ancestors, mf.name],
+      };
       const use: Record<string, unknown> = {};
       for (const [alias, w] of Object.entries(wires.get(mf.name)!)) {
         const t = exportTarget(w.from, w.alias);
-        use[alias] = apiOf(t.module, t.alias);
+        const tailored = instances.get(t.module)?.inst.resolveFor?.(t.alias, consumer);
+        use[alias] = tailored !== undefined ? tailored : apiOf(t.module, t.alias);
       }
       const contributions: Record<string, Contributed[]> = {};
       for (const other of nodes) {

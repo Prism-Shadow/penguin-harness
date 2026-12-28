@@ -19,6 +19,7 @@
 import { createHash } from "node:crypto";
 import { Hono } from "hono";
 import { isValidId } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { AgentConfigView } from "@prismshadow/penguin-library-agent/types";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import {
@@ -159,7 +160,12 @@ export interface SchedulesRouteDeps {
   access: SchedulesAccess;
   scheduler: Scheduling;
   schedulesRepo: Schedules;
+  /** Wall clock for past-time validation, status, and nextFireAt (defaults to systemClock). */
+  clock?: Clock;
 }
+
+const nowOf = (deps: Pick<SchedulesRouteDeps, "clock">): number =>
+  (deps.clock ?? systemClock).now().getTime();
 
 /** Validate and shape the POST/PUT request body into file fields (semantic validation is left to parseScheduleFile). */
 function parseUpsertBody(body: Record<string, unknown>): {
@@ -259,7 +265,7 @@ async function upsert(
   const parsed = parseScheduleFile(name, raw);
   if (!parsed.ok) throw badRequest(`Invalid schedule configuration: ${parsed.error}`);
   // A one-shot in the past would fire at once (not offered); a past end_at could never fire.
-  const nowMs = Date.now();
+  const nowMs = nowOf(deps);
   if (parsed.def.periodMs === undefined && parsed.def.startAtMs <= nowMs) {
     throw badRequest("start_at is already past: a one-time task needs a future start time.");
   }
@@ -307,7 +313,7 @@ async function readItem(
 ): Promise<ScheduleItem> {
   const { entries, invalid } = await deps.scheduler.listAgent(projectId, agentId);
   const entry = entries.find((e) => e.def.name === name);
-  if (entry) return toItem(entry, Date.now());
+  if (entry) return toItem(entry, nowOf(deps));
   const bad = invalid.find((i) => i.name === name);
   if (bad) throw badRequest(`Invalid schedule file: ${bad.error}`);
   throw new HttpError(404, "schedule_not_found", `Schedule does not exist: ${name}`);
@@ -322,7 +328,7 @@ export function scheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfigService.requireExists(projectId, agentId);
     const { entries, invalid } = await deps.scheduler.listAgent(projectId, agentId);
-    const nowMs = Date.now();
+    const nowMs = nowOf(deps);
     const res: SchedulesResponse = {
       schedules: entries.map((e) => toItem(e, nowMs)),
       invalidFiles: invalid,
@@ -418,7 +424,7 @@ export function projectScheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
     const { entries, invalid } = await deps.scheduler.listProject(projectId);
     // One clock reading for the whole response: every row's status and next fire time is derived
     // against the same instant, so a long list cannot straddle a slot boundary.
-    const nowMs = Date.now();
+    const nowMs = nowOf(deps);
     const res: ProjectSchedulesResponse = {
       schedules: entries.map((e) => ({
         agentId: e.agentId,

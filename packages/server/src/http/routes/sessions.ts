@@ -177,7 +177,7 @@ import {
 import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Channels, Config } from "../../hmr/capabilities.js";
+import { Channels, Clock, Config } from "../../hmr/capabilities.js";
 import {
   Sessions as ManagerIface,
   SessionServiceIface,
@@ -2156,6 +2156,7 @@ export class SessionApiRoutes {
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
+  @Use() private readonly clock!: Clock;
   /** Optional for trees without the model tools group: every model then gets the chat probe. */
   @Use() private readonly toolModelBindings?: ToolModelBindings;
   @Bind("session-api.model-oauth-callback") modelOauthCallbackRoutes!: Hono<AppEnv>;
@@ -2231,6 +2232,7 @@ export class SessionApiRoutes {
     this.modelOauthCallbackRoutes = modelOAuthCallbackRoutes(modelOAuthDeps);
     this.modelsRoutes = modelsRoutes({
       ...modelDeps,
+      clock: this.clock,
       penguinGoOrigin: this.config.penguinGoOrigin ?? normalizePenguinGoOrigin(undefined),
       ...(this.toolModelBindings !== undefined
         ? { toolModelBindings: this.toolModelBindings }
@@ -2317,6 +2319,7 @@ export class SessionApiRoutes {
         statusOf: (sessionId) => manager.statusOf(sessionId),
         archive: (sessionIds, opts) => manager.archiveSessions(sessionIds, opts),
         unarchive: (sessionIds) => manager.unarchiveSessions(sessionIds),
+        clock: this.clock,
         machines: async (projectId) =>
           (await machines.projectApis(projectId)).map(({ machineId, alias, api }) => ({
             machineId,
