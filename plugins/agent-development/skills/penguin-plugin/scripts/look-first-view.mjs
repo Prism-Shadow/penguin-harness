@@ -269,13 +269,14 @@ export function firstView() {
       flush,
       `has a color of its own, and its words begin right at its edge. Give it room inside, \`px-3 py-2\` at least, and round it.`,
     );
-  // Words that touch or cross the edge of the small area they stand in, such as a day tile: by what is seen of the
+  // Words that touch or cross the upper or lower edge of the small area they stand in, such as a day tile: by what is seen of the
   // letters, not by their line. What is laid over a corner on purpose is left alone.
   const cramped = all.find((el) => {
     if (el.matches("html, body") || el.closest("svg")) return false;
     const b = box(el);
     const css = style(el);
-    if (b.width < 24 || b.height < 20 || b.height > 240) return false;
+    // A larger one is seen by the check for words that leave their card.
+    if (Math.min(b.width, b.height) < 24 || Math.max(b.width, b.height) > 120) return false;
     if (!own(el) && !(parseFloat(css.borderTopWidth) && parseFloat(css.borderBottomWidth)))
       return false;
     if (css.overflowX !== "visible" || css.overflowY !== "visible") return false;
@@ -293,8 +294,7 @@ export function firstView() {
       for (const r of range.getClientRects()) {
         const middle = (r.top + r.bottom) / 2;
         const above = Math.max(b.top - (middle - half), middle + half - b.bottom);
-        if (r.width > 4 && (above > -1.5 || Math.max(b.left - r.left, r.right - b.right) >= 2))
-          return true;
+        if (r.width > 4 && above > -1.5) return true;
       }
     }
     return false;
@@ -303,7 +303,7 @@ export function firstView() {
     add(
       "words-past-the-edge",
       cramped,
-      `is too small for its words: they touch its edge or cross it. A class such as \`text-xs\` or \`text-2xl\` brings its own line height, so \`leading-none\` on the area does nothing for them: write it on each line of words, or make the area larger.`,
+      `is too small for its words: they touch its upper or lower edge or cross it. A class such as \`text-xs\` or \`text-2xl\` brings its own line height, so \`leading-none\` on the area does nothing for them: write it on each line of words, or make the area larger.`,
     );
   const seen = lists
     .filter(({ rows }) => rows[0].top < H)
