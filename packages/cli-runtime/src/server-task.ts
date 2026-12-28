@@ -100,7 +100,7 @@ interface QueuedApproval {
   readonly event: ApprovalRequestEvent;
   readonly recovered: boolean;
   state: "queued" | "active" | "submitting" | "decided" | "cancelled";
-  /** Aborted when the approval is cancelled, so that an open prompt can close. */
+  /** Aborted when the approval is cancelled, so that an open prompt can say so. */
   readonly cancelled: AbortController;
   replayedEvent?: ApprovalRequestEvent;
 }

@@ -13,21 +13,31 @@
  * - Given nothing typed before, when Enter comes at once and is held, then the chat says once that
  *   it is no answer; after a pause Enter allows.
  * - Given a question that is read first, when a line of message text is entered, then it goes to
- *   the message and the question is asked again; a line that ends in `\` keeps its line break.
+ *   the message and the question is asked again; a line that ends in `\` keeps its line break
+ *   and its message stays unfinished, so a late Enter doesn't allow.
  * - Given a paste at the question, then it waits for the message, the question is asked again, and
  *   the Enter that was to send the paste doesn't allow the call.
  * - Given the question's first moment, when `n` is entered or Ctrl-C pressed, then it denies at
  *   once and the half-typed message comes back.
  * - Given a half-typed message, when the question is answered with a double or held Enter, then the
  *   message isn't sent; after a pause Enter sends it.
- * - Given a question that is decided elsewhere, then it closes without an answer, what was typed
- *   stays, an Enter meant for it sends nothing, and the next question is asked.
+ * - Given a question that is decided elsewhere or whose run ends, when the next line comes, soon or
+ *   late, on a terminal or over a pipe, then the line ends that question and nothing else: no
+ *   answer to the next one, no message. On a terminal the chat says that the question is over, and
+ *   text that is no answer goes to the message.
+ * - Given a question that has closed, when a message is typed at once, then its Enter sends it.
  * - Given a pipe, when any line follows the question at once, then it answers as it always did.
  */
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
-import { approvalDecision, taskBegin, toolCall, userText } from "@prismshadow/penguin-core";
+import {
+  approvalDecision,
+  taskBegin,
+  taskEnd,
+  toolCall,
+  userText,
+} from "@prismshadow/penguin-core";
 import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer, type FakeSessionState } from "@prismshadow/penguin-cli-runtime/testing";
 import { registerChatCommand } from "../src/commands/chat.js";
@@ -253,20 +263,102 @@ describe("chat: what is typed for a message at an approval question", () => {
     await sendsLater("check the docs");
   });
 
-  it("closes a question that is decided elsewhere and asks the next one", async () => {
+  it("sends a message typed right after the answer with its own Enter", async () => {
+    await askWhileTyping("");
+    await answerLater("y\r", "allow");
+    stdin.write("check the docs\r");
+    await vi.waitFor(() => expect(steers()).toEqual(["check the docs"]));
+  });
+
+  it("doesn't allow with a late Enter after a line that goes on", async () => {
+    await askWhileTyping("");
+    clock += 501;
+    await askedAgainAfter("first \\\r");
+    clock += 901;
+    await askedAgainAfter("\r");
+    await answerLater("y\r", "allow");
+  });
+
+  describe.each([
+    ["on a terminal", true],
+    ["over a pipe", false],
+  ])("decided elsewhere, %s", (_where, tty) => {
+    const enter = tty ? "\r" : "\n";
+    /** c1 is open and read, then another client decides it; `after` ms later the reader types. */
+    async function decidedElsewhere(after: number, next: boolean): Promise<void> {
+      await askWhileTyping("", tty);
+      if (next) ask("c2");
+      clock += 5_000;
+      await settled();
+      server.emit(ID, approvalDecision("allow", "c1"));
+      if (tty) await shows(t.approvalOver());
+      else await settled();
+      clock += after;
+    }
+
+    it.each([20, 1_000])("binds y after %d ms to that question, not to c2", async (after) => {
+      await decidedElsewhere(after, true);
+      const from = printed.length;
+      stdin.write(`y${enter}`);
+      await shows(t.approvePrompt(), from);
+      await settled();
+      expect(server.requests.filter((r) => r.path.includes("/approvals/"))).toEqual([]);
+      clock += 501;
+      stdin.write(`n${enter}`);
+      await vi.waitFor(() => expect(answers("c2")).toEqual(["deny"]));
+      expect(answers()).toEqual([]);
+      expect(steers()).toEqual([]);
+      expect(printed.includes(t.approvalOver())).toBe(tty);
+    });
+
+    it.each([20, 1_000])("sends y after %d ms nowhere without a next question", async (after) => {
+      await decidedElsewhere(after, false);
+      stdin.write(`y${enter}`);
+      await settled();
+      stdin.write(`check the docs${enter}`);
+      await vi.waitFor(() => expect(steers()).toEqual(["check the docs"]));
+      expect(answers()).toEqual([]);
+    });
+
+    it("sends y nowhere when the run has ended", async () => {
+      await askWhileTyping("", tty);
+      clock += 5_000;
+      await settled();
+      server.finishRun(ID, [taskEnd()]);
+      if (tty) await shows(t.approvalOver());
+      else await settled();
+      stdin.write(`y${enter}`);
+      await settled();
+      await settled();
+      expect(answers()).toEqual([]);
+      expect(steers()).toEqual([]);
+      expect(session.tasks).toEqual([]);
+    });
+  });
+
+  it("goes on with an Enter right after the question is over", async () => {
+    await askWhileTyping("check the do");
+    await askedAgainAfter("cs\r");
+    server.emit(ID, approvalDecision("allow", "c1"));
+    await shows(t.approvalOver());
+    stdin.write("\r");
+    await shows("> Steer check the docs");
+    expect(answers()).toEqual([]);
+  });
+
+  it("gives text entered at a question that is over back to the message", async () => {
     await askWhileTyping("check the do");
     clock += 5_000;
     stdin.write("cs");
     await settled();
     server.emit(ID, approvalDecision("allow", "c1"));
-    await shows("> Steer check the docs");
-    stdin.write("\r");
-    await settled();
-    expect(steers()).toEqual([]);
-
-    const from = printed.length;
+    await shows(t.approvalOver());
     ask("c2");
+    const from = printed.length;
+    stdin.write("\r");
     await shows(t.approvePrompt(), from);
+    await settled();
+    expect(answers("c2")).toEqual([]);
     clock += 501;
     stdin.write("n\r");
     await vi.waitFor(() => expect(answers("c2")).toEqual(["deny"]));

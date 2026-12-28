@@ -48,6 +48,8 @@ interface OpenQuestion {
   early: boolean;
   /** Whether the notice was shown; further early Enters are dropped without another. */
   noticed: boolean;
+  /** Decided elsewhere, or its run is over: the next line still belongs to it, without effect. */
+  over: boolean;
 }
 
 /** Narrow renderer surface needed by the readline terminal layer. */
@@ -263,7 +265,7 @@ export class ReplTerminal {
   promptApproval = (
     tc: AmspRecord<ToolCallPayload>,
     cancelled: AbortSignal,
-  ): Promise<ApprovalDecision | undefined> => {
+  ): Promise<ApprovalDecision> => {
     const question: OpenQuestion = {
       draft: this.rli.line,
       cursor: this.rli.cursor,
@@ -272,6 +274,7 @@ export class ReplTerminal {
       shownAt: 0,
       early: false,
       noticed: false,
+      over: false,
     };
     this.question = question;
     this.state = "approving";
@@ -293,15 +296,28 @@ export class ReplTerminal {
       },
     });
     this.ask(question);
-    // Decided elsewhere, or its run is over: the question goes, and what was typed stays.
     cancelled.addEventListener("abort", () => {
-      if (this.question !== question || this.closed) return;
-      this.keepForMessage(question, this.rli.line);
-      this.out.write("\n");
-      this.opts.approvalGate.resolve(undefined);
+      if (this.isTTY && this.question === question && !this.closed) this.markOver(question);
     });
     return decision;
   };
+
+  /**
+   * Says that the open question needs no answer any more. It stays until a line comes: one that is
+   * already on its way must not answer the next question, which nobody has read yet.
+   */
+  private markOver(question: OpenQuestion): void {
+    question.over = true;
+    const { line, cursor } = this.rli;
+    this.rli.line = "";
+    this.rli.cursor = 0;
+    this.rl.prompt(true);
+    this.out.write(`\n${dim(this.t.approvalOver())}\n`);
+    this.rli.line = line;
+    this.rli.cursor = cursor;
+    this.rl.setPrompt("");
+    this.rl.prompt(true);
+  }
 
   private ask(question: OpenQuestion): void {
     question.shownAt = performance.now();
@@ -309,7 +325,7 @@ export class ReplTerminal {
     this.enterFrom = question.shownAt + EARLY_KEY_MS;
     this.rli.line = "";
     this.rli.cursor = 0;
-    this.rl.setPrompt(this.t.approvePrompt());
+    this.rl.setPrompt(question.over ? "" : this.t.approvePrompt());
     this.rl.prompt();
   }
 
@@ -317,28 +333,32 @@ export class ReplTerminal {
    * One line entered at the question. Over a pipe every line is the answer. On a terminal `n`
    * denies and `y` allows, unless `y` may belong to a message begun before; an empty line allows
    * when it is neither early nor the end of such a message. Any other line goes back to the
-   * message and the question is asked again.
+   * message and the question is asked again. A question that is over takes any line, and the
+   * answer goes nowhere.
    */
   private answer(line: string): void {
     const question = this.question;
+    const over = question?.over === true;
     const allows =
       line.trim().length === 0
-        ? !question?.unfinished && performance.now() >= this.enterFrom
+        ? over || (!question?.unfinished && performance.now() >= this.enterFrom)
         : parseApprovalAnswer(line, "deny") === "allow" &&
-          !(question?.unfinished && question.early);
+          (over || !(question?.unfinished && question.early));
     const denies = parseApprovalAnswer(line, "allow") === "deny";
     if (!this.isTTY || question === null || allows || denies) {
       this.opts.approvalGate.resolveAnswer(line, "allow");
       return;
     }
     this.keepForMessage(question, line);
-    if (endsWithContinuation(question.draft)) {
+    const continues = endsWithContinuation(question.draft);
+    if (continues) {
       this.composer.pushTypedLine(question.draft);
       question.draft = "";
       question.cursor = 0;
     }
-    question.unfinished = false;
-    this.askAgain(question);
+    question.unfinished = continues;
+    if (over) this.opts.approvalGate.deny();
+    else this.askAgain(question);
   }
 
   /**
@@ -348,7 +368,7 @@ export class ReplTerminal {
    */
   private dropsEnter(): boolean {
     const now = performance.now();
-    if (now >= this.enterFrom) return false;
+    if (now >= this.enterFrom || this.question?.over) return false;
     if (this.question !== null && (this.rli.line.length > 0 || !this.question.noticed))
       return false;
     this.enterFrom = now + EARLY_KEY_MS;
@@ -367,7 +387,7 @@ export class ReplTerminal {
 
   private askAgain(question: OpenQuestion): void {
     question.noticed = true;
-    this.out.write(`${dim(this.t.approvalNotAnswered())}\n`);
+    if (!question.over) this.out.write(`${dim(this.t.approvalNotAnswered())}\n`);
     this.ask(question);
   }
 
@@ -409,7 +429,10 @@ export class ReplTerminal {
     this.rli._ttyWrite = (text, key) => {
       const isEnter = key?.name === "return" || key?.name === "enter";
       if (isEnter && this.dropsEnter()) return;
-      if (!isEnter && this.question !== null && this.rli.line.length === 0) {
+      if (this.question === null) {
+        // Somebody writes on: the next Enter is meant for the message again.
+        if (!isEnter && text && /^\P{Cc}/u.test(text)) this.enterFrom = 0;
+      } else if (!isEnter && this.rli.line.length === 0) {
         this.question.early = performance.now() - this.question.shownAt < EARLY_KEY_MS;
       }
       handleKey(text, key);
@@ -450,6 +473,7 @@ export class ReplTerminal {
         return;
       }
       if (this.state !== "idle" && this.state !== "running") return;
+      this.enterFrom = 0;
       const { lineCount, normalized } = this.composer.pushPaste(text);
       if (lineCount === 0) return;
       if (this.state === "running") {

@@ -33,6 +33,9 @@ export interface ChatText {
   /** A line entered at an approval question that may belong to the message being written: the question comes again after it. */
   approvalNotAnswered(): string;
 
+  /** The open approval question needs no answer any more; the next line entered closes it. */
+  approvalOver(): string;
+
   /** A control such as `/compact` typed while a run is shown: it wasn't carried out, and the model didn't get it either. */
   controlRefusedMidRun(control: string): string;
 
@@ -146,6 +149,9 @@ export const chatEn: ChatText = {
 
   messageQueued: (text) => `» queued (sent when the current run ends): ${text}`,
 
+  approvalOver: () =>
+    "This call was decided elsewhere, or its run has ended. Press Enter to go on.",
+
   approvalNotAnswered: () =>
     "Not taken as an answer; what you typed is kept for your message. Answer y or n.",
 
@@ -246,6 +252,8 @@ export const chatZh: ChatText = {
   steerQueued: (text) => `» 插话已排队（随下一轮送达）：${text}`,
 
   messageQueued: (text) => `» 已排队（当前运行结束后发出）：${text}`,
+
+  approvalOver: () => "这次调用已在别处决定，或它的运行已经结束。按回车键继续。",
 
   approvalNotAnswered: () => "没有算作答复，键入的文字已留给你的消息。请回答 y 或 n。",
 
