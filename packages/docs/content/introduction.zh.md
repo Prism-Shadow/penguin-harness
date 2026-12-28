@@ -5,7 +5,7 @@ description: PenguinHarness 是什么，它由哪些部分组成，以及从哪�
 
 欢迎阅读 PenguinHarness 文档。PenguinHarness 是**开放的 RSI 基础设施**：一个开源的 Agent Harness，让 Agent 在真实的工作中改进自己。RSI 即递归自我进化（recursive self-improvement）。全自动优化：任意模型、任意算法、任意 Benchmark。模型固定不动，进化的是 Harness——提示词、Skill、工具与钩子——每一种自进化算法都跑在同一套 Benchmark、记分板与快照之上。它整体是一套 TypeScript 技术栈，完全本地部署，最低一颗 CPU 即可运行，通过统一的模型网关可以接入 1000+ 在线与本地模型。
 
-模型由你选，也随时可以换。直连 OpenAI、Anthropic、Google、DeepSeek、Z.ai、Moonshot 和 MiniMax 时，PenguinHarness 走的是它们各自的接口；思考等级、上下文长度和费用估算都按[所选的模型](/models)来。每个对话单独选模型，中途也能[切换](/chat#切换模型)。Agent 学到的做法存成文件，换了模型也还在。
+模型由你选，也随时可以换。直连 OpenAI、Anthropic、Google、DeepSeek、Z.ai、Moonshot 和 MiniMax 时，PenguinHarness 走的是它们各自的接口；思考等级、提示词缓存、上下文长度和费用估算都按[所选的模型](/models)来。每个对话单独选模型，中途也能[切换](/chat#切换模型)。Agent 学到的做法存成文件，换了模型也还在。
 
 ## 开始使用
 

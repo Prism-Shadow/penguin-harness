@@ -434,7 +434,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       title: "深度适配各家模型，随时可换",
       adapted: {
         name: "深度适配",
-        desc: "直连 OpenAI、Anthropic、Google、DeepSeek、Z.ai、Moonshot 和 MiniMax 时，走的是它们各自的接口。思考等级、上下文长度和费用估算，都按你选的模型来。",
+        desc: "直连 OpenAI、Anthropic、Google、DeepSeek、Z.ai、Moonshot 和 MiniMax 时，走的是它们各自的接口。思考等级、提示词缓存、上下文长度和费用估算，都按你选的模型来。",
         link: "模型与 Provider",
       },
       free: {

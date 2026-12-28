@@ -434,7 +434,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       title: "Models adapted in depth, free to change",
       adapted: {
         name: "Adapted in depth",
-        desc: "Connected directly, OpenAI, Anthropic, Google, DeepSeek, Z.ai, Moonshot and MiniMax are each called through their own API. Thinking levels, context length and cost estimates follow the model you pick.",
+        desc: "Connected directly, OpenAI, Anthropic, Google, DeepSeek, Z.ai, Moonshot and MiniMax are each called through their own API. Thinking levels, prompt caching, context length and cost estimates follow the model you pick.",
         link: "Models & Providers",
       },
       free: {
