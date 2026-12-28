@@ -64,6 +64,8 @@ import {
   Status,
   Textarea,
   toast,
+  ToggleGroup,
+  ToggleGroupItem,
   useFormDraft,
   useGuardedClose,
   useKitLocale,
@@ -88,6 +90,12 @@ type Order = {
   note: string;
   done: boolean;
 };
+/** What the page can show: the first is what it opens on. */
+const VIEWS = {
+  open: (order: Order) => !order.done,
+  done: (order: Order) => order.done,
+  all: () => true,
+};
 type Draft = Omit<Order, "id" | "amount"> & { id?: string; amount: number | null };
 
 const NEW: Draft = { name: "", kind: "sale", amount: null, due: "", note: "", done: false };
@@ -99,9 +107,7 @@ const en = {
   add: "New order",
   edit: "Edit order",
   which: "Which orders",
-  all: "All",
-  stillOpen: "Open",
-  done: "Done",
+  views: { open: "Open", done: "Done", all: "All" },
   due: (day: string) => `Due ${day}`,
   actions: (name: string) => `Actions: ${name}`,
   change: "Edit",
@@ -140,9 +146,7 @@ const TEXT: Record<KitLocale, typeof en> = {
     add: "新建订单",
     edit: "编辑订单",
     which: "显示哪些订单",
-    all: "全部",
-    stillOpen: "未完成",
-    done: "已完成",
+    views: { open: "未完成", done: "已完成", all: "全部" },
     due: (day) => `${day}到期`,
     actions: (name) => `操作：${name}`,
     change: "编辑",
@@ -205,7 +209,7 @@ function App() {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
-  const [show, setShow] = useState("all");
+  const [show, setShow] = useState<keyof typeof VIEWS>("open");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [leaving, setLeaving] = useState<Order | null>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -223,6 +227,8 @@ function App() {
     else await ask("POST", "/orders", order);
     await load();
   }
+  const flip = (order: Order) =>
+    void save({ ...order, done: !order.done }, order).catch(() => toast.add({ title: t.notSaved }));
   async function remove(order: Order) {
     setLeaving(null);
     try {
@@ -252,7 +258,7 @@ function App() {
 
   const shown = orders.filter(
     (order) =>
-      (show === "all" || order.done === (show === "done")) &&
+      VIEWS[show](order) &&
       `${order.name} ${order.note}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
@@ -277,11 +283,20 @@ function App() {
         ) : (
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <Segmented value={show} onValueChange={setShow} aria-label={t.which}>
-                <SegmentedItem value="all">{t.all}</SegmentedItem>
-                <SegmentedItem value="open">{t.stillOpen}</SegmentedItem>
-                <SegmentedItem value="done">{t.done}</SegmentedItem>
-              </Segmented>
+              <ToggleGroup
+                aria-label={t.which}
+                value={[show]}
+                onValueChange={([next]) => next && setShow(next as typeof show)}
+              >
+                {(Object.keys(VIEWS) as (typeof show)[]).map((view) => (
+                  <ToggleGroupItem key={view} value={view}>
+                    {t.views[view]}
+                    <span className="font-normal tabular-nums opacity-70">
+                      {orders.filter(VIEWS[view]).length}
+                    </span>
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
               <div className="w-full sm:w-60">
                 <SearchInput
                   ref={search}
@@ -314,7 +329,9 @@ function App() {
                           <Icon />
                         </ItemMedia>
                         <ItemContent>
-                          <ItemTitle>{order.name}</ItemTitle>
+                          <ItemTitle lines={2} className="text-lg">
+                            {order.name}
+                          </ItemTitle>
                           <ItemDescription>
                             {[t.kinds[order.kind], order.due && t.due(day(order.due)), order.note]
                               .filter(Boolean)
@@ -322,10 +339,21 @@ function App() {
                           </ItemDescription>
                         </ItemContent>
                         <ItemContent className="items-end">
-                          <span className="tabular-nums">{money(order.amount)}</span>
-                          {order.done ? <Status status="success">{t.done}</Status> : null}
+                          <span className="text-lg tabular-nums">{money(order.amount)}</span>
+                          {order.done ? <Status status="success">{t.views.done}</Status> : null}
                         </ItemContent>
                         <ItemActions>
+                          {/* The one thing done every day stands in the row. A phone has it in the menu. */}
+                          {order.done ? null : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="max-sm:hidden"
+                              onClick={() => flip(order)}
+                            >
+                              {t.markDone}
+                            </Button>
+                          )}
                           <DropdownMenu>
                             <DropdownMenuTrigger
                               render={
@@ -342,13 +370,7 @@ function App() {
                               <DropdownMenuItem onClick={() => setDraft(order)}>
                                 {t.change}
                               </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  void save({ ...order, done: !order.done }, order).catch(() =>
-                                    toast.add({ title: t.notSaved }),
-                                  )
-                                }
-                              >
+                              <DropdownMenuItem onClick={() => flip(order)}>
                                 {order.done ? t.openAgain : t.markDone}
                               </DropdownMenuItem>
                               <DropdownMenuItem
