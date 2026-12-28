@@ -6,6 +6,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { numbersIn, plain, READ, sameValue, says } from "./answers.mjs";
 import { randomId } from "./files.mjs";
 
 /**
@@ -43,38 +44,8 @@ const isValue = (v) => isText(v) || (typeof v === "number" && Number.isFinite(v)
 /** A value that tells about the output instead of standing in it, such as "(empty)". */
 const DESCRIBES =
   /^(\((empty|blank|nothing|none|null|missing)\)|empty|blank|nothing|no output|空|空白|为空|（空）|无输出)$/i;
-const plain = (text) => String(text).normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 /** A text without its spaces and signs. */
 export const wordsOnly = (text) => plain(text).replace(/[^\p{L}\p{N}]+/gu, "");
-
-const NUMBER = /\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?/g;
-export const numbersIn = (text) =>
-  (plain(text).match(NUMBER) ?? []).map((raw) => Number(raw.replaceAll(",", "")));
-
-/** A value as a number when it is one, whatever currency or unit stands beside it; else null. */
-function asNumber(value) {
-  const text = plain(value);
-  const found = text.match(NUMBER) ?? [];
-  return found.length === 1 &&
-    /^[-+$€£¥]*[\d.,]+\s*(%|[a-z]{1,3}|\p{Script=Han}{1,2})?$/u.test(text)
-    ? Number(found[0].replaceAll(",", ""))
-    : null;
-}
-
-const close = (a, b) => Math.abs(a - b) < 0.005;
-
-const sameValue = (a, b) => {
-  const [x, y] = [asNumber(a), asNumber(b)];
-  return x !== null && y !== null ? close(x, y) : plain(a) === plain(b);
-};
-
-/** Whether an output says a value: a number as a number of its own, a text word for word. */
-export function says(output, value) {
-  const number = asNumber(value);
-  return number === null
-    ? plain(output).includes(plain(value))
-    : numbersIn(output).some((n) => close(n, number));
-}
 
 /** How a trial reads to a subagent. */
 const inputOf = (t) => ({
@@ -120,7 +91,7 @@ export function readTrials(
       );
     else if (expect.length > 0) {
       const input = [e.command, ...(Array.isArray(stdin) ? stdin : [])].join("\n");
-      if (expect.every((x) => says(input, x.value)))
+      if (expect.every((x) => says(input, x.value, x.what)))
         errors.push(
           `${at}: every expected value already stands in the input, so a result that only repeats its input would pass; choose another input`,
         );
@@ -173,15 +144,25 @@ export function readInputs({ inputs: list }, asked) {
   return errors.length > 0 ? { errors } : { inputs: once(inputs) };
 }
 
-/** The sheet of somebody who works the trials out again: the inputs, without what the author expects. */
-export const solveSheet = (trials) =>
+/**
+ * The sheet of somebody who works the trials out again: the inputs, without what the author expects.
+ * While a set is written, `sorting`, he also says of every value whether the task asks a result to
+ * give it at all: a result may do the sum in silence and is right all the same.
+ */
+export const solveSheet = (trials, sorting = false) =>
   Object.fromEntries(
     trials.map((t, i) => [
       `${i + 1}`,
       {
         ...inputOf(t),
         ...(t.expect
-          ? { expect: t.expect.map(({ what }) => ({ what, value: "" })) }
+          ? {
+              expect: t.expect.map(({ what }) => ({
+                what,
+                ...(sorting ? { asked: null } : {}),
+                value: "",
+              })),
+            }
           : { statement: t.statement, holds: null }),
         undecided: false,
       },
@@ -189,7 +170,7 @@ export const solveSheet = (trials) =>
   );
 
 /** The sheet for the trials two people disagree on: both values, in no order. */
-export const disputeSheet = (disputes) =>
+export const disputeSheet = (disputes, sorting = false) =>
   Object.fromEntries(
     disputes.map(({ trial, solved }, i) => {
       const flip = parseInt(randomId(), 16) % 2 === 1;
@@ -201,7 +182,12 @@ export const disputeSheet = (disputes) =>
             ? {
                 expect: trial.expect.map(({ what, value }, k) => {
                   const two = [value, String(solved.expect?.[k]?.value ?? "")];
-                  return { what, proposed: flip ? two.reverse() : two, value: "" };
+                  return {
+                    what,
+                    proposed: flip ? two.reverse() : two,
+                    ...(sorting ? { asked: null } : {}),
+                    value: "",
+                  };
                 }),
               }
             : { statement: trial.statement, holds: null }),
@@ -219,7 +205,9 @@ export function readSolved(sheet, given) {
     if (!row) errors.push(`"${id}" is missing`);
     else if (row.undecided === true) return { undecided: true };
     else if (asked.expect) {
-      if (!asked.expect.every((_, k) => isValue(row.expect?.[k]?.value)))
+      if (!asked.expect.every((x, k) => !("asked" in x) || isYesNo(row.expect?.[k]?.asked)))
+        errors.push(`"${id}": every \`asked\` must be true or false`);
+      else if (!asked.expect.every((_, k) => unasked(row, k) || isValue(row.expect?.[k]?.value)))
         errors.push(`"${id}": give every \`value\`, or set \`undecided\` to true`);
     } else if (typeof row.holds !== "boolean")
       errors.push(`"${id}": \`holds\` must be true or false, or set \`undecided\` to true`);
@@ -228,12 +216,30 @@ export function readSolved(sheet, given) {
   return errors.length > 0 ? { errors } : { solved };
 }
 
+const isYesNo = (v) => typeof v === "boolean";
+/** Whether somebody holds a value for one the task does not ask a result to give. */
+const unasked = (solved, k) => solved?.expect?.[k]?.asked === false;
+
 /** Whether somebody else arrived at what the author expects. */
 export const agrees = (trial, solved) =>
   !solved.undecided &&
   (trial.expect
-    ? trial.expect.every(({ value }, k) => sameValue(value, solved.expect[k].value))
+    ? trial.expect.every(
+        ({ value }, k) => unasked(solved, k) || sameValue(value, solved.expect[k].value),
+      )
     : solved.holds === true);
+
+/**
+ * A trial with only the values that everybody who worked it out holds for asked; null when what is
+ * left of them would let a result pass that only repeats its input.
+ */
+export function onlyAsked(trial, ...solved) {
+  if (!trial?.expect) return trial;
+  const expect = trial.expect.filter((_, k) => !solved.some((by) => unasked(by, k)));
+  if (expect.length === trial.expect.length) return trial;
+  const input = [trial.command, ...trial.stdin].join("\n");
+  return expect.every((x) => says(input, x.value, x.what)) ? null : { ...trial, expect };
+}
 
 /** A trial as the third person settled it, or null when that is neither side's or nobody's. */
 export function settled({ trial, solved }, verdict) {
@@ -344,11 +350,15 @@ async function runOne(files, trial, scratch) {
     ...(err.trim() ? [`[standard error] ${err.trim().slice(-400)}`] : []),
     ...(status === 0 ? [] : [`[exit status ${status}]`]),
   ];
+  // What decides is what goes on record, so that anybody can decide it again.
+  const read = said.trim().slice(0, READ);
   return {
-    output: [said.trim().slice(0, 1200) || "(nothing printed)", ...beside].join("\n"),
-    said: said.trim().slice(0, 1200),
+    output: [read || "(nothing printed)", ...beside].join("\n"),
+    said: read,
     failed: status !== 0,
-    ...(trial.expect ? { pass: trial.expect.every(({ value }) => says(said, value)) } : {}),
+    ...(trial.expect
+      ? { pass: trial.expect.every(({ value, what }) => says(read, value, what)) }
+      : {}),
   };
 }
 

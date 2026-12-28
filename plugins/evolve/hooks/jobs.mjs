@@ -887,8 +887,8 @@ function filesApart(a, b) {
 }
 
 /** Lays down the sheet of somebody who works out trials: `trials` alone, or what two disagreed on. */
-export function solveSpec({ trials, disputes }) {
-  return { sheet: trials ? solveSheet(trials) : disputeSheet(disputes) };
+export function solveSpec({ trials, disputes, sorting }) {
+  return { sheet: trials ? solveSheet(trials, sorting) : disputeSheet(disputes, sorting) };
 }
 
 /** Reads a job's result: `{ result }`, or `{ errors }` for the subagent to fix. */

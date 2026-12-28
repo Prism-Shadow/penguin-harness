@@ -123,11 +123,46 @@ const deliveredFiles = (run) => {
   ];
 };
 
+/**
+ * The folders a result was put into by mistake, as the beginning of a path, or "". Told to put his
+ * files into a folder, one may build the path of the Workspace again inside it; whoever runs the
+ * result then finds nothing. It is one only when everything handed in lies in it, it ends with the
+ * Workspace's own folder, and neither the Workspace nor the task knows of it.
+ */
+function byMistake(run, dir) {
+  const names = [run.workspace, run.copy].filter(Boolean).map((at) => path.basename(at));
+  const down = [];
+  for (;;) {
+    const at = path.join(dir, ...down);
+    const [only, more] = fs.existsSync(at) ? fs.readdirSync(at, { withFileTypes: true }) : [];
+    if (!only?.isDirectory() || more) return "";
+    down.push(only.name);
+    if (names.includes(only.name)) break;
+  }
+  const known =
+    fs.existsSync(path.join(run.workspace, down[0])) ||
+    run.cases.some((c) => `${c.task?.request}\n${c.task?.context}`.includes(`${down[0]}/`));
+  return known ? "" : `${down.join("/")}/`;
+}
+
 /** Whoever does the task answers as he always does: with his last message, and the files he made. */
 function takeHome(run, job) {
-  copyWork(taskDir(run, job.id), job.dir);
+  const from = taskDir(run, job.id);
+  const files = path.join(from, "files");
+  const over = byMistake(run, files);
+  if (over) {
+    const lifted = path.join(from, "lifted");
+    fs.renameSync(path.join(files, over), lifted);
+    removeFolder(files);
+    fs.renameSync(lifted, files);
+  }
+  copyWork(from, job.dir);
   const said = lastSaid(readSession(run.agent_dir, job.session));
-  if (said) writeText(path.join(job.dir, "answer.md"), `${said}\n`);
+  const clean = listFiles(files).reduce(
+    (text, file) => (over ? text.replaceAll(`${over}${file}`, file) : text),
+    said ?? "",
+  );
+  if (clean) writeText(path.join(job.dir, "answer.md"), `${clean}\n`);
 }
 
 /** An answer without the folder its files were handed in with, which its reader never sees. */

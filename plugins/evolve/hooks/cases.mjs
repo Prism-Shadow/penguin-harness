@@ -18,6 +18,7 @@ import {
   AUTHORS,
   LEAST_AGREED,
   numbered,
+  onlyAsked,
   settled,
   trialsFile,
   valued,
@@ -190,7 +191,8 @@ export function wantSolve(run, step, c, work) {
     writeJson(path.join(real, "solved.json"), spec.sheet);
     const { task, lang } = briefOf(run, c);
     const dispute = Boolean(work.disputes);
-    return solveBrief({ dir, check, task, criteria: c.criteria, lang, dispute });
+    const { sorting } = work;
+    return solveBrief({ dir, check, task, criteria: c.criteria, lang, dispute, sorting });
   });
 }
 
@@ -213,7 +215,8 @@ function batch(run, c, nth, { count, asked }, at = c.at) {
   // Each author's trials go on as soon as they are there.
   const written = authors.map((n) => resultOf(run, step(`trials-${n}`))?.trials ?? []);
   written.forEach((trials, i) => {
-    if (trials.length > 0) wantSolve(run, step(`solve-${authors[i]}`), c, { trials });
+    if (trials.length > 0)
+      wantSolve(run, step(`solve-${authors[i]}`), c, { trials, sorting: true });
   });
   if (authors.some((n) => ["trials", "solve"].some((name) => pending(run, step(`${name}-${n}`)))))
     return null;
@@ -222,18 +225,23 @@ function batch(run, c, nth, { count, asked }, at = c.at) {
     return solved ? trials.map((trial, k) => ({ trial, solved: solved[k] })) : [];
   });
   const disputes = pairs.filter((p) => !agrees(p.trial, p.solved));
-  if (disputes.length > 0) wantSolve(run, step(`dispute-${nth}`), c, { disputes });
+  if (disputes.length > 0) wantSolve(run, step(`dispute-${nth}`), c, { disputes, sorting: true });
   if (pending(run, step(`dispute-${nth}`))) return null;
   return {
     written: written.flat().length,
     trials: agreed(pairs, disputes, resultOf(run, step(`dispute-${nth}`))?.solved),
   };
 }
-/** The trials two arrived at, and the disputed ones as a third settled them. */
-const agreed = (pairs, disputes, verdicts) => [
-  ...pairs.filter((p) => agrees(p.trial, p.solved)).map((p) => p.trial),
-  ...disputes.map((d, i) => verdicts && settled(d, verdicts[i])).filter(Boolean),
-];
+/** The trials two arrived at, and the disputed ones as a third settled them; of all of them what the task asks for. */
+const agreed = (pairs, disputes, verdicts) =>
+  [
+    ...pairs
+      .filter((p) => agrees(p.trial, p.solved))
+      .map(({ trial, solved }) => onlyAsked(trial, solved)),
+    ...disputes.map(
+      (d, i) => verdicts && onlyAsked(settled(d, verdicts[i]), d.solved, verdicts[i]),
+    ),
+  ].filter(Boolean);
 /** The numbers of the authors of a batch; there is room for so many in each. */
 const IN_BATCH = 4;
 export const authorsOf = (nth, count = IN_BATCH) =>

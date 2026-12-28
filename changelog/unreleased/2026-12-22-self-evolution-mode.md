@@ -38,7 +38,11 @@ Added **Self-Evolution Mode**, a button under the composer's text box. The resul
 - Asking to stop in plain words ends a run, also with the mode off: the Agent says that it has stopped, and its next message hands over the best result so far.
 - The report has at most two short sentences above its card: the gain, and the conclusion in the user's own terms. How it was checked is folded away below the card.
 - When the first result has next to nothing to improve, the run goes on with a harder task of the same kind, and the report says so.
-- The Agent speaks for itself during a run, and only when there is something to tell: at the start, with the first result, after every round, with the better result, and at the end. A turn that only starts subagents shows no message. The script compares the figures of the last two messages with its own and has the Agent correct each once; a word that came out differently is no reason for a second card.
+- The Agent speaks for itself during a run, and only when there is something to tell: at the start, with the first result, after every round, with the better result, and at the end. A turn that only starts subagents shows no message.
+- The first message of a run says that it may take more than half an hour and costs many times a normal answer.
+- Every message of a run is copied from a finished text that stands last in its turn. The script looks through the message afterwards: a line of its own instructions, a changed figure, or an added figure or statement is put right in one short message, at most three times in a run; a greeting is not. If the server goes down while the better result is being handed over, the rest of it follows, with the notes below the card.
+- A test expects only what the task asks a result to tell: where a total is asked for, the amounts it is made of are not expected. A number that only numbers an item (“Ticket 72”) is no answer, nor is one item's figure where the output names another total. The first 4,000 characters of an output are read and kept.
+- A result whose files were all put into a folder named like the Workspace is taken out of it before it is run.
 - Undo names its upgrade, works with the mode off, and is refused once a newer version is in use.
 - An accepted version keeps its task, standard, check task and report beside its snapshot. A later run that changes the same Skill has to pass that check task again.
 - The built-in plugin `evolve` is installed on every new Agent. An existing Agent installs it from the composer's **+** menu or the plugin library.

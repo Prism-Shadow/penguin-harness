@@ -12,7 +12,7 @@ import { addOpen, briefOf, everSeen, freeze, wantSolve } from "./cases.mjs";
 import { apartSheet, confirmed } from "./compare.mjs";
 import { writeJson } from "./files.mjs";
 import { pending, resultOf, shuffled, want } from "./steps.mjs";
-import { agrees, AUTHORS, numbered } from "./trials.mjs";
+import { agrees, AUTHORS, numbered, onlyAsked } from "./trials.mjs";
 import { distinct } from "./variety.mjs";
 
 /** How many share the work of deciding what is right. */
@@ -71,11 +71,15 @@ export function found(run, c, counted) {
   });
   const nobodys = settled.filter((p) => !p.printed_too);
   const third = `${c.at}decide-${DECIDERS + 1}`;
-  if (nobodys.length > 0) wantSolve(run, third, c, { trials: nobodys.map((p) => p.trial) });
+  if (nobodys.length > 0)
+    wantSolve(run, third, c, { trials: nobodys.map((p) => p.trial), sorting: true });
   if (pending(run, third)) return null;
   const again = resultOf(run, third)?.solved;
-  const agreed = nobodys.filter((p, i) => again && agrees(p.trial, again[i]));
-  const good = settled.filter((p) => p.printed_too || agreed.includes(p));
+  const agreed = nobodys.flatMap((p, i) => {
+    const trial = again && agrees(p.trial, again[i]) && onlyAsked(p.trial, again[i]);
+    return trial ? [{ ...p, trial }] : [];
+  });
+  const good = settled.flatMap((p) => (p.printed_too ? [p] : agreed.filter((q) => q.d === p.d)));
   const known = everSeen(run, c);
   const trials = distinct(
     numbered(
@@ -88,8 +92,8 @@ export function found(run, c, counted) {
   const same = (t) => JSON.stringify([t.command, t.stdin]);
   const kept = new Set(trials.map(same));
   const failed = good.filter(
-    ({ printed, d, trial }) =>
-      kept.has(same(trial)) && !confirmed({ printed: printed.slice(0, 1) }, d),
+    ({ printed, trial }) =>
+      kept.has(same(trial)) && !confirmed({ printed: printed.slice(0, 1) }, trial),
   );
   c.found = {
     ...how,

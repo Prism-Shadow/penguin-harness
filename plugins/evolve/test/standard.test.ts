@@ -347,7 +347,7 @@ describe("the frozen standard", () => {
     expect(chat.begin({ context: "", criteria: plain })).toContain(
       "needs 3 criteria with `levels`",
     );
-    expect(chat.begin()).toContain("Show the user");
+    expect(chat.begin()).toContain("| Criterion | Points |");
   });
 
   it("is the user's own where he gave scoring rules", () => {
@@ -373,7 +373,9 @@ describe("the frozen standard", () => {
     });
     expect(chat.begin(guess("the total is 24,000"))).toContain("name 24000");
     // What the user said may be named, however it is written.
-    expect(chat.begin(guess("8000 a payment, due in 90 days, is used"))).toContain("Show the user");
+    expect(chat.begin(guess("8000 a payment, due in 90 days, is used"))).toContain(
+      "| Amount | 30 |",
+    );
   });
 
   it("takes nothing from the main Agent as context of a first message", () => {

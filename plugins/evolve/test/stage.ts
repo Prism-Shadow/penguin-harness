@@ -116,6 +116,8 @@ export interface Script {
   objects?: { stdin: string; right: string[] | null }[];
   /** What somebody else works out for an input; null when the words do not decide it. */
   solve?: (stdin: string[], proposed: string[] | undefined) => string | null;
+  /** Whether that somebody holds a value, by what it is, for one the task asks for; as a rule he does. */
+  asked?: (what: string) => boolean;
   /** What the two find for the key conclusion, nothing when it is a matter of taste; `null` never comes back. */
   key?: (Finding[] | null)[];
   /** The same for the next task of the kind. */
@@ -397,6 +399,7 @@ export class Stage {
           row.holds = true;
           continue;
         }
+        for (const x of row.expect) if ("asked" in x) x.asked = script.asked?.(x.what) ?? true;
         const value = script.solve!(row.stdin, row.expect[0].proposed);
         if (value === null) row.undecided = true;
         else row.expect[0].value = value;

@@ -25,7 +25,22 @@ const TEXT = {
     stands: (files) =>
       `The first result I showed you above stands.${files.length > 0 ? ` Its files are in your Workspace: ${files.join(", ")}.` : ""}`,
     started:
-      "RSI Loop has started: the first try is being done in the background, then it is scored, improved and tested again. This may take more than half an hour. You can keep talking, or stop it at any time.",
+      "RSI Loop has started: the first try is being done in the background, then it is scored, improved and tested again. This may take more than half an hour and costs many times a normal answer. You can keep talking, or stop it at any time.",
+    goesOn: () => "The run goes on where it ended.",
+    /** Below a card or a line that came out wrong in the message before. */
+    replaces: () => "This card replaces the one above.",
+    ignore: (lines) =>
+      `Please ignore this in the message above, it does not come from the run: ${lines.map((l) => `“${l}”`).join(" ")}`,
+    again: (lines) =>
+      `This stands in the message above more than once and counts once: ${lines.map((l) => `“${l}”`).join(" ")}`,
+    instead: (lines) =>
+      `In the message above this came out wrong. It should read: ${lines.join(" ")}`,
+    /** Where the report itself cannot be written. */
+    noReport: (from, to) =>
+      from === to
+        ? "The run ended early through a fault of its own, and the Agent was not changed."
+        : `The run is over and the Agent is at version ${to} now, but the report could not be written, through a fault of its own.`,
+    keepsBetter: () => "You keep the better result above.",
     wishes: (list) =>
       `What you asked of the form comes before any gain: ${list.map((w) => `“${w}”`).join(", ")}.`,
     first: ({ total, causes, begins }) =>
@@ -203,7 +218,19 @@ const TEXT = {
     judgement: "评委",
     must: "必须满足",
     started:
-      "RSI Loop（自进化）已经开始：初版正在后台做，之后打分、改进、重考。可能要半小时以上，你可以继续聊别的，也可以随时停止。",
+      "RSI Loop（自进化）已经开始：初版正在后台做，之后打分、改进、重考。可能要半小时以上，花费是普通回答的许多倍。你可以继续聊别的，也可以随时停止。",
+    goesOn: () => "这次运行从停下的地方接着做。",
+    replaces: () => "以这张卡片为准，它替换上面那张。",
+    ignore: (lines) =>
+      `请忽略上一条消息里的这些内容，它们不是这次运行给出的：${lines.map((l) => `「${l}」`).join("")}`,
+    again: (lines) =>
+      `上一条消息里这些话重复了，只算一次：${lines.map((l) => `「${l}」`).join("")}`,
+    instead: (lines) => `上一条消息里有一处写错了，正确的是：${lines.join(" ")}`,
+    noReport: (from, to) =>
+      from === to
+        ? "这次运行自己出了故障，提前结束了，Agent 没有改动。"
+        : `这次运行已经结束，Agent 现在是版本 ${to}，但报告因为它自己的故障没能写出来。`,
+    keepsBetter: () => "上面更好的结果归你。",
     wishes: (list) => `你对形式的要求优先于任何提高：${list.map((w) => `「${w}」`).join("、")}。`,
     shown: ({ files, taken }) =>
       `这是初版结果，还没有人核对过，请先不要据此行动。后台正在检查和改进它，最终的一版稍后随报告一起给出。${taken ? "它的文件会随最终结果放进你的 Workspace。" : files.length > 0 ? `它的文件已经在你的 Workspace 里，同样没有人核对过：${files.join("、")}。最终的文件会替换它们，除非你在此之前改动过。` : ""}`,
@@ -850,7 +877,7 @@ function besideCard(run, t) {
  * The report, or a part of it: what the user has from the run in two sentences, the card, and
  * behind a fold how it was checked. Whoever reads it knows nothing of baselines, keys and rounds.
  */
-export function reportText(run, part = lastPart(run)) {
+export function reportParts(run, part = lastPart(run)) {
   const t = TEXT[run.language];
   const c = caseIn(run);
   const after = part === "after";
@@ -884,7 +911,23 @@ export function reportText(run, part = lastPart(run)) {
       ? [[`<Details title={${title}}>`, "", ...details, "", "</Details>"].join("\n")]
       : []),
     ...buttons,
-  ].join("\n\n");
+  ];
+}
+export const reportText = (run, part) => reportParts(run, part).join("\n\n");
+
+/** The words around a message that has to be sent again, or that nobody was to read. */
+export const goesOnText = (run) => TEXT[run.language].goesOn();
+export const replacesText = (run) => TEXT[run.language].replaces();
+export const ignoreText = (run, lines) => TEXT[run.language].ignore(lines);
+export const againText = (run, lines) => TEXT[run.language].again(lines);
+export const insteadText = (run, lines) => TEXT[run.language].instead(lines);
+/** The last words of a run whose report cannot be written; they rest on as little as can be. */
+export function noReportText(run) {
+  const t = TEXT[run.language] ?? TEXT.en;
+  const { from, to } = run.agent ?? {};
+  return [t.noReport(from, to), run.handover?.shown && t.keepsBetter()]
+    .filter(Boolean)
+    .join(t.join);
 }
 
 /** What spoke against a gain: the sealed trials where a program did not get enough more of them right, else the judges. */
