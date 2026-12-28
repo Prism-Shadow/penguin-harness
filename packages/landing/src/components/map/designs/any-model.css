@@ -1,0 +1,102 @@
+/** Tools for any model: two lanes that go through the tools to a second model. */
+.dg-loop.dg-am {
+  grid-template-columns: 6.25rem minmax(0, 1fr) 6.25rem 4.5rem 6.75rem;
+}
+/* Both pairs of lanes stand at the same heights. */
+.dg-am .dg-lanes {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.dg-am .dg-side > svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.dg-am .dg-lane .dg-box {
+  text-align: center;
+}
+.dg-am .dg-box b {
+  text-wrap: balance;
+}
+/* Behind this model stand the others, one for each tool. */
+.dg-am .dg-am-seeing {
+  margin: 0 0.625rem 0 0;
+  box-shadow:
+    5px 0 0 -1.5px var(--map-raised),
+    5px 0 0 0 var(--dg-line),
+    10px 0 0 -1.5px var(--map-raised),
+    10px 0 0 0 var(--dg-line);
+}
+.dg-am-picture {
+  width: 7.5rem;
+  flex-shrink: 0;
+}
+.dg-am-sky {
+  fill: var(--dg-accent-fill);
+}
+.dg-am-ice {
+  fill: color-mix(in srgb, var(--dg-accent) 26%, var(--map-raised));
+}
+.dg-am-frame {
+  fill: none;
+  stroke: var(--dg-accent);
+  stroke-width: 1.2;
+}
+.dg-am-white {
+  fill: var(--map-raised);
+  stroke: var(--map-raised);
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+.dg-am-bird {
+  fill: var(--dg-accent);
+}
+.dg-am-beak {
+  fill: var(--map-raised);
+}
+.dg-am-tools {
+  display: grid;
+  gap: 0.375rem;
+  grid-template-columns: repeat(2, 1.875rem);
+}
+.dg-am-tools i {
+  display: grid;
+  height: 1.875rem;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  color: var(--dg-ink);
+  place-items: center;
+}
+.dg-am-tools i[data-tone="accent"] {
+  border-color: var(--dg-accent);
+  background: var(--dg-accent-fill);
+  color: var(--dg-accent);
+}
+.dg-am-tools svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+@media (max-width: 767px) {
+  .dg-loop.dg-am {
+    grid-template-columns: 4rem minmax(0, 1fr) 3.25rem 1.25rem 4.125rem;
+  }
+  .dg-am .dg-lane .dg-box {
+    padding-inline: 0.25rem;
+  }
+  .dg-am-picture {
+    width: 3.75rem;
+  }
+  .dg-am-tools {
+    gap: 0.125rem;
+    grid-template-columns: repeat(2, 1.375rem);
+  }
+  .dg-am-tools i {
+    height: 1.375rem;
+    border-radius: 6px;
+  }
+  .dg-am-tools svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}

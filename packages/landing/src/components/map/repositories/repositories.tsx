@@ -1,8 +1,9 @@
 /**
- * The public repositories as one block diagram: a block to a purpose at the left, the product at
- * the right, and an arrow wherever something goes from one repository into another. One is always
- * chosen: its arrows take their colour, and what one needs to work in it stands in the panel
- * beneath. The address of the choice is the repository's own place (lib/map/address.ts).
+ * The public repositories as one block diagram, under the line that says how to take part. The
+ * repositories stand at the left, a block to a purpose, the product at the right, and an arrow
+ * wherever something goes from one into another. One is always chosen: it and its arrows are in
+ * the accent, and what one needs to work in it stands in the panel beneath. The address of the
+ * choice is the repository's own place (lib/map/address.ts).
  */
 import {
   createContext,
@@ -13,14 +14,16 @@ import {
   useRef,
   useState,
 } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
 import type { Repositories as Data } from "../../../../../docs/map/src/types";
 import { readAddress, REPOSITORIES, writeAddress } from "../../../lib/map/address";
 import { untilMoved } from "../../../lib/map/in-sight";
 import { S } from "../../../lib/strings";
 import { useMapState } from "../state";
+import { Begin } from "./begin";
 import { RepositoryPanel } from "./repository-panel";
+import "../designs/designs.css";
 import "./repositories.css";
 
 type Words = typeof S.map.repositories;
@@ -63,10 +66,8 @@ const FIRST = idOf(PRODUCT);
 
 const Choice = createContext<{ chosen: string; choose(id: string): void } | null>(null);
 
-const colour = (index: number) => ({ "--g": `var(--wt-g${index})` }) as CSSProperties;
-
-/** A repository: what it is in plain words, and its name on GitHub. */
-function Repository({ name, size }: { name: string; size?: "large" | "product" }) {
+/** A repository, by what it is in plain words. Its name on GitHub is in the panel. */
+function Repository({ name, size }: { name: string; size?: "large" }) {
   const { chosen, choose } = useContext(Choice)!;
   const plain = S.map.repositories.names[name];
   const id = idOf(name);
@@ -74,13 +75,14 @@ function Repository({ name, size }: { name: string; size?: "large" | "product" }
     <button
       type="button"
       className="rp-repo"
+      title={name}
       data-size={size}
       data-repository={id}
       aria-pressed={id === chosen}
       onClick={() => choose(id)}
     >
-      <strong>{plain ?? name}</strong>
-      {plain !== undefined && <span>{name}</span>}
+      {plain ?? name}
+      {plain !== undefined && <span className="sr-only"> {name}</span>}
     </button>
   );
 }
@@ -116,29 +118,17 @@ function Into({
   word: keyof Words["arrows"] & keyof Words["ports"];
   row: 0 | 1 | 2;
 }) {
-  const { name, note } = S.map.repositories.ports[word];
   return (
-    <p className="rp-into" data-row={row} style={colour([2, 3, 1][row]!)}>
+    <p className="rp-into" data-row={row}>
       <Arrow from={from} to={PRODUCT} word={word} />
-      <span className="rp-port">
-        <strong>{name}</strong>
-        <span>{note}</span>
-      </span>
+      <span className="rp-port">{S.map.repositories.ports[word]}</span>
     </p>
   );
 }
 
-function Block({
-  name,
-  style,
-  children,
-}: {
-  name: keyof Words["blocks"];
-  style?: CSSProperties;
-  children: ReactNode;
-}) {
+function Block({ name, children }: { name: keyof Words["blocks"]; children: ReactNode }) {
   return (
-    <section className="rp-block" data-block={name} aria-labelledby={`rp-${name}`} style={style}>
+    <section className="rp-block" data-block={name} aria-labelledby={`rp-${name}`}>
       <h3 id={`rp-${name}`}>{S.map.repositories.blocks[name]}</h3>
       {children}
     </section>
@@ -166,7 +156,7 @@ function Diagram({ data }: { data: Data | null }) {
   ];
   return (
     <div className="rp">
-      <Block name="extensions" style={colour(2)}>
+      <Block name="extensions">
         <div className="rp-listed">
           {LISTED.map((name, index) => (
             <Repository key={name} name={name} size={index === 0 ? "large" : undefined} />
@@ -177,7 +167,7 @@ function Diagram({ data }: { data: Data | null }) {
         <Alone names={alone("extensions")} />
       </Block>
       <Into row={0} from={INDEX} word="install" />
-      <Block name="evaluation" style={colour(3)}>
+      <Block name="evaluation">
         <div className="rp-chain">
           <Repository name="GDPevo" />
           <Arrow from="GDPevo" to={BENCHMARKS} word="pick" />
@@ -191,7 +181,7 @@ function Diagram({ data }: { data: Data | null }) {
         <Alone names={alone("evaluation")} />
       </Block>
       <Into row={1} from={WORKBENCH} word="builtIn" />
-      <Block name="protocols" style={colour(1)}>
+      <Block name="protocols">
         <Repository name="universal-evolution-protocol" />
         <Repository name={MODELS} size="large" />
       </Block>
@@ -201,11 +191,11 @@ function Diagram({ data }: { data: Data | null }) {
         <Arrow from="artspec" to="penguin-harness-community" word="check" />
         <Repository name="penguin-harness-community" size="large" />
       </Block>
-      <Block name="product" style={colour(0)}>
-        <Repository name={PRODUCT} size="product" />
+      <div className="rp-product">
+        <Repository name={PRODUCT} />
         <Arrow from="penguin-remote-client" to={PRODUCT} word="reach" up />
         <Repository name="penguin-remote-client" />
-      </Block>
+      </div>
     </div>
   );
 }
@@ -215,9 +205,12 @@ const HEAD = 176;
 
 export function Repositories({
   data,
+  prompt,
 }: {
   /** null while it has not loaded. */
   data: Data | null;
+  /** The setup prompt in the page's language; null as well. */
+  prompt: string | null;
 }) {
   const { nodes } = useMapState();
   const location = useLocation();
@@ -270,7 +263,8 @@ export function Repositories({
   const choice = useMemo(() => ({ chosen, choose }), [chosen, choose]);
 
   return (
-    <div ref={root}>
+    <div ref={root} className="rps">
+      <Begin prompt={prompt} />
       <Choice.Provider value={choice}>
         <Diagram data={data} />
       </Choice.Provider>

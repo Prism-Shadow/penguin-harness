@@ -5,7 +5,7 @@ import "./switch.css";
 
 export function Switch<K extends string>({
   label,
-  options,
+  groups,
   value,
   onChange,
   className,
@@ -13,7 +13,8 @@ export function Switch<K extends string>({
 }: {
   /** Names the switch to assistive technology. */
   label: string;
-  options: readonly { id: K; title: string }[];
+  /** What belongs together stands together. */
+  groups: readonly (readonly { id: K; title: string }[])[];
   value: K;
   onChange(id: K): void;
   /** Of the view below. */
@@ -23,11 +24,15 @@ export function Switch<K extends string>({
   return (
     <Tabs value={value} onValueChange={(id) => onChange(id as K)}>
       <TabsList className="map-switch" aria-label={label}>
-        {options.map(({ id, title }) => (
-          // One stop for the Tab key; the arrow keys go from name to name.
-          <TabsTrigger key={id} value={id} tabIndex={id === value ? 0 : -1}>
-            {title}
-          </TabsTrigger>
+        {groups.map((group) => (
+          <div key={group[0]!.id} role="presentation">
+            {group.map(({ id, title }) => (
+              // One stop for the Tab key; the arrow keys go from name to name.
+              <TabsTrigger key={id} value={id} tabIndex={id === value ? 0 : -1}>
+                {title}
+              </TabsTrigger>
+            ))}
+          </div>
         ))}
       </TabsList>
       <TabsContent value={value} tabIndex={-1} className={className}>

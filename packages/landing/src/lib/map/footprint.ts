@@ -1,4 +1,4 @@
-/** What a feature consists of, as the table of part 3 writes it. */
+/** What a feature consists of, as the list of the features writes it. */
 import type { FootprintSummary, Reader, SkillSize } from "../../../../docs/map/src/types";
 import type { Wiring } from "./wiring";
 
@@ -7,6 +7,17 @@ export const READERS: readonly Reader[] = ["person", "agent", "developer"];
 /** What the Skills put into the context once each is used; the files beside them are not read yet. */
 export const inContext = (skills: readonly SkillSize[]): number =>
   skills.reduce((sum, { always, used }) => sum + always + used, 0);
+
+/** How much some features are made of. What two of them share, a Skill or a file, counts once. */
+export function sizesOf(prints: readonly FootprintSummary[]) {
+  const skills = new Map(prints.flatMap((print) => print.skills).map((skill) => [skill.id, skill]));
+  return {
+    code: prints.reduce((sum, { lines }) => sum + lines, 0),
+    cli: new Set(prints.flatMap(({ commands }) => commands)).size,
+    skills: inContext([...skills.values()]),
+    data: new Set(prints.flatMap(({ data }) => data)).size,
+  };
+}
 
 /** How many features have nothing written for a reader. */
 export function missingFor(prints: readonly FootprintSummary[]): Record<Reader, number> {

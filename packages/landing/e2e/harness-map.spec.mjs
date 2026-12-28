@@ -11,8 +11,8 @@ async function open(page, path = "/map/", { locale = "en", width = 1440, height 
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  // The late chunk brings the Skills: with them the page has its whole height.
-  await expect(page.locator(".take-task").first()).toBeAttached();
+  // The late chunk brings what is told of the repositories: with it the page has its whole height.
+  await expect(page.locator(".rp-details").first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -27,7 +27,7 @@ const untidy = (page) =>
       const node = walk.currentNode;
       const parent = node.parentElement;
       // The heads of the table stay in sight and cover the rows that pass below them.
-      const other = ".sr-only, #features > h2, svg, .runs, aside, [aria-hidden=true], .sf thead";
+      const other = ".sr-only, #features > h2, svg, aside, [aria-hidden=true], .sf thead";
       if (!node.data.trim() || parent.closest(other)) continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const range = document.createRange();
@@ -68,7 +68,9 @@ test("the page stands on the same edge as the navigation bar", async ({ page }) 
   }
 });
 
-test("the first screen holds the whole diagram, each phrase on one row", async ({ page }) => {
+test("the first screen holds the whole diagram, and nothing is wider than its box", async ({
+  page,
+}) => {
   for (const locale of ["zh", "en"]) {
     await open(page, "/map/", { locale });
     await expect(features(page).locator(".ft-tile")).toHaveCount(25);
@@ -76,15 +78,10 @@ test("the first screen holds the whole diagram, each phrase on one row", async (
     expect(diagram.y + diagram.height, locale).toBeLessThanOrEqual(900);
     for (const width of [1440, 1024]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const line of await features(page).locator(".ft-line").all())
-        expect((await line.boundingBox()).height, await line.innerText()).toBeLessThan(24);
       const wide = await features(page).evaluate((part) =>
-        [...part.querySelectorAll(".ft-tile")].flatMap((tile) =>
-          [...tile.children].some(
-            (text) => text.scrollWidth > text.clientWidth || text.offsetWidth > tile.clientWidth,
-          )
-            ? [tile.innerText]
-            : [],
+        [...part.querySelectorAll(".ft-tile strong, .ft-loop b, .dg-arrow > span")].flatMap(
+          (text) =>
+            text.scrollWidth > Math.max(text.clientWidth, text.offsetWidth) ? [text.innerText] : [],
         ),
       );
       expect(wide, `wider than their box at ${width} ${locale}`).toEqual([]);
@@ -92,24 +89,12 @@ test("the first screen holds the whole diagram, each phrase on one row", async (
   }
 });
 
-test("a number under the diagram leads to what it counts", async ({ page }) => {
+test("the pieces of the loop open their places like the features do", async ({ page }) => {
   await open(page);
-  const numbers = features(page).locator(".ft-numbers");
-  for (const [name, tab] of [
-    [/^18 ?features$/, "By feature"],
-    [/lines of code$/, "Code"],
-    [/CLI commands$/, "CLI"],
-    [/Skills$/, "Skills"],
-  ]) {
-    await numbers.getByRole("link", { name }).click();
-    await expect(
-      page.locator("#structure").getByRole("tab", { name: tab, exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
-  }
-});
-
-test("what all features share stands beneath them, and opens like they do", async ({ page }) => {
-  await open(page);
+  await features(page)
+    .getByRole("button", { name: /^Trace/ })
+    .click();
+  await expect(page).toHaveURL(/\/map\/engine\/designs\/trace\/$/);
   await features(page).getByRole("button", { name: "Agent engine" }).click();
   await expect(page).toHaveURL(/\/map\/engine\/core\/$/);
   await expect(title(page)).toHaveText("core");
@@ -131,7 +116,7 @@ test("a feature opens its details in plain words, and leads a developer to its r
   await expect(page).toHaveURL(/\/map\/\?tree=features&mark=chat$/);
   await expect(drawer(page)).toHaveCount(0);
   await expect(
-    page.locator("#structure").getByRole("button", { name: "Chat", exact: true }),
+    page.locator("#lists").getByRole("button", { name: "Chat", exact: true }),
   ).toBeInViewport();
 
   await page.goBack();
@@ -273,6 +258,42 @@ test("copies where the browser has no Clipboard API", async ({ page }) => {
   expect(await page.evaluate(() => window.copiedText)).toContain("/harness-map.md");
 });
 
+test("arrows say how each group meets the loop, at any width", async ({ page }) => {
+  for (const width of [1440, 390]) {
+    await open(page, "/map/", { width });
+    const loop = await features(page).locator(".ft-loop").boundingBox();
+    for (const words of ["Task", "Answer", "Shared with you", "Starts it"]) {
+      const arrow = features(page).getByText(words, { exact: true }).filter({ visible: true });
+      await expect(arrow, `${words} at ${width}`).toHaveCount(1);
+      const box = await arrow.boundingBox();
+      const inside =
+        box.x > loop.x &&
+        box.x + box.width < loop.x + loop.width &&
+        box.y > loop.y &&
+        box.y + box.height < loop.y + loop.height;
+      expect(inside, `${words} at ${width} stands outside the loop`).toBe(false);
+    }
+  }
+});
+
+for (const locale of ["zh", "en"])
+  test(`every key design has its claim, its figure and its details, ${locale}`, async ({
+    page,
+  }) => {
+    await open(page, "/map/", { locale });
+    const designs = page.locator("#designs article");
+    await expect(designs).toHaveCount(10);
+    for (const design of await designs.all()) {
+      const claim = await design.getByRole("heading").innerText();
+      const figure = await design.locator(".dg-figure").boundingBox();
+      expect(figure.height, claim).toBeGreaterThan(150);
+    }
+    const first = designs.first();
+    await first.getByRole("button").click();
+    await expect(page).toHaveURL(/\/map\/engine\/designs\/output-to-disk\/$/);
+    await expect(title(page).or(page.locator("aside h2")).first()).toBeVisible();
+  });
+
 test("the multimodal tools stand each in a box, and open like a feature", async ({ page }) => {
   await open(page);
   const block = features(page).locator("[data-parts]");
@@ -284,18 +305,15 @@ test("the multimodal tools stand each in a box, and open like a feature", async 
   await expect(title(page)).toContainText("Multimodal tools");
 });
 
-test("the tables of what is good to know stand one at a time; a default opens its reasons", async ({
-  page,
-}) => {
+test("each table of what to know is tidy; a default opens its reasons", async ({ page }) => {
   await open(page);
-  const part = page.locator("#know");
-  for (const tab of await part.getByRole("tab").all()) {
-    await tab.click();
-    await expect(tab).toHaveAttribute("aria-selected", "true");
+  const part = page.locator("#lists");
+  for (const name of ["Versions", "Documents", "Defaults"]) {
+    await part.getByRole("tab", { name }).click();
+    await expect(part.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
     expect(await untidy(page)).toEqual([]);
   }
-  await part.getByRole("tab").first().click();
-  await part.getByRole("listitem").getByRole("button").first().click();
+  await part.getByRole("tabpanel").getByRole("listitem").getByRole("button").first().click();
   await expect(page).toHaveURL(/\/map\/rules\/defaults\//);
   await expect(drawer(page).getByRole("heading", { level: 2 })).toBeVisible();
 });

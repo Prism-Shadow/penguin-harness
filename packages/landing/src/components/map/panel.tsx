@@ -28,6 +28,8 @@ import { artOf } from "./map-art";
 import { MapIcon, iconOf } from "./map-icon";
 import { PlaceLink } from "./place-link";
 import { SourceLink, sourceUrl } from "./source-link";
+import { useMapState } from "./state";
+import { Unlike } from "./unlike";
 
 /** The text as it is written, for when the chunk that formats it does not arrive. */
 function PlainText({ text }: { text: string }) {
@@ -444,6 +446,8 @@ export function DetailPanel({
   const parent = node.parent === null ? undefined : nodes.get(node.parent);
   const art = artOf(node.id, node.source);
   const icon = art ? null : iconOf(node);
+  const { guide } = useMapState();
+  const skill = guide?.flatMap(({ skills }) => skills).find(({ id }) => id === node.id);
   // Written for a person first; everything else on the map is a developer's already.
   const plain = node.kind === "capability" || node.kind === "part";
   const feature = plain ? featureOf(node, nodes) : null;
@@ -542,6 +546,11 @@ export function DetailPanel({
           <MapIcon name="info" />
           <span>{full.caution[locale]}</span>
         </p>
+      )}
+      {skill?.unlike && (
+        <Block title={S.map.repositories.unlike}>
+          <Unlike of={skill.unlike} />
+        </Block>
       )}
       {plain ? (
         <>

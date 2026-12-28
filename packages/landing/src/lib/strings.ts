@@ -828,19 +828,43 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       prompt: (url: string) =>
         `请先读完 ${url} ，这是 PenguinHarness 的技术全览图：功能、代码、命令、插件和仓库都在里面。\n\n读完后用几句话告诉我它由哪些部分组成，再问我想做什么。`,
     },
-    /** Part 1: the block diagram, and the numbers under it. */
+    /** Part 1: PenguinHarness in one picture, the loop with the features around it. */
     features: {
-      title: "核心功能",
-      base: {
-        title: "共用底座",
-        parts: [
-          { id: "engine/core", name: "Agent 引擎" },
-          { id: "engine/server", name: "服务端" },
-          { id: "engine/ui", name: "界面组件" },
-          { id: "engine/amsp", name: "AMSP 对话协议" },
-          { id: "engine/mmsp", name: "MMSP 模型协议" },
-        ],
+      title: "全貌",
+      loop: {
+        engine: "Agent 引擎",
+        where: "在你的电脑，或一台远程机器上",
+        model: "模型",
+        modelNote: "由你选，各家都能接",
+        call: "调用工具",
+        again: "直到做完",
+        result: "看到结果",
+        tools: "工具",
+        hands: { shell: "命令行", files: "读写文件", subagents: "子 Agent" },
+        trace: "Trace",
+        traceNote: "每一步都记下，重启后接着做",
       },
+      /** How each group meets the loop, on its arrow. */
+      ways: {
+        manage: "谁来做，在哪做",
+        ask: "交代任务",
+        answer: "回答",
+        work: "和你共用",
+        wake: "叫它开工",
+        core: "提供模型和插件，记下花费",
+      },
+    },
+    /** Part 2: one idea to a figure. Claims and sentences are the places' own. */
+    designs: {
+      title: "关键设计",
+      chapters: { context: "长任务也跑得动", trust: "放心交给它", grow: "会的越来越多" },
+      more: "怎么做到的",
+      about: (title: string) => `${title}：怎么做到的`,
+    },
+    /** The last part: everything that is a list, one at a time. */
+    lists: {
+      title: "清单",
+      /** Over the switch: how big it all is. */
       numbers: {
         features: "个核心功能",
         lines: "行代码",
@@ -848,82 +872,19 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         commands: "条 CLI 命令",
         skills: "个 Skill",
       },
-    },
-    /** Part 2: the drawing of how it runs. Its routes and steps are in lib/map/runs.ts. */
-    runs: {
-      title: "怎么运行",
-      routes: "选一件事",
-      drawing: "经过哪里",
-      agent: "替你干活的 AI",
-      stations: { think: "想", act: "动手", check: "看结果" },
-      computer: { title: "运行 Agent 的电脑", note: "你的电脑，或一台远程机器" },
-      boxes: {
-        page: { title: "页面", note: "你在这里说话" },
-        clock: { title: "定时任务", note: "几点、做什么" },
-        chat: { title: "飞书", note: "或 Telegram、QQ、微信" },
-        model: { title: "AI 模型", note: "由你选" },
-      },
-    },
-    /** How a module plugs in, and the hot update; names and steps are in lib/map/{modules,update}.ts. */
-    modules: {
-      title: "模块与热更新",
-      views: "选一种看法",
-      view: { "plug-in": "模块怎样接入", update: "热更新" },
-      plugins: "插件",
-      own: "自带模块",
-      kernel: {
-        name: "内核",
-        note: "启动前检查整棵模块树",
-        checks: ["需要的都有", "接口存在", "数据格式对"],
-      },
-      about: "了解这个插件",
-      filled: (own: number, plugins: number) =>
-        [own > 0 && `自带模块 ${own} 处`, plugins > 0 && `插件 ${plugins} 个`]
-          .filter(Boolean)
-          .join("，") || "这个仓库里还没有谁用",
-      times: (n: number) => `${n} 处`,
-      drawing: "换版本时发生什么",
-      steps: "步骤",
-      requests: { name: "新请求", note: "来自页面和 CLI" },
-      push: { name: "新版本的代码" },
-      old: "旧版本",
-      new: "新版本",
-      parts: ["服务端", "CLI", "页面"],
-      layer: {
-        name: "HMR 层",
-        note: "不换，一直在",
-        keeps: ["打开的终端", "SSH 连接", "数据库", "正在做的 Task"],
-      },
-      lines: { "old>layer": "交出", "layer>new": "接上", "old>new": "切换", "new>old": "退回" },
-      held: "等着",
-      tasks: "新版本接不上正在做的 Task 时，它会先停下，再自动接着做。",
-    },
-    /** Part 4: how to take part, and which Skill for what. */
-    takePart: {
-      title: "参与开发",
-      steps: ["复制 Prompt", "粘贴给编程 Agent", "说说你想改什么"],
-      /** Under the second and the third step. */
-      tools: "Claude Code、Codex、Cursor",
-      example: "修一个问题，或者加一个应用",
-      copy: "复制开发安装 Prompt",
-      copied: "已复制",
-      preview: "看看里面写了什么",
-      tasks: "我想……",
-      readers: "谁来做",
-      similar: (name: string) => `${name} 容易和谁弄混`,
-      unlike: "容易弄混的",
-    },
-    /** Part 3: the features and what they are made of, one tree at a time. */
-    structure: {
-      title: "内部结构",
-      trees: "选一种看法",
+      views: "选一张清单",
       tabs: {
-        features: "按功能看",
+        features: "按功能",
         code: "代码",
         cli: "CLI 命令",
         data: "数据文件夹",
         skills: "Skill",
+        defaults: "默认设置",
+        versions: "版本号",
+        docs: "文档",
       },
+      /** In a job of a release that a person does. */
+      byHand: "人来做",
       /** How big the tree is, in words. */
       amount: {
         code: (n: number) => `${n} 个包和库`,
@@ -952,7 +913,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       all: "显示全部",
       /** The table of the features. */
       byFeature: {
-        table: "每个功能由什么组成，怎么用，有没有文档",
+        table: "每组功能由什么组成，有没有文档",
         feature: "功能",
         made: "由什么组成",
         documents: "文档写给",
@@ -981,7 +942,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         characters: (n: string) => `${n} 字符`,
         skill: (always: string, used: string, further: string | null) =>
           `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
-        shares: "代码行数",
         shared: "所有功能共用",
       },
       features: "功能",
@@ -1001,15 +961,20 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     /** The repositories' own part: names and arrows of the diagram, heads of the panel. */
     repositories: {
-      title: "仓库",
+      title: "仓库与参与开发",
+      /** The way to a first change: a button, and what to do with what it copied. */
+      begin: {
+        copy: "复制开发安装 Prompt",
+        steps: ["粘贴给编程 Agent", "说说你想改什么"],
+        preview: "看看写了什么",
+      },
       blocks: {
         extensions: "插件和应用",
         evaluation: "评测和自进化",
         protocols: "协议",
         community: "社区",
-        product: "产品",
       },
-      /** What each is, in a word or two; one without stands under its own name. */
+      /** What each is, in a word or two; its name on GitHub is in the panel. */
       names: {
         "penguin-harness": "PenguinHarness",
         "penguin-remote-client": "远程访问客户端",
@@ -1039,30 +1004,24 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         methods: "登记算法",
         builtIn: "内置",
         library: "用于",
-        check: "检查 RFC",
+        check: "检查",
         reach: "连接",
       },
       /** What in the product takes it in. */
       ports: {
-        install: { name: "插件市场", note: "装应用和插件" },
-        builtIn: { name: "自进化工作台", note: "评测和改进 Agent" },
-        library: { name: "模型请求", note: "接入各家模型" },
+        install: "插件市场",
+        builtIn: "自进化工作台",
+        library: "模型请求",
       },
       accepts: "收什么",
       reaches: "怎样到用户手里",
       skills: "开发用的 Skill",
+      similar: (name: string) => `${name} 容易和谁弄混`,
+      unlike: "容易弄混的",
       folders: "从哪里看起",
       copy: "复制贡献 Prompt",
       github: "在 GitHub 上打开",
       elsewhere: (repository: string) => `在 ${repository}`,
-    },
-    know: {
-      title: "值得知道",
-      views: "选一张表",
-      byHand: "人来做",
-      defaults: { title: "需要留意的默认情况" },
-      versions: { title: "版本号与发布" },
-      docs: { title: "三种文档" },
     },
     copied: "已复制",
     item: "发布中的一步",

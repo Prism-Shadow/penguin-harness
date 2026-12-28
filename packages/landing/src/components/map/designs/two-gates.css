@@ -1,0 +1,147 @@
+/* The call goes through two open doors on one line; a refusal takes the way back below. */
+.dg-gates-between {
+  display: grid;
+  min-width: 0;
+  align-items: end;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr auto auto;
+}
+/* One bracket over both doors: it holds for the two. */
+.dg-gates-between > p {
+  display: flex;
+  width: 50%;
+  align-items: center;
+  margin: 0 auto 0.375rem;
+  color: var(--dg-accent-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: 0.75rem;
+  grid-area: 1 / 1 / 2 / -1;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.dg-gates-between > p::before,
+.dg-gates-between > p::after {
+  height: 0.5rem;
+  flex: 1;
+  border: solid var(--dg-accent);
+  border-width: 1.5px 0 0 1.5px;
+  border-top-left-radius: 6px;
+  content: "";
+  translate: 0 0.25rem;
+}
+.dg-gates-between > p::after {
+  border-width: 1.5px 1.5px 0 0;
+  border-radius: 0 6px 0 0;
+}
+.dg-gates-gate {
+  position: relative;
+  display: grid;
+  width: 9rem;
+  max-width: calc(100% - 0.375rem);
+  padding: 0.5rem 0.25rem;
+  border: 1.5px solid var(--dg-accent);
+  border-radius: 10px;
+  background: var(--dg-accent-fill);
+  grid-area: 2 / 1;
+  justify-items: center;
+  justify-self: center;
+}
+.dg-gates-gate + .dg-gates-gate {
+  grid-column: 2;
+}
+.dg-gates-gate b {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.dg-gates-gate svg {
+  position: relative;
+  z-index: 1;
+  height: 5.25rem;
+  margin: 0.25rem 0;
+}
+.dg-gates-gate > span {
+  color: var(--dg-accent-ink);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  text-align: center;
+}
+.dg-gates-gate:has(+ .dg-gates-gate)::after {
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 1px);
+  height: 0.9375rem;
+  border-left: 1.5px solid var(--dg-line);
+  content: "";
+}
+.dg-gates svg :is(path, circle) {
+  fill: none;
+  stroke: var(--dg-accent);
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.dg-gates svg .dg-gates-leaf {
+  fill: var(--map-raised);
+}
+.dg-gates svg circle {
+  fill: var(--dg-accent);
+}
+/* Over the gates and behind the doors, at half their height. */
+.dg-gates-between > .dg-gates-call {
+  z-index: 1;
+  margin-bottom: 4rem;
+  grid-area: 2 / 1 / 3 / -1;
+}
+.dg-gates-name {
+  margin: 0 calc(75% + 4.5rem) 4.75rem 0;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  grid-area: 2 / 1 / 3 / -1;
+  line-height: 1.125rem;
+  text-align: center;
+}
+/* The way back starts under both doors. */
+.dg-gates-between > .dg-gates-back {
+  height: 1.25rem;
+  margin-right: 25%;
+  grid-area: 3 / 1 / 4 / -1;
+}
+.dg-gates .dg-gates-back::before {
+  height: calc(100% - 5px);
+  border-right: 1.5px solid var(--at);
+  border-bottom: 1.5px solid var(--at);
+  border-top: 0;
+}
+.dg-gates-refused {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  grid-area: 4 / 1 / 5 / -1;
+  line-height: 1.125rem;
+  margin-right: 25%;
+  text-align: center;
+  text-wrap: balance;
+}
+@media (max-width: 767px) {
+  /* Room for the head of the arrow. */
+  .dg-gates-between {
+    padding-right: 0.5rem;
+  }
+  .dg-gates-between > .dg-gates-call {
+    margin-right: -0.5rem;
+  }
+  .dg-gates-gate {
+    padding-inline: 0;
+  }
+  .dg-gates-refused {
+    margin: 0 0 0 0.5rem;
+  }
+  .dg-gates-between > p {
+    width: auto;
+  }
+  .dg-gates-between > p::before,
+  .dg-gates-between > p::after,
+  .dg-gates-name {
+    display: none;
+  }
+}

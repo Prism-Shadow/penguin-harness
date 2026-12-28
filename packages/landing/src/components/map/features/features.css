@@ -1,53 +1,40 @@
-/** The block diagram: tinted blocks, white boxes in them; the fourth group stands at the side. */
+/**
+ * The whole picture: the loop in the middle, a group at each side of it. Grey boxes, and the
+ * accent for what turns.
+ */
 .ft {
   display: grid;
-  gap: 0.75rem;
-  grid-template-columns: minmax(0, 1fr) 15.5rem;
-}
-.ft-group,
-.ft-base {
-  padding: 0.625rem 0.75rem 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--g) 22%, var(--map-line));
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--g) 7%, var(--map-land));
+  grid-template-areas:
+    "manage manage manage manage manage"
+    "down down down down down"
+    "talk left loop right side"
+    "up up up up up"
+    "core core core core core";
+  grid-template-columns: 11rem 5.75rem minmax(0, 1fr) 5.75rem 15.75rem;
 }
 .ft-group {
-  display: flex;
-  flex-direction: column;
-  grid-column: 1;
-}
-.ft-group:nth-of-type(4) {
-  grid-area: 1 / 2 / 4 / 3;
+  --g: var(--dg-ink);
+  min-width: 0;
 }
 .ft h3 {
-  padding: 0 0.25rem 0.375rem;
+  color: var(--dg-ink);
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.25rem;
 }
-.ft-group h3 {
-  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
-}
 .ft-group ul {
   display: grid;
-  flex: 1;
-  gap: 0.625rem;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-}
-.ft-group:nth-of-type(4) ul {
   gap: 0.5rem;
-  grid-auto-flow: row;
-  grid-auto-rows: 1fr;
 }
 .map .ft-tile {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
   width: 100%;
   height: 100%;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--g) 16%, var(--map-line));
+  min-height: 3.25rem;
+  align-items: center;
+  padding: 0.375rem 0.625rem;
+  gap: 0.625rem;
+  border: 1.5px solid var(--map-line);
   border-radius: 10px;
   background: var(--map-raised);
   text-align: left;
@@ -56,187 +43,362 @@
     border-color 150ms ease-out,
     box-shadow 150ms ease-out;
 }
-.ft-tile:hover,
-.ft-tile[aria-pressed="true"] {
-  border-color: var(--g);
+.ft-tile > span {
+  min-width: 0;
 }
-.ft-tile:hover {
-  box-shadow: var(--map-shadow);
-}
-.ft-tile[aria-pressed="true"] {
-  box-shadow: 0 0 0 1px var(--g);
-}
-.ft-name {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.ft-name svg {
-  width: 1.125rem;
-  height: 1.125rem;
+.ft-tile > svg {
+  width: 1.25rem;
+  height: 1.25rem;
   flex-shrink: 0;
-  color: var(--g);
+  color: var(--dg-ink);
 }
-.ft-name strong {
+.ft :is(.ft-tile, .ft-model, .ft-trace):is(:hover, [aria-pressed="true"]) {
+  border-color: var(--dg-accent);
+}
+.ft-tile[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--dg-accent);
+}
+.ft-tile:is(:hover, [aria-pressed="true"]) > svg {
+  color: var(--dg-accent);
+}
+.ft-tile strong {
+  display: block;
   font-size: 0.9375rem;
   font-weight: 600;
-  line-height: 1.5rem;
-  white-space: nowrap;
+  line-height: 1.25rem;
 }
 .ft-line {
   display: block;
-  margin-top: 0.125rem;
   color: var(--map-muted);
   font-size: 0.8125rem;
   line-height: 1.125rem;
-  text-wrap: balance;
 }
 
-.ft-group:not(:nth-of-type(4)) .ft-tile {
-  min-height: 4rem;
+/* ---------- The groups at the four sides ---------- */
+:is([data-group="manage"], [data-group="core"]) {
+  display: grid;
+  align-items: center;
+  padding: 0.75rem;
+  border-radius: 14px;
+  background: var(--dg-fill);
+  grid-template-columns: 4.5rem minmax(0, 1fr);
 }
-/* One feature by its parts: across the whole width, many small boxes. */
-.ft-group[data-parts] {
-  grid-column: 1 / -1;
+:is([data-group="manage"], [data-group="core"]) > h3 {
+  padding-left: 0.25rem;
 }
-.ft-group h3 button {
+:is([data-group="manage"], [data-group="core"]) > ul {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+[data-group="manage"] {
+  grid-area: manage;
+}
+[data-group="core"] {
+  grid-area: core;
+}
+:is([data-group="talk"], [data-group="sidebar"]) {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem;
+  border-radius: 14px;
+  background: var(--dg-fill);
+}
+:is([data-group="talk"], [data-group="sidebar"]) > h3 {
+  padding: 0 0.25rem 0.5rem;
+}
+:is([data-group="talk"], [data-group="sidebar"]) > ul {
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+[data-group="talk"] {
+  grid-area: talk;
+}
+[data-group="sidebar"] {
+  grid-area: side;
+}
+[data-group="talk"] .ft-tile {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+/* ---------- How they meet the loop ---------- */
+.ft-ways {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.75rem;
+}
+.ft-at-talk {
+  grid-area: left;
+}
+.ft-at-sidebar {
+  grid-area: right;
+}
+.ft .ft-lying {
+  flex: none;
+}
+.ft .ft-lying > span {
+  padding-inline: 0.125rem;
+}
+.ft .ft-standing {
+  display: none;
+}
+/* A standing line has its words at its side. */
+.ft .dg-arrow:is([data-to="down"], [data-to="up"]) > span {
+  position: absolute;
+  top: 50%;
+  left: 1.375rem;
+  padding: 0;
+  translate: 0 -50%;
+  white-space: nowrap;
+}
+.ft .ft-way {
+  min-height: 2.125rem;
+  justify-self: center;
+}
+.ft-way[data-to="down"] {
+  grid-area: down;
+}
+.ft-way[data-to="up"] {
+  grid-area: up;
+}
+
+/* ---------- The loop ---------- */
+.ft-loop {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 0.625rem 0.875rem 0.875rem;
+  border: 1.5px dashed var(--dg-accent);
+  border-radius: 16px;
+  background: var(--map-raised);
+  grid-area: loop;
+}
+.ft-loop > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+  gap: 0 0.75rem;
+}
+.ft-loop > h3 small {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.map .ft h3 button {
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
   font-weight: 600;
   cursor: pointer;
 }
-.ft-group h3 button:is(:hover, [aria-pressed="true"]) {
+.map .ft .ft-engine {
+  color: var(--dg-accent-ink);
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+.ft h3 button:is(:hover, [aria-pressed="true"]) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.ft-group h3 svg {
+.ft h3 svg {
   width: 0.875rem;
   height: 0.875rem;
 }
-
-/* ---------- What all features share ---------- */
-.ft-base {
-  --g: var(--map-muted);
+.ft-round {
   display: grid;
+  flex: 1;
+  grid-template-columns: 8rem minmax(5.5rem, 1fr) 19rem;
+}
+.map .ft-model {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  grid-column: 1 / -1;
-  grid-template-columns: 6.5rem minmax(0, 1fr);
-}
-.ft .ft-base h3 {
-  padding-bottom: 0;
-}
-.ft-base ul {
-  display: grid;
-  gap: 0.625rem;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-.map .ft-base button {
-  width: 100%;
-  height: 2.25rem;
-  border: 1px solid var(--map-line);
-  border-radius: 8px;
-  background: var(--map-raised);
-  font-size: 0.875rem;
-  font-weight: 500;
+  justify-content: center;
+  padding: 0.75rem;
+  gap: 0.25rem;
+  border: 1.5px solid var(--dg-line);
+  border-radius: 12px;
+  background: var(--dg-fill);
   cursor: pointer;
 }
-.ft-base button:is(:hover, [aria-pressed="true"]) {
-  border-color: var(--map-muted);
+.ft-model svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-bottom: 0.25rem;
 }
-
-/* ---------- How big it is ---------- */
-.ft-numbers {
-  display: grid;
-  margin-top: 1.75rem;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+.ft-model b,
+.ft-tools > b {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5rem;
 }
-.ft-numbers li + li {
-  border-left: 1px solid var(--map-line);
+.ft-model small {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  text-wrap: balance;
 }
-.ft-numbers a {
+.ft .ft-between {
+  gap: 1.125rem;
+}
+.ft-between p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  color: var(--dg-accent-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+}
+.ft-between p svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+.ft-tools {
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1.5px solid var(--dg-line);
+  border-radius: 12px;
+  background: var(--dg-fill);
+}
+.ft-tools > b {
   display: block;
   text-align: center;
 }
-.ft-numbers strong {
-  display: block;
-  font-size: 2.25rem;
+.ft-hands {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 0.25rem 0 0.5rem;
+  gap: 0.25rem 1rem;
+}
+.ft-hands li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+}
+.ft-hands svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--dg-ink);
+}
+[data-group="tools"] > h3 {
+  margin-bottom: 0.375rem;
+}
+[data-group="tools"] > ul {
+  gap: 0.375rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.map [data-group="tools"] .ft-tile {
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  gap: 0.5rem;
+  border-radius: 8px;
+}
+[data-group="tools"] .ft-tile > svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+[data-group="tools"] .ft-tile strong {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.ft .ft-writes {
+  min-height: 1.25rem;
+  align-self: center;
+  flex: none;
+}
+.map .ft-trace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.75rem;
+  gap: 0.5rem;
+  border: 1.5px solid var(--dg-line);
+  border-radius: 10px;
+  background: var(--dg-fill);
+  cursor: pointer;
+}
+.ft-trace svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--dg-ink);
+}
+.ft-trace b {
   font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 2.75rem;
 }
-.ft-numbers span {
+.ft-trace small {
   color: var(--map-muted);
-}
-.ft-numbers a:hover strong {
-  color: var(--map-lit-ink);
+  font-size: 0.8125rem;
 }
 
 @media (max-width: 1100px) {
   .ft {
-    grid-template-columns: minmax(0, 1fr) 14rem;
+    grid-template-columns: 8.5rem 4.5rem minmax(0, 1fr) 4.5rem 11.5rem;
   }
-  .ft-group:is(:nth-of-type(2), :nth-of-type(3)) ul {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+  .ft-round {
+    grid-template-columns: 6rem minmax(4.5rem, 1fr) 15.25rem;
   }
-  .ft-group:is(:nth-of-type(2), :nth-of-type(3)) li {
-    grid-column: span 2;
+  .ft-hands {
+    gap: 0.25rem 0.75rem;
   }
-  .ft-group[data-parts] ul {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  /* Five boxes: three, and two that share the row beneath. */
-  .ft-group:is(:nth-of-type(2), :nth-of-type(3)) li:nth-child(n + 4) {
-    grid-column: span 3;
+  .map [data-group="tools"] .ft-tile {
+    padding-inline: 0.375rem;
+    gap: 0.375rem;
   }
 }
+/* On a phone everything stands in one column, in the order one meets it. */
 @media (max-width: 767px) {
   .ft {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ft-group:nth-of-type(n) {
     display: block;
-    grid-area: auto;
   }
-  .ft-group:nth-of-type(n) ul {
-    grid-auto-flow: row;
+  :is([data-group="manage"], [data-group="core"]) {
+    display: block;
+  }
+  .ft .ft-group:not([data-group="tools"]) > h3 {
+    padding: 0 0.25rem 0.5rem;
+  }
+  .ft .ft-group > ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ft-group:nth-of-type(n) li:nth-child(n) {
-    grid-column: auto;
-  }
-  .ft-group:nth-of-type(n):not([data-parts]) li:nth-child(5) {
+  .ft-group:not([data-group="tools"]) li:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
-  .map .ft-tile {
-    padding-inline: 0.625rem;
+  .ft .ft-lying {
+    display: none;
   }
-  .ft-base {
-    grid-template-columns: minmax(0, 1fr);
+  .ft .ft-standing {
+    display: block;
+    min-height: 2.5rem;
+    flex: none;
   }
-  .ft .ft-base h3 {
-    padding-bottom: 0.5rem;
+  .ft .ft-ways {
+    align-items: center;
+    flex-direction: row;
+    justify-content: center;
+    /* Room for the words beside each line. */
+    padding-right: 4rem;
+    gap: 7.5rem;
   }
-  .ft-base ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .ft .ft-between {
+    /* The words of the way back need more room at its right. */
+    padding-right: 5.5rem;
   }
-  .ft-base li:last-child {
-    grid-column: 1 / -1;
+  .ft-between p {
+    display: none;
   }
-  .ft-numbers {
-    gap: 1.25rem 0;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .ft .ft-way {
+    display: block;
+    margin: 0 auto;
+    translate: -3rem 0;
   }
-  .ft-numbers li:nth-child(n) {
-    border: 0;
-  }
-  .ft-numbers li:first-child {
-    grid-column: 1 / -1;
-  }
-  .ft-numbers strong {
-    font-size: 1.75rem;
-    line-height: 2.25rem;
+  .ft-round {
+    display: flex;
+    flex-direction: column;
   }
 }

@@ -7,6 +7,8 @@ export interface MapState {
   nodes: NodeIndex;
   /** What is written about each feature; none until the late chunk is there. */
   documents: AtlasIndex["documents"] | undefined;
+  /** What each Skill is for, and what it is easily taken for; with the late chunk as well. */
+  guide: AtlasIndex["guide"] | undefined;
   /** A place's id, or `<part>:<own id>` for something only a part draws (lib/map/items.ts). */
   selected: string | null;
   /** Chooses it, or lets go of it when it is chosen already. */
