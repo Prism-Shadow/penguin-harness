@@ -161,6 +161,10 @@ export interface LibraryPlugin {
   composerDescription?: string;
   composerDescriptionZh?: string;
   composerCommand?: string;
+  /** The modes it does not go with, as this card names them; kept only beside `composerMode`. */
+  composerExcludes?: string[];
+  /** Where it says that its work is under way (PluginCard.composerStateFile); kept only beside `composerMode`. */
+  composerStateFile?: string;
   /** The MCP servers the plugin contributes, each with its full list of setup keys; [] when none. */
   mcpServers: PluginMcpServer[];
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`, optional). */
@@ -631,6 +635,10 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
         )
       : {}),
     ...(composerMode && card.composerCommand ? { composerCommand: card.composerCommand } : {}),
+    ...(composerMode && card.composerExcludes ? { composerExcludes: card.composerExcludes } : {}),
+    ...(composerMode && card.composerStateFile
+      ? { composerStateFile: card.composerStateFile }
+      : {}),
     ...(workbenches.length > 0 ? { workbenches } : {}),
     mcpServers,
     ...(quickStart !== undefined ? { quickStart } : {}),

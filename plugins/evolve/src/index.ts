@@ -34,6 +34,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         composerDescriptionZh:
           "运行 RSI Loop：结果会打分、改进、重考，考得更好 Agent 才升级。比普通回答慢得多，花费高出许多倍。",
         composerCommand: "evolve",
+        composerStateFile: "EVOLVE.json",
         quickStart: {
           prompt:
             "Write a refund bot for a small regional train line: bot.py, offline, Python standard library only. Each line the traveler types gets one reply, and the bot remembers what was said before.\n\nThe refund fee depends on the time left before departure: free with 7 days or more; 10% of the fare with 48 hours or more but less than 7 days; 25% with 24 hours or more but less than 48 hours; 50% with less than 24 hours. Round each ticket's fee to the nearest 50 cents. When there is a fee, it is at least $5.\n\nTravelers write casually, change their minds, and ask about two tickets at once. Tell them the total fee and how much they get back. If something is missing, ask for it.\n\nKeep the code short enough that I can read it.",

@@ -1153,7 +1153,14 @@ export function ChatInput({
     switches?.onChange(names);
   };
   const flipMode = (name: string) => {
-    if (switches) changeModes(toggled(switches.on, name));
+    if (switches) changeModes(toggled(switches.on, name, switches.modes));
+  };
+  /** Which of the menu's modes one does not go with, in words; undefined for none. */
+  const notWith = (mode: PromptMode): string | undefined => {
+    const others = [...(switches?.modes ?? []), ...(switches?.offers ?? [])].filter((other) =>
+      mode.excludes?.includes(other.name),
+    );
+    return others.length > 0 ? S.chat.modeNotWith(others.map((o) => o.title)) : undefined;
   };
   /** The modes as of the latest render, for an install that answers after it. */
   const latestModes = useRef(switches);
@@ -1165,7 +1172,8 @@ export function ChatInput({
   const addMode = (name: string) => {
     void switches?.install?.(name).then((installed) => {
       const now = latestModes.current;
-      if (installed && now && !now.on.includes(name)) changeModes([...now.on, name]);
+      if (!installed || !now || now.on.includes(name)) return;
+      changeModes(toggled(now.on, name, [...now.modes, ...(now.offers ?? [])]));
     });
   };
   /**
@@ -1665,7 +1673,7 @@ export function ChatInput({
           modeName: mode.name,
           run: () => {
             clearInput();
-            switches.onChange(toggled(switches.on, mode.name));
+            switches.onChange(toggled(switches.on, mode.name, switches.modes));
           },
         });
       }
@@ -2940,6 +2948,7 @@ export function ChatInput({
                     glyph: modeGlyph(mode),
                     label: mode.title,
                     description: mode.description,
+                    limit: notWith(mode),
                     on: switches.on.includes(mode.name),
                   }))}
                   onToggle={flipMode}

@@ -44,6 +44,10 @@
       "types": "./dist/cli-commands.d.ts",
       "import": "./dist/cli-commands.js"
     },
+    "./composer-modes": {
+      "types": "./dist/composer-modes.d.ts",
+      "import": "./dist/composer-modes.js"
+    },
     "./config": {
       "types": "./dist/config.d.ts",
       "import": "./dist/config.js"

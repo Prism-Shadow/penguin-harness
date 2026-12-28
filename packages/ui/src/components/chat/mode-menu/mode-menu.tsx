@@ -25,6 +25,8 @@ export interface ModeMenuItem {
   glyph: ReactNode;
   label: string;
   description: string;
+  /** What it does not go with, on a line of its own under the description behind the "?". */
+  limit?: string | undefined;
 }
 
 export interface ModeMenuProps {
@@ -83,7 +85,12 @@ export function ModeMenu({
           size="row"
           glyph={mode.glyph}
           label={mode.label}
-          info={<span className={WORDS}>{mode.description}</span>}
+          info={
+            <>
+              <span className={WORDS}>{mode.description}</span>
+              {mode.limit !== undefined && <span className={`${WORDS} mt-1`}>{mode.limit}</span>}
+            </>
+          }
           checked={mode.on}
           onChange={() => onToggle(mode.name)}
           disabled={held}

@@ -14,6 +14,8 @@
 - Task 运行期间的改动从下一条消息起生效，菜单会说明。已在排队的消息保持发送时的模式。
 - 计划模式从 **+** 菜单移到这里。
 - 卡片设了 `composerMode` 的插件就是一种模式，不论它带哪些钩子。`composerTitle` 与 `composerDescription`（及其 `Zh` 形式）给出菜单里的名称和说明。
+- 卡片的 `composerExcludes` 写明与它不能同时开着的模式：打开其中一个会关闭另一个，所有客户端与 `penguin chat` 一致，双方的“?”都写明这一点。`composerStateFile` 让模式说明自己的工作仍在后台进行，停止之前不能打开另一个。
+- 归档的对话要先取消归档，才能更改模式。
 - 三个时机的钩子命令都会收到 `modes`，即开着的模式的名称。
 - `PATCH /api/sessions/:id` 和创建 Session 接受 `modes`，`SessionInfo` 返回它，事件 `session_modes` 通知变化。Task 请求里的 `promptHooks` 只对那一条消息代替这些模式。
 - `penguin chat` 的 `/plan` 等模式命令改的是同一份列表。`penguin run` 新增可重复的 `--mode <name>`。

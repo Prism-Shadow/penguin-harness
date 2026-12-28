@@ -207,7 +207,10 @@ export interface SessionPatchRequest {
   /**
    * The conversation modes that are to be on, the whole list: names of mode plugins
    * (`PluginItem.composerMode`). 409 `mode_not_installed` for one to be turned on that the Agent
-   * does not have. A Task that is running goes on as it began; the next one runs with these.
+   * does not have. Modes that do not go together (`PluginItem.composerExcludes`) are never on at
+   * once: the one turned on turns the other off, so read the answer's `modes`; 409 `modes_exclude`
+   * for two turned on at once, `mode_under_way` (`details.running`) while the other's work goes
+   * on, `session_archived` for an archived Session. A Task that is running goes on as it began; the next one runs with these.
    * Announced as `session_modes`.
    */
   modes?: string[];

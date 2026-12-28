@@ -7,6 +7,7 @@
  * - The composer-mode plugins the Agent lacks are offered to add instead, in library order; a
  *   plugin with hooks but no composer mode is never offered.
  * - A mode the Agent no longer has is not shown as on.
+ * - Turning a mode on turns off the ones it does not go with, and no other.
  */
 import { describe, expect, it } from "vitest";
 import type {
@@ -81,9 +82,16 @@ describe("the composer modes offered for install", () => {
 
 describe("the modes shown as on", () => {
   it("leave out one the Agent no longer has", () => {
-    const on = toggled(toggled([], "plan"), "review");
+    const modes = [mode("plan"), mode("review")];
+    const on = toggled(toggled([], "plan", modes), "review", modes);
     expect(on).toEqual(["plan", "review"]);
     expect(offered(on, [mode("plan")])).toEqual(["plan"]);
-    expect(toggled(on, "plan")).toEqual(["review"]);
+    expect(toggled(on, "plan", modes)).toEqual(["review"]);
+  });
+
+  it("turn off the ones a newly picked one does not go with, and no other", () => {
+    const modes = [mode("plan"), mode("loop"), { ...mode("split"), excludes: ["loop"] }];
+    expect(toggled(["loop", "plan"], "split", modes)).toEqual(["plan", "split"]);
+    expect(toggled(["plan", "split"], "split", modes)).toEqual(["plan"]);
   });
 });

@@ -744,6 +744,8 @@ export interface PluginItem {
   composerDescriptionZh?: string;
   /** Optional slash name contributed by this mode. */
   composerCommand?: string;
+  /** The library's modes this one does not go with, whichever of the two declares it: turning one on turns the other off. Absent for none, and from a server that predates the field. */
+  composerExcludes?: string[];
   /** The card's `defaultInstall`: every new Agent gets the plugin (see `AgentCreateRequest.defaultPlugins`); absent on a server that predates the field, and for a plugin an admin installed. */
   defaultInstall?: true;
   /** The MCP servers the plugin installs into an Agent's `tools.mcpServers` (its mcpServers contributions); `[]` without any. */

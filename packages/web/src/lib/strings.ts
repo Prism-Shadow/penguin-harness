@@ -5850,6 +5850,13 @@ export const zh = {
     /** The menu's note after a change during a run, and while a goal is engaged. */
     modesNextMessage: "下一条消息起生效。",
     modesGoal: "目标模式不使用对话模式。",
+    /** Behind a mode's "?": the modes that are never on beside it. Turning one on turns the other off. */
+    modeNotWith: (titles: string[]): string => `不能和${titles.join("、")}同时开启。`,
+    /** Why no mode was changed. */
+    modesArchived: "这个对话已归档，取消归档后才能更改模式。",
+    /** Why a mode was not turned on: another one, which it does not go with, is still at work here. */
+    modeUnderWay: (running: string, wanted: string): string =>
+      `${running}还在这个对话里运行。先停止它，再打开${wanted}。`,
     /** The notice above the composer when goal mode is engaged on an Agent without the goal plugin, and its install button. */
     goalPluginMissing: "目标模式需要 goal 插件：安装到此 Agent 后即可发起目标。",
     goalPluginInstall: "安装到此 Agent",

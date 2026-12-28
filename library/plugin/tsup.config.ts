@@ -8,6 +8,7 @@ export default defineConfig({
     "src/cli/index.ts",
     "src/cli-command-caller.ts",
     "src/cli-commands.ts",
+    "src/composer-modes.ts",
     "src/config.ts",
     "src/config-page.ts",
     "src/direct-install.ts",

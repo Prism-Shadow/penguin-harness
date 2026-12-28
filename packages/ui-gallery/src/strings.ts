@@ -733,7 +733,12 @@ export const zh = {
       modesLabel: "对话模式",
       modes: [
         { name: "review", label: "自动复核", description: "给出回答之前先复核一遍" },
-        { name: "branches", label: "两案并行", description: "同时做两个版本再比较" },
+        {
+          name: "branches",
+          label: "两案并行",
+          description: "同时做两个版本再比较",
+          limit: "不能和自动复核同时开启。",
+        },
         { name: "sources", label: "附上出处", description: "查证所说的内容并附上链接" },
       ],
       modeAdd: "添加",

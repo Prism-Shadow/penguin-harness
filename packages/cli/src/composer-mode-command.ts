@@ -31,7 +31,7 @@ export async function composerModeCommand(
   projectId: string,
   agentId: string,
   line: string,
-): Promise<{ name: string; command: string; body: string } | null> {
+): Promise<{ name: string; command: string; body: string; excludes: string[] } | null> {
   const token = /^\/([a-z][a-z0-9-]*)(?:\s+([\s\S]*))?$/.exec(line);
   if (!token || builtins.has(token[1]!)) return null;
   const command = token[1]!;
@@ -46,5 +46,7 @@ export async function composerModeCommand(
   );
   if (installed.skills.some((s) => s.name === command)) return null;
   const mode = candidates.find((p) => installed.hooks.some((h) => h.name === p.name));
-  return mode ? { name: mode.name, command, body: token[2] ?? "" } : null;
+  if (!mode) return null;
+  const { name, composerExcludes: excludes = [] } = mode;
+  return { name, command, body: token[2] ?? "", excludes };
 }

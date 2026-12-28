@@ -119,6 +119,7 @@ import {
   serializeAgentWorkbenches,
 } from "@prismshadow/penguin-library-workbench/migrate";
 import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
+import { composerModeRules } from "../composer-modes.js";
 import type { PluginLibrary } from "../library-module.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "../plugin-uninstall.js";
 import { pluginDataOn } from "../plugin-data.js";
@@ -197,13 +198,21 @@ async function refusingTakenNames<T>(install: () => Promise<T>): Promise<T> {
  * must not hold up the conversation's own history.
  */
 async function libraryResponse(library: PluginLibrary): Promise<PluginLibraryResponse> {
+  const plugins = await library.current();
+  const rules = composerModeRules(plugins);
   return {
     penguinVersion: VERSION,
-    groups: groupPlugins(await library.current()).map((group) => ({
+    groups: groupPlugins(plugins).map((group) => ({
       id: group.id,
       title: group.title,
       ...(group.titleZh !== undefined ? { titleZh: group.titleZh } : {}),
-      plugins: group.plugins.map(toPluginItem),
+      plugins: group.plugins.map((plugin) => {
+        const excludes = [...(rules.get(plugin.name)?.excludes ?? [])];
+        return {
+          ...toPluginItem(plugin),
+          ...(excludes.length > 0 ? { composerExcludes: excludes } : {}),
+        };
+      }),
     })),
   };
 }

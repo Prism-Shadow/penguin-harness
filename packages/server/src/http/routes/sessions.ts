@@ -29,6 +29,8 @@ import type {
 import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { systemClock } from "@prismshadow/penguin-library-sys";
+import { composerModeRules } from "@prismshadow/penguin-library-plugin/composer-modes";
+import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
@@ -143,6 +145,8 @@ export interface SessionsRouteDeps {
   sessionService: SessionService;
   sessionSources: SessionOrigins;
   sessionsRepo: SessionIndex;
+  /** What the modes of a conversation say of each other (session-modes.ts). */
+  pluginLibrary: PluginLibrary;
   traceService: Traces;
   workspaceFiles: WorkspaceFiles;
   /** Opens a Workspace file's directory in the machine's file manager (the reveal route). */
@@ -228,8 +232,9 @@ import type { OrgService } from "@prismshadow/penguin-library-organization/runti
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
 import { sessionTitle } from "@prismshadow/penguin-library-session/session-title";
 import {
-  assertModesInstalled,
   parseModes,
+  settleModes,
+  type ModeDeps,
 } from "@prismshadow/penguin-library-session/runtime/session-modes";
 
 /** Max path count and per-path length for a single files/stat check (message file-card candidates never exceed this scale). */
@@ -809,6 +814,11 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   return app;
 }
 
+const modeDepsOf = (deps: SessionsRouteDeps): ModeDeps => ({
+  root: deps.config.root,
+  rules: async () => composerModeRules(await deps.pluginLibrary.current({ recent: true })),
+});
+
 /** Agent-level entry: /api/projects/:p/agents/:a/sessions. */
 export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -907,9 +917,9 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       "source",
       ["cli"] as const,
     );
-    const modes = parseModes(body.modes);
-    if (modes !== undefined)
-      await assertModesInstalled(deps.config.root, { projectId, agentId }, modes);
+    const askedModes = parseModes(body.modes);
+    const modes =
+      askedModes && (await settleModes(modeDepsOf(deps), { projectId, agentId }, askedModes));
     let workspace = optionalString(body, "workspace", { minLen: 1, label: "workspace" });
     if (workspace !== undefined) {
       // An explicitly specified Workspace must be an existing directory (never auto-created); reachability is determined by file permissions.
@@ -1011,7 +1021,15 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         "This Session is in no list (a subagent or company Session), so it cannot be archived or unarchived.",
       );
     }
-    if (modes !== undefined) await assertModesInstalled(deps.config.root, row, modes);
+    // An archived Session is put away: there is nothing to switch until it is unarchived.
+    if (modes !== undefined && row.archivedAt && archived !== false) {
+      throw new HttpError(
+        409,
+        "session_archived",
+        "This conversation is archived, so its modes cannot change. Unarchive it first.",
+      );
+    }
+    const nextModes = modes && (await settleModes(modeDepsOf(deps), row, modes));
     let updated: SessionRow = { ...row };
     if (title !== undefined) {
       // Manual renaming takes priority over auto-generation: TitleGenerator only ever replaces the fallback title it wrote itself, never a manual rename.
@@ -1044,14 +1062,14 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       deps.manager.setThinkingLevel(row.sessionId, thinkingLevel);
       updated = { ...updated, thinkingLevel };
     }
-    if (modes !== undefined) {
+    if (nextModes !== undefined) {
       // The next run reads the row (SessionManager.launchTask); one under way goes on as it began.
-      deps.sessionsRepo.updateModes(row.sessionId, modes);
-      updated = { ...updated, modes };
+      deps.sessionsRepo.updateModes(row.sessionId, nextModes);
+      updated = { ...updated, modes: nextModes };
       deps.projectEvents.notifyProjectUsers(row.projectId, {
         type: "session_modes",
         sessionId: row.sessionId,
-        modes,
+        modes: nextModes,
       } satisfies SessionServiceEvent);
     }
     if (archived !== undefined) {
@@ -2171,6 +2189,7 @@ export class SessionApiRoutes {
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
   @Use() private readonly clock!: Clock;
+  @Use() private readonly pluginLibrary!: PluginLibrary;
   /** Optional for trees without the model tools group: every model then gets the chat probe. */
   @Use() private readonly toolModelBindings?: ToolModelBindings;
   @Bind("session-api.model-oauth-callback") modelOauthCallbackRoutes!: Hono<AppEnv>;
@@ -2215,6 +2234,7 @@ export class SessionApiRoutes {
       sessionService,
       sessionSources: this.sources,
       sessionsRepo,
+      pluginLibrary: this.pluginLibrary,
       traceService: this.traces,
       workspaceFiles: this.workspaceFiles,
       fileReveal: this.fileReveal,

@@ -88,6 +88,17 @@ export interface PluginCard {
   composerDescriptionZh?: string;
   /** Optional slash name for this composer mode, without the leading slash. */
   composerCommand?: string;
+  /**
+   * The composer modes, by plugin name, this one does not go with. One side's word is enough:
+   * turning either on turns the other off. A name the library does not have means nothing.
+   */
+  composerExcludes?: string[];
+  /**
+   * For a mode whose work goes on after the reply: the name of a JSON file in the Session's
+   * scratchpad whose `status` is `running` for as long as it does. While it is, a mode that does
+   * not go with this one is refused instead of turning this one off.
+   */
+  composerStateFile?: string;
   quickStart?: QuickStart;
   /** Optional name of one workbench shipped by this package to open after installing on an Agent. */
   onboarding?: string;

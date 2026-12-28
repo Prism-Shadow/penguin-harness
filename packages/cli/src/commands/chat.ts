@@ -1177,8 +1177,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
                     : (pending?.modes ?? []);
                 const enabled = mode.body.length > 0 || !on.includes(mode.name);
                 if (enabled !== on.includes(mode.name)) {
+                  // The Server does the same for a Session; a conversation that has none yet has only this.
                   const modes = enabled
-                    ? [...on, mode.name]
+                    ? [...on.filter((name) => !mode.excludes.includes(name)), mode.name]
                     : on.filter((name) => name !== mode.name);
                   if (session !== null) await setSessionModes(client, session.sessionId, modes);
                   else if (pending !== null) pending.modes = modes;
