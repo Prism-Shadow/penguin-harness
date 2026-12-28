@@ -316,6 +316,7 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -386,6 +387,7 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -450,6 +452,7 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -517,6 +520,7 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -572,6 +576,7 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -624,6 +629,7 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -693,6 +699,7 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
         { session_id: "s1", purpose: null },
@@ -742,6 +749,7 @@ describe("a usage table from before the modality split: 2026-12-09-usage-records
       insertUsage(db);
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       expect(db.prepare("SELECT session_id, modalities FROM usage_records").all()).toEqual([
         { session_id: "s1", modalities: null },
@@ -787,6 +795,7 @@ describe("a database from before the module requests: 2026-11-19-plugin-module-r
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -843,6 +852,7 @@ describe("a database from before the preinstall record: 2026-11-19-plugin-module
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       const record = db.prepare(
         "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
@@ -895,6 +905,7 @@ describe("a database from before the project data migrations record: 2026-11-26-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       const begin = db.prepare(
         "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",
@@ -956,6 +967,7 @@ describe("a database from before platform off-peak schedules: 2026-12-14-model-o
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-28-mcp-oauth",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -999,6 +1011,57 @@ describe("numbered roots other lines stamped: adopted whole", () => {
       migrate(db, { swapPath: true });
       expect(db.prepare("SELECT * FROM model_promotions").all()).toEqual([]);
       expect(db.prepare("SELECT * FROM model_provider_auth_tokens").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a database from before MCP sign-ins, the upgrade adds their tables on the swap path, a
+// credential goes with its Project while a client registration stays, and down takes both away.
+describe("a database from before MCP sign-ins: 2026-12-28-mcp-oauth", () => {
+  function openPreMcpOauth(): DatabaseSync {
+    const db = openFresh();
+    db.exec("DROP TABLE mcp_credentials; DROP TABLE mcp_client_registrations;");
+    stampThrough(db, "2026-12-09-usage-records-modalities");
+    return db;
+  }
+
+  it("adds the tables while a pushed platform boots, and a Project's credentials go with it", () => {
+    const db = openPreMcpOauth();
+    try {
+      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-12-28-mcp-oauth"]);
+      db.exec("PRAGMA foreign_keys = ON");
+      db.exec(
+        "INSERT INTO users (user_id, password_hash, is_admin, created_at)" +
+          " VALUES ('alice', 'hash', 0, '2026-12-28T00:00:00.000Z');" +
+          " INSERT INTO projects (project_id, owner_user_id, created_at)" +
+          " VALUES ('p1', 'alice', '2026-12-28T00:00:00.000Z');" +
+          " INSERT INTO mcp_credentials (project_id, agent_id, server_name, server_url, issuer," +
+          " metadata, client, resource, state, signed_in_at, updated_at)" +
+          " VALUES ('p1', 'a1', 'mail', 'https://mcp.example/mcp', 'https://as.example', '{}', '{}'," +
+          " 'https://mcp.example/mcp', 'signed_in', 'x', 'x');" +
+          " INSERT INTO mcp_client_registrations (issuer, redirect_uri, client, created_at)" +
+          " VALUES ('https://as.example', 'http://127.0.0.1:1/cb', '{}', 'x');",
+      );
+      db.exec("DELETE FROM projects WHERE project_id = 'p1'");
+      expect(db.prepare("SELECT * FROM mcp_credentials").all()).toEqual([]);
+      expect(db.prepare("SELECT * FROM mcp_client_registrations").all()).toHaveLength(1);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down drops both tables, and a second up recreates them", () => {
+    const db = openPreMcpOauth();
+    try {
+      migrate(db);
+      const after = shape(db);
+      rollbackTo(db, "2026-12-09-usage-records-modalities");
+      expect(hasTable(db, "mcp_credentials")).toBe(false);
+      expect(hasTable(db, "mcp_client_registrations")).toBe(false);
+      migrate(db);
+      expect(shape(db)).toBe(after);
     } finally {
       db.close();
     }

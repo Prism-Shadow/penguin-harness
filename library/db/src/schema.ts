@@ -42,6 +42,38 @@ CREATE TABLE IF NOT EXISTS model_provider_auth_tokens ( -- Server-side OAuth ref
   PRIMARY KEY (project_id, provider)
 );`;
 
+export const MCP_OAUTH_SQL = `
+CREATE TABLE IF NOT EXISTS mcp_credentials ( -- NOT a cache: the only copy of what an Agent's MCP server sign-ins yielded. Never returned by an API, never written into Agent State, a Trace, a snapshot or an export; lost rows cost a new sign-in
+  project_id        TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+  agent_id          TEXT NOT NULL,
+  server_name       TEXT NOT NULL,               -- the entry's name in system_config.yaml
+  server_url        TEXT NOT NULL,               -- canonical entry URL the tokens were issued for; an entry with another URL gets none of them
+  issuer            TEXT NOT NULL,               -- authorization server's issuer identifier, as its metadata spells it
+  metadata          TEXT NOT NULL,               -- JSON: the authorization server metadata the refresh and the revocation go by
+  client            TEXT NOT NULL,               -- JSON: client id, secret when there is one, and its authentication method
+  resource          TEXT NOT NULL,               -- RFC 8707 resource indicator, sent verbatim
+  scope             TEXT,                        -- granted scopes, space separated
+  wanted_scope      TEXT,                        -- scopes a 403 insufficient_scope asked for beyond the grant; null once granted
+  access_token      TEXT,                        -- null once the sign-in ended
+  refresh_token     TEXT,
+  access_expires_at TEXT,                        -- null: the authorization server named no lifetime
+  state             TEXT NOT NULL,               -- signed_in | ended (only a new sign-in helps)
+  version           INTEGER NOT NULL DEFAULT 1,  -- raised by every write of tokens or state; a refresh writes only over the version it read
+  signed_in_by      TEXT,                        -- user_id whose account the Agent uses
+  signed_in_at      TEXT NOT NULL,
+  updated_at        TEXT NOT NULL,
+  PRIMARY KEY (project_id, agent_id, server_name)
+);
+CREATE TABLE IF NOT EXISTS mcp_client_registrations ( -- this installation as a client of an authorization server, kept so that the next sign-in there does not register again
+  issuer            TEXT NOT NULL,
+  redirect_uri      TEXT NOT NULL,
+  entry             TEXT NOT NULL DEFAULT '',    -- hash of the one server address the registration is for; empty: any server of this issuer
+  client            TEXT NOT NULL,               -- JSON, as in mcp_credentials
+  secret_expires_at TEXT,                        -- null: does not expire
+  created_at        TEXT NOT NULL,
+  PRIMARY KEY (issuer, redirect_uri, entry)
+);`;
+
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS users (
   user_id             TEXT PRIMARY KEY,            -- semantic id doubles as login name: ^[a-z][a-z0-9_-]{1,31}$
@@ -81,6 +113,7 @@ CREATE TABLE IF NOT EXISTS project_members (  -- member grants only; owners are 
 ${MODEL_PROMOTIONS_SQL}
 ${MODEL_OFF_PEAK_SQL}
 ${MODEL_PROVIDER_AUTH_TOKENS_SQL}
+${MCP_OAUTH_SQL}
 CREATE TABLE IF NOT EXISTS agents (           -- index only; name/description live in system_config.yaml
   project_id TEXT NOT NULL,
   agent_id   TEXT NOT NULL,
