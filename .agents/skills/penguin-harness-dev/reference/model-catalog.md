@@ -4,7 +4,7 @@ Loaded on demand from `SKILL.md`. `library/model/src/model-catalog/` is the sing
 for presets: `catalog.ts` holds the rows, provider groups and pricing, `seed.ts` turns them into
 preset rows and provider tables, and `client-protocols.ts` / `env-keys.ts` carry the UI's protocol
 and variable previews. The server's `packages/server/src/model-catalog/` re-exports it,
-`packages/server/src/services/project-config-seed.ts` composes a new Project's config from the
+`library/project/src/project-config-seed.ts` composes a new Project's config from the
 rows, and `@prismshadow/penguin-server/model-catalog` stays the browser-safe subpath the Web App
 imports. Core never reads any of it (see the core rule in `SKILL.md`). It is a *catalog*, not a
 routing table — MMSP owns routing and the environment-key rule.

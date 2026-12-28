@@ -1,7 +1,7 @@
 ---
 name: penguin-config
 description: Manage model API keys, default models and per-agent vault secrets with the penguin CLI.
-version: 2026.12.10.1
+version: 2026.12.28.1
 ---
 
 # Penguin Config (CLI)
@@ -30,10 +30,10 @@ penguin config model add --provider <group> --model-id <upstream_id> [--api-key 
 - Prices are USD per million tokens (cache read / cache write / output).
 - `--vision` / `--no-vision` mark whether the model accepts images; omitting both keeps the current value (default is vision-capable).
 - `--max-tokens <n>` pins a per-model output cap (positive integer), overriding the Agent's `model.max_tokens`; omit to inherit. Rarely needed: each request is already clamped to the model's own output limit and to what its `--context-window` has left, so set the real context window instead.
-- All `penguin config model ...` and `penguin config vault ...` commands accept `--root <dir>` to target another data root (default `PENGUIN_HOME`, then `~/.penguin/data`). Two configuration targets — treat the difference as a hard rule:
-  - **Penguin's own model** (self-configuration: the model Penguin itself runs on): pass `--root <data root>` as well — the App Data Dir named in your Environment section is `<data root>/projects/<project_id>`, so the data root is the directory two levels above it. An agent running inside PenguinHarness never sees `PENGUIN_HOME`: the harness strips every `PENGUIN_*` variable from a command's environment, so a command without `--root` falls back to `~/.penguin/data` and configures a root the running server does not read.
-  - **An AI app you are building**: `--root` **must** point at the app's own data directory inside the project (e.g. `--root ./penguin_data`, the same path the app gives `createAgent({ root })`) unless the user explicitly chose another location — never write an app's models or keys into the global `~/.penguin/data`, which belongs to the person running Penguin, not to the app.
-  - While developing an app, review regularly: `penguin config model list --root <app root>` should show the app's entries, and the global list (no `--root`) should stay clean.
+- `penguin config` writes a Project's files directly, so name the right target. Two configuration targets — treat the difference as a hard rule:
+  - **Penguin's own models and secrets** (what Penguin itself runs on): pass no `--root`; the `penguin` on your PATH already points at the data root of the server that runs you. Pass `--project-id "$PENGUIN_PROJECT_ID"`, and for the vault `--agent-id "$PENGUIN_AGENT_ID"`: unlike other `penguin` commands, `config` does not read these variables and falls back to `default_project` and `default_agent`.
+  - **An AI app you are building**: `--root` **must** point at the app's own data directory inside the project (e.g. `--root ./penguin_data`, the same path the app gives `createAgent({ root })`) unless the user explicitly chose another location. Without it the app's models and keys land in Penguin's own configuration, which belongs to the person running it.
+  - While developing an app, review regularly: `penguin config model list --root <app root>` should show the app's entries, and the list without `--root` should stay clean.
 
 Other model commands:
 
@@ -43,6 +43,8 @@ penguin config model vision --model-id <upstream_id> --provider <group> [--root 
 penguin config model list [--root <dir>]                      # the groups' connections, then the models with the connection each uses; api_key masked, (provider) = from the group, (env) = from an environment variable
 penguin config model remove --model-id <upstream_id> --provider <group> [--root <dir>]   # remove one model
 ```
+
+The models behind web search, page reading, images, video and speech have no command. `penguin tools list` shows them; the user chooses them on the **Models** page, under **Default model settings**.
 
 ## Group connection
 
@@ -70,7 +72,6 @@ penguin config vault list [--project-id <id>] [--agent-id <id>] [--root <dir>]  
 penguin config vault remove --key <NAME> [--project-id <id>] [--agent-id <id>] [--root <dir>]
 ```
 
-- `--project-id` defaults to `default_project`, `--agent-id` to `default_agent`.
 - Key names follow shell variable rules (letter or underscore first, then letters, digits and underscores); values are limited to 8192 characters.
 
 ## Language
