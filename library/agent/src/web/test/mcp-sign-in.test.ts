@@ -35,6 +35,7 @@ import {
   field,
   hasButton,
   mount,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -113,6 +114,7 @@ describe("signing in", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }).setTimerTickMode("nextTimerAsync");
     await click(button(t.openPage));
     expect(opened).toEqual([STARTED.authorizeUrl]);
+    await run(() => vi.advanceTimersByTimeAsync(2_000));
     await waitFor(() => dialogText().includes(t.done("mail")));
     await waitFor(() => row.textContent!.includes(t.signedIn));
   });
