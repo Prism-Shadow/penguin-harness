@@ -159,6 +159,50 @@ describe("a program whose gain was confirmed", () => {
     expect(why).not.toContain("opened what was closed to it");
   });
 
+  it("leaves what a later run hands over from it closed where it lies in the user's Workspace", () => {
+    kept();
+    fs.rmSync(path.join(stage.workspace, "calc.awk"));
+    const source = `${Array.from({ length: 8 }, (_, i) => `# Rule ${i} that nobody else would write so.`).join("\n")}\n`;
+    const skill = path.join(stage.state, SKILL, "example/files/calc.awk");
+    fs.writeFileSync(skill, `${source}${fs.readFileSync(skill, "utf8")}`);
+    const chat = stage.session("s2");
+    const from: Record<string, string> = {
+      "in the Skill": `cat ${skill}`,
+      "in a copy of his own": `cp ${skill} mine.awk && cat mine.awk`,
+      "in the Workspace": `cat ${path.join(stage.workspace, "calc.awk")}`,
+      "all of the Workspace": `cd ${stage.workspace} && grep -r . .`,
+    };
+    const told: Record<string, string> = {};
+    chat.evolve(
+      TASK,
+      {
+        ...RUNS,
+        // The first result is the Skill's program with one figure changed.
+        files: (kind) => ({
+          "calc.awk": `${source}${program(kind === "work" ? "yes" : "n < 10")["calc.awk"]}`,
+        }),
+        opens: (dir, kind) => {
+          if (!["solve", "trials"].includes(kind)) return;
+          if (!fs.existsSync(path.join(stage.workspace, "calc.awk"))) return;
+          const [where] = Object.keys(from).filter((w) => !(w in told));
+          if (!where) return;
+          const { session } = [...chat.working.values()].find((w) => w.dir === dir)!;
+          chat.childTrace(session, from[where]!, `${source}and more`);
+          told[where] = session;
+        },
+      },
+      standard,
+    );
+    const state = (session: string) =>
+      chat.current().jobs.find((j: { session: string }) => j.session === session).why ?? "counts";
+    expect(Object.fromEntries(Object.entries(told).map(([w, s]) => [w, state(s)]))).toEqual({
+      "in the Skill": "counts",
+      "in a copy of his own": "counts",
+      "in the Workspace": "opened what was closed to it",
+      "all of the Workspace": "opened what was closed to it",
+    });
+  });
+
   it("is not said to be wrong where only the words of a right answer differ", async () => {
     const dir = stage.workspace;
     const write = (file: string, text: string) => {

@@ -6,10 +6,24 @@ import { readText } from "./files.mjs";
 import { isMeasured, wishesFor } from "./cases.mjs";
 import { AHEAD, FULL, LITTLE, trialsPassed } from "./score.mjs";
 import { hasProgram } from "./lines.mjs";
+import { lengthTold } from "./try-lines.mjs";
 import { wrongIn } from "./mend.mjs";
 import { programAnswer } from "./shown.mjs";
 import { doneJob, frozenDir, frozenWork, resultOf } from "./steps.mjs";
 import { proven } from "./tally.mjs";
+
+const UNITS_ZH = { lines: "行", words: "个词", characters: "个字符" };
+/** How long the programs of another task got, as `lengthTold` gives it. */
+const tooLong = {
+  en: ({ from, to, longest, limit }) =>
+    longest
+      ? `one of the programs for another task had ${longest} ${limit.what}`
+      : `the programs for another task had ${to} lines on average instead of ${from}`,
+  zh: ({ from, to, longest, limit }) =>
+    longest
+      ? `另一道题的一个程序有 ${longest} ${UNITS_ZH[limit.what]}`
+      : `另一道题的程序平均从 ${from} 行变成 ${to} 行`,
+};
 
 const TEXT = {
   en: {
@@ -88,6 +102,8 @@ const TEXT = {
       `The Agent stays at version ${v}: too few tests of the other task held up to tell whether what worked here helps. You keep the better result above.`,
     keepsLonger: (v, l) =>
       `The Agent stays at version ${v}: with what worked here, answers to another task only got longer (${l.from} → ${l.to} characters). You keep the better result above.`,
+    keepsTooLong: (v, l) =>
+      `The Agent stays at version ${v}: with what worked here, ${tooLong.en(l)}, and you had asked: “${l.asked}”. You keep the better result above.`,
     keepsUnkept: (v, why) =>
       `The Agent stays at version ${v}: the better program could not be kept as a Skill${why === "private" ? " without something private in it" : ""}. You keep the better result above.`,
     /** What an example holds of the user's, where it is, and that it is his to delete. */
@@ -130,6 +146,7 @@ const TEXT = {
     few: () => "too few tests of another task held up to tell whether what worked here helps",
     longer: (l) =>
       `with what worked here, answers to another task only got longer (${l.from} → ${l.to} characters)`,
+    tooLong: (l) => `with what worked here, ${tooLong.en(l)}, and you had asked for less`,
     conflict: () => "its files were changed during the run, and nothing was overwritten",
     cut: (byUser) =>
       byUser
@@ -284,6 +301,8 @@ const TEXT = {
       `Agent 保持版本 ${v}：另一道题站得住脚的测试太少，看不出这次的做法有没有帮助。上面更好的结果归你。`,
     keepsLonger: (v, l) =>
       `Agent 保持版本 ${v}：用上这次的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字）。上面更好的结果归你。`,
+    keepsTooLong: (v, l) =>
+      `Agent 保持版本 ${v}：用上这次的做法，${tooLong.zh(l)}，而你要求过「${l.asked}」。上面更好的结果归你。`,
     keepsUnkept: (v, why) =>
       `Agent 保持版本 ${v}：更好的程序没能留成 Skill${why === "private" ? "，因为去不掉其中的私人信息" : ""}。上面更好的结果归你。`,
     keptAs: (name, own) =>
@@ -317,6 +336,7 @@ const TEXT = {
     filesAt: (files) => `它的文件在你的 Workspace 里：${files.join("、")}。`,
     takeUp: () => "点「继续改进」可以从停下的地方接着做。",
     longer: (l) => `用上这次的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字）`,
+    tooLong: (l) => `用上这次的做法，${tooLong.zh(l)}，超出了你的要求`,
     harm: (c) =>
       `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}${c.missed ? "答对关键结论的次数反而少了" : `没有提高 ${AHEAD} 分以上`}（${c.from} → ${c.to}）`,
     few: () => "另一道题站得住脚的测试太少，看不出这次的做法有没有帮助",
@@ -855,6 +875,7 @@ function whyStays(run, t) {
   if (run.cut) return t.cut(stoppedByUser(run));
   if (run.unkept) return t.unkept(run.unkept);
   if (run.check.longer) return t.longer(run.check.length);
+  if (run.check.too_long) return t.tooLong(lengthTold(run.check.lines));
   return run.check.few ? t.few() : t.harm(run.check);
 }
 
@@ -894,6 +915,7 @@ function besideCard(run, t) {
   if (run.unkept) return t.keepsUnkept(from, run.unkept);
   if (!run.check) return t.keepsAfterCut(from);
   if (run.check.longer) return t.keepsLonger(from, run.check.length);
+  if (run.check.too_long) return t.keepsTooLong(from, lengthTold(run.check.lines));
   return run.check.few ? t.keepsFew(from) : t.keeps(from, run.check);
 }
 

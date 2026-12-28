@@ -156,7 +156,7 @@ const TEXT = {
   en: {
     from: (own) =>
       `This Skill comes from ${own ? "a task of the user's" : "a practice task like one of the user's"}. \`example/\` holds the request, the confirmed result and some of its tests, with the rules and figures of that task. Look it through before this Agent is given to anybody else. It can be deleted at any time.`,
-    use: "Take over only what is in `example/files/`. `request.md`, `answer.md` and `tests.json` are there to be read; they belong in no delivery.",
+    use: "Take over only what is in `example/files/`. `request.md`, `answer.md` and `tests.json` are there to be read; they belong in no delivery. Keep only what the new task needs and delete the rest: where the user wants it short, the result is no longer than his task needs, however long the example is.",
     faults: "What the example still gets wrong",
     some: ({ failed, of, shown }) =>
       `Of ${of} test inputs of the old task ${failed} still come out wrong${shown < failed ? `; ${shown} of them stand here` : ""}. Mend these first and do not copy them. The right answers follow the old rules.`,
@@ -168,7 +168,7 @@ const TEXT = {
   zh: {
     from: (own) =>
       `这个 Skill 来自${own ? "用户的一个任务" : "一道与用户任务同类的练习题"}。\`example/\` 里有当时的要求、确认过的结果和一部分试题，带着那个任务的规则和数字。把这个 Agent 交给别人之前，请先看一遍。随时可以删除。`,
-    use: "只把 `example/files/` 里的文件拿来用。`request.md`、`answer.md` 和 `tests.json` 只供阅读，不要放进交付物。",
+    use: "只把 `example/files/` 里的文件拿来用。`request.md`、`answer.md` 和 `tests.json` 只供阅读，不要放进交付物。只留下新任务用得到的部分，其余删掉：用户要求简短时，不管示例有多长，结果都不超过他的任务所需。",
     faults: "示例仍然做错的地方",
     some: ({ failed, of, shown }) =>
       `原任务的 ${of} 道试题里，还有 ${failed} 道做错${shown < failed ? `，这里列出 ${shown} 道` : ""}。先改好这些，不要照抄。正确答案按原任务的规则算。`,

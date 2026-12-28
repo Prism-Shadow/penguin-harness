@@ -47,6 +47,8 @@ A run does not hang. A subagent that gives no sign of life for ten minutes is re
 
 The better result may not keep a wish of yours less well than the first one, however much it gains. What can be counted, such as lines or words, a script counts: the number you gave holds, and where you gave none ("keep it short"), a better result may be a tenth longer than the first at most. Everything else, such as the tone, the two judges who confirm a gain compare without knowing which result is which. When both find a wish kept less well, the gain does not count.
 
+The upgrade has to keep it, too. Where you asked for a short program and those written with the Skill for another task have on average more than 1.25 times the lines of those written without it, the version stays as it is. A limit you gave, such as "at most 200 lines", holds for each of them when that task sets it as well. The report says when the length was the reason.
+
 ### Results that can be run
 
 A program, a function or a query is measured, not judged. Subagents who see only your task write trials: an input, and what must come out. Another one works out every expected value again, and only trials on which two people agree are used.

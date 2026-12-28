@@ -122,7 +122,13 @@ const skillsOf = (run, job) =>
 
 /** The files this run has put into the Workspace, as it froze them: of the first result, then of a better one. */
 const deliveredFiles = (run) => {
-  const from = (step, files) => files.map((rel) => path.join(frozenWork(run, step), "files", rel));
+  const from = (step, files) =>
+    files.map((name) => ({
+      file: path.join(frozenWork(run, step), "files", name),
+      at: run.workspace,
+      name,
+      apart: Boolean(run.copy),
+    }));
   return [
     ...(run.first && !run.first.taken ? from("base", run.first.files) : []),
     ...(run.best && run.best !== "base" && run.delivered

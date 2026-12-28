@@ -174,7 +174,7 @@ export function tidy(run) {
   }
 }
 
-/** Every file somebody has left there so far; what he wrote himself, he may have read. */
+/** Every file somebody has left there so far, `{ file, at, name }`; what he wrote himself, he may have read. */
 export function strayFiles(run) {
   const kept = strayDir(run);
   const old = fs.existsSync(kept)
@@ -182,6 +182,15 @@ export function strayFiles(run) {
         .readdirSync(kept, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile())
         .map((entry) => path.join(entry.parentPath, entry.name))
+        // Each lies in a folder of its own.
+        .map((file) => ({
+          file,
+          at: run.copy,
+          name: path.relative(kept, file).split(path.sep).slice(1).join(path.sep),
+        }))
     : [];
-  return [...old, ...strays(run).map((rel) => path.join(run.copy, rel))];
+  return [
+    ...old,
+    ...strays(run).map((name) => ({ file: path.join(run.copy, name), at: run.copy, name })),
+  ];
 }

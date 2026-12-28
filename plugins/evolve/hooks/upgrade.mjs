@@ -6,7 +6,15 @@ import path from "node:path";
 import fs from "node:fs";
 import { isOwnSkill, lastRunOfSkill, stateDir } from "./agent-state.mjs";
 import { lessonBrief, readerBrief, workBrief } from "./briefs.mjs";
-import { isMeasured, openSets, openTrials, ruled, textOf, thawTrials } from "./cases.mjs";
+import {
+  isMeasured,
+  openSets,
+  openTrials,
+  ruled,
+  textOf,
+  thawTrials,
+  wishesFor,
+} from "./cases.mjs";
 import { canBeKept, cleaned, exampleOf, pageOf } from "./example.mjs";
 import { keepBrief, keptReaderBrief } from "./example-briefs.mjs";
 import {
@@ -26,6 +34,7 @@ import { hasProgram } from "./lines.mjs";
 import { workOf } from "./mend.mjs";
 import { helpful } from "./score.mjs";
 import { sound } from "./sound.mjs";
+import { linesOfTries } from "./try-lines.mjs";
 import {
   activeJob,
   doneJob,
@@ -302,8 +311,16 @@ export function tryOut(run, lesson, c) {
   const measured = sound(run, c, without);
   if (!measured) return null;
   const { over, ...length } = lengthsOf(run, lesson, c);
+  const lines = linesOfTries(
+    ...[without, with_].map((steps) => steps.map((s) => frozenWork(run, s))),
+    {
+      wishes: wishesFor(run, run.cases[0]),
+      text: textOf(c),
+    },
+  );
   const about = {
     length,
+    ...(lines ? { lines } : {}),
     kind: c.retest ? "retest" : "sibling",
     ...(c.title && !c.retest ? { name: c.title } : {}),
     ...(c.kept_from ? { kept_from: c.kept_from } : {}),
@@ -324,8 +341,10 @@ export function tryOut(run, lesson, c) {
       with: b.map((step) => scores[step]),
     })),
   );
+  const found = helpful(judges);
   return {
-    ...helpful(judges),
+    ...found,
+    ...(found.helps && !over && lines?.over ? { helps: false, too_long: true } : {}),
     // It was sent back once for that and did not get better.
     ...(over ? { helps: false, longer: true } : {}),
     ...about,
