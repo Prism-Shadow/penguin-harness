@@ -373,7 +373,7 @@ Card fields, all optional:
 | `defaultInstall` | `true` marks the plugin as a library default: the create dialog shows it pre-selected, and `penguin agent create --default-plugins` opts into installing it (omitting the flag or passing `--no-default-plugins` leaves it out). Agents that already exist are not changed. Ignored for a plugin an admin installed on the server |
 | `composerMode` | `true` makes the plugin a [conversation mode](/chat#switch-modes-on): a switch in the composer's **Conversation modes** menu of every Agent that has its hook package, and an entry with **Add** where the package is missing. While it is on, each message a person sends runs the package's `"trigger": "host"` `user_prompt` command, if it has one, and its context follows the message; every hook finds the modes that are on in `modes` on its stdin. Ignored without a hook command |
 | `composerTitle`, `composerTitleZh` | The mode's name in the menu, where it differs from the card's `title` |
-| `composerDescription`, `composerDescriptionZh` | The mode's one line in the menu; `shortDescription` where it is absent |
+| `composerDescription`, `composerDescriptionZh` | What the mode does, behind the menu's “?” and, on an Agent without the mode, in the row that adds it; `shortDescription` where it is absent |
 | `quickStart` | The demo the Plugins page pre-fills into a new-chat draft: `{ prompt: "…", promptZh: "…", skills: ["…"], goal: true }` — a prompt that shows the plugin working once sent, the plugin's own skills to pre-select, and whether the draft opens in goal mode. The page never sends it; without it, quick start pre-selects the first skill |
 | `references` | Links to the paper or the upstream implementation, which the website's plugin pages list |
 

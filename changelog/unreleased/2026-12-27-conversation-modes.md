@@ -7,13 +7,13 @@
 
 [中文版](2026-12-27-conversation-modes.zh.md)
 
-Added a **Conversation modes** button beside **+** in the composer. Its menu lists the modes of the conversation's Agent, such as Plan mode and Self-evolution mode, each with a switch and one line that says what it does. Which are on belongs to the conversation and is kept on the server, so it is the same after a reload, on another device, in `penguin chat` and for messages sent through the API.
+Added a **Conversation modes** button beside **+** in the composer. Its menu lists the modes of the conversation's Agent, such as Plan mode and Self-evolution mode, each with a switch and a “?” that says what it does. Which are on belongs to the conversation and is kept on the server, so it is the same after a reload, on another device, in `penguin chat` and for messages sent through the API.
 
 - Every mode is off in a new conversation. While one is on, the button is tinted and a chip above the text names it; × on the chip switches it off.
-- A mode the Agent does not have is listed too, with **Add**: one press installs its plugin on the Agent and switches it on.
+- A mode the Agent does not have is listed too, with what it does in sight and **Add**: one press installs its plugin on the Agent and switches it on.
 - A change made while a Task runs takes effect with the next message, and the menu says so. A message already in the queue keeps the modes it was sent with.
 - Plan mode moved here from the **+** menu.
-- A plugin becomes a mode with `composerMode` on its card, whatever hooks it has. `composerTitle` and `composerDescription` (with `Zh` forms) give the name and the line the menu shows.
+- A plugin becomes a mode with `composerMode` on its card, whatever hooks it has. `composerTitle` and `composerDescription` (with `Zh` forms) give the name and the explanation the menu shows.
 - Hook commands of all three points receive `modes`, the names of the modes that are on.
 - `PATCH /api/sessions/:id` and Session creation take `modes`, `SessionInfo` returns it, and the event `session_modes` announces a change. `promptHooks` on a Task request stands in for the modes, for that message.
 - `/plan` and the other mode commands of `penguin chat` change the same list. `penguin run` takes `--mode <name>`, which can be repeated.

@@ -1,20 +1,22 @@
 /**
  * The mode menu: the composer's button beside "+", and the list of a conversation's modes it
- * opens. A mode is a standing choice, not an action: each row is a switch with its mark, name and
- * one line, the whole row flips it, and the menu stays open so that a second one can follow. The
- * modes that are not there yet come after a rule, each with a word that adds it.
+ * opens. A mode is a standing choice, not an action: each row is a switch with its mark and name,
+ * what it does behind the "?" as at every switch, and the menu stays open so that a second one can
+ * follow. The modes that are not there yet come after a rule. Those rows are actions, read once
+ * before the press that adds the mode, so each says what the mode does in sight.
  *
  * The button carries the accent's tint while a mode is on and says which to assistive technology;
  * the caller names them in sight (the composer's chips). `note` is a line under the rows, for what
- * holds only now. Descriptions wrap rather than being cut: a phone has no hover to read the rest.
+ * holds only now. The words come from plugins, in any length and language: they wrap rather than
+ * being cut, in lines of even length, so none leaves a lone character on the last one.
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { ICONS } from "../../icons/icons";
-import { Switch } from "../../forms/switch/switch";
 import { Dropdown } from "../../overlays/dropdown/dropdown";
 import { menuRowClass, menuRowTone } from "../../overlays/menu-panel/menu-panel";
 import { MenuTitle } from "../menu-select/menu-select";
+import { MenuToggleRow } from "../menu-select/menu-toggle-row";
 import { ToolbarTrigger } from "../composer/toolbar-trigger";
 
 export interface ModeMenuItem {
@@ -41,19 +43,8 @@ export interface ModeMenuProps {
   direction?: "up" | "down";
 }
 
-const ROW = `${menuRowClass} flex items-start gap-2.5`;
-
-function RowText({ glyph, label, description }: ModeMenuItem) {
-  return (
-    <>
-      <span className="mt-0.5 shrink-0 text-fg-muted">{glyph}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm text-fg">{label}</span>
-        <span className="block text-xs leading-snug text-fg-muted">{description}</span>
-      </span>
-    </>
-  );
-}
+/** Lines of even length: see the note on words above. */
+const WORDS = "block text-balance";
 
 export function ModeMenu({
   label,
@@ -87,19 +78,16 @@ export function ModeMenu({
     >
       <MenuTitle>{label}</MenuTitle>
       {modes.map((mode) => (
-        <label
+        <MenuToggleRow
           key={mode.name}
-          className={`${ROW} ${held ? "cursor-not-allowed opacity-60" : `cursor-pointer ${menuRowTone()}`}`}
-        >
-          <RowText {...mode} />
-          <Switch
-            checked={mode.on}
-            disabled={held}
-            aria-label={mode.label}
-            onChange={() => onToggle(mode.name)}
-            className="mt-0.5"
-          />
-        </label>
+          size="row"
+          glyph={mode.glyph}
+          label={mode.label}
+          info={<span className={WORDS}>{mode.description}</span>}
+          checked={mode.on}
+          onChange={() => onToggle(mode.name)}
+          disabled={held}
+        />
       ))}
       {offers.length > 0 && (
         <div className={modes.length > 0 ? "mt-1 border-t border-line-muted pt-1" : ""}>
@@ -109,9 +97,15 @@ export function ModeMenu({
               type="button"
               disabled={held || offer.adding}
               onClick={() => onAdd?.(offer.name)}
-              className={`${ROW} ${menuRowTone()} disabled:cursor-not-allowed disabled:opacity-60`}
+              className={`${menuRowClass} flex items-start gap-2 ${menuRowTone()} disabled:cursor-not-allowed disabled:opacity-60`}
             >
-              <RowText {...offer} />
+              <span className="mt-0.5 shrink-0 text-fg-muted">{offer.glyph}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm text-fg">{offer.label}</span>
+                <span className={`${WORDS} text-xs leading-snug text-fg-muted`}>
+                  {offer.description}
+                </span>
+              </span>
               <span
                 className={`mt-0.5 shrink-0 text-xs ${offer.adding ? "text-fg-muted" : "text-link"}`}
               >
@@ -124,7 +118,7 @@ export function ModeMenu({
       {note !== undefined && (
         <p
           role="status"
-          className="mt-1 border-t border-line-muted px-3 pb-1 pt-1.5 text-xs text-fg-muted"
+          className="mt-1 border-t border-line-muted px-3 pb-1 pt-1.5 text-xs text-balance text-fg-muted"
         >
           {note}
         </p>
