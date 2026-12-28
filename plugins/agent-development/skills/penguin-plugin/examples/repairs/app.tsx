@@ -156,7 +156,7 @@ const TONE = { ready: "teal", bench: "blue", quote: "violet" } as const;
 const money = (n: number) => `¥${n.toLocaleString()}`;
 
 const Count = ({ of }: { of: number }) => (
-  <span className="ms-1.5 font-normal tabular-nums opacity-60 max-sm:hidden">{of}</span>
+  <span className="ms-1.5 font-normal tabular-nums opacity-75 max-sm:hidden">{of}</span>
 );
 
 function App() {
@@ -186,22 +186,20 @@ function App() {
       <PageFrame>
         <div className="flex flex-col gap-5">
           {now ? (
-            // ui-allow hand-box: the repair that is due now, on the color of varnish; dark turns its parts light
-            <section className="dark grid rounded-2xl bg-[#43231a] text-foreground md:grid-cols-[1fr_15rem]">
+            // ui-allow hand-box: the repair that is due now, a ticket with its stub in the color of varnish
+            <section className="grid overflow-hidden rounded-2xl bg-[#f6cf94] md:grid-cols-[1fr_16rem] dark:bg-[#5a3a16]">
               <div className="flex flex-col gap-3.5 p-5">
                 <div className="flex flex-col gap-1">
-                  <p className="text-sm font-medium text-[#f5a35c]">
+                  <p className="text-sm font-medium">
                     {t.today} · {now.due.split(" ")[1]}
                   </p>
                   <h1 className="text-3xl font-semibold">
                     {now.what}
-                    <span className="ms-2 font-normal text-muted-foreground tabular-nums">
-                      {now.no}
-                    </span>
+                    <span className="ms-2 font-normal tabular-nums opacity-70">{now.no}</span>
                   </h1>
                   <p>{now.fault}</p>
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                   <IconText icon={<UserRoundIcon />}>{now.who}</IconText>
                   <IconText icon={<PhoneIcon />}>{now.phone}</IconText>
                   <span className="font-medium text-foreground tabular-nums">
@@ -219,8 +217,8 @@ function App() {
                   </Button>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2.5 border-t border-white/15 px-5 py-4 md:flex-col md:border-s md:border-t-0">
-                <h2 className="w-full text-sm text-muted-foreground">{t.parts}</h2>
+              <div className="flex flex-wrap gap-x-5 gap-y-2.5 border-t-2 border-dashed border-background px-5 py-4 md:flex-col md:border-s-2 md:border-t-0 md:py-5">
+                <h2 className="w-full text-sm font-medium">{t.parts}</h2>
                 {t.steps.map((s) => (
                   <label key={s} className="flex items-center gap-2.5">
                     <Checkbox
