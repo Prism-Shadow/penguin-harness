@@ -236,7 +236,7 @@ export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySour
     if (veto?.action === "ask") {
       return approve(toolCall, { ...context, reason: { kind: "policy", rule: veto.rule } });
     }
-    // Forwarded as it came: an ordinary call still reaches `approve` with the call alone.
+    // Forwarded as it came.
     return context === undefined ? approve(toolCall) : approve(toolCall, context);
   };
 }
