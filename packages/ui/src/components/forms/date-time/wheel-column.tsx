@@ -182,6 +182,9 @@ export function WheelColumn({
   useLayoutEffect(() => {
     aimed.current = null;
     if (drag.current?.moved === true) return;
+    // A settle still due belongs to where the column stood before this value: opening the picker
+    // makes one, and it would report the old row over a value typed right after.
+    clearTimeout(settleTimer.current);
     scrollToRow(index, drawn.current);
     drawn.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
