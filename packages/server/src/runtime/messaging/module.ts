@@ -93,7 +93,7 @@ export class MessagingModule {
       // modules, and any other through the same slot.
       connectors: (contributions.connectors ?? []).map((c) => c.code as MessagingChannelConnector),
       errors: this.errors,
-      log: (line) => this.log.line(line),
+      log: (line) => this.log.info(line),
       clock: this.clock,
       ...(lineDelayMs !== undefined ? { lineDelayMs } : {}),
       ...(inboundImageBudgetBytes !== undefined ? { inboundImageBudgetBytes } : {}),

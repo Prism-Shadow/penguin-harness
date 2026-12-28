@@ -7,18 +7,18 @@
  * channel lookup over its own channel hub and the user channel key, and calls the factory.
  */
 import type { Db } from "@prismshadow/penguin-library-db";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
   PluginModuleRequests,
 } from "@prismshadow/penguin-library-setting";
 import type { PluginLibrary } from "./library-module.js";
+import type { Log } from "@prismshadow/penguin-library-log";
 import type { Clock } from "@prismshadow/penguin-library-sys";
 import type {
   PluginChannels,
   PluginHmr,
-  PluginLog,
   PluginProcessConfig,
   ReassemblyChange,
 } from "./ports.js";
@@ -42,7 +42,7 @@ export interface PluginModulesServiceDeps {
   users: Users;
   /** One user's live channel, by user id — the server composes this over its channel hub and the user channel key. */
   channels: PluginChannels;
-  log: PluginLog;
+  log: Log;
   clock: Clock;
 }
 

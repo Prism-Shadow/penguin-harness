@@ -38,8 +38,9 @@ import { STATE_FILE, isGitEntry, isLeftOut, VAULT_BASENAME } from "./agent-vocab
 import { AppDataImport } from "./agent-app-data.js";
 import { isZip, unpackAgentZip } from "./agent-zip.js";
 import type { AgentPackage, Snapshots } from "./contract.js";
+import type { Log } from "@prismshadow/penguin-library-log";
 import type { Clock } from "@prismshadow/penguin-library-sys";
-import type { SnapshotLog, SnapshotPaths } from "./ports.js";
+import type { SnapshotPaths } from "./ports.js";
 import { overTemplate } from "./partial-config.js";
 
 /** The State folders an export may leave out (see the agent domain library's agent-export). */
@@ -120,7 +121,7 @@ async function assertLinksStayInside(stateDir: string): Promise<void> {
 @Component()
 export class SnapshotService implements Snapshots {
   @Use() private readonly paths!: SnapshotPaths;
-  @Use() private readonly log!: SnapshotLog;
+  @Use() private readonly log!: Log;
   @Use() private readonly clock!: Clock;
   private get root(): string {
     return this.paths.root;
@@ -316,7 +317,7 @@ export class SnapshotService implements Snapshots {
       // reported as a failed import.
       if (!keepStaging) {
         await fs.rm(staging, { recursive: true, force: true }).catch((err: unknown) => {
-          this.log.line(
+          this.log.warn(
             `[snapshots] import staging directory could not be removed: ${staging}: ${String(err)}`,
           );
         });

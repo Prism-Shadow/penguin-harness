@@ -27,12 +27,6 @@ export abstract class AgentPaths {
   abstract root: string;
 }
 
-/** The snapshots service's log surface: one line at a time (the server's `Log` satisfies it). */
-@Interface()
-export abstract class SnapshotLog {
-  abstract line(text: string): void;
-}
-
 /** Where the harness root is, for the snapshots service (the server's `Paths` satisfies it). */
 @Interface()
 export abstract class SnapshotPaths {

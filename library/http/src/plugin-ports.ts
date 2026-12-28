@@ -46,12 +46,6 @@ export abstract class PluginChannels {
   abstract peekUser(userId: string): PluginChannel | undefined;
 }
 
-/** The plugin domain's log surface: one line at a time (the server's `Log` satisfies it). */
-@Interface()
-export abstract class PluginLog {
-  abstract line(text: string): void;
-}
-
 /**
  * The server's own platform facts the plugin loader reads: where a pushed bundle's assets are
  * unpacked (the server's `unpackedAssetsDir`), and the platform's own interface table
