@@ -50,7 +50,7 @@ export class HistoryLinesRoutes {
       access: this.access,
       manager: this.manager,
       channels: this.channels,
-      log: (line) => this.log.line(line),
+      log: (line) => this.log.info(line),
     });
   }
 }
