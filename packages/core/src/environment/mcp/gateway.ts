@@ -14,6 +14,7 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { Tool } from "@modelcontextprotocol/client";
 import type { ApprovalTarget, ToolDefinition, ToolPermission } from "../../interfaces/index.js";
+import { MCP_CALL_NAME, MCP_SEARCH_NAME } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
 import { catalogOf, type McpCatalogStore, type McpCatalogTool } from "./catalog.js";
 import {
@@ -29,9 +30,6 @@ import { schemaProblem } from "./schema-check.js";
 import { nearNames, rankTools } from "./search.js";
 import { McpServerClient } from "./server.js";
 import { MCP_TOOL_PREFIX, mcpToolName, mcpToolPermission, runMcpTool } from "./tool.js";
-
-export const MCP_SEARCH_NAME = "mcp_search";
-export const MCP_CALL_NAME = "mcp_call";
 
 const DEFAULT_HITS = 8;
 const MAX_HITS = 50;
@@ -293,7 +291,7 @@ export class McpGateway {
     signal: AbortSignal | undefined,
   ): Promise<{ tools: Hit[]; missing: string[] }> {
     const names = only !== undefined ? [only] : [...this.servers.keys()];
-    const found = new Map<string, readonly McpCatalogTool[]>();
+    const found = new Map<string, McpCatalogTool[]>();
     const reasons = new Map<string, string>();
     const unknown: McpServerClient[] = [];
     for (const name of names) {
@@ -327,7 +325,7 @@ export class McpGateway {
   }
 
   /** What is known of a server without connecting it: its own list while connected, else the host's memory, else the last list this Session saw. */
-  private knownCatalog(server: McpServerClient): readonly McpCatalogTool[] | undefined {
+  private knownCatalog(server: McpServerClient): McpCatalogTool[] | undefined {
     if (server.connected) return liveCatalog(server);
     try {
       const remembered = this.catalogs?.read(server.name, server.fingerprint);

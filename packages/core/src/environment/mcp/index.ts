@@ -31,7 +31,6 @@ export type {
 export { SIGN_IN_REQUIRED } from "./auth.js";
 export type { McpAuthChallenge, McpAuthResolver, McpServerAuth } from "./auth.js";
 export type { McpCatalogStore, McpCatalogTool } from "./catalog.js";
-export { MCP_CALL_NAME, MCP_SEARCH_NAME } from "./gateway.js";
 export { McpToolProvider } from "./provider.js";
 export type { McpToolProviderOptions } from "./provider.js";
 export { renderCallToolResult } from "./result.js";

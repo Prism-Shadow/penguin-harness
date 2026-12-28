@@ -58,7 +58,7 @@ import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
-import { MCP_CALL_NAME } from "./mcp/gateway.js";
+import { MCP_CALL_NAME } from "../interfaces/index.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";

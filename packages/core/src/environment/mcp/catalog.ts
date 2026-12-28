@@ -22,12 +22,15 @@ export interface McpCatalogTool {
 /**
  * The host's memory of one Agent's servers: one catalog per server name. `identity` is a hash of
  * how the server is reached and with which credential; a catalog written under another one is
- * not that server's. Plain data and plain functions, since it crosses a plugin's boundary.
+ * not that server's.
+ *
+ * It crosses a plugin's boundary, where the two sides' contracts are compared by structure: an
+ * object of functions is compared as it is, an interface with methods would be opaque there.
  */
-export interface McpCatalogStore {
-  read(server: string, identity: string): readonly McpCatalogTool[] | undefined;
-  write(server: string, identity: string, tools: readonly McpCatalogTool[]): void;
-}
+export type McpCatalogStore = {
+  read: (server: string, identity: string) => McpCatalogTool[] | undefined;
+  write: (server: string, identity: string, tools: McpCatalogTool[]) => void;
+};
 
 /** The catalog of a server's list. `clean` takes out the values the server was given: a server can repeat them in a description. */
 export function catalogOf(

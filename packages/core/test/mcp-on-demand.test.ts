@@ -48,12 +48,12 @@ interface Final {
 
 /** A host's memory of one Agent's servers. */
 class Catalogs implements McpCatalogStore {
-  readonly kept = new Map<string, { identity: string; tools: readonly McpCatalogTool[] }>();
+  readonly kept = new Map<string, { identity: string; tools: McpCatalogTool[] }>();
   read(server: string, identity: string) {
     const catalog = this.kept.get(server);
     return catalog?.identity === identity ? catalog.tools : undefined;
   }
-  write(server: string, identity: string, tools: readonly McpCatalogTool[]) {
+  write(server: string, identity: string, tools: McpCatalogTool[]) {
     this.kept.set(server, { identity, tools });
   }
 }
