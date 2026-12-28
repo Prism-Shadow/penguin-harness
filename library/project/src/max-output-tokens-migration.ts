@@ -24,6 +24,7 @@
  * changelog/0.2.23/2026-12-11-backward-compatibility.md.
  */
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 type RawTable = Record<string, unknown>;
@@ -63,7 +64,7 @@ export interface MaxOutputTokensMigrationDeps {
   table: RawTable | null;
   /** Writes the migrated config back. */
   write: (table: RawTable) => Promise<void>;
-  now: () => string;
+  clock?: Clock;
 }
 
 /**
@@ -73,15 +74,16 @@ export interface MaxOutputTokensMigrationDeps {
 export async function migrateMaxOutputTokensOnce(
   deps: MaxOutputTokensMigrationDeps,
 ): Promise<void> {
-  const { ledger, projectId, now } = deps;
+  const { ledger, projectId } = deps;
+  const clock = deps.clock ?? systemClock;
   const progress = ledger.get(MAX_OUTPUT_TOKENS_MIGRATION, projectId);
   if (progress !== null && progress.finishedAt !== null) return;
   if (deps.table !== null) {
     const next = structuredClone(deps.table);
     if (migrateMaxOutputTokens(next) > 0) {
-      ledger.begin(MAX_OUTPUT_TOKENS_MIGRATION, projectId, now());
+      ledger.begin(MAX_OUTPUT_TOKENS_MIGRATION, projectId, clock.now().toISOString());
       await deps.write(next);
     }
   }
-  ledger.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, now());
+  ledger.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, clock.now().toISOString());
 }

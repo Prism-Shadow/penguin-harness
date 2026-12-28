@@ -5,9 +5,10 @@
  * rather than bunching the steps that follow.
  */
 
-export interface Clock {
+import type { Clock } from "@prismshadow/penguin-server/plugin";
+
+export interface PaceClock extends Clock {
   sleep: (ms: number) => Promise<void>;
-  now: () => number;
 }
 
 /**
@@ -19,14 +20,14 @@ export interface Clock {
 export async function sendPipelined<T extends { delayMs: number }>(
   steps: readonly T[],
   send: (step: T) => Promise<unknown>,
-  clock: Clock,
+  clock: PaceClock,
 ): Promise<void> {
   let failure: { error: unknown } | null = null;
   const replies: Promise<unknown>[] = [];
-  let due = clock.now();
+  let due = clock.now().getTime();
   for (const step of steps) {
-    due = Math.max(due + step.delayMs, clock.now());
-    const wait = due - clock.now();
+    due = Math.max(due + step.delayMs, clock.now().getTime());
+    const wait = due - clock.now().getTime();
     if (wait > 0) await clock.sleep(wait);
     if (failure !== null) break;
     replies.push(
@@ -43,12 +44,12 @@ export async function sendPipelined<T extends { delayMs: number }>(
 export async function sendPaced<T extends { delayMs: number }>(
   steps: readonly T[],
   send: (step: T) => Promise<unknown>,
-  clock: Clock,
+  clock: PaceClock,
 ): Promise<void> {
-  let due = clock.now();
+  let due = clock.now().getTime();
   for (const step of steps) {
-    due = Math.max(due + step.delayMs, clock.now());
-    const wait = due - clock.now();
+    due = Math.max(due + step.delayMs, clock.now().getTime());
+    const wait = due - clock.now().getTime();
     if (wait > 0) await clock.sleep(wait);
     await send(step);
   }

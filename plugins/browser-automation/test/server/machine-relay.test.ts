@@ -37,7 +37,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import type { AppEnv, UpgradeCaller } from "@prismshadow/penguin-server/plugin";
 import { HttpError } from "@prismshadow/penguin-server/plugin";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { hubUpgrade } from "../../src/server/hub-ws.js";
