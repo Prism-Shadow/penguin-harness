@@ -39,15 +39,13 @@
  * - GET /api/plugins/registry and its readme route need a session; the readme route refuses a
  *   name the deployment does not list and needs the name.
  */
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { libraryContributions, readPluginTable } from "@prismshadow/penguin-core";
+import { libraryContributions } from "@prismshadow/penguin-core";
 import type { LibraryContributions, LibraryPlugin } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginIndexResponse } from "../src/api/types.js";
@@ -75,6 +73,8 @@ import { pluginRegistryRoutes } from "../src/http/routes/plugins.js";
 import { fakeFetch, fetchFailed, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+import { PLUGIN_TABLES_TIMEOUT_MS, pluginTablesFromSource } from "./helpers/plugin-tables.js";
+import type { PluginTable } from "./helpers/plugin-tables.js";
 import { contentTable } from "./plugin-fixtures.js";
 
 /** Rows as the index wrote them: without their icons, and without what only the listing says (`listedBy`, `onlyOn`). */
@@ -406,16 +406,10 @@ for (const dir of readdirSync(PLUGINS_DIR)) {
   packages.set(manifest.name, { dir, manifest });
 }
 
-const GENERATOR = fileURLToPath(new URL("../../../scripts/gen-ifaces.mjs", import.meta.url));
-/**
- * moduleCards runs the interface generator, a TypeScript program, once per listed package, two at
- * a time: tens of seconds on a macOS runner, past the 10 s default hook timeout.
- */
-const MODULE_CARDS_TIMEOUT_MS = 120_000;
 type Card = NonNullable<LibraryContributions["card"]>;
 
 /** The platforms a package's sandbox providers declare it the default backend for, in order. */
-function defaultsDeclared(table: NonNullable<ReturnType<typeof readPluginTable>>): string[] {
+function defaultsDeclared(table: PluginTable): string[] {
   return Object.values(table.manifests).flatMap((manifest) =>
     (manifest.contributes["SandboxModule.providers"] ?? []).flatMap(
       (provider) => (provider as { defaultFor?: string[] }).defaultFor ?? [],
@@ -423,56 +417,20 @@ function defaultsDeclared(table: NonNullable<ReturnType<typeof readPluginTable>>
   );
 }
 
-/**
- * The server modules' cards as their builds write them: the generator each `build` runs, over
- * the package's own compiler options with its entry alone as the root (its tests are not part of
- * its table), into a temp table read by core's reader. Generated here rather than read from the
- * packages — they are no dependency of the server, so nothing before this suite built them — and
- * from the source as it is, so a stale table cannot pass. Two at a time: each is a TypeScript
- * program of its own, beside the suite's other workers.
- */
+/** The server modules' cards, from the tables of their sources as they are. */
 async function moduleCards(
   dirs: readonly string[],
 ): Promise<Map<string, Card & { defaultFor: string[] }>> {
-  const out = await mkdtemp(path.join(tmpdir(), "penguin-sandbox-tables-"));
   const cards = new Map<string, Card & { defaultFor: string[] }>();
-  const generate = async (dir: string) => {
-    const at = path.join(out, dir);
-    await mkdir(at, { recursive: true });
-    const tsconfig = path.join(at, "tsconfig.json");
-    await writeFile(
-      tsconfig,
-      JSON.stringify({
-        extends: path.join(PLUGINS_DIR, dir, "tsconfig.json"),
-        include: [],
-        files: [path.join(PLUGINS_DIR, dir, "src", "index.ts")],
-      }),
-    );
-    await promisify(execFile)(process.execPath, [
-      GENERATOR,
-      "--project",
-      tsconfig,
-      "--out",
-      path.join(at, "ifaces.json"),
-    ]);
+  for (const [dir, table] of await pluginTablesFromSource(dirs)) {
     const warnings: string[] = [];
-    const table = readPluginTable(at)!;
     cards.set(dir, {
       ...(libraryContributions(table, warnings).card ?? {}),
       defaultFor: defaultsDeclared(table),
     });
     expect(warnings, dir).toEqual([]);
-  };
-  try {
-    const queue = [...dirs];
-    const worker = async () => {
-      for (let dir = queue.shift(); dir !== undefined; dir = queue.shift()) await generate(dir);
-    };
-    await Promise.all([worker(), worker()]);
-    return cards;
-  } finally {
-    await rm(out, { recursive: true, force: true });
   }
+  return cards;
 }
 
 /**
@@ -555,7 +513,7 @@ describe("the builtin catalogue and the packages it lists", () => {
   beforeAll(async () => {
     const index = await builtinPluginRegistry().index();
     cards = await moduleCards(index.map((entry) => packages.get(entry.name)!.dir));
-  }, MODULE_CARDS_TIMEOUT_MS);
+  }, PLUGIN_TABLES_TIMEOUT_MS);
 
   it("lists the server modules in plugins/, each named as that package names itself", async () => {
     const index = await builtinPluginRegistry().index();

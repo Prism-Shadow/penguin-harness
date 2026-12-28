@@ -14,9 +14,8 @@
  * That the kernel holds a command to those folders is plugins/sandbox-seatbelt/test/live.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import path from "node:path";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
-import { readPluginTable, toolCall } from "@prismshadow/penguin-core";
+import { toolCall } from "@prismshadow/penguin-core";
 import type { SandboxPolicy } from "@prismshadow/penguin-core/plugin";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
@@ -41,6 +40,7 @@ import type {
 } from "../src/api/types.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+import { PLUGIN_TABLES_TIMEOUT_MS, pluginTablesFromSource } from "./helpers/plugin-tables.js";
 
 const WORKSPACE = "/made-up/work/project";
 const ELSEWHERE = "/made-up/home/letters";
@@ -199,20 +199,22 @@ describe("the permission list says what the server does", () => {
 const OPEN: readonly Answer[] = ["no", "ask", "yes"];
 
 describe("the page asks before every change that holds an Agent less", () => {
-  it("has sorted every field the sandbox and its backends ship", () => {
-    const shipped = ["bwrap", "seatbelt", "dsh", "wsl"].flatMap((name) => {
-      const dir = path.resolve(import.meta.dirname, `../../../plugins/sandbox-${name}`);
-      const table = readPluginTable(dir);
-      if (table === null) throw new Error(`${dir} has no ifaces.json: build the plugin first`);
-      return Object.values(table.manifests).flatMap(
-        (m) => (m.contributes?.["PluginConfigProvider.groups"] ?? []) as unknown as Group[],
+  it(
+    "has sorted every field the sandbox and its backends ship",
+    async () => {
+      const backends = ["bwrap", "seatbelt", "dsh", "wsl"].map((name) => `sandbox-${name}`);
+      const shipped = [...(await pluginTablesFromSource(backends)).values()].flatMap((table) =>
+        Object.values(table.manifests).flatMap(
+          (m) => (m.contributes?.["PluginConfigProvider.groups"] ?? []) as unknown as Group[],
+        ),
       );
-    });
-    expect(shipped).toHaveLength(4);
-    for (const { id, properties } of shipped) {
-      expect(Object.keys(FIELDS[id] ?? {}).sort(), id).toEqual(Object.keys(properties).sort());
-    }
-  });
+      expect(shipped).toHaveLength(4);
+      for (const { id, properties } of shipped) {
+        expect(Object.keys(FIELDS[id] ?? {}).sort(), id).toEqual(Object.keys(properties).sort());
+      }
+    },
+    PLUGIN_TABLES_TIMEOUT_MS,
+  );
 
   describe("on a server", () => {
     let t: TestApp;
