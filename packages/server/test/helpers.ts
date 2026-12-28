@@ -66,12 +66,13 @@ import type { TraceSessionIndex } from "../src/services/trace-service.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { ServerConfig } from "../src/config.js";
-import type { UserInfo } from "@prismshadow/penguin-library-auth";
+import type { UserInfo } from "@prismshadow/penguin-library-principal";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { ReassemblyChange, Replacements, ShellFrames } from "../src/hmr/capabilities.js";
+import { sinkLog } from "@prismshadow/penguin-library-log";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
@@ -310,7 +311,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     traceIndex: api("TracesModule", "TraceIndex"),
     usageService: api("ObservabilityModule", "UsageQueries"),
     updateCheck: api("ApiModule", "UpdateCheck"),
-    workspaceFiles: api("WorkspaceModule", "WorkspaceFiles"),
+    workspaceFiles: api("WorkspaceFilesModule", "WorkspaceFiles"),
     previewTokens: api("WorkspaceModule", "PreviewTokens"),
     snapshots: api("AgentsModule", "Snapshots"),
     schedulesRepo: api("SessionRuntimeModule", "Schedules"),
@@ -453,7 +454,7 @@ export function replacementsFor(
   root?: string,
 ): Replacements {
   const out: Array<readonly [ModuleClass, object]> = [];
-  if (o.log) out.push([ConsoleLog, { line: o.log }]);
+  if (o.log) out.push([ConsoleLog, sinkLog(o.log)]);
   if (o.now) out.push([SystemClock, { now: o.now }]);
   if (o.passwordHashCost !== undefined) {
     const cost = o.passwordHashCost;

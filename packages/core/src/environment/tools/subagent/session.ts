@@ -629,9 +629,9 @@ function roundInputText(messages: readonly AmspRecord[]): string {
   return parts.join("\n");
 }
 
-/** The arguments a sink is consulted with: the call, and its context — what the child's wrapper attached, and the signal that closes the question. */
+/** The arguments a sink is consulted with: the call, what the child's wrapper said about it, and the signal that closes the question. */
 function consultArgs(req: PendingApproval): Parameters<ApproveFn> {
-  return [req.toolCall, { ...req.context, signal: req.closed.signal }];
+  return [req.toolCall, req.context, req.closed.signal];
 }
 
 const whenAborted = (signal: AbortSignal): Promise<void> =>

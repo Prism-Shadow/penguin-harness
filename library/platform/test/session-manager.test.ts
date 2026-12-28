@@ -1687,7 +1687,7 @@ describe("session-manager", () => {
     manager.invalidateProjectRuntimes("p1");
     await manager.preload("session-1");
     const stop = new AbortController();
-    const second = ask(call('{"cmd":"rm x"}'), { signal: stop.signal });
+    const second = ask(call('{"cmd":"rm x"}'), undefined, stop.signal);
     // Whoever answers without an id may have seen the first question.
     expect(() => manager.decideApproval("session-1", "call-1", "allow")).toThrow(
       /more than one question/,

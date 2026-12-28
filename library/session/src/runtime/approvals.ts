@@ -250,7 +250,8 @@ export function makeApprove(args: {
   /** Asks, or waits with whoever asked about this call already: a question is published once. */
   const ask = (
     toolCall: AmspRecord<ToolCallPayload>,
-    { reason, signal }: ApprovalContext,
+    { reason }: ApprovalContext,
+    signal: AbortSignal | undefined,
     paths: OutsidePath[],
   ): Promise<ApprovalDecision> => {
     const isOpen = openQuestion(toolCall) !== undefined;
@@ -262,6 +263,7 @@ export function makeApprove(args: {
   const manual = async (
     toolCall: AmspRecord<ToolCallPayload>,
     context: ApprovalContext = {},
+    signal?: AbortSignal,
   ): Promise<ApprovalDecision> => {
     if (unattended?.() === true) return "deny";
     const look = (): OutsidePath[] => {
@@ -273,7 +275,7 @@ export function makeApprove(args: {
     const open = openQuestion(toolCall);
     let told = open === undefined ? look() : (open.outside ?? []);
     for (;;) {
-      const decision = await ask(toolCall, context, told);
+      const decision = await ask(toolCall, context, signal, told);
       if (decision !== "allow") return decision;
       const known = told;
       const isKnown = (now: OutsidePath): boolean =>
@@ -283,14 +285,14 @@ export function makeApprove(args: {
       told = now.map((place) => (isKnown(place) ? place : { ...place, moved: true }));
     }
   };
-  return async (toolCall, context) => {
+  return async (toolCall, context, signal) => {
     // Asked already, and still open: the pages, the terminal and the messaging bridge show it. Its
     // answer is the person's, and is asked for once.
-    if (openQuestion(toolCall) !== undefined) return manual(toolCall, context);
+    if (openQuestion(toolCall) !== undefined) return manual(toolCall, context, signal);
     const mode = getMode();
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {
-      return mode === "deny-all" ? "deny" : manual(toolCall, context);
+      return mode === "deny-all" ? "deny" : manual(toolCall, context, signal);
     }
     switch (mode) {
       case "allow-all":
@@ -300,10 +302,10 @@ export function makeApprove(args: {
       case "read-only":
         // Auto-approve read-only tools; route read-write/unknown tools to manual approval (matches CLI semantics).
         if (toolPermission(toolCall.payload.name) === "r") return "allow";
-        return manual(toolCall, context);
+        return manual(toolCall, context, signal);
       case "always-ask":
       default:
-        return manual(toolCall, context);
+        return manual(toolCall, context, signal);
     }
   };
 }
