@@ -172,7 +172,7 @@ export function RecordShelf({ albums, failed, again, play }: Props) {
               <p className="text-base text-muted-foreground">
                 {album.by} · {album.year}
               </p>
-              <h2 className="text-3xl leading-tight font-bold wrap-anywhere sm:text-5xl sm:leading-tight">
+              <h2 className="text-2xl leading-tight font-semibold wrap-anywhere sm:text-3xl sm:leading-tight">
                 {album.name}
               </h2>
               <p className="text-base">{t.facts(album.tracks.length, Math.round(seconds / 60))}</p>

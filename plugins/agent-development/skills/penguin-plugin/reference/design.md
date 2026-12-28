@@ -2,6 +2,19 @@
 
 An app made only of rows, small text and grey lines works, and nobody wants to open it. An app with a dark banner across the top looks better for a minute and then stands in the way of the work. This page is how you get one that people want to use every day. The kit gives you the controls; the page's own face is your work, and nobody else does it.
 
+## Look at good ones first
+
+You will know a good page when you see one, so see some before you decide anything. Open these eight pictures in one message:
+
+`<skill>/examples/{repairs,practice,meter,interviews}/{wide,phone}.png`
+
+- **repairs**, rows of work: the one that is due today stands over the list with its own buttons; each row carries five facts and its next step in 72 px, and people find it by its number.
+- **practice**, one thing of several, used with the hands full: the control for this minute is the one filled area; the list beside it says how far each piece is.
+- **meter**, figures: one figure, what it means in words, the chart, what it is made of, and the field for today's figure, all in the first view.
+- **interviews**, text that is read: it has the size of a text, what is done with it stands over it and beside each passage, and it stays there however long the text is.
+
+What they share: many facts in quiet small type and one thing in large type; frames and thin lines instead of wide gaps; nearly everything of a day in the first view; color on two or three things. Their code stands beside them in `app.tsx`: read the one nearest to yours for how it is laid out. **Don't make yours look like one of them**: another subject has another order, other facts and other colors. Take their density and their care.
+
 ## The note, written before the first line of code
 
 Write `<Workspace>/<name>/DESIGN.md`, about thirty lines, in this order. Decide, don't list options.
@@ -31,7 +44,7 @@ In the work, not above it. Take one, two at most:
 
 **No banner.** A filled area across the top with a large name, a few facts and a picture, and the list under it, is what every generated page has. It says again what the first row says, and it pushes down what people came for.
 
-**A page whose face sits elsewhere has no tinted panel.** A pale blue, green or cream box round the form, the sum or the text is the second thing that every generated page has. Space and size part things as well.
+**A page whose face sits elsewhere has no tinted panel.** A pale blue, green or cream box round the form, the sum or the text is the second thing that every generated page has. Space, size and the plain white frame of a `Card` part things as well. A filled area is for the one control of this minute, as in `practice`.
 
 **Colors come from the thing in 3**, not from habit: deep green, brick red on cream, and dark blue with yellow are habits. Name the thing that each color is taken from. A page in one color and black can be the strongest.
 
@@ -51,7 +64,13 @@ Where things stand on the page is yours to decide. These hold for every page, an
 
 Everything that is no control is yours: areas, fills, large type, drawings. Classes and SVG are enough.
 
-**Size.** One thing on the page is really large: the name of what is open, or the figure people came for, `text-4xl` or `text-5xl`, on a phone `text-3xl`. Large figures are `font-semibold tabular-nums`. Names in a list are `text-lg font-medium` or larger, never the size of the line under them. Three sizes far apart are better than six close together.
+**Size.** These are the measures of the four pages above; start from them.
+
+- The name of what is open: `text-2xl` or `text-3xl font-semibold`. The one figure people came for: `text-4xl font-semibold tabular-nums`. Nothing else is larger than `text-lg`.
+- A row: its name in the page's own size with `font-medium`, the facts under it `text-sm text-muted-foreground`, each with its small icon where the icon says what it is; `px-4 py-3`, so 60 to 76 px high. A list stands in one `Card flush` with `divide-y`, not in wide gaps.
+- Text that people read or send: the page's own size, `leading-relaxed`, never larger, at most `max-w-3xl` wide.
+- A column beside the page: 17 to 19 rem. Between areas `gap-5`, inside one `p-5`.
+- On a desktop window five to eight records or the whole of the open one, on a phone three to five.
 
 **Grounds.** The page is one; `bg-surface` lies lower (a side column, a tray of facts). A ground of your own, if 4 asks for one, has a hex for light and one for dark, `bg-[#…] dark:bg-[#…]`; on a deep one put the class `dark` beside it, and the words and the kit's controls inside turn light by themselves. It holds something to work with. Round it with `rounded-2xl`, and leave out border and shadow. Rows inside it keep off its edge: `p-2` on the ground at least. A card inside a card is one too many.
 
@@ -76,7 +95,7 @@ Everything that is no control is yours: areas, fills, large type, drawings. Clas
 2. People look for it by a day, a number or a place: that, large. A day only where the days differ and the day is what one looks for; else the date is a word in the line under the name.
 3. Neither: no mark. The name begins the row, and the kind is a small colored icon or a word. A letter or the same block on several rows says nothing.
 
-A mark is 48 to 64 px high, a plain fill or none, its words `text-2xl font-semibold tabular-nums leading-none` and `text-xs`.
+A mark is 40 to 56 px high, a plain fill or none, its words `text-lg` or `text-xl font-semibold tabular-nums leading-none` and `text-xs`.
 
 **A drawing of the thing** is a component in `ui/art.tsx` that takes the record and draws it: small in the list, larger, about 160 px, where the record is open. `compositions/list-and-detail.tsx` holds one. Name the fields first that make two of them look different at 56 px: other colors, another shape, other parts, not another detail. If only a detail changes, it is no drawing of this record.
 
@@ -96,4 +115,4 @@ After the faults are repaired, open `wide.png` and `phone.png` again, put your n
 2. What is seen first? Is it what the person came for?
 3. Where is it empty without a reason, and where are five things equally loud?
 4. What can only be done, found or seen after a press, though it is done every day? Which of the five small things from the note are missing?
-5. Would you choose this page over the best app you know for this? What does that one do better on this very view?
+5. Open the example that is nearest, `wide.png` and `phone.png`, and your own two in one message. Which looks more finished, and by what? How many facts and how many things to do does each show in the first view?

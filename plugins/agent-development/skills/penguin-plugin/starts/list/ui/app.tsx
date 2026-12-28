@@ -329,7 +329,7 @@ function App() {
                           <Icon />
                         </ItemMedia>
                         <ItemContent>
-                          <ItemTitle lines={2} className="text-lg">
+                          <ItemTitle lines={2} className="text-base">
                             {order.name}
                           </ItemTitle>
                           <ItemDescription>
@@ -339,7 +339,7 @@ function App() {
                           </ItemDescription>
                         </ItemContent>
                         <ItemContent className="items-end">
-                          <span className="text-lg tabular-nums">{money(order.amount)}</span>
+                          <span className="font-medium tabular-nums">{money(order.amount)}</span>
                           {order.done ? <Status status="success">{t.views.done}</Status> : null}
                         </ItemContent>
                         <ItemActions>

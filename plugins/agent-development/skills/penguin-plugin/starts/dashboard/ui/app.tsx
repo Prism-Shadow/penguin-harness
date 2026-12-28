@@ -198,7 +198,7 @@ function App() {
             {/* The one answer the page is opened for, large. How yours looks comes from its design note. */}
             <section className="flex flex-wrap items-end gap-x-12 gap-y-2">
               <div>
-                <h2 className="text-5xl leading-tight font-semibold tabular-nums sm:text-6xl sm:leading-tight">
+                <h2 className="text-4xl leading-tight font-semibold tabular-nums">
                   {t.people(whole(total(now)))}
                 </h2>
                 <p className="text-base">{t.came(dayName(days[0]!), dayName(days.at(-1)!))}</p>

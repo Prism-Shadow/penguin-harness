@@ -25,7 +25,7 @@ This page and [design.md](reference/design.md) are all you need before you write
    ```bash
    node "<skill>/scripts/new.mjs" "<Workspace>/<name>" <start> "<title>" "<标题>"
    ```
-2. **Design it.** Read [design.md](reference/design.md) and write the note it asks for, `<Workspace>/<name>/DESIGN.md`: the person, what the page does for them, what it is like, where its face sits, the first view drawn with characters. An app that works and looks like any other is half done.
+2. **Design it.** Read [design.md](reference/design.md), open the eight pictures it names before you decide anything, and write the note it asks for, `<Workspace>/<name>/DESIGN.md`: the person, what the page does for them, what it is like, where its face sits, the first view drawn with characters. An app that works and looks like any other is half done.
 3. **Read the page and the handler it made**, `workbenches/<name>/ui/app.tsx` and `workbenches/<name>/index.ts`. Keep how the start loads, saves, fails and speaks two languages. Its looks are a bare frame, not a model: lay the page out anew from your note. Set the app's `icon` in `workbenches/<name>/package.json`, a [Lucide](https://lucide.dev/icons) name that shows what the app does (`receipt`, `calendar-days`), and the two short descriptions in `src/index.ts`. Edit the package, never the copy on the Agent.
 4. **Install and check it**, now and after every edit:
    ```bash

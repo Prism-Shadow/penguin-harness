@@ -142,7 +142,7 @@ export function Answers({ jobs, failed, refresh, ask, retry, stop = stopSession 
           {jobs.map((job) => (
             <li key={job.id} className="flex flex-col gap-3">
               {/* The question is the heading of its answer. */}
-              <ClampedText lines={3} className="text-2xl leading-snug">
+              <ClampedText lines={3} className="leading-relaxed">
                 <ClampedTextContent className="font-serif font-semibold">
                   {job.question}
                 </ClampedTextContent>
