@@ -42,6 +42,15 @@ END {
 }
 `,
 });
+/** A program with comments that bring it to so many characters, white space left out, and blank lines that bring it to so many lines. */
+export const sized = (small: string, characters: number, lines = 10) => {
+  const { "calc.awk": source } = program(small);
+  const all = source.trimEnd().split("\n");
+  for (let left = characters - source.replace(/\s/g, "").length; left > 0; left -= 150)
+    all.push(`#${"x".repeat(Math.min(left, 150) - 1)}`);
+  const blank = Array.from({ length: lines - all.length }, () => "");
+  return { "calc.awk": `${[...blank, ...all].join("\n")}\n` };
+};
 export const RUNS: Script = {
   first: 16,
   rounds: [16],
@@ -53,9 +62,9 @@ export const RUNS: Script = {
   // The first result knows nothing of the limit: every number from ten on comes out wrong.
   files: (kind) => program(kind === "work" ? "yes" : "n < 10"),
 };
-export const evolve = (script: Partial<Script> = {}, setup: object = standard) => {
+export const evolve = (script: Partial<Script> = {}, setup: object = standard, task = TASK) => {
   const chat = stage.session();
-  return { chat, report: chat.evolve(TASK, { ...RUNS, ...script }, setup) };
+  return { chat, report: chat.evolve(task, { ...RUNS, ...script }, setup) };
 };
 export const json = (dir: string, name: string) =>
   JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));

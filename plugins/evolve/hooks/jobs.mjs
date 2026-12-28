@@ -39,7 +39,7 @@ import {
   trialsFile,
   valued,
 } from "./trials.mjs";
-import { countErrors, gradeSheet, readGrades } from "./wishes.mjs";
+import { countErrors, gradeSheet, readGrades, tooLongIn } from "./wishes.mjs";
 
 const PASSED = "passed.json";
 /** Whether the sentence for the user was asked for once more. */
@@ -78,6 +78,8 @@ export function createJob(jobsDir, id, spec, write) {
  */
 const inRun = (dir, ...rest) =>
   path.join(dir, "..", "..", readJson(path.join(dir, "job.json")).run, ...rest);
+/** Where a run notes what was sent back for its length, by job. */
+export const LONG = "long";
 const heldDir = (dir) => inRun(dir, "held", readJson(path.join(dir, "job.json")).id);
 
 const trialsOf = (dir, job) =>
@@ -729,6 +731,9 @@ const readers = {
     const { first_length, task_text = "" } = readJson(path.join(dir, "job.json"));
     const answer = readText(path.join(dir, "answer.md")) ?? "";
     errors.push(...tooLong(dir, first_length), ...countErrors(dir, job.room));
+    const long = tooLongIn(dir, job.room);
+    // The user is told when that is what was against it in the end.
+    if (long) writeJson(inRun(dir, LONG, `${job.id}.json`), long);
     errors.push(...addedErrors(added, answer, wrongSource));
     const before = `${task_text}\n${readText(path.join(dir, "best", "answer.md")) ?? ""}`;
     const stray = Array.isArray(added) ? strayDates(added, answer, before) : [];

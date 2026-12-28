@@ -6,12 +6,11 @@
 import path from "node:path";
 import { lengthOf, listFiles, readText } from "./files.mjs";
 import { isProgram } from "./lines.mjs";
+import { inOrdinary, mostOf, SIZE } from "./size.mjs";
 import { figures } from "./score.mjs";
 import { numbersIn } from "./answers.mjs";
 import { wordsOnly } from "./trials.mjs";
 
-/** How much longer than the first result another one may be where the user named no number. */
-const GROWTH = 1.1;
 const MOST_WISHES = 6;
 const LONGEST = 120;
 
@@ -90,7 +89,7 @@ export function readWishes(value, said) {
 export const WISHES_EXAMPLE =
   '{ "words": "the user\'s own words, copied exactly", "count": { "what": "lines" } }';
 export const WISHES_RULES = `\`wishes\` is a list of everything the user asked of the FORM of the result: how long or short, in which language, in what layout or tone, what to leave out. Not what it has to do, contain or find out. One entry for each, \`words\` copied from what he said; an empty list when he said nothing of the kind. Do not add one of your own.
-   \`count\` only where the wish can be counted: \`what\` is \`lines\` (of a program), \`words\` or \`characters\`; \`most\` or \`least\` is the number he named. Where he named none ("short"), leave the number out: the first result is then the measure. \`"in": "answer"\` when he means the words beside the files and not the files.`;
+   \`count\` only where the wish can be counted: \`what\` is \`lines\` (of a program), \`words\` or \`characters\`; \`most\` or \`least\` is the number he named. Where he named none ("short"), leave the number out: the script then holds the characters of a result against those of the first one. \`"in": "answer"\` when he means the words beside the files and not the files.`;
 
 // ---------------------------------------------------------------- what can be counted
 
@@ -109,31 +108,66 @@ function textsOf(dir, count) {
 export const countIn = (dir, count) =>
   textsOf(dir, count).reduce((n, file) => n + UNITS[count.what](readText(file) ?? ""), 0);
 
+/** The wishes for something short: a number of his that is the most, or none at all. */
+export const shortWishes = (wishes) =>
+  wishes.filter(({ count }) => count && (count.most || !count.least));
+/** Those among them that name a number. */
+export const limitsIn = (wishes) => wishes.filter(({ count }) => count.most);
+
+/** What a wish for something short holds a result to, by the `first` one; `limited`: he named a number for the same thing. */
+function sizeRoom({ count }, first, limited) {
+  const { most, in: where } = count;
+  const size = { what: SIZE, ...(where ? { in: where } : {}) };
+  const had = countIn(first, size);
+  if (had === 0) return [];
+  if (!most) return limited ? [] : [{ count: size, first: had, most: mostOf(had) }];
+  if (count.what !== "lines") return [];
+  const lines = countIn(first, count);
+  const room = inOrdinary(Math.max(most, lines), { characters: had, lines });
+  return [{ count: size, first: had, most: room, ordinary: true }];
+}
+
 /**
- * How far another result may go, measured on the `first` one: for every counted wish `{ words,
+ * How far another result may go, measured on the `first` one: for every counted wish rows `{ words,
  * count, first, most?, least? }`. A number of the user's holds as he named it, unless the first
- * result had missed it already: then the other one may not miss it by more.
+ * result had missed it already: then the other one may not miss it by more. One for lines means
+ * ordinary lines, so the characters may be no more than so many lines of the first result have.
  */
 export const roomOf = (wishes, first) =>
-  wishes.flatMap(({ words, count }) => {
-    const had = count ? countIn(first, count) : 0;
-    if (had === 0) return [];
+  wishes.flatMap((wish) => {
+    const { words, count } = wish;
+    if (!count) return [];
     const { most, least } = count;
-    return [
-      {
-        words,
-        count,
-        first: had,
-        ...(least ? { least: Math.min(least, had) } : {}),
-        ...(most ? { most: Math.max(most, had) } : least ? {} : { most: Math.floor(had * GROWTH) }),
-      },
-    ];
+    const had = countIn(first, count);
+    const limited = limitsIn(shortWishes(wishes)).some((w) => w.count.in === count.in);
+    const named =
+      had === 0 || !(most || least)
+        ? []
+        : [
+            {
+              count,
+              first: had,
+              ...(least ? { least: Math.min(least, had) } : {}),
+              ...(most ? { most: Math.max(most, had) } : {}),
+            },
+          ];
+    const short = shortWishes([wish]).length > 0 ? sizeRoom(wish, first, limited) : [];
+    return [...named, ...short].map((row) => ({ words, ...row }));
   });
 
 const missedBy = (dir, { count, most = Infinity, least = 0 }) => {
   const now = countIn(dir, count);
   return now > most || now < least ? now : null;
 };
+/** The first row a result is too long for, with what it has: `{ words, what, first, most, now }`. */
+export function tooLongIn(dir, room = []) {
+  for (const { words, count, first, most, ordinary } of room) {
+    const now = countIn(dir, count);
+    if (now > most)
+      return { words, what: count.what, first, most, now, ...(ordinary ? { ordinary } : {}) };
+  }
+  return null;
+}
 /** Whether a result keeps every wish that can be counted. */
 export const keepsCount = (dir, room = []) => room.every((row) => missedBy(dir, row) === null);
 
@@ -143,12 +177,16 @@ export const countErrors = (dir, room = []) =>
     const now = missedBy(dir, row);
     if (now === null) return [];
     const { words, count, most, first } = row;
+    const [has, unit] = [`the user asked for "${words}". The result has ${now}`, unitOf(row)];
+    if (!(now > most)) return [`${has} ${unit}, and ${row.least} is the least it may have`];
     return [
-      now > most
-        ? `the user asked for "${words}". The result has ${now} ${count.what}, the first one ${first}, and ${most} is the most it may have. Make it shorter where nothing is lost, or leave undone what gains least; what does not fit into that room cannot be kept, however good it is`
-        : `the user asked for "${words}". The result has ${now} ${count.what}, and ${row.least} is the least it may have`,
+      `${has} ${unit}, the first one ${first}, and ${most} is the most it may have. Leave out what the task does not need, or leave undone what gains least; what does not fit into that room cannot be kept, however good it is.${count.what === SIZE ? ` ${NO_SQUEEZING}` : ""}`,
     ];
   });
+const unitOf = ({ count }) =>
+  count.what === SIZE ? "characters, white space not counted" : count.what;
+export const NO_SQUEEZING =
+  "Taking out blank lines or putting statements together gains nothing here and makes it harder to read.";
 
 // ---------------------------------------------------------------- what only a reader can tell
 
@@ -202,24 +240,24 @@ export const keptWorse = (wishes, sheets, first, step) =>
 
 // ---------------------------------------------------------------- in words
 
-const limits = ({ count, most, least, first }) =>
+const limits = (row) =>
   [
-    ...(most ? [`at most ${most} ${count.what}`] : []),
-    ...(least ? [`at least ${least} ${count.what}`] : []),
-  ].join(", ") + ` (the first result has ${first})`;
+    ...(row.most ? [`at most ${row.most} ${unitOf(row)}`] : []),
+    ...(row.least ? [`at least ${row.least} ${unitOf(row)}`] : []),
+  ].join(", ") + ` (the first result has ${row.first})`;
 
 /** What whoever makes another result has to keep to; empty where the user asked nothing of the kind. */
 export function wishPart(wishes, room) {
   if (wishes.length === 0) return "";
   const lines = wishes.map(({ words, count }) => {
-    const row = room.find((r) => r.words === words && r.count.what === count?.what);
-    return `- "${words}": ${row ? `${limits(row)}. The check counts them.` : "to be kept as well as in the first result. Two readers compare the two."}`;
+    const rows = room.filter((r) => r.words === words);
+    return `- "${words}": ${rows.length > 0 ? `${rows.map(limits).join("; and ")}. The check counts them.` : count ? "kept when the number he named is." : "to be kept as well as in the first result. Two readers compare the two."}`;
   });
   return `
 ## What the user asked of the form
 This comes before every gain: a result that keeps one of these less well than the first one is not taken, however much more it gets right.
 ${lines.join("\n")}
-`;
+${room.some((r) => r.count.what === SIZE) ? `The size is counted in characters without white space, comments included. ${NO_SQUEEZING} Make it short by leaving out what the task does not need.\n` : ""}`;
 }
 
 /** What a judge is asked about them. */

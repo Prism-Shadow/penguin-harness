@@ -34,7 +34,7 @@ import { hasProgram } from "./lines.mjs";
 import { workOf } from "./mend.mjs";
 import { helpful } from "./score.mjs";
 import { sound } from "./sound.mjs";
-import { linesOfTries, roomOfTries } from "./try-lines.mjs";
+import { roomOfTries, sizeOfTries } from "./try-size.mjs";
 import {
   activeJob,
   doneJob,
@@ -311,7 +311,7 @@ export function tryOut(run, lesson, c) {
   const measured = sound(run, c, without);
   if (!measured) return null;
   const { over, ...length } = lengthsOf(run, lesson, c);
-  const lines = linesOfTries(
+  const size = sizeOfTries(
     ...[without, with_].map((steps) => steps.map((s) => frozenWork(run, s))),
     {
       wishes: wishesFor(run, run.cases[0]),
@@ -320,7 +320,7 @@ export function tryOut(run, lesson, c) {
   );
   const about = {
     length,
-    ...(lines ? { lines } : {}),
+    ...(size ? { size } : {}),
     kind: c.retest ? "retest" : "sibling",
     ...(c.title && !c.retest ? { name: c.title } : {}),
     ...(c.kept_from ? { kept_from: c.kept_from } : {}),
@@ -344,7 +344,7 @@ export function tryOut(run, lesson, c) {
   const found = helpful(judges);
   return {
     ...found,
-    ...(found.helps && !over && lines?.over ? { helps: false, too_long: true } : {}),
+    ...(found.helps && !over && size?.over ? { helps: false, too_long: true } : {}),
     // It was sent back once for that and did not get better.
     ...(over ? { helps: false, longer: true } : {}),
     ...about,

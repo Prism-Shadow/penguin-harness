@@ -116,6 +116,12 @@ export const languageOf = (text) =>
 
 // ---------------------------------------------------------------- starting
 
+/** Which build a run was made by, for whoever reads its record later; an installed one says so beside its scripts. */
+function hooksVersion() {
+  const { version } = readJson(path.join(import.meta.dirname, "hooks.json")) ?? {};
+  return version ? { hooks: version } : {};
+}
+
 /** Prepares a run for a message sent with the mode on. Nothing starts until `begin`. */
 export function offerRun({ scratchpad, session, request, follows, language, command }) {
   const now = new Date();
@@ -125,6 +131,7 @@ export function offerRun({ scratchpad, session, request, follows, language, comm
     .replace("T", "-");
   const run = {
     run: `${stamp}-${randomId()}`,
+    ...hooksVersion(),
     status: "offered",
     session,
     scratchpad,

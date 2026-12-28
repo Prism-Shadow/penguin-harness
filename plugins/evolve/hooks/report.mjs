@@ -2,27 +2,49 @@
 // standard, a line for every new score, and the report with its `<Evolution>` block. The figures
 // are the script's own. Chinese for a Chinese request, English otherwise.
 import path from "node:path";
-import { readText } from "./files.mjs";
+import { readJson, readText } from "./files.mjs";
 import { isMeasured, wishesFor } from "./cases.mjs";
 import { AHEAD, FULL, LITTLE, trialsPassed } from "./score.mjs";
 import { hasProgram } from "./lines.mjs";
-import { lengthTold } from "./try-lines.mjs";
+import { LONG } from "./jobs.mjs";
+import { grew, percent, SIZE } from "./size.mjs";
+import { sizeTold } from "./try-size.mjs";
 import { wrongIn } from "./mend.mjs";
 import { programAnswer } from "./shown.mjs";
-import { doneJob, frozenDir, frozenWork, resultOf } from "./steps.mjs";
+import { doneJob, frozenDir, frozenWork, resultOf, runDir } from "./steps.mjs";
 import { proven } from "./tally.mjs";
+import { countIn, limitsIn, shortWishes } from "./wishes.mjs";
 
 const UNITS_ZH = { lines: "行", words: "个词", characters: "个字符" };
-/** How long the programs of another task got, as `lengthTold` gives it. */
+/** How long the programs of another task got, as `sizeTold` gives it. */
 const tooLong = {
-  en: ({ from, to, longest, limit }) =>
-    longest
-      ? `one of the programs for another task had ${longest} ${limit.what}`
-      : `the programs for another task had ${to} lines on average instead of ${from}`,
-  zh: ({ from, to, longest, limit }) =>
-    longest
-      ? `另一道题的一个程序有 ${longest} ${UNITS_ZH[limit.what]}`
-      : `另一道题的程序平均从 ${from} 行变成 ${to} 行`,
+  en: ({ from, to, longest, what, most }) =>
+    !longest
+      ? `the programs for another task had ${to} characters on average instead of ${from}, white space not counted`
+      : what === SIZE
+        ? `one of the programs for another task had ${longest} characters, white space not counted, where the limit leaves room for ${most}`
+        : `one of the programs for another task had ${longest} ${what}`,
+  zh: ({ from, to, longest, what, most }) =>
+    !longest
+      ? `另一道题的程序平均从 ${from} 个字符变成 ${to} 个字符（不计空白）`
+      : what === SIZE
+        ? `另一道题的一个程序有 ${longest} 个字符（不计空白），而按这个上限最多 ${most} 个`
+        : `另一道题的一个程序有 ${longest} ${UNITS_ZH[what]}`,
+};
+/** How long a version of the user's own result was, as `tooLongIn` gives it. */
+const sentBack = {
+  en: ({ first, now, most, what, ordinary }) =>
+    ordinary
+      ? `it had ${now} characters, white space not counted, where so many ordinary lines have ${most}`
+      : what === SIZE && now > first
+        ? `it was ${percent(now, first)}% longer than the first result (${first} → ${now} characters, white space not counted)`
+        : `it had ${now} ${what}`,
+  zh: ({ first, now, most, what, ordinary }) =>
+    ordinary
+      ? `有 ${now} 个字符（不计空白），而这么多行平常写法的代码只有 ${most} 个`
+      : what === SIZE && now > first
+        ? `比初版长 ${percent(now, first)}%（${first} → ${now} 个字符，不计空白）`
+        : `有 ${now} ${UNITS_ZH[what]}`,
 };
 
 const TEXT = {
@@ -157,6 +179,11 @@ const TEXT = {
       `**Your result was already good (${r.first} of ${FULL} points)${r.harder > 0 ? `, and so were the Agent's on ${r.harder} harder ${r.harder === 1 ? "task" : "tasks"} of the same kind` : ""}; the Agent stays at version ${r.agent.from}.**`,
     rolled_back: (r) =>
       `**No better version was confirmed ${r.minutes ? `within ${r.minutes} minutes` : "this time"}, so the Agent stays at version ${r.agent.from}.**`,
+    /** Whoever asked for something short hears what the better result costs him there. */
+    grown: ({ first, now, words, kept }) =>
+      `It is ${percent(now, first)}% longer than the first result (${first} → ${now} characters, white space not counted); ${kept ? `it stays within your “${words}”` : `you had asked: “${words}”`}.`,
+    sentBack: (l) =>
+      `One version was sent back for its length: ${sentBack.en(l)}; you had asked: “${l.words}”.`,
     /** What the task comes to, in the user's own terms; `right` is whether the result says so, too. */
     comesTo: ({ says, right }) =>
       right
@@ -347,6 +374,9 @@ const TEXT = {
       `**你的结果本来就很好（${r.first} 分，满分 ${FULL}）${r.harder > 0 ? `，Agent 在 ${r.harder} 道更难的同类题上也做得一样好` : ""}；Agent 保持版本 ${r.agent.from}**。`,
     rolled_back: (r) =>
       `**${r.minutes ? `${r.minutes} 分钟内` : "这次"}没有确认更好的版本，Agent 保持版本 ${r.agent.from}**。`,
+    grown: ({ first, now, words, kept }) =>
+      `它比初版长 ${percent(now, first)}%（${first} → ${now} 个字符，不计空白），${kept ? `仍在你要求的「${words}」之内` : `而你要求过「${words}」`}。`,
+    sentBack: (l) => `有一版因为太长被退回：${sentBack.zh(l)}，而你要求过「${l.words}」。`,
     comesTo: ({ says, right }) =>
       right ? says : `**请不要采用上面的结果：** 另外独立算出来的是：${says}`,
     unsettled: () => "**只凭你的消息无法确定最关键的结论，请自己核对一下。**",
@@ -773,7 +803,39 @@ function above(run, c, t, part) {
       : own.key?.conclusions?.length > 0
         ? t.unsettled()
         : "";
-  return [headline(run, c, t, part), main || placedText(run, t)].filter(Boolean).join(t.join);
+  return [headline(run, c, t, part), lengthText(run, t), main || placedText(run, t)]
+    .filter(Boolean)
+    .join(t.join);
+}
+
+/**
+ * What there is to say of the length to a user who asked for something short: by how much the result
+ * he is given grew, where he feels it; or that a version was sent back for it, where nothing better
+ * came of the run.
+ */
+function lengthText(run, t) {
+  const [own] = run.cases;
+  const step = handed(run, own);
+  if (step !== own.base) {
+    const short = shortWishes(wishesFor(run, own));
+    const limits = limitsIn(short);
+    const row = (limits.length > 0 ? limits : short)
+      .map(({ words, count }) => {
+        const size = { what: SIZE, ...(count.in ? { in: count.in } : {}) };
+        const [first, now] = [own.base, step].map((s) => countIn(frozenDir(run, s), size));
+        const kept = countIn(frozenDir(run, step), count) <= (count.most ?? 0);
+        return { words, first, now, kept };
+      })
+      .find(({ first, now }) => first > 0 && grew(now, first));
+    return row ? t.grown(row) : "";
+  }
+  if (own.gain) return "";
+  const steps = (own.rounds ?? []).map((r) => r.step);
+  const long = run.jobs
+    .filter((j) => steps.includes(j.step))
+    .map((j) => readJson(path.join(runDir(run), LONG, `${j.id}.json`)))
+    .findLast(Boolean);
+  return long ? t.sentBack(long) : "";
 }
 
 /** Where the points come from and what the run went through, for whoever wants to know. */
@@ -875,7 +937,7 @@ function whyStays(run, t) {
   if (run.cut) return t.cut(stoppedByUser(run));
   if (run.unkept) return t.unkept(run.unkept);
   if (run.check.longer) return t.longer(run.check.length);
-  if (run.check.too_long) return t.tooLong(lengthTold(run.check.lines));
+  if (run.check.too_long) return t.tooLong(sizeTold(run.check.size));
   return run.check.few ? t.few() : t.harm(run.check);
 }
 
@@ -915,7 +977,7 @@ function besideCard(run, t) {
   if (run.unkept) return t.keepsUnkept(from, run.unkept);
   if (!run.check) return t.keepsAfterCut(from);
   if (run.check.longer) return t.keepsLonger(from, run.check.length);
-  if (run.check.too_long) return t.keepsTooLong(from, lengthTold(run.check.lines));
+  if (run.check.too_long) return t.keepsTooLong(from, sizeTold(run.check.size));
   return run.check.few ? t.keepsFew(from) : t.keeps(from, run.check);
 }
 
@@ -1015,6 +1077,7 @@ export function endedText(run) {
   const { files, left } = run.delivered;
   const text = [
     firstStands(run, t, said),
+    run.best !== c.base && lengthText(run, t),
     files.length > 0 && (run.best === c.base ? t.filesAt(files) : t.placed(files)),
     left.length > 0 && t.left(left),
     again.length > 0 && t.takeUp(),

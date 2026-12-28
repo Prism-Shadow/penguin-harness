@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BETTER, SLOW, TASK, details, onStage, prop, stage } from "./play";
-import { evolve, own, program, standard } from "./program";
+import { evolve, own, program, sized, standard } from "./program";
 import { criteria, type Script } from "./stage";
 
 vi.setConfig(SLOW);
@@ -61,13 +61,40 @@ describe("what the user asks of the form", () => {
       return { told: told[0], report };
     };
 
-    it("lets a result be no more than a tenth longer than the first where he named no number", () => {
-      // The first result has four words.
-      const { told, report } = handedIn("Keep it short", { what: "words" }, 1);
-      expect(told).toContain(
-        'the user asked for "Keep it short". The result has 5 words, the first one 4, and 4 is the most it may have',
-      );
+    /** A first result of 100 characters without white space and an improved one of `now`. */
+    const grown = (now: number, said = "Keep it short", count: object = { what: "words" }) => {
+      const length = (text: string) => text.replace(/\s/g, "").length;
+      const script: Script = {
+        ...BETTER,
+        concludes: (kind) =>
+          kind === "optimize"
+            ? "x".repeat(now - length("The answer, quality 12 improved. It is ."))
+            : "x".repeat(100 - length("The answer, quality 8. It is .")),
+      };
+      return wishing(said, { count }, script).report;
+    };
+
+    it.each([
+      ["says nothing of a result that is a tenth longer", 110, null],
+      [
+        "says by how much one is that grew more",
+        125,
+        "It is 25% longer than the first result (100",
+      ],
+    ])("%s", (_, now, says) => {
+      const report = grown(now);
+      expect(prop(report, "outcome")).not.toBe("rolled_back");
+      expect(prop(report, "best")).toBe("Round 1");
+      if (says) expect(report).toContain(says);
+      else expect(report).not.toContain("longer than the first result");
+    });
+
+    it("takes none that is more than a quarter longer, and says that this was the reason", () => {
+      const report = grown(126);
       expect(prop(report, "best")).toBe("First try");
+      expect(report).toContain(
+        "One version was sent back for its length: it was 26% longer than the first result (100 → 126 characters, white space not counted); you had asked: “Keep it short”.",
+      );
     });
 
     it.each([
@@ -105,27 +132,68 @@ describe("what the user asks of the form", () => {
     expect(details(report)).toContain("that keeps to what you asked of the form (3 of the 4 do)");
   });
 
-  it("is kept by a program that gets better: with too many lines more it is not taken", () => {
+  it.each([
+    [
+      "he asked for short: fewer lines with more on them are no shorter",
+      { words: TASK.slice(0, 20), count: { what: "lines" } },
+      [501, 11],
+      "The result has 501 characters, white space not counted, the first one 400, and 500 is the most it may have",
+    ],
+    [
+      "he set a limit in lines: a line more",
+      { words: "20 lines at most", count: { what: "lines", most: 20 } },
+      [410, 21],
+      "The result has 21 lines, the first one 10, and 20 is the most it may have",
+    ],
+    [
+      "he set a limit in lines: more on them than on ordinary ones",
+      { words: "20 lines at most", count: { what: "lines", most: 20 } },
+      [801, 20],
+      "The result has 801 characters, white space not counted, the first one 400, and 800 is the most it may have",
+    ],
+  ])("sends back a better program where %s", (_, wish, [characters, lines], says) => {
     let told = "";
     const { report } = evolve(
       {
-        files: (kind) => {
-          const { "calc.awk": source } = program(kind === "work" ? "yes" : "n < 10");
-          return { "calc.awk": source! };
-        },
+        files: (kind) => sized(kind === "work" ? "yes" : "n < 10", 400),
         act: ({ kind, dir }, cast) => {
           if (kind !== "optimize" || told) return;
-          const { "calc.awk": source } = program("n < 10");
+          const { "calc.awk": source } = sized("n < 10", characters!, lines);
           fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.awk.");
           fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [] }));
-          fs.writeFileSync(path.join(dir, "files/calc.awk"), longer(source!, 9));
+          fs.writeFileSync(path.join(dir, "files/calc.awk"), source!);
           told = cast.check(dir).text;
         },
       },
-      short,
+      { ...standard, wishes: [wish] },
+      `${TASK} 20 lines at most.`,
     );
-    expect(told).toMatch(/The result has 17 lines, the first one 8, and 8 is the most it may have/);
+    expect(told).toContain(says);
+    // What was handed in after that is taken, so nobody hears of the length.
     expect(prop(report, "outcome")).toBe("improved");
+    expect(report).not.toContain("sent back for its length");
+  });
+
+  it("lets a program have the lines he allows, however short the first one was", () => {
+    const { report } = evolve(
+      { files: (kind) => (kind === "optimize" ? sized("n < 10", 720, 18) : sized("yes", 400)) },
+      {
+        ...standard,
+        wishes: [{ words: "20 lines at most", count: { what: "lines", most: 20 } }],
+      },
+      `${TASK} 20 lines at most.`,
+    );
+    expect(report).toContain(
+      "It is 80% longer than the first result (400 → 720 characters, white space not counted); it stays within your “20 lines at most”.",
+    );
+  });
+
+  it("does not hold a program to any length where he asked for none", () => {
+    const { report } = evolve({
+      files: (kind) => (kind === "optimize" ? sized("n < 10", 1600, 40) : sized("yes", 400)),
+    });
+    expect(prop(report, "best")).toBe("Round 1");
+    expect(report).not.toContain("longer than the first result");
   });
 
   describe("and only a reader can tell", () => {
