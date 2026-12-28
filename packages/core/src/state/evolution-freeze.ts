@@ -148,10 +148,54 @@ export interface FreezeAgentEvolutionOptions extends EvolutionFreezeAgentCoords 
   now?: () => Date;
 }
 
+/** Computes a canonical SHA-256 digest over the administrator-approved freeze policy. */
+export function computeEvolutionFreezePolicyDigest(policy: EvolutionFreezePolicy): string {
+  const canonical = JSON.stringify({
+    allow_vault_updates: policy.allow_vault_updates,
+    hooks_policy: policy.hooks_policy,
+    memory_mode: policy.memory_mode,
+    require_sandbox: policy.require_sandbox,
+  });
+  return createHash("sha256").update(canonical, "utf8").digest("hex");
+}
+
+function parseFreezePolicyObject(
+  rawPolicy: unknown,
+  invalid: (detail: string) => EvolutionFreezeInvalidSealError,
+): EvolutionFreezePolicy {
+  if (rawPolicy === null || typeof rawPolicy !== "object" || Array.isArray(rawPolicy)) {
+    throw invalid("missing policy object.");
+  }
+  const pol = rawPolicy as Record<string, unknown>;
+  const memoryMode = pol["memory_mode"];
+  if (memoryMode !== "read_only" && memoryMode !== "disabled") {
+    throw invalid(`invalid policy.memory_mode "${String(memoryMode)}".`);
+  }
+  const hooksPolicy = pol["hooks_policy"];
+  if (hooksPolicy !== "disabled" && hooksPolicy !== "read_only_verified") {
+    throw invalid(`invalid policy.hooks_policy "${String(hooksPolicy)}".`);
+  }
+  if (pol["require_sandbox"] !== true) {
+    throw invalid("policy.require_sandbox must be true in schema v1.");
+  }
+  const allowVaultUpdates = pol["allow_vault_updates"];
+  if (typeof allowVaultUpdates !== "boolean") {
+    throw invalid("policy.allow_vault_updates must be a boolean.");
+  }
+  return {
+    memory_mode: memoryMode,
+    hooks_policy: hooksPolicy,
+    require_sandbox: true,
+    allow_vault_updates: allowVaultUpdates,
+  };
+}
+
 /** Durable per-Agent freeze commitment persisted in `<projectDir>/evolution_freeze_registry.json`. */
 export interface EvolutionFreezeCommitment {
   frozen: true;
   surface_root_digest: string;
+  policy: EvolutionFreezePolicy;
+  policy_digest: string;
   frozen_at: string;
   frozen_by: string;
   reason: string;
@@ -582,9 +626,33 @@ async function readEvolutionFreezeRegistry(
         `malformed freeze registry commitment fields for agent "${aid}".`,
       );
     }
+    const policy = parseFreezePolicyObject(
+      rec["policy"],
+      (detail) =>
+        new EvolutionFreezeInvalidSealError(
+          projectId,
+          agentIdForError,
+          `invalid freeze registry policy for agent "${aid}": ${detail}`,
+        ),
+    );
+    const policyDigest = rec["policy_digest"];
+    const expectedPolicyDigest = computeEvolutionFreezePolicyDigest(policy);
+    if (
+      typeof policyDigest !== "string" ||
+      !SHA256_HEX_PATTERN.test(policyDigest) ||
+      policyDigest !== expectedPolicyDigest
+    ) {
+      throw new EvolutionFreezeInvalidSealError(
+        projectId,
+        agentIdForError,
+        `freeze registry policy_digest mismatch for agent "${aid}".`,
+      );
+    }
     agents[aid] = {
       frozen: true,
       surface_root_digest: digest,
+      policy,
+      policy_digest: policyDigest,
       frozen_at: frozenAt,
       frozen_by: frozenBy,
       reason,
@@ -1001,6 +1069,8 @@ export async function freezeAgentEvolution(
   await writeEvolutionFreezeCommitment(opts, {
     frozen: true,
     surface_root_digest: seal.surface_root_digest,
+    policy: seal.policy,
+    policy_digest: computeEvolutionFreezePolicyDigest(seal.policy),
     frozen_at: nowIso,
     frozen_by: frozenBy,
     reason,
@@ -1101,6 +1171,36 @@ export async function verifyAgentEvolutionFreeze(
       }).catch(() => undefined);
     }
     throw mismatchErr;
+  }
+
+  if (commitment !== null) {
+    const sealPolicyDigest = computeEvolutionFreezePolicyDigest(seal.policy);
+    if (
+      sealPolicyDigest !== commitment.policy_digest ||
+      seal.policy.memory_mode !== commitment.policy.memory_mode ||
+      seal.policy.hooks_policy !== commitment.policy.hooks_policy ||
+      seal.policy.require_sandbox !== commitment.policy.require_sandbox ||
+      seal.policy.allow_vault_updates !== commitment.policy.allow_vault_updates
+    ) {
+      const policyErr = new EvolutionFreezeInvalidSealError(
+        coords.projectId,
+        coords.agentId,
+        "seal policy does not match durable project freeze registry commitment.",
+      );
+      if (recordAuditFailures) {
+        await appendEvolutionFreezeAudit(coords, {
+          event: "verify_failed",
+          actor,
+          surface_root_digest: commitment.surface_root_digest,
+          detail: {
+            code: policyErr.code,
+            seal_policy_digest: sealPolicyDigest,
+            expected_policy_digest: commitment.policy_digest,
+          },
+        }).catch(() => undefined);
+      }
+      throw policyErr;
+    }
   }
 
   const stateDir = agentStateDir(coords.root, coords.projectId, coords.agentId);

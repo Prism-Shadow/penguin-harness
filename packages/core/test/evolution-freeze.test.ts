@@ -506,23 +506,54 @@ describe("Agent Session & worktree memory integration under Evolution Freeze", (
     const auditAfterUnconfined = await readEvolutionFreezeAudit(coords());
     expect(auditAfterUnconfined.some((e) => e.event === "unconfined_refused")).toBe(true);
 
-    // Passthrough confineSpawn (returns argv unchanged with no env) -> also rejected.
-    const passthroughAgent = await createAgent({
-      root: tmpRoot,
-      confineSpawn: () => (argv) => ({ argv }),
-    });
-    await expect(passthroughAgent.createSession({ workspaceDir: ws })).rejects.toThrow(
-      EvolutionFreezeUnconfinedSessionError,
-    );
-
-    // Tampered AGENTS.md -> rejected BEFORE opening session even with an active confiner.
+    // Mutating argv/env via confineSpawn WITHOUT explicit host confirmation of credential
+    // isolation MUST still be rejected fail-closed (PRFC-0033 Layer 4).
     const mockConfiner: SpawnConfiner = (argv) => ({
       argv: ["/usr/bin/env", ...argv],
       env: { PENGUIN_MOCK_SANDBOX: "1" },
     });
+    const unconfirmedAgent = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+    });
+    await expect(unconfirmedAgent.createSession({ workspaceDir: ws })).rejects.toThrow(
+      EvolutionFreezeUnconfinedSessionError,
+    );
+
+    // Host reports sandbox write confinement but CANNOT confirm control-credential isolation
+    // (e.g., sandbox-dsh lacking mask-paths) -> MUST be rejected fail-closed.
+    const noCredIsoAgent = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: () => ({
+        sandboxConfined: true,
+        controlCredentialsIsolated: false,
+      }),
+    });
+    await expect(noCredIsoAgent.createSession({ workspaceDir: ws })).rejects.toThrow(
+      EvolutionFreezeUnconfinedSessionError,
+    );
+
+    // Explicit host confirmation WITHOUT an attached spawn confiner -> also rejected.
+    const noConfinerAgent = await createAgent({
+      root: tmpRoot,
+      confirmFreezeConfinement: () => ({
+        sandboxConfined: true,
+        controlCredentialsIsolated: true,
+      }),
+    });
+    await expect(noConfinerAgent.createSession({ workspaceDir: ws })).rejects.toThrow(
+      EvolutionFreezeUnconfinedSessionError,
+    );
+
+    // Tampered AGENTS.md -> rejected BEFORE opening session even with confirmed isolation.
     const confinedAgent = await createAgent({
       root: tmpRoot,
       confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: () => ({
+        sandboxConfined: true,
+        controlCredentialsIsolated: true,
+      }),
     });
     await fs.writeFile(agentsMdPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "drifted\n");
     await expect(confinedAgent.createSession({ workspaceDir: ws })).rejects.toThrow(
@@ -572,9 +603,17 @@ describe("Agent Session & worktree memory integration under Evolution Freeze", (
       reason: "prod deploy read-only memory",
       policy: { memory_mode: "read_only", hooks_policy: "disabled" },
     });
+    const seenLifecycles: Array<"start" | "resume"> = [];
     const confinedAgent = await createAgent({
       root: tmpRoot,
       confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: (ctx) => {
+        seenLifecycles.push(ctx.lifecycle);
+        return {
+          sandboxConfined: true,
+          controlCredentialsIsolated: true,
+        };
+      },
     });
     const readOnlySession = await confinedAgent.createSession({ workspaceDir: ws });
     expect(readOnlySession.sessionId).toMatch(/^session-/);
@@ -605,6 +644,146 @@ describe("Agent Session & worktree memory integration under Evolution Freeze", (
       .system_prompt;
     expect(disabledMemPrompt).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
     expect(disabledMemPrompt).not.toContain("compliance.md");
+    expect(seenLifecycles).toEqual(["start", "start"]);
+  });
+  it("enforces explicit host control-credential isolation confirmation on both start and resume paths (positive and negative)", async () => {
+    const mockConfiner: SpawnConfiner = (argv) => ({
+      argv: ["/usr/bin/env", ...argv],
+      env: { PENGUIN_MOCK_SANDBOX: "1" },
+    });
+    const ws = path.join(tmpRoot, "ws-resume-isolation");
+    await fs.mkdir(ws, { recursive: true });
+
+    // Create an initial Session while mutable and persist its Trace so resumeSession can load it.
+    const mutableAgent = await createAgent({ root: tmpRoot });
+    const initialSession = await mutableAgent.createSession({ workspaceDir: ws });
+    const traceDayDir = path.join(
+      tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "2026-12-28",
+    );
+    await fs.mkdir(traceDayDir, { recursive: true });
+    await fs.writeFile(
+      path.join(traceDayDir, `${initialSession.sessionId}_001.jsonl`),
+      `${JSON.stringify(initialSession.metaMessage)}\n`,
+      "utf8",
+    );
+
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "verify start and resume host credential isolation",
+    });
+
+    // 1. Start path (negative): argv/env modified by confineSpawn, but host does not confirm credential isolation.
+    const startUnconfirmed = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: () => ({
+        sandboxConfined: true,
+        controlCredentialsIsolated: false,
+      }),
+    });
+    await expect(startUnconfirmed.createSession({ workspaceDir: ws })).rejects.toThrow(
+      EvolutionFreezeUnconfinedSessionError,
+    );
+
+    // 2. Start path (positive): host confirms both OS confinement and credential isolation.
+    const observedStart: string[] = [];
+    const startConfirmed = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: (ctx) => {
+        observedStart.push(ctx.lifecycle);
+        return { sandboxConfined: true, controlCredentialsIsolated: true };
+      },
+    });
+    const started = await startConfirmed.createSession({ workspaceDir: ws });
+    expect(started.sessionId).toMatch(/^session-/);
+    expect(observedStart).toEqual(["start"]);
+
+    // 3. Resume path (negative): confineSpawn mutates argv/env, but confirmation is missing or denies credential isolation.
+    const resumeMissingConfirm = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+    });
+    await expect(
+      resumeMissingConfirm.resumeSession({ sessionId: initialSession.sessionId }),
+    ).rejects.toThrow(EvolutionFreezeUnconfinedSessionError);
+
+    const resumeNoCredIso = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: () => ({
+        sandboxConfined: true,
+        controlCredentialsIsolated: false,
+      }),
+    });
+    await expect(
+      resumeNoCredIso.resumeSession({ sessionId: initialSession.sessionId }),
+    ).rejects.toThrow(EvolutionFreezeUnconfinedSessionError);
+
+    const auditAfterResumeRefuse = await readEvolutionFreezeAudit(coords());
+    expect(
+      auditAfterResumeRefuse.some(
+        (e) => e.event === "unconfined_refused" && e.detail?.["lifecycle"] === "resume",
+      ),
+    ).toBe(true);
+
+    // 4. Resume path (positive): host explicitly confirms both OS confinement and control-credential isolation.
+    const observedResume: string[] = [];
+    const resumeConfirmed = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: (ctx) => {
+        observedResume.push(ctx.lifecycle);
+        return { sandboxConfined: true, controlCredentialsIsolated: true };
+      },
+    });
+    const resumed = await resumeConfirmed.resumeSession({
+      sessionId: initialSession.sessionId,
+    });
+    expect(resumed.sessionId).toBe(initialSession.sessionId);
+    expect(observedResume).toEqual(["resume"]);
+  });
+});
+
+describe("Policy commitment drift detection with unchanged files (PRFC-0033)", () => {
+  it("refuses execution when agent_state/ files are unchanged but seal memory_mode or hooks_policy differs from registry", async () => {
+    await createAgent({ root: tmpRoot });
+
+    const seal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "strict disabled policy",
+      policy: { memory_mode: "disabled", hooks_policy: "disabled" },
+    });
+
+    const commitment = await readEvolutionFreezeCommitment(coords());
+    expect(commitment?.policy).toEqual(seal.policy);
+    expect(commitment?.policy_digest).toMatch(/^[0-9a-f]{64}$/);
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+
+    const sealFile = evolutionFreezeSealPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const originalRaw = await fs.readFile(sealFile, "utf8");
+
+    // 1. Files untouched (surface_root_digest still matches), but memory_mode changed disabled -> read_only
+    const alteredMemory = JSON.parse(originalRaw) as Record<string, unknown>;
+    (alteredMemory["policy"] as Record<string, unknown>)["memory_mode"] = "read_only";
+    await fs.writeFile(sealFile, `${JSON.stringify(alteredMemory, null, 2)}\n`, "utf8");
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toThrow(
+      EvolutionFreezeInvalidSealError,
+    );
+
+    // 2. Files untouched, hooks_policy changed disabled -> read_only_verified
+    const alteredHooks = JSON.parse(originalRaw) as Record<string, unknown>;
+    (alteredHooks["policy"] as Record<string, unknown>)["hooks_policy"] = "read_only_verified";
+    await fs.writeFile(sealFile, `${JSON.stringify(alteredHooks, null, 2)}\n`, "utf8");
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toThrow(
+      EvolutionFreezeInvalidSealError,
+    );
+
+    const audit = await readEvolutionFreezeAudit(coords());
+    expect(audit.filter((e) => e.event === "verify_failed").length).toBeGreaterThanOrEqual(2);
   });
 });
 

@@ -222,6 +222,7 @@
     "hono": "4.13.24"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/node": "^24",

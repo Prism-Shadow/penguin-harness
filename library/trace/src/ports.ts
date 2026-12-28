@@ -26,12 +26,6 @@ export abstract class HarnessHistoryClock {
   abstract now(): Date;
 }
 
-/** The harness history's log surface: one line at a time (the server's `Log` satisfies it). */
-@Interface()
-export abstract class HarnessHistoryLog {
-  abstract line(text: string): void;
-}
-
 /** What the harness history notifies through: live clients reload once a version lands (the server's `Channels` satisfies it). */
 @Interface()
 export abstract class HarnessHistoryChannels {

@@ -25,11 +25,11 @@ import type {
   IfacesSummary,
   RollbackFailure,
 } from "@prismshadow/penguin-core";
+import type { Log } from "@prismshadow/penguin-library-log";
 import type {
   HarnessHistoryBuilds,
   HarnessHistoryChannels,
   HarnessHistoryClock,
-  HarnessHistoryLog,
   TracePaths,
   HarnessHistoryRuntime,
   HarnessHistoryTable,
@@ -129,7 +129,7 @@ const BUILD_FILE = "build.gz";
 export class HarnessHistoryStore implements HarnessHistoryIface {
   @Use() private readonly paths!: TracePaths;
   @Use() private readonly clock!: HarnessHistoryClock;
-  @Use() private readonly log!: HarnessHistoryLog;
+  @Use() private readonly log!: Log;
   @Use() private readonly hmrControl!: HarnessHistoryRuntime;
   @Use() private readonly channels!: HarnessHistoryChannels;
   /** The harness build readers: the runtime's commit record and the pushed upgrade body. */
@@ -283,7 +283,7 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
       // history, and logged where a failed push back is seen.
       const message = err instanceof Error ? err.message : String(err);
       this.lastRollback = { id, error: message, at: this.clock.now().toISOString() };
-      this.log.line(`[harness-history] rollback to ${id} failed: ${message}`);
+      this.log.error(`[harness-history] rollback to ${id} failed: ${message}`);
       throw err;
     }
   }
@@ -311,7 +311,7 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
       throw new Error(`rollback to ${id}: ${outcome.reason ?? text.slice(0, 200)}`);
     }
     this.lastRollback = null;
-    this.log.line(`[harness-history] rolled back to ${id}: ${text.slice(0, 200)}`);
+    this.log.info(`[harness-history] rolled back to ${id}: ${text.slice(0, 200)}`);
     // Live clients (browser tabs AND the desktop window) reload once a version lands — what
     // the HTTP route does for a push from outside.
     this.channels.broadcast(
