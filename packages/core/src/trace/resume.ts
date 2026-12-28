@@ -38,6 +38,7 @@ import {
   materializeShard,
 } from "../engine/compaction/canonical-turns.js";
 import { parseTraceFileName } from "./file-name.js";
+import { DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES } from "../state/compaction-config.js";
 import { carriedItemsOf, nameCarried, wireOpening } from "../engine/compaction/opening-assembly.js";
 import { projectTurnsForModel } from "../engine/compaction/wire-projection.js";
 import type { CanonicalTurn, CompactionRuntimeState } from "../engine/compaction/types.js";
@@ -178,6 +179,37 @@ export async function findSessionTraceFiles(
   return [...byIndex.values()].sort((a, b) => a.index - b.index);
 }
 
+/**
+ * The records of a Session's newest Trace files, oldest first and the running context's last: as
+ * many as say where the Session stands, and no more. Behind the running file those are the ones
+ * back to what last set each counter of the circuit breaker, or to `maxFailures` failures in a
+ * row, and to the newest token usage. A long Session is mostly older files. An older file that
+ * can't be read counts as empty.
+ */
+export async function readShardsForResume(
+  files: readonly LocatedTraceFile[],
+  maxFailures: number = DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES,
+): Promise<AmspRecord[][]> {
+  const shards: AmspRecord[][] = [];
+  const open = { consecutiveSummarizeFailures: 0, consecutiveFatalRotations: 0 };
+  const known = new Set<keyof typeof open>();
+  let hasUsage = false;
+  for (const file of files.toReversed()) {
+    const read = readTraceTolerant(file.path);
+    const records = await (shards.length === 0 ? read : read.catch(() => []));
+    shards.unshift(records);
+    hasUsage ||= lastSessionTokens(records).total > 0;
+    const own = foldCircuitBreakerEvents([records]);
+    const carriedIn = foldCircuitBreakerEvents([records], Infinity);
+    for (const counter of ["consecutiveSummarizeFailures", "consecutiveFatalRotations"] as const) {
+      open[counter] += own[counter];
+      if (carriedIn[counter] !== Infinity || open[counter] >= maxFailures) known.add(counter);
+    }
+    if (hasUsage && known.size === 2) break;
+  }
+  return shards;
+}
+
 /** Locate the highest-index Trace file for a Session. */
 export async function findLatestTraceFile(
   tracesDir: string,
@@ -261,7 +293,7 @@ export interface ResumeTraceOptions {
   sessionId?: string;
   /** Predecessor shard's records when available (circuit-breaker folding across a rotation). */
   predecessorMessages?: readonly AmspRecord[];
-  /** All available shard record lists (oldest -> latest) for multi-shard circuit-breaker folding. */
+  /** The records of the Session's files the breaker's counters can depend on, oldest first (`readShardsForResume`). */
   allShardMessages?: readonly (readonly AmspRecord[])[];
   /** Fallback cumulative `sessionTokens` from predecessor shards when `messages` has no `token_usage`. */
   fallbackSessionTokens?: TokenCounts;
@@ -596,7 +628,7 @@ function lastModelUpdate(messages: AmspRecord[]): number {
   return -1;
 }
 
-function lastSessionTokens(messages: AmspRecord[]): TokenCounts {
+export function lastSessionTokens(messages: AmspRecord[]): TokenCounts {
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i]!;
     if (!isEventMessage(msg)) continue;

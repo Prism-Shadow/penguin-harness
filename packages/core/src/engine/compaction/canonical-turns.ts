@@ -1124,9 +1124,13 @@ export function applyCircuitBreakerTransition(
 /**
  * Folds dual circuit-breaker counters (`consecutiveSummarizeFailures`,
  * `consecutiveFatalRotations`) across an ordered list of Trace shards (oldest -> latest)
- * so restarts preserve breaker state across rotated shards.
+ * so restarts preserve breaker state across rotated shards. `before` is what both counters stood
+ * at ahead of the oldest: a counter that is still infinite after an infinite one depends on it.
  */
-export function foldCircuitBreakerEvents(shards: readonly (readonly AmspRecord[])[]): {
+export function foldCircuitBreakerEvents(
+  shards: readonly (readonly AmspRecord[])[],
+  before = 0,
+): {
   consecutiveSummarizeFailures: number;
   consecutiveFatalRotations: number;
 } {
@@ -1134,8 +1138,8 @@ export function foldCircuitBreakerEvents(shards: readonly (readonly AmspRecord[]
     CompactionRuntimeState,
     "consecutiveSummarizeFailures" | "consecutiveFatalRotations" | "lastSummarizeErrorCode"
   > = {
-    consecutiveSummarizeFailures: 0,
-    consecutiveFatalRotations: 0,
+    consecutiveSummarizeFailures: before,
+    consecutiveFatalRotations: before,
   };
   for (const records of shards) {
     for (const msg of records) {

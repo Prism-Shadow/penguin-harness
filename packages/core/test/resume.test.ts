@@ -42,7 +42,13 @@ import {
 } from "@prismshadow/amsp/records";
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp/records";
 import { GenerativeModel, groupHistoryToUniMessages } from "../src/llm/index.js";
-import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
+import { foldCircuitBreakerEvents } from "../src/engine/compaction/index.js";
+import {
+  findLatestTraceFile,
+  findSessionTraceFiles,
+  readShardsForResume,
+  readTrace,
+} from "../src/trace/index.js";
 import { agentsMdPath, systemConfigPath, tracesDir } from "../src/state/paths.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
@@ -112,6 +118,38 @@ function metaFor(sessionId: string, workspaceDir: string, model = MODEL): AmspRe
 
 describe("agent.resumeSession", () => {
   const SID = "session-2026-07-06-10-00-00-abcdef01";
+
+  it("reads the files its state depends on, and none of the older ones", async () => {
+    const closing = (over: { attempt?: number; errorCode?: "rejected" }): AmspRecord[] => [
+      metaFor(SID, workspace),
+      tokenUsage(usage(42), usage(42)),
+      compactionBegin({ reason: "context", mode: "summarize", context: 1, turns: 1 }),
+      compactionEnd({ reason: "context", mode: "summarize", status: "completed", ...over }),
+    ];
+    const summary = closing({ attempt: 1 });
+    const failed = closing({ attempt: 1, errorCode: "rejected" });
+    const skipped = closing({});
+    const running = [metaFor(SID, workspace), userText("hello")];
+
+    /** How many of these files are read, newest first, and the failures in a row they say. */
+    const readOf = async (...files: AmspRecord[][]) => {
+      await fs.rm(tracesDir(tmpRoot, "default_project", "default_agent"), {
+        recursive: true,
+        force: true,
+      });
+      for (const [i, file] of files.entries()) {
+        await writeTraceFile(tmpRoot, SID, file, { index: String(i + 1).padStart(3, "0") });
+      }
+      const dir = tracesDir(tmpRoot, "default_project", "default_agent");
+      const shards = await readShardsForResume(await findSessionTraceFiles(dir, SID), 3);
+      expect(shards).toEqual(files.slice(-shards.length));
+      return [shards.length, foldCircuitBreakerEvents(shards).consecutiveSummarizeFailures];
+    };
+    expect(await readOf(failed, summary, summary, summary, running)).toEqual([2, 0]);
+    expect(await readOf(failed, summary, failed, skipped, failed, running)).toEqual([5, 2]);
+    expect(await readOf(summary, failed, failed, failed, failed, running)).toEqual([4, 3]);
+    expect(await readOf(summary, summary)).toEqual([1, 0]);
+  });
 
   it("resumes from the latest trace file and exposes render history", async () => {
     const agent = await createAgent({});

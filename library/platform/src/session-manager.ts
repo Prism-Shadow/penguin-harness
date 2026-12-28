@@ -99,7 +99,7 @@ import {
   projectConfigFromTable,
   projectConfigPath,
   projectsDir,
-  readTraceTolerant,
+  readShardsForResume,
   resolveCompactionPolicy,
   resolveEffectiveBuiltinToolPermission,
   serverShutdownAbortReason,
@@ -2335,10 +2335,10 @@ export class SessionManager {
     const tDir = tracesDir(root, projectId, agentId);
     const allShards = await findSessionTraceFiles(tDir, sessionId).catch(() => []);
     const latestShard = allShards.length > 0 ? allShards[allShards.length - 1]! : null;
-    const allShardMessages: AmspRecord[][] = [];
-    for (const sh of allShards) {
-      allShardMessages.push(await readTraceTolerant(sh.path).catch(() => []));
-    }
+    const allShardMessages = await readShardsForResume(
+      allShards,
+      policy.maxConsecutiveFailures,
+    ).catch((): AmspRecord[][] => []);
     const latestRecords =
       allShardMessages.length > 0 ? allShardMessages[allShardMessages.length - 1]! : [];
 

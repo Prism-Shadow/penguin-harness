@@ -74,9 +74,10 @@ import {
   findLatestTraceFile,
   findSessionTraceFiles,
   latestSessionId as latestTraceSessionId,
-  readTraceTolerant,
+  readShardsForResume,
   resumeTrace,
 } from "./trace/index.js";
+import { lastSessionTokens } from "./trace/resume.js";
 import { computeHeadroomLimits } from "./engine/compaction/index.js";
 import type {
   IsolatedCompactionClientHandle,
@@ -1204,65 +1205,12 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       );
     }
 
-    // Load the active shard, the immediate predecessor shard (for verifying pre-open carried turns
-    // and predecessor closure spans), and at most the newest predecessor shard carrying a
-    // `token_usage` record when the active shard has none.
-    const latestMessages = await readTraceTolerant(located.path);
-
-    const shardByIndex = new Map<number, (typeof allShards)[number]>();
-    for (const s of allShards) shardByIndex.set(s.index, s);
-
-    let predecessorMessages: AmspRecord[] | undefined;
-    const immPred = shardByIndex.get(located.index - 1);
-    if (immPred) {
-      try {
-        predecessorMessages = await readTraceTolerant(immPred.path);
-      } catch {
-        // Missing/unreadable immediate predecessor degrades cleanly via standalone replay rules.
-      }
-    }
-
-    const findLastUsageIn = (msgs: readonly AmspRecord[]): TokenCounts | null => {
-      for (let k = msgs.length - 1; k >= 0; k--) {
-        const rec = msgs[k]!;
-        if (isEventMessage(rec)) {
-          const p = rec.payload as Partial<TokenUsagePayload>;
-          if (p.type === "token_usage" && p.session) return p.session;
-        }
-      }
-      return null;
-    };
-
-    let fallbackSessionTokens: TokenCounts = emptyTokenCounts();
-    const shardCache = new Map<number, AmspRecord[]>();
-    shardCache.set(located.index, latestMessages);
-    if (predecessorMessages !== undefined && located.index > 1) {
-      shardCache.set(located.index - 1, predecessorMessages);
-    }
-    const allShardMessages: AmspRecord[][] = [];
-    for (const sh of allShards) {
-      let recs = shardCache.get(sh.index);
-      if (recs === undefined) {
-        recs = await readTraceTolerant(sh.path).catch(() => []);
-        shardCache.set(sh.index, recs);
-      }
-      allShardMessages.push(recs);
-    }
-    if (findLastUsageIn(latestMessages) === null) {
-      for (let i = allShards.length - 2; i >= 0; i--) {
-        const found = findLastUsageIn(allShardMessages[i]!);
-        if (found !== null) {
-          fallbackSessionTokens = found;
-          break;
-        }
-      }
-    }
-
     // A file a compaction closed opens its next context here, so a hand-off note it ended with
     // is built from the template on disk now — the built-in one while the config can't be read.
     let handoffNote: string | undefined;
+    let maxConsecutiveFailures: number | undefined;
     try {
-      ({ handoffNote } = await this.compactionReader(
+      ({ handoffNote, maxConsecutiveFailures } = await this.compactionReader(
         () => undefined,
         sessionScratchpadDirFrom(this.dir, sessionId),
       )());
@@ -1270,13 +1218,16 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       handoffNote = undefined;
     }
 
+    const shards = await readShardsForResume(allShards, maxConsecutiveFailures);
+    const latestMessages = shards.at(-1)!;
+    const usageShard = shards.findLast((records) => lastSessionTokens(records).total > 0);
+
     const baseResumeOpts = {
       tracePath: located.path,
       sessionId,
       shardIndex: located.index,
-      ...(predecessorMessages !== undefined ? { predecessorMessages } : {}),
-      ...(allShardMessages.length > 1 ? { allShardMessages } : {}),
-      ...(fallbackSessionTokens.total > 0 ? { fallbackSessionTokens } : {}),
+      allShardMessages: shards,
+      ...(usageShard ? { fallbackSessionTokens: lastSessionTokens(usageShard) } : {}),
       ...(handoffNote !== undefined ? { handoffNote } : {}),
     };
     let resumed = resumeTrace(latestMessages, baseResumeOpts);
