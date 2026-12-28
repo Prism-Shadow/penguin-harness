@@ -1117,12 +1117,13 @@ export class SessionManager {
     if (!this.entries.has(sessionId)) await this.settleTaken(sessionId);
   }
 
-  private async settleTaken(sessionId: string): Promise<void> {
+  /** `held`: records of this Session that wait for the disk. The messages among them stay as they are. */
+  private async settleTaken(sessionId: string, held: readonly AmspRecord[] = []): Promise<void> {
     this.writeOwed();
     // One left waiting by an earlier process is looked up as well: that one may have ended before
     // it could write that a run had been given the message.
     const kept = this.queuedRows(sessionId).filter(
-      (m) => m.takenAt !== null || !this.settled.has(m.id),
+      (m) => (m.takenAt !== null || !this.settled.has(m.id)) && !recordsMessage(held, m),
     );
     const row = kept.length > 0 ? this.deps.sessions.findById(sessionId) : null;
     if (row === null) return;
@@ -1160,6 +1161,39 @@ export class SessionManager {
       if (!open.includes(message)) this.updateQueued(message.id, "gone");
       else if (message.takenAt !== null) this.updateQueued(message.id, { takenAt: null });
       this.settled.add(message.id);
+    }
+  }
+
+  /**
+   * After a run that threw. It may have ended before it recorded what it was given (a picture that
+   * could not be saved, a context that could not be opened), and core holds none of that for the
+   * next run. A message that is neither in the Trace nor waiting for the disk goes back to its
+   * sender, and out of what the conversation shows of `input`, the run's own. One the Trace could
+   * not be asked about keeps its row, for the next load to decide. Answers whether any went back.
+   */
+  private async returnUnrecorded(
+    entry: RuntimeEntry,
+    input: readonly AmspRecord[],
+  ): Promise<boolean> {
+    // The next server finds the rows as they are (see settleTaken).
+    if (this.closed || entry.takenMessages.length === 0) return false;
+    try {
+      // Before the files are read: a record written in between is then in both, not in neither.
+      const held = entry.session.unsavedRecords?.() ?? [];
+      const given = this.queuedRows(entry.sessionId).filter((m) => m.takenAt !== null);
+      await this.settleTaken(entry.sessionId, held);
+      entry.takenMessages = given.filter((m) => recordsMessage(held, m)).map((m) => m.id);
+      const sentAt = new Map(given.map((m) => [m.id, m.sentAt]));
+      const back = this.leftBehind(entry.sessionId).filter((p) => sentAt.has(p.info.id));
+      entry.returnedSteering = [...entry.returnedSteering, ...back];
+      if (back.some((p) => input.some((m) => m.timestamp === sentAt.get(p.info.id))))
+        entry.pendingInputs = entry.pendingInputs.filter((m) => !input.includes(m));
+      return back.length > 0;
+    } catch (err) {
+      this.log(
+        `[session] messages of ${entry.sessionId} not handed back: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
     }
   }
 
@@ -3846,6 +3880,7 @@ export class SessionManager {
     // A main-session session_update passed: the switch's Trace handoff that follows it is
     // streamed now but written only when the next context's file opens (see pendingBootstrap).
     let switched = false;
+    let handedBack = false;
     try {
       for await (const msg of gen) {
         echo.before(msg);
@@ -3991,6 +4026,7 @@ export class SessionManager {
         `[session] Run failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`,
       );
       this.deps.errors?.record({ source: "session", err, ctx, code: "session_run_failed" });
+      handedBack = await this.returnUnrecorded(entry, titleSource?.echo ?? []);
     } finally {
       // A stream that yielded nothing still echoes its input, ahead of the idle flip.
       echo.flush();
@@ -4033,6 +4069,8 @@ export class SessionManager {
       // normally awaits the drive first, so that only happens once its 5s wait times out.
       this.touchRow(ctx, (repo, at) => repo.touchLastActive(ctx.sessionId, at));
       this.publishState(entry, "idle");
+      // An open page was shown the message as sent: it reads the conversation again without it.
+      if (handedBack) this.publishEvent(entry, { type: "resync_required", filled: true });
       // Queued follow-ups: whenever a run finishes (Task or compaction, abort included),
       // the next queued input auto-starts as an ordinary task. Fire-and-forget — it
       // revalidates under the session lock.

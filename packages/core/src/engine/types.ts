@@ -30,6 +30,8 @@ export interface TraceSink {
   contents?(): Promise<string>;
   /** Optional: what the sink holds in memory because the disk refused it, null when nothing (see trace/writer.ts). */
   unsaved?(): UnsavedTrace | null;
+  /** Optional: the records behind `unsaved`, oldest first. */
+  held?(): AmspRecord[];
   /** Optional: attaches the single listener for the moments `unsaved` begins, changes its reason and ends; `filled`: some of what was missing is in its place now. */
   onUnsavedChange?(listener: (filled: boolean) => void): void;
   /** Optional: tries once more to write what is held; true when nothing is left waiting. */

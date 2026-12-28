@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Type:** fix
-- **Scope:** `session`, `platform`, `db`, `server`, `desktop`
+- **Scope:** `core`, `session`, `platform`, `db`, `server`, `desktop`
 - **PR:** [#2523](https://github.com/Prism-Shadow/penguin-harness/pull/2523), [#2443](https://github.com/Prism-Shadow/penguin-harness/pull/2443)
 
 [中文版](2026-12-22-queued-messages-kept.zh.md)
@@ -15,6 +15,7 @@ A message to a conversation is on disk before the server says it has it. When th
 - After a restart nothing is sent by itself: the run the messages were for is over. All of them come back at once, in the order they were sent, with images, audio clips and files, also into a page that stayed open. A goal's message comes back as plain words.
 - A message that a run was given just before the stop is looked up in the Trace, however many runs were stopped before it. It comes back only when the Trace does not hold it, so it is never sent twice.
 - A message comes back to the person who sent it. Nobody else of the Project gets it or is told of it. This includes steering that a stopped run never delivered, which used to go to whoever had the conversation open. A message sent with the local API token has no such person: it is offered to every member who opens the conversation.
+- A message whose run fails before recording it, for example because its picture could not be saved, comes back in the same way and leaves the conversation.
 - The composer reads a returned message first (`GET /api/sessions/:id/steer/:steerId`) and has it deleted once its draft holds it. A page that closes in between used to lose it. A request that did not get through is repeated. With the conversation open on several devices or in several windows, only one message box gets the message.
 - Attachments that came back are in the composer only: a reload before sending drops them, as it drops any attachment.
 - On a full disk a message is refused, and stays in the composer. It used to be taken and to live in memory only.

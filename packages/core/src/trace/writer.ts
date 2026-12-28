@@ -326,6 +326,11 @@ export class Writer {
     return this.failing === null ? null : { ...this.failing, records: this.missing.length };
   }
 
+  /** The records the disk refused so far, oldest first. */
+  held(): AmspRecord[] {
+    return this.missing.map((record) => JSON.parse(record.line.toString("utf8")) as AmspRecord);
+  }
+
   /** The current file's text with the records it lacks in their places. */
   async contents(): Promise<string> {
     return this.enqueue(async () => {

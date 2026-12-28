@@ -1709,6 +1709,18 @@ export class Session {
   }
 
   /**
+   * The Session's own records behind {@link unsavedTrace}, oldest first: a host that looks for a
+   * record in the Trace files finds it here while the disk refuses it.
+   *
+   * @internal Not SDK surface: the platform's session manager reads it through its own runtime
+   * port (`RuntimeSession.unsavedRecords`), and the method is stripped from the published
+   * declarations.
+   */
+  unsavedRecords(): AmspRecord[] {
+    return this.trace?.held?.() ?? [];
+  }
+
+  /**
    * Attaches the single listener for the moments {@link unsavedTrace} begins, changes its reason
    * and ends. `filled`: records that were missing are in their places now, so a history read
    * before is out of date.

@@ -31,16 +31,28 @@
  *   slow to connect), and a server that dies, it comes back, and so does the one queued behind it.
  * - Given several runs stopped before their first request, one after the other, and a server that
  *   dies while the next one waits, only that one comes back: the others are in the transcript.
+ * - Given a run that throws before it has recorded its message (a file stands where the message's
+ *   picture should go), the message comes back at once and is no longer in the transcript. It
+ *   stays there to be taken while the next message runs, and over a restart. Two that wait come back
+ *   in their order, and one behind them that can run does.
+ * - Given such a run after one that was stopped, only the message that nothing recorded comes back,
+ *   also when the record of the other waits for the disk.
  * - Given a message one member of a Project sent, whether its run was stopped or the server was, it
  *   is there for that member to take back and for no other.
  * - Given a message the harness queued for itself, it is nobody's to take back.
  * - Given a Session that is deleted, its queued messages go with it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chmod, cp, mkdtemp, readdir, rm } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { findLatestTraceFile, settleTrace, tracesDir, userText } from "@prismshadow/penguin-core";
+import {
+  findLatestTraceFile,
+  sessionScratchpadDir,
+  settleTrace,
+  tracesDir,
+  userText,
+} from "@prismshadow/penguin-core";
 import type { MessagesResponse, SessionCreateResponse } from "../src/api/types.js";
 import { encodeCursor, initialScanState } from "@prismshadow/penguin-library-trace/message-window";
 import { TraceService } from "../src/services/trace-service.js";
@@ -557,6 +569,95 @@ describe("messages no run has recorded, across the end of the server", () => {
 
     expect(await transcript(next.api)).toEqual(stopped);
     expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "epsilon" }]);
+  });
+
+  /** From now on no picture can be saved in this Session: a run that is given one throws. */
+  const noPictures = async () => {
+    const folder = sessionScratchpadDir(t.root, PROJECT, "default_agent", sid);
+    await rm(folder, { recursive: true, force: true });
+    await mkdir(path.dirname(folder), { recursive: true });
+    await writeFile(folder, "in the way");
+  };
+  const picture = (text: string) => ({
+    input: [
+      { type: "text", text },
+      { type: "image_url", imageUrl: PNG },
+    ],
+  });
+  const idle = () => waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+
+  it("a message whose run threw before it was recorded comes back, and stays until it is taken", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const go of answer) go();
+    await idle();
+    await noPictures();
+    await send("", picture("look at this"));
+    await idle();
+
+    const lost = [{ text: "look at this", images: 1 }];
+    expect((await snapshot()).returnedSteering).toMatchObject(lost);
+    expect(await transcript()).toEqual(["the first question"]);
+
+    await send("the next one");
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    await idle();
+    expect((await snapshot()).returnedSteering).toMatchObject(lost);
+    expect(await transcript()).toEqual(["the first question", "the next one"]);
+
+    await restart();
+    const [back] = (await snapshot()).returnedSteering!;
+    expect(await takeBack(back!.id)).toMatchObject({
+      status: 200,
+      body: { text: "look at this", images: [PNG] },
+    });
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+    expect(await transcript()).toEqual(["the first question", "the next one"]);
+  });
+
+  it("two that waited and could not be recorded come back in order, and the third one runs", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await noPictures();
+    await send("", { ...picture("one"), queueIfBusy: true });
+    await send("", { ...picture("two"), queueIfBusy: true });
+    await send("three", { queueIfBusy: true });
+    for (const go of answer) go();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    await idle();
+
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "one" }, { text: "two" }]);
+    expect(await transcript()).toEqual(["the first question", "three"]);
+    await restart();
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "one" }, { text: "two" }]);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([
+    ["in the Trace", false],
+    ["waiting for the disk", true],
+  ])("a run that throws gives back no message whose record is %s", async (_, refused) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    await besideSlowTools();
+    const traces = tracesDir(t.root, PROJECT, "default_agent");
+    await send("stopped");
+    await waitFor(() => t.deps.manager.pendingBootstrap(sid).length > 0, 15_000);
+    const file = (await findLatestTraceFile(traces, sid))!.path;
+    if (refused) await chmod(file, 0o444);
+    expect((await api.post(`/api/sessions/${sid}/abort`, {})).status).toBeLessThan(300);
+    await idle();
+    expect(t.deps.manager.unsavedOf(sid) !== undefined).toBe(refused);
+
+    await noPictures();
+    await send("", picture("never recorded"));
+    await idle();
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
+    expect(texts()).toEqual(refused ? ["stopped", "never recorded"] : ["never recorded"]);
+
+    await chmod(file, 0o644);
+    expect(await settleTrace(traces, sid)).toBe(true);
+    await restart();
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
+    expect(await transcript()).toEqual(["stopped"]);
   });
 
   it("they come back to the person who sent them, and to nobody else of the Project", async () => {
