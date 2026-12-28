@@ -13,6 +13,11 @@
  *   is removed later stays on the list and adds nothing.
  * - `promptHooks` in a request stands in for the modes, for that message.
  * - A message no person sent takes none; a steered one takes none either.
+ * - Two modes that do not go together, by the word of either plugin, are never on at once: the one
+ *   turned on turns the other off, for every client, and turning on both at once is refused.
+ * - While the other one's work goes on in the background, the change is refused and nothing is
+ *   stored, whether its switch is on or not; without its plugin on the Agent nothing holds it.
+ * - The modes of an archived Session do not change until it is unarchived.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -21,20 +26,27 @@ import {
   approvalDecision,
   assistantText,
   hooksDir,
+  scratchpadDir,
   toolCall,
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord, ApproveFn } from "@prismshadow/penguin-core";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
-import type { ServerEvent, SessionResponse } from "../src/api/types.js";
+import type { PluginLibraryResponse, ServerEvent, SessionResponse } from "../src/api/types.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { contentTable, writePrefixPackage } from "./plugin-fixtures.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "keeper-default_project";
 /** The packages on the Agent's disk: two that answer a message, and one with other hooks only. */
-const INSTALLED = ["plan", "review", "watcher"];
+const INSTALLED = ["plan", "review", "watcher", "looper", "splitter"];
+/** Two modes that do not go together, by the word of the second alone; the first works on after its reply. */
+const CARDS: Record<string, Record<string, unknown>> = {
+  looper: { title: "Loop mode", composerStateFile: "LOOP.json" },
+  splitter: { title: "Split mode", composerExcludes: ["looper"] },
+};
 
 const texts = (input: AmspRecord[]): string[] =>
   input.map((m) => (m.payload as { text?: string }).text ?? "");
@@ -60,6 +72,17 @@ describe("the modes of a conversation", () => {
       const dir = path.join(hooksDir(t.root, PROJECT, "default_agent"), name);
       await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(path.join(dir, "hooks.json"), JSON.stringify({ name }));
+    }
+    for (const [name, card] of Object.entries(CARDS)) {
+      const packageName = `@modes/${name}`;
+      await writePrefixPackage(t.root, packageName, {
+        "package.json": JSON.stringify({ name: packageName, version: "1.0.0", description: name }),
+        "ifaces.json": contentTable(packageName, {
+          card: { composerMode: true, ...card },
+          hooks: { version: "2026.12.28.1", stop: [{ command: "stop.mjs", timeout: 5 }] },
+        }),
+        "hooks/stop.mjs": "export {};\n",
+      });
     }
   });
   afterAll(async () => {
@@ -189,6 +212,86 @@ describe("the modes of a conversation", () => {
     expect(await res.json()).toMatchObject({ error: { code: "mode_not_installed" } });
     expect(await modesNow()).toEqual(["plan"]);
     expect((await api.patch(`/api/sessions/${SID}`, { modes: ["../plan"] })).status).toBe(400);
+  });
+
+  it("that do not go together turn each other off, whichever of the two says so", async () => {
+    await setModes(["looper", "plan"]);
+    const answer = (await (
+      await setModes(["looper", "plan", "splitter"])
+    ).json()) as SessionResponse;
+    expect(answer.session.modes).toEqual(["plan", "splitter"]);
+    expect(await modesNow()).toEqual(["plan", "splitter"]);
+    await setModes(["looper", "plan", "splitter"]);
+    expect(await modesNow()).toEqual(["looper", "plan"]);
+
+    const library = (await (await api.get("/api/plugins")).json()) as PluginLibraryResponse;
+    const listed = library.groups.flatMap((group) => group.plugins);
+    const said = (name: string) => listed.find((p) => p.name === name)?.composerExcludes;
+    expect([said("looper"), said("splitter"), said("plan")]).toEqual([
+      ["splitter"],
+      ["looper"],
+      undefined,
+    ]);
+  });
+
+  it("that do not go together are refused when both are turned on at once, at creation too", async () => {
+    const both = { modes: ["looper", "splitter"] };
+    const refusal = { error: { code: "modes_exclude" } };
+    const changed = await setModes(both.modes);
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toMatchObject(refusal);
+    expect(await modesNow()).toEqual([]);
+    const created = await api.post(`/api/projects/${PROJECT}/agents/default_agent/sessions`, both);
+    expect(created.status).toBe(409);
+    expect(await created.json()).toMatchObject(refusal);
+  });
+
+  it("do not cut off the work another one still does in the background", async () => {
+    const dir = path.join(scratchpadDir(t.root, PROJECT, "default_agent"), SID);
+    await fs.mkdir(dir, { recursive: true });
+    const work = (status: string) =>
+      fs.writeFile(path.join(dir, "LOOP.json"), JSON.stringify({ status }));
+    await work("running");
+    for (const before of [["looper"], []]) {
+      await setModes(before);
+      const res = await setModes([...before, "splitter"]);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        error: { code: "mode_under_way", details: { mode: "splitter", running: "looper" } },
+      });
+      expect(await modesNow()).toEqual(before);
+    }
+    expect((await setModes(["plan"])).status).toBe(200);
+    await work("stopped");
+    await setModes(["splitter"]);
+    expect(await modesNow()).toEqual(["splitter"]);
+  });
+
+  it("are not held by the work of a plugin the Agent no longer has", async () => {
+    const dir = path.join(scratchpadDir(t.root, PROJECT, "default_agent"), SID);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "LOOP.json"), JSON.stringify({ status: "running" }));
+    const hooks = path.join(hooksDir(t.root, PROJECT, "default_agent"), "looper", "hooks.json");
+    const manifest = await fs.readFile(hooks, "utf8");
+    await fs.rm(hooks);
+    try {
+      await setModes(["splitter"]);
+      expect(await modesNow()).toEqual(["splitter"]);
+    } finally {
+      await fs.writeFile(hooks, manifest);
+    }
+  });
+
+  it("stay as they are while the Session is archived", async () => {
+    await setModes(["plan"]);
+    await api.patch(`/api/sessions/${SID}`, { archived: true });
+    for (const modes of [[], ["plan", "review"]]) {
+      const res = await setModes(modes);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: { code: "session_archived" } });
+    }
+    await api.patch(`/api/sessions/${SID}`, { archived: false, modes: ["review"] });
+    expect(await modesNow()).toEqual(["review"]);
   });
 
   it("whose plugin has left the Agent add nothing, and the message goes out", async () => {

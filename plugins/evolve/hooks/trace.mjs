@@ -177,7 +177,7 @@ export const answeredIn = (records) =>
       ),
   );
 
-/** The tool calls of the main Session in `records`: name, raw arguments, and output when it is there. */
+/** The tool calls of the main Session in `records`: when, name, raw arguments, and output when it is there. */
 export function toolCalls(records) {
   const calls = new Map();
   for (const r of records) {
@@ -185,6 +185,7 @@ export function toolCalls(records) {
     const p = r.payload || {};
     if (p.type === "tool_call") {
       calls.set(p.tool_call_id, {
+        at: r.timestamp ?? "",
         name: p.name,
         args: typeof p.arguments === "string" ? p.arguments : JSON.stringify(p.arguments ?? ""),
         output: "",

@@ -20,6 +20,7 @@ import type {
   PluginLibraryResponse,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
+  S,
   api,
   localizedText,
   toastApiError,
@@ -38,6 +39,8 @@ export interface PromptMode {
   description: string;
   composerCommand?: string;
   icon?: IconRef;
+  /** The modes that are never on beside it (`PluginItem.composerExcludes`). */
+  excludes?: readonly string[];
 }
 
 /** A mode the Agent lacks, offered in the menu. */
@@ -87,6 +90,7 @@ type ModeSource = Pick<
   | "composerTitleZh"
   | "composerDescription"
   | "composerDescriptionZh"
+  | "composerExcludes"
   | "icon"
 >;
 
@@ -220,6 +224,7 @@ export function usePromptModes(
           : plugin.composerDescription || plugin.shortDescription || plugin.description,
       ...(plugin.icon !== undefined ? { icon: plugin.icon } : {}),
       ...(plugin.composerCommand ? { composerCommand: plugin.composerCommand } : {}),
+      ...(plugin.composerExcludes ? { excludes: plugin.composerExcludes } : {}),
     });
     return {
       modes: modes.map(view),
@@ -248,9 +253,27 @@ export function promptHooksField(
   return created.modes === undefined && on.length > 0 ? { promptHooks: [...on] } : {};
 }
 
-/** `names` with `name` turned on, or off when it was on. */
-export function toggled(names: readonly string[], name: string): string[] {
-  return names.includes(name) ? names.filter((n) => n !== name) : [...names, name];
+/**
+ * `on` with `name` turned on, or off when it was on. Turning it on turns off the modes it does not
+ * go with, as the server does when it stores the change, so the switches show it at once.
+ */
+export function toggled(
+  on: readonly string[],
+  name: string,
+  known: readonly Pick<PromptMode, "name" | "excludes">[],
+): string[] {
+  if (on.includes(name)) return on.filter((n) => n !== name);
+  const excludes = known.find((mode) => mode.name === name)?.excludes ?? [];
+  return [...on.filter((n) => !excludes.includes(n)), name];
+}
+
+/** The words for a refusal about this conversation, with the modes named as the menu shows them; undefined for any other failure. */
+function refusalText(err: unknown, modes: readonly PromptMode[]): string | undefined {
+  const { code, details } = err as { code?: string; details?: { mode?: string; running?: string } };
+  if (code === "session_archived") return S.chat.modesArchived;
+  if (code !== "mode_under_way") return undefined;
+  const titleOf = (name = "") => modes.find((mode) => mode.name === name)?.title ?? name;
+  return S.chat.modeUnderWay(titleOf(details?.running), titleOf(details?.mode));
 }
 
 /** A change of this tab's that the server has not confirmed yet. */
@@ -302,7 +325,8 @@ export function useSessionModes(
           applySession(res.session);
           return true;
         } catch (err) {
-          toastApiError(err);
+          const text = refusalText(err, modes);
+          toastApiError(err, text === undefined ? undefined : { text });
           return false;
         } finally {
           if (last.current === write) {

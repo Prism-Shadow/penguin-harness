@@ -65,6 +65,16 @@ it('explains a mode from the "?" beside its name, without flipping it', async ()
   expect(onToggle).not.toHaveBeenCalled();
 });
 
+it("says in the explanation what the mode does not go with", async () => {
+  await openMenu({
+    modes: [{ ...item("review", "Review"), limit: "Not together with Plan.", on: false }],
+  });
+  await click(document.querySelector<HTMLElement>('button[aria-label*="Review"]:not([role])')!);
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain(
+    "Not together with Plan.",
+  );
+});
+
 it("keeps the open explanation clear of the switch it explains", async () => {
   await openMenu({});
   const help = document.querySelector<HTMLElement>('button[aria-label*="Review"]:not([role])')!;

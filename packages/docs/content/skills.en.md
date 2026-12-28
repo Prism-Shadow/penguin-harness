@@ -374,6 +374,8 @@ Card fields, all optional:
 | `composerMode` | `true` makes the plugin a [conversation mode](/chat#switch-modes-on): a switch in the composer's **Conversation modes** menu of every Agent that has its hook package, and an entry with **Add** where the package is missing. While it is on, each message a person sends runs the package's `"trigger": "host"` `user_prompt` command, if it has one, and its context follows the message; every hook finds the modes that are on in `modes` on its stdin. Ignored without a hook command |
 | `composerTitle`, `composerTitleZh` | The mode's name in the menu, where it differs from the card's `title` |
 | `composerDescription`, `composerDescriptionZh` | What the mode does, behind the menu's “?” and, on an Agent without the mode, in the row that adds it; `shortDescription` where it is absent |
+| `composerExcludes` | Plugin names of the conversation modes this one does not go with, such as `["evolve"]`. Turning one on turns the other off, and one side's word is enough |
+| `composerStateFile` | For a mode whose work goes on after the reply: the name of a JSON file in the Session's scratchpad whose `status` is `running` meanwhile. A mode it does not go with is then refused instead of switching it off |
 | `quickStart` | The demo the Plugins page pre-fills into a new-chat draft: `{ prompt: "…", promptZh: "…", skills: ["…"], goal: true }` — a prompt that shows the plugin working once sent, the plugin's own skills to pre-select, and whether the draft opens in goal mode. The page never sends it; without it, quick start pre-selects the first skill |
 | `references` | Links to the paper or the upstream implementation, which the website's plugin pages list |
 

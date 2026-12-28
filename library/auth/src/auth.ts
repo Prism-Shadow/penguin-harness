@@ -50,13 +50,3 @@ export abstract class Auth {
   abstract sessionIsLive(token: string): boolean;
   abstract isAdmin(userId: string): boolean;
 }
-
-/** Admin: the mechanism AdminService implements. */
-@Interface()
-export abstract class Admin {
-  abstract listUsers(): UserInfo[];
-  /** `byProgram` says that no person's sign-in is behind the call; the same for a reset. */
-  abstract createUser(userId: string, password: string, byProgram: boolean): Promise<UserInfo>;
-  abstract resetPassword(userId: string, password: string, byProgram: boolean): Promise<void>;
-  abstract deleteUser(userId: string, byPerson?: boolean): Promise<void>;
-}

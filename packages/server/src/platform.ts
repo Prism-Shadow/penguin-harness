@@ -1,6 +1,8 @@
 import { DbModule } from "@prismshadow/penguin-library-db";
 import {
   DataRootModule,
+  ScopeIds,
+  ScopeIdsRepo,
   ScopeNodes,
   ScopeNodesRepo,
   ScopeSchema,
@@ -37,7 +39,7 @@ import {
   ResourceGroups,
 } from "./hmr/capabilities.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
-import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
@@ -84,7 +86,7 @@ import {
 import { UpdateJobService } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { DocsModule } from "./services/docs-sync.js";
-import { Users, UsersRepo } from "@prismshadow/penguin-library-principal";
+import { Admin, Users, UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
@@ -119,7 +121,7 @@ import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
 import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
-import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import { AdminService } from "./services/admin-service.js";
 import {
   Scheduler,
   ScheduleSessionCreator,
@@ -246,7 +248,6 @@ import {
 import { FileReveal } from "./mechanisms/workspace.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
-  Admin,
   Auth,
   AuthSessions,
   BackgroundImageStore,
@@ -362,6 +363,7 @@ export class Startup {
     DbModule,
     DataRootModule,
     ServerIdentityModule,
+    ScopeIdsRepo,
     ScopeNodesRepo,
     RuntimeChannels,
     RuntimeProxy,
@@ -380,6 +382,7 @@ export class Startup {
     Db,
     Channels,
     ServerIdentity,
+    ScopeIds,
     ScopeNodes,
     Proxy,
     Hmr,

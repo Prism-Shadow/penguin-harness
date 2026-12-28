@@ -205,6 +205,25 @@ function readCard(table: PluginTable, warnings: string[]): LibraryContributions[
         `${at}.composerCommand needs a composer mode and a lowercase command name; ignored`,
       );
   }
+  if (entry.composerExcludes !== undefined) {
+    const names = entry.composerExcludes;
+    if (
+      card.composerMode === true &&
+      Array.isArray(names) &&
+      names.every((name) => typeof name === "string" && PLUGIN_NAME_PATTERN.test(name))
+    )
+      card.composerExcludes = [...names];
+    else warnings.push(`${at}.composerExcludes needs a composer mode and plugin names; ignored`);
+  }
+  if (entry.composerStateFile !== undefined) {
+    const file = entry.composerStateFile;
+    if (card.composerMode === true && typeof file === "string" && /^[\w-]+\.json$/.test(file))
+      card.composerStateFile = file;
+    else
+      warnings.push(
+        `${at}.composerStateFile needs a composer mode and the bare name of a .json file; ignored`,
+      );
+  }
   const quickStart = readQuickStart(entry.quickStart, `${at}.quickStart`, warnings);
   if (quickStart !== undefined) card.quickStart = quickStart;
   return card;

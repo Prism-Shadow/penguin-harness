@@ -575,6 +575,8 @@ describe("the library's reading, on a fixture library", () => {
       composerTitle: "Watch mode",
       composerTitleZh: "值守模式",
       composerDescription: "Looks again before stopping",
+      composerExcludes: ["other"],
+      composerStateFile: "WATCH.json",
     };
     const stop = [{ command: "stop.mjs", timeout: 60 }];
     await library({

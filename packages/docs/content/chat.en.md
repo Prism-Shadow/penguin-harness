@@ -117,6 +117,8 @@ Good to know:
 - The conversation keeps its modes, so they are the same after a reload, on another device, in `penguin chat` and for messages sent through the API.
 - A change while a Task runs takes effect with your next message.
 - A mode the agent does not have is at the end of the list. **Add** installs its plugin on the agent and switches the mode on.
+- Self-evolution mode and Multi-session mode do not run together: turning one on turns the other off. While a self-evolution run is under way, stop it first.
+- The modes of an archived conversation cannot change until it is unarchived.
 - A goal runs without modes.
 
 ### Set a goal

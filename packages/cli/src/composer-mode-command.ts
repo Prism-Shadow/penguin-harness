@@ -25,20 +25,27 @@ function agentPlugins(projectId: string, agentId: string) {
   );
 }
 
+export interface ComposerModeCommand {
+  name: string;
+  command: string;
+  body: string;
+  /** The modes that turning it on turns off, with the command each is shown by. */
+  excludes: { name: string; command: string }[];
+}
+
 /** An ordinary CLI line may name one installed composer mode, followed by its message. */
 export async function composerModeCommand(
   client: ServerClient,
   projectId: string,
   agentId: string,
   line: string,
-): Promise<{ name: string; command: string; body: string } | null> {
+): Promise<ComposerModeCommand | null> {
   const token = /^\/([a-z][a-z0-9-]*)(?:\s+([\s\S]*))?$/.exec(line);
   if (!token || builtins.has(token[1]!)) return null;
   const command = token[1]!;
   const library = await client.request<PluginLibraryResponse>("GET", "/api/plugins");
-  const candidates = library.groups
-    .flatMap((g) => g.plugins)
-    .filter((p) => p.composerMode && p.composerCommand === command);
+  const plugins = library.groups.flatMap((g) => g.plugins);
+  const candidates = plugins.filter((p) => p.composerMode && p.composerCommand === command);
   if (candidates.length === 0) return null;
   const installed = await client.request<AgentPluginsInstallResponse>(
     "GET",
@@ -46,5 +53,10 @@ export async function composerModeCommand(
   );
   if (installed.skills.some((s) => s.name === command)) return null;
   const mode = candidates.find((p) => installed.hooks.some((h) => h.name === p.name));
-  return mode ? { name: mode.name, command, body: token[2] ?? "" } : null;
+  if (!mode) return null;
+  const excludes = (mode.composerExcludes ?? []).map((name) => ({
+    name,
+    command: plugins.find((p) => p.name === name)?.composerCommand ?? name,
+  }));
+  return { name: mode.name, command, body: token[2] ?? "", excludes };
 }

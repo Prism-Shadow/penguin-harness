@@ -30,6 +30,18 @@ describe("whether a command read a file where it lies", () => {
     ["a list that is cut short", HOME, "ls /home/u | head -5"],
     ["a folder whose name only begins the same", HOME, "cat /home/u2/bot.py"],
     ["a longer name", HOME, "cat /home/u/bot.pyc"],
+    ["files of another kind", HOME, "cat /home/u/*.txt"],
+    ["a list of all files of its kind", HOME, "ls -la /home/u/*.py"],
+    ["what he looks for in his own files", HOME, "grep -rn '/home/u|/home/u/bot.py' ."],
+    ["a copy of his own into the folder", HOME, "cp mine.py /home/u/"],
+    ["a copy of his own over it", HOME, "cp -f 'mine.py' '/home/u/bot.py'"],
+    ["copies of his own into it, named first", HOME, "cp -t /home/u a.py b.py"],
+    [
+      "a copy into it, before he works there",
+      HOME,
+      "cp a.py /home/u/ && cd /home/u && python3 a.py",
+    ],
+    ["a file he writes in the folder", HOME, "cd /home/u && cat > notes.py"],
     ["a file of his own", COPY, "cd /job && cat src/bot.py"],
     ["the kept one, from where he started", COPY, "cat skill/example/files/src/bot.py"],
   ])("is not so with %s", (_, place, command) => {

@@ -18,8 +18,11 @@ import {
 } from "./files.mjs";
 import { lastSaid, readSession, toolCalls } from "./trace.mjs";
 import { withoutFolders } from "./shown.mjs";
+import { borrowed } from "./temp.mjs";
 import { trespassed } from "./trespass.mjs";
 import { inRealWorkspace, realWorkspaceIn, strayFiles } from "./workspace.mjs";
+
+const BORROWED = "used what another one had left in /tmp";
 
 export class RunError extends Error {
   /** `why` is one of the reasons the user has words for (report.mjs). */
@@ -205,6 +208,15 @@ export function collect(run) {
       if (trespassed(run, job, jobsDir(run), closed, () => skillsOf(run, job))) {
         Object.assign(job, { state: "void", why: "opened what was closed to it" });
         continue;
+      }
+      const found = borrowed(run, job);
+      if (found) {
+        job.borrowed = found;
+        // Once for a step: the finding rests on the text of commands, and must not end a run.
+        if (!run.jobs.some((j) => j !== job && j.step === job.step && j.why === BORROWED)) {
+          Object.assign(job, { state: "void", why: BORROWED });
+          continue;
+        }
       }
       job.state = "done";
       job.done_at = passed.at;

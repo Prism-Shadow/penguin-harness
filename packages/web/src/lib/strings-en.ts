@@ -1267,6 +1267,8 @@ export const en: Strings = {
       "A workbench is a page an agent hosts beside the chat. The ones your agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "Failed to load",
+    /** A live tile whose latest reload failed: the prior instance keeps serving. */
+    brokenServing: "Reload failed (previous version running)",
     /** A tile whose app is still being built: it opens once the build is done. */
     building: "Building",
     /** A tile whose app is running behind the grid, its window minimized. */
@@ -1276,6 +1278,8 @@ export const en: Strings = {
       `${title}, from ${agent}. Building; it opens once the build is done`,
     failedTip: (title: string, agent: string) =>
       `${title}, from ${agent}. Failed to load; its menu shows the error`,
+    failedServingTip: (title: string, agent: string) =>
+      `${title}, from ${agent}. Reload failed; previous version still running. Its menu shows the error`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}, ${agent}` : `${title}, ${agent}, ${state}`,
@@ -5621,6 +5625,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The menu's note after a change during a run, and while a goal is engaged. */
     modesNextMessage: "Takes effect with your next message.",
     modesGoal: "A goal runs without modes.",
+    /** Behind a mode's "?": the modes that are never on beside it. Turning one on turns the other off. */
+    modeNotWith: (titles: string[]): string => `Does not run together with ${titles.join(", ")}.`,
+    /** Why no mode was changed. */
+    modesArchived: "This conversation is archived. Unarchive it to change its modes.",
+    /** Why a mode was not turned on: another one, which it does not go with, is still at work here. */
+    modeUnderWay: (running: string, wanted: string): string =>
+      `${running} is still running in this conversation. Stop it first, then turn on ${wanted}.`,
     /** The notice above the composer when goal mode is engaged on an Agent without the goal plugin, and its install button. */
     goalPluginMissing: "Goal mode needs the goal plugin: install it on this Agent to start a goal.",
     goalPluginInstall: "Install on this Agent",

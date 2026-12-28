@@ -2,7 +2,11 @@
  * Principal directory contract and public user projection over `@prismshadow/penguin-library-db`.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import type { UserInfo } from "./types.js";
 import type { UserRow } from "./repos/users.js";
+
+/** Built-in admin user_id. */
+export const ADMIN_USER_ID = "admin";
 
 /** Users: the durable user directory contract implemented by {@link UsersRepo}. */
 @Interface()
@@ -22,26 +26,14 @@ export abstract class Users {
   abstract passwordSetByProgram(userId: string): boolean;
 }
 
-/** UserInfo DTO: public view of a user row (omits passwordHash and unset profile fields). */
-export interface UserInfo {
-  /** Semantic id, i.e. login name: `^[a-z][a-z0-9_-]{1,31}$`, immutable after creation. */
-  userId: string;
-  /** Built-in admin (seeded at startup). */
-  isAdmin: boolean;
-  /** Still using the initial password (seeded/set by admin): frontend prompts the user to change it soon. */
-  passwordIsInitial: boolean;
-  /**
-   * Nickname the account chose (1-32 characters), shown wherever the id would otherwise be.
-   * Omitted when unset — every account that predates the Profile page starts without one, and
-   * a surface with no value falls back to `userId`.
-   */
-  displayName?: string;
-  /**
-   * Avatar as a `data:image/...;base64,` URL, at most 131072 characters. Omitted when unset,
-   * and a surface with no value draws the letter placeholder instead.
-   */
-  avatar?: string;
-  createdAt: string;
+/** Admin: the user-management service contract (list, create, password reset, delete). */
+@Interface()
+export abstract class Admin {
+  abstract listUsers(): UserInfo[];
+  /** `byProgram` says that no person's sign-in is behind the call; the same for a reset. */
+  abstract createUser(userId: string, password: string, byProgram: boolean): Promise<UserInfo>;
+  abstract resetPassword(userId: string, password: string, byProgram: boolean): Promise<void>;
+  abstract deleteUser(userId: string, byPerson?: boolean): Promise<void>;
 }
 
 /** Row -> DTO. The two profile columns are omitted rather than sent as null when unset. */

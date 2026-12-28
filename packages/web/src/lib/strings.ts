@@ -1376,6 +1376,8 @@ export const zh = {
     empty: "工作台是 Agent 托管、嵌在对话旁的页面。Agent 创建的工作台会出现在这里。",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "加载失败",
+    /** A live tile whose latest reload failed: the prior instance keeps serving. */
+    brokenServing: "重新加载失败（上一版本运行中）",
     /** A tile whose app is still being built: it opens once the build is done. */
     building: "构建中",
     /** A tile whose app is running behind the grid, its window minimized. */
@@ -1385,6 +1387,8 @@ export const zh = {
       `${title}，来自 ${agent}。构建中，完成后即可打开`,
     failedTip: (title: string, agent: string) =>
       `${title}，来自 ${agent}。加载失败，菜单中可查看错误`,
+    failedServingTip: (title: string, agent: string) =>
+      `${title}，来自 ${agent}。重新加载失败，上一版本仍在运行，菜单中可查看错误`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}，${agent}` : `${title}，${agent}，${state}`,
@@ -5919,6 +5923,13 @@ export const zh = {
     /** The menu's note after a change during a run, and while a goal is engaged. */
     modesNextMessage: "下一条消息起生效。",
     modesGoal: "目标模式不使用对话模式。",
+    /** Behind a mode's "?": the modes that are never on beside it. Turning one on turns the other off. */
+    modeNotWith: (titles: string[]): string => `不能和${titles.join("、")}同时开启。`,
+    /** Why no mode was changed. */
+    modesArchived: "这个对话已归档，取消归档后才能更改模式。",
+    /** Why a mode was not turned on: another one, which it does not go with, is still at work here. */
+    modeUnderWay: (running: string, wanted: string): string =>
+      `${running}还在这个对话里运行。先停止它，再打开${wanted}。`,
     /** The notice above the composer when goal mode is engaged on an Agent without the goal plugin, and its install button. */
     goalPluginMissing: "目标模式需要 goal 插件：安装到此 Agent 后即可发起目标。",
     goalPluginInstall: "安装到此 Agent",

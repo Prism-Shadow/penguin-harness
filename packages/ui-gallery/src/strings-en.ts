@@ -725,6 +725,7 @@ export const en: GalleryStrings = {
           name: "branches",
           label: "Side by side",
           description: "Works on two versions and compares them",
+          limit: "Does not run together with Double check.",
         },
         {
           name: "sources",

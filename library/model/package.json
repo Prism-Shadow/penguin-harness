@@ -56,6 +56,10 @@
       "types": "./dist/model.d.ts",
       "import": "./dist/model.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./origins": {
       "types": "./dist/origins.d.ts",
       "import": "./dist/origins.js"
