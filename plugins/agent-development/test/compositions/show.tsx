@@ -7,6 +7,7 @@ import { Example as DetailHead } from "./detail-head.js";
 import { Example as EditDialog } from "./edit-dialog.js";
 import { Example as FiguresChart } from "./figures-chart.js";
 import { Example as FilterList } from "./filter-list.js";
+import { Example as Lead } from "./lead.js";
 import { Example as ListAndDetail } from "./list-and-detail.js";
 import { Example as SettingsGroups } from "./settings-groups.js";
 import { Example as SetupChecklist } from "./setup-checklist.js";
@@ -47,16 +48,30 @@ const STATES: Record<string, Record<string, ReactNode>> = {
   },
   "list-and-detail": {
     data: <ListAndDetail />,
-    empty: <ListAndDetail recipes={[]} />,
-    loading: <ListAndDetail recipes={null} />,
-    failed: <ListAndDetail recipes={null} failed />,
+    empty: <ListAndDetail albums={[]} />,
+    loading: <ListAndDetail albums={null} />,
+    failed: <ListAndDetail albums={null} failed />,
     long: (
       <ListAndDetail
-        recipes={[
-          { id: "1", name: LONG, kind: "dessert", minutes: 1200, needs: [LONG, "A"], text: LONG },
+        albums={[
+          {
+            id: "1",
+            name: LONG,
+            by: LONG,
+            year: 2026,
+            colors: ["#ffffff", "#000000", "#777777"],
+            tracks: [{ name: LONG, seconds: 36_000 }],
+          },
         ]}
       />
     ),
+  },
+  lead: {
+    data: <Lead />,
+    empty: <Lead reading={undefined} />,
+    loading: <Lead reading={null} />,
+    failed: <Lead reading={null} failed />,
+    long: <Lead reading={{ now: 1234.5, most: 0, made: 12345.6, used: 98765.4, hour: 23 }} />,
   },
   "setup-checklist": {
     data: <SetupChecklist />,
