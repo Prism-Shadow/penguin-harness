@@ -6,7 +6,7 @@
 
 [中文版](2026-12-29-third-party-credits.zh.md)
 
-The Credits list in the App info dialog named Kubai Icons and Simple Icons beside Lucide and Octicons, each with the full text of its licence.
+The font and icon licenses under Settings → General & updates → Credits named Kubai Icons and Simple Icons beside Lucide and Octicons, each with the full text of its licence.
 
 ## Details
 

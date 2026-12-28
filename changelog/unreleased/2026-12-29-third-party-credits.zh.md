@@ -6,7 +6,7 @@
 
 [English](2026-12-29-third-party-credits.md)
 
-应用信息对话框的版权列表在 Lucide 和 Octicons 之外，新增了 Kubai Icons 和 Simple Icons，并各附许可全文。
+“设置 → 通用与更新 → 版权信息”里的字体与图标许可在 Lucide 和 Octicons 之外，新增了 Kubai Icons 和 Simple Icons，并各附许可全文。
 
 ## 细节
 
