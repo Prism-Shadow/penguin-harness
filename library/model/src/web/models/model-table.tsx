@@ -50,6 +50,7 @@ import {
   ThingMenu,
   copyAndSay,
   modelTags,
+  redactSecrets,
   type Currency,
 } from "@prismshadow/penguin-web/internal";
 import { ModelMark, oneMark } from "../brand-mark";
@@ -425,7 +426,8 @@ const Speed = memo(function Speed({
   }
   if (speed.skipped !== undefined) return note(speed.skipped, S.models.speedSkipped);
   if (!speed.ok) {
-    return note(speed.message ?? S.models.speedFailed, S.models.speedFailed, "text-destructive");
+    const said = speed.message === undefined ? S.models.speedFailed : redactSecrets(speed.message);
+    return note(said, S.models.speedFailed, "text-destructive");
   }
   // A tool model is not chatted with: one reading, how long its request took, which no colour
   // grades, as what is fast differs by job.

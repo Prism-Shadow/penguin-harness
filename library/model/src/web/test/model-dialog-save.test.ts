@@ -47,6 +47,7 @@
  *   written once; the result counts the repeats as skipped. Add waits for an id.
  * - The box's connection test runs on the first typed id against the endpoint as typed, and
  *   writes nothing.
+ * - Given the provider's answer repeats a key, no failed test and no failed listing shows it.
  * - An edited key keeps what was typed in the box; a listing that then lands hides the box and
  *   offers the list.
  * - A model with no key anywhere names the variable its client reads when the server reports it
@@ -169,6 +170,8 @@ function modelsServer(
   const patches: ToolBindingUpdate[] = [];
   /** Every connection or speed test asked for (POST models/test), by model id. */
   const tests: string[] = [];
+  /** What a connection or speed test fails with; null while it succeeds. */
+  let testFailure: string | null = null;
   /** The same tests, as sent. */
   const testBodies: ModelTestRequest[] = [];
   /** Every endpoint listing asked for (POST models/list), as sent. */
@@ -205,6 +208,7 @@ function modelsServer(
     if (req.path === "/api/projects/p1/models/test" && req.method === "POST") {
       tests.push((req.body as { modelId: string }).modelId);
       testBodies.push(req.body as ModelTestRequest);
+      if (testFailure !== null) return json({ ok: false, message: testFailure });
       return json({ ok: true, latencyMs: 820, ttftMs: 600 });
     }
     if (bindings && req.path === "/api/projects/p1/models/tool-bindings") {
@@ -275,6 +279,10 @@ function modelsServer(
     },
     refuseNext: () => {
       refuse = true;
+    },
+    /** What every later connection or speed test fails with. */
+    failTests: (message: string) => {
+      testFailure = message;
     },
     /** What every later listing answers. */
     serveListing: (next: Listing) => {
@@ -1171,6 +1179,36 @@ describe("the model config dialog", () => {
     await waitFor(() => said.some(([, text]) => text === en.models.groupManualTestOk("m-x", 820)));
     expect(server.puts).toHaveLength(0);
     expect(dialogs()).toHaveLength(1);
+  });
+
+  it("shows no key that the provider's answer repeats", async () => {
+    const answer = "Token sk-proj-AbCdEfGh1234567890abcdefXYZ is disabled";
+    const shown = "Token [redacted] is disabled";
+    const toasts = () => said.map(([, text]) => text);
+
+    // The new group's listing, then the test of a typed id.
+    let server = await openImport({ ok: false, message: answer });
+    server.failTests(answer);
+    await click(button(en.models.groupImportFetch));
+    await waitFor(() => dialogs()[0]!.textContent!.includes(en.models.groupImportFailed(shown)));
+    await type(field(en.models.groupManualIds), "m-x");
+    await click(button(en.models.testConnection));
+    await waitFor(() => toasts().includes(en.models.groupManualTestFailed("m-x", shown)));
+    await unmountAll();
+
+    // A saved model's test, then the group's speed test.
+    server = await openModelsPage();
+    server.failTests(answer);
+    await editAtlas();
+    await click(button(en.models.testConnection));
+    await waitFor(() => toasts().includes(en.models.testFailed(shown)));
+    await pressEscape();
+    await waitFor(() => dialogs().length === 0);
+    await groupAction(en.models.speedTest, "custom");
+    await click(button(en.models.speedTestStart));
+    await waitFor(() => document.body.textContent!.includes(en.models.speedFailed));
+    expect(document.body.innerHTML).toContain(shown);
+    expect(document.body.innerHTML + toasts().join()).not.toContain("sk-proj");
   });
 
   it("keeps the typed ids when the key changes, and a listing that then lands hides the box", async () => {
