@@ -13,6 +13,7 @@
  *   trouble in the middle of it, one that went silent, a stream that broke off or ended empty),
  *   then it is told apart from a connection that never came about, and words nobody knows claim
  *   no cause.
+ * - Given a 401 that speaks of the account or the model, then the key isn't blamed.
  * - Given the provider's sentence repeats a key or a password, then the line shows it without.
  * - Given another model was chosen since, then what helps is to retry, whatever the cause; given
  *   the same model again, then nothing has changed.
@@ -359,6 +360,25 @@ describe("a failed request", () => {
     expect(address).toBe("Forbidden: https://[redacted]@gw.corp/v1?api_key=[redacted]");
     const plain = "The model `gpt-5.4-mini-2026-03-17` isn’t enabled: see https://a.example/x?y=1.";
     expect(words(plain)).toBe(plain);
+  });
+
+  it.each<[string, string, FailureFix]>([
+    [
+      '401 {"type":"error","error":{"type":"CreditsError","message":"Insufficient balance. Manage your billing here: https://opencode.ai/workspace/x/billing"}}',
+      "The account at DeepSeek is out of credit",
+      "account",
+    ],
+    [
+      '401 {"error":{"message":"该令牌额度已用尽 [sk-abc***xyz]","type":"new_api_error"}}',
+      "The account at DeepSeek has used up its quota",
+      "account",
+    ],
+    ["401 Model foo is not supported", "DeepSeek has no model called deepseek-chat", "model"],
+    ["401 Invalid token", "DeepSeek doesn’t accept this API key", "key"],
+    ["401 This model is not supported by your key", "DeepSeek doesn’t accept this API key", "key"],
+  ])("reads what a 401 is about: %s", (message, what, fix) => {
+    setActiveStrings(en);
+    expect(failureHelp(failed("auth", message))).toMatchObject({ what, fix });
   });
 
   // As the clients of the providers put it, from what each of them makes of the same answer.

@@ -95,7 +95,7 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   // No credit left, or a limit that the account set for itself: the providers word both alike.
   [
     "quota",
-    /insufficient[ _-]?quota|exceeded your current quota|billing (?:details|hard limit)|spend(?:ing)? (?:cap|limit)/i,
+    /insufficient[ _-]?quota|exceeded your current quota|billing (?:details|hard limit)|spend(?:ing)? (?:cap|limit)|额度已(?:用尽|用完|耗尽)/i,
   ],
   [
     "tooLong",
@@ -103,7 +103,7 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   ],
   [
     "model",
-    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b\S*(?:\s+\S+){0,4}?\s+(?:does not exist|not found|is not available(?! (?:in|on|for|to|with|under)\b))|模型不存在/i,
+    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b\S*(?:\s+\S+){0,4}?\s+(?:does not exist|not found|is not available(?! (?:in|on|for|to|with|under)\b))|\bmodel (?!is\b)\S+ (?:is )?not supported(?! (?:in|on|for|to|with|under|by|when|via)\b)|模型不存在/i,
   ],
   [
     "key",
