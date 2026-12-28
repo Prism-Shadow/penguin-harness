@@ -505,6 +505,53 @@ it("an image gone from the scratchpad takes the thinking behind it along", async
   expect(said(requests.at(-1)!)).toContain("answer 1");
 });
 
+it("a refusal of the thinking's start costs the thinking once, and no conversation", async () => {
+  const session = await open({ ...PRUNES, prune_tool_outputs: false });
+  reply = (n) => ({ text: `answer ${n}` });
+  await say(session, "one");
+  // A change nobody accounts for: the recorded system prompt is what a restart goes by.
+  const traces = path.join(
+    path.dirname(systemConfigPath(root, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID)),
+    "..",
+    "traces",
+  );
+  const file = (await fs.readdir(traces, { recursive: true })).find((f) => f.endsWith(".jsonl"))!;
+  const trace = await fs.readFile(path.join(traces, file), "utf8");
+  await fs.writeFile(path.join(traces, file), trace.replace('"text":"one"', '"text":"uno"'));
+
+  const resumed = await reopen(session);
+  const records = await say(resumed, "two");
+  expect(refused).toEqual(["The block is bound to a different conversation"]);
+  expect(requests).toHaveLength(3);
+  expect(requests.map(thinkingIn)).toEqual([0, 1, 0]);
+  expect(said(requests[2]!)).toContain("answer 1");
+  expect(JSON.stringify(records)).not.toContain("compaction_begin");
+  await say(resumed, "three");
+  expect(thinkingIn(requests.at(-1)!)).toBe(1);
+  expect(refused).toHaveLength(1);
+});
+
+it("only that refusal, and only once", async () => {
+  const session = await open({ ...PRUNES, prune_tool_outputs: false });
+  reply = () => ({ text: "fine" });
+  await say(session, "one");
+  reply = () => ({ refuse: "messages: some odd complaint" });
+  await say(session, "two");
+  // Refused, then handed off as any other refusal, and refused there too.
+  expect(requests).toHaveLength(3);
+  expect(said(requests[2]!)).toContain("[context_summary]");
+
+  const other = await open({ ...PRUNES, prune_tool_outputs: false });
+  reply = () => ({ text: "fine" });
+  await say(other, "one");
+  const before = requests.length;
+  reply = () => ({ refuse: "The block is bound to a different conversation" });
+  await say(other, "two");
+  // With the thinking, without it, and the hand-off's.
+  expect(requests).toHaveLength(before + 3);
+  expect(requests.slice(before).map(thinkingIn)).toEqual([1, 0, 0]);
+});
+
 it("leaves no message empty, and touches nothing but thinking", () => {
   const signed = { signature: "s" };
   const call = toolCall({ toolCallId: "t", name: "read_file", arguments: "{}", fidelity: signed });

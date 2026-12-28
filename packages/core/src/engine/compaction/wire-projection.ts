@@ -12,6 +12,7 @@
 import { assistantText, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { isToolOutput } from "../payloads.js";
+import { LEFT_OUT_MESSAGE } from "../../interfaces/llm.js";
 import type { CanonicalTurn } from "./types.js";
 
 const SAFE_TOOL_CALL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -25,9 +26,6 @@ function sameModel(
   if (!a) return false;
   return a.provider === b.provider && a.modelId === b.modelId;
 }
-
-/** What an assistant message says when all it held is left out: a message can't be empty. */
-const LEFT_OUT_MESSAGE = "(assistant response)";
 
 /**
  * Leaves the thinking out of the first `end` records and keeps everything else. For a model that

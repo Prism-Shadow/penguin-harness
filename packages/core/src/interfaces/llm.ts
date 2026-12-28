@@ -247,3 +247,6 @@ export interface LLMInterface {
    */
   readonly withholdsThinking?: boolean;
 }
+
+/** What an assistant message says when all it held is left out: a message can't be empty. */
+export const LEFT_OUT_MESSAGE = "(assistant response)";

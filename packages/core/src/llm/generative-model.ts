@@ -81,7 +81,7 @@ import type {
   ThinkingLevelName,
   ToolDefinition,
 } from "../interfaces/index.js";
-import { markInterruptedToolCall } from "../interfaces/llm.js";
+import { LEFT_OUT_MESSAGE, markInterruptedToolCall } from "../interfaces/llm.js";
 import { userAgent } from "../internal/version.js";
 import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
@@ -717,6 +717,13 @@ export function isRateLimitError(error: unknown): boolean {
   });
 }
 
+/**
+ * What Anthropic's error says when a thinking block comes back behind something else than it was
+ * written behind. It has no code of its own, and its documentation names this sentence, alone, as
+ * the one to match: the rest of the message can change.
+ */
+const BOUND_THINKING_REFUSAL = "The block is bound to a different conversation";
+
 /** 4xx statuses that refuse the request as sent (`rejected`); other definitive 4xx are `denied`. */
 const REQUEST_REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 413, 415, 422]);
 
@@ -871,6 +878,31 @@ export class GenerativeModel implements LLMInterface {
       approximateTokens(config.systemPrompt ?? "") +
       approximateTokens(JSON.stringify(this.uniConfig.tools ?? []));
     this.lastRequestTotal = this.baseInputTokens;
+  }
+
+  /**
+   * The last resort for a model that binds its thinking to what stood before it: when it refuses
+   * the history for just that, the history goes on without its thinking and the request is sent
+   * once more. True when there was some to leave out, so a second refusal is final.
+   */
+  private dropRefusedThinking(error: unknown): boolean {
+    if (!this.thinkingBoundToPrefix || providerRejectionCode(error) !== "rejected") return false;
+    if (!describeError(error).includes(BOUND_THINKING_REFUSAL)) return false;
+    const isThinking = ({ type }: ContentItem): boolean =>
+      type === "thinking.done" || type === "inline_thinking.done";
+    const history = this.client.getHistory();
+    if (!history.some((message) => message.content_items.some(isThinking))) return false;
+    this.client.setHistory(
+      history.map((message) => {
+        const rest = message.content_items.filter((item) => !isThinking(item));
+        const left: ContentItem = { type: "text.done", text: LEFT_OUT_MESSAGE };
+        return { ...message, content_items: rest.length > 0 ? rest : [left] };
+      }),
+    );
+    process.stderr.write(
+      "[penguin] the provider refused the thinking of earlier turns; sent again without it.\n",
+    );
+    return true;
   }
 
   /** Swap a rotated credential into MMSP without losing its stateful conversation. */
@@ -1079,14 +1111,16 @@ export class GenerativeModel implements LLMInterface {
     // The stateful history's length before this request: a response cut off is cut back to it.
     let historyLength = 0;
     let it: AsyncIterator<UniEvent> | undefined;
-    try {
-      await this.refreshApiKey();
-      historyLength = this.client.getHistory().length;
-      it = this.openStream(
+    const send = (): AsyncIterator<UniEvent> =>
+      this.openStream(
         uniMessage,
         ac.signal,
         this.requestConfig(params.thinkingLevel, params.newMessages),
       )[Symbol.asyncIterator]();
+    try {
+      await this.refreshApiKey();
+      historyLength = this.client.getHistory().length;
+      it = send();
       for (;;) {
         // The interruption check must happen **before pulling from upstream**: the user may
         // interrupt while this generator is suspended at the `yield` below (the typical case —
@@ -1109,6 +1143,10 @@ export class GenerativeModel implements LLMInterface {
         let res: IteratorResult<UniEvent> | typeof STOPPED;
         try {
           res = await Promise.race([it.next(), stopped]);
+        } catch (error) {
+          if (ac.signal.aborted || !this.dropRefusedThinking(error)) throw error;
+          it = send();
+          continue;
         } finally {
           clearTimer();
         }
