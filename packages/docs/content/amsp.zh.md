@@ -181,13 +181,14 @@ API 会话的[审批模式](/agent-api#审批模式)要求询问某次调用时�
 
 ```text
 GET  …/sessions/:sessionId/approvals[?wait=<seconds>]
-     → 200 {"approvals": [{"id": "...", "tool_call": <the tool_call record's payload>, "origin"?: [...]}]}
+     → 200 {"approvals": [{"id": "...", "tool_call": <the tool_call record's payload>, "origin"?: [...], "outside"?: [...]}]}
 POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "deny", "id"?: "..."}
      → 204, or 404 approval_not_found when it was already decided or never waited
 ```
 
 - 不带 `wait` 时，立即返回列表。带上它时，列表为空就挂起请求：有调用进入等待即作答，时间到则返回空列表，调用方离开时关闭。`wait` 被限制在 1–60 之间；不是整数时返回 `400`。
 - 子 Agent 的调用带着 `origin` 出现在列表里，通过主 Session 的 id 回答。
+- `outside` 列出调用中指向 Workspace 之外的路径，每项为 `{argument, path, moved?, unchecked?}`。回答 `allow` 之后，同一次调用可能再次询问：`moved: true` 标出此时已指向别处的路径。见[服务器 API](/server-api)。
 - 每次回答都请带上列表里的 `id`。`tool_call_id` 来自模型提供商，可能重复，所以不带 `id` 的回答，只在以它提出过的审批只有一个时才会被接受；出现第二个之后，返回 `409` `approval_ambiguous`。
 - 引擎执行的每次调用都有一条 `approval_decision` 记录，自动判定的也不例外：`allow`、`deny`，或命令策略否决时的 `forbidden`。所以程序看到一个已完成、尚无决定的 `tool_call` 时，可以一直查询该资源，直到每次调用都有了决定。
 - 会话取消归档后，Web App 也能回答同一次调用，以先到的回答为准。服务器不设超时。

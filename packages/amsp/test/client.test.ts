@@ -656,6 +656,33 @@ describe("approvals", () => {
     expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_2" }]);
   });
 
+  it("tells the callback which paths lead outside, and that one is why the call is asked again", async () => {
+    const outside = [{ argument: "file_path", path: "/srv/a", moved: true as const }];
+    const fake = createFetchFake();
+    lists(fake, pending("call_1"), { ...pending("call_1"), outside });
+    fake.empty("POST", answerPath("call_1"), 204);
+    fake.empty("POST", answerPath("call_1"), 204);
+    const answers = () => fake.calls.filter((c) => c.path === answerPath("call_1"));
+    fake.stream("POST", RUNS, [
+      ...opening(),
+      frame(taskBegin(), "ep-1"),
+      frame(call("call_1"), "ep-2"),
+      () => vi.waitFor(() => expect(answers()).toHaveLength(2)),
+      frame(decision("call_1", "allow"), "ep-3"),
+      frame(taskEnd(), "ep-4"),
+      DONE,
+    ]);
+    const told: unknown[] = [];
+    await clientOf(fake).run({
+      input: "x",
+      onApproval: (_call, _origin, ctx) => {
+        told.push(ctx);
+        return "allow";
+      },
+    });
+    expect(told).toEqual([{ sessionId: SID }, { sessionId: SID, outside }]);
+  });
+
   it("asks about the next call when the subagent that asked was stopped alone", async () => {
     const fake = createFetchFake();
     lists(fake, pending("call_1", ["child-1"]), pending("call_2", ["child-2"]));

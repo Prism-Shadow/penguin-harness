@@ -45,6 +45,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import {
   formatBytes,
+  outsideWarnings,
   S,
   toneInk,
   useAgentLocation,
@@ -243,6 +244,7 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
             <div className="mt-2">
               <StandingApprovalButtons
                 asked={approval}
+                warnings={outsideWarnings(approval.outside ?? [])}
                 labels={{ allow: S.chat.approve, deny: S.chat.deny }}
                 onDecide={(decision) => onApprove(approval.key, decision)}
               />

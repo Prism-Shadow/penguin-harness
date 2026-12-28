@@ -981,7 +981,7 @@ Two conventions apply to every route here. A Session the caller cannot access re
 | POST | `/fork` | Forks an idle Session after a completed assistant reply: `{position: {fileIndex, ordinal}}` → `{session}` |
 | GET | `/stream` | The SSE event stream; see [Streaming (SSE)](#streaming-sse) |
 | GET | `/amsp` | The Session's AMSP stream: its records and `ping`, without the server events `/stream` adds |
-| GET | `/approvals[?wait=]` | The tool calls waiting for a decision: `{approvals: [{tool_call, origin?}]}` |
+| GET | `/approvals[?wait=]` | The tool calls waiting for a decision: `{approvals: [{id, tool_call, origin?, outside?}]}` |
 | GET | `/context` | What the current model context is made of, and where compaction will start |
 | GET | `/goal` | The Session's most recent goal run |
 
@@ -999,7 +999,7 @@ Two conventions apply to every route here. A Session the caller cannot access re
 - `GET /context` returns the parts the current model context is made of, plus `compactionThreshold`: the context size, in tokens, at which the Session's next request starts compaction. That threshold is the agent's `compaction.max_context_length`, capped by the room the model's context window leaves. It is `null` when compaction is disabled, when the agent's config cannot be read, or when the threshold is not below the window. The route reads the newest Trace file on every call, so the figures are a snapshot rather than a live counter.
 - `GET /goal` returns `{goal}`, which is `null` if the Session never ran a goal, or otherwise `{objective, status, budget, used, rounds}`. `status` is `active`, `complete`, `blocked`, `budget_limited` or `aborted`, and a `budget` of -1 means unlimited. A goal lives only inside its run, so a goal that still reads as active while the Session is not running is reported as `aborted`. See [Goal mode](/goal-mode).
 - `GET /amsp` serves the Agent API's Session stream, the same handler as `GET /api/amsp/v1/sessions/:sessionId/stream`, to a signed-in reader or the local API token: each record with its `id:`, and `event: ping` at once and every 20 seconds. A `Last-Event-ID` (or `lastEventId`) that has left the buffer is answered `409` `resync_required` before any stream opens. It writes no `server_event`, no initial `task_state` snapshot and no replayed `approval_request`. See [The Session stream](/amsp#the-session-stream).
-- `GET /approvals` is the Agent API's approvals resource, the same handler as `GET /api/amsp/v1/sessions/:sessionId/approvals`: each call's `tool_call` payload, with `origin` for a subagent's call. With `wait=<seconds>`, clamped to 1–60, an empty answer is held until a call waits or the time runs out; a `wait` that is not a whole number is 400. Answer through `POST /approvals/:toolCallId`. See [Approvals](/amsp#approvals).
+- `GET /approvals` is the Agent API's approvals resource, the same handler as `GET /api/amsp/v1/sessions/:sessionId/approvals`: each call's `tool_call` payload, with `origin` for a subagent's call. `outside` lists the call's path arguments that lead outside the Session's Workspace, as `{argument, path, moved?, unchecked?}`: `path` is where the argument leads, links followed. `moved: true` says why a call is asked about again: it was allowed before the path led there. `unchecked: true` says that the disk did not answer in time, so `path` is the place as named and may lead anywhere. On Windows a network share or a device path is listed without being opened. With `wait=<seconds>`, clamped to 1–60, an empty answer is held until a call waits or the time runs out; a `wait` that is not a whole number is 400. Answer through `POST /approvals/:toolCallId`. See [Approvals](/amsp#approvals).
 
 ### The `live` field on GET /messages
 
@@ -1500,7 +1500,8 @@ Default (unnamed) SSE events carry raw AMSP records as single-line JSON: the sam
 
 ```ts
 export type ServerEvent =
-  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  // outside: as in GET /approvals
+  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[]; outside?: OutsidePath[] }
   | { type: "approval_closed"; id: string; toolCallId: string; origin?: string[] }
   | {
       type: "task_state";

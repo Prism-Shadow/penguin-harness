@@ -199,8 +199,14 @@ describe("a press on the approval's buttons", () => {
   it("holds the two buttons on their own back, too", async () => {
     document.elementFromPoint = () => button() ?? null;
     await mount(
-      h(StandingApprovalButtons, { asked: "a", onDecide: (d) => onDecide("a", d), labels }),
+      h(StandingApprovalButtons, {
+        asked: "a",
+        warnings: ["leads outside"],
+        onDecide: (d) => onDecide("a", d),
+        labels,
+      }),
     );
+    expect(document.body.textContent).toContain("leads outside");
     await pass(300);
     await press();
     expect(onDecide).not.toHaveBeenCalled();

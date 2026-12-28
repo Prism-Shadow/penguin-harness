@@ -85,23 +85,64 @@ export function ApprovalButtons({
   );
 }
 
+/** A muted line of the block's, its glyph first. */
+function NoteLine({
+  icon,
+  tooltip,
+  strong = false,
+  children,
+}: {
+  icon: string;
+  tooltip?: string;
+  /** Set in the body ink: the reader has to see it before deciding. */
+  strong?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <p
+      data-tooltip={tooltip}
+      className={`flex items-start ${ICON_GAP.row} text-xs ${strong ? "font-medium text-fg" : "text-fg-muted"}`}
+    >
+      <span className="flex h-4 shrink-0 items-center">
+        <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} />
+      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    </p>
+  );
+}
+
+/** What the reader has to know before deciding, a line each. */
+function Warnings({ lines }: { lines: readonly string[] }) {
+  return lines.map((line, i) => (
+    <NoteLine key={i} icon={ICONS.triangleAlert} strong>
+      {line}
+    </NoteLine>
+  ));
+}
+
 /**
  * The two buttons on their own, where the call stands somewhere else: they hold a press back like
- * the block's. `asked` is the question; another one starts its time anew.
+ * the block's. `asked` is the question; another one starts its time anew. `warnings` stand over them
+ * as in the block.
  */
 export function StandingApprovalButtons({
   asked,
+  warnings = [],
   ...buttons
 }: {
   asked: unknown;
+  warnings?: readonly string[];
   onDecide: (decision: ApprovalChoice) => Promise<void>;
   labels: ApprovalLabels;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const counts = useStood(row, asked);
   return (
-    <div ref={row} tabIndex={-1} className={`w-fit rounded-md outline-none ${EARLY_RING}`}>
-      <ApprovalButtons {...buttons} counts={counts} />
+    <div className="space-y-2">
+      <Warnings lines={warnings} />
+      <div ref={row} tabIndex={-1} className={`w-fit rounded-md outline-none ${EARLY_RING}`}>
+        <ApprovalButtons {...buttons} counts={counts} />
+      </div>
     </div>
   );
 }
@@ -144,32 +185,6 @@ export interface ApprovalBlockProps extends ApprovalRequest {
   name: string;
   /** The tool's own name when `name` is an alias: it stands beside it, for an alias can say anything. */
   toolName?: string;
-}
-
-/** A muted line of the block's, its glyph first. */
-function NoteLine({
-  icon,
-  tooltip,
-  strong = false,
-  children,
-}: {
-  icon: string;
-  tooltip?: string;
-  /** Set in the body ink: the reader has to see it before deciding. */
-  strong?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <p
-      data-tooltip={tooltip}
-      className={`flex items-start ${ICON_GAP.row} text-xs ${strong ? "font-medium text-fg" : "text-fg-muted"}`}
-    >
-      <span className="flex h-4 shrink-0 items-center">
-        <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} />
-      </span>
-      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
-    </p>
-  );
 }
 
 function Field({ label, lines, boxed, rows, code, empty }: ApprovalField) {
@@ -297,11 +312,7 @@ export function ApprovalBlock({
           {said.label} <ExactInline lines={said.lines} />
         </p>
       )}
-      {warnings.map((warning, i) => (
-        <NoteLine key={i} icon={ICONS.triangleAlert} strong>
-          {warning}
-        </NoteLine>
-      ))}
+      <Warnings lines={warnings} />
       {reason !== undefined && (
         <NoteLine icon={ICONS.shieldAlert} tooltip={reason.hint}>
           {reason.text}

@@ -21,6 +21,7 @@ The card in the Web App and the prompt in the terminal show the whole tool call 
 - In the Web App a click, a tap or a key answers only a question that has stood in one place for 0.7 seconds. A press that comes too early decides nothing; the card shows a ring and takes the focus. If the card begins just above what is in sight, the first press brings it into view.
 - The paths are checked again when the call is allowed. If one has come to lead outside since, the call does not run and is asked again.
 - The check does not hold up the server. A path whose disk does not answer within a second is shown as not checked. On Windows a network share or a device path is named as outside without being opened.
+- `GET …/approvals` carries `outside` too, and **Try it** shows it.
 - In the Web App these notes stand next to the buttons. When the start of a tall card is out of sight, **Starts above** next to the buttons brings it into view.
 - The model's description of a call stands under the call, marked as the agent's. The row over the card still carries it as its label.
 - MCP server rows, and the prompt before a plugin installs one, quote an argument that contains blanks. That prompt no longer leaves out arguments that are not text.

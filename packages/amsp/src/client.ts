@@ -13,6 +13,7 @@ import type {
   AgentInfo,
   AgentResponse,
   AmspRecord,
+  ApprovalOutsidePath,
   ApprovalRequest,
   ApprovalsResponse,
   InputItem,
@@ -41,12 +42,13 @@ export type ApprovalAnswer = "allow" | "deny";
 
 /**
  * Decides one tool call the server holds for an answer: the call (a `tool_call` record's payload)
- * and, for a subagent's call, the child Session chain it came through.
+ * and, for a subagent's call, the child Session chain it came through. `ctx.outside` names the
+ * call's paths that lead outside the Workspace, and says when the call is asked again for one.
  */
 export type OnApproval = (
   toolCall: ToolCallPayload,
   origin: MessageOrigin[] | undefined,
-  ctx: { sessionId: string },
+  ctx: { sessionId: string; outside?: ApprovalOutsidePath[] },
 ) => Promise<ApprovalAnswer> | ApprovalAnswer;
 
 export interface RunOptions {
@@ -240,7 +242,10 @@ class ApprovalLoop {
       let decision: ApprovalAnswer = "deny";
       if (this.#onApproval) {
         try {
-          const answer = await this.#onApproval(approval.tool_call, approval.origin, { sessionId });
+          const answer = await this.#onApproval(approval.tool_call, approval.origin, {
+            sessionId,
+            ...(approval.outside !== undefined ? { outside: approval.outside } : {}),
+          });
           decision = answer === "allow" ? "allow" : "deny";
         } catch {
           decision = "deny";

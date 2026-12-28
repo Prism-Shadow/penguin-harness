@@ -10,6 +10,8 @@
  *   then it does not run and is asked again, saying so; allowed once more, it runs. So does a call
  *   whose question was put twice while it stood (a subagent's that moves to the background): each
  *   of the two takes the second look, and the person is asked once.
+ * - Given a program that lists the waiting calls, then it is told the same, and nothing about a
+ *   call whose paths stay inside.
  * - Given a disk that takes its time, when the run is stopped during the look before the question
  *   or the one after the answer, then nothing more is asked and the call is not allowed.
  */
@@ -19,9 +21,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { toolCall, userText } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { RunOpts } from "@prismshadow/penguin-library-platform/session-manager";
+import type { ApprovalsResponse } from "@prismshadow/amsp";
 import type { ServerEvent } from "../src/api/types.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import {
+  apiClient,
   createTestApp,
   makeTempRoot,
   provisionUser,
@@ -38,10 +42,11 @@ describe("a waiting call that names a path outside the workspace", () => {
   let workspace: string;
   let sid: string;
   let decisions: string[] | null;
+  let owner: ReturnType<typeof apiClient>;
 
   beforeAll(async () => {
     t = await createTestApp();
-    await provisionUser(t.app, "owner");
+    owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
     root = await makeTempRoot();
     workspace = path.join(root, "ws");
   });
@@ -109,6 +114,23 @@ describe("a waiting call that names a path outside the workspace", () => {
     expect(outside!.argument).toBe("file_path");
     expect(path.basename(outside!.path)).toBe("notes.md");
     expect(path.isAbsolute(outside!.path)).toBe(true);
+    await settle();
+  });
+
+  it("says so in the list a program reads", async () => {
+    const listed = async () => {
+      const res = await owner.get(`/api/sessions/${sid}/approvals`);
+      expect(res.status).toBe(200);
+      return ((await res.json()) as ApprovalsResponse).approvals;
+    };
+    await askToWrite("../notes.md");
+    const { outside } = t.deps.manager.pendingApprovals(sid)[0]!;
+    expect(outside).toHaveLength(1);
+    expect((await listed())[0]!.outside).toEqual(outside);
+    await settle();
+    sid = uniqueSessionId();
+    await askToWrite("src/notes.md");
+    expect((await listed())[0]).not.toHaveProperty("outside");
     await settle();
   });
 
