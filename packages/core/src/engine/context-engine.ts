@@ -75,6 +75,7 @@ import type {
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import type {
+  ApprovalAnswer,
   ApproveFn,
   LLMInterface,
   LLMOutcome,

@@ -571,7 +571,7 @@ export class ManagedSubagentSession {
     req.settled = true;
     const idx = this.approvals.indexOf(req);
     if (idx >= 0) this.approvals.splice(idx, 1);
-    req.resolve(decision);
+    req.resolve(answer);
     this.wakeSignal.notify();
   }
 

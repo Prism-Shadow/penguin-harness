@@ -103,6 +103,11 @@ const ROW: SessionRow = {
   lastActiveAt: "2026-07-06T00:00:00.000Z",
 };
 
+/** What the engine writes for an answer: nobody watching is a deny on the record. */
+function onRecord(answer: Awaited<ReturnType<ApproveFn>>): Parameters<typeof approvalDecision>[0] {
+  return answer === "unattended" ? "deny" : answer;
+}
+
 /** A simple, scriptable fake Session: run yields one tool_call and requests approval for it. */
 function approvalFakeSession(sessionId: string, toolName = "write_file"): RuntimeSession {
   return fakeSession(sessionId, {
@@ -110,7 +115,7 @@ function approvalFakeSession(sessionId: string, toolName = "write_file"): Runtim
     async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
       const tc = toolCall({ name: toolName, arguments: "{}", toolCallId: "tc-1" });
       yield tc;
-      const decision = await opts.approve(tc);
+      const decision = onRecord(await opts.approve(tc));
       yield approvalDecision(decision, "tc-1");
       if (opts.signal.aborted) {
         yield abortEvent();
@@ -707,11 +712,11 @@ describe("session-manager", () => {
       async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
         const tc1 = toolCall({ name: "write_file", arguments: "{}", toolCallId: "tc-1" });
         yield tc1;
-        yield approvalDecision(await opts.approve(tc1), "tc-1");
+        yield approvalDecision(onRecord(await opts.approve(tc1)), "tc-1");
         yield userText(userSteeringText("focus on tests"));
         const tc2 = toolCall({ name: "write_file", arguments: "{}", toolCallId: "tc-2" });
         yield tc2;
-        yield approvalDecision(await opts.approve(tc2), "tc-2");
+        yield approvalDecision(onRecord(await opts.approve(tc2)), "tc-2");
         yield assistantText("done");
       },
     };
@@ -1094,10 +1099,10 @@ describe("session-manager", () => {
       async *run(_input, opts) {
         const tc1 = toolCall({ name: "t1", arguments: "{}", toolCallId: "tc-1" });
         yield tc1;
-        yield approvalDecision(await opts.approve(tc1), "tc-1");
+        yield approvalDecision(onRecord(await opts.approve(tc1)), "tc-1");
         const tc2 = toolCall({ name: "t2", arguments: "{}", toolCallId: "tc-2" });
         yield tc2;
-        yield approvalDecision(await opts.approve(tc2), "tc-2");
+        yield approvalDecision(onRecord(await opts.approve(tc2)), "tc-2");
       },
     });
     const manager = makeManager(loaderOf(fake));
