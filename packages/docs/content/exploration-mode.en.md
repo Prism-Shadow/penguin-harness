@@ -8,7 +8,7 @@ With Exploration Mode on, a background agent now and then looks back over the co
 The mode helps when an answer depends on a rule, a version or a date that changed recently: it can catch outdated knowledge. Two things to know before you switch it on:
 
 - It works in the background, so a correction can come after the first answer.
-- It costs more. In our test with DeepSeek flash a conversation cost about 0.02 USD with the mode and 0.004 without.
+- It costs more: about 0.01 USD instead of 0.004 a conversation in our test with DeepSeek flash.
 
 Read on:
 
