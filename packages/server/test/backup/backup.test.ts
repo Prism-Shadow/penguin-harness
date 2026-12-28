@@ -49,6 +49,10 @@ import {
 
 const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 
+// Bound before any test runs. A test past its time limit runs on beside its retry, so what the
+// retry finds as `fs.readFile` may be the first try's spy: handing reads on to that never ends.
+const readFile = fs.readFile.bind(fs);
+
 describe("Backup & move: backing up", () => {
   let t: TestApp;
   let client: Client;
@@ -165,6 +169,7 @@ describe("Backup & move: backing up", () => {
 });
 
 describe("Backup & move: process log output", () => {
+  // It starts an App of its own inside the test, where the others do in a hook.
   it("attributes backup omission to warn and writer abort to error with one [backup] prefix", async () => {
     const warn: string[] = [];
     const err: string[] = [];
@@ -187,7 +192,6 @@ describe("Backup & move: process log output", () => {
 
       const marker = path.join(agentStateDir(realApp.root, PROJECT, AGENT), "unreadable.txt");
       await fs.writeFile(marker, "x");
-      const realRead = fs.readFile.bind(fs);
       const readSpy = vi
         .spyOn(fs, "readFile")
         .mockImplementation(((
@@ -196,7 +200,7 @@ describe("Backup & move: process log output", () => {
         ) =>
           String(target) === marker
             ? Promise.reject(new Error("simulated read failure"))
-            : realRead(target, opts as never)) as typeof fs.readFile);
+            : readFile(target, opts as never)) as typeof fs.readFile);
       try {
         const res = await c.get("/api/admin/backup/agent-state");
         expect(res.status).toBe(200);
@@ -233,5 +237,5 @@ describe("Backup & move: process log output", () => {
         errSpy.mockRestore();
       }
     }
-  });
+  }, 30_000);
 });
