@@ -923,13 +923,7 @@ penguin kit run <directory> [--no-open]
 
 在可信工作台的上级目录执行 `penguin kit run ./workbench`。命令按 `package.json` 的声明（`type: module`、`main: ./dist/index.js`）将 `index.ts` 编译到 `dist/index.js` 并打开本地界面。按 Ctrl+C 停止并清除预览数据。构建产物保留在源码目录，不会把工作台安装到日常使用的 Penguin Home。
 
-## penguin workbench open
-
-```sh
-penguin workbench open <directory> [--no-open]
-```
-
-打开可信的预编译工作台目录。传入包含工作台 `package.json` 的目录，不是插件根目录。命令在本机回环地址启动服务并打开浏览器；`--no-open` 只打印地址。按 Ctrl+C 停止。使用同一个数据根目录重新打开原路径时，工作台能继续读取已保存的数据。
+传入工作台目录，而不是插件根目录。使用 `--no-open` 只打印本机地址，不打开浏览器。
 
 只打开可信目录。处理器以当前用户的权限在本机运行。此命令不启动完整的 Penguin 服务，不提供 Agent、会话、模型或语音服务。参见 [Workbench 插件](/skills#workbench-plugins)。
 

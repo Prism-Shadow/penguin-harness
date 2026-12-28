@@ -923,13 +923,7 @@ penguin kit run <directory> [--no-open]
 
 Run `penguin kit run ./workbench` in the parent directory of a trusted Workbench. The command compiles `index.ts` to `dist/index.js` as declared by `package.json` (`type: module`, `main: ./dist/index.js`) and opens the local UI. Press Ctrl+C to stop and discard the preview data. The build stays in the source directory. Nothing is installed in your Penguin Home.
 
-## penguin workbench open
-
-```sh
-penguin workbench open <directory> [--no-open]
-```
-
-Pass the directory containing the Workbench’s `package.json`, not the plugin root. The command listens on loopback and opens a browser. Use `--no-open` to print the URL without launching a browser. Press Ctrl+C to stop. Open the same path under the same data root to reuse saved data.
+Pass the Workbench directory, not the plugin root. Use `--no-open` to print the local URL without opening a browser.
 
 Open only trusted directories. The handler runs with your local user permissions. This command does not start the full Penguin service or provide Agents, Sessions, model access or speech synthesis. See [Workbench plugins](/skills#workbench-plugins).
 

@@ -596,44 +596,21 @@ export class WebCommand {
           zh: "编译并运行可信工作台目录，使用临时数据",
         },
       },
-      {
-        id: "cli.workbench",
-        key: "workbench",
-        summary: {
-          en: "Run a Workbench without a Project or Agent",
-          zh: "不启动 Project 或 Agent，独立运行工作台",
-        },
-      },
-      {
-        id: "cli.workbench.open",
-        key: "workbench.open",
-        summary: {
-          en: "Open a trusted, precompiled Workbench directory on this machine",
-          zh: "在本机打开已预编译的可信工作台目录",
-        },
-      },
     ],
   },
 })
-export class WorkbenchOpenCommand {
+export class KitRunCommand {
   @Bind("cli.kit") kit!: CliCommandCode<CliMessages>;
   @Bind("cli.kit.run") run!: CliCommandCode<CliMessages>;
-  @Bind("cli.workbench") group!: CliCommandCode<CliMessages>;
-  @Bind("cli.workbench.open") command!: CliCommandCode<CliMessages>;
   setup() {
-    this.kit = this.group = { register: () => {} };
-    this.run = this.open(runKit);
-    this.command = this.open(openWorkbench);
-  }
-
-  private open(start: (directory: string) => Promise<string>): CliCommandCode<CliMessages> {
-    return {
+    this.kit = { register: () => {} };
+    this.run = {
       register: (command, ctx) => {
         node(command)
           .argument("<directory>")
           .option("--no-open", ctx.messages.serve.noOpen)
           .action(async (directory: string, opts: { open: boolean }) => {
-            const url = await start(directory);
+            const url = await runKit(directory);
             console.log(url);
             if (opts.open) openBrowser(url);
           });

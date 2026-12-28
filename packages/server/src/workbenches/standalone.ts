@@ -17,20 +17,14 @@ import {
   workbenchUiEntryPath,
   workbenchApiRouter,
 } from "@prismshadow/penguin-library-workbench/routes";
-import {
-  resolveRoot,
-  sharedWorkbenchDirs,
-  runSegment,
-  runDir,
-  serverAppDir,
-} from "@prismshadow/penguin-core";
+import { sharedWorkbenchDirs, runSegment, runDir, serverAppDir } from "@prismshadow/penguin-core";
 import { WorkbenchPlatformTableProvider } from "./routes.js";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { defaultWebDist } from "../config.js";
 import { once } from "node:events";
 
 // The handler runs in this process. Only open trusted packages.
-export async function serveWorkbench(directory: string, previewRoot?: string): Promise<string> {
+export async function serveWorkbench(directory: string, root: string): Promise<string> {
   const dir = await realpath(directory);
   const db = openDatabase(":memory:", [SCOPE_SCHEMA]);
   const scopeIds = wire(ScopeIdsRepo, {
@@ -43,7 +37,6 @@ export async function serveWorkbench(directory: string, previewRoot?: string): P
     log: { line: console.log },
     platformTable: new WorkbenchPlatformTableProvider(),
   });
-  const root = previewRoot ?? resolveRoot();
   const paths = sharedWorkbenchDirs(
     serverAppDir(root),
     runDir(root),
@@ -52,7 +45,7 @@ export async function serveWorkbench(directory: string, previewRoot?: string): P
   );
   for (const p of Object.values(paths)) await mkdir(p, { recursive: true });
   const page = await workbench.open(dir, {
-    stateDir: previewRoot === undefined ? dir : paths.stateDir,
+    stateDir: paths.stateDir,
     createHost: () => ({ dataPaths: () => paths }),
   });
   const entry = workbenchUiEntryPath(page);
