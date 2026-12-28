@@ -854,19 +854,65 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         core: "提供模型和插件，记下花费",
       },
     },
-    /** Part 2: one idea to a figure. Claims and sentences are the places' own. */
-    designs: {
-      title: "关键设计",
-      chapters: { context: "长任务也跑得动", trust: "放心交给它", grow: "会的越来越多" },
-      more: "怎么做到的",
-      about: (title: string) => `${title}：怎么做到的`,
+    /** The components, a row to each, and the three guides written for it. */
+    components: {
+      title: "组件和说明",
+      table: "每个组件的代码、命令、数据和三份说明",
+      component: "组件",
+      code: "代码",
+      cli: "CLI",
+      data: "数据",
+      guides: "三份说明，点开就能读",
+      readers: { person: "给人看", developer: "开发 Skill", agent: "使用 Skill" },
+      /** Under the head of a column, and behind a number that stands outside the columns. */
+      unit: {
+        code: "行",
+        cli: "条命令",
+        data: "项",
+        person: "字",
+        developer: "字符",
+        agent: "字符",
+      },
+      guideOf: (component: string, reader: string) => `${component}：${reader}`,
+      /** In the open row. */
+      made: "由什么组成",
+      skills: "Skill",
+      usedBy: { person: "人怎么用", agent: "Agent 怎么用" },
+      moreFor: {
+        person: "更多文档",
+        developer: "开发时还可以读",
+        agent: "Agent 还可以读",
+      },
+      cannot: "不能用",
+      nothing: "没有",
+      lines: (n: string) => `${n} 行`,
+      skill: (always: string, used: string, further: string | null) =>
+        `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
+      shared: "所有组件共用",
+    },
+    /** What the harness aims at. A number is one that was published, or there is none. */
+    goals: {
+      title: "质量、成本、速度",
+      of: {
+        quality: {
+          title: "质量",
+          aim: "做得对，而且越做越好",
+          measured: { value: "56 → 70 分", of: "自进化后，30 道没见过的题" },
+        },
+        cost: {
+          title: "成本",
+          aim: "只为用到的内容付费",
+          measured: { value: "省 80%", of: "输入费用（估算），缓存让 0.39 美元变 0.08" },
+        },
+        speed: { title: "速度", aim: "能同时做的，不排队", measured: null },
+      },
     },
     /** The last part: everything that is a list, one at a time. */
     lists: {
       title: "清单",
       /** Over the switch: how big it all is. */
       numbers: {
-        features: "个核心功能",
+        features: "个组件",
         lines: "行代码",
         packages: "个包和库",
         commands: "条 CLI 命令",
@@ -874,14 +920,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       },
       views: "选一张清单",
       tabs: {
-        features: "按功能",
         code: "代码",
         cli: "CLI 命令",
         data: "数据文件夹",
         skills: "Skill",
         defaults: "默认设置",
         versions: "版本号",
-        docs: "文档",
       },
       /** In a job of a release that a person does. */
       byHand: "人来做",
@@ -911,39 +955,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       madeNone: (feature: string) => `这棵树里没有专为${feature}而做的部分`,
       read: (feature: string) => `${feature}是什么`,
       all: "显示全部",
-      /** The table of the features. */
-      byFeature: {
-        table: "每组功能由什么组成，有没有文档",
-        feature: "功能",
-        made: "由什么组成",
-        documents: "文档写给",
-        code: "代码",
-        cli: "CLI",
-        skills: "Skill",
-        data: "数据",
-        /** Under the head of a column. */
-        unit: { code: "行", cli: "条命令", skills: "上下文字符", data: "项" },
-        /** Behind a number that stands outside the table's columns. */
-        label: { code: "行代码", cli: "条命令", skills: "字符的 Skill", data: "项数据" },
-        usedBy: { person: "人怎么用", agent: "Agent 怎么用" },
-        documentsShort: "文档：",
-        readers: { person: "人", agent: "Agent", developer: "开发 Agent" },
-        documentsFor: {
-          person: "给人看的文档",
-          agent: "给 Agent 使用时看的文档",
-          developer: "给开发 Agent 看的文档",
-        },
-        there: "有",
-        missing: "缺",
-        written: (n: number, all: number) => `${n} / ${all}`,
-        cannot: "不能用",
-        nothing: "没有",
-        lines: (n: string) => `${n} 行`,
-        characters: (n: string) => `${n} 字符`,
-        skill: (always: string, used: string, further: string | null) =>
-          `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
-        shared: "所有功能共用",
-      },
       features: "功能",
       /** Over the numbers beside the features. */
       parts: { code: "包和库", cli: "命令", data: "文件", skills: "插件" },

@@ -1,0 +1,84 @@
+/** Three columns of the same rows: what it is, the number, the practices. */
+.gl {
+  display: grid;
+  gap: 0 2rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto) 1fr;
+}
+.gl > section {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+}
+.gl > section + section {
+  padding-left: 2rem;
+  border-left: 1px solid var(--map-line);
+}
+.gl h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
+.gl h3 + p {
+  color: var(--map-muted);
+}
+.gl .gl-measured {
+  display: flex;
+  align-items: baseline;
+  margin-top: 0.75rem;
+  gap: 0.625rem;
+}
+.gl-measured strong {
+  color: var(--dg-accent-ink);
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 2.25rem;
+  white-space: nowrap;
+}
+.gl-measured span {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.gl ul {
+  grid-row: 4;
+  margin-top: 0.75rem;
+}
+.gl li + li {
+  border-top: 1px solid var(--map-line);
+}
+.map .gl button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  gap: 0.5rem;
+  text-align: left;
+  cursor: pointer;
+}
+.gl button svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: var(--map-muted);
+}
+.gl button:is(:hover, [aria-pressed="true"]) {
+  color: var(--map-lit-ink);
+}
+@media (max-width: 899px) {
+  .gl {
+    display: block;
+  }
+  .gl > section {
+    display: block;
+  }
+  .gl > section + section {
+    margin-top: 1.5rem;
+    padding: 1.5rem 0 0;
+    border-top: 1px solid var(--map-line);
+    border-left: 0;
+  }
+}

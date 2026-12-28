@@ -5,11 +5,14 @@
  *   /map/<id>/                              a place
  *   /map/?at=<part>:<own id>                something only a part of the page draws: a job
  *   /map/repositories/<name>/               a repository, chosen in the diagram of them
- *   /map/?tree=<name>&mark=<what>           one of the lists, and what is marked or open in it
+ *   /map/?tree=<name>&mark=<what>           one of the lists, and what is marked in it
+ *   /map/?tree=features&mark=<component>    the table of the components, and its open row
  */
 /** The lists: what the product is made of, and the tables of what to know about it. */
-export const TREES = ["features", "code", "cli", "data", "skills"] as const;
-export const TABLES = ["defaults", "versions", "docs"] as const;
+export const TREES = ["code", "cli", "data", "skills"] as const;
+export const TABLES = ["defaults", "versions"] as const;
+/** The components' own part. Its table was one of the lists once and keeps that address. */
+export const COMPONENTS = "features";
 export type TreeName = (typeof TREES)[number];
 export type TableName = (typeof TABLES)[number];
 export type ListName = TreeName | TableName;
@@ -19,19 +22,18 @@ export const REPOSITORIES = "repositories";
 
 /** Marks what is made for no feature, where `mark` would name one. */
 export const UNSERVED = "unserved";
-/** The features with every one closed, where `mark` would name the open one. */
-export const CLOSED = "none";
 
 export interface Address {
   id: string | null;
   at: string | null;
-  tree: ListName | null;
-  /** A feature's id without `capabilities/`, `unserved` or `none`; in a tree only. */
+  tree: ListName | typeof COMPONENTS | null;
+  /** A component's id without `capabilities/`, or `unserved` in a tree. */
   mark: string | null;
 }
 
-export const isTree = (name: ListName | null): name is TreeName =>
+export const isTree = (name: Address["tree"]): name is TreeName =>
   TREES.some((tree) => tree === name);
+const takesMark = (name: Address["tree"]) => name === COMPONENTS || isTree(name);
 
 export function readAddress(pathname: string, search: string): Address {
   const path = decodeURIComponent(pathname)
@@ -42,15 +44,16 @@ export function readAddress(pathname: string, search: string): Address {
   const id = former ? [REPOSITORIES, query.get("mark")].filter(Boolean).join("/") : path;
   const at = id === "" ? query.get("at") : null;
   const asked = id === "" && at === null ? query.get("tree") : null;
-  const tree = [...TREES, ...TABLES].find((name) => name === asked) ?? null;
-  return { id: id === "" ? null : id, at, tree, mark: isTree(tree) ? query.get("mark") : null };
+  const tree: Address["tree"] =
+    [COMPONENTS, ...TREES, ...TABLES].find((name) => name === asked) ?? null;
+  return { id: id === "" ? null : id, at, tree, mark: takesMark(tree) ? query.get("mark") : null };
 }
 
 export function writeAddress({ id, at, tree, mark }: Partial<Address>): string {
   if (id) return `/map/${id}/`;
   if (at) return `/map/?at=${at.split(":").map(encodeURIComponent).join(":")}`;
   if (!tree) return "/map/";
-  return `/map/?tree=${tree}${mark && isTree(tree) ? `&mark=${encodeURIComponent(mark)}` : ""}`;
+  return `/map/?tree=${tree}${mark && takesMark(tree) ? `&mark=${encodeURIComponent(mark)}` : ""}`;
 }
 
 /** A page of this site as a plain link's target: `path` from the site's root, wherever that is. */

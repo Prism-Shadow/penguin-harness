@@ -1,14 +1,14 @@
 /**
- * Everything that is a list, behind one switch: the features and what each is made of, the trees
- * wired to them, and the tables of what to know. Which one is shown and what is marked or open in
- * it are in the address (lib/map/address.ts), so that any link can ask for them.
+ * What the product is made of, one list at a time behind a switch: the trees wired to the
+ * components, and the tables of what to know. Which one is shown and what is marked in it are in
+ * the address (lib/map/address.ts), so that any link can ask for them.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { Link, NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import {
-  CLOSED,
+  COMPONENTS,
   isTree,
   readAddress,
   TABLES,
@@ -19,25 +19,23 @@ import {
 import type { ListName, TableName } from "../../../lib/map/address";
 import { branches, openFirst, TAB_OF, TREE_OF, wiring } from "../../../lib/map/drawn";
 import type { TreeTab } from "../../../lib/map/drawn";
-import { untilMoved } from "../../../lib/map/in-sight";
 import { tableOf } from "../../../lib/map/tables";
 import { grouped, sizeOf } from "../../../lib/map/wiring";
 import type { Focus } from "../../../lib/map/wiring";
 import { S } from "../../../lib/strings";
+import { useArrival } from "../arrival";
 import { useMapState } from "../state";
 import { Switch } from "../switch";
-import { ByFeature } from "./by-feature";
 import { Numbers } from "./numbers";
-import { Defaults, Docs, Versions } from "./tables";
+import { Defaults, Versions } from "./tables";
 import { groupOf, WiredTree } from "./wired-tree";
-import "../designs/designs.css";
+import "../figure.css";
 import "./lists.css";
 
 const FEATURES = "capabilities/";
 const TABLE: Readonly<Record<TableName, () => ReactNode>> = {
   defaults: Defaults,
   versions: Versions,
-  docs: Docs,
 };
 
 /** What a tree holds, in words: how many, the limit, and what it holds that has no feature. */
@@ -71,15 +69,16 @@ export function Lists() {
   const words = S.map.lists;
   const root = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(openFirst);
-  const [last, setLast] = useState<ListName>("features");
-  const [lastRow, setLastRow] = useState<string | null>(null);
+  const [last, setLast] = useState<ListName>("code");
 
   // ---- what the address asks for ---------------------------------------------------------------
-  const { tree: asked, mark } = useMemo(
+  const address = useMemo(
     () => readAddress(location.pathname, location.search),
     [location.pathname, location.search],
   );
-  /** The chosen place, or the nearest that holds it and stands in a tree or among the features. */
+  const asked = address.tree === COMPONENTS ? null : address.tree;
+  const mark = asked === null ? null : address.mark;
+  /** The chosen place, or the nearest that holds it and stands in a tree or is a component. */
   const holder = useMemo(() => {
     for (let at = selected; at !== null; at = nodes.get(at)?.parent ?? null)
       if (groupOf.has(at) || wiring.entries.has(at)) return at;
@@ -88,22 +87,13 @@ export function Lists() {
   const place = holder === null ? undefined : wiring.treeOf.get(holder);
   const table = tableOf(selected);
   // Letting go of an entry leaves its tree shown; Back and a reload go by the address alone.
-  const shown = arrival === NavigationType.Pop ? "features" : last;
-  // What the table names is read about beside it: the table stays.
-  const beside = location.state?.still === true && shown === "features";
-  const tab = asked ?? (beside ? "features" : (table ?? (place ? TAB_OF[place] : shown)));
+  const shown = arrival === NavigationType.Pop ? "code" : last;
+  // What the components' table names is read about beside that table: nothing changes here.
+  const beside = location.state?.still === true;
+  const tab = asked ?? (beside ? shown : (table ?? (place ? TAB_OF[place] : shown)));
   /** The tree that is shown, wired to the features. */
-  const tree = isTree(tab) && tab !== "features" ? tab : null;
+  const tree = isTree(tab) ? tab : null;
   if (tab !== last) setLast(tab);
-  /** The open feature: the one asked for, else the one it had. */
-  const named = mark === null ? holder : FEATURES + mark;
-  const row =
-    tab !== "features" || named === null || !(groupOf.has(named) || mark === CLOSED)
-      ? lastRow
-      : mark === CLOSED
-        ? null
-        : named;
-  if (row !== lastRow) setLastRow(row);
 
   const chosen = useMemo((): Focus => {
     if (tree === null) return null;
@@ -116,15 +106,14 @@ export function Lists() {
   const unserved = chosen !== null && "unserved" in chosen;
 
   // ---- what the reader does --------------------------------------------------------------------
-  /** The address this part went to itself: the page stays where it is then. */
-  const own = useRef<string | null>(null);
+  const own = useArrival(root, asked !== null);
   const go = useCallback(
     (list: ListName, next: string | null) => {
       const to = writeAddress({ tree: list, mark: next });
       own.current = to;
       void navigate(to);
     },
-    [navigate],
+    [navigate, own],
   );
   const markFeature = (id: string | null) =>
     go(tab, id === null ? null : id.slice(FEATURES.length));
@@ -137,8 +126,7 @@ export function Lists() {
   /** The chosen feature stays chosen from tree to tree. */
   const switchTo = (next: ListName) => {
     hold();
-    const kept = tab === "features" && mark !== null ? row : feature;
-    go(next, kept ? kept.slice(FEATURES.length) : null);
+    go(next, feature ? feature.slice(FEATURES.length) : null);
   };
   const onOpen = useCallback(
     (id: string, now: boolean) =>
@@ -159,31 +147,6 @@ export function Lists() {
     const on = event.target as Element;
     if (mark !== null && tree !== null && !on.closest("a, button, label, .st-touch")) go(tab, null);
   };
-
-  // A link from elsewhere brings the tree it names into sight, and keeps it there while the parts
-  // above it are still loading, until the reader moves the page.
-  const start = useRef<string | null>(location.key);
-  useEffect(() => {
-    const here = own.current === location.pathname + location.search;
-    const arrived = start.current === location.key;
-    if (!arrived) start.current = null;
-    const restored = arrival === NavigationType.Pop && !arrived;
-    own.current = null;
-    if (asked === null || here || restored || location.state?.still) return;
-    // Smooth is the site's way within a page; on arrival there is nothing to come from.
-    const show = (behavior: ScrollBehavior) =>
-      (
-        (asked === "features" && mark !== null && root.current!.querySelector("[data-open]")) ||
-        root.current!
-      ).scrollIntoView({ block: "start", behavior });
-    show(arrived ? "instant" : "auto");
-    let size = document.body.clientHeight;
-    return untilMoved(document.body, () => {
-      if (document.body.clientHeight === size) return;
-      size = document.body.clientHeight;
-      show("instant");
-    });
-  }, [asked, mark, location, arrival]);
 
   const title = feature === null ? "" : (nodes.get(feature)?.title[locale] ?? feature);
   // In a Chinese sentence a Latin name stands between spaces, a Chinese one does not.
@@ -234,16 +197,6 @@ export function Lists() {
                 onOpen={onOpen}
               />
             </>
-          )}
-          {tab === "features" && (
-            <ByFeature
-              nodes={nodes}
-              locale={locale}
-              open={row}
-              onOpen={(id) => go(tab, id === null ? CLOSED : id.slice(FEATURES.length))}
-              opened={opened}
-              onGroup={onOpen}
-            />
           )}
           {Table && <Table />}
         </Switch>

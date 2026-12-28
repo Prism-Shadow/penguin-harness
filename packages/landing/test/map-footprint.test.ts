@@ -1,42 +1,8 @@
-/** What the table of the features makes of their footprints. */
+/** What the table of the components makes of their footprints. */
 import { describe, expect, it } from "vitest";
-import { commandGroups, inContext, missingFor, pathOf, sizesOf } from "../src/lib/map/footprint";
+import { commandGroups, pathOf } from "../src/lib/map/footprint";
 import { arrange, Wiring } from "../src/lib/map/wiring";
-import type { FootprintSummary, Tree } from "../../docs/map/src/types";
-
-const both = (text: string) => ({ zh: text, en: text });
-const print = (documents: Partial<FootprintSummary["documents"]>): FootprintSummary => ({
-  lines: 0,
-  code: [],
-  commands: [],
-  skills: [],
-  data: [],
-  usage: { person: both("Sidebar"), agent: null },
-  documents: { person: 0, agent: 0, developer: 0, ...documents },
-});
-
-describe("what Skills put into the context", () => {
-  it("leaves out the files beside them, which are read one by one", () => {
-    const skill = { id: "a", name: "a", always: 200, used: 9_000, further: 14_000 };
-    expect(inContext([skill, { ...skill, id: "b", always: 300 }])).toBe(18_500);
-  });
-});
-
-describe("what some features are made of", () => {
-  it("counts a Skill, a command or a file that two of them share once", () => {
-    const skill = { id: "a", name: "a", always: 200, used: 9_000, further: 0 };
-    const one = { ...print({}), lines: 10, commands: ["run", "cost"], skills: [skill] };
-    const two = { ...print({}), lines: 5, commands: ["cost"], skills: [skill], data: ["file"] };
-    expect(sizesOf([one, two])).toEqual({ code: 15, cli: 2, skills: 9_200, data: 1 });
-  });
-});
-
-describe("the documents that are missing", () => {
-  it("counts the features without one, for each reader", () => {
-    const prints = [print({ person: 2 }), print({ person: 1, agent: 1 })];
-    expect(missingFor(prints)).toEqual({ person: 0, agent: 1, developer: 2 });
-  });
-});
+import type { Tree } from "../../docs/map/src/types";
 
 describe("the commands of a feature", () => {
   const lines = (...commands: string[]) =>

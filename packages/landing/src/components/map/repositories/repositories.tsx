@@ -23,7 +23,7 @@ import { S } from "../../../lib/strings";
 import { useMapState } from "../state";
 import { Begin } from "./begin";
 import { RepositoryPanel } from "./repository-panel";
-import "../designs/designs.css";
+import "../figure.css";
 import "./repositories.css";
 
 type Words = typeof S.map.repositories;
