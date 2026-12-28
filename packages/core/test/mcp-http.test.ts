@@ -215,7 +215,10 @@ describe("MCP servers over HTTP that refuse, forget or overdo it", () => {
       open({ oauth: {} }, { auth: resolve });
       expect(await call()).toBe("you sent Bearer [access token], not [access token]");
       expect(refused).toHaveBeenCalledTimes(1);
-      expect(resolve.mock.calls).toEqual([[{ name: "web", url: server.url }]]);
+      // Asked with every use, always about the same address.
+      for (const asked of resolve.mock.calls) {
+        expect(asked).toEqual([{ name: "web", url: server.url }]);
+      }
       expect(provider.server("web")!.challenge).toBeNull();
     });
 

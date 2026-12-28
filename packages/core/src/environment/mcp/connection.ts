@@ -30,6 +30,8 @@ export interface McpConnection {
   client: Client;
   transport: Transport;
   tools: Tool[];
+  /** Whose it is: {@link OpenConnectionOptions.identity}. */
+  identity: string;
 }
 
 export interface OpenConnectionOptions {
@@ -71,7 +73,7 @@ export async function openConnection(options: OpenConnectionOptions): Promise<Mc
           : {}),
       });
       const tools = await listTools(client, request);
-      return { client, transport, tools };
+      return { client, transport, tools, identity: options.identity };
     } catch (err) {
       await client.close().catch(() => {});
       await transport.close().catch(() => {});

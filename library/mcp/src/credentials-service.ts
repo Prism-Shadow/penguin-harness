@@ -203,8 +203,9 @@ export class McpCredentialsService implements McpCredentials {
       : Date.parse(row.accessExpiresAt) - this.now();
   }
 
-  identity(ref: McpServerRef): string | undefined {
-    return this.bound(ref)?.signInId;
+  identity(ref: McpServerRef): string {
+    const last = sharedState().lastSignIn.get(this.id(ref));
+    return this.bound(ref)?.signInId ?? (last !== undefined ? `nobody since ${last}` : "nobody");
   }
 
   async token(ref: McpServerRef): Promise<string | undefined> {
@@ -329,6 +330,7 @@ export class McpCredentialsService implements McpCredentials {
   /** A sign-in that is over or makes room for another: its secrets stay known, its marks go. */
   replaced(row: McpCredentialRow): void {
     rememberSpent(this.id(row), [row.accessToken, row.refreshToken, row.client.client_secret]);
+    sharedState().lastSignIn.set(this.id(row), row.signInId);
     sharedState().unsaved.delete(this.mark(row));
     this.clearMarks(row);
   }
@@ -438,8 +440,17 @@ export class McpCredentialsService implements McpCredentials {
       if (!(err instanceof UnsafeAddressError)) throw err;
       const policy = this.fetch.policy(row.serverUrl);
       await this.fetch.for(policy, { headersOnly: true })(row.serverUrl);
-      if (policy.reach === row.reach || !this.repo.move(row, policy.reach)) throw err;
-      return this.refreshFrom(policy, row);
+      if (policy.reach === row.reach) throw err;
+      const answer = await this.refreshFrom(policy, row);
+      // Kept only once it has led to new tokens: a single answer from there proves nothing.
+      if (typeof answer === "object") {
+        try {
+          this.repo.move(row, policy.reach);
+        } catch {
+          // The next renewal finds out again; these tokens must not be lost over it.
+        }
+      }
+      return answer;
     }
   }
 

@@ -153,6 +153,12 @@ export class FakeAuthorizationServer extends Loopback {
     });
   }
 
+  /** Takes a refresh token as if a sign-in had led to it. */
+  grantRefresh(token: string, resource: string): void {
+    const grant = { clientId: "c", redirectUri: "", challenge: "", scope: null, resource };
+    this.refreshTokens.set(token, grant);
+  }
+
   /** Refresh tokens that would still be taken. */
   tokens(): number {
     return this.refreshTokens.size;

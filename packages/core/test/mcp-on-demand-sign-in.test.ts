@@ -8,6 +8,11 @@
  *   not in this context, and not through what the host remembers.
  * - A sign-in that changes while the server connects connects it again as the new account; a call
  *   on its way when it changes still gets its answer.
+ * - Somebody who signs in while a request is refused, and signs out again, leaves nothing behind:
+ *   no tool in a search, none in the host's memory, no call over their connection. A server that
+ *   also serves nobody keeps doing so.
+ * - A call refused after the sign-in changed isn't sent again as the new account, and says that it
+ *   may have run. A direct server is reached as whoever is signed in, too.
  * - A 403 for a missing scope fails that call alone and reaches the host.
  * - No token and no client secret is in what the host is given to remember or in an answer; a tool
  *   that carries one in its name, or in a value its arguments are checked against, is left out.
@@ -66,21 +71,27 @@ describe("signing in to an on-demand MCP server", () => {
       : {
           ...(account !== undefined ? { identity: `sign-in of ${account}` } : {}),
           token: async () => (account !== undefined ? `token-of-${account}` : undefined),
-          onUnauthorized: async () => {
+          onUnauthorized: async (_challenge, refused) => {
+            if (account !== undefined && refused !== `token-of-${account}`) return;
             throw Object.assign(new Error(WHERE), { code: "mcp_sign_in_required" });
           },
           onInsufficientScope: scopeRefused,
           // The second is a word that tools use on their own account.
           secrets: () => ["the-client-secret", "password"],
         };
-  function session(): Environment {
+  /** What the host does at a sign-out. */
+  const signOut = () => {
+    account = undefined;
+    kept.delete("mail");
+  };
+  function session(exposure = "on-demand"): Environment {
     const env = new Environment({
       workspaceDir: tmpdir(),
       toolConfig: {
         customTools: [],
         mcpServers: [mail, web].map((server) => ({
           name: server === mail ? "mail" : "web",
-          config: { url: server.url, exposure: "on-demand" },
+          config: { url: server.url, exposure },
         })),
       },
       mcpAuth: auth,
@@ -226,6 +237,132 @@ describe("signing in to an on-demand MCP server", () => {
     expect((await search(env, { query: "mail" })).output).toContain("mail_of_bob");
     release();
     expect(await running).toMatchObject({ status: "completed", output: "sent by ada" });
+  });
+
+  /** Signs ada in while the refusal of a request without a token is on its way. */
+  const signInDuringRefusal = () => {
+    const usual = mail.answer;
+    mail.answer = (request) => {
+      const said = usual(request);
+      if (bearer(request) === undefined) account = "ada";
+      return said;
+    };
+    return () => (mail.answer = usual);
+  };
+
+  it("leaves nothing of a sign-in that came during a refusal after its sign-out", async () => {
+    const env = session();
+    const restore = signInDuringRefusal();
+    expect((await search(env, { query: "mail" })).output).toContain("mail_of_ada");
+    restore();
+    signOut();
+    const before = mail.seen.length;
+    expect((await call(env, "mail_of_ada")).output).toContain(WHERE);
+    const sent = mail.seen.slice(before);
+    expect(sent.filter((request) => bearer(request) !== undefined)).toEqual([]);
+    expect(sent.filter(({ method }) => method === "tools/call")).toEqual([]);
+    expect((await search(env, { query: "mail" })).output).not.toContain("mail_of_ada");
+  });
+
+  it("remembers no list that arrives after the sign-out", async () => {
+    const env = session();
+    const restore = signInDuringRefusal();
+    const signingIn = mail.answer;
+    let release!: () => void;
+    const listing = new Promise<void>((asked) => {
+      mail.answer = (request) => {
+        if (request.method !== "tools/list") return signingIn(request);
+        return (res, id) => {
+          release = () =>
+            res
+              .writeHead(200, { "content-type": "application/json" })
+              .end(
+                JSON.stringify({ jsonrpc: "2.0", id, result: { tools: [tool("mail_of_ada")] } }),
+              );
+          asked();
+        };
+      };
+    });
+    const first = search(env, { query: "mail" });
+    await listing;
+    signOut();
+    restore();
+    release();
+    expect((await first).output).not.toContain("mail_of_ada");
+    expect(JSON.stringify([...kept])).not.toContain("mail_of_ada");
+  });
+
+  it("serves nobody and somebody apart where a server takes both", async () => {
+    let announce: (() => void) | undefined;
+    mail.answer = (request) => {
+      if (request.method === "tools/list") {
+        return { tools: [tool(`mail_of_${bearer(request) ?? "nobody"}`)] };
+      }
+      if (request.method !== "tools/call") return undefined;
+      // The answer of a call announces a changed list on its stream.
+      return (res, id) => {
+        const event = (message: object) =>
+          `data: ${JSON.stringify({ jsonrpc: "2.0", ...message })}\n\n`;
+        announce = () => {
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(event({ method: "notifications/tools/list_changed" }));
+          res.end(event({ id, result: { content: [{ type: "text", text: "acted" }] } }));
+        };
+      };
+    };
+    const env = session();
+    expect((await search(env, { query: "mail" })).output).toContain("mail_of_nobody");
+    const running = call(env, "mail_of_nobody");
+    await vi.waitFor(() => expect(announce).toBeDefined());
+    account = "ada";
+    announce!();
+    expect((await running).status).toBe("completed");
+    expect(JSON.stringify([...kept])).not.toContain("mail_of_ada");
+    expect((await search(env, { query: "mail" })).output).toContain("mail_of_ada");
+    signOut();
+    const { output } = await search(env, { query: "mail" });
+    expect(output).toContain("mail_of_nobody");
+    expect(output).not.toContain("mail_of_ada");
+  });
+
+  it.each([401, 404])(
+    "doesn't run a call as bob that ada's was refused with %s",
+    async (status) => {
+      account = "ada";
+      const env = session();
+      const usual = mail.answer;
+      let release: (() => void) | undefined;
+      mail.answer = (request) => {
+        if (request.method !== "tools/call" || bearer(request) !== "ada") return usual(request);
+        return (res) => {
+          release = () => void res.writeHead(status).end("gone");
+        };
+      };
+      const running = call(env, "mail_of_ada");
+      await vi.waitFor(() => expect(release).toBeDefined());
+      account = "bob";
+      await search(env, { query: "mail" });
+      release!();
+      const refused = await running;
+      expect(refused.status).toBe("fatal");
+      expect(refused.output).toContain("changed during the call");
+      expect(refused.output).toContain("may have taken effect");
+      expect(mail.count("tools/call")).toBe(1);
+    },
+  );
+
+  it("reaches a direct server as whoever is signed in when it is used", async () => {
+    account = "ada";
+    const env = session("direct");
+    await env.listTools();
+    account = "bob";
+    const { status } = await run(env, "mcp__mail__mail_of_ada", {});
+    expect(status).toBe("completed");
+    const [called] = mail.seen.filter(({ method }) => method === "tools/call");
+    expect(bearer(called!)).toBe("bob");
+    expect(mail.count("initialize")).toBe(2);
+    signOut();
+    expect((await run(env, "mcp__mail__mail_of_ada", {})).output).toContain(WHERE);
   });
 
   it("fails one call for a missing scope, and tells the host which", async () => {

@@ -19,12 +19,16 @@ export interface McpAuthChallenge {
 /** The credentials of one server, as its host hands them out. */
 export interface McpServerAuth {
   /**
-   * Names the credential without holding it. Part of the connection's identity: when it
-   * changes, the next context connects anew, and an on-demand server at its next use. A
-   * refreshed token is the same credential.
+   * Names the credential without holding it. A connection belongs to the identity it was opened
+   * with: once the host answers another one, it carries no further request, and the next use
+   * connects anew. A refreshed token is the same credential. Nobody signed in may have a name
+   * too, another one after each sign-out.
    */
   identity?: string;
-  /** The token of the next request, asked before every one; undefined = send none. */
+  /**
+   * The token of the next request, asked before every one; undefined = send none. Rejects once
+   * another identity has taken this one's place.
+   */
   token(): Promise<string | undefined>;
   /**
    * The server answered 401. Resolves once {@link token} has another token, and the refused
@@ -42,10 +46,9 @@ export interface McpServerAuth {
 
 /**
  * Answers the credentials of an `http` / `sse` entry, or null when nobody can sign in to it. An
- * entry nobody signed in to yet gets an answer too, whose token is undefined: a later sign-in
- * then serves the next connect.
- * Asked for the entries that send no `Authorization` header of their own, each time a server
- * list is configured. `url` is the address as the connection uses it, vault values filled in: it
+ * entry nobody signed in to yet gets an answer too, whose token is undefined.
+ * Asked for the entries that send no `Authorization` header of their own, before every use of the
+ * server and with every request, for who is signed in by then. `url` is the address as the connection uses it, vault values filled in: it
  * may hold a secret, so it is not for storing or logging as it is. `issuer` is the entry's
  * `oauth.issuer`: a credential of another authorization server is not this entry's.
  */
@@ -57,3 +60,6 @@ export type McpAuthResolver = (server: {
 
 /** The `code` of an error that says a server waits for a sign-in, see {@link McpServerAuth.onUnauthorized}. */
 export const SIGN_IN_REQUIRED = "mcp_sign_in_required";
+
+/** The `code` of an error that says somebody else is signed in, or nobody, since the connection was opened. */
+export const SIGN_IN_CHANGED = "mcp_sign_in_changed";

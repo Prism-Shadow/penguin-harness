@@ -44,6 +44,7 @@ export {
   mcpSkipMessage,
   mcpToolName,
   needsSignIn,
+  SIGN_IN_CHANGED,
   SIGN_IN_REQUIRED,
   readsVaultReferences,
   resolveMCPServer,

@@ -14,7 +14,8 @@
  * - An answer that comes after a sign-out and a new sign-in, even at another server, changes nothing
  *   of the new one: no token, no state, whether the database takes writes or not.
  * - Given a server that answers from the private network where it was a public one at the sign-in,
- *   the renewal goes there too; one that still answers publicly opens nothing.
+ *   the renewal goes there too, and that is kept once it led to tokens; one that still answers
+ *   publicly, or answered privately just once, opens nothing.
  * - Signing out, and an entry that is gone or has another address, drops what is remembered of the
  *   server's tools.
  * - Given invalid_grant, a refused new token, or an expired token without a refresh token, the
@@ -25,6 +26,7 @@
  * - Given a sign-out during a refresh, the refreshed tokens are not kept.
  * - Deleting the Agent or the Project, or moving the entry, drops the credential.
  */
+import net from "node:net";
 import { Agent } from "undici";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
@@ -316,10 +318,12 @@ describe("an answer that comes late", () => {
 });
 
 describe("where the server is", () => {
+  const contacted: string[] = [];
   const reach = () => world.repo.get(world.ref())!.reach;
   /** A sign-in at a server on the internet by name; its token endpoint has a private address. */
-  async function away(answersFrom: () => string) {
+  async function away(answersFrom: () => string, revocation?: string) {
     world.close();
+    contacted.length = 0;
     const { port } = new URL(mcp.url);
     world = new McpWorld({
       lookup: async (host) => [
@@ -328,12 +332,13 @@ describe("where the server is", () => {
       // Whatever address is admitted, the connection is made to the server of this test.
       openDispatcher: (resolve) =>
         new Agent({
-          connect: {
-            lookup: ((host: string, options: object, done: (...a: unknown[]) => void) =>
-              resolve(host, options, (err) =>
-                err !== null ? done(err, "") : done(null, [{ address: "127.0.0.1", family: 4 }]),
-              )) as never,
-          },
+          // Without TLS for https too: this test has no certificate for the name.
+          connect: ({ hostname, port: to }, done) =>
+            resolve(hostname, {}, (err) => {
+              if (err !== null) return done(err, null);
+              contacted.push(hostname);
+              const socket = net.connect(Number(to), "127.0.0.1", () => done(null, socket));
+            }),
         }),
     });
     const url = `http://mcp.corp.example:${port}/mcp`;
@@ -344,6 +349,7 @@ describe("where the server is", () => {
       authorization_endpoint: `${as.origin}/authorize`,
       token_endpoint: `https://sso.corp.example:${new URL(as.origin).port}/token`,
       response_types_supported: ["code"],
+      ...(revocation !== undefined ? { revocation_endpoint: revocation } : {}),
     };
     world.repo.save(
       {
@@ -365,17 +371,34 @@ describe("where the server is", () => {
     return { ...world.ref(), url };
   }
 
-  it("is learned again when the renewal may not go where it has to", async () => {
+  it("is learned again when the renewal may not go where it has to, and kept once it went well", async () => {
     const ref = await away(() => "10.0.0.5");
-    // The token endpoint of this test speaks no TLS: that it was tried is what counts.
+    as.tokenFailure = { status: 503, body: {} };
     await expect(world.credentials.token(ref)).rejects.toMatchObject({
       code: "mcp_credential_unavailable",
     });
+    expect(refreshes()).toHaveLength(1);
+    expect(reach()).toBe("public");
+    as.tokenFailure = null;
+    as.grantRefresh("refresh", ref.url);
+    expect(as.valid.has((await world.credentials.token(ref))!)).toBe(true);
     expect(reach()).toBe("private");
-    expect(world.repo.get(ref)!.refreshToken).toBe("refresh");
-    expect(mcp.seen).toHaveLength(1);
+    const asked = mcp.seen.length;
+    world.now += HOUR;
+    expect(as.valid.has((await world.credentials.token(ref))!)).toBe(true);
+    expect(mcp.seen).toHaveLength(asked);
+  });
+
+  it("opens nothing at the sign-out for one private answer of a public server", async () => {
+    let answer = "10.0.0.5";
+    const ref = await away(() => answer, "https://wiki.corp.example/admin/action");
+    as.tokenFailure = { status: 503, body: {} };
     await expect(world.credentials.token(ref)).rejects.toThrow();
-    expect(mcp.seen).toHaveLength(1);
+    answer = "93.184.216.34";
+    world.signIn.signOut("p1", "a1", "mail");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(contacted).toContain("sso.corp.example");
+    expect(contacted).not.toContain("wiki.corp.example");
   });
 
   it("stays public for a server that answers publicly", async () => {

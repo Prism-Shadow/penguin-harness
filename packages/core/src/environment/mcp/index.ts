@@ -28,7 +28,7 @@ export type {
   ResolveMCPServersResult,
   SkippedMCPServer,
 } from "./config.js";
-export { SIGN_IN_REQUIRED } from "./auth.js";
+export { SIGN_IN_CHANGED, SIGN_IN_REQUIRED } from "./auth.js";
 export type { McpAuthChallenge, McpAuthResolver, McpServerAuth } from "./auth.js";
 export { MCP_CATALOG_MAX_AGE_MS } from "./catalog.js";
 export type { McpCatalogStore, McpCatalogTool } from "./catalog.js";

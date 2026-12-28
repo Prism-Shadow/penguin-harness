@@ -37,9 +37,11 @@ export interface SharedState {
   /** Secrets that were replaced or dropped; a result may still repeat them. */
   spent: Map<string, string[]>;
   observed: Map<string, Observation>;
+  /** The id of the last sign-in at a server that is over. */
+  lastSignIn: Map<string, string>;
 }
 
-const STATE = Symbol.for("penguin.mcp-oauth.state.v3");
+const STATE = Symbol.for("penguin.mcp-oauth.state.v4");
 
 export function sharedState(): SharedState {
   const holder = globalThis as { [STATE]?: SharedState };
@@ -51,6 +53,7 @@ export function sharedState(): SharedState {
     unsaved: new Map(),
     spent: new Map(),
     observed: new Map(),
+    lastSignIn: new Map(),
   });
 }
 

@@ -10,9 +10,11 @@
  * - The grant is revoked: the call says that a sign-in is needed.
  * - A server that repeats its token in a result: neither that token nor one of before a refresh
  *   comes through.
+ * - What was handed out for one sign-in serves that one alone: after it, or before it, there is no
+ *   token and no second try, and nobody after a sign-out is another nobody than before.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { McpToolProvider } from "@prismshadow/penguin-core";
+import { McpToolProvider, SIGN_IN_CHANGED } from "@prismshadow/penguin-core";
 import { mcpServerAuth } from "../src/session-auth.js";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
 import { McpWorld } from "./world.js";
@@ -51,6 +53,59 @@ async function call(tool: string): Promise<string> {
   for await (const record of run) text += JSON.stringify(record);
   return text;
 }
+
+const authNow = () =>
+  mcpServerAuth(
+    world.credentials,
+    { projectId: "p1", agentId: "a1" },
+    { name: "mail", url: mcp.url },
+  );
+
+describe("one sign-in's credentials", () => {
+  const changed = { code: SIGN_IN_CHANGED };
+
+  it("give nobody the token of who signs in later, and one account none of the next", async () => {
+    const nobody = authNow();
+    expect(await nobody.token()).toBeUndefined();
+    await world.signInTo(as);
+    await expect(nobody.token()).rejects.toMatchObject(changed);
+    await expect(nobody.onUnauthorized({ status: 401 }, undefined)).rejects.toMatchObject(changed);
+
+    const first = authNow();
+    const token = await first.token();
+    expect(as.valid.has(token!)).toBe(true);
+    await world.signInTo(as);
+    await expect(first.token()).rejects.toMatchObject(changed);
+    await expect(first.onUnauthorized({ status: 401 }, token)).rejects.toMatchObject(changed);
+    first.onInsufficientScope!({ status: 403, scope: "mail.send" });
+    expect(world.repo.get(world.ref())!.wantedScope).toBeNull();
+  });
+
+  it("change while a renewal is on its way: it hands out nothing", async () => {
+    await world.signInTo(as);
+    const auth = authNow();
+    world.now += HOUR;
+    let release!: () => void;
+    as.hold = new Promise((done) => (release = done));
+    const asked = auth.token();
+    await expect.poll(() => as.tokenRequests("refresh_token").length).toBe(1);
+    await world.request("DELETE", "/servers/mail");
+    release();
+    await expect(asked).rejects.toMatchObject(changed);
+  });
+
+  it("name nobody anew after each sign-out", async () => {
+    const names = [authNow().identity];
+    for (let i = 0; i < 2; i++) {
+      await world.signInTo(as);
+      names.push(authNow().identity);
+      await world.request("DELETE", "/servers/mail");
+      names.push(authNow().identity);
+      expect(authNow().identity).toBe(names.at(-1));
+    }
+    expect(new Set(names).size).toBe(5);
+  });
+});
 
 describe("a Session's MCP requests", () => {
   it("without a sign-in the server waits for one; the next context has its tools", async () => {

@@ -8,18 +8,29 @@
  * next context, never in the background.
  *
  * A call that was sent is not sent again, since the server may have acted on it. The one
- * exception is a request the server certainly did not run (see `wasNotRun`).
+ * exception is a request the server certainly did not run (see `wasNotRun`), and that only while
+ * the same person is signed in.
+ *
+ * A connection belongs to the credential it was opened with. Before each use, and with each
+ * request, the host is asked who is signed in; when that is somebody else, or nobody any more, the
+ * connection sends nothing more, its tools are forgotten and the next one is opened anew.
  */
 import { createHash } from "node:crypto";
 import { SdkErrorCode, SdkError, SseError } from "@modelcontextprotocol/client";
 import type { CallToolResult, Client, Tool } from "@modelcontextprotocol/client";
-import type { McpAuthChallenge, McpAuthResolver, McpServerAuth } from "./auth.js";
+import {
+  SIGN_IN_CHANGED,
+  type McpAuthChallenge,
+  type McpAuthResolver,
+  type McpServerAuth,
+} from "./auth.js";
 import type { ResolvedMCPServer } from "./config.js";
 import { listTools, openConnection, type McpConnection } from "./connection.js";
 import {
   connectionClosed,
   explainCallError,
   refusedSession,
+  signInChanged,
   wantsSignIn,
   wasNotRun,
 } from "./errors.js";
@@ -147,8 +158,8 @@ export class McpServerClient {
   }
 
   /**
-   * Goes over to the credential the server has now, where somebody signed in or out since the
-   * context was configured; true when it is another one. What the server said to the old one is
+   * Goes over to the credential the server has now, where somebody signed in or out since it was
+   * last used; true when it is another one. What the server said to the old one is
    * forgotten, and the next use connects anew; calls on their way keep their connection.
    */
   followCredential(): boolean {
@@ -170,26 +181,46 @@ export class McpServerClient {
     return identityOf(server, this.auth);
   }
 
-  private resolveAuth(server: ResolvedMCPServer): McpServerAuth | null {
+  /** What the host answers for the server now. */
+  private askAuth(server: ResolvedMCPServer): McpServerAuth | null {
     if (server.transport.kind === "stdio" || sendsAuthorization(server)) return null;
-    const auth =
-      this.host.auth?.({
-        name: server.name,
-        url: server.transport.url,
-        ...(server.issuer !== undefined ? { issuer: server.issuer } : {}),
-      }) ?? null;
+    const { name, issuer, transport } = server;
+    const asked = { name, url: transport.url, ...(issuer !== undefined ? { issuer } : {}) };
+    return this.host.auth?.(asked) ?? null;
+  }
+
+  private resolveAuth(server: ResolvedMCPServer): McpServerAuth | null {
+    const auth = this.askAuth(server);
     if (auth === null) return null;
+    const identity = identityOf(server, auth);
+    const stillThis = () => {
+      if (this.holds(identity)) return;
+      const error = new Error("the sign-in to the server changed");
+      throw Object.assign(error, { code: SIGN_IN_CHANGED });
+    };
     return {
       ...(auth.identity !== undefined ? { identity: auth.identity } : {}),
       token: async () => {
         const token = await auth.token();
         if (token !== undefined) this.tokens.add(token);
+        stillThis();
         return token;
       },
-      onUnauthorized: (challenge, refused) => auth.onUnauthorized(challenge, refused),
-      onInsufficientScope: (challenge) => auth.onInsufficientScope?.(challenge),
+      onUnauthorized: async (challenge, refused) => {
+        stillThis();
+        await auth.onUnauthorized(challenge, refused);
+        stillThis();
+      },
+      onInsufficientScope: (challenge) => {
+        if (this.holds(identity)) auth.onInsufficientScope?.(challenge);
+      },
       secrets: () => auth.secrets?.() ?? [],
     };
+  }
+
+  /** Whether a connection of this identity would still be opened as the same one. */
+  private holds(identity: string): boolean {
+    return identityOf(this.server, this.askAuth(this.server)) === identity;
   }
 
   /** A description from the server, without the values it was given. */
@@ -239,6 +270,7 @@ export class McpServerClient {
   private connection(signal?: AbortSignal): Promise<McpConnection> {
     if (this.closed) return Promise.reject(new Error(`MCP server "${this.name}" is closed`));
     if (signal?.aborted) return Promise.reject(signal.reason);
+    this.followCredential();
     if (this.live) return Promise.resolve(this.live);
     const attempt = (this.attempt ??= this.begin());
     attempt.waiting += 1;
@@ -271,6 +303,7 @@ export class McpServerClient {
   }
 
   private async open(signal: AbortSignal): Promise<McpConnection> {
+    this.followCredential();
     const { server, auth, identity } = this;
     // Written by the handlers below, which run while and after the connection opens.
     const seen: { client?: Client; open?: McpConnection; oversize?: Error } = {};
@@ -317,11 +350,11 @@ export class McpServerClient {
       });
     } catch (err) {
       if (signal.aborted) throw err;
-      if (this.identity !== identity) return this.open(signal);
+      if (!this.holds(identity)) return this.open(signal);
       throw this.connectError(err);
     }
-    if (this.identity !== identity && !signal.aborted && !this.closed) {
-      // Signed in or out meanwhile: this connection may be the other account's.
+    if (!signal.aborted && !this.closed && !this.holds(identity)) {
+      // Signed in or out meanwhile: this connection is of no use any more.
       await connection.client.close().catch(() => {});
       return this.open(signal);
     }
@@ -373,7 +406,7 @@ export class McpServerClient {
           timeout: REFRESH_TIMEOUT_MS,
           signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
         }));
-        if (this.live !== connection) break;
+        if (this.live !== connection || !this.holds(connection.identity)) break;
         this.catalog = this.withoutLeaks(tools);
         this.host.onTools?.(this);
       } while (reading.again && this.live === connection);
@@ -419,6 +452,13 @@ export class McpServerClient {
       sent = await this.send(connection, tool, args, signal, accept);
     } catch (err) {
       const { sessionId } = connection.transport;
+      const isRefused = signInChanged(err) || wantsSignIn(err) || wasNotRun(err, sessionId);
+      if (!signal?.aborted && isRefused && !this.holds(connection.identity)) {
+        this.retire(connection);
+        throw new Error(
+          `The sign-in to MCP server "${this.name}" changed during the call, so it was not sent again. It may have taken effect: check before you repeat it.`,
+        );
+      }
       if (signal?.aborted || !wasNotRun(err, sessionId)) {
         if (refusedSession(err, sessionId)) this.retire(connection);
         throw this.callError(err, connection, signal);

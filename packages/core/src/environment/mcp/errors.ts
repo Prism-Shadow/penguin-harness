@@ -10,7 +10,7 @@ import {
   SseError,
   UnauthorizedError,
 } from "@modelcontextprotocol/client";
-import { SIGN_IN_REQUIRED } from "./auth.js";
+import { SIGN_IN_CHANGED, SIGN_IN_REQUIRED } from "./auth.js";
 
 /** The HTTP status a server refused a request with, when that is what the error says. */
 function httpStatus(err: unknown): number | undefined {
@@ -23,6 +23,11 @@ function httpStatus(err: unknown): number | undefined {
 export function wantsSignIn(err: unknown): boolean {
   if (err instanceof UnauthorizedError || httpStatus(err) === 401) return true;
   return err instanceof Error && (err as { code?: unknown }).code === SIGN_IN_REQUIRED;
+}
+
+/** Another credential took the place of the one this connection was opened with. */
+export function signInChanged(err: unknown): boolean {
+  return err instanceof Error && (err as { code?: unknown }).code === SIGN_IN_CHANGED;
 }
 
 /**
