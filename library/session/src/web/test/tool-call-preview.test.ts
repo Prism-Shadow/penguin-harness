@@ -12,6 +12,8 @@
  * - A file path the subtitle shortened keeps its whole form for the hover hint; a description,
  *   or a path short enough to show whole, has none.
  * - A pending file-tool approval decodes the rewrite, the content or the read window.
+ * - A call through mcp_call is headed, and approved, as the server and tool it names, with the
+ *   tool's own arguments as the payload; a search is headed by its query.
  * - A call launched with the background flag is marked; one moved to the background later is
  *   marked from the note its output carries.
  * - "Move to background" is offered only while exec_command or run_subagent executes on a
@@ -22,7 +24,7 @@ import {
   toolHeaderDetails,
   isBackgroundCall,
   isDetachedCall,
-  pendingFilePayload,
+  pendingPayload,
   previewArguments,
   shortenPath,
   showsBackgroundAction,
@@ -183,9 +185,9 @@ describe("headerSubtitle", () => {
   });
 });
 
-describe("pendingFilePayload", () => {
+describe("pendingPayload", () => {
   it("decodes the edit_file rewrite so the approval block shows it", () => {
-    const payload = pendingFilePayload(
+    const payload = pendingPayload(
       "edit_file",
       JSON.stringify({ file_path: "src/app.py", old_string: "a\nb", new_string: "a\nc" }),
     );
@@ -193,21 +195,21 @@ describe("pendingFilePayload", () => {
   });
 
   it("decodes write_file content and read_file window arguments", () => {
-    expect(pendingFilePayload("write_file", '{"file_path":"out.md","content":"hello"}')).toBe(
+    expect(pendingPayload("write_file", '{"file_path":"out.md","content":"hello"}')).toBe(
       "file_path: out.md\ncontent: hello",
     );
-    expect(pendingFilePayload("read_file", '{"file_path":"a.txt","offset":3,"limit":5}')).toBe(
+    expect(pendingPayload("read_file", '{"file_path":"a.txt","offset":3,"limit":5}')).toBe(
       "file_path: a.txt\noffset: 3\nlimit: 5",
     );
     // read_file's image branch forwards `prompt` to the vision model: it must be visible too.
-    expect(
-      pendingFilePayload("read_file", '{"file_path":"shot.png","prompt":"read the error"}'),
-    ).toBe("file_path: shot.png\nprompt: read the error");
+    expect(pendingPayload("read_file", '{"file_path":"shot.png","prompt":"read the error"}')).toBe(
+      "file_path: shot.png\nprompt: read the error",
+    );
   });
 
   it("returns null for non-file tools and incomplete JSON", () => {
-    expect(pendingFilePayload("exec_command", '{"cmd":"ls"}')).toBeNull();
-    expect(pendingFilePayload("edit_file", '{"file_path":"a.txt","old_str')).toBeNull();
+    expect(pendingPayload("exec_command", '{"cmd":"ls"}')).toBeNull();
+    expect(pendingPayload("edit_file", '{"file_path":"a.txt","old_str')).toBeNull();
   });
 });
 
@@ -314,5 +316,37 @@ describe("showsBackgroundAction", () => {
         PAST,
       ),
     ).toBe(false);
+  });
+});
+
+describe("the tools of on-demand MCP servers", () => {
+  const call = JSON.stringify({
+    server: "github",
+    tool: "create_issue",
+    arguments: { title: "Bug", server: "prod" },
+  });
+
+  it("heads a call with the server and tool once both names are there", () => {
+    expect(headerSubtitle("mcp_call", call)).toBe("github / create_issue");
+    expect(headerSubtitle("mcp_call", '{"server":"github","tool":"create', false)).toBeNull();
+    expect(headerSubtitle("mcp_call", '{"tool":"create_issue"}')).toBeNull();
+  });
+
+  it("asks for approval of the tool with its own arguments", () => {
+    expect(previewArguments("mcp_call", call)).toBe("github / create_issue");
+    expect(pendingPayload("mcp_call", call)).toBe(
+      JSON.stringify({ title: "Bug", server: "prod" }, null, 2),
+    );
+    // A call that names no tool is shown as it is.
+    expect(previewArguments("mcp_call", '{"tool":"x"}')).toBe('{"tool":"x"}');
+  });
+
+  it("heads a search with its query, else with its server", () => {
+    expect(headerSubtitle("mcp_search", '{"query":"open  issues","server":"github"}')).toBe(
+      "open issues",
+    );
+    expect(headerSubtitle("mcp_search", '{"server":"github"}')).toBe("github");
+    expect(headerSubtitle("mcp_search", '{"server":"github"', false)).toBeNull();
+    expect(headerSubtitle("mcp_search", '{"query":"open iss', false)).toBeNull();
   });
 });

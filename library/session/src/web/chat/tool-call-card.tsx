@@ -19,7 +19,12 @@
  */
 import { useMemo } from "react";
 import { Link } from "react-router";
-import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
+import {
+  DETACHED_TOOL_NOTE_PREFIX,
+  MCP_CALL_NAME,
+  MCP_SEARCH_NAME,
+  readMcpCall,
+} from "@prismshadow/penguin-core/interfaces";
 import { ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
 
 import {
@@ -94,7 +99,8 @@ export function shortenPath(p: string): string {
 
 /**
  * Argument preview (same approach as the CLI's tool-render): exec_command shows `$ <cmd>`,
- * the file tools show their shortened file path, other tools show a single-line
+ * the file tools show their shortened file path, mcp_call the server and tool it names, other
+ * tools show a single-line
  * `name(args)` prefix. Arguments may be incomplete JSON (mid-stream), so extraction is done
  * leniently. The preview deliberately keeps the real arguments (not the model-written
  * description): it heads the approval row, and the user must approve the actual command,
@@ -113,12 +119,14 @@ export function previewArguments(name: string, argsJson: string): string {
     const filePath = extractStringField(argsJson, pathArg);
     if (filePath !== null) return shortenPath(filePath.value.replace(/\s+/g, " ").trim());
   }
-  return argsJson.replace(/\s+/g, " ").trim();
+  const target = name === MCP_CALL_NAME ? readMcpCall(argsJson)?.target : undefined;
+  return target ?? argsJson.replace(/\s+/g, " ").trim();
 }
 
 /**
  * Read a call's header from the arguments as they stream: the model-written `description`
- * argument and, for the file tools, the file path. Wait for each field's closing quote before
+ * argument, for the file tools the file path, and for the two tools of on-demand MCP servers
+ * the tool that is called or what is searched for. Wait for each field's closing quote before
  * showing it (#137), unless the call ended before closing the string. The compact header shows
  * both; a regular row has one subtitle and prefers the description.
  *
@@ -127,6 +135,10 @@ export function previewArguments(name: string, argsJson: string): string {
  * notes — not a line about the call.
  */
 export function toolHeaderDetails(name: string, argsJson: string, settled = true) {
+  const mcp = mcpHeader(name, argsJson, settled);
+  if (mcp !== null) {
+    return { description: mcp, path: undefined, subtitle: mcp, subtitleFull: null };
+  }
   const desc =
     DESCRIBED_TOOLS.has(name) || FILE_TOOLS.has(name)
       ? extractStringField(argsJson, "description")
@@ -146,6 +158,18 @@ export function toolHeaderDetails(name: string, argsJson: string, settled = true
     subtitle: description ?? path?.short ?? null,
     subtitleFull: !description && path && path.short !== full ? full : null,
   };
+}
+
+/** The header of a call of `mcp_call` or `mcp_search`; null for other tools and while there is nothing to show. */
+function mcpHeader(name: string, argsJson: string, settled: boolean): string | null {
+  if (name === MCP_CALL_NAME) return readMcpCall(argsJson)?.target ?? null;
+  if (name !== MCP_SEARCH_NAME) return null;
+  const field =
+    extractStringField(argsJson, "query") ??
+    // A query may still follow a server.
+    (settled ? extractStringField(argsJson, "server") : null);
+  const text = field && (field.complete || settled) ? field.value.replace(/\s+/g, " ").trim() : "";
+  return text || null;
 }
 
 /**
@@ -218,12 +242,21 @@ export function showsBackgroundAction(
 }
 
 /**
- * Decoded file-tool payload for the pending-approval block: the user is approving a
- * concrete rewrite (old_string/new_string/content), so the bare path is not enough — the
- * actual arguments are rendered in the scrollable expanded style while the call is PENDING.
- * Null for other tools or unparseable arguments (arguments are complete by approval time).
+ * Decoded payload for the pending-approval block: the user is approving a concrete rewrite
+ * (old_string/new_string/content) or an MCP tool's concrete arguments, so the bare path or tool
+ * name is not enough — the actual arguments are rendered in the scrollable expanded style while
+ * the call is PENDING. Null for other tools or unparseable arguments (arguments are complete by approval time).
  */
-export function pendingFilePayload(name: string, argsJson: string): string | null {
+export function pendingPayload(name: string, argsJson: string): string | null {
+  if (name === MCP_CALL_NAME) {
+    const text = readMcpCall(argsJson)?.argumentsText;
+    if (!text) return null;
+    try {
+      return JSON.stringify(JSON.parse(text), null, 2);
+    } catch {
+      return text;
+    }
+  }
   if (!FILE_TOOLS.has(name)) return null;
   let parsed: unknown;
   try {
@@ -420,7 +453,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
         pending
           ? {
               preview: previewArguments(item.name, approvalArguments),
-              payload: pendingFilePayload(item.name, approvalArguments),
+              payload: pendingPayload(item.name, approvalArguments),
               // A command-policy rule asked, not the approval mode: the block says which one,
               // or a person who allowed everything would not know why this call stopped.
               ...(pending.reason?.kind === "policy"
