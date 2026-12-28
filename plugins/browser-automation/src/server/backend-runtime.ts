@@ -30,7 +30,6 @@
  * and the user's Chrome block here; a machine leaves that to the hub, which holds the real tab,
  * and tells it when its lease ends.
  */
-import { DEFAULT_BROWSER_LIMIT } from "@prismshadow/penguin-library-setting/resource-limits";
 import os from "node:os";
 import type {
   BrowserBackend,
@@ -49,7 +48,7 @@ import type {
   DesktopBrowserCommand,
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
-import { HttpError } from "@prismshadow/penguin-server/plugin";
+import { DEFAULT_BROWSER_LIMIT, HttpError } from "@prismshadow/penguin-server/plugin";
 import { BrowserActions, DEFAULT_ACTION_TIMING } from "./actions.js";
 import type { ActionTiming, ScanOptions } from "./actions.js";
 import { BrowserDriver, mapLinkError, tabCrashedError } from "./driver.js";

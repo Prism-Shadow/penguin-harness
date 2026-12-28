@@ -16,7 +16,8 @@ import { ToolError } from "../src/errors.js";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ProjectAccess, SessionLookup } from "../src/host.js";
-import { toolRoutes, type RouteEnv } from "../src/routes.js";
+import type { AppEnv } from "@prismshadow/penguin-server/plugin";
+import { toolRoutes } from "../src/routes.js";
 import { ToolStore } from "../src/store.js";
 import { Tools } from "../src/tools.js";
 import {
@@ -68,16 +69,15 @@ async function setup(reply: (text: string) => Reply, bound: Record<string, typeo
     root,
   });
   let userId = "owner";
-  const app = new Hono<RouteEnv>();
+  const app = new Hono<AppEnv>();
   app.use(async (c, next) => {
-    c.set("user", { userId, isAdmin: false });
+    c.set("user", { userId, isAdmin: false } as AppEnv["Variables"]["user"]);
     await next();
   });
   // Mounted as the host mounts it, under the Project's id.
-  app.route(
-    "/api/projects/:projectId/multimodal-tools",
-    toolRoutes({ tools: () => tools, access, sessions }),
-  );
+  const group = new Hono<AppEnv>();
+  toolRoutes({ tools: () => tools, access, sessions })(group);
+  app.route("/api/projects/:projectId/multimodal-tools", group);
   const read = (body: unknown, signal?: AbortSignal) =>
     app.request(`${BASE}/read-aloud`, {
       method: "POST",

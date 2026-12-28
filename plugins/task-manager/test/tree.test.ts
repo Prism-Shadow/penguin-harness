@@ -15,7 +15,9 @@
  * - The order is the monitor's: sessions that work first, then the recently active; processes
  *   running first, then pending, then exited.
  */
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import type { AppEnv } from "@prismshadow/penguin-server/plugin";
 import { taskRoutes, type TaskRouteDeps } from "../src/server/routes.js";
 import { buildTree, pageKey, tokensBySession, type TreeInput } from "../src/server/tree.js";
 import type { ProcSampler } from "../src/server/proc-table.js";
@@ -491,7 +493,8 @@ describe("taskRoutes actions (kill session & signal process)", () => {
 
   it("kills and archives a session via POST /sessions/:sessionId/kill", async () => {
     const killed: Array<{ userId: string; sessionId: string }> = [];
-    const app = taskRoutes(
+    const app = new Hono<AppEnv>();
+    taskRoutes(
       makeDeps({
         killSession: (userId, sessionId) => {
           if (sessionId !== "s-1") return false;
@@ -499,7 +502,7 @@ describe("taskRoutes actions (kill session & signal process)", () => {
           return true;
         },
       }),
-    );
+    )(app);
 
     const okRes = await app.request("/sessions/s-1/kill", { method: "POST" });
     expect(okRes.status).toBe(204);
@@ -516,7 +519,8 @@ describe("taskRoutes actions (kill session & signal process)", () => {
     const abortedSessions: string[] = [];
     const deniedApprovals: Array<{ sessionId: string; toolCallId: string }> = [];
 
-    const app = taskRoutes(
+    const app = new Hono<AppEnv>();
+    taskRoutes(
       makeDeps({
         canAccessSession: (_u, sessionId) => sessionId === "s-1",
         processesOf: () => [
@@ -595,7 +599,7 @@ describe("taskRoutes actions (kill session & signal process)", () => {
           return true;
         },
       }),
-    );
+    )(app);
 
     const postSignal = (sessionId: string, processId: string, signal: unknown) =>
       app.request(`/sessions/${sessionId}/processes/${processId}/signal`, {
@@ -648,7 +652,8 @@ describe("taskRoutes actions (kill session & signal process)", () => {
   });
 
   it("propagates subagentSessionId on GET / and attributes child pending approvals only to the child session", async () => {
-    const app = taskRoutes(
+    const app = new Hono<AppEnv>();
+    taskRoutes(
       makeDeps({
         projectsOf: async () => [{ projectId: "demo", name: "Demo", ownerUserId: "u-1" }],
         agentsOf: async () => [{ agentId: "docs", name: "Docs" }],
@@ -693,7 +698,7 @@ describe("taskRoutes actions (kill session & signal process)", () => {
           },
         ],
       }),
-    );
+    )(app);
 
     const res = await app.request("/");
     expect(res.status).toBe(200);
@@ -722,7 +727,8 @@ describe("taskRoutes actions (kill session & signal process)", () => {
   });
 
   it("filters out idle archived or subagent sessions while keeping running CLI/subagent and page sessions", async () => {
-    const app = taskRoutes(
+    const app = new Hono<AppEnv>();
+    taskRoutes(
       makeDeps({
         projectsOf: async () => [{ projectId: "demo", name: "Demo", ownerUserId: "u-1" }],
         agentsOf: async () => [{ agentId: "docs", name: "Docs" }],
@@ -737,7 +743,7 @@ describe("taskRoutes actions (kill session & signal process)", () => {
           { ...session("s-user-archived", "user", { status: "idle" }), archived: true },
         ],
       }),
-    );
+    )(app);
 
     const res = await app.request("/?idleLimit=50");
     expect(res.status).toBe(200);
@@ -800,7 +806,9 @@ describe("system-usage collection (GET /)", () => {
   }
 
   async function tree(deps: TaskRouteDeps): Promise<TaskTreeResponse> {
-    return (await (await taskRoutes(deps).request("/")).json()) as TaskTreeResponse;
+    const app = new Hono<AppEnv>();
+    taskRoutes(deps)(app);
+    return (await (await app.request("/")).json()) as TaskTreeResponse;
   }
 
   it("reads nothing while collection is off, and says who may turn it on", async () => {

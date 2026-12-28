@@ -56,6 +56,13 @@ export {
 } from "@prismshadow/penguin-library-http/errors";
 export { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 export { parseNonNegativeInt, readJson } from "@prismshadow/penguin-library-http/validate";
+// The host's settings vocabulary a browser plugin mounts its limits and its extension switch
+// with, and the registry of the Chromes it drives — values that compute from their arguments
+// or from the Settings a module already has, so a bundled copy never splits state.
+export { readResourceLimit } from "@prismshadow/penguin-library-setting/resource-limits";
+export { DEFAULT_BROWSER_LIMIT } from "@prismshadow/penguin-library-setting/resource-limits";
+export { BROWSER_EXTENSIONS_KEY } from "@prismshadow/penguin-library-setting/repos/server-settings";
+export { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 export { listingViewOfRequest } from "@prismshadow/penguin-library-session/runtime/listing-view";
 export { FsLimiter } from "@prismshadow/penguin-library-agent/tree-purge";
 export { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
@@ -96,7 +103,15 @@ export type {
   PluginStatusVersion,
   SettingsGroupStatus,
 } from "@prismshadow/penguin-library-plugin/config-page";
+/**
+ * The HTTP surface's two route slots: `HttpModule.routes` hands the host a Hono app the module
+ * built itself, `HttpModule.mounts` gets the group built by the host and fills it (a
+ * {@link RouteMount}). A platform older than `mounts` drops a contribution naming it and keeps
+ * the rest of the module, so a bundle compiled against this face cannot crash an older host
+ * with a mount (the two-slot split exists for exactly that).
+ */
 export type { Http, HttpSlots } from "../http/app.js";
+export type { RouteGroup, RouteMount } from "../http/app.js";
 export type { WebShell, WebShellSlots } from "../http/routes/contributions.js";
 export type {
   PluginLibrary,

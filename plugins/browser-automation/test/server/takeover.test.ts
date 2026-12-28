@@ -91,7 +91,9 @@ function mount(timing: Partial<typeof FAST> = {}): Harness {
     c.set("sessionVia", c.req.header("x-test-human") === "1" ? "desktop" : "token");
     await next();
   });
-  app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));
+  const group = new Hono<AppEnv>();
+  builtinBrowserRoutes(browser, {})(group);
+  app.route("/api/builtin-browser", group);
   return {
     shell,
     events,
