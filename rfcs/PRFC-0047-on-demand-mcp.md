@@ -85,9 +85,9 @@ A person sees the same approval card as for a direct tool. It names the server a
 
 ### The server list in `mcp_search`
 
-The description of `mcp_search` carries one line per on-demand server: its name and the operator's `description`. A server without a description shows its name and, when the catalog below knows it, its number of tools. A line has at most 250 characters and the list 4,096. When the list is too long, all descriptions shrink evenly, and names are dropped last.
+The description of `mcp_search` carries one line per on-demand server: its name and the operator's `description`. A server without a description shows its name alone. A line has at most 250 characters and the list 4,096. When the list is too long, all descriptions shrink evenly, and names are dropped last.
 
-The list is fixed for the life of a context. It sits in the tool's description and not in the system prompt because a Session reopened from its Trace keeps the recorded prompt but takes its tools from the current configuration; a list in the prompt could then name servers that are gone. Reopening builds the list again, so a tool count that changed in between costs one uncached request.
+The list is fixed for the life of a context. It sits in the tool's description and not in the system prompt because a Session reopened from its Trace keeps the recorded prompt but takes its tools from the current configuration; a list in the prompt could then name servers that are gone. Because the list holds only what the configuration says, reopening a Session gives the same list as long as the configuration is the same.
 
 A server's own `instructions` never enter the list. They are text from outside, and there they would be read in every request before anybody used the server.
 
