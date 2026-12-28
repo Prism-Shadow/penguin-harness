@@ -81,14 +81,20 @@ afterAll(async () => {
 /** Every file under `dir`, with its bytes as text. */
 async function filesOf(dir: string): Promise<{ file: string; bytes: string }[]> {
   const entries = await fs.readdir(dir, { withFileTypes: true, recursive: true });
-  return Promise.all(
+  const read = await Promise.all(
     entries
       .filter((e) => e.isFile())
       .map(async (e) => {
         const file = path.join(e.parentPath, e.name);
-        return { file, bytes: await fs.readFile(file, "latin1") };
+        // The server is running: a file it writes beside another and renames may be gone by now.
+        const bytes = await fs.readFile(file, "latin1").catch((err: NodeJS.ErrnoException) => {
+          if (err.code === "ENOENT") return null;
+          throw err;
+        });
+        return bytes === null ? [] : [{ file, bytes }];
       }),
   );
+  return read.flat();
 }
 
 async function signIn(client: ReturnType<typeof apiClient>): Promise<void> {
