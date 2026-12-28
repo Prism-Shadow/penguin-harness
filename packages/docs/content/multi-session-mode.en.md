@@ -16,7 +16,7 @@ With Multi-session mode on, the agent of a conversation hands work out instead o
 
 - The agent has the `multi-session` plugin. A new `default_agent` has it; on any other agent, install it from the **Plugins** page.
 
-1. Switch on **Multi-session mode** in the composer, or type `/multi-session`.
+1. Switch on **Multi-session mode** in the composer, or type `/multi-session`. It does not run together with self-evolution mode: turning one on turns the other off.
 2. Say what you need. Several tasks fit in one message.
 3. Pick a folder for each task and send the answer. The choices are the folders you worked in lately and **Another folder**. If your message already names the folder, the agent does not ask.
 

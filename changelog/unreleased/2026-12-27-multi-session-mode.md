@@ -9,7 +9,7 @@
 
 ## What changed
 
-- **Multi-session mode** (`/multi-session`) is new, preinstalled on a new default agent. While it is on in a conversation, the agent asks in which folder each new task belongs, all tasks of a message in one form, and opens a session there for each. It gives the link and stays free to talk; it does not do the work itself. A folder that the message already names is not asked about.
+- **Multi-session mode** (`/multi-session`) is new, preinstalled on a new default agent. While it is on in a conversation, the agent asks in which folder each new task belongs, all tasks of a message in one form, and opens a session there for each. It gives the link and stays free to talk; it does not do the work itself. A folder that the message already names is not asked about. It does not run together with self-evolution mode: turning one on turns the other off.
 - A **session board** in the reply shows how these sessions stand, in the columns Needs you, In progress, To check and Done, and keeps itself up to date. Each conversation has one; where it is named again, one line leads to it. A session can be stopped, marked as checked, answered and taken up again from it.
 - A **button beside the panel toggles** of the conversation's toolbar opens the board in the side panel, wherever the conversation is scrolled, and shows how many sessions need you. It is there from the first session on.
 - A session opened this way starts with the agent, model, thinking level, approval mode and sandbox of the conversation, cannot be given more, and cannot open further ones.

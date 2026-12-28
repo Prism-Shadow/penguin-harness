@@ -35,6 +35,9 @@ import { MultiSessionModule } from "./server/module.js";
         },
         composerMode: true,
         composerCommand: "multi-session",
+        // Self-evolution mode has the Agent do the work again and again in this conversation, this
+        // one has it do none of it here.
+        composerExcludes: ["evolve"],
       },
     ],
     "PluginLibraryModule.hooks": [
