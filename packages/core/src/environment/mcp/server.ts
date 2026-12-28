@@ -160,7 +160,8 @@ export class McpServerClient {
   /**
    * Goes over to the credential the server has now, where somebody signed in or out since it was
    * last used; true when it is another one. What the server said to the old one is
-   * forgotten, and the next use connects anew; calls on their way keep their connection.
+   * forgotten, and the next use connects anew. Calls on their way keep their connection, but it
+   * gets no token any more: one whose result has to be fetched with another request fails.
    */
   followCredential(): boolean {
     const auth = this.resolveAuth(this.server);
