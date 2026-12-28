@@ -1,11 +1,22 @@
 import { constants, existsSync } from "node:fs";
-import { access, mkdir, realpath } from "node:fs/promises";
+import { access, cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { getMimeType } from "hono/utils/mime";
+import { isHtmlFile } from "@prismshadow/penguin-library-http/page-audio";
+import { BUILD_DIR } from "@prismshadow/penguin-library-workbench/compile";
+import { compileWorkbenchUi, hasTsxPages } from "@prismshadow/penguin-library-workbench/compile-ui";
+import { withUiRuntime } from "@prismshadow/penguin-library-workbench/page-html";
+import { readFolder } from "@prismshadow/penguin-library-workbench/store";
+import { readWebArtifact } from "@prismshadow/penguin-hmr";
+import {
+  requireUiRuntime,
+  type UiRuntime,
+} from "@prismshadow/penguin-library-workbench/ui-runtime";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import {
   ScopeIdsRepo,
@@ -33,7 +44,28 @@ import { serverPackageDir } from "../plugin/library-host.js";
 import { defaultWebDist } from "../config.js";
 import { once } from "node:events";
 
-export type BuildPreview = (activate: (directory: string) => Promise<string>) => Promise<string>;
+type TypeScript = typeof import("typescript");
+export type BuildPreview = (
+  activate: (directory: string, ts: TypeScript) => Promise<string>,
+) => Promise<string>;
+
+// Only Kit hands us a disposable snapshot. Finish its pages before replacing the live Host.
+async function preparePreviewUi(dir: string, ts: TypeScript, load: () => Promise<UiRuntime>) {
+  const folder = await readFolder(dir, path.basename(dir));
+  if (!folder || !hasTsxPages(folder.files)) return;
+  const runtime = await load();
+  compileWorkbenchUi(ts, folder, runtime).commit();
+  await cp(path.join(dir, BUILD_DIR, folder.revision, "ui"), path.join(dir, "ui"), {
+    recursive: true,
+  });
+  for (const rel of folder.files) {
+    if (!rel.startsWith("ui/") || !isHtmlFile(rel)) continue;
+    const file = path.join(dir, rel);
+    const html = await readFile(file, "utf8");
+    await writeFile(file, withUiRuntime(html, rel.split("/").length - 2, runtime.manifest));
+  }
+  return runtime;
+}
 
 // The handler runs in this process. Only open trusted packages.
 export async function serveWorkbench(
@@ -66,7 +98,18 @@ export async function serveWorkbench(
   let generation = 0;
   let handling = 0;
   let loading = false;
-  async function activate(directory: string) {
+  const web = process.env.PENGUIN_WEB_DIST ?? defaultWebDist();
+  let pushedRuntime: UiRuntime | undefined;
+  async function loadRuntime() {
+    const artifact = new URL(import.meta.url).searchParams.get("web");
+    if (!artifact) return requireUiRuntime({ kind: "dir", dir: web });
+    return (pushedRuntime ??= requireUiRuntime({
+      kind: "mem",
+      files: await readWebArtifact(artifact),
+    }));
+  }
+  async function activate(directory: string, ts?: TypeScript) {
+    const runtime = ts && (await preparePreviewUi(directory, ts, loadRuntime));
     const next = await workbench.open(directory, {
       pageId: page?.pageId,
       stateDir: previewRoot === undefined ? dir : paths.stateDir,
@@ -86,6 +129,14 @@ export async function serveWorkbench(
     const prefix = build ? "/preview/" + ++generation : "";
     const api = prefix + "/api";
     const routes = new Hono();
+    if (build) {
+      // Relative SDK and API links in a page must stay with the generation that served it.
+      routes.get("/ui/*", (c, next) =>
+        isHtmlFile(c.req.path)
+          ? c.redirect(prefix + c.req.path + new URL(c.req.url).search)
+          : next(),
+      );
+    }
     // Both root-relative and page-relative assets belong to the opened directory.
     for (const ui of build ? ["/ui", prefix + "/ui"] : ["/ui"]) {
       routes.use(
@@ -95,6 +146,17 @@ export async function serveWorkbench(
           rewriteRequestPath: (p) => p.slice(ui.length),
         }),
       );
+    }
+    if (runtime) {
+      const sdk = prefix + "/sdk/ui/";
+      routes.get(sdk + "*", async (c) => {
+        const rel = c.req.path.slice(sdk.length);
+        const file = await runtime.file(rel);
+        if (!file) return c.notFound();
+        return new Response(Buffer.from(file.body), {
+          headers: { "Content-Type": getMimeType(rel) ?? "application/octet-stream" },
+        });
+      });
     }
     if (build) {
       // A handler owns its writes until it returns a Response, not until the browser
@@ -155,7 +217,6 @@ export async function serveWorkbench(
     const entry = await activate(dir);
     app.get("/", (c) => c.redirect(entry));
   }
-  const web = process.env.PENGUIN_WEB_DIST ?? defaultWebDist();
   const pkg = serverPackageDir();
   const styles =
     pkg && !existsSync(path.join(web, "workbench-ui.css")) ? path.join(pkg, "dist") : web;

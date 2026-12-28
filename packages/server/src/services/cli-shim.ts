@@ -39,6 +39,7 @@
  * shim is written as a stub that says what is missing rather than letting another
  * installation's `penguin` answer in its place.
  */
+import { isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 import { readHarnessMeta } from "../harness-meta.js";
 import { checkoutRoot } from "@prismshadow/penguin-library-plugin/checkout-root";
 import fs from "node:fs";
@@ -448,6 +449,8 @@ export type CliResolution =
       reason: CliReason;
       /** The pushed CLI bundle the record names; null when nothing is pushed. */
       bundle: string | null;
+      /** The Web artifact selected alongside the bundle, not a later push's. */
+      web?: string;
     }
   | { kind: "fault"; fault: CliFault; detail: string };
 
@@ -510,10 +513,12 @@ export async function resolveCli(input: {
       detail: `the committed CLI bundle is missing from the store: ${resolved}`,
     };
   }
+  const web = meta.manifest.web?.manifest;
   return {
     kind: "entry",
     entry: path.resolve(input.callerEntry),
     reason: "own-entry",
     bundle: resolved,
+    ...(typeof web === "string" && isSafeRelPath(web) ? { web: path.join(hmrDir, web) } : {}),
   };
 }

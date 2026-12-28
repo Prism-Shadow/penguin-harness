@@ -127,6 +127,7 @@ async function expectRecordAndAnswer(root: string): Promise<void> {
     entry: path.resolve("/install/dist/penguin.js"),
     reason: "own-entry",
     bundle: bundlePath,
+    web: path.join(root, "hmr", meta.manifest.web!.manifest),
   });
 }
 

@@ -19,10 +19,11 @@ export function buildWorkbenches({ ts, manifests, pluginDecl, options }: GenStat
   }
 }
 
-/** Return false for source-only packages that do not opt in to precompilation. */
+/** A Kit snapshot can preview index.ts without opting the source package into dist output. */
 export function buildWorkbench(ts: Ts, dir: string, checkOnly = false, snapshot?: string): boolean {
   const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-  if (pkg.main !== "./dist/index.js" && pkg.main !== "dist/index.js") return false;
+  const writeDist = pkg.main === "./dist/index.js" || pkg.main === "dist/index.js";
+  if (!writeDist && (!snapshot || pkg.main !== undefined)) return false;
   if (pkg.type !== "module") throw Error(`Expected an ESM Workbench at ${dir}`);
   const outDir = path.join(dir, "dist");
   // Only emit the handler graph. The live compiler separately checks the installed host contract.
@@ -40,15 +41,15 @@ export function buildWorkbench(ts: Ts, dir: string, checkOnly = false, snapshot?
   const result = program.emit(undefined, (file, text) => {
     file = path.resolve(file);
     if (!file.startsWith(outDir + path.sep)) throw Error(`Invalid Workbench output: ${file}`);
+    if (snapshot) {
+      const target = path.join(snapshot, "dist", path.relative(outDir, file));
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, text);
+      if (!writeDist) return;
+    }
     for (let p = file; p !== dir; p = path.dirname(p)) {
       if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())
         throw Error(`Refusing linked Workbench output: ${p}`);
-    }
-    // One emit, two consumers: the package and Kit's per-load ESM graph.
-    if (snapshot) {
-      const target = path.join(snapshot, path.relative(outDir, file));
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, text);
     }
     if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === text) return;
     if (checkOnly) throw Error(`${file} is stale — run pek build`);
@@ -57,5 +58,9 @@ export function buildWorkbench(ts: Ts, dir: string, checkOnly = false, snapshot?
   });
   if (result.emitSkipped)
     throw Error(ts.formatDiagnostics(result.diagnostics, ts.createCompilerHost({})));
+  if (snapshot) {
+    pkg.main ??= "./dist/index.js";
+    fs.writeFileSync(path.join(snapshot, "package.json"), JSON.stringify(pkg));
+  }
   return true;
 }

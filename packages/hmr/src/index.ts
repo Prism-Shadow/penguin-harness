@@ -27,7 +27,7 @@ export {
   blobEndpoint,
 } from "./main.js";
 export type { Hmr, Replace } from "./main.js";
-export { HmrHost } from "./host.js";
+export { HmrHost, readWebArtifact } from "./host.js";
 export type {
   PlatformBundle,
   GitSource,

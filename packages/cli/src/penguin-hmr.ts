@@ -37,10 +37,13 @@ export async function loadCli(
     throw new Error(`own-entry: nothing is pushed to ${root}; use \`penguin\` instead`);
   }
   const bundlePath = answer.bundle;
-  // Cache-busted: a re-push writes a new file, but the same path may be reused.
+  // Bind the matching Web artifact to this import, even if Home advances during a preview.
+  const url = pathToFileURL(bundlePath);
+  url.searchParams.set("v", String(Date.now()));
+  if (answer.web) url.searchParams.set("web", answer.web);
   let mod: { cli?: (argv: string[]) => Promise<number> };
   try {
-    mod = (await import(`${pathToFileURL(bundlePath).href}?v=${Date.now()}`)) as {
+    mod = (await import(url.href)) as {
       cli?: (argv: string[]) => Promise<number>;
     };
   } catch (err) {

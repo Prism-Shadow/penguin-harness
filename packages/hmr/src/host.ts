@@ -329,8 +329,7 @@ export class HmrHost<Api extends Park = Park> {
         this.publishAssets(assetsDir);
       }
       const bundle = await this.importBundleFile(path.join(this.hmrDir, manifest.platform.bundle));
-      const gz = await fsp.readFile(path.join(this.hmrDir, manifest.web.manifest));
-      const webMem = filesMapFromGzip(gz);
+      const webMem = await readWebArtifact(path.join(this.hmrDir, manifest.web.manifest));
       // The same floor a push is held to (doUpgradeAll): a web version without its entry
       // page would be committed as "restored" and then answer 404 to every navigation,
       // with nothing in the log to say why. Failing here lands on the packaged default
@@ -959,8 +958,8 @@ function filesFromGzip(gz: Buffer): Record<string, string> {
 }
 
 /** Decodes a gzip artifact straight into the in-memory relPath → bytes map (the restore path). */
-function filesMapFromGzip(gz: Buffer): Map<string, Buffer> {
-  const files = filesFromGzip(gz);
+export async function readWebArtifact(file: string): Promise<Map<string, Buffer>> {
+  const files = filesFromGzip(await fsp.readFile(file));
   const mem = new Map<string, Buffer>();
   for (const [rel, b64] of Object.entries(files)) {
     if (!isSafeRelPath(rel)) throw new Error(`unsafe path in web dist manifest: ${rel}`);

@@ -25,7 +25,7 @@
  * that a restart must be done by hand.
  * Docs: /docs/cli § "penguin server / penguin web".
  */
-import { constants, copyFileSync, cpSync, rmSync } from "node:fs";
+import { constants, cpSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -659,16 +659,15 @@ async function runKit(directory: string): Promise<string> {
     const output = join(builds, String(++revision));
     let discard: string | undefined = output;
     try {
-      if (!buildWorkbench(ts, dir, false, join(output, "dist"))) {
-        throw Error('Expected a Workbench with main set to "./dist/index.js"');
+      if (!buildWorkbench(ts, dir, false, output)) {
+        throw Error('Expected a Workbench without main or with main set to "./dist/index.js"');
       }
-      copyFileSync(join(dir, "package.json"), join(output, "package.json"));
       cpSync(join(dir, "ui"), join(output, "ui"), {
         recursive: true,
         dereference: true,
         mode: constants.COPYFILE_FICLONE,
       });
-      const entry = await activate(output);
+      const entry = await activate(output, ts);
       discard = current;
       current = output;
       return entry;
