@@ -7,7 +7,7 @@
  * GET is pure read-only (zero `.project_config.toml` write-back, zero `api_key` exposure),
  * returning Project + optional Agent raw layers, resolved two-layer policy with per-field
  * provenance, model-aware thresholds, installed compaction/stop hooks (when `agentId` is given),
- * and lenient-parse warnings.
+ * and lenient-parse warnings. A PUT answers the same, and names the Agents the change doesn't reach.
  *
  * PUT and DELETE require Project owner access and enforce strict write validation (400 on unknown
  * keys, invalid types, or out-of-range scalars).
@@ -16,6 +16,7 @@ import fs from "node:fs/promises";
 import { Hono } from "hono";
 import { parse as parseYaml } from "yaml";
 import {
+  agentsDir,
   formatModelRef,
   formatSafeConfigSyntaxWarning,
   isValidId,
@@ -34,6 +35,7 @@ import type {
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireValidId } from "@prismshadow/penguin-library-http/validate";
+import { agentsOverriding } from "./compaction-overrides.js";
 import type { Access, ProjectConfigStore } from "./project.js";
 import type { ProjectMachines } from "./ports.js";
 import type { CompactionConfigInspectResponse } from "./types.js";
@@ -204,6 +206,7 @@ export function compactionRoutes(deps: CompactionRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     const body = await readJson(c);
+    let changed: CompactionPolicyPatch;
 
     if (body.replace === true) {
       try {
@@ -214,6 +217,7 @@ export function compactionRoutes(deps: CompactionRouteDeps): Hono<AppEnv> {
         throw badRequest(err instanceof Error ? err.message : String(err));
       }
       await deps.projectConfigService.setCompaction(projectId, body.compaction);
+      changed = (body.compaction ?? {}) as CompactionPolicyPatch;
     } else {
       const patchSource =
         body.patch !== undefined &&
@@ -224,6 +228,7 @@ export function compactionRoutes(deps: CompactionRouteDeps): Hono<AppEnv> {
           : (body as CompactionPolicyPatch);
       try {
         await deps.projectConfigService.updateCompaction(projectId, patchSource);
+        changed = patchSource;
       } catch (err) {
         if (err instanceof HttpError) throw err;
         throw badRequest(err instanceof Error ? err.message : String(err));
@@ -232,7 +237,12 @@ export function compactionRoutes(deps: CompactionRouteDeps): Hono<AppEnv> {
 
     void deps.machines.syncConfigEverywhere(projectId);
     const res = await buildInspectResponse(deps, { projectId });
-    return c.json(res);
+    const overriddenBy = await agentsOverriding(
+      agentsDir(deps.root, projectId),
+      projectId,
+      changed,
+    );
+    return c.json(overriddenBy.length > 0 ? { ...res, overriddenBy } : res);
   });
 
   app.delete("/", async (c) => {

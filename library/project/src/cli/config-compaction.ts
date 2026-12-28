@@ -45,6 +45,7 @@ import {
   resolveProjectRoot,
   resolveRootOption,
 } from "@prismshadow/penguin-library-cli/root-option";
+import { agentsOverriding } from "../compaction-overrides.js";
 import type { CompactionConfigInspectResponse } from "../types.js";
 import type { ConfigMessages } from "./config.messages.js";
 
@@ -810,14 +811,29 @@ export function registerConfigCompactionCommand(compaction: Command, t: ConfigMe
             await updateProjectCompactionConfig(root, projectId, patch);
           }
           res = await localInspect({ root, projectId, agentId });
+          if (agentId === undefined) {
+            const { dir } = await resolveProjectDirReadOnly(root, projectId);
+            const overriddenBy = await agentsOverriding(path.join(dir, "agents"), projectId, patch);
+            if (overriddenBy.length > 0) res = { ...res, overriddenBy };
+          }
         }
 
         process.stdout.write(
           opts.json === true
             ? `${JSON.stringify(res, null, 2)}\n`
-            : `${t.config.compactionUpdated(
-                agentId !== undefined ? `${projectId}/${agentId}` : projectId,
-              )}\n${formatCompactionShow(res)}\n`,
+            : `${[
+                t.config.compactionUpdated(
+                  agentId !== undefined ? `${projectId}/${agentId}` : projectId,
+                ),
+                formatCompactionShow(res),
+                ...(res.overriddenBy ?? []).map((agent) =>
+                  t.config.compactionOverridden(
+                    agent.agentId,
+                    agent.fields.join(", "),
+                    agent.clearCommand,
+                  ),
+                ),
+              ].join("\n")}\n`,
         );
       } catch (err) {
         process.stderr.write(`${t.error(err instanceof Error ? err.message : String(err))}\n`);

@@ -165,6 +165,59 @@ describe(
       expect(afterDel.resolved.postTurnRatio).toBeUndefined();
     });
 
+    it("a change of the Project's policy names each Agent that keeps its own, and the command that ends that", async () => {
+      const seeded = { max_context_length: 256_000, mode: "summarize", prune_tool_outputs: false };
+      const before = `${await fs.readFile(configFile(), "utf8")}\ncompaction: ${JSON.stringify(seeded)}\n`;
+      await fs.writeFile(configFile(), before);
+
+      const put = async (compaction: Record<string, unknown>) =>
+        (await (
+          await alice.put(compactionUrl(), compaction)
+        ).json()) as CompactionConfigInspectResponse;
+      const answer = await put({
+        patch: {
+          max_context_length: 90_000,
+          retain_tokens: 100,
+          prune_tool_outputs: { enabled: true, protect_recent_tokens: 10 },
+        },
+      });
+      expect(answer.resolved.maxContextLength).toBe(90_000);
+      const command = `penguin config compaction set --project-id ${projectId} --agent-id default_agent --clear-max-context-length --clear-prune-tool-outputs`;
+      expect(answer.overriddenBy).toEqual([
+        {
+          agentId: "default_agent",
+          fields: ["max_context_length", "prune_tool_outputs.enabled"],
+          clearCommand: command,
+        },
+      ]);
+      expect(await fs.readFile(configFile(), "utf8")).toBe(before);
+      expect(await put({ patch: { retain_tokens: 200 } })).not.toHaveProperty("overriddenBy");
+
+      // The CLI says the same without a server, and its command does what it says.
+      const run = async (args: string[], lang: "en" | "zh" = "en"): Promise<string> => {
+        const chunks: string[] = [];
+        const spy = vi
+          .spyOn(process.stdout, "write")
+          .mockImplementation((c) => chunks.push(String(c)) > 0);
+        try {
+          const cmd = new Command("compaction").exitOverride();
+          registerConfigCompactionCommand(cmd, getMessages(lang));
+          await cmd.parseAsync(["node", "compaction", ...args, "--root", t.root]);
+        } finally {
+          spy.mockRestore();
+        }
+        return chunks.join("");
+      };
+      const set = ["set", "--project-id", projectId, "--max-context-length", "80000"];
+      const own = `${command.replace(" --clear-prune-tool-outputs", "")}\n`;
+      expect(await run(set)).toContain(`Agent default_agent, which has its own max_context_length`);
+      expect(await run(set, "zh")).toContain("对 Agent default_agent 不生效");
+      expect(await run(set)).toContain(own);
+      await run(own.trim().split(" ").slice(3));
+      expect(await run(set)).not.toContain("default_agent");
+      expect((await storedAgentCompaction())?.max_context_length).toBeUndefined();
+    });
+
     it("Agent config PUT accepts flat PRFC-0046 fields + null clearing and rejects deprecated steps/preTurn with 400", async () => {
       // Rejects deprecated steps / preTurn
       expect(

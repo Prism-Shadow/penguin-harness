@@ -57,6 +57,8 @@ export interface ConfigText {
     compactionModelId: string;
     compactionUpdated(target: string): string;
     compactionReset(target: string): string;
+    /** An Agent a change of the Project's policy doesn't reach, and the command that lets it. */
+    compactionOverridden(agentId: string, fields: string, command: string): string;
   };
 
   langInvalid(value: string): string;
@@ -240,6 +242,8 @@ export const configEn: ConfigText = {
       "Evaluate model-aware thresholds against this model_id (pairs with --provider)",
     compactionUpdated: (target) => `Updated compaction policy for ${target}.`,
     compactionReset: (target) => `Cleared compaction policy overrides for ${target}.`,
+    compactionOverridden: (agentId, fields, command) =>
+      `This change does not reach Agent ${agentId}, which has its own ${fields}. To let it follow the Project:\n  ${command}`,
   },
 
   langInvalid: (value) => `Invalid language "${value}". Use en or zh.`,
@@ -405,6 +409,8 @@ export const configZh: ConfigText = {
     compactionModelId: "按指定模型评估自动阈值时的 model_id（须与 --provider 成对提供）",
     compactionUpdated: (target) => `已更新 ${target} 的压缩策略。`,
     compactionReset: (target) => `已清除 ${target} 的压缩策略覆盖项。`,
+    compactionOverridden: (agentId, fields, command) =>
+      `这次修改对 Agent ${agentId} 不生效，它有自己的 ${fields}。要让它跟随 Project：\n  ${command}`,
   },
 
   langInvalid: (value) => `无效的语言 "${value}"。请使用 en 或 zh。`,

@@ -156,6 +156,15 @@ export interface CompactionHookSummaryDto {
   timeout?: number;
 }
 
+/** An Agent whose own compaction settings hide fields of a change to its Project's policy. */
+export interface CompactionOverrideDto {
+  agentId: string;
+  /** The changed fields it has a setting of its own for, a table's as `table.field`. */
+  fields: string[];
+  /** The command that makes the Agent follow the Project in them. */
+  clearCommand: string;
+}
+
 /** GET (and PUT) /api/projects/:projectId/compaction: both stored layers, and the policy they resolve to. */
 export interface CompactionConfigInspectResponse {
   scope: "project" | "agent";
@@ -174,5 +183,7 @@ export interface CompactionConfigInspectResponse {
     compaction: CompactionHookSummaryDto[];
     stop: CompactionHookSummaryDto[];
   };
+  /** After a change of the Project's policy: the Agents it doesn't reach. Absent when it reaches all. */
+  overriddenBy?: CompactionOverrideDto[];
   warnings: string[];
 }
