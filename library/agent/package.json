@@ -33,6 +33,7 @@
     "./web/agents/kernel-labels": "./src/web/agents/kernel-labels.ts",
     "./web/agents/mcp-servers-form": "./src/web/agents/mcp-servers-form.ts",
     "./web/agents/mcp-servers-section": "./src/web/agents/mcp-servers-section.tsx",
+    "./web/agents/mcp-sign-in-status": "./src/web/agents/mcp-sign-in-status.tsx",
     "./web/agents/memory-chat-prompts": "./src/web/agents/memory-chat-prompts.ts",
     "./web/agents/memory-transfer": "./src/web/agents/memory-transfer.ts",
     "./web/agents/module": "./src/web/agents/module.ts",
