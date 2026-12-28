@@ -1,5 +1,6 @@
 import type { CodeRef, MapNodeInput, Text } from "../src/types";
 import { dataFolder } from "./data-folder";
+import { designs } from "./designs";
 
 /** Engine: how one Task runs, how the program is replaced while it works, and what is on disk. */
 
@@ -318,6 +319,7 @@ export const nodes: MapNodeInput[] = [
     },
   ),
   ...dataFolder,
+  ...designs,
 
   group(
     "packages",

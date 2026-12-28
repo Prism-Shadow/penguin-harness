@@ -316,6 +316,11 @@ export const repositoryGuides: RepositoryGuide[] = [
         path: ".agents/skills/penguin-harness-writing",
         note: t("写文档、文章和 PR 时", "For docs, posts and pull requests"),
       },
+      {
+        name: "artspec-changelog",
+        path: ".agents/skills/artspec-changelog",
+        note: t("记下这次改了什么", "To record what changed"),
+      },
     ],
     docs: [
       { path: ".github/CONTRIBUTING.md", note: t("贡献指南，有中文版", "The contributing guide") },
