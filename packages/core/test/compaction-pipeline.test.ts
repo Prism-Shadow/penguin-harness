@@ -17,6 +17,7 @@ import {
   sessionMeta,
   sessionUpdate,
   tokenUsage,
+  thinkingMessage,
   toolCall,
   toolCallOutput,
   userText,
@@ -2016,6 +2017,39 @@ describe("input nobody answered survives every compaction and restart, once", ()
     expect(eventOf(events, "compaction_end")).toMatchObject({ status: "completed" });
     expect(llm.calls).toHaveLength(3 + compaction.length);
     await expectAskedOnce();
+  });
+
+  it("/compact whose summary request is too long: the retry sends no signed thinking, which its provider would refuse", async () => {
+    const retry = new StatefulScriptedLLM([{ messages: [assistantText("[summary]s[/summary]")] }]);
+    const signed = { signature: "bound to the conversation it was written in" };
+    const turn = (id: string): ScriptedTurn => ({
+      messages: [
+        thinkingMessage("hm", signed),
+        toolCall({ toolCallId: id, name: "exec_command", arguments: "{}", fidelity: signed }),
+      ],
+      requestTotal: 3000,
+    });
+    await start(
+      [
+        turn("t1"),
+        turn("t2"),
+        { messages: [assistantText("done")], requestTotal: 4000 },
+        { messages: [], outcome: TOO_LONG },
+      ],
+      {},
+      {
+        createIsolatedCompactionClient: async () => ({
+          llm: retry,
+          provider: "test",
+          modelId: "m1",
+        }),
+      },
+    );
+    await run("q1");
+    await drain(engine.compact({ approve: allowAll }));
+    const sent = JSON.stringify(retry.seededHistories[0]);
+    expect(sent).toContain("tool_call_output");
+    expect(sent).not.toMatch(/thinking|signature/);
   });
 
   it("/compact whose summary request is too long: the retry is sent them too", async () => {

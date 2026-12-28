@@ -105,7 +105,11 @@ export function buildIsolatedSummarizeSeed(opts: {
       ? userText(opts.priorOpeningSemanticBody.trim(), "harness")
       : null;
 
-  const projected = projectTurnsForModel(opts.evictedTurns, opts.residualRecords, {
+  // The turns go as another model's even to the one that wrote them: this request has a system
+  // prompt, a tool list and a start of its own, and a provider that binds its thinking to what
+  // came before it refuses the thinking behind such a change (Claude: "preserved thinking").
+  const turnsOfNoModel = opts.evictedTurns.map(({ model: _model, ...turn }) => turn);
+  const projected = projectTurnsForModel(turnsOfNoModel, opts.residualRecords, {
     targetModel: opts.targetModel,
     ...(opts.targetVision !== undefined ? { targetVision: opts.targetVision } : {}),
   });
