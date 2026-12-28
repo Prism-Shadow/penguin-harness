@@ -15,7 +15,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { strFromU8 } from "fflate";
-import { isWindowsReservedName } from "@prismshadow/penguin-core";
+import { dropWorkbenchTypes, isWindowsReservedName } from "@prismshadow/penguin-core";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import {
   MAX_ARCHIVE_FILES,
@@ -25,7 +25,6 @@ import {
   unzipBounded,
 } from "@prismshadow/penguin-library-http/skill-import-limits";
 import { CONTROL_CHARACTER, specialEntries } from "@prismshadow/penguin-library-http/zip-entries";
-import { HARNESS_DIR } from "./compile.js";
 import { removeLeftovers } from "./leftovers.js";
 import { isGitName } from "./repo.js";
 import {
@@ -393,7 +392,7 @@ const stagingName = (dir: string): string =>
  * Makes `dir`'s source exactly `files`. Everything is checked first (planRemovals) and the
  * archive is written out in full beside the folder, so a refusal or a file the disk will not take
  * leaves the folder as it was. Then old files in the way are removed, each new file is renamed into
- * place, the remaining old source is removed, and `.harness/` goes so the next load writes this
+ * place, the remaining old source is removed, and the old types go so the next load writes this
  * host's types — as a plugin update does. `state.json`, `.plugin.json` and `.build/` stay. The
  * archive is staged beside the folder (stagingName); a staging directory untouched for an hour is
  * a crash's leftover and goes first.
@@ -424,7 +423,7 @@ export async function writeWorkbenchSource(
       await fs.rename(path.join(staging, rel), target);
     }
     for (const rel of removals.rest) await removeSource(dir, rel);
-    await fs.rm(path.join(dir, HARNESS_DIR), { recursive: true, force: true });
+    await dropWorkbenchTypes(dir);
   } finally {
     await fs.rm(staging, { recursive: true, force: true });
   }

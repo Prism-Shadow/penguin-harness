@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
-import { mkdir, realpath } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { atomicWriteFile } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import {
   ScopeIdsRepo,
@@ -17,15 +18,23 @@ import {
   workbenchUiEntryPath,
   workbenchApiRouter,
 } from "@prismshadow/penguin-library-workbench/routes";
-import { sharedWorkbenchDirs, runSegment, runDir, serverAppDir } from "@prismshadow/penguin-core";
 import { WorkbenchPlatformTableProvider } from "./routes.js";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { defaultWebDist } from "../config.js";
 import { once } from "node:events";
 
 // The handler runs in this process. Only open trusted packages.
-export async function serveWorkbench(directory: string, root: string): Promise<string> {
-  const dir = await realpath(directory);
+export async function serveWorkbench(dir: string): Promise<string> {
+  const stateDir = path.join(dir, ".harness", "kit");
+  const dataDir = path.join(stateDir, "data");
+  const cacheDir = path.join(stateDir, "cache");
+  await mkdir(stateDir, { recursive: true, mode: 0o700 });
+  // Keep local data out of both the Workbench and its enclosing plugin package.
+  for (const file of [".gitignore", ".npmignore"]) {
+    await atomicWriteFile(path.join(stateDir, file), "*\n");
+  }
+  await mkdir(dataDir, { recursive: true });
+  await mkdir(cacheDir, { recursive: true });
   const db = openDatabase(":memory:", [SCOPE_SCHEMA]);
   const scopeIds = wire(ScopeIdsRepo, {
     db,
@@ -37,16 +46,9 @@ export async function serveWorkbench(directory: string, root: string): Promise<s
     log: { line: console.log },
     platformTable: new WorkbenchPlatformTableProvider(),
   });
-  const paths = sharedWorkbenchDirs(
-    serverAppDir(root),
-    runDir(root),
-    "standalone",
-    runSegment(dir),
-  );
-  for (const p of Object.values(paths)) await mkdir(p, { recursive: true });
   const page = await workbench.open(dir, {
-    stateDir: paths.stateDir,
-    createHost: () => ({ dataPaths: () => paths }),
+    stateDir,
+    createHost: () => ({ dataPaths: () => ({ dataDir, cacheDir, stateDir }) }),
   });
   const entry = workbenchUiEntryPath(page);
   if (!page.main || !entry?.startsWith("ui/")) throw Error("Missing handler or UI");

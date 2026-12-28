@@ -145,11 +145,29 @@ export async function assertPluginWorkbenchesInstallable(
       }
     }
 }
+/** Plugin and archive installs refresh authoring types, never Kit data. */
+export async function dropWorkbenchTypes(dir: string): Promise<void> {
+  const target = path.join(dir, ".harness");
+  const entry = await fs.lstat(target).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+  if (!entry) return;
+  if (!entry.isDirectory()) return fs.rm(target, { force: true });
+  for (const name of await fs.readdir(target)) {
+    if (name !== "kit") await fs.rm(path.join(target, name), { recursive: true, force: true });
+  }
+  // Never recursively remove a Kit directory created during a refresh.
+  await fs.rmdir(target).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOTEMPTY" && error.code !== "ENOENT") throw error;
+  });
+}
+
 /**
  * Writes source atomically per file, with the receipt last; state and history stay in place.
  * Only the files whose bytes differ are written. An install that would change nothing (every
  * source file and the final receipt already as they would be written, no retired file left)
- * writes no file; it still clears `.harness/`, as every install does.
+ * writes no file; it still refreshes the authoring types, as every install does.
  */
 export async function installPluginWorkbenches(
   root: string,
@@ -181,14 +199,12 @@ export async function installPluginWorkbenches(
     // A reader can load the new source as soon as it is published. Drop the old authoring types
     // first so a compile against the previous contract cannot be cached for the new revision;
     // an install that changes no file still moves the workbench onto the running harness.
-    const dropAuthoringTypes = () =>
-      fs.rm(path.join(dir, ".harness"), { recursive: true, force: true });
     if (
       changed.length === 0 &&
       retired.length === 0 &&
       (await fileHolds(path.join(dir, receiptFile), finalReceipt))
     ) {
-      await dropAuthoringTypes();
+      await dropWorkbenchTypes(dir);
       continue;
     }
     await fs.mkdir(dir, { recursive: true });
@@ -202,7 +218,7 @@ export async function installPluginWorkbenches(
         files: [...new Set([...(previous?.files ?? []), ...paths])],
       } satisfies Receipt),
     );
-    await dropAuthoringTypes();
+    await dropWorkbenchTypes(dir);
     // One file at a time: each write is flushed to disk before its rename, and flushes issued
     // together contend for the same journal and finish later, not sooner.
     for (const [rel, content] of changed) {

@@ -72,7 +72,7 @@ export interface WorkbenchPackage {
 const README = `# This workbench, as the harness running it sees it
 
 Written by the harness; edits here are overwritten. \`plugin.d.ts\` and \`ifaces.json\` in this
-folder are the types this workbench was written against — delete \`.harness/\` to take the
+folder are the types this workbench was written against — delete \`.harness/plugin.d.ts\` to take the
 running harness's types afresh.
 
 ## Files
@@ -177,7 +177,7 @@ The Agent may write the agent-level folders too, so never follow a link out of t
 path the Agent could have written before reading or writing through it. Write a file whole (a
 temporary name beside it, then \`rename\`). Never put code in them. To notice the Agent's writes,
 \`stat\` the file on a timer while a page is connected and compare \`mtimeMs\` and \`size\`. A
-\`plugin.d.ts\` here without \`socketPath\` predates these members; delete \`.harness/\` to take them.
+\`plugin.d.ts\` here without \`socketPath\` predates these members; delete \`.harness/plugin.d.ts\` to take them.
 
 ## A Session that only talks
 
@@ -188,7 +188,7 @@ opens it with \`host.createSession({ approvalMode: "deny-all" })\`: every tool c
 Session is denied, the model reads the usual denial line and answers in text, and nobody is
 asked. Say in the prompt as well that the Session has no tools, so the model does not try. No
 other mode is accepted. A \`plugin.d.ts\` here without \`approvalMode\` predates it; delete
-\`.harness/\` to take it.
+\`.harness/plugin.d.ts\` to take it.
 
 ## Following a Session live
 
@@ -206,7 +206,7 @@ Reloading or removing this workbench ends all of its subscriptions, so \`create(
 again to the Sessions its state says are still running. A subscription whose Session stays idle
 with nothing published for ${IDLE_RELEASE_MS / 60_000} minutes ends by itself, and a server restart ends them all,
 so keep polling from GET requests as above. A \`plugin.d.ts\` here without \`subscribe\` predates
-it; delete \`.harness/\` to take it.
+it; delete \`.harness/plugin.d.ts\` to take it.
 
 ## Did it load
 
@@ -240,7 +240,7 @@ export function installHarnessTypes(
   now: Date,
 ): void {
   const target = path.join(dir, HARNESS_DIR);
-  if (fs.existsSync(target)) {
+  if (fs.existsSync(harnessTypesFile(dir))) {
     writeReadme(target);
     return;
   }
@@ -255,7 +255,15 @@ export function installHarnessTypes(
     path.join(staging, "harness.json"),
     `${JSON.stringify({ ifaces: platform.hash ?? null, installedAt: now.toISOString() }, null, 1)}\n`,
   );
-  fs.renameSync(staging, target);
+  // Kit may already own .harness/kit. Publish plugin.d.ts last as the ready marker.
+  if (fs.lstatSync(target, { throwIfNoEntry: false })?.isDirectory()) {
+    for (const file of [TABLE_FILE, "harness.json", TYPES_FILE]) {
+      fs.renameSync(path.join(staging, file), path.join(target, file));
+    }
+    fs.rmdirSync(staging);
+  } else {
+    fs.renameSync(staging, target);
+  }
   writeReadme(target);
 }
 
@@ -267,6 +275,6 @@ export function readHarnessTable(dir: string): IfaceTable | string {
     if (typeof parsed.ifaces !== "object" || parsed.ifaces === null) throw new Error("no ifaces");
     return { ifaces: parsed.ifaces, types: parsed.types ?? {} };
   } catch (err) {
-    return `${HARNESS_DIR}/${TABLE_FILE} cannot be read (${err instanceof Error ? err.message : String(err)}) — delete ${HARNESS_DIR}/ to take this harness's types afresh`;
+    return `${HARNESS_DIR}/${TABLE_FILE} cannot be read (${err instanceof Error ? err.message : String(err)}) — delete ${HARNESS_DIR}/${TYPES_FILE} to take this harness's types afresh`;
   }
 }

@@ -25,10 +25,7 @@
  * that a restart must be done by hand.
  * Docs: /docs/cli § "penguin server / penguin web".
  */
-import { rmSync } from "node:fs";
-import { mkdtemp, realpath } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { realpath } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import {
@@ -592,8 +589,8 @@ export class WebCommand {
         id: "cli.kit.run",
         key: "kit.run",
         summary: {
-          en: "Build and run a trusted Workbench directory with temporary data",
-          zh: "编译并运行可信工作台目录，使用临时数据",
+          en: "Build and run a trusted Workbench directory with local data in .harness/kit",
+          zh: "编译并运行可信工作台目录，开发数据保存在 .harness/kit",
         },
       },
     ],
@@ -625,7 +622,5 @@ async function runKit(directory: string): Promise<string> {
   if (!buildWorkbench(await loadWorkbenchCompiler(resolveRoot()), dir)) {
     throw Error('Expected a Workbench with main set to "./dist/index.js"');
   }
-  const root = await mkdtemp(join(tmpdir(), "penguin-kit-"));
-  process.once("exit", () => rmSync(root, { recursive: true, force: true }));
-  return openWorkbench(dir, root);
+  return openWorkbench(dir);
 }

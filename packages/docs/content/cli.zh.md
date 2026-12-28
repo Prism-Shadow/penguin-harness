@@ -921,7 +921,7 @@ penguin exec @penguinharness/sandbox-wsl:sandbox.wsl.restart   # id 撞名时
 penguin kit run <directory> [--no-open]
 ```
 
-在可信工作台的上级目录执行 `penguin kit run ./workbench`。命令按 `package.json` 的声明（`type: module`、`main: ./dist/index.js`）将 `index.ts` 编译到 `dist/index.js` 并打开本地界面。按 Ctrl+C 停止并清除预览数据。构建产物保留在源码目录，不会把工作台安装到日常使用的 Penguin Home。
+在可信工作台的上级目录执行 `penguin kit run ./workbench`。命令按 `package.json` 的声明（`type: module`、`main: ./dist/index.js`）将 `index.ts` 编译到 `dist/index.js` 并打开本地界面。按 Ctrl+C 停止服务。再次打开同一工作台时会沿用其 `.harness/kit/` 中的开发数据。Kit 默认将这个目录排除在 Git 和 npm 包之外，不会把工作台安装到日常使用的 Penguin Home。
 
 传入工作台目录，而不是插件根目录。使用 `--no-open` 只打印本机地址，不打开浏览器。
 

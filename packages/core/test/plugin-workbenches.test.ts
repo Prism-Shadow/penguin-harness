@@ -262,6 +262,7 @@ it("loads workbench-only packages and leaves unsafe payloads out of the library"
     await fs.mkdir(path.dirname(path.join(wb, rel)), { recursive: true });
     await fs.writeFile(path.join(wb, rel), text);
   }
+  await writeFiles(wb, { ".harness/kit/state.json": "{}" });
   expect(isLibraryPackage(pkg)).toBe(true);
   expect(readLibraryPackage(pkg)?.workbenches?.[0]?.name).toBe("support");
   await fs.writeFile(path.join(wb, "state.json"), "{}");

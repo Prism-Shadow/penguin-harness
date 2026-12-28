@@ -235,7 +235,7 @@ function utf8Text(bytes: Uint8Array): string | null {
 
 /**
  * Recursively collects a directory's files as text keyed by POSIX-relative path, skipping the
- * names in `except` at the top level. Ignore symlinks and other non-regular entries.
+ * relative paths in `except`. Ignore symlinks and other non-regular entries.
  * Workbenches also collect binary UI assets. Other binary files go to `skipped`
  * rather than being decoded as text.
  * Returns undefined when the directory has no such files.
@@ -250,10 +250,10 @@ function readDirFiles(
   const walk = (abs: string, rel: string): void => {
     for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
       const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (except.includes(childRel)) continue;
       if (entry.isDirectory()) {
         walk(path.join(abs, entry.name), childRel);
       } else if (entry.isFile()) {
-        if (rel === "" && except.includes(entry.name)) continue;
         const bytes = fs.readFileSync(path.join(abs, entry.name));
         const ui = assets && childRel.startsWith("ui/");
         const text = ui && bytes.includes(0) ? null : utf8Text(bytes);
@@ -392,7 +392,7 @@ function readWorkbenches(
       const appDir = path.join(dir, ...rel.split("/"));
       if (!isDirectory(appDir)) throw new Error("the directory does not exist");
       const assets: Record<string, Uint8Array> = {};
-      const files = readDirFiles(appDir, [], skipped, assets) ?? {};
+      const files = readDirFiles(appDir, [".harness/kit"], skipped, assets) ?? {};
       if (
         [...Object.keys(files), ...Object.keys(assets)].some(
           (file) =>

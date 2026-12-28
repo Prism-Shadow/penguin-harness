@@ -501,7 +501,7 @@ Skill 分两步加载：先加载索引，正文按需读取。
 
 插件以一个 `PluginLibraryModule.workbenches` 条目 `{ name: "<id>", path: "workbenches/<id>" }` 声明工作台，并在 Skill 之外把应用的 `package.json`、`index.ts` 和界面源文件放在该目录中。应用自己的 `package.json` 是工作台的清单，不是插件的清单：它声明 `penguin.modules` 和日期版本 `penguin.version`（`YYYY.MM.DD.N`）。npm 包的 `files` 列表需包含 `workbenches`。不要携带 `state.json`、点文件或 `node_modules`。
 
-在工作台自己的 `package.json` 中设置 `"type": "module"` 和 `"main": "./dist/index.js"`。在插件根目录执行 `penguin kit run workbenches/<id>`，用临时数据预览源码。打包时，`pek build` 将已声明的处理器和本地 TypeScript 依赖编译到各工作台的 `dist/`，将它和静态页面 `ui/` 一起发布。`pek build --check` 只检查产物是否过期。
+在工作台自己的 `package.json` 中设置 `"type": "module"` 和 `"main": "./dist/index.js"`。在插件根目录执行 `penguin kit run workbenches/<id>` 预览源码，开发数据保存在工作台的 `.harness/kit/` 中。打包时，`pek build` 将已声明的处理器和本地 TypeScript 依赖编译到各工作台的 `dist/`，将它和静态页面 `ui/` 一起发布。`pek build --check` 只检查产物是否过期。
 
 安装插件时，工作台复制到 Agent State 中的 `agent_state/workbenches/<id>/`，Agent 自己编写的工作台也位于这里。更新替换插件携带的源文件，保留记录状态与历史版本；如果名称已被其他插件或手工创建的工作台使用，则拒绝安装。卸载会删除工作台及其历史版本，此前的版本不再列出；数据文件夹默认保留，重新安装该插件即可找回。
 
