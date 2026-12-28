@@ -197,7 +197,8 @@ type ApprovalDecision = "allow" | "deny" | "forbidden"; // "forbidden" = the com
 type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
   context?: ApprovalContext, // why the call needs a person, when the command policy says so
-) => Promise<ApprovalDecision>;
+) => Promise<ApprovalAnswer>;
+type ApprovalAnswer = ApprovalDecision | "unattended"; // a denial: it needs a person and nobody watches
 interface ApprovalContext {
   reason?: ApprovalReason;
 }
@@ -215,7 +216,7 @@ type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask
 
 The second argument is optional, so a callback written for the one-argument signature still compiles; it then decides an `ask` hit like any other call. A child Session forwards nothing extra: the callback it inherits is the parent's policy wrapper, and the child's reason travels with the call through it.
 
-Either denial produces one fixed `aborted` output line: "Tool call denied by user." for `"deny"`, and "Tool call denied by policy." for `"forbidden"`. The decision value itself rides the `approval_decision` event, so the Trace names the decider without an extra field. An existing callback that returns only `"allow"` or `"deny"` needs no change.
+Every denial produces one fixed `aborted` output line: "Tool call denied by user." for `"deny"`, "Tool call denied by policy." for `"forbidden"`, and for `"unattended"` a line saying that nobody watches the Session and no one has seen the call. `"unattended"` is recorded as `deny`; a run without a callback answers it too. The decision value itself rides the `approval_decision` event, so the Trace names the decider without an extra field. An existing callback that returns only `"allow"` or `"deny"` needs no change.
 
 ## EnvironmentInterface
 

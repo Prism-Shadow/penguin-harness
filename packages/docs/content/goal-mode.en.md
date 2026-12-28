@@ -97,7 +97,7 @@ The protocol message embeds the `GOAL.json` the hook has just written, including
 When the Task ends, the stop hook reads the Trace and the goal file, and acts on the first case that matches:
 
 1. **The file says `complete`.** The goal is done.
-2. **The file says `blocked`.** The model's final reply says what it needs from you. The rules require the same blocking condition to persist for three consecutive rounds before the model may claim `blocked`, so a passing obstacle does not end the goal.
+2. **The file says `blocked`.** The model's final reply says what it needs from you. The rules tell the model to claim it at once when nothing useful is left to do before you, or something outside its control, changes the situation. Work that is merely hard or slow does not count: the model has to try other ways first.
 3. **The Task was cut off**: an `abort` event from a user stop, a last request that failed for good, or the per-Task `max_turns` notice. A compaction stands for the requests inside it: one that handed off because its summary request failed is no failure, while one that failed or was stopped is. The goal ends as `aborted`. The model never got to write the file, and another round would hit the same cutoff.
 4. **The wrap-up round just ran.** The goal ends as `budget_limited`.
 5. **100 rounds have run.** The goal ends as `aborted`. This backstop catches a goal with no budget, or a very large one, whose model never writes the file.
@@ -121,7 +121,7 @@ The budget is checked between rounds. When it runs out, the goal is not cut off 
 > [!NOTE]
 > A round already running is never cut short, so actual spend can exceed the budget by up to one round, plus the wrap-up round.
 
-With no budget, the goal runs until the model claims `complete` or `blocked`. That depends on the model reporting those two states honestly, with a hard stop after 100 rounds.
+With no budget, the goal runs until the model claims `complete` or `blocked`. That depends on the model reporting those two states honestly, with a hard stop after 100 rounds, which every round message states.
 
 ## Stop a goal
 

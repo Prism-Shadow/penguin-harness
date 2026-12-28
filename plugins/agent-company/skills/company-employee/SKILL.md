@@ -1,7 +1,7 @@
 ---
 name: company-employee
 description: The protocol every employee of a PenguinHarness organization follows — read the handbook first, act on [org_trigger] work runs, schedule tickets from the desk session and do the work in ticket sessions, block instead of idling, ask the board in the all-hands channel before anything heavy, costly, irreversible or outside the workspace, keep channel and budget discipline, and drive it all with penguin org.
-version: 2026.11.24.1
+version: 2026.12.28.1
 ---
 
 # Company Employee
@@ -140,7 +140,7 @@ penguin org ticket unblock <ticket_id>      # after you verified the blocker is 
 
 ## What you may not decide alone
 
-Your sessions run unattended under the organization's approval mode, so the line between "do it" and "ask" is yours to hold. Nothing ever waits for a person there: a call the mode would put to one is refused the moment you make it, and the result reads `Tool call denied by user.` although nobody saw it. Read a refusal as "this one needs the board", never as the board's answer — and never as something to retry with a different wording. Four rules, by what the action touches:
+Your sessions run unattended under the organization's approval mode, so the line between "do it" and "ask" is yours to hold. Nothing ever waits for a person there: a call the mode would put to one is refused the moment you make it, and the result says so. Take it to the board, and never retry it with a different wording. Four rules, by what the action touches:
 
 **Ask the board first and wait** — anything that touches the machine this organization runs on, spends money or reaches outside the organization:
 

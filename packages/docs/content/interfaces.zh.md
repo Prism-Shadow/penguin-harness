@@ -197,7 +197,8 @@ type ApprovalDecision = "allow" | "deny" | "forbidden"; // "forbidden" = the com
 type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
   context?: ApprovalContext, // why the call needs a person, when the command policy says so
-) => Promise<ApprovalDecision>;
+) => Promise<ApprovalAnswer>;
+type ApprovalAnswer = ApprovalDecision | "unattended"; // a denial: it needs a person and nobody watches
 interface ApprovalContext {
   reason?: ApprovalReason;
 }
@@ -215,7 +216,7 @@ type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask
 
 第二个参数是可选的，按单参数签名写的回调照样能通过编译，只是会像对待其他调用一样决定 `ask` 命中。子 Session 无需额外转发：它继承的回调就是父 Session 的策略包装，子 Session 给出的原因随调用一起经过它。
 
-两种拒绝都只产生一行固定的 `aborted` 输出：`"deny"` 对应「Tool call denied by user.」，`"forbidden"` 对应「Tool call denied by policy.」。决定值本身随 `approval_decision` 事件传递，Trace 不用额外字段就能记录决策者。已有回调如果只返回 `"allow"` 或 `"deny"`，无需任何改动。
+每种拒绝都只产生一行固定的 `aborted` 输出：`"deny"` 对应「Tool call denied by user.」，`"forbidden"` 对应「Tool call denied by policy.」，`"unattended"` 对应的一行写明 Session 无人值守、没有人看过这次调用。`"unattended"` 记录为 `deny`；未注入回调的运行也按它作答。决定值本身随 `approval_decision` 事件传递，Trace 不用额外字段就能记录决策者。已有回调如果只返回 `"allow"` 或 `"deny"`，无需任何改动。
 
 ## EnvironmentInterface
 

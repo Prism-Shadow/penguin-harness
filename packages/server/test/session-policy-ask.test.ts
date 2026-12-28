@@ -17,7 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { approvalDecision, assistantText, toolCall, userText } from "@prismshadow/penguin-core";
 import type {
   AmspRecord,
-  ApprovalDecision,
+  ApprovalAnswer,
   ApprovalReason,
   ApproveFn,
 } from "@prismshadow/penguin-core";
@@ -50,14 +50,14 @@ const mergeCall = (id: string) =>
   });
 
 /** A runtime whose Task makes one call an `ask` rule matched, and records the answer it got. */
-function askingSession(sessionId: string, answers: ApprovalDecision[]): RuntimeSession {
+function askingSession(sessionId: string, answers: ApprovalAnswer[]): RuntimeSession {
   return fakeSession(sessionId, {
     async *run(_input: AmspRecord[], opts: RunOpts) {
       const tc = mergeCall("tc-ask");
       yield tc;
       const decision = await opts.approve(tc, { reason: REASON });
       answers.push(decision);
-      yield approvalDecision(decision, "tc-ask");
+      yield approvalDecision(decision === "unattended" ? "deny" : decision, "tc-ask");
       yield assistantText("done");
     },
   });
@@ -175,7 +175,7 @@ describe("a command-policy ask hit on the server", () => {
   });
 
   it("waits for a person under allow-all, and the person's answer decides", async () => {
-    const answers: ApprovalDecision[] = [];
+    const answers: ApprovalAnswer[] = [];
     const seen = requests(t, SID);
     adoptSession(t.deps, askingSession(SID, answers), {
       projectId: PROJECT,
@@ -192,7 +192,7 @@ describe("a command-policy ask hit on the server", () => {
   });
 
   it("is denied under deny-all, and nobody is asked", async () => {
-    const answers: ApprovalDecision[] = [];
+    const answers: ApprovalAnswer[] = [];
     const seen = requests(t, SID);
     adoptSession(t.deps, askingSession(SID, answers), {
       projectId: PROJECT,
@@ -204,8 +204,8 @@ describe("a command-policy ask hit on the server", () => {
     expect(seen).toEqual([]);
   });
 
-  it("is denied at once in an organization's Session, which nobody is watching", async () => {
-    const answers: ApprovalDecision[] = [];
+  it("is refused at once in an organization's Session, which nobody is watching", async () => {
+    const answers: ApprovalAnswer[] = [];
     const seen = requests(t, SID);
     adoptSession(t.deps, askingSession(SID, answers), {
       projectId: PROJECT,
@@ -214,7 +214,8 @@ describe("a command-policy ask hit on the server", () => {
     });
     await t.deps.manager.startTask(SID, [userText("ship it")]);
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
-    expect(answers).toEqual(["deny"]);
+    // Its own answer, so that the model is not told that the user refused.
+    expect(answers).toEqual(["unattended"]);
     expect(seen).toEqual([]);
   });
 

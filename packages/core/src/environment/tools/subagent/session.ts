@@ -33,9 +33,10 @@
  * need for a separate synchronous hard-kill path (its command sessions are reaped by their own
  * exit fallback); `killHard` is equivalent to `kill`.
  */
-import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/amsp/records";
+import type { AmspRecord, ToolCallPayload } from "@prismshadow/amsp/records";
 import type {
   ApprovalContext,
+  ApprovalAnswer,
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
@@ -68,7 +69,7 @@ interface PendingApproval {
   toolCall: AmspRecord<ToolCallPayload>;
   context?: ApprovalContext;
   settled: boolean;
-  resolve: (decision: ApprovalDecision) => void;
+  resolve: (answer: ApprovalAnswer) => void;
 }
 
 export class ManagedSubagentSession {
@@ -552,7 +553,7 @@ export class ManagedSubagentSession {
   /** Approval callback handed to the child Session: the request is queued and waits for some parent tool call to consult Human and give a decision. */
   private readonly childApprove: ApproveFn = (toolCall, context) => {
     if (this.killed) return Promise.resolve("deny");
-    return new Promise<ApprovalDecision>((resolve) => {
+    return new Promise<ApprovalAnswer>((resolve) => {
       this.approvals.push({
         toolCall,
         ...(context !== undefined ? { context } : {}),
@@ -565,7 +566,7 @@ export class ManagedSubagentSession {
   };
 
   /** Settles an approval decision: first to arrive wins, late/duplicate decisions are ignored. */
-  private settle(req: PendingApproval, decision: ApprovalDecision): void {
+  private settle(req: PendingApproval, answer: ApprovalAnswer): void {
     if (req.settled) return;
     req.settled = true;
     const idx = this.approvals.indexOf(req);

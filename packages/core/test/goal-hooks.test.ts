@@ -527,6 +527,20 @@ describe("stop.mjs", () => {
     });
   });
 
+  it("the round limit the model is told is the one the goal ends at", async () => {
+    const { out } = start("obj");
+    const told = Number(
+      /cut off after round (\d+)/.exec((out as { context: string }).context)?.[1],
+    );
+    const endOfRound = async (round: number) => {
+      await fs.writeFile(goalFile, JSON.stringify({ ...(await readGoal()), round }), "utf8");
+      await writeTrace([meta(), harness("r"), usage(1), requestEnd("completed")]);
+      return stop().out;
+    };
+    expect(await endOfRound(told - 1)).toMatchObject({ decision: "continue" });
+    expect(await endOfRound(told)).toMatchObject({ decision: "stop" });
+  });
+
   it("a file that no longer parses ends the goal as blocked and is moved aside", async () => {
     start("obj");
     await fs.writeFile(goalFile, "{ not json", "utf8");

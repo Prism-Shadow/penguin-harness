@@ -328,7 +328,7 @@ interface Asked {
 /** Refusal hand-offs one Task may take; a further refusal ends the run like any fatal request. */
 const MAX_REFUSAL_HANDOFFS = 3;
 
-const DENY_ALL: ApproveFn = async () => "deny";
+const DENY_ALL: ApproveFn = async () => "unattended";
 const NOTHING_TO_WRITE: Promise<void> = Promise.resolve();
 
 /** A request's `retry_in_ms`: the wait before the resend its step plans, absent when it plans none. */
@@ -1144,7 +1144,7 @@ export class ContextEngine {
     hooked: PreToolUseOutcome | null = null,
   ): Promise<void> {
     const id = call.payload.tool_call_id;
-    const decision: ApprovalDecision =
+    const answer: ApprovalAnswer =
       hooked?.decision === "deny" || hooked?.decision === "allow"
         ? hooked.decision
         : ((await askHost(
@@ -1154,9 +1154,10 @@ export class ContextEngine {
             calls.signal,
           )) ?? "deny");
     if (calls.signal?.aborted) return;
+    const decision: ApprovalDecision = answer === "unattended" ? "deny" : answer;
     await this.publish(calls.out, approvalDecision(decision, id));
     if (decision !== "allow") {
-      const denied = deniedOutput(id, decision, hooked);
+      const denied = deniedOutput(id, answer, hooked);
       await this.publish(calls.out, denied);
       calls.outputs.push(denied);
       return;

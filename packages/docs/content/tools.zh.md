@@ -367,6 +367,7 @@ type ApproveFn = (
 | 决策方 | 输出 |
 | --- | --- |
 | 人工或审批模式（`deny`） | `Tool call denied by user.` |
+| 无人决定：调用需要人批准，而 Session 无人值守（`deny`） | `Tool call denied: it needs approval, and nobody is watching this session to give it. …` |
 | 命令策略（`forbidden`） | `Tool call denied by policy.` |
 | pre-tool-use 钩子 | `Tool call denied by the <hook> hook[: <reason>].` |
 

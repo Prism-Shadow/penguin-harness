@@ -823,4 +823,23 @@ describe("Session pre-tool-use hooks", () => {
     expect((decision!.payload as { decision: string }).decision).toBe("deny");
     expect(llm.toolOutputs).toEqual(["Tool call denied by user."]);
   });
+
+  it.each([
+    ["the host answers that nobody watches", { approve: async () => "unattended" as const }],
+    ["the run has no approval callback", {}],
+  ])(
+    "a call nobody could approve is denied, but not in the user's name: %s",
+    async (_when, opts) => {
+      const llm = toolLLM("ls");
+      const stream: AmspRecord[] = [];
+      for await (const msg of session(llm, []).run([userText("go")], opts)) stream.push(msg);
+      const decision = stream.find(
+        (m) => isEventMessage(m) && m.payload.type === "approval_decision",
+      );
+      expect((decision!.payload as { decision: string }).decision).toBe("deny");
+      expect(llm.toolOutputs).toHaveLength(1);
+      expect(llm.toolOutputs[0]).toContain("No one has seen this call");
+      expect(llm.toolOutputs[0]).not.toContain("by user");
+    },
+  );
 });

@@ -105,6 +105,7 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 | 拒绝方 | 模型收到的工具输出 |
 | --- | --- |
 | 审批回调 | `Tool call denied by user.` |
+| 无人决定：调用需要人批准，而 Session 无人值守 | `Tool call denied: it needs approval, and nobody is watching this session to give it. …` |
 | [命令策略](/configuration#命令策略)的 `forbidden` 决策（见 [ApproveFn](/interfaces#approvefn)） | `Tool call denied by policy.` |
 | `pre_tool_use` 钩子 | `Tool call denied by the <name> hook: <reason>.` |
 

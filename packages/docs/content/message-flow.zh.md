@@ -76,6 +76,7 @@ Human ──run(newMessages)──► engine
 | 拒绝方 | `approval_decision` | 合成输出 |
 | --- | --- | --- |
 | 审批回调 | `deny` | "Tool call denied by user." |
+| 无人决定：调用需要人批准，而 Session 无人值守 | `deny` | "Tool call denied: it needs approval, and nobody is watching this session to give it. …" |
 | 命令策略 | `forbidden` | "Tool call denied by policy." |
 | `pre_tool_use` 钩子 | `deny` | "Tool call denied by the <name> hook: <reason>." |
 
