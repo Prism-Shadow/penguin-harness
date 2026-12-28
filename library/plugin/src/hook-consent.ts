@@ -34,9 +34,10 @@ import {
 import type { HostedHook } from "@prismshadow/penguin-core";
 import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
-import type { Clock, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectEvents } from "@prismshadow/penguin-library-project";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import {
   filesOf,
   hashOf,
