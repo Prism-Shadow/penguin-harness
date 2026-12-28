@@ -9,6 +9,9 @@
  *   leaves the dialog and the typing.
  * - An untouched dialog closes at once.
  * - A saved entry closes the dialog without asking and joins the list.
+ * - With the page open in two windows, each change is made to the list as it is by then: what the
+ *   other window added, changed or removed stays so. A change to an entry that the other window
+ *   changed or removed, or to a name it has taken, says so and writes nothing.
  * - A refused save keeps the dialog open with the reason at its foot, still unsaved.
  * - An edit typed back to the stored entry is no change: Save stays held, and Cancel asks
  *   nothing.
@@ -21,11 +24,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved, Toaster } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { McpServersSection } from "@prismshadow/penguin-library-agent/web/agents/mcp-servers-section";
 import {
   AGENT_ID,
+  agentConfig,
   agentServer,
   buttonIn,
   fieldIn,
@@ -58,8 +62,14 @@ const READS_VAULT: MCPServerConfig = {
   },
 };
 
+/** The server, with these entries saved on the Agent. */
+function serverWith(mcpServers: MCPServerConfig[]) {
+  const config = agentConfig();
+  return agentServer({ ...config, config: { ...config.config, mcpServers } });
+}
+
 async function openSection(initial: MCPServerConfig[] = []) {
-  const server = agentServer();
+  const server = serverWith(initial);
   await mountAgentApp(h(McpServersSection, { agentId: AGENT_ID, initial }), {
     at: `/agents/${AGENT_ID}`,
   });
@@ -244,5 +254,147 @@ describe("the MCP Server dialog", () => {
     await click(buttonIn(topDialog(), en.common.cancel));
     expect(promptOpen()).toBe(false);
     expect(dialogs()).toEqual([]);
+  });
+});
+
+describe("the same page in two windows", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  const OTHER: MCPServerConfig = { name: "wiki", config: { url: "https://wiki.example/mcp" } };
+  const windowOf = (id: string) => document.querySelector<HTMLElement>(`[data-window="${id}"]`)!;
+  const names = (id: string) =>
+    [...windowOf(id).querySelectorAll("tbody tr")].map((row) => row.textContent);
+
+  /** Two windows that both read `initial`, over one server. */
+  async function openTwo(initial: MCPServerConfig[]) {
+    const server = serverWith(initial);
+    const page = (id: string) =>
+      h(
+        "div",
+        { "data-window": id, key: id },
+        h(McpServersSection, { agentId: AGENT_ID, initial }),
+      );
+    await mountAgentApp(h("div", null, page("a"), page("b"), h(Toaster)), {
+      at: `/agents/${AGENT_ID}`,
+    });
+    await waitFor(() => windowOf("b")?.textContent.includes(en.agent.mcpAdd) === true);
+    return server;
+  }
+  const saved = (server: ReturnType<typeof serverWith>) => server.config().config.mcpServers;
+  /** The button of the row that names `entry`. */
+  const inRow = (id: string, entry: string, name: string) =>
+    buttonIn(
+      [...windowOf(id).querySelectorAll("tr")].find((row) => row.textContent.includes(entry))!,
+      name,
+    );
+
+  async function add(id: string, name: string) {
+    await click(buttonIn(windowOf(id), en.agent.mcpAdd));
+    await type(inDialog(en.agent.mcpName), name);
+    await type(inDialog(en.agent.mcpUrl), `https://${name}.example/mcp`);
+    await click(dialogSave());
+  }
+  async function openEdit(id: string, name: string, url: string) {
+    await click(inRow(id, name, en.common.edit));
+    await type(inDialog(en.agent.mcpUrl), url);
+  }
+  async function remove(id: string, name: string) {
+    await click(inRow(id, name, en.agent.mcpRemove));
+    await click(buttonIn(topDialog(), en.common.delete));
+  }
+  const closed = () => waitFor(() => dialogs().length === 0);
+  const said = (text: string) => waitFor(() => document.body.textContent.includes(text));
+
+  it("keeps what the other one added, and shows it", async () => {
+    const server = await openTwo([]);
+    await add("a", "from_a");
+    await closed();
+    await add("b", "from_b");
+    await closed();
+    expect(saved(server).map((s) => s.name)).toEqual(["from_a", "from_b"]);
+    expect(names("b")).toHaveLength(2);
+  });
+
+  it("keeps what the other one changed and removed", async () => {
+    const server = await openTwo([STORED, OTHER, { ...OTHER, name: "old" }]);
+    await openEdit("a", "search", "https://search.example/v2");
+    await click(dialogSave());
+    await closed();
+    await remove("a", "old");
+    await closed();
+    await openEdit("b", "wiki", "https://wiki.example/v2");
+    await click(dialogSave());
+    await closed();
+    expect(saved(server).map((s) => [s.name, s.config["url"]])).toEqual([
+      ["search", "https://search.example/v2"],
+      ["wiki", "https://wiki.example/v2"],
+    ]);
+  });
+
+  it.each([
+    [
+      "changed",
+      async () => {
+        await openEdit("a", "search", "https://search.example/v2");
+        await click(dialogSave());
+      },
+      en.agent.mcpNotSavedChanged,
+      en.agent.mcpNotRemovedChanged,
+    ],
+    [
+      "removed",
+      () => remove("a", "search"),
+      en.agent.mcpNotSavedRemoved,
+      en.agent.mcpAlreadyRemoved,
+    ],
+  ])("neither edits nor removes an entry that was %s", async (_, act, notSaved, notRemoved) => {
+    const server = await openTwo([STORED]);
+    await act();
+    await closed();
+    const now = saved(server);
+    const writes = server.writes("/config").length;
+    await openEdit("b", "search", "https://search.example/v3");
+    await click(dialogSave());
+    await said(notSaved);
+    expect(dialogs()).toHaveLength(1);
+    expect(inDialog(en.agent.mcpUrl).value).toBe("https://search.example/v3");
+    // The dialog still edits what was opened: saving again overwrites nothing either.
+    await click(dialogSave());
+    expect(server.writes("/config")).toHaveLength(writes);
+    await unmountAll();
+
+    const again = await openTwo([STORED]);
+    await act();
+    await closed();
+    await remove("b", "search");
+    await said(notRemoved);
+    expect(saved(again)).toEqual(now);
+    expect(names("b")).toEqual(names("a"));
+  });
+
+  it("takes no name that the other one has taken", async () => {
+    const server = await openTwo([]);
+    await add("a", "files");
+    await closed();
+    await add("b", "files");
+    await said(en.agent.mcpNameTakenMeanwhile);
+    expect(saved(server)).toHaveLength(1);
+    await type(inDialog(en.agent.mcpName), "files2");
+    await click(dialogSave());
+    await closed();
+    expect(saved(server).map((s) => s.name)).toEqual(["files", "files2"]);
+  });
+
+  it("repeats the change when the list moved between reading and writing it", async () => {
+    const server = await openTwo([]);
+    server.refuseNext(409, "mcp_servers_changed");
+    await add("a", "files");
+    await closed();
+    expect(saved(server).map((s) => s.name)).toEqual(["files"]);
+    expect(server.writes("/config")).toHaveLength(2);
   });
 });

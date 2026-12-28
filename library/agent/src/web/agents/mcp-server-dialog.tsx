@@ -19,7 +19,7 @@
  * server lands at the dialog's foot, and the dialog stays open with what was typed. The form is
  * mounted only while the dialog is open.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import {
   Button,
@@ -140,6 +140,11 @@ export function McpServerDialog({
   const form = useFormDraft(initial, { normalize: normalizeMcp });
   // Server-side rejection (transport validation 400) rendered at the dialog's foot.
   const [refused, setRefused] = useState<ReactNode>(null);
+  // Save is always in view and the foot of the long form is not: a refusal has to be seen.
+  const refusedRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (refused !== null) refusedRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [refused]);
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   // Connectivity probe: runs the current form through POST /config/mcp-test (server-side
@@ -548,7 +553,11 @@ export function McpServerDialog({
           />
         </div>
         <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpBudgetsHint}</p>
-        {refused && <p className="text-xs text-red-600 dark:text-red-400">{refused}</p>}
+        {refused && (
+          <p ref={refusedRef} className="text-xs text-red-600 dark:text-red-400">
+            {refused}
+          </p>
+        )}
       </div>
     </Modal>
   );

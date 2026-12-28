@@ -2387,6 +2387,15 @@ export const en: Strings = {
     mcpLineInvalid: (line: number): string => `Line ${line} is not valid`,
     mcpNumberInvalid: "Must be an integer > 0",
     mcpDuplicateName: "A server with this name already exists",
+    mcpNameTakenMeanwhile:
+      "Not saved: a server with this name was added elsewhere in the meantime. Choose another name.",
+    mcpNotSavedChanged:
+      "Not saved: this server was changed elsewhere in the meantime. Close the dialog and open the server again to see how it is now.",
+    mcpNotSavedRemoved: "Not saved: this server was removed elsewhere in the meantime.",
+    mcpNotRemovedChanged:
+      "Not removed: the server was changed elsewhere in the meantime. The list shows how it is now.",
+    mcpAlreadyRemoved: "The server was already removed elsewhere.",
+    mcpKeepsChanging: "Not saved: the list of servers keeps changing. Try again in a moment.",
     mcpTest: "Test connection",
     mcpTestAll: "Test all",
     mcpTestSaveFirst:

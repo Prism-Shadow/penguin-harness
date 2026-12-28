@@ -250,7 +250,7 @@ Agent 的内核版本记录它的配置基于哪一代内置默认设置。已�
 
 ### 添加 MCP Server
 
-MCP Server 给 Agent 增加外部工具，工具名形如 `mcp__<name>__<tool>`。**MCP Server** 区块里的改动立即保存。
+MCP Server 给 Agent 增加外部工具，工具名形如 `mcp__<name>__<tool>`。**MCP Server** 区块里的改动立即保存，每次只改动一项：期间在其他窗口中的改动会保留。如果你正在编辑或删除的 Server 已在别处修改或删除，则不会保存，页面会给出提示。
 
 1. 在**工具**标签页选择**添加 MCP Server**。
 2. 选择传输方式：

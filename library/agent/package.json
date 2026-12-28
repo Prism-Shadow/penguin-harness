@@ -31,6 +31,7 @@
     "./web/agents/create-agent-dialog": "./src/web/agents/create-agent-dialog.tsx",
     "./web/agents/hook-import": "./src/web/agents/hook-import.ts",
     "./web/agents/kernel-labels": "./src/web/agents/kernel-labels.ts",
+    "./web/agents/mcp-servers-change": "./src/web/agents/mcp-servers-change.ts",
     "./web/agents/mcp-servers-form": "./src/web/agents/mcp-servers-form.ts",
     "./web/agents/mcp-servers-section": "./src/web/agents/mcp-servers-section.tsx",
     "./web/agents/mcp-sign-in-status": "./src/web/agents/mcp-sign-in-status.tsx",

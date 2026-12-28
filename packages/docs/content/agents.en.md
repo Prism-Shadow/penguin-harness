@@ -250,7 +250,7 @@ Leave a field empty to use the default. Select **Save** to save the table. For t
 
 ### Add an MCP server
 
-MCP servers add external tools to the agent. Their tools are named `mcp__<name>__<tool>`. Changes in the **MCP Servers** section save immediately.
+MCP servers add external tools to the agent. Their tools are named `mcp__<name>__<tool>`. Changes in the **MCP Servers** section save immediately, each on its own: what was changed in another window in the meantime stays. If the server you edit or remove was itself changed or removed elsewhere, nothing is saved and the page says so.
 
 1. On the **Tools** tab, select **Add MCP Server**.
 2. Choose the transport:

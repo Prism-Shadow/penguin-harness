@@ -12,6 +12,7 @@
  */
 import type { MCPServerConfig, ToolPermission } from "@prismshadow/penguin-core/interfaces";
 import { humanizeTokens } from "@prismshadow/penguin-web/internal";
+import { canonicalJson } from "../../canonical-json";
 
 export type McpTransportKind = "stdio" | "http" | "sse";
 
@@ -353,19 +354,6 @@ export function formToServer(form: McpServerFormState): McpFormResult {
     ok: true,
     server: { name, ...(form.plugin !== undefined ? { plugin: form.plugin } : {}), config },
   };
-}
-
-/** A JSON value as one string, object keys sorted: two values print alike exactly when they are the same data. */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
 }
 
 /**

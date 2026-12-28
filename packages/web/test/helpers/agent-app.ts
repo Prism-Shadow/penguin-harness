@@ -1350,7 +1350,17 @@ export function agentServer(
       return json({ agent: { ...summaryOf(body.agentId), name: body.name ?? body.agentId } });
     }
     if (path === `${AGENT_PATH}/config`) {
-      if (method === "PUT") stored = applyUpdate(stored, request.body as AgentConfigUpdateRequest);
+      if (method === "PUT") {
+        const body = request.body as AgentConfigUpdateRequest;
+        const { mcpServers } = stored.config;
+        if (
+          body.expected !== undefined &&
+          JSON.stringify(body.expected.mcpServers) !== JSON.stringify(mcpServers)
+        ) {
+          return apiError(409, "mcp_servers_changed");
+        }
+        stored = applyUpdate(stored, body);
+      }
       return json(stored);
     }
     if (path === `${AGENT_PATH}/config/mcp-test` && method === "POST") {
