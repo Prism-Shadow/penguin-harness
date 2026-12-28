@@ -22,7 +22,7 @@ const CHECKS = `Write about 24 checks to \`checks.json\`, a list of
 - \`run\`, \`stdin\`: only when the result is a program. \`run\` starts its file (\`python3 name.py\`), \`stdin\` is what its user types, line by line.
 - \`wish\`: true for what the user asked of the form, such as short. One check for each such wish, so exact that two readers decide alike.
 
-Spend the checks where a mistake would cost the user most. Take cases as they really arrive, in different words, and make half of them hard: a limit just reached, several things at once, something corrected later. Leave out what he would not miss.`;
+Spend the checks where a mistake would cost the user most. A check that every fair result passes decides nothing, so make half of them hard: cases as a hurried person really brings them, in slips and other words, a limit just reached, several things at once, something corrected later. Leave out what he would not miss.`;
 
 const BRIEFS = {
   open: ({ request, evolve }) => `# Write an exam

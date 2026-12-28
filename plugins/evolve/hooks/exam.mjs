@@ -138,12 +138,15 @@ export function compare(checks, marks, from, to) {
     won,
     lost,
     wishLost,
-    /** Chance alone gives this lead between two readings of one and the same work in about 3 of 100. */
+    /**
+     * Chance alone gives this lead between two readings of one and the same work in about 3 of 100.
+     * One wish the first version missed is enough where nothing is lost: he has asked for it.
+     */
     gain:
       valid.length >= FEWEST &&
       !wishLost &&
-      won.length - lost.length >= 3 &&
-      won.length >= 2 * lost.length,
+      ((won.length - lost.length >= 3 && won.length >= 2 * lost.length) ||
+        (lost.length === 0 && checks.some((c) => c.wish && won.includes(c.n)))),
   };
 }
 

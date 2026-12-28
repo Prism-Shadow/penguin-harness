@@ -29,7 +29,7 @@ const TEXT = {
     declined: "It was not put into your Workspace, because that was not allowed.",
     why: "Why the first version lost points:",
     still: "What the first version gets wrong by these checks:",
-    row: (r) => `- ${r.tried} Came out: ${r.first.came || "something else"}. Now right: ${r.right}`,
+    row: (r) => `- ${r.tried} Came out: ${r.came || "something else"}. Now right: ${r.right}`,
     fault: (r) => `- ${r.tried} Came out: ${r.came || "something else"}. Right: ${r.right}`,
     testing: "Whether the Agent has learned something from it is being tried on another task.",
     stays: (n) => `The Agent stays at version ${n}`,
@@ -88,7 +88,7 @@ const TEXT = {
     declined: "没有放进你的 Workspace，因为这一步没有获得允许。",
     why: "初版为什么丢分：",
     still: "按这些检查题，初版还有这些错：",
-    row: (r) => `- ${r.tried} 当时的结果：${r.first.came || "不对"}。现在是对的：${r.right}`,
+    row: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。现在是对的：${r.right}`,
     fault: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。正确的是：${r.right}`,
     testing: "Agent 有没有从中学到东西，正在另一道任务上试。",
     stays: (n) => `Agent 保持版本 ${n}`,
@@ -130,13 +130,24 @@ export function undoIn(prompt) {
   return /\d{8}-\d{6}-[0-9a-f]{8}/.exec(prompt)?.[0] ?? "";
 }
 
+/** A check as the user reads it: what was tried is a sentence, the rest goes into one of ours. */
+const told = ({ tried, right }, came = "") => {
+  const bare = (text) => text.trim().replace(/[.。;；]+$/u, "");
+  const end = /[?？!！]$/u.test(tried.trim()) ? "" : /\p{Script=Han}/u.test(tried) ? "。" : ".";
+  return { tried: bare(tried) + end, right: bare(right), came: bare(came) };
+};
+
 /** The first version's faults the better one is rid of, those of the task itself before the form. */
-const wonRows = (v) => v.rows.filter((r) => v.won.includes(r.n)).slice(0, SHOWN);
+const wonRows = (v) =>
+  v.rows
+    .filter((r) => v.won.includes(r.n))
+    .slice(0, SHOWN)
+    .map((r) => told(r, r.first.came));
 const faultsOf = (v) =>
   v.rows
     .filter((r) => !r.void && !r.first.right)
     .slice(0, SHOWN)
-    .map((r) => ({ ...r, came: r.first.came }));
+    .map((r) => told(r, r.first.came));
 
 /** The card. `scores` is left out where a message before it has shown them. */
 function card(run, p, t, { scores, done }) {
@@ -234,7 +245,7 @@ function tellText(run, what) {
   if (what !== "good") return parts[what]().filter(Boolean).join("\n\n");
   const { checks, marks } = readJson(placesOf(run, p).open);
   const found = checks.flatMap((c, i) =>
-    marks[i].void || marks[i].right.result ? [] : [t.fault({ ...c, came: marks[i].came.result })],
+    marks[i].void || marks[i].right.result ? [] : [t.fault(told(c, marks[i].came.result))],
   );
   return [t.good(found), p.program ? t.harder : found.length ? t.correcting : ""]
     .filter(Boolean)

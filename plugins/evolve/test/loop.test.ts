@@ -118,9 +118,12 @@ describe("a first version that is good already", () => {
   });
 
   it("does not count as good while it misses a wish the user has stated", () => {
-    on(PROGRAM, { first: 20, final: 20, missesWish: true }).evolve();
+    on(PROGRAM, { first: 20, final: 21, missesWish: true }).evolve();
     expect(stage.started).toContain("work");
     expect(stage.said.join("\n")).not.toContain("already good");
+    // To meet it is a gain by itself, as long as nothing else is lost.
+    expect(stage.said[1]).toContain("from 95 to 100 of 100");
+    expect(stage.said[1]).toContain("Asks for 1 in secret. Came out: Far too long. Now right: 2");
   });
 
   it("ends the run when the harder one is good as well", () => {

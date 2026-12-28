@@ -37,7 +37,7 @@ export interface Script {
   having?: number[];
   /** The same for the first version of a harder task. */
   harder?: number;
-  /** Whether the first version fails the wish about the form in the open checks. */
+  /** Whether the first version fails the wish about the form. */
   missesWish?: boolean;
   /** Whether the worker leaves no lesson, or does not come back in time. */
   noLesson?: boolean;
@@ -344,6 +344,14 @@ export class Stage {
       }
     write(file, JSON.stringify(rows));
   }
+  private missWish(file: string) {
+    const rows = JSON.parse(read(file)!);
+    const { labels } = this.run().jobs.find((j: Job) => j.step === "grade") ?? {};
+    const label = labels?.first ?? "result";
+    rows[0].right[label] = false;
+    rows[0].came[label] = "Far too long.";
+    write(file, JSON.stringify(rows));
+  }
   private makes(dir: string, quality: number, session: string) {
     if (this.program) write(path.join(dir, "double.sh"), doubles(quality));
     this.text(this.childFile(session), "assistant", this.program ? "Done." : letter(quality));
@@ -361,12 +369,7 @@ export class Stage {
       const seen = path.join(dir, "seen");
       const answer = path.join(dir, "../../pass-1/first/answer.md");
       this.mark(file("marks.json"), () => this.quality(seen, answer));
-      if (script.missesWish) {
-        const rows = JSON.parse(read(file("marks.json"))!);
-        rows[0].right.result = false;
-        rows[0].came.result = "far too long";
-        write(file("marks.json"), JSON.stringify(rows));
-      }
+      if (script.missesWish) this.missWish(file("marks.json"));
     } else if (kind === "sealed" || kind === "sibling") {
       write(file("checks.json"), JSON.stringify(this.checks(" in secret")));
       if (kind === "sibling")
@@ -385,6 +388,7 @@ export class Stage {
         );
     } else if (kind === "grade" || kind === "judge") {
       this.mark(file("marks.json"), (l) => this.quality(file(l), file(`${l}.md`)));
+      if (script.missesWish && kind === "grade") this.missWish(file("marks.json"));
     } else if (kind === "try") {
       const n = Number(step.slice(4));
       const all = [...(script.without ?? [8, 8, 9, 9]), ...(script.having ?? [16, 16, 17, 17])];
