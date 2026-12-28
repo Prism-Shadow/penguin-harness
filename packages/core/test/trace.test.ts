@@ -622,6 +622,21 @@ describe("Writer", () => {
       }
     });
 
+    it("is found from another copy of core, such as the host's beside a plugin's", async () => {
+      vi.resetModules();
+      const other = await import("../src/trace/index.js");
+      expect(other.Writer).not.toBe(Writer);
+
+      const kept = await gapped();
+      expect(await other.settleTrace(tracesDir, SESSION_ID)).toBe(true);
+      expect(kept.writer.unsaved()).toBeNull();
+      await rm(kept.folder, { recursive: true });
+
+      const { writer } = await gapped();
+      await other.forgetTraces(tracesDir, SESSION_ID);
+      expect(writer.unsaved()).toBeNull();
+    });
+
     describe("a copy that failed", () => {
       /** Refuses the next copy after it took `ms`. */
       const refuseCopy = (ms: number) =>

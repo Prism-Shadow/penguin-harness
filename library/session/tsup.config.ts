@@ -21,6 +21,7 @@ export default defineConfig({
     "src/paging.ts",
     "src/ports.ts",
     "src/runtime-port.ts",
+    "src/agent.ts",
     "src/session-service.ts",
     "src/session-deletion.ts",
     "src/archived-sessions-service.ts",

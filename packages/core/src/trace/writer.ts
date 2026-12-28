@@ -77,11 +77,25 @@ interface Tail {
   torn: boolean;
 }
 
-/** Each Session's last file operation, by folder and Session: bringing a record in replaces the file, which no other append may cross. */
-const chains = new Map<string, Promise<void>>();
+/** What the Writers of one process share about the files they write. */
+interface WriterTables {
+  /** Each Session's last file operation, by folder and Session: bringing a record in replaces the file, which no other append may cross. */
+  chains: Map<string, Promise<void>>;
+  /** Writers whose files lack records, by folder and Session (see `settleTrace` and `forgetTraces`). */
+  lacking: Map<string, Writer>;
+}
 
-/** Writers whose files lack records, by folder and Session (see `settleTrace` and `forgetTraces`). */
-const lacking = new Map<string, Writer>();
+/**
+ * Where the process keeps them. A plugin that opens Agents carries a copy of core of its own, and
+ * its Writers must be found by the host's `forgetTraces`. A change to the tables' shape that an
+ * older copy cannot serve takes a new key.
+ */
+const TABLES_KEY = Symbol.for("@prismshadow/penguin-core#trace-writers.v1");
+
+const { chains, lacking } = ((globalThis as { [TABLES_KEY]?: WriterTables })[TABLES_KEY] ??= {
+  chains: new Map(),
+  lacking: new Map(),
+});
 
 /**
  * Brings in what an earlier writer of this Session still holds in memory. False when the disk goes
