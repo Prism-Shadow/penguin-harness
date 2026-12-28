@@ -46,8 +46,8 @@ function install(raw: IfaceTable) {
   installHarnessTypes(dir, table(), roots, new Date());
   const written = readHarnessTable(dir);
   if (typeof written === "string") throw new Error(written);
-  const createProgram = vi.fn(ts.createProgram);
-  const compiler = { ...ts, createProgram } as typeof ts;
+  const compiler = { ...ts };
+  const createProgram = vi.spyOn(compiler, "createProgram");
   const check = (ask = questions) =>
     checkWorkbenchIfaces(compiler, dir, table(), written, written, roots, ask);
   return { check, createProgram };
