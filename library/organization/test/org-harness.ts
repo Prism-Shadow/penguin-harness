@@ -122,6 +122,7 @@ export async function makeOrgHarness(opts: {
     createdAt: "2026-08-01T00:00:00Z",
   });
   const projects = wire(ProjectsRepo, { db, scopeNodes });
+  projects.setup();
   projects.insert({ projectId, ownerUserId: owner, createdAt: "2026-08-01T00:00:00Z" });
   const sessions = wire(SessionsRepo, { db });
   const cache = wire(OrgCacheRepo, { db });

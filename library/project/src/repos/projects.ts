@@ -67,6 +67,10 @@ export class ProjectsRepo implements Projects {
    * Removal owner: L1 and Scope.
    */
   setup(): void {
+    // A new repo on the same connection must see in-flight creates during reassembly.
+    this.db.exec(
+      "CREATE TEMP TABLE IF NOT EXISTS project_reservations (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL UNIQUE)",
+    );
     const directory = this.#fs();
     const projectsId = directory.id;
     // A detached /projects ends legacy backfill, even if the directory was later recreated.
@@ -96,15 +100,7 @@ export class ProjectsRepo implements Projects {
       .run(row.projectId, row.ownerUserId, row.createdAt);
   }
 
-  // Connection-local: a new repo during hot reload must see in-flight creates.
-  private ensureReservations(): void {
-    this.db.exec(
-      "CREATE TEMP TABLE IF NOT EXISTS project_reservations (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL UNIQUE)",
-    );
-  }
-
   private isReserved(projectId: string): boolean {
-    this.ensureReservations();
     return !!this.db
       .prepare("SELECT 1 FROM temp.project_reservations WHERE project_id = ?")
       .get(projectId);
@@ -112,7 +108,6 @@ export class ProjectsRepo implements Projects {
 
   reserve(row: ProjectRow): { publish(): void; release(): void } {
     const { projectId } = row;
-    this.ensureReservations();
     const id = withSavepoint(this.db, () => {
       this.insertRow(row);
       return this.db
@@ -151,7 +146,6 @@ export class ProjectsRepo implements Projects {
 
   /** One published Project owned by or shared with the user (with their role), or null. */
   findAccessible(userId: string, projectId: string): AccessibleProjectRow | null {
-    this.ensureReservations();
     const r = this.db
       .prepare(`${ACCESSIBLE_SELECT} WHERE p.project_id = :pid AND ${ACCESSIBLE_FILTER}`)
       .get({ uid: userId, pid: projectId });
@@ -160,7 +154,6 @@ export class ProjectsRepo implements Projects {
 
   /** Published Projects owned by or shared with the current user (including their role), ascending by creation time. */
   listAccessible(userId: string): AccessibleProjectRow[] {
-    this.ensureReservations();
     const rows = this.db
       .prepare(
         `${ACCESSIBLE_SELECT} WHERE ${ACCESSIBLE_FILTER} ORDER BY p.created_at ASC, p.project_id ASC`,

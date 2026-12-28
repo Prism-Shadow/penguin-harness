@@ -86,6 +86,7 @@ describe("scheduler", () => {
       createdAt: "2026-07-16T00:00:00Z",
     });
     const projects = wire(ProjectsRepo, { db: db, scopeNodes });
+    projects.setup();
     projects.insert({ projectId: P, ownerUserId: "owner_a", createdAt: "2026-07-16T00:00:00Z" });
     repo = wire(SchedulesRepo, { db: db });
     sessions = wire(SessionsRepo, { db: db });

@@ -64,6 +64,7 @@ export function makeStores() {
   const sessionsRepo = wire(SessionsRepo, { db });
   const messagingRepo = wire(MessagingBindingsRepo, { db });
   const projects = wire(ProjectsRepo, { db, scopeNodes });
+  projects.setup();
   const members = wire(MembersRepo, { db });
   // Display names only reach listProjects, which no route test here asks for.
   const projectConfig = wire(ProjectConfigService, {

@@ -112,6 +112,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
 
   const users = wire(UsersRepo, { db });
   const projects = wire(ProjectsRepo, { db, scopeNodes });
+  projects.setup();
   const members = wire(MembersRepo, { db });
   const agents = wire(AgentsRepo, { db });
   const sessions = wire(SessionsRepo, { db });
