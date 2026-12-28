@@ -38,7 +38,7 @@ Gets a plugin package onto the server, checks it, loads its server modules, and 
 ## Change together
 
 - A new kind of thing a plugin can carry: a slot of `PluginLibraryModule` (`library-module.ts`), core's reader, install and uninstall on an Agent, the plugin detail, `penguin plugin build`'s summary, the `penguin-plugin` Skill, the docs page `skills`.
-- A Skill's text: its own `version`. Hook scripts or commands: the contribution's `version`. The card: neither.
+- A Skill's text: its own `version`. Keep its `## Before you start` section: `plugin-library.test.ts` wants one in every shipped Skill. Hook scripts or commands: the contribution's `version`. The card: neither.
 - A plugin's `src/index.ts`: run its `build`, or the library keeps reading the old `ifaces.json`.
 - An external built-in's version: the pins in `packages/server`, `packages/cli` and `packages/desktop`, then the lockfile (`plugins/README.md`).
 
@@ -47,8 +47,11 @@ Gets a plugin package onto the server, checks it, loads its server modules, and 
 ```sh
 pnpm --filter @prismshadow/penguin-library-plugin exec vitest run
 pnpm --filter @prismshadow/penguin-server exec vitest run test/plugin-library.test.ts test/plugins-installed.test.ts test/plugin-modules.test.ts
+pnpm --filter @prismshadow/penguin-web exec vitest run library/plugin
 node scripts/check-plugin-versions.mjs origin/main
 ```
+
+The Web App's suite runs the page's tests, after `pnpm --filter @prismshadow/penguin-web gen:ifaces`.
 
 Install and cancel: server `plugin-install-cancel.test.ts`, `plugin-install-without-npm.test.ts`. The index: `plugin-registry.test.ts`, `plugin-market.test.ts`. A plugin's own tests: `pnpm --filter @penguinharness/<name> test`.
 

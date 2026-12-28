@@ -48,9 +48,12 @@ pnpm --filter @prismshadow/penguin-core exec vitest run test/model-connection.te
 pnpm --filter @prismshadow/penguin-server exec vitest run test/models.test.ts test/tool-model-bindings.test.ts test/connect-default-offer.test.ts
 pnpm --filter @prismshadow/penguin-library-model exec vitest run
 pnpm --filter @prismshadow/penguin-library-project exec vitest run test/config-model.test.ts test/config-model-group.test.ts
+pnpm --filter @prismshadow/penguin-web exec vitest run library/model test/model-grouping.test.ts
 ```
 
-Detection: server `protocol-detect.test.ts`, `models-vision.test.ts`, `models-audio.test.ts`. Machines: `machines-models-sync.test.ts`. The page's lists: web `model-grouping.test.ts`.
+The Web App's suite runs the page's tests, after `pnpm --filter @prismshadow/penguin-web gen:ifaces`.
+
+Detection: server `protocol-detect.test.ts`, `models-vision.test.ts`, `models-audio.test.ts`. Machines: `machines-models-sync.test.ts`.
 
 ## Read more
 

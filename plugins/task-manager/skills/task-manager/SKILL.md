@@ -8,6 +8,8 @@ version: 2026.12.28.1
 
 One read answers the tree **machine → user → app or Session → process**. It is the same tree as **App Center › Task Manager**.
 
+## Before you start
+
 If the user only invoked this skill, ask what they want to know: what is running, what one app costs, or which process uses the most memory.
 
 ## Read the tree

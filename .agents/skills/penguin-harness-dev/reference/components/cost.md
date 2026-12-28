@@ -43,8 +43,10 @@ Records what every model request used and what failed, and prices it when someon
 pnpm --filter @prismshadow/penguin-core exec vitest run test/usage-cost.test.ts
 pnpm --filter @prismshadow/penguin-library-observability exec vitest run
 pnpm --filter @prismshadow/penguin-library-project exec vitest run test/model-pricing-modalities.test.ts test/seeded-price-migration.test.ts
-pnpm --filter @prismshadow/penguin-web exec vitest run test/usage-controls.test.ts test/usage-range.test.ts
+pnpm --filter @prismshadow/penguin-web exec vitest run library/observability test/usage-controls.test.ts test/usage-range.test.ts
 ```
+
+The Web App's suite runs the page's tests, after `pnpm --filter @prismshadow/penguin-web gen:ifaces`.
 
 By hand: run one short Task, then compare `penguin cost --days 1 --by session --json` with the cost under that conversation.
 

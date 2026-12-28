@@ -8,6 +8,8 @@ version: 2026.12.28.1
 
 `penguin storage` shows what the data root holds, as the server measured it: the same figures as the app's **Settings › Storage** page. A member sees the Projects they can open; an admin the whole data root.
 
+## Before you start
+
 If the user only invoked this skill, ask what they want to know: how much space is used, what uses it, or what could be cleaned up.
 
 ## Show the space used

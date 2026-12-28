@@ -46,8 +46,10 @@ Runs the apps Agents carry (workbenches) and shows every app of a Project: the g
 ```sh
 pnpm --filter @prismshadow/penguin-library-workbench exec vitest run
 pnpm --filter @prismshadow/penguin-server exec vitest run test/workbenches.test.ts test/app-center.test.ts test/workbench-switches.test.ts test/workbench-ui.test.ts
-pnpm --filter @prismshadow/penguin-web exec vitest run test/app-center-page.test.ts test/app-center-system-apps.test.ts test/workbench-window-location.test.ts
+pnpm --filter @prismshadow/penguin-web exec vitest run library/workbench test/app-center-page.test.ts test/app-center-system-apps.test.ts test/workbench-window-location.test.ts
 ```
+
+The Web App's suite runs the page's tests, after `pnpm --filter @prismshadow/penguin-web gen:ifaces`.
 
 An engine: `library/workbench/test/agent-state-engines.test.ts` and that plugin's own tests. Import and export: server `workbench-archive.test.ts`. Seeing it: the `penguin-harness-manual-test` Skill.
 
