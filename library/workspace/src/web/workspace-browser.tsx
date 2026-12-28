@@ -235,6 +235,8 @@ interface Preview {
   path: string;
   name: string;
   kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "handler";
+  /** The page chosen on this click. Null only while the first list is in flight. */
+  handlerId?: string | null;
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -504,8 +506,9 @@ export function WorkspaceBrowser({
   // Keyed by the scope's identity, not the object: the parent builds a fresh one every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
-  const owner = active && scope.kind === "session" ? fileAgent : undefined;
+  const owner = scope.kind === "session" ? fileAgent : undefined;
   const { rows: apps } = useAgentWorkbenches(owner?.projectId, owner?.agentId, files.machineId);
+  const awaitingApps = owner !== undefined && apps === null;
   const handlerFor = useCallback(
     (name: string) => {
       if (!apps || !name.includes(".")) return;
@@ -568,6 +571,10 @@ export function WorkspaceBrowser({
   const handler = useMemo(() => preview && handlerFor(preview.name), [preview, handlerFor]);
   /** Rendered view or native file, including the source view of HTML and Markdown. */
   const [richView, setRichView] = useState<"rendered" | "source">("rendered");
+  const filePage =
+    preview?.kind === "handler" && preview.handlerId === handler?.tabId && richView === "rendered"
+      ? handler
+      : null;
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
   const [sourceError, setSourceError] = useState<ReactNode>(null);
@@ -826,19 +833,24 @@ export function WorkspaceBrowser({
       if (!refresh && !opts?.native) {
         setRichView("rendered");
         setSourceError(null);
-      }
-      // A file page reads the selection itself. Don't also fetch text or sniff the binary here.
-      // A pending edit still gets the original contents and version, never the handler.
-      if (
-        !opts?.native &&
-        (!refresh || richViewRef.current === "rendered") &&
-        handlerFor(name) &&
-        !unsavedDrafts.has(draftKey(key, filePath)) &&
-        editOnOpen.current !== filePath
-      ) {
-        if (reachRef.current.reading === null)
-          present({ path: filePath, name, kind: "handler", nonce });
-        return;
+        // Only a new selection can hand a file to a page. The page reads it once itself;
+        // a pending edit still gets the original contents and version.
+        const tab = handlerFor(name);
+        if (
+          (tab || (awaitingApps && name.includes("."))) &&
+          !unsavedDrafts.has(draftKey(key, filePath)) &&
+          editOnOpen.current !== filePath
+        ) {
+          if (reachRef.current.reading === null)
+            present({
+              path: filePath,
+              name,
+              kind: "handler",
+              nonce,
+              handlerId: tab?.tabId ?? null,
+            });
+          return;
+        }
       }
       // Served from the machine by URL, with nothing read here first: out of reach, there is
       // nothing to draw yet.
@@ -921,20 +933,22 @@ export function WorkspaceBrowser({
         if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
       }
     },
-    [scopeKey, files, handlerFor],
+    [scopeKey, files, handlerFor, awaitingApps],
   );
 
-  // Native rendering remains available, including when a handler is disabled while reading.
+  // A Files link can arrive before the first list does. Resolve that click once. Losing a
+  // selected page ends its preview; a later install or re-enable must not reopen the file.
   useEffect(() => {
     if (
-      active &&
       preview?.kind === "handler" &&
       preview.path === selectedPath &&
-      ((!handler && apps !== null) || richView === "source")
+      !awaitingApps &&
+      !filePage
     ) {
-      void previewPath(preview.path, { native: true });
+      setPreview(null);
+      void previewPath(preview.path, { native: preview.handlerId !== null });
     }
-  }, [active, preview, selectedPath, handler, apps, richView, previewPath]);
+  }, [preview, selectedPath, awaitingApps, filePage, previewPath]);
 
   // Lazy source fetch for isolated HTML previews: previewPath mounted the iframe without
   // downloading the text, so the first switch to the Source view fetches it here (as does
@@ -1224,6 +1238,8 @@ export function WorkspaceBrowser({
   // the save would leave the user typing into a file that has already moved, so the editor says
   // so as soon as the turn lands, and the save's precondition turns into the conflict question.
   const rereadOpen = useCallback(() => {
+    // A settled turn isn't a new selection. Keep the page and its in-progress work.
+    if (previewRef.current?.kind === "handler") return;
     const open = previewRef.current?.path ?? null;
     if (open === null) return;
     const editing = editorRef.current;
@@ -2002,12 +2018,10 @@ export function WorkspaceBrowser({
   const crumbs = crumbSegments.map((label) => ({ label }));
   const showTree = narrow ? selectedPath === null : treeVisible;
   const treeAlone = narrow && showTree;
-  const filePage = richView === "rendered" ? handler : null;
-  const canEdit = !filePage && preview !== null && editor === null && canEditPreview(preview);
+  const canEdit = preview !== null && editor === null && canEditPreview(preview);
   /** The source view is on screen: a text file, or Markdown/HTML with the toggle on Source. */
   const sourceShown =
     preview !== null &&
-    !filePage &&
     (preview.kind === "text" ||
       ((preview.kind === "md" || preview.kind === "html") && richView === "source"));
   /** The file's text is on screen to read or to edit. Both present it the same way, so both take the Wrap toggle. */
@@ -2242,6 +2256,7 @@ export function WorkspaceBrowser({
     </Tooltip>
   );
 
+  const shownView = handler && !filePage ? "source" : richView;
   const richToggle = (handler || preview?.kind === "html" || preview?.kind === "md") && (
     <div className="flex shrink-0 rounded-md bg-gray-100 p-px dark:bg-gray-800">
       {(
@@ -2253,10 +2268,14 @@ export function WorkspaceBrowser({
         <button
           key={key}
           type="button"
-          aria-pressed={richView === key}
-          onClick={() => setRichView(key)}
+          aria-pressed={shownView === key}
+          onClick={() => {
+            if (key === shownView) return;
+            if (preview && handler && key === "rendered") void previewPath(preview.path);
+            else setRichView(key);
+          }}
           className={`whitespace-nowrap rounded px-2 py-0.5 text-xs transition-colors duration-150 ${
-            richView === key
+            shownView === key
               ? "bg-white font-medium text-gray-900 shadow-sm dark:bg-gray-600 dark:text-gray-100"
               : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
           }`}
