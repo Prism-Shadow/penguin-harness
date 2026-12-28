@@ -585,7 +585,9 @@ describe("the App Center", { timeout: 30_000 }, () => {
     const preview = { ...tab("table", "Table"), readExtensions: ["csv", "tsv"] };
     await writeWorkbench(t.root, AGENT, "csv", packageJson({ tabs: [preview] }));
     expect(await ids()).not.toContain(`${AGENT}/csv`);
-    const list = await owner.get(`/api/projects/${PROJECT}/agents/${AGENT}/workbenches?view=sidebar`);
+    const list = await owner.get(
+      `/api/projects/${PROJECT}/agents/${AGENT}/workbenches?view=sidebar`,
+    );
     expect(list.status).toBe(200);
     const { apps } = (await list.json()) as { apps: AppCenterShortcut[] };
     expect(apps.map((app) => app.workbenchId)).not.toContain("csv");

@@ -48,7 +48,11 @@ export function useRunningApps(
         }
       } catch (err) {
         if (live && request === current) {
-          setResult({ scope, rows: [], failure: failureNode(err, { what: "workbenches could not be read" }) });
+          setResult({
+            scope,
+            rows: [],
+            failure: failureNode(err, { what: "workbenches could not be read" }),
+          });
         }
       }
     };

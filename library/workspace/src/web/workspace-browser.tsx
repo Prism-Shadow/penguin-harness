@@ -836,7 +836,8 @@ export function WorkspaceBrowser({
         !unsavedDrafts.has(draftKey(key, filePath)) &&
         editOnOpen.current !== filePath
       ) {
-        if (reachRef.current.reading === null) present({ path: filePath, name, kind: "handler", nonce });
+        if (reachRef.current.reading === null)
+          present({ path: filePath, name, kind: "handler", nonce });
         return;
       }
       // Served from the machine by URL, with nothing read here first: out of reach, there is
@@ -925,7 +926,12 @@ export function WorkspaceBrowser({
 
   // Native rendering remains available, including when a handler is disabled while reading.
   useEffect(() => {
-    if (active && preview?.kind === "handler" && preview.path === selectedPath && (!handler || richView === "source")) {
+    if (
+      active &&
+      preview?.kind === "handler" &&
+      preview.path === selectedPath &&
+      (!handler || richView === "source")
+    ) {
       void previewPath(preview.path, { native: true });
     }
   }, [active, preview, selectedPath, handler, richView, previewPath]);
@@ -2235,30 +2241,31 @@ export function WorkspaceBrowser({
     </Tooltip>
   );
 
-  const richToggle = preview !== null && (handler || preview.kind === "html" || preview.kind === "md") && (
-    <div className="flex shrink-0 rounded-md bg-gray-100 p-px dark:bg-gray-800">
-      {(
-        [
-          ["rendered", S.files.htmlRendered],
-          ["source", handler ? S.files.originalFile : S.files.htmlSource],
-        ] as const
-      ).map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={richView === key}
-          onClick={() => setRichView(key)}
-          className={`whitespace-nowrap rounded px-2 py-0.5 text-xs transition-colors duration-150 ${
-            richView === key
-              ? "bg-white font-medium text-gray-900 shadow-sm dark:bg-gray-600 dark:text-gray-100"
-              : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
+  const richToggle = preview !== null &&
+    (handler || preview.kind === "html" || preview.kind === "md") && (
+      <div className="flex shrink-0 rounded-md bg-gray-100 p-px dark:bg-gray-800">
+        {(
+          [
+            ["rendered", S.files.htmlRendered],
+            ["source", handler ? S.files.originalFile : S.files.htmlSource],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={richView === key}
+            onClick={() => setRichView(key)}
+            className={`whitespace-nowrap rounded px-2 py-0.5 text-xs transition-colors duration-150 ${
+              richView === key
+                ? "bg-white font-medium text-gray-900 shadow-sm dark:bg-gray-600 dark:text-gray-100"
+                : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    );
 
   /**
    * Edit: one button, in the path row beside the view toggle, in every view — rendered or source,
@@ -2405,7 +2412,13 @@ export function WorkspaceBrowser({
         kind: "embed",
         node: (
           <WorkbenchFrame
-            key={JSON.stringify([scopeKey, owner.agentId, handler.tabId, handler.revision, p.nonce])}
+            key={JSON.stringify([
+              scopeKey,
+              owner.agentId,
+              handler.tabId,
+              handler.revision,
+              p.nonce,
+            ])}
             {...owner}
             tab={handler}
             file={{ path: p.path, name: p.name, fileUrl: files.fileUrl(p.path) }}
