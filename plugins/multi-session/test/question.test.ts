@@ -28,6 +28,11 @@ describe("the question", () => {
     expect(second).toContain(FOLDERS[1]);
   });
 
+  it("leaves a time in a request as it was written", () => {
+    const text = folderQuestion(["Hours: 9:00–18:00"], FOLDERS);
+    expect(filled(text, { folder1: FOLDERS[0]! }).message).toContain("9:00–18:00");
+  });
+
   it("asks for the path once another folder is picked", () => {
     const text = folderQuestion(["Fix the cart"], FOLDERS);
     expect(filled(text, { folder1: "Another folder" }).missing).toBe(1);

@@ -210,13 +210,18 @@ export class Workers {
 
   /** The folders people work in in this Project, the last used first. */
   async folders(projectId: string): Promise<string[]> {
-    const rows = this.host.index
-      .listByProject(projectId)
+    const all = this.host.index.listByProject(projectId);
+    // A background agent may work in a private folder below a scratchpad, which is no person's.
+    const scratchpads = [...new Set(all.map((row) => row.agentId))].map(
+      (agentId) => this.host.layout.scratchpadDir(projectId, agentId) + path.sep,
+    );
+    const rows = all
       .filter((row) => row.client !== "org" && !isTempWorkspace(row.workspace))
       .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
     const out: string[] = [];
     for (const workspace of new Set(rows.map((row) => row.workspace))) {
       if (out.length === FOLDERS_MAX) break;
+      if (scratchpads.some((scratchpad) => workspace.startsWith(scratchpad))) continue;
       const there = await fs.stat(workspace).catch(() => null);
       if (there?.isDirectory() === true) out.push(homely(workspace));
     }

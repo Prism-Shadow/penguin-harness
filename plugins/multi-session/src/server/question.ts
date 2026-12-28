@@ -27,8 +27,8 @@ const text = (value: string) => `{${JSON.stringify(value)}}`;
 export function folderQuestion(requests: readonly string[], folders: readonly string[]): string {
   const t = WORDS[/\p{Script=Han}/u.test(requests.join("")) ? "zh" : "en"];
   const fields = requests.flatMap((request, i) => {
-    // An answer comes back as "label: answer", so the label has no colon and is not repeated.
-    const label = `${requests.length > 1 ? `${i + 1}. ` : ""}${oneLine(request, 60).replace(/[:：]/g, " ")}`;
+    // An answer comes back as "label: answer", so the label keeps no colon but that of a time.
+    const label = `${requests.length > 1 ? `${i + 1}. ` : ""}${oneLine(request, 60).replace(/(?<!\d)[:：]|[:：](?!\d)/g, " ")}`;
     const bind = `folder${i + 1}`;
     if (folders.length === 0) {
       return [`<Input bind="${bind}" label=${text(label)} placeholder=${text(t.hint)} required />`];

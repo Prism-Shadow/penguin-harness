@@ -235,6 +235,18 @@ describe("multi-session mode", { timeout: 40_000 }, () => {
     expect(stdout).not.toContain(path.basename(temporary));
   });
 
+  it("offers no private folder of a background agent", async () => {
+    const chat = await conversation();
+    const row = t.deps.sessionsRepo.findById(chat)!;
+    const mine = path.join(scratchpadDir(t.root, projectId, row.agentId), chat, "workspace-1");
+    await fs.mkdir(mine, { recursive: true });
+    await conversation({ workspace: mine });
+    await conversation({ workspace: folder });
+    const { stdout } = await worker(chat, "ask", "Fix the cart");
+    expect(stdout).toContain(path.basename(folder));
+    expect(stdout).not.toContain("workspace-1");
+  });
+
   it("leaves a Project alone whose Agents do not have the mode", async () => {
     const chat = await conversation();
     const row = t.deps.sessionsRepo.findById(chat)!;
