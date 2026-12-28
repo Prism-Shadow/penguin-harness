@@ -92,12 +92,16 @@ export function runningWorkbenches(list: {
   return list.workbenches.filter((w) => w.enabled !== false);
 }
 
+/** A file page is mounted by Files, not launched as a standalone app. */
 export function workbenchTabsOf(
   workbenches: readonly WorkbenchInfo[],
   machineId: string | null = null,
+  extension?: string,
 ): WorkbenchTab[] {
   return workbenches.flatMap((w) =>
     w.tabs.flatMap((tab): WorkbenchTab[] => {
+      if (extension === undefined ? tab.readExtensions?.length : !tab.readExtensions?.includes(extension))
+        return [];
       const shared = {
         tabId: w.id + "/" + tab.key,
         workbenchId: w.id,

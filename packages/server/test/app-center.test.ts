@@ -581,6 +581,16 @@ describe("the App Center", { timeout: 30_000 }, () => {
     return ((await res.json()) as { error: { code: string } }).error.code;
   };
 
+  it("does not launch a file-only workbench from the App Center or sidebar", async () => {
+    const preview = { ...tab("table", "Table"), readExtensions: ["csv", "tsv"] };
+    await writeWorkbench(t.root, AGENT, "csv", packageJson({ tabs: [preview] }));
+    expect(await ids()).not.toContain(`${AGENT}/csv`);
+    const list = await owner.get(`/api/projects/${PROJECT}/agents/${AGENT}/workbenches?view=sidebar`);
+    expect(list.status).toBe(200);
+    const { apps } = (await list.json()) as { apps: AppCenterShortcut[] };
+    expect(apps.map((app) => app.workbenchId)).not.toContain("csv");
+  });
+
   it("lists one shortcut per shown workbench, Agents in list order and titles in order within one, and compiles nothing to do it", async () => {
     const listed = (await shortcuts()).filter(
       (s) =>

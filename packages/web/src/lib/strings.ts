@@ -6300,6 +6300,7 @@ export const zh = {
     loadFailed: "加载失败",
     previewTruncated: "内容过大，预览已截断，请下载查看完整文件",
     htmlRendered: "预览",
+    originalFile: "原件",
     htmlSource: "源码",
     backToList: "返回列表",
     /** The tree pane: its accessible name and the toolbar toggle's two states. */

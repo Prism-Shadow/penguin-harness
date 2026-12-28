@@ -6013,6 +6013,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     loadFailed: "Failed to load",
     previewTruncated: "File too large; preview truncated, download for the full file",
     htmlRendered: "Preview",
+    originalFile: "Original",
     htmlSource: "Source",
     backToList: "Back to list",
     /** The tree pane: its accessible name and the toolbar toggle's two states. */

@@ -175,7 +175,8 @@ import {
   failureNode,
   useProjectIfAny,
   startDownload,
-  machineForSession,
+  extOf,
+  workbenchTabsOf,
 } from "@prismshadow/penguin-web/internal";
 import {
   MachineCover,
@@ -183,7 +184,8 @@ import {
   useDockCovered,
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
-import { FileApps } from "./page-workspace/workbench-directory";
+import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-frame";
+import { useRunningApps } from "./page-workspace/workbench-directory";
 import type {
   FilesScope,
   DragSignal,
@@ -232,7 +234,7 @@ function withStorageShim(html: string): string {
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "handler";
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -502,6 +504,17 @@ export function WorkspaceBrowser({
   // Keyed by the scope's identity, not the object: the parent builds a fresh one every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
+  const owner = active && scope.kind === "session" ? fileAgent : undefined;
+  const { rows: apps } = useRunningApps(owner?.projectId, owner?.agentId, files.machineId);
+  const handlerFor = useCallback(
+    (name: string) => {
+      if (!apps || !name.includes(".")) return;
+      const matches = workbenchTabsOf(apps, files.machineId, extOf(name)).filter((t) => !t.error);
+      // Never send a file to an arbitrary app when more than one claims it.
+      return matches.length === 1 ? matches[0] : undefined;
+    },
+    [apps, files.machineId],
+  );
   const filesRef = useRef(files);
   filesRef.current = files;
   const scopeKeyRef = useRef(scopeKey);
@@ -551,7 +564,9 @@ export function WorkspaceBrowser({
   const [toggled, setToggled] = useState<TreeToggle | null>(null);
   // -------------------------------------------------------------------- preview / editor
   const [preview, setPreview] = useState<Preview | null>(null);
-  /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via md-body) / source toggle. */
+  const editOnOpen = useRef<string | null>(null);
+  const handler = useMemo(() => preview && handlerFor(preview.name), [preview, handlerFor]);
+  /** Rendered view or native file, including the source view of HTML and Markdown. */
   const [richView, setRichView] = useState<"rendered" | "source">("rendered");
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
@@ -796,7 +811,7 @@ export function WorkspaceBrowser({
    * the machine is back (`backFromAway`).
    */
   const previewPath = useCallback(
-    async (filePath: string, opts?: { refresh?: boolean }) => {
+    async (filePath: string, opts?: { refresh?: boolean; native?: boolean }) => {
       const refresh = opts?.refresh === true;
       const key = scopeKey;
       const name = baseName(filePath);
@@ -808,9 +823,21 @@ export function WorkspaceBrowser({
       const present = (p: Preview) => {
         if (nonce === previewSeq && scopeKeyRef.current === key) setPreview(p);
       };
-      if (!refresh) {
+      if (!refresh && !opts?.native) {
         setRichView("rendered");
         setSourceError(null);
+      }
+      // A file page reads the selection itself. Don't also fetch text or sniff the binary here.
+      // A pending edit still gets the original contents and version, never the handler.
+      if (
+        !opts?.native &&
+        (!refresh || richViewRef.current === "rendered") &&
+        handlerFor(name) &&
+        !unsavedDrafts.has(draftKey(key, filePath)) &&
+        editOnOpen.current !== filePath
+      ) {
+        if (reachRef.current.reading === null) present({ path: filePath, name, kind: "handler", nonce });
+        return;
       }
       // Served from the machine by URL, with nothing read here first: out of reach, there is
       // nothing to draw yet.
@@ -893,8 +920,15 @@ export function WorkspaceBrowser({
         if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
       }
     },
-    [scopeKey, files],
+    [scopeKey, files, handlerFor],
   );
+
+  // Native rendering remains available, including when a handler is disabled while reading.
+  useEffect(() => {
+    if (active && preview?.kind === "handler" && preview.path === selectedPath && (!handler || richView === "source")) {
+      void previewPath(preview.path, { native: true });
+    }
+  }, [active, preview, selectedPath, handler, richView, previewPath]);
 
   // Lazy source fetch for isolated HTML previews: previewPath mounted the iframe without
   // downloading the text, so the first switch to the Source view fetches it here (as does
@@ -1443,7 +1477,6 @@ export function WorkspaceBrowser({
 
   // A file the New dialog just made: the editor opens on it as soon as its preview lands. Read
   // off the committed preview, since that is what startEdit opens the editor on.
-  const editOnOpen = useRef<string | null>(null);
   useEffect(() => {
     if (preview === null || editOnOpen.current !== preview.path) return;
     editOnOpen.current = null;
@@ -1967,6 +2000,7 @@ export function WorkspaceBrowser({
   /** The source view is on screen: a text file, or Markdown/HTML with the toggle on Source. */
   const sourceShown =
     preview !== null &&
+    !(handler && richView === "rendered") &&
     (preview.kind === "text" ||
       ((preview.kind === "md" || preview.kind === "html") && richView === "source"));
   /** The file's text is on screen to read or to edit. Both present it the same way, so both take the Wrap toggle. */
@@ -2201,12 +2235,12 @@ export function WorkspaceBrowser({
     </Tooltip>
   );
 
-  const richToggle = preview !== null && (preview.kind === "html" || preview.kind === "md") && (
+  const richToggle = preview !== null && (handler || preview.kind === "html" || preview.kind === "md") && (
     <div className="flex shrink-0 rounded-md bg-gray-100 p-px dark:bg-gray-800">
       {(
         [
           ["rendered", S.files.htmlRendered],
-          ["source", S.files.htmlSource],
+          ["source", handler ? S.files.originalFile : S.files.htmlSource],
         ] as const
       ).map(([key, label]) => (
         <button
@@ -2366,6 +2400,20 @@ export function WorkspaceBrowser({
 
   /** What the preview pane draws for the file on screen. */
   const previewViewOf = (p: Preview): PreviewView => {
+    if (handler && owner && richView === "rendered") {
+      return {
+        kind: "embed",
+        node: (
+          <WorkbenchFrame
+            key={JSON.stringify([scopeKey, owner.agentId, handler.tabId, handler.revision, p.nonce])}
+            {...owner}
+            tab={handler}
+            file={{ path: p.path, name: p.name, fileUrl: files.fileUrl(p.path) }}
+          />
+        ),
+      };
+    }
+    if (p.kind === "handler") return { kind: "loading" };
     const truncatedNote = p.truncated === true ? S.files.previewTruncated : undefined;
     if (p.kind === "image") {
       // Keyed on the nonce like the isolated HTML iframe: the src alone is unchanged when the
@@ -2543,24 +2591,6 @@ export function WorkspaceBrowser({
             file has them: placed after it, they would shift the toggle, Edit and Download
             sideways each time the view switched. */}
         <ReaderTools reader={reader} />
-        {active &&
-          fileAgent &&
-          scope.kind === "session" &&
-          preview.kind === "text" &&
-          preview.name.includes(".") && (
-            <FileApps
-              key={JSON.stringify([scopeKey, fileAgent, preview.path])}
-              {...fileAgent}
-              file={{
-                path: preview.path,
-                name: preview.name,
-                fileUrl: files.fileUrl(preview.path),
-              }}
-              machineId={
-                scope.machineId === undefined ? machineForSession(scope.sessionId) : scope.machineId
-              }
-            />
-          )}
         {richToggle}
         {canEdit && editButton}
         <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
@@ -2611,7 +2641,7 @@ export function WorkspaceBrowser({
   const previewPane = (
     <PreviewPane
       view={previewView}
-      actions={previewFloatingActions}
+      actions={handler && richView === "rendered" && !editing ? null : previewFloatingActions}
       reader={reader}
       editor={
         editing !== null && (

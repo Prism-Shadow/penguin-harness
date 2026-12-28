@@ -1,13 +1,5 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-frame";
-import {
-  Modal,
-  AppGlyphIcon,
-  EmptyState,
-  ICON_SIZE,
-  MenuItem,
-  Spinner,
-} from "@prismshadow/penguin-ui";
+import { useEffect, useState, type ReactNode } from "react";
+import { AppGlyphIcon, EmptyState, ICON_SIZE, MenuItem, Spinner } from "@prismshadow/penguin-ui";
 import {
   pageSessionId,
   appGlyphOf,
@@ -28,16 +20,23 @@ import {
   useLocale,
   useProject,
   useSafeMode,
-  useResolvedLocale,
-  workbenchTabsOf,
 } from "@prismshadow/penguin-web/internal";
 
-function useRunningApps(projectId: string | undefined, agentId: string, machineId: string | null) {
-  const [rows, setRows] = useState<ReturnType<typeof runningWorkbenches> | null>(null);
-  const [failure, setFailure] = useState<ReactNode>(null);
+export function useRunningApps(
+  projectId: string | undefined,
+  agentId: string | undefined,
+  machineId: string | null,
+) {
   const safe = useSafeMode();
+  // Don't hand a file to the previous Agent while this one's list is loading.
+  const scope = JSON.stringify([projectId, agentId, machineId, safe]);
+  const [result, setResult] = useState<{
+    scope: string;
+    rows: ReturnType<typeof runningWorkbenches>;
+    failure?: ReactNode;
+  }>();
   useEffect(() => {
-    if (!projectId || safe) return;
+    if (!projectId || !agentId || safe) return;
     let current = 0;
     let live = true;
     const load = async () => {
@@ -45,12 +44,12 @@ function useRunningApps(projectId: string | undefined, agentId: string, machineI
       try {
         const list = await getWorkbenches(projectId, agentId, machineId);
         if (live && request === current) {
-          setFailure(null);
-          setRows(runningWorkbenches(list).filter((w) => w.tabs.length));
+          setResult({ scope, rows: runningWorkbenches(list) });
         }
       } catch (err) {
-        if (live && request === current)
-          setFailure(failureNode(err, { what: "workbenches could not be read" }));
+        if (live && request === current) {
+          setResult({ scope, rows: [], failure: failureNode(err, { what: "workbenches could not be read" }) });
+        }
       }
     };
     void load();
@@ -59,62 +58,8 @@ function useRunningApps(projectId: string | undefined, agentId: string, machineI
       live = false;
       window.removeEventListener(WORKBENCH_UPDATED_EVENT, load);
     };
-  }, [agentId, machineId, projectId, safe]);
-  return { rows: safe ? [] : rows, failure };
-}
-
-export function FileApps({
-  projectId,
-  agentId,
-  machineId,
-  file,
-}: {
-  projectId: string;
-  agentId: string;
-  machineId: string | null;
-  file: { path: string; name: string; fileUrl: string };
-}) {
-  const { rows } = useRunningApps(projectId, agentId, machineId);
-  const ext = file.name.split(".").pop()!.toLowerCase();
-  return rows?.map((w) => {
-    if (w.error) return null;
-    const match = w.tabs.find((t) => t.readExtensions?.includes(ext));
-    if (!match) return null;
-    const tab = workbenchTabsOf([w], machineId).find((t) => t.key === match.key);
-    if (!tab) return null;
-    return (
-      <FileApp
-        key={JSON.stringify([tab.tabId, tab.revision])}
-        projectId={projectId}
-        agentId={agentId}
-        tab={tab}
-        file={file}
-      />
-    );
-  });
-}
-
-function FileApp(props: ComponentProps<typeof WorkbenchFrame>) {
-  const [open, setOpen] = useState(false);
-  const title = localizedText(useResolvedLocale(), props.tab.title, props.tab.titleZh);
-  return (
-    <div>
-      <button
-        type="button"
-        className="truncate text-xs hover:underline"
-        onClick={() => setOpen(true)}
-      >
-        {title}
-      </button>
-      {open && (
-        <Modal open title={title} widthClass="sm:max-w-5xl" onClose={() => setOpen(false)}>
-          <div className="h-[70vh]">
-            <WorkbenchFrame {...props} />
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
+  }, [agentId, machineId, projectId, safe, scope]);
+  return result?.scope === scope ? result : { rows: safe ? [] : null, failure: null };
 }
 
 export function WorkbenchDirectory({ path }: { path: string }) {
@@ -123,7 +68,8 @@ export function WorkbenchDirectory({ path }: { path: string }) {
   const agentId = params.get("workbenches")!;
   const machineId = params.get("machine");
   const projectId = currentProject?.projectId;
-  const { rows, failure } = useRunningApps(projectId, agentId, machineId);
+  const { rows: running, failure } = useRunningApps(projectId, agentId, machineId);
+  const rows = running?.filter((w) => w.tabs.some((tab) => !tab.readExtensions?.length)) ?? null;
   const restore = useRestoreApp();
   const workspace = usePageWorkspace();
   const { locale } = useLocale();

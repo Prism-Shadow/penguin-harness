@@ -16,7 +16,7 @@ export function shortcutOfWorkbench(
   workbench: WorkbenchInfo,
   machineId: string | null,
 ): RunningShortcut {
-  const first = workbench.tabs[0];
+  const first = workbench.tabs.find((tab) => !tab.readExtensions?.length);
   const declared = workbench.appCenter;
   const titleZh = declared?.titleZh ?? first?.titleZh;
   const tab = declared?.tab ?? first?.key;
