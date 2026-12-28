@@ -1,5 +1,5 @@
 // Taking in files, by choosing or dropping them: how far each one is, and what to do with a failed one.
-// Take it for receipts, pictures, documents that the app keeps or gives to an Agent.
+// Take it for plans, pictures, documents that the app keeps or gives to an Agent.
 // Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
 // Replace `ACCEPT`, `MOST`, what a stored file shows and TEXT; delete `Example`. In the handler the
 // bytes arrive as `req.bytes` (reference/host.md), and files belong into `dataDir` (reference/data.md).
@@ -188,7 +188,9 @@ export function Files({ files, failed, refresh, send = sendFile }: Props) {
               <FileIcon variant="color" name={one.name} />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle>{one.name}</ItemTitle>
+              <ItemTitle lines={2} className="text-base">
+                {one.name}
+              </ItemTitle>
               <ItemDescription>
                 {size(one.size)} ·{" "}
                 {new Date(one.at).toLocaleDateString(locale, { dateStyle: "medium" })}
@@ -235,9 +237,9 @@ export function Example(props: Partial<Props>) {
   const zh = useKitLocale() === "zh";
   // prettier-ignore
   const files: Stored[] = [
-    { id: "1", name: zh ? "三月收据.pdf" : "Receipts in March.pdf", size: 1_840_000, at: "2026-03-30" },
+    { id: "1", name: zh ? "二楼平面图.pdf" : "Plan of the first floor.pdf", size: 1_840_000, at: "2026-03-30" },
     { id: "2", name: zh ? "工作室照片.jpg" : "Photo of the studio.jpg", size: 3_200_000, at: "2026-03-12" },
-    { id: "3", name: zh ? "客户名单.csv" : "Customers.csv", size: 24_000, at: "2026-02-08" },
+    { id: "3", name: zh ? "门窗尺寸.csv" : "Doors and windows.csv", size: 24_000, at: "2026-02-08" },
   ];
   return <Files files={files} refresh={async () => {}} send={pretend} {...props} />;
 }

@@ -31,7 +31,7 @@ beforeAll(async () => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 /** Those that show how a page gets an area and a drawing of its own: the only colors written out. */
-const DRAWN = ["lead", "list-and-detail"];
+const DRAWN = ["lead", "list-and-detail", "steps"];
 
 describe("the compositions", () => {
   it("each compile as a page of an app", () => {

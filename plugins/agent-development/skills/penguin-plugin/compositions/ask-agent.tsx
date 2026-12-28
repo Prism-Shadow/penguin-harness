@@ -17,7 +17,7 @@ type Job = {
   id: string;
   question: string;
   status: "running" | "completed" | "failed";
-  /** When the last try began, in milliseconds. */
+  /** When the last try began, in milliseconds: beside a job, and what a running one counts from. */
   startedAt: number;
   sessionId?: string;
   text?: string;
@@ -68,7 +68,10 @@ type Props = {
 };
 
 export function Answers({ jobs, failed, refresh, ask, retry, stop = stopSession }: Props) {
-  const t = TEXT[useKitLocale()];
+  const locale = useKitLocale();
+  const t = TEXT[locale];
+  const when = (at: number) =>
+    new Date(at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
   const running = jobs?.some((job) => job.status === "running") ?? false;
   useEffect(() => {
     if (!running) return;
@@ -135,17 +138,23 @@ export function Answers({ jobs, failed, refresh, ask, retry, stop = stopSession 
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="flex flex-col gap-8">
+        <ul className="flex flex-col gap-12">
           {jobs.map((job) => (
-            <li key={job.id} className="flex flex-col gap-2">
-              <ClampedText lines={3} className="text-sm">
-                <ClampedTextContent className="font-medium">{job.question}</ClampedTextContent>
+            <li key={job.id} className="flex flex-col gap-3">
+              {/* The question is the heading of its answer. */}
+              <ClampedText lines={3} className="text-2xl leading-snug">
+                <ClampedTextContent className="font-serif font-semibold">
+                  {job.question}
+                </ClampedTextContent>
                 <ClampedTextTrigger />
               </ClampedText>
               {job.status === "completed" ? (
                 <>
-                  <Markdown size="sm">{job.text ?? ""}</Markdown>
-                  <CopyButton value={job.text ?? ""} className="self-start" />
+                  <Markdown>{job.text ?? ""}</Markdown>
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <CopyButton value={job.text ?? ""} />
+                    {when(job.startedAt)}
+                  </div>
                 </>
               ) : (
                 <div className="flex min-h-8 flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -200,7 +209,7 @@ export function Example(props: Partial<Props>) {
       id: "2",
       question: zh ? "比较三种包装纸的价格" : "Compare the prices of three kinds of wrapping paper",
       status: "completed",
-      startedAt: 0,
+      startedAt: Date.now() - 5_400_000,
       text: zh
         ? "牛皮纸最便宜，礼品纸贵一倍。\n\n| 种类 | 每米 |\n| --- | --- |\n| 牛皮纸 | $0.40 |\n| 再生纸 | $0.55 |\n| 礼品纸 | $0.80 |"
         : "Brown paper costs least; gift wrap is twice as much.\n\n| Kind | Per meter |\n| --- | --- |\n| Brown paper | $0.40 |\n| Recycled | $0.55 |\n| Gift wrap | $0.80 |",
@@ -209,7 +218,7 @@ export function Example(props: Partial<Props>) {
       id: "1",
       question: zh ? "写一段开放日的介绍" : "Write a short text about the open day",
       status: "failed",
-      startedAt: 0,
+      startedAt: Date.now() - 90_000_000,
     },
   ];
   const nothing = async () => {};

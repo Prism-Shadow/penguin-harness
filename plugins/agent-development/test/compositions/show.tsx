@@ -81,9 +81,14 @@ const STATES: Record<string, Record<string, ReactNode>> = {
   },
   steps: {
     data: <Steps />,
-    long: <Steps start={{ name: LONG, place: LONG, day: "2027-01-31", seats: 9999 }} />,
+    long: (
+      <Steps start={{ name: LONG, width: 300, height: 1, wood: "walnut", day: "2027-01-31" }} />
+    ),
     failed: (
-      <Steps start={{ name: "Clay", place: "", day: "2027-01-31", seats: 8 }} create={fails} />
+      <Steps
+        start={{ name: "Clay", width: null, height: 30, wood: "ash", day: "" }}
+        create={fails}
+      />
     ),
   },
   "upload-files": {
