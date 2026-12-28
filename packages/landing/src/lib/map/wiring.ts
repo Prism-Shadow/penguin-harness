@@ -1,6 +1,6 @@
 /**
  * Which tree entries are made for which features: the order they stand in, what a fold hides, and
- * what belongs together when one of them is pointed at. Drawn by components/map/structure/.
+ * what belongs together when one of them is pointed at. Drawn by components/map/lists/.
  */
 import type { NodeSummary, Tree, TreeEntry, Wire } from "../../../../docs/map/src/types";
 
