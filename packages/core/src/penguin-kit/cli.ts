@@ -10,11 +10,11 @@ import {
   formatFeatureExpr,
   parseFeatureExpr,
 } from "../plugin/feature-expr.js";
+import { isValidFeatureIdent } from "../plugin/feature-ident.js";
 import {
   BUILTIN_PARTITION_VALIDATORS,
   isValidDepPackageName,
   isValidDepVersionConstraint,
-  isValidFeatureIdent,
   parsePluginTable,
 } from "../plugin/table.js";
 

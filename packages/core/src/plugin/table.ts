@@ -17,11 +17,10 @@ import type { IfaceTable } from "../kernel/sig.js";
 import {
   collectFeatureExprRefs,
   FeatureExprError,
-  IDENT_PATTERN,
   NS_PATTERN,
   parseFeatureExpr,
-  RESERVED_WORDS,
 } from "./feature-expr.js";
+import { isValidFeatureIdent, RESERVED_WORDS } from "./feature-ident.js";
 import { isValidTargetValue } from "./features.js";
 import { MAX_NPM_NAME_LENGTH, NPM_PACKAGE_NAME } from "./package-json.js";
 
@@ -100,11 +99,6 @@ export function isValidDepPackageSpecifier(specifier: string): boolean {
   if (at === -1) return true;
   const version = specifier.slice(at + 1);
   return isExactSemver(version);
-}
-
-/** Whether `name` is a valid PRFC-0027 additive/config feature identifier. */
-export function isValidFeatureIdent(name: string): boolean {
-  return IDENT_PATTERN.test(name) && !RESERVED_WORDS.has(name);
 }
 
 /** The generated table a plugin package ships beside its package.json. */

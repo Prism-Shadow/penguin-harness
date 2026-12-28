@@ -5,7 +5,7 @@
  * plugin host and loader can read `[plugins]` tables without pulling the full SDK state barrel.
  */
 import { NPM_PACKAGE_NAME } from "../plugin/package-json.js";
-import { isValidFeatureIdent } from "../plugin/table.js";
+import { isValidFeatureIdent } from "../plugin/feature-ident.js";
 
 /** A TOML table: a plain object, not an array (smol-toml's dates are objects too, but never tables here). */
 function isTable(value: unknown): value is Record<string, unknown> {

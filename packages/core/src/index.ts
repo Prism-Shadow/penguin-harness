@@ -227,6 +227,7 @@ export {
 export type { PenguinCompatibility } from "./plugin/compatibility.js";
 
 // PRFC-0027 plugin feature expressions, built-in classifiers, and table parser.
+export { IDENT_PATTERN, isValidFeatureIdent, RESERVED_WORDS } from "./plugin/feature-ident.js";
 export type { FeatureEvalEnv, FeatureExpr } from "./plugin/feature-expr.js";
 export {
   collectFeatureExprRefs,
@@ -236,10 +237,8 @@ export {
   FEATURE_EXPR_MAX_NODES,
   FeatureExprError,
   formatFeatureExpr,
-  IDENT_PATTERN,
   NS_PATTERN,
   parseFeatureExpr,
-  RESERVED_WORDS,
   VALUE_PATTERN,
 } from "./plugin/feature-expr.js";
 export type {
@@ -276,7 +275,6 @@ export {
   isValidDepPackageName,
   isValidDepPackageSpecifier,
   isValidDepVersionConstraint,
-  isValidFeatureIdent,
   parseDepVersionConstraint,
   parsePluginTable as parsePluginIfaceTable,
 } from "./plugin/table.js";

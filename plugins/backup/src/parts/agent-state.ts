@@ -27,7 +27,7 @@ import type {
 } from "@prismshadow/penguin-server/plugin";
 import { exportAgent } from "@prismshadow/penguin-library-agent/agent-export";
 import { MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
-import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbench/migrate-state";
+import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbench/data-dirs";
 import type {
   BackedUpAgent,
   BackupSummary,

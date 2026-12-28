@@ -14,6 +14,7 @@
  *             | IDENT
  */
 import { createToken, EmbeddedActionsParser, Lexer } from "chevrotain";
+import { RESERVED_WORDS } from "./feature-ident.js";
 
 export type FeatureExpr =
   | { readonly op: "and"; readonly args: readonly FeatureExpr[] }
@@ -38,8 +39,6 @@ export const FEATURE_EXPR_MAX_DEPTH = 256;
 
 export const NS_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 export const VALUE_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-export const IDENT_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
-export const RESERVED_WORDS: ReadonlySet<string> = new Set(["and", "or", "not", "true", "false"]);
 
 // ── Chevrotain lexer tokens (strictly disjoint from operator characters) ─────
 

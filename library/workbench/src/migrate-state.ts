@@ -95,16 +95,7 @@ async function backUp(source: string, dir: string): Promise<string> {
   return dest;
 }
 
-/**
- * Keeps the old place's link leading somewhere: while `<agentDir>/workbenches` is a link, its
- * target exists. For whatever replaces `agent_state/` wholesale.
- */
-export async function ensureWorkbenchLinkTarget(agentDir: string): Promise<void> {
-  const kind = await fs.lstat(path.join(agentDir, "workbenches")).catch(() => null);
-  if (kind?.isSymbolicLink()) {
-    await fs.mkdir(path.join(agentDir, "agent_state", "workbenches"), { recursive: true });
-  }
-}
+export { ensureWorkbenchLinkTarget } from "./data-dirs.js";
 
 export async function migrateWorkbenchesIntoState(
   agentDir: string,
