@@ -128,7 +128,7 @@ export interface ListRowProps {
   /** A mark before the text: an avatar, a tile, a glyph. */
   leading?: ReactNode;
   title: ReactNode;
-  /** Marks and chips right after the title, on its line: they keep their width, and wrap under the title when the row is narrow. */
+  /** Marks and chips right after the title, on its line: they keep their width, and wrap under the title, and among themselves, when the row is narrow. */
   titleTrail?: ReactNode;
   /** One line under the title. */
   description?: ReactNode;
@@ -211,7 +211,7 @@ export function ListRow({
       ) : (
         <RowLine className="max-w-full truncate text-sm font-medium text-fg">{title}</RowLine>
       )}
-      <span className="flex shrink-0 items-center gap-1.5">{titleTrail}</span>
+      <span className="flex max-w-full flex-wrap items-center gap-1.5">{titleTrail}</span>
     </span>
   );
   const text = (

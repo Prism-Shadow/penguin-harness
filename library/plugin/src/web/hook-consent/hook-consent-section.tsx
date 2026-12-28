@@ -80,7 +80,8 @@ export function HookConsentSection({
             <ListRow
               key={p.id}
               as="li"
-              title={proposalTitle(p)}
+              // Whole on a narrow screen too: it is what the user is asked.
+              title={<span className="whitespace-normal">{proposalTitle(p)}</span>}
               description={proposalReason(p)}
               trailing={
                 <Button size="sm" variant="primary" onClick={() => setReviewing(p)}>
