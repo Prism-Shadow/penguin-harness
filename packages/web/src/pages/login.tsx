@@ -239,12 +239,13 @@ export function LoginPage() {
             </form>
           </CardContent>
         </Card>
-        {/* The one rescue the page can name; the first sign-in steps live in the
-            docs, a link away. */}
+        {/* The admin's own password has the one rescue the page can name, every other account's the
+            admin. The first sign-in steps live in the docs, a link away. */}
         <FieldDescription className="flex flex-col items-center gap-1 px-6 text-center">
           <span>
             <ForgotAdminNote />
           </span>
+          <span>{S.auth.forgotOtherAccounts}</span>
           {/* The desktop shell prints no first-login link and signs its window in on every
               launch, so its window says that instead of pointing at the docs' first steps. */}
           {desktopWindow ? (

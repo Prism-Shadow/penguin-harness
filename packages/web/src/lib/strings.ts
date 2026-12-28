@@ -2530,8 +2530,10 @@ export const zh = {
     logoutConfirmBody: (unsaved: boolean): string =>
       `将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。${unsaved ? "有内容还没保存，登出后将丢失。" : ""}`,
     admin: "管理员",
-    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
+    /** Login footer: the offline rescue for a forgotten admin password; the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
+    /** Login footer, after the command: the way back in for everyone but the admin. */
+    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
     /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
     firstLoginHelp: "首次登录说明",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
@@ -7666,10 +7668,10 @@ export const zh = {
     /** Soft-wrap toggle, shared by the source view and the editor: off means long lines scroll sideways. */
     wrapLines: "自动换行",
     unsaved: "有未保存的修改",
-    /** The editor's ✓: writes the draft and goes back to the preview (the save shortcut saves and stays). */
-    saveAndClose: "保存并退出",
     /** The same where the file's name needs the room. */
     unsavedShort: "未保存",
+    /** The editor's ✓: writes the draft and goes back to the preview (the save shortcut saves and stays). */
+    saveAndClose: "保存并退出",
     editTooLarge: (kb: number): string => `文件超过 ${kb}KB，无法在此编辑，请下载后编辑`,
     saveTooLarge: (mb: number): string => `内容超过 ${mb}MB 写入上限，未保存`,
     discardTitle: "放弃未保存的修改",
