@@ -17,7 +17,6 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
-import { isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import {
   badRequest,
@@ -110,16 +109,49 @@ export function mcpOAuthRoutes(deps: McpOAuthRouteDeps): Hono<AppEnv> {
   return app;
 }
 
+/** The words of the page a browser ends on, in the browser's own language. */
+const PAGE_TEXTS = {
+  en: {
+    failed: "Sign-in failed",
+    received: "Sign-in received",
+    notCompleted: "Sign-in not completed",
+    incomplete: "This address is incomplete. Return to PenguinHarness and start a new sign-in.",
+    purpose: (server: string, agentId: string, projectId: string) =>
+      `MCP server ${server}, for the Agent ${agentId} in the Project ${projectId}.`,
+    goBack: "Return to PenguinHarness to see the result. You can close this tab.",
+    unknown: "This sign-in is not waiting for an answer here. It may have expired or been used.",
+    elsewhere:
+      "Did you start it on another computer? Copy this page's whole address and paste it there.",
+  },
+  zh: {
+    failed: "登录失败",
+    received: "已收到登录",
+    notCompleted: "登录未完成",
+    incomplete: "此地址不完整。请返回 PenguinHarness 重新登录。",
+    purpose: (server: string, agentId: string, projectId: string) =>
+      `MCP Server ${server}，用于 Project ${projectId} 中的 Agent ${agentId}。`,
+    goBack: "请返回 PenguinHarness 查看结果。此标签页可以关闭。",
+    unknown: "这里没有等待答复的此次登录，它可能已过期或已被使用。",
+    elsewhere: "是在另一台电脑上发起的吗？请复制本页的完整地址，粘贴到那里。",
+  },
+} as const;
+
+type PageLanguage = keyof typeof PAGE_TEXTS;
+
+function languageOf(c: Context<AppEnv>): PageLanguage {
+  return /^\s*zh\b/i.test(c.req.header("accept-language") ?? "") ? "zh" : "en";
+}
+
 /**
  * The page a browser ends on, in a tab of its own: it loads nothing, runs nothing and may be framed
  * by nobody. It names what the sign-in was for, so that somebody who was only sent the link can see
  * whose Agent they let in.
  */
-function page(title: string, lines: string[]): string {
+function page(language: PageLanguage, title: string, lines: string[]): string {
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   return `<!doctype html>
-<html lang="en">
+<html lang="${language}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -158,14 +190,11 @@ export function mcpOAuthCallbackRoutes(deps: Pick<McpOAuthRouteDeps, "signIn">):
       "content-security-policy",
       "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
     );
+    const language = languageOf(c);
+    const t = PAGE_TEXTS[language];
     const answer = answerOf(new URL(c.req.url).searchParams);
     if (answer === null) {
-      return c.html(
-        page("Sign-in failed", [
-          "This address is incomplete. Return to PenguinHarness and start a new sign-in.",
-        ]),
-        400,
-      );
+      return c.html(page(language, t.failed, [t.incomplete]), 400);
     }
     try {
       const { projectId, agentId, server } = deps.signIn.deposit({
@@ -173,19 +202,13 @@ export function mcpOAuthCallbackRoutes(deps: Pick<McpOAuthRouteDeps, "signIn">):
         ...(tag !== undefined ? { tag } : {}),
       });
       return c.html(
-        page(answer.code !== undefined ? "Sign-in received" : "Sign-in not completed", [
-          `MCP server ${server}, for the Agent ${agentId} in the Project ${projectId}.`,
-          "Return to PenguinHarness to see the result. You can close this tab.",
+        page(language, answer.code !== undefined ? t.received : t.notCompleted, [
+          t.purpose(server, agentId, projectId),
+          t.goBack,
         ]),
       );
-    } catch (err) {
-      return c.html(
-        page("Sign-in failed", [
-          isHttpError(err) ? err.message : "Something went wrong. Start a new sign-in.",
-          "Did you start it on another computer? Copy this page's whole address and paste it there.",
-        ]),
-        400,
-      );
+    } catch {
+      return c.html(page(language, t.failed, [t.unknown, t.elsewhere]), 400);
     }
   };
   app.get("/", (c) => receive(c, undefined));

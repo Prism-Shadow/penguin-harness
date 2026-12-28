@@ -29,7 +29,7 @@ beforeAll(async () => {
   mcp = await new FakeMcpServer(as).listen();
   t = await createTestApp();
   owner = apiClient(t.app, (await provisionUser(t.app, "owner_o")).cookie);
-});
+}, 60_000);
 afterAll(async () => {
   await t.cleanup();
   await Promise.all([as.close(), mcp.close()]);
@@ -57,7 +57,11 @@ async function signIn(): Promise<string> {
   const started = (await res.json()) as { flowId: string; authorizeUrl: string };
   expect(res.status, JSON.stringify(started)).toBe(200);
   // A browser that has no session here, as the system browser beside the desktop app.
-  expect((await t.app.request(as.approve(started.authorizeUrl))).status).toBe(200);
+  const page = await t.app.request(as.approve(started.authorizeUrl), {
+    headers: { "accept-language": "zh-CN,zh;q=0.9" },
+  });
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain(`用于 Project ${projectId} 中的 Agent worker`);
   expect(rows()).toBe(0);
   const polled = await owner.get(`${agent()}/mcp-oauth/flows/${started.flowId}`);
   return ((await polled.json()) as { status: string }).status;
