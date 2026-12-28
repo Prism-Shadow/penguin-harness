@@ -3007,10 +3007,10 @@ export const zh = {
     mcpPermissionAutoDescription:
       "每个工具按自己的 readOnlyHint 注解取值：声明了就是只读，否则为读写。",
     mcpPermissionReadDescription:
-      "该 Server 的全部工具一律视为只读，无论其自身声明。审批模式为「只读」时自动放行。",
+      "该 Server 的全部工具一律视为只读，无论其自身声明。审批模式为「放行只读」时自动放行。",
     mcpPermissionReadWriteDescription:
-      "该 Server 的全部工具一律视为读写，无论其自身声明。审批模式为「只读」时需人工确认。",
-    mcpPermissionHint: "只有「只读」审批模式会读这个等级；它不限制 Server 本身能做什么。",
+      "该 Server 的全部工具一律视为读写，无论其自身声明。审批模式为「放行只读」时需人工确认。",
+    mcpPermissionHint: "只有「放行只读」审批模式会读这个等级；它不限制 Server 本身能做什么。",
     mcpPermissionDocs: "审批模式如何使用它",
     mcpConnectTimeout: "连接超时（毫秒）",
     mcpBudgetsHint:
@@ -3179,7 +3179,7 @@ export const zh = {
       folder: "文件夹",
       copyFolder: "复制路径",
       copyId: "复制 id",
-      toolsFootnote: "审批模式为「只读」时，只读的工具直接运行，可读写的先询问。",
+      toolsFootnote: "审批模式为「放行只读」时，只读的工具直接运行，可读写的先询问。",
       builtinTools: "内置工具",
       noTools: "没有内置工具",
       toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
@@ -8065,7 +8065,7 @@ export const zh = {
       "工位会话与工单会话的工具审批口径。无人值守的运行不会停下来等人拍板，所以这里没有「总是询问」。",
     approvalModes: {
       "allow-all": "全部放行",
-      "read-only": "只读",
+      "read-only": "放行只读",
       "deny-all": "全部拒绝",
     } as Record<string, string>,
     status: "状态",

@@ -2826,11 +2826,11 @@ export const en: Strings = {
     mcpPermissionAutoDescription:
       "Each tool gets the level its own readOnlyHint annotation implies: read-only when it declares one, read & write otherwise.",
     mcpPermissionReadDescription:
-      "Treat every tool of this server as read-only, whatever it declares. Auto-approved when the approval mode is read-only.",
+      "Treat every tool of this server as read-only, whatever it declares. Approved automatically in the approval mode “Allow reads”.",
     mcpPermissionReadWriteDescription:
-      "Treat every tool of this server as read & write, whatever it declares. Needs manual confirmation when the approval mode is read-only.",
+      "Treat every tool of this server as read & write, whatever it declares. Needs your approval in the approval mode “Allow reads”.",
     mcpPermissionHint:
-      "Only the read-only approval mode reads this level; it never limits what the server can do.",
+      "Only the approval mode “Allow reads” looks at this level; it never limits what the server can do.",
     mcpPermissionDocs: "How approval modes use it",
     mcpConnectTimeout: "Connect timeout (ms)",
     mcpBudgetsHint:
@@ -2949,7 +2949,7 @@ export const en: Strings = {
       copyFolder: "Copy path",
       copyId: "Copy id",
       toolsFootnote:
-        "With the approval mode “Read-only”, a read-only tool runs at once and a read-write one asks first.",
+        "With the approval mode “Allow reads”, a read-only tool runs at once and a read-write one asks first.",
       builtinTools: "Built-in tools",
       noTools: "No built-in tools",
       toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
@@ -7662,7 +7662,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "How tool calls in desk and ticket sessions are approved. Unattended runs never stop to ask a person, so there is no always-ask here.",
     approvalModes: {
       "allow-all": "Allow all",
-      "read-only": "Read only",
+      "read-only": "Allow reads",
       "deny-all": "Deny all",
     } as Record<string, string>,
     status: "Status",
