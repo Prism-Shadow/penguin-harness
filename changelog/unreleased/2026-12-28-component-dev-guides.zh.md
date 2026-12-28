@@ -3,7 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** docs
 - **Scope:** `.agents/skills/penguin-harness-dev`
-- **PR:** PRLINK
+- **PR:** [#2580](https://github.com/Prism-Shadow/penguin-harness/pull/2580)
 
 [English](2026-12-28-component-dev-guides.md)
 
