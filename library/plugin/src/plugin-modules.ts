@@ -234,7 +234,7 @@ export class PluginModulesService implements PluginModules {
           system: true,
         }),
       }));
-      const listing = steps
+      const listedSteps = steps
         .filter((s) => s.step === "list" || s.step === "load")
         .filter((s) => {
           const reason = running.skipped.get(s.pkg);
@@ -243,8 +243,8 @@ export class PluginModulesService implements PluginModules {
             `[plugins] module ${s.pkg}: not listed for ${projectId} (preinstalled): ${reason}`,
           );
           return false;
-        })
-        .map((s) => s.pkg);
+        });
+      const listing = listedSteps.map((s) => s.pkg);
       // Handled, so the one-time listing at boot passes this Project over from now on (it is new,
       // not one that predates the module): listed, listed already, or stopped by the administrator.
       const handled = () => {
@@ -254,13 +254,7 @@ export class PluginModulesService implements PluginModules {
       if (listing.length === 0) return handled();
       const next = (tables: PluginTables) => withOwnListing(tables, this.machineId, listing);
       // One write for all of them; inside a re-assembly only when one still needs loading in this generation.
-      const needsLoad = steps.some(
-        (s) =>
-          s.step === "load" &&
-          listing.includes(s.pkg) &&
-          !running.loaded.has(s.pkg) &&
-          !running.skipped.has(s.pkg),
-      );
+      const needsLoad = listedSteps.some((s) => s.step === "load" && !running.loaded.has(s.pkg));
       if (needsLoad) await this.tables.edit(projectId, next);
       else
         await this.projectConfig.setPluginTables(

@@ -75,11 +75,7 @@ import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/a
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { TerminalManager } from "./terminal/manager.js";
-import {
-  PLUGINS_RESOURCE_ID,
-  pluginHostFrom,
-  type PluginHost,
-} from "@prismshadow/penguin-library-plugin/host";
+import { pluginHostFrom, type PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {
   getCachedPluginWebState,
   MODULES_MANIFEST_PATH,
@@ -220,16 +216,8 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  * the business surface — see app.ts), and return the merged view. Shared
  * by production and tests; tests pass dbPath=":memory:" and a temp root.
  *
- * `plugins` is what index.ts's loadPlugins shim imported — handed in rather than registered
- * by the caller because the platform boots inside this function, and everything it claims has
- * to be in the registry first. The platform builds its own host from the Projects' closure
- * either way (loadPluginHost); this only lets it reuse objects already imported, and lets a
- * platform older than that move find a host at all.
- *
- * `testPlugins` is the other half of that: entries a TEST stands up in process, which no
- * closure could name because they were never on disk. Kept apart from the line above so the
- * production path stays "what the Projects ask for, imported", with no way for a fake to
- * enter it.
+ * The platform loads installed plugins after recovering the prefix. Tests may also inject
+ * in-process entries that have no package on disk.
  */
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -244,7 +232,6 @@ export function defaultAppPluginsDir(): string {
 export async function bootAppDeps(
   config: ServerConfig,
   replacements: Replacements = [],
-  plugins?: PluginHost,
   testPlugins?: PluginHost,
   host?: ServerHmrHost,
   control?: Hmr<PlatformApi>,
@@ -259,7 +246,6 @@ export async function bootAppDeps(
   let hmr: ServerHmrHost | undefined = host;
   let channels: ChannelHub | undefined;
   const unregisters: Array<() => void> = [];
-  let pluginsCommitted = false;
 
   try {
     // Hoisted above the services so its registry can be populated before anything boots
@@ -380,17 +366,6 @@ export async function bootAppDeps(
     // linking or leaving later is the link's business.
     wireShellUpdatePort(desktop, desktopLink, shellFrames);
     publishDesktopLink(desktopLink);
-    // The registry sweep only STARTS plugin disposal (its disposers are sync) — the
-    // fallback for exit paths that skip the graceful shutdown. The graceful path awaits
-    // host.dispose() itself, bounded (index.ts); dispose is idempotent, so both may fire.
-    // Guarded by `pluginsCommitted` so a failed boot never disposes a borrowed PluginHost.
-    if (plugins !== undefined) {
-      unregisters.push(
-        activeHmr.resources.register(PLUGINS_RESOURCE_ID, plugins, () => {
-          if (pluginsCommitted) void plugins.dispose();
-        }),
-      );
-    }
     if (testPlugins !== undefined) {
       unregisters.push(activeHmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins));
     }
@@ -440,7 +415,6 @@ export async function bootAppDeps(
       },
       tree,
     );
-    pluginsCommitted = true;
     return booted;
   } catch (err) {
     if (ownedHmr && hmr !== undefined) {

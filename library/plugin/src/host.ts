@@ -28,8 +28,6 @@ export interface LoadedPlugin {
    * entry, which is then imported again.
    */
   stamp?: number | null;
-  /** Host-shared runtime generation active when this entry was imported (for opt-in slim plugins). */
-  hostSharedGen?: number;
   /** Built-in archive dependency spec active when this entry was imported (guarding coarse mtimes). */
   builtinSpec?: string | null;
   /** Nodes the plugin adds under the root. */
