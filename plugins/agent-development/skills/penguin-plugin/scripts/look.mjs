@@ -378,8 +378,13 @@ const IDS = {
 const judged = [];
 /** Measures the design of the page as it stands. */
 const designed = async (state, inFrame) => {
-  if (!designToo) return;
   const { found, looked, waiting } = await inFrame(`(${design})()`);
+  // An Agent is told of the one that people have named again and again.
+  if (!designToo) {
+    for (const { key, text } of found.filter((one) => one.key.startsWith("same-on-every-card")))
+      add(state, key, text);
+    return;
+  }
   judged.push({ state, looked, waiting, count: found.length });
   for (const { key, text, more } of found) add(state, key, text, more);
 };

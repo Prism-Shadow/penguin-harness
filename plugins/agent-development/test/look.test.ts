@@ -215,7 +215,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       `<div style="position:relative;height:60px;width:140px"><div style="position:absolute;inset:4px 0 auto;height:28px;overflow:hidden;background:#cde">Meeting with the harbour master about the pier</div></div>`,
       `<div class="scroll"><table><tr>${wide}<tr>${wide}<tr>${wide}</table></div>`,
       order("Chair with a headrest", "$1,608.70"),
-      `<div class="scroll" style="display:flex;gap:12px">${`<section class="card" style="flex:none"><h2>Open</h2><p>12 items</p></section>`.repeat(6)}</div>`,
+      `<div class="scroll" style="display:flex;gap:12px">${["Tea", "Rope", "Oil", "Nails", "Salt", "Wax"].map((name, i) => `<section class="card" style="flex:none"><h2>${name}</h2><p>${i + 7} items</p></section>`).join("")}</div>`,
       `<pre class="card scroll">const value = "a line of code that is a good deal longer than its box";</pre>`,
       `<div style="width:300px;max-width:100%;height:20px;background:#ddd"><div style="width:60px;height:20px;background:#cde;white-space:nowrap">Harbour master, 12 h</div></div>`,
       `<div style="position:relative;width:120px"><button>Letters</button><span style="position:absolute;left:62px;top:-9px;padding:0 5px;border-radius:9px;background:#a00;color:#fff;font-size:12px">3</span></div>`,
@@ -259,6 +259,25 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     ]);
     expect(cut.out).toMatch(/<canvas> .*is cut off by the lower edge at 1280 × 800.*\[chart-cut\]/);
     expect(cut.out).toMatch(/<form> .*runs on below the edge.*\[half-empty\]/);
+    const far = await look([
+      "--url",
+      page(
+        `<header><h1>Rounds</h1><button>Save</button></header><section><label>Place <input></label>
+         <label>Day <input></label></section>`,
+        `header{display:flex;justify-content:space-between} section{margin-top:300px}`,
+      ),
+    ]);
+    expect(far.out).toMatch(/<section> .*has fields and no button near them.*\[send-far-away\]/);
+    const tall = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><ul>${["Harbour", "Station", "Old mill"].map((name) => `<li><b>${name}</b><br>Open<br>Friday<br>Ten</li>`).join("")}</ul>`,
+        `ul{list-style:none;padding:0} li{padding:50px 0}`,
+      ),
+    ]);
+    expect(tall.out).toMatch(
+      /<li> .*a window of 1280 × 800 holds 4\.\d rows: 5 at least.*\[few-rows\]/,
+    );
     const sound = await look([
       "--url",
       page(

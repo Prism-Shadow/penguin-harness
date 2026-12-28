@@ -133,6 +133,43 @@ export function firstView() {
       cut,
       `is cut off by the lower edge at ${W} × ${H}: it ends at ${Math.round(box(cut).bottom)} px. A chart is read whole: make it lower, or put it beside what stands above it.`,
     );
+  // The list people came for, and how many of its rows a window holds.
+  const [main] = lists
+    .filter(({ rows: [row] }) => row.width >= W * 0.4 && row.top < H)
+    .toSorted((a, b) => b.rows.length - a.rows.length);
+  if (main && charts.length === 0 && !fields.some((el) => box(el).top < H)) {
+    const { rows } = main;
+    const pitch = (rows.at(-1).bottom - rows[0].top) / rows.length;
+    const room = (H - rows[0].top) / pitch;
+    const least = phone ? 2.8 : 4.6;
+    if (rows.at(-1).top > rows[0].top && room < least)
+      add(
+        "few-rows",
+        main.first,
+        `is ${Math.round(pitch)} px high and the list begins at ${Math.round(rows[0].top)} px, so a window of ${W} × ${H} holds ${room.toFixed(1)} rows: ${phone ? 3 : 5} at least. Put the facts of a row into one line, leave out what every row says, and move what stands over the list beside it.`,
+      );
+  }
+  // Fields that stand open on the page, and the button that sends them.
+  const groups = new Set(fields.map((el) => el.closest("form") ?? el.closest("section") ?? el));
+  for (const group of groups) {
+    const own = fields.filter((el) => el === group || group.contains(el));
+    // One field alone may work as it is typed into: a filter, a search.
+    if (own.length < 2 && !own[0].matches("textarea")) continue;
+    const mine = own.map(box);
+    const last = mine.toSorted((a, b) => a.bottom - b.bottom).at(-1);
+    const near = all.some((el) => {
+      if (!el.matches("button:not([aria-pressed]), input[type=submit]") || !words(el)) return false;
+      const b = box(el);
+      const apart = Math.max(b.left - last.right, last.left - b.right);
+      return b.bottom > last.top - 60 && b.top < last.bottom + 160 && apart < 80;
+    });
+    if (!near)
+      add(
+        "send-far-away",
+        group,
+        `has fields and no button near them. The button that sends them stands right under the last field, not in the title row.`,
+      );
+  }
   // One column that ends early, beside one that runs on below the edge.
   const ends = (el) =>
     Math.max(
