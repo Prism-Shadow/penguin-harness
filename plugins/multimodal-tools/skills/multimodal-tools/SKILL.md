@@ -33,7 +33,7 @@ A local file goes in only through `--image`, `--audio` or `--ref`, and generated
 
 When the person wants an image or a video based on others ("like this one", "keep this character", "change the background of this photo", "make this picture move"), give each to `t2i` or `t2v` with `--ref <file>` or `--ref-url <https URL>`: up to 8, PNG, JPEG, GIF or WebP, files first, each in the order given. An image the person sent is named in their message by an `[attached image: <path>]` line: pass that path. If the command answers that the model does not take reference images, tell the person what it said and offer to generate from the prompt alone; never drop the references without saying so.
 
-The person does not see a generated file by itself: give its path, or show it in your reply. Image Studio starts a Session for each brief and shows the images that Session's runs generated, so when it asks for an image, run `penguin tools t2i '<brief>' --aspect-ratio <ratio> --out image-studio --json` in that Session.
+The person does not see a generated file by itself: name its path in your reply. Image Studio starts a Session for each brief and shows the images that Session's runs generated, so when it asks for an image, run `penguin tools t2i '<brief>' --aspect-ratio <ratio> --out image-studio --json` in that Session.
 
 A run waits for its result. A long one (a video, often) goes on in the Session after a few minutes and prints its run id; `--detach` returns that id at once. Check it with `penguin tools status <id> --json`, save its files with `penguin tools status <id> --out <dir>` once it is completed, and stop it with `penguin tools cancel <id>`. Reuse the id rather than starting the same request again.
 
