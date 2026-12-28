@@ -294,18 +294,18 @@ export function RequestsChart({
                 ? {
                     domain: [0, counts.at(-1)!],
                     ticks: counts,
-                    width: 32,
                   }
                 : measure === "tokens"
-                  ? { tickFormatter: (v: number) => humanizeTokens(Math.round(v)), width: 44 }
+                  ? { tickFormatter: (v: number) => humanizeTokens(Math.round(v)) }
                   : {
                       domain: [0, Math.max(1e-9, cost.ticks.at(-1)!)],
                       ticks: cost.ticks,
                       tickFormatter: cost.label,
-                      width: 56,
                     })}
               tickLine={false}
               axisLine={false}
+              // As wide as its longest label: a small amount has more decimals, a larger text wider ones.
+              width="auto"
             />
             {rated && rateAxis()}
             {axisBreaks(buckets, breaks)}
@@ -497,7 +497,7 @@ export function TokenBarChart({
               tickFormatter={(v: number) => humanizeTokens(Math.round(v))}
               tickLine={false}
               axisLine={false}
-              width={44}
+              width="auto"
             />
             {rateAxis()}
             {axisBreaks(buckets, breaks)}

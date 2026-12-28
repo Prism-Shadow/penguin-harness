@@ -57,8 +57,8 @@ export function rateAxis() {
       tickFormatter={(v: number) => `${v}%`}
       tickLine={false}
       axisLine={false}
-      // Room for "100%" whole at the widest tick face, so the svg's edge never cuts its percent sign.
-      width={44}
+      // "100%" whole at every text size: the svg's edge never cuts its percent sign.
+      width="auto"
     />
   );
 }

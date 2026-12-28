@@ -98,8 +98,6 @@ export function TrendChart({
           accessibilityLayer
           aria-label={label}
           data={rows}
-          // right 32 + the 56px money axis = the siblings' 44 + 44 (count axis + rate axis), so
-          // two charts in one row share their plot width and their date ticks.
           margin={{ top: 8, right: 32, bottom: 0, left: 0 }}
         >
           <CartesianGrid vertical={false} />
@@ -110,7 +108,8 @@ export function TrendChart({
             tickFormatter={(v: number) => axisMoney(v)}
             tickLine={false}
             axisLine={false}
-            width={56}
+            // As wide as its longest label: a small amount has more decimals, a larger text wider ones.
+            width="auto"
             includeHidden
           />
           {axisBreaks(buckets, breaks)}

@@ -20,3 +20,4 @@ The Cost Center opens with one figure, what the chosen time cost, over one chart
 - Errors appear only when there are any.
 - "All time" is gone from the top: it was the chosen range under another name.
 - `GET /api/projects/:projectId/usage`: each entry of `byAgentSeries` and `byModelSeries` also has `tokens`, `cost` and `hasUncosted`, and `summary` has `before`, the span before the range.
+- The amounts beside the chart are shown whole, however small or large they are and at every text size, also in an organization's Finance. "$0.00125" used to lose its first character.
