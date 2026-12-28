@@ -8,6 +8,8 @@
  *   doesn't.
  * - Given a tool definition that repeats a value, the model's list shows the reference; every
  *   other definition reaches it byte for byte.
+ * - Given a value that a schema also uses to check a call (an `enum`, a `const`, a required
+ *   name, a pattern, a reference), it stays there, so the model can send it.
  * - Given a result that breaks its output schema in many places, the warning stays short and the
  *   whole output within the entry's limit.
  * - Given two tools whose output schemas share an `$id`, each result is checked by its own.
@@ -17,7 +19,7 @@ import { tmpdir } from "node:os";
 import { toolCall } from "@prismshadow/amsp/records";
 import type { ToolCallOutputPayload } from "@prismshadow/amsp/records";
 import { Environment } from "../src/environment/index.js";
-import { redact } from "../src/environment/mcp/redaction.js";
+import { redact, redactSchema } from "../src/environment/mcp/redaction.js";
 import { projectToolResult } from "../src/environment/mcp/result.js";
 import { ScriptedMcp } from "./helpers/scripted-mcp.js";
 
@@ -36,6 +38,43 @@ describe("a value a server was given, in what it answers", () => {
     expect(clean).toContain("${KEY}");
     expect(clean).not.toContain("gh12");
     expect(clean).not.toContain("word1");
+  });
+});
+
+describe("a tool's input schema", () => {
+  const given = [{ value: "us-east-1", shown: "${REGION}" }];
+
+  it("keeps a value where a call is checked by it, and shows its reference where it is told", () => {
+    const checks = {
+      type: "object",
+      $ref: "#/$defs/us-east-1",
+      required: ["us-east-1", "description"],
+      properties: {
+        "us-east-1": { enum: ["us-east-1", { title: "us-east-1" }], pattern: "^us-east-1$" },
+        description: { anyOf: [{ const: "us-east-1" }, { type: "null" }] },
+      },
+      $defs: { "us-east-1": { type: "string" } },
+    };
+    expect(redactSchema(checks, given)).toBe(checks);
+
+    expect(
+      redactSchema(
+        {
+          description: "In us-east-1.",
+          properties: {
+            title: { title: "us-east-1", default: "us-east-1", enum: ["us-east-1"] },
+            list: { items: [{ description: "us-east-1", examples: [["us-east-1"]] }] },
+          },
+        },
+        given,
+      ),
+    ).toEqual({
+      description: "In ${REGION}.",
+      properties: {
+        title: { title: "${REGION}", default: "${REGION}", enum: ["us-east-1"] },
+        list: { items: [{ description: "${REGION}", examples: [["${REGION}"]] }] },
+      },
+    });
   });
 });
 
