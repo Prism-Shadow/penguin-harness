@@ -6,7 +6,7 @@
  * texts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Environment } from "../src/environment/index.js";
@@ -74,7 +74,12 @@ function toolDef(name: string, extra: Partial<ToolDefinitionConfig> = {}): ToolD
 
 function commandToolConfig(): ToolConfig {
   return {
-    customTools: [toolDef("exec_command"), toolDef("input_command"), toolDef("kill_command")],
+    customTools: [
+      toolDef("exec_command"),
+      toolDef("input_command"),
+      toolDef("kill_command"),
+      toolDef("read_file", { permission: "r" }),
+    ],
     mcpServers: [],
   };
 }
@@ -438,27 +443,74 @@ describe("detaching an executing tool call", () => {
     expect(events[0]!.output).toContain("done");
   });
 
-  it("answers not_running for an unknown or finished call, and not_detachable for a tool with no background form", async () => {
+  it("moves a long input_command wait to the background: the process keeps running and reports its exit once", async () => {
     const { env } = await makeEnv();
-    expect(env.detachToolCall("call_nobody")).toBe("not_running");
-
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    // Promoted by its yield deadline, so nothing reports its exit yet: the model was polling.
     const launched = await runTool(env, "exec_command", {
-      cmd: "printf 'poll me\\n'; sleep 30",
-      run_in_background: true,
+      cmd: "printf 'start\\n'; sleep 0.3; printf 'poll me\\n'; sleep 0.8; printf 'finished\\n'",
+      yield_time_ms: 100,
     });
     const id = extractProcessId(launched.output);
-    // input_command only polls a process the registry already holds — there is nothing to
-    // hand back, so the call is refused rather than silently ending early.
+
     const polled = await runToolDetachedOn(
       env,
       "input_command",
-      { process_id: id, yield_time_ms: 1500 },
+      // A yield window far longer than the test: the early return can only be the detach.
+      { process_id: id, yield_time_ms: 60000 },
       (seen) => seen.includes("poll me"),
     );
-    expect(polled.detach).toBe("not_detachable");
+    expect(polled.detach).toBe("detached");
     expect(polled.status).toBe("completed");
+    expect(polled.completeOutputs).toBe(1);
+    expect(polled.output).not.toContain("[interrupted");
+    expect(polled.output).toContain(`${DETACHED_TOOL_NOTE_PREFIX} with process_id ${id}`);
+    expect(env.listBackgroundCommands().find((p) => p.processId === id)?.running).toBe(true);
+
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({ kind: "command", id, status: "completed" });
+    expect(events[0]!.output).toContain("finished");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(events).toHaveLength(1);
+  });
+
+  it("a moved poll of a run_in_background process still reports its exit exactly once", async () => {
+    const { env } = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const launched = await runTool(env, "exec_command", {
+      cmd: "printf 'poll me\\n'; sleep 0.5; printf 'finished\\n'",
+      run_in_background: true,
+    });
+    const id = extractProcessId(launched.output);
+    const polled = await runToolDetachedOn(
+      env,
+      "input_command",
+      { process_id: id, yield_time_ms: 60000 },
+      (seen) => seen.includes("poll me"),
+    );
+    expect(polled.output).toContain(DETACHED_TOOL_NOTE_PREFIX);
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({ kind: "command", id, status: "completed" });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(events).toHaveLength(1);
+  });
+
+  it("answers not_running for an unknown or finished call, and not_detachable for a tool with no background form", async () => {
+    const { env, dir } = await makeEnv();
+    expect(env.detachToolCall("call_nobody")).toBe("not_running");
+
+    await writeFile(path.join(dir, "note.txt"), "a line to read\n");
+    // A file read has no work to hand back, so the call is refused rather than silently
+    // ending early.
+    const read = await runToolDetachedOn(env, "read_file", { file_path: "note.txt" }, (seen) =>
+      seen.includes("a line to read"),
+    );
+    expect(read.detach).toBe("not_detachable");
+    expect(read.status).toBe("completed");
     // The call is over: its detach channel is gone with it.
-    expect(env.detachToolCall("call_input_command_detach")).toBe("not_running");
+    expect(env.detachToolCall("call_read_file_detach")).toBe("not_running");
   });
 });
 
@@ -647,14 +699,10 @@ describe("run_subagent run_in_background", () => {
     expect(events[0]!.output).toContain("answer to: long analysis task");
     expect(events[0]!.label).toBe("long analysis task");
 
-    // A follow-up round through input_subagent that outlives the poll window reports again
-    // on settle, carrying the text the window never delivered.
+    // A follow-up round through input_subagent returns at once and reports again on settle,
+    // carrying the answer the call never waited for.
     const input = createInputSubagentTool(SUB_INPUT_DEF, services);
-    const follow = await drive(input, {
-      subagent_id: id,
-      prompt: "second round",
-      yield_time_ms: 250,
-    });
+    const follow = await drive(input, { subagent_id: id, prompt: "second round" });
     expect(follow.status).toBe("completed");
     expect(follow.note).toContain("still running");
     await waitFor(() => gates.has("second round"));
@@ -697,11 +745,7 @@ describe("run_subagent run_in_background", () => {
 
     // The next MODEL-initiated round reports again (the watcher stayed armed).
     const input = createInputSubagentTool(SUB_INPUT_DEF, services);
-    const follow = await drive(input, {
-      subagent_id: id,
-      prompt: "model round",
-      yield_time_ms: 250,
-    });
+    const follow = await drive(input, { subagent_id: id, prompt: "model round" });
     expect(follow.status).toBe("completed");
     await waitFor(() => gates.has("model round"));
     gates.get("model round")!();
@@ -883,12 +927,79 @@ describe("run_subagent run_in_background", () => {
     );
     expect(res.note).toContain(DETACHED_TOOL_NOTE_PREFIX);
     // The standing sink attached at detach time carries that request to the user itself, so
-    // the note must not send the model off to poll for it (a run_in_background launch says
-    // nothing either; only the deadline promotion, which gets no standing sink, does).
+    // the note must not send the model off to poll for it (a run_in_background launch and a
+    // deadline promotion say nothing either).
     expect(res.note).not.toContain("poll to review");
     held = false;
     await waitFor(() => decisions.length === 1);
     expect(decisions[0]).toBe("allow");
+  });
+
+  it("a foreground run that outlives its window reports its completion as a notice, with no poll", async () => {
+    const manager = new SubagentSessionManager();
+    cleanups.push(() => manager.dispose());
+    const decisions: string[] = [];
+    let release!: () => void;
+    const parked = new Promise<void>((r) => (release = r));
+    const runner = runnerOf(async function* ({ approve }) {
+      // Still working when the window closes; its read-write tool asks only afterwards.
+      await parked;
+      const tc = withHop(toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }));
+      decisions.push(await approve!(tc as AmspRecord<ToolCallPayload>));
+      yield withHop(assistantText("found 12 TODOs"));
+    });
+    const events: BackgroundTaskDoneEvent[] = [];
+    const tool = createSubagentTool(SUB_DEF, {
+      subagentRunner: runner,
+      subagentSessions: manager,
+      backgroundDone: (e: BackgroundTaskDoneEvent) => events.push(e),
+    });
+    const res = await drive(
+      tool,
+      { prompt: "count the TODOs", yield_time_ms: 250 },
+      { ...CTX, approve: async () => "allow" },
+    );
+    // Promoted at the deadline, not moved by the user: the running note the web chip and the
+    // Trace readers parse, telling the model the result comes on its own.
+    expect(res.status).toBe("completed");
+    const id = extractSubagentId(res.note);
+    expect(res.note.startsWith(`[subagent running with subagent_id ${id};`)).toBe(true);
+    expect(res.note).toContain("[background_task_done]");
+    expect(res.note).not.toContain(DETACHED_TOOL_NOTE_PREFIX);
+
+    // Nobody polls. The child's approval still reaches the human through the launching call's
+    // callback, and its completion arrives once, labelled with the round's prompt.
+    release();
+    await waitFor(() => decisions.length === 1);
+    expect(decisions[0]).toBe("allow");
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({
+      kind: "subagent",
+      id,
+      status: "completed",
+      label: "count the TODOs",
+      output: "found 12 TODOs",
+    });
+  });
+
+  it("a foreground run waits one minute by default before moving to the background", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    cleanups.push(() => {
+      vi.useRealTimers();
+    });
+    const manager = new SubagentSessionManager();
+    cleanups.push(() => manager.dispose());
+    const runner = runnerOf(async function* ({ signal }) {
+      yield withHop(partialText("delta", "working"));
+      await new Promise<void>((r) => signal?.addEventListener("abort", () => r(), { once: true }));
+    });
+    const tool = createSubagentTool(SUB_DEF, { subagentRunner: runner, subagentSessions: manager });
+    let settled: { note: string } | undefined;
+    void drive(tool, { prompt: "long job" }).then((r) => (settled = r));
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(settled?.note).toContain("[subagent running with subagent_id");
   });
 
   it("input_subagent fails on an id this conversation never allocated (nothing to resume)", async () => {
@@ -1069,6 +1180,44 @@ describe("Session background notices", () => {
     expect(text).not.toContain("failed");
   });
 
+  it("a completed subagent's notice points at reusing that session; a failed one only names it", async () => {
+    const { environment, fire } = listenerEnvironment();
+    const session = new Session({
+      meta: META,
+      ...IMAGES,
+      bootstrap: async () => ({ llm: new ReplyLLM() }),
+      environment,
+    });
+    const done: BackgroundTaskDoneEvent = {
+      kind: "subagent",
+      id: "1a2b3c4d",
+      label: "count the TODOs",
+      status: "completed",
+      detail: "",
+      output: "7 TODO items.",
+    };
+    fire(done);
+    const text = (session.takeBackgroundNotices()[0]!.payload as TextPayload).text;
+    expect(parseBackgroundTaskDoneMessage(text)!.done).toMatchObject({
+      kind: "subagent",
+      id: "1a2b3c4d",
+    });
+    expect(text).toContain("7 TODO items.");
+    expect(text).toContain(
+      'reuse this session with input_subagent(subagent_id="1a2b3c4d", prompt=...)',
+    );
+    expect(text).toContain("preserves its conversation history and context");
+
+    // A failed run keeps its id visible but is not pushed for reuse; a command has nothing to reuse.
+    fire({ ...done, status: "failed", detail: "socket hang up" });
+    const failed = (session.takeBackgroundNotices()[0]!.payload as TextPayload).text;
+    expect(failed).toContain("(subagent_id 1a2b3c4d)");
+    expect(failed).not.toContain("reuse this session");
+    fire(DONE_EVENT);
+    const command = (session.takeBackgroundNotices()[0]!.payload as TextPayload).text;
+    expect(command).not.toContain("input_subagent");
+  });
+
   it("delivers a queued notice on the next run without a host signal for running tasks", async () => {
     const { environment, fire } = listenerEnvironment();
     const llm = new ReplyLLM();
@@ -1246,32 +1395,35 @@ function revivableRunner(gates: Map<string, () => void>): SubagentRunner {
   };
 }
 
-describe("input_subagent follow-up rounds that outlive the window", () => {
-  function setup() {
-    const manager = new SubagentSessionManager();
-    cleanups.push(() => manager.dispose());
-    const gates = new Map<string, () => void>();
-    const events: BackgroundTaskDoneEvent[] = [];
-    const tapped: AmspRecord[] = [];
-    const services = {
-      subagentRunner: revivableRunner(gates),
-      subagentSessions: manager,
-      backgroundDone: (e: BackgroundTaskDoneEvent) => events.push(e),
-      backgroundForward: (m: AmspRecord) => tapped.push(m),
-    };
-    const release = async (prompt: string): Promise<void> => {
-      await waitFor(() => gates.has(prompt));
-      gates.get(prompt)!();
-    };
-    return {
-      manager,
-      events,
-      tapped,
-      release,
-      run: createSubagentTool(SUB_DEF, services),
-      input: createInputSubagentTool(SUB_INPUT_DEF, services),
-    };
-  }
+/** A run_subagent / input_subagent pair over a revivable runner, with the host seams recorded. */
+function subagentToolsSetup() {
+  const manager = new SubagentSessionManager();
+  cleanups.push(() => manager.dispose());
+  const gates = new Map<string, () => void>();
+  const events: BackgroundTaskDoneEvent[] = [];
+  const tapped: AmspRecord[] = [];
+  const services = {
+    subagentRunner: revivableRunner(gates),
+    subagentSessions: manager,
+    backgroundDone: (e: BackgroundTaskDoneEvent) => events.push(e),
+    backgroundForward: (m: AmspRecord) => tapped.push(m),
+  };
+  const release = async (prompt: string): Promise<void> => {
+    await waitFor(() => gates.has(prompt));
+    gates.get(prompt)!();
+  };
+  return {
+    manager,
+    events,
+    tapped,
+    release,
+    run: createSubagentTool(SUB_DEF, services),
+    input: createInputSubagentTool(SUB_INPUT_DEF, services),
+  };
+}
+
+describe("messaging a subagent through input_subagent never blocks on its work", () => {
+  const setup = subagentToolsSetup;
   const textsOf = (messages: AmspRecord[]): string[] =>
     messages.map((m) => (m.payload as { text?: string }).text ?? "");
 
@@ -1304,7 +1456,7 @@ describe("input_subagent follow-up rounds that outlive the window", () => {
     };
     const follow = await drive(
       input,
-      { subagent_id: id, prompt: "guarded follow-up", yield_time_ms: 100 },
+      { subagent_id: id, prompt: "guarded follow-up" },
       { ...CTX, approve },
     );
     expect(follow.output).toContain(`[subagent ${id} resumed]`);
@@ -1329,30 +1481,164 @@ describe("input_subagent follow-up rounds that outlive the window", () => {
     expect(events).toHaveLength(2);
   });
 
-  it("a polled child reports only a follow-up round its call did not wait out", async () => {
+  it("a follow-up returns before the child finishes, and its round reports once as a notice", async () => {
     const { manager, events, release, run, input } = setup();
-    // Promoted when the launch window expired: the model polls this child, nothing reports.
+    // Promoted when the launch window expired: that round reports on its own, unpolled.
     const started = await drive(run, { prompt: "first", yield_time_ms: 100 });
     const id = extractSubagentId(started.note);
     await release("first");
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({ kind: "subagent", id, label: "first", status: "completed" });
     await waitFor(() => !manager.hasRunning());
 
-    // A follow-up that settles inside its window is this call's own result, never a notice.
-    const waited = drive(input, { subagent_id: id, prompt: "second", yield_time_ms: 3000 });
+    const follow = await drive(input, { subagent_id: id, prompt: "second" });
+    // Back before the child has even been let through its gate: nothing waited on the round.
+    expect(follow.status).toBe("completed");
+    expect(follow.output).toContain(`follow-up run started on subagent ${id}`);
+    expect(follow.output).not.toContain("answer to: second");
+    expect(follow.note).toContain(`still running with subagent_id ${id}`);
+    expect(follow.note).toContain("[background_task_done]");
+    expect(manager.hasRunning()).toBe(true);
+    expect(events).toHaveLength(1);
+
     await release("second");
-    const inside = await waited;
-    expect(inside.output).toContain("answer to: second");
-    expect(inside.note).toContain(`subagent idle with subagent_id ${id}`);
+    await waitFor(() => events.length === 2);
+    expect(events[1]).toMatchObject({ kind: "subagent", id, label: "second", status: "completed" });
+    expect(events[1]!.output).toContain("answer to: second");
     await new Promise((r) => setTimeout(r, 50));
+    expect(events).toHaveLength(2);
+  });
+
+  it("steering a running child returns at once; the round's approvals reach the human and it reports once", async () => {
+    const manager = new SubagentSessionManager();
+    cleanups.push(() => manager.dispose());
+    const steers: AmspRecord[][] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const runner: SubagentRunner = {
+      async spawn() {
+        return {
+          sessionId: HOP,
+          async *run({ approve }): AsyncGenerator<AmspRecord, null> {
+            await gate;
+            const decision = await approve?.(
+              toolCall({ name: "exec_command", arguments: "{}", toolCallId: "call_steered" }),
+            );
+            yield withHop(assistantText(`done (${decision}) after ${steers.length} steer(s)`));
+            return null;
+          },
+          steer(messages: AmspRecord[]) {
+            steers.push(messages);
+            return true;
+          },
+          dispose() {},
+        };
+      },
+    };
+    const events: BackgroundTaskDoneEvent[] = [];
+    const services = {
+      subagentRunner: runner,
+      subagentSessions: manager,
+      backgroundDone: (e: BackgroundTaskDoneEvent) => events.push(e),
+    };
+    const started = await drive(createSubagentTool(SUB_DEF, services), {
+      prompt: "long job",
+      yield_time_ms: 100,
+    });
+    const id = extractSubagentId(started.note);
+
+    const approvals: string[] = [];
+    const approve: ApproveFn = async (call) => {
+      approvals.push(call.payload.tool_call_id);
+      return "allow";
+    };
+    const res = await drive(
+      createInputSubagentTool(SUB_INPUT_DEF, services),
+      { subagent_id: id, prompt: "also check the tests" },
+      { ...CTX, approve },
+    );
+    expect(res.status).toBe("completed");
+    expect(res.output).toContain(`steering message queued for subagent ${id}`);
+    expect(res.note).toContain("[background_task_done]");
+    expect(steers).toHaveLength(1);
     expect(events).toHaveLength(0);
 
-    const follow = await drive(input, { subagent_id: id, prompt: "third", yield_time_ms: 100 });
-    expect(follow.note).toContain(`still running with subagent_id ${id}`);
-    await release("third");
+    // The call is long over when the child asks: the request goes to the human through the
+    // sink the message left behind, not to a poll that may never come.
+    release();
     await waitFor(() => events.length === 1);
-    expect(events[0]).toMatchObject({ kind: "subagent", id, label: "third", status: "completed" });
-    expect(events[0]!.output).toContain("answer to: third");
+    expect(approvals).toEqual(["call_steered"]);
+    // Labelled with the round's own work, which the steering only redirected.
+    expect(events[0]).toMatchObject({
+      kind: "subagent",
+      id,
+      label: "long job",
+      status: "completed",
+    });
+    expect(events[0]!.output).toContain("done (allow) after 1 steer(s)");
+  });
+});
+
+describe("moving an input_subagent wait to the background", () => {
+  /** Detaches the call shortly after it starts waiting — the user's click on the running card. */
+  function detachSoon(): AbortSignal {
+    const detach = new AbortController();
+    const timer = setTimeout(() => detach.abort(), 50);
+    cleanups.push(() => clearTimeout(timer));
+    return detach.signal;
+  }
+
+  it("ends a long wait on a polled child at once; the child keeps running and its completion arrives as a notice", async () => {
+    const { manager, events, release, run, input } = subagentToolsSetup();
+    // Promoted when its launch window expired: nothing reports this round, the model polls it.
+    const started = await drive(run, { prompt: "count the TODOs", yield_time_ms: 100 });
+    const id = extractSubagentId(started.note);
+
+    const startedAt = Date.now();
+    const res = await drive(
+      input,
+      // A yield window far longer than the test: returning at all means the detach ended it.
+      { subagent_id: id, prompt: "", yield_time_ms: 60000 },
+      { ...CTX, approve: allow, detachSignal: detachSoon() },
+    );
+    expect(Date.now() - startedAt).toBeLessThan(5000);
+    // Not an interruption: the call completes, and the note marks it as moved by the user.
+    expect(res.status).toBe("completed");
+    expect(res.note).toContain(`${DETACHED_TOOL_NOTE_PREFIX} with subagent_id ${id}`);
+    expect(res.note).toContain("[background_task_done]");
+    expect(manager.hasRunning()).toBe(true);
+    expect(events).toHaveLength(0);
+
+    await release("count the TODOs");
+    await waitFor(() => events.length === 1);
+    // Labelled with the work the round was doing, not with the (empty) poll.
+    expect(events[0]).toMatchObject({
+      kind: "subagent",
+      id,
+      label: "count the TODOs",
+      status: "completed",
+    });
+    expect(events[0]!.output).toContain("answer to: count the TODOs");
     await new Promise((r) => setTimeout(r, 50));
     expect(events).toHaveLength(1);
+  });
+
+  it("a wait whose child settles before the move lands returns the answer as usual", async () => {
+    const { manager, release, run, input } = subagentToolsSetup();
+    const started = await drive(run, { prompt: "quick", yield_time_ms: 100 });
+    const id = extractSubagentId(started.note);
+    await release("quick");
+    await waitFor(() => !manager.hasRunning());
+    // Already idle: a detach that fires now finds nothing left to move.
+    const detach = new AbortController();
+    detach.abort();
+    const res = await drive(
+      input,
+      { subagent_id: id, prompt: "", yield_time_ms: 60000 },
+      { ...CTX, detachSignal: detach.signal },
+    );
+    expect(res.output).toContain("answer to: quick");
+    expect(res.note).not.toContain(DETACHED_TOOL_NOTE_PREFIX);
+    expect(res.note).toContain(`subagent idle with subagent_id ${id}`);
   });
 });

@@ -3,14 +3,15 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 /**
  * Merge queue: lets multiple concurrent producers push AmspRecord entries; a single
  * consumer pulls and yields them in push order. Finishes once all producers are done and
- * the queue is drained. It is the engine's merge point for a turn's concurrent streams
+ * the queue is drained. It is the engine's merge point for a request's concurrent streams
  * (the LLM consumer plus N tool executions — see /docs/message-flow § "The merge point:
- * MergeQueue"), and the same pump turns a context opener's published records into live
- * yields (see `pumpOpener`): the engine's post-compaction `openNextContext` and the Session's
- * first-run bootstrap deliver through one mechanism.
+ * MergeQueue"), and the same queue turns the records the Session's first-run bootstrap
+ * publishes into live yields (see `pumpOpener`).
  */
 export class MergeQueue {
   private items: AmspRecord[] = [];
+  /** Index of the next item to take: taking advances it instead of shifting the array, so a long backlog costs nothing per item. */
+  private head = 0;
   private producers = 0;
   private wake: (() => void) | null = null;
 
@@ -39,10 +40,28 @@ export class MergeQueue {
     }
   }
 
+  /** Takes the next message if one is already queued, without waiting; undefined when none is. */
+  poll(): AmspRecord | undefined {
+    if (this.head === this.items.length) return undefined;
+    const msg = this.items[this.head]!;
+    this.head += 1;
+    // Drop what was taken: at once when the queue runs empty, else whenever the taken part
+    // is both long and at least half of the array, which keeps the cost amortized constant.
+    if (this.head === this.items.length) {
+      this.items = [];
+      this.head = 0;
+    } else if (this.head >= 1024 && this.head * 2 >= this.items.length) {
+      this.items = this.items.slice(this.head);
+      this.head = 0;
+    }
+    return msg;
+  }
+
   /** Takes the next message; waits if empty but producers remain; returns null if empty and no producers remain. */
   async next(): Promise<AmspRecord | null> {
     for (;;) {
-      if (this.items.length > 0) return this.items.shift()!;
+      const msg = this.poll();
+      if (msg !== undefined) return msg;
       if (this.producers === 0) return null;
       await new Promise<void>((resolve) => {
         this.wake = resolve;
@@ -57,8 +76,7 @@ export class MergeQueue {
  * moment it is published, the queue closes when the opener settles, and the opener's outcome
  * is `result`. A rejection is deferred to that promise (never reported as unhandled while the
  * queue is still being drained), so the caller pumps the queue to its end, then awaits
- * `result`. The engine's post-compaction open and the Session's first-run bootstrap are the
- * two pumps.
+ * `result`. The Session's first-run bootstrap is pumped this way.
  */
 export function pumpOpener<T>(open: (emit: (msg: AmspRecord) => void) => T | Promise<T>): {
   queue: MergeQueue;

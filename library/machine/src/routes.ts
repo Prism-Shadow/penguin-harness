@@ -320,7 +320,12 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
     return c.json(state(c));
   });
 
-  app.get("/", (c) => c.json(state(c)));
+  // An attempt whose moment passed while this process's timers ran late (a sleep, a throttled
+  // App) runs now: the list answered says it runs, not that it waits on a moment gone by.
+  app.get("/", (c) => {
+    deps.machines.catchUp();
+    return c.json(state(c));
+  });
 
   // Probing is a POST because it spends ssh round trips — a GET that spawns processes is a
   // GET a proxy or a prefetch may fire on its own. The page drives the schedule, so nothing

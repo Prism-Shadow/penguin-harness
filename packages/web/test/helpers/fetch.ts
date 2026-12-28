@@ -63,6 +63,59 @@ export function stubFetch(handler: FetchHandler = () => apiError(404, "not_found
   };
 }
 
+/**
+ * Routes the page's XMLHttpRequests through the same fake, for the one caller that needs XHR's
+ * upload progress (lib/attachment-tray stage-upload.ts): each `send` is one request on the stubbed
+ * `fetch`, recorded and answered like any other, its body reported as fully sent once answered.
+ * Call after {@link stubFetch}; the config's `unstubGlobals` puts the real one back.
+ */
+export function routeXhrToFetch(): void {
+  class FetchBackedXhr {
+    status = 0;
+    responseText = "";
+    readonly upload: { onprogress: ((event: ProgressEvent) => void) | null } = {
+      onprogress: null,
+    };
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    #method = "GET";
+    #url = "";
+    #aborted = false;
+    open(method: string, url: string): void {
+      this.#method = method;
+      this.#url = url;
+    }
+    setRequestHeader(): void {}
+    abort(): void {
+      if (this.#aborted) return;
+      this.#aborted = true;
+      this.onabort?.();
+    }
+    send(body?: Blob | string | null): void {
+      void (async () => {
+        try {
+          const res = await fetch(this.#url, { method: this.#method, body: body ?? null });
+          const text = await res.text();
+          if (this.#aborted) return;
+          const total = body instanceof Blob ? body.size : 0;
+          this.upload.onprogress?.({
+            lengthComputable: true,
+            loaded: total,
+            total,
+          } as ProgressEvent);
+          this.status = res.status;
+          this.responseText = text;
+          this.onload?.();
+        } catch {
+          if (!this.#aborted) this.onerror?.();
+        }
+      })();
+    }
+  }
+  vi.stubGlobal("XMLHttpRequest", FetchBackedXhr);
+}
+
 function parseBody(body: RequestInit["body"]): unknown {
   if (typeof body !== "string") return body ?? undefined;
   try {

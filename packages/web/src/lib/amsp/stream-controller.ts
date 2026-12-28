@@ -46,6 +46,7 @@ import {
   type AmspRecord,
   type ToolCallPayload,
 } from "@prismshadow/amsp";
+import { parseUserSteeringText } from "@prismshadow/amsp/markers";
 
 import type {
   ApprovalReason,
@@ -60,6 +61,7 @@ import type {
   SessionStatus,
 } from "@prismshadow/penguin-server/api";
 import type { HistoryStreamQuery } from "../../api/sse";
+import { createPendingSteering } from "./pending-steering";
 import { BodyCache, foldedItems, takeHeldBodies } from "../history/folded-bodies";
 import { readBody, readHistory } from "../history/history-read";
 import type { HistoryRead, OpenBody, OpenHistory } from "../history/history-read";
@@ -107,6 +109,19 @@ function parseEventId(id: string): { epoch: string; seq: number } | null {
   return { epoch: id.slice(0, sep), seq };
 }
 
+/** Whether the record is the main session's delivered steering message (a whole `[user_steering]` user text). */
+function isDeliveredSteering(msg: AmspRecord): boolean {
+  if (msg.origin !== undefined && msg.origin.length > 0) return false;
+  if (msg.type !== "model_msg" || isPartialPayload(msg.payload)) return false;
+  const p = msg.payload as { type?: string; role?: string; text?: unknown };
+  return (
+    p.type === "text" &&
+    p.role === "user" &&
+    typeof p.text === "string" &&
+    parseUserSteeringText(p.text) !== null
+  );
+}
+
 /**
  * Initial (tail) window size, in message-bearing units — one unit = one Task, opened by
  * a user prompt (the server's cut rule; see MessagesPageInfo). A conversation opens on its
@@ -128,6 +143,14 @@ export const FIRST_PAINT_BYTES = 64 * 1024;
 
 /** Scroll-up backfill window size: each scroll to the top adds 20 more Q&A pairs. */
 export const OLDER_UNITS = 20;
+
+/**
+ * How much history the page loads by itself. The backfill after the first paint, and a scroll
+ * near the top, stop once the windows on screen (the tail and every older one) weigh this much;
+ * past it each older window loads on request, from the row's Load earlier. The Task count alone
+ * cannot bound it: a window from the middle of a Task too large for one page counts no Task.
+ */
+export const HISTORY_AUTO_LOAD_BYTES = 16 * 1024 * 1024;
 
 /**
  * Item-id space reserved per prepended window. The live model numbers its items upward
@@ -160,8 +183,6 @@ export interface StreamControllerDeps {
   onTaskState: (state: SessionStatus) => void;
   /** Queued follow-up count carried on task_state events (absent on old servers -> 0). */
   onQueuedFollowUps?: (count: number) => void;
-  /** Undelivered steering messages carried on task_state events (absent = none): keeps the composer's "steering queued" hint alive across reloads. */
-  onPendingSteering?: (items: PendingSteeringInfo[]) => void;
   /** Steering a finished run never delivered: the composer takes it back into its draft. */
   onReturnedSteering?: (items: PendingSteeringInfo[]) => void;
   /** Queued follow-up tasks carried on task_state events (absent = none): each entry's content + recall handle, alongside the count. */
@@ -173,6 +194,8 @@ export interface StreamControllerDeps {
   onError: (message: string | null, cause?: unknown) => void;
   /** View model content changed (triggers a re-render). */
   onModelChange: () => void;
+  /** How much history loads by itself (HISTORY_AUTO_LOAD_BYTES when absent). */
+  autoLoadBytes?: number;
   /** Pending-approvals table changed. */
   onPendingChange: () => void;
   /** Auto-generated title pushed by the server (for updating the Session list in place). */
@@ -199,6 +222,11 @@ export interface OlderHistoryState {
    * fits the first 20 Tasks looks as it always has, with no marker).
    */
   beyondTail: boolean;
+  /**
+   * Older history exists but does not load by itself: the windows on screen reached
+   * HISTORY_AUTO_LOAD_BYTES, so the next one loads on request (loadOlder), one per request.
+   */
+  held: boolean;
 }
 
 /**
@@ -231,7 +259,15 @@ export interface StreamController {
   readonly older: OlderHistoryState;
   readonly transfer: HistoryTransfer;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
-  /** Load history for the first time (called once after connect-first): the first paint, then older windows up to TAIL_UNITS Tasks. */
+  /**
+   * Steering sent into the running Task and not yet delivered, oldest first: the composer's
+   * queued tray lists them, each until its delivered bubble takes its place (pending-steering.ts).
+   * Changes arrive with the model's (`onModelChange`), so the two are drawn in one update.
+   */
+  readonly pendingSteering: readonly PendingSteeringInfo[];
+  /** This page took a queued steering message back (recalled or interrupted): its row leaves now. */
+  forgetSteering: (steerId: string) => void;
+  /** Load history for the first time (called once after connect-first): the first paint, then older windows up to TAIL_UNITS Tasks or HISTORY_AUTO_LOAD_BYTES. */
   load: () => Promise<void>;
   /** Retry entry point after a history load failure (keeps the buffer, refetches history). */
   retry: () => Promise<void>;
@@ -259,6 +295,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   const pending = new Map<string, PendingApproval>();
 
   let model = createStreamModel(localDecisions);
+  const steering = createPendingSteering();
   let disposed = false;
   let phase: "buffering" | "live" = "buffering";
   let buffer: BufferedEvent[] = [];
@@ -289,12 +326,24 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   let tailStartCursor: string | null = null;
   /** The live tail window's page as it was read: the seeds of a window cut at its start. */
   let tailPage: MessagesPageInfo | undefined;
+  /**
+   * The page of the oldest frozen window (undefined: none, the tail is the oldest). Whether the
+   * window prepended next must leave its last Task open depends on it (see freeze).
+   */
+  let prefixHeadPage: MessagesPageInfo | undefined;
+  const autoLoadBytes = deps.autoLoadBytes ?? HISTORY_AUTO_LOAD_BYTES;
+  /** Bytes of the tail window as read, and of every frozen window before it. */
+  let tailBytes = 0;
+  let prefixBytes = 0;
   const older: OlderHistoryState = {
     hasMore: false,
     loading: false,
     error: null,
     errorCause: null,
     beyondTail: false,
+    get held() {
+      return this.hasMore && tailBytes + prefixBytes >= autoLoadBytes;
+    },
   };
   /** Outline entries before the OLDEST loaded window (the outline's numbering offset). */
   let outlineOffset = 0;
@@ -404,9 +453,11 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     prefixSubagents = new Map();
     prependCount = 0;
     prefixUnits = 0;
+    prefixBytes = 0;
     nextBefore = null;
     tailStartCursor = null;
     tailPage = undefined;
+    prefixHeadPage = undefined;
     older.hasMore = false;
     older.loading = false;
     older.error = null;
@@ -659,6 +710,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   };
 
   const feedRecord = (msg: AmspRecord, dedup: Set<string> | null): void => {
+    // Before the dedup below: a delivery already in the history window still settles the
+    // queued row it replaces, it just draws nothing new.
+    const delivered = isDeliveredSteering(msg);
+    const replacing = steering.record(delivered);
     adoptEarlierChild(msg.origin);
     // The SDK has already produced an approval_decision: sync the pending-approvals table (keyed by the origin composite key).
     if (isEventMessage(msg) && msg.payload.type === "approval_decision") {
@@ -673,6 +728,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     }
     noteChildRecord(msg);
     pushMessage(model, msg, now());
+    // The steering item the record just made (the reducer leaves it open for its images).
+    if (replacing && model.openSteering !== null) model.openSteering.replacesPending = true;
     releaseIfNew(msg);
   };
 
@@ -713,10 +770,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         streamStatus = ev.state;
         deps.onTaskState(ev.state);
         deps.onQueuedFollowUps?.(ev.queued ?? 0);
-        deps.onPendingSteering?.(ev.pendingSteering ?? []);
         deps.onReturnedSteering?.(ev.returnedSteering ?? []);
         deps.onPendingFollowUps?.(ev.pendingFollowUps ?? []);
         deps.onSubagents?.(ev.subagents ?? []);
+        // In stream order with the records, unlike the input-area fields above: a queued row
+        // hands over to its record's bubble in the same update (pending-steering.ts).
+        if (steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle")) deps.onModelChange();
         if (ev.state === "idle") {
           // Task ended (or the snapshot confirms idle): finalize the current Task's stats.
           // The main session's approvals converged server-side with the run; a subagent
@@ -900,14 +959,16 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         tailPage = res.page;
       } else if (bridged !== null) {
         // The tail moved on: the windows between join the earlier ones, after them.
-        for (const w of bridged) {
-          const m = freeze(w, w.page!);
+        prefixHeadPage ??= bridged[0]?.page;
+        for (const [i, w] of bridged.entries()) {
+          const m = freeze(w, w.page!, bridged[i + 1]?.page ?? res.page);
           takeOverLiveChildren(m, w.messages);
           prefixItems = [...prefixItems, ...m.items];
           // The server's count of the whole window, the part before the cut included: that part
           // is the earlier windows' already, so the sum can only exceed what is on screen — and
           // a bridge keeps everything that was, so no backfill is owed after it either way.
           prefixUnits += w.page!.units;
+          prefixBytes += w.bytes;
           prefixSubagents = new Map([...prefixSubagents, ...m.subagents]);
         }
         tailStartCursor = start;
@@ -919,6 +980,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       }
       // A window without a page is the whole transcript: nothing older to backfill.
       tailUnits = res.page?.units ?? 0;
+      tailBytes = res.bytes;
       const { messages, live, serverNowMs } = res;
       // Rebuild path: make the freshly-built model visible only now, atomically — the old model
       // stayed on screen throughout the refetch above (see rebuild). Initial load / retry pass no
@@ -970,14 +1032,23 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     }
   };
 
-  /** A window as a frozen model of its own: a fresh negative id base, priors seeded, its last Task closed. */
-  const freeze = (w: HistoryWindow, page: MessagesPageInfo): StreamModel => {
+  /**
+   * A window as a frozen model of its own: a fresh negative id base, priors seeded, its last
+   * Task closed — unless the window after it (`next`) starts partway into that Task (the server
+   * split a Task too large for one page): that window carries the Task on and closes it, so this
+   * one draws no stats row of its own for half of it.
+   */
+  const freeze = (
+    w: HistoryWindow,
+    page: MessagesPageInfo,
+    next: MessagesPageInfo | undefined,
+  ): StreamModel => {
     prependCount += 1;
     const m = createStreamModel(localDecisions);
     m.nextItemId = -prependCount * PREPEND_ID_SPAN;
     seedHistoryWindow(m, page, deps.sessionId);
     pushMessages(m, w.messages, now(), null);
-    finalizeHistory(m);
+    if (next?.taskStartedAt === undefined) finalizeHistory(m);
     return m;
   };
 
@@ -1012,10 +1083,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       // A before-request against a server without windowing support would return the
       // full transcript with no envelope; prepending that would duplicate history.
       if (res.page === undefined) throw new Error("windowed history not supported");
-      const m = freeze(res, res.page);
+      const m = freeze(res, res.page, prefixHeadPage ?? tailPage);
+      prefixHeadPage = res.page;
       takeOverLiveChildren(m, res.messages);
       prefixItems = [...m.items, ...prefixItems];
       prefixUnits += res.page.units;
+      prefixBytes += res.bytes;
       // Child sessions live in exactly one window (a spawn is contained in its Task),
       // so the merge is disjoint; newer windows' entries win defensively on a clash.
       const mergedSubagents = new Map(m.subagents);
@@ -1045,19 +1118,26 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
 
   /**
    * After a first paint (or a rebuild that took a new baseline): older windows, each asking for
-   * the units still missing, until TAIL_UNITS are on screen or the beginning is reached. The
+   * the units still missing, until TAIL_UNITS are on screen, the windows on screen weigh
+   * HISTORY_AUTO_LOAD_BYTES (older.held), or the beginning is reached. The
    * whole run is one loading state — the older row says one thing from its start to its end,
    * never flipping between windows. Stops at the first window that does not land (a failure
    * shows on the older row and is retried from there; a newer epoch supersedes it).
    */
   const backfill = async (currentEpoch: number): Promise<void> => {
-    if (disposed || currentEpoch !== epoch || !older.hasMore) return;
+    if (disposed || currentEpoch !== epoch || !older.hasMore || older.held) return;
     if (unitsOnScreen() >= TAIL_UNITS) return;
     backfilling = true;
     older.loading = true;
     deps.onModelChange();
     try {
-      while (!disposed && currentEpoch === epoch && older.hasMore && unitsOnScreen() < TAIL_UNITS) {
+      while (
+        !disposed &&
+        currentEpoch === epoch &&
+        older.hasMore &&
+        !older.held &&
+        unitsOnScreen() < TAIL_UNITS
+      ) {
         if (!(await loadOlderWindow(TAIL_UNITS - unitsOnScreen(), true))) break;
       }
     } finally {
@@ -1207,6 +1287,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     get pendingApprovals(): ReadonlyMap<string, PendingApproval> {
       return pending;
     },
+    get pendingSteering(): readonly PendingSteeringInfo[] {
+      return steering.shown;
+    },
+    forgetSteering: (steerId) => {
+      if (!disposed && steering.forget(steerId)) deps.onModelChange();
+    },
     load: () => {
       epoch += 1;
       return load(epoch, undefined, { query: firstPaint(true) });
@@ -1273,7 +1359,6 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           streamStatus = ev.state;
           deps.onTaskState(ev.state);
           deps.onQueuedFollowUps?.(ev.queued ?? 0);
-          deps.onPendingSteering?.(ev.pendingSteering ?? []);
           deps.onReturnedSteering?.(ev.returnedSteering ?? []);
           deps.onPendingFollowUps?.(ev.pendingFollowUps ?? []);
         }

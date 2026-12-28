@@ -8,6 +8,13 @@
  *   list shows the change.
  * - The footer's verb is Save on a saved model and Add on a new one; it waits until something
  *   changed and nothing is wrong.
+ * - Saved models show input badges only. Fast mode stays editable where supported.
+ * - Only a new model offers input switches. Add never probes them, and an untouched audio
+ *   switch sends no override. Switching back off explicitly sends false.
+ * - Detect tests the draft connection once per click, applies only definitive answers and
+ *   ignores replies for an old connection, even while another probe is pending.
+ * - With no protocol selected, a custom id uses the same compatible route for Detect and Add.
+ *   Changing the route drops completed answers but preserves manual choices.
  * - A wrong field inside the folded Details opens the fold, so Save is never held by an error
  *   out of view.
  * - Closing with edits asks first: "keep editing" keeps the dialog and the draft, "discard"
@@ -32,8 +39,15 @@
  * - An API key, base URL or protocol that differs from the fetch's hides the list and writes
  *   nothing; put back, the list returns with its ticks and nothing is fetched; a fetch with the
  *   new value sends it.
- * - An endpoint that cannot list models, a listing that fails (with a reason or without), and a
- *   listing with nothing usable each say so in the dialog, show no list and write nothing.
+ * - An endpoint that cannot list models, a listing that fails (with a reason, without one, or as
+ *   a failed request), and a listing with nothing usable each say so in the dialog, pointing at
+ *   the model-ID box it opens below; they show no list and write nothing (issue #2193).
+ * - The typed model ids are added under the new group, each once, with the group's connection
+ *   written once; the result counts the repeats as skipped. Add waits for an id.
+ * - The box's connection test runs on the first typed id against the endpoint as typed, and
+ *   writes nothing.
+ * - An edited key keeps what was typed in the box; a listing that then lands hides the box and
+ *   offers the list.
  * - A model with no key anywhere names the variable its client reads when the server reports it
  *   set, and otherwise asks for a key; the key field is never left without a placeholder.
  * - The price fields say a model left without prices is not costed.
@@ -51,6 +65,7 @@ import type {
   EndpointModelListResponse,
   ModelInfo,
   ModelProtocolDetectResponse,
+  ModelTestRequest,
   ModelsResponse,
   ModelsUpdateRequest,
   ProjectSummary,
@@ -82,6 +97,7 @@ import {
   mount,
   pressEscape,
   run,
+  switchNamed,
   type,
   unmountAll,
   waitFor,
@@ -129,10 +145,10 @@ const deepseek = (envKeyMasked?: string) =>
   });
 
 /**
- * What POST models/list answers: the ids of a listing that succeeds, or the whole outcome as
- * the server reports it.
+ * What POST models/list answers: the ids of a listing that succeeds, the whole outcome as the
+ * server reports it, or "refused" for a request the server fails outright.
  */
-type Listing = string[] | EndpointModelListResponse;
+type Listing = string[] | EndpointModelListResponse | "refused";
 
 function modelsServer(
   models: ModelInfo[] = [ATLAS],
@@ -147,17 +163,26 @@ function modelsServer(
   const patches: ToolBindingUpdate[] = [];
   /** Every connection or speed test asked for (POST models/test), by model id. */
   const tests: string[] = [];
+  /** The same tests, as sent. */
+  const testBodies: ModelTestRequest[] = [];
   /** Every endpoint listing asked for (POST models/list), as sent. */
   const lists: EndpointModelListRequest[] = [];
   /** While set, a listing's answer waits for it. */
   let listGate: Promise<void> | null = null;
+  const inputProbes: { path: string; body: unknown }[] = [];
+  const inputAnswers: (Response | Promise<Response>)[] = [];
   let detection: ModelProtocolDetectResponse = { probes: [] };
   stubFetch((req) => {
     if (req.path === "/api/projects/p1/models/detect" && req.method === "POST") {
       return json(detection);
     }
+    if (req.method === "POST" && req.path.startsWith("/api/projects/p1/models/detect-")) {
+      inputProbes.push({ path: req.path, body: req.body });
+      return inputAnswers.shift() ?? apiError(500, "unexpected_probe");
+    }
     if (req.path === "/api/projects/p1/models/list" && req.method === "POST") {
       lists.push(req.body as EndpointModelListRequest);
+      if (listing === "refused") return apiError(500, "listing_broke", "the listing broke");
       const answer = json(Array.isArray(listing) ? { ok: true, models: listing } : listing);
       return listGate === null ? answer : listGate.then(() => answer);
     }
@@ -168,6 +193,7 @@ function modelsServer(
     if (req.path === "/api/projects/p1/models" && req.method === "GET") return json(table);
     if (req.path === "/api/projects/p1/models/test" && req.method === "POST") {
       tests.push((req.body as { modelId: string }).modelId);
+      testBodies.push(req.body as ModelTestRequest);
       return json({ ok: true, latencyMs: 820, ttftMs: 600 });
     }
     if (bindings && req.path === "/api/projects/p1/models/tool-bindings") {
@@ -223,12 +249,19 @@ function modelsServer(
     puts,
     patches,
     tests,
+    testBodies,
     lists,
+    inputProbes,
+    inputAnswers,
     respondToDetection: (response: ModelProtocolDetectResponse) => {
       detection = response;
     },
     refuseNext: () => {
       refuse = true;
+    },
+    /** What every later listing answers. */
+    serveListing: (next: Listing) => {
+      listing = next;
     },
     /** Holds every listing's answer until the returned release is called. */
     holdListing: () => {
@@ -395,6 +428,136 @@ describe("the model config dialog", () => {
     expect(dialogs()).toHaveLength(1);
     expect(field(en.models.modelId).value).toBe("nova-2");
     expect(card("nova-2")).toBeUndefined();
+    expect(server.inputProbes).toEqual([]);
+    expect(server.puts[0]!.models.find((m) => m.modelId === "nova-2")).not.toHaveProperty(
+      "audioInput",
+    );
+  });
+
+  it("shows only badges for saved custom inputs and keeps fast mode editable", async () => {
+    const server = await openModelsPage([{ ...ATLAS, vision: true, audio: true }]);
+    await editAtlas();
+    await click(button(en.models.details));
+    for (const badge of [en.models.visionBadge, en.models.audioBadge]) {
+      expect(card("Atlas")!.closest('[data-slot="card"]')!.textContent).toContain(badge);
+      expect(dialogs()[0]!.textContent).toContain(badge);
+    }
+    expect(hasButton(en.models.vision)).toBe(false);
+    expect(hasButton(en.models.audioInput)).toBe(false);
+    expect(hasButton(en.models.detectVision)).toBe(false);
+    expect(hasButton(en.models.detectAudio)).toBe(false);
+    expect(switchNamed(en.models.fastMode).disabled).toBe(false);
+    await type(field(en.models.displayName), "Atlas Prime");
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    expect(server.puts[0]!.models[0]).not.toHaveProperty("audioInput");
+    expect(server.inputProbes).toEqual([]);
+  });
+
+  async function addCustomModel() {
+    const server = await openModelsPage();
+    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
+    await type(field(en.models.modelId), "nova-2");
+    await type(field(en.models.baseUrl), "https://nova.example/v1");
+    return server;
+  }
+
+  it("adds a model with audio explicitly off without making a paid request", async () => {
+    const server = await addCustomModel();
+    const audio = switchNamed(en.models.audioInput);
+    expect(audio.getAttribute("aria-checked")).toBe("false");
+    await click(audio);
+    await click(audio);
+    await click(button(en.models.addAction));
+    await waitFor(() => server.puts.length === 1);
+    expect(server.inputProbes).toEqual([]);
+    expect(server.puts[0]!.models).toContainEqual(
+      expect.objectContaining({ modelId: "nova-2", audioInput: false }),
+    );
+  });
+
+  it("probes and adds an unknown custom id on the same compatible route", async () => {
+    const server = await addCustomModel();
+    server.respondToDetection({ detected: "openai-responses", probes: [] });
+    await type(field(en.models.apiKey), "sk-nova");
+    const body = {
+      provider: "custom",
+      modelId: "nova-2",
+      baseUrl: "https://nova.example/v1",
+      clientType: "openai-responses",
+      apiKey: "sk-nova",
+    };
+    server.inputAnswers.push(json({ outcome: "supported" }), json({ outcome: "unsupported" }));
+    await click(switchNamed(en.models.vision));
+    await click(button(en.models.detectAudio));
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("true");
+    expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("true");
+    await click(button(en.models.detectVision));
+    expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("false");
+    await click(button(en.models.addAction));
+    await waitFor(() => server.puts.length === 1);
+    expect(server.inputProbes).toEqual([
+      { path: "/api/projects/p1/models/detect-audio", body },
+      { path: "/api/projects/p1/models/detect-vision", body },
+    ]);
+    expect(server.puts[0]!.models[0]).not.toHaveProperty("audioInput");
+    expect(server.puts[0]!.models).toContainEqual(
+      expect.objectContaining({
+        modelId: "nova-2",
+        clientType: "openai-responses",
+        vision: false,
+        audioInput: true,
+      }),
+    );
+  });
+
+  it("drops a detected answer on a protocol change but preserves a manual choice", async () => {
+    const server = await addCustomModel();
+    server.inputAnswers.push(json({ outcome: "supported" }));
+    await click(switchNamed(en.models.vision));
+    await click(button(en.models.detectAudio));
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("true");
+    await pickProtocol("openai-responses");
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("false");
+    expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("true");
+    await click(button(en.models.addAction));
+    await waitFor(() => server.puts.length === 1);
+    const added = server.puts[0]!.models.find((m) => m.modelId === "nova-2")!;
+    expect(added.clientType).toBe("openai-responses");
+    expect(added).not.toHaveProperty("audioInput");
+  });
+
+  it("keeps manual input choices when detection fails or the request is refused", async () => {
+    const server = await addCustomModel();
+    server.inputAnswers.push(json({ outcome: "failed" }), apiError(400, "invalid_model"));
+    await click(switchNamed(en.models.audioInput));
+    await click(button(en.models.detectAudio));
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("true");
+    await click(switchNamed(en.models.vision));
+    await click(button(en.models.detectVision));
+    expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("true");
+    expect(server.inputProbes).toHaveLength(2);
+  });
+
+  it("blocks duplicate requests and ignores a late result after the key changes", async () => {
+    const server = await addCustomModel();
+    const first = Promise.withResolvers<Response>();
+    const second = Promise.withResolvers<Response>();
+    server.inputAnswers.push(first.promise, second.promise);
+    const detect = button(en.models.detectAudio);
+    await click(detect);
+    await click(detect);
+    expect(server.inputProbes).toHaveLength(1);
+    expect(button(en.models.addAction).disabled).toBe(true);
+    await type(field(en.models.apiKey), "sk-new");
+    await click(detect);
+    expect(server.inputProbes).toHaveLength(2);
+    await run(() => first.resolve(json({ outcome: "supported" })));
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("false");
+    expect(detect.disabled).toBe(true);
+    await run(() => second.resolve(json({ outcome: "unsupported" })));
+    expect(detect.disabled).toBe(false);
+    expect(button(en.models.addAction).disabled).toBe(false);
   });
 
   it("opens the folded Details when a field inside it is what holds Add", async () => {
@@ -783,7 +946,7 @@ describe("the model config dialog", () => {
     },
   );
 
-  it.each([
+  it.each<{ endpoint: string; listing: Listing; said: string }>([
     {
       endpoint: "cannot list models",
       listing: { ok: false, unsupported: true, message: "no models endpoint" },
@@ -792,20 +955,97 @@ describe("the model config dialog", () => {
     {
       endpoint: "fails with a reason",
       listing: { ok: false, message: "401 invalid key" },
-      said: "401 invalid key",
+      said: en.models.groupImportFailed("401 invalid key"),
     },
-    { endpoint: "fails without one", listing: { ok: false }, said: en.models.groupImportFailed },
+    {
+      endpoint: "fails without one",
+      listing: { ok: false },
+      said: en.models.groupImportFailed(null),
+    },
+    {
+      endpoint: "fails as a request",
+      listing: "refused",
+      said: "the listing broke",
+    },
     { endpoint: "lists nothing usable", listing: ["", "  "], said: en.models.groupImportEmpty },
   ])(
-    "says so in the dialog and writes nothing when the endpoint $endpoint",
+    "says so, points at the model-ID box it opens, and writes nothing when the endpoint $endpoint",
     async ({ listing, said }) => {
       const server = await openImport(listing);
+      expect(document.querySelector("textarea")).toBeNull();
       await click(button(en.models.groupImportFetch));
       await waitFor(() => dialogs()[0]!.textContent!.includes(said));
 
+      // Every one of these failures names the manual path, and the path is there.
+      expect(dialogs()[0]!.textContent).toContain("type the model IDs below");
+      expect(field(en.models.groupManualIds).tagName).toBe("TEXTAREA");
+      expect(button(en.models.groupManualAdd(0)).disabled).toBe(true);
       expect(pickRows()).toEqual([]);
       expect(button(en.models.groupImportFetch).disabled).toBe(false);
       expect(server.puts).toHaveLength(0);
     },
   );
+
+  /** The import dialog after a listing the endpoint cannot serve: the model-ID box is open. */
+  async function openManual() {
+    const server = await openImport({ ok: false, message: "404 page not found" });
+    await click(button(en.models.groupImportFetch));
+    await waitFor(() => document.querySelector("textarea") !== null);
+    return server;
+  }
+
+  it("adds the typed models under the new group, each once, with its connection once", async () => {
+    const server = await openManual();
+    await type(field(en.models.groupManualIds), "m-x\nm-y, m-x\n\n");
+    await click(button(en.models.groupManualAdd(2)));
+    await waitFor(() => server.puts.length === 1);
+
+    const put = server.puts[0]!;
+    expect(idsIn(put, "acme")).toEqual(["m-x", "m-y"]);
+    expect(idsIn(put, "custom")).toEqual(["atlas-1"]);
+    expect(put.providers).toEqual({
+      acme: { baseUrl: "https://acme.example/v1", clientType: "openai-chat", apiKey: "sk-acme" },
+    });
+    // Bare rows that follow the group, like imported ones.
+    const added = put.models.find((m) => m.modelId === "m-x")!;
+    expect(added.baseUrl).toBeUndefined();
+    expect(added.clientType).toBeUndefined();
+    await waitFor(() => dialogs().length === 0);
+    expect(toastStore.getState().items.map((t) => t.text)).toContain(
+      en.models.groupManualAdded(2, 1),
+    );
+  });
+
+  it("tests the first typed id against the endpoint as typed, and writes nothing", async () => {
+    const server = await openManual();
+    await type(field(en.models.groupManualIds), "m-x\nm-y");
+    await click(button(en.models.testConnection));
+    await waitFor(() => server.testBodies.length === 1);
+
+    expect(server.testBodies[0]).toEqual({
+      provider: "acme",
+      modelId: "m-x",
+      baseUrl: "https://acme.example/v1",
+      clientType: "openai-chat",
+      apiKey: "sk-acme",
+    });
+    await waitFor(() =>
+      toastStore.getState().items.some((t) => t.text === en.models.groupManualTestOk("m-x", 820)),
+    );
+    expect(server.puts).toHaveLength(0);
+    expect(dialogs()).toHaveLength(1);
+  });
+
+  it("keeps the typed ids when the key changes, and a listing that then lands hides the box", async () => {
+    const server = await openManual();
+    await type(field(en.models.groupManualIds), "m-x");
+    await type(field(en.models.apiKey), "sk-other");
+    expect(field(en.models.groupManualIds).value).toBe("m-x");
+
+    server.serveListing(["m-a"]);
+    await fetchList("m-a");
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(hasButton(en.models.groupImportPicked(1))).toBe(true);
+    expect(server.puts).toHaveLength(0);
+  });
 });

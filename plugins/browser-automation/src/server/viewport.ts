@@ -185,7 +185,10 @@ export class ViewportSizer {
   }
 
   private async measure(tabId: number): Promise<MeasuredViewport> {
-    const outcome = await this.deps.driver.evaluate(tabId, MEASURE_SCRIPT, { timeoutMs: 5_000 });
+    const outcome = await this.deps.driver.evaluateMain(tabId, MEASURE_SCRIPT, {
+      timeoutMs: 5_000,
+      userGesture: false,
+    });
     const value = "value" in outcome ? outcome.value : undefined;
     if (
       !Array.isArray(value) ||

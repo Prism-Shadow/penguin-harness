@@ -114,6 +114,7 @@ const TOKENS_ONLY: readonly string[] = [
   "library/session/src/web/chat/org-trigger-banner.tsx",
   "library/session/src/web/chat/scheduled-banner.tsx",
   "library/session/src/web/chat/skills-banner.tsx",
+  "library/session/src/web/chat/step-group.tsx",
   "library/session/src/web/chat/task-stats-line.tsx",
   "library/organization/src/web/company/handbook-page.tsx",
   "library/model/src/web/model-picker/model-picker-modal.tsx",

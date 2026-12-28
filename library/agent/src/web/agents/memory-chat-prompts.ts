@@ -10,8 +10,9 @@
  */
 import { S } from "@prismshadow/penguin-web/internal";
 
-export function buildMemoryEditPrompt(title: string, requirement = ""): string {
-  const base = `${S.memory.editPromptLead(title)}\n${S.memory.editPromptTail}`;
+export function buildMemoryEditPrompt(title: string, requirement = "", fileName?: string): string {
+  const target = fileName && fileName !== title ? `${title} (${fileName})` : title;
+  const base = `${S.memory.editPromptLead(target)}\n${S.memory.editPromptTail}`;
   const trimmed = requirement.trim();
   return trimmed.length > 0 ? `${base}${trimmed}` : base;
 }

@@ -5,8 +5,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { readPackageCard } from "@prismshadow/penguin-core";
-import type { IconImage } from "@prismshadow/penguin-core";
+import { readPackageCard } from "@prismshadow/penguin-core/plugin-host";
+import type { IconImage } from "@prismshadow/penguin-core/plugin-host";
 import type { IfaceTable, ModuleDef, Resources } from "@prismshadow/penguin-core/kernel";
 import type { UnsatisfiedPlugin } from "./types.js";
 
@@ -34,6 +34,8 @@ export interface LoadedPlugin {
   replaces: ModuleDef[];
   /** The interfaces and types the package's `ifaces.json` carries; absent for a module built in code. */
   ifaces?: IfaceTable;
+  /** The `name` read from the package's `package.json`, if any. */
+  packageName?: string | null;
 }
 
 /** One host per server process; load order is the order the modules join the tree. */

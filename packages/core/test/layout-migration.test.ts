@@ -19,6 +19,11 @@
  *   reach them; a Project whose `system_agent` is the user's own keeps them where they are.
  * - The SDK migrates a root no server holds, refuses one a server holds, and an old conversation
  *   in a temporary Workspace resumes afterwards.
+ * - A Project with a folder both at its old place and under `projects/` (issue #2192): the
+ *   untouched one is set aside in `.layout-conflicts/` and the run goes on — the top-level one
+ *   when both are; when both hold work the run stops with nothing moved, saying what each holds.
+ * - Every run links the old place of a Project under `projects/` that has none (one a 0.2.19–
+ *   0.2.22 build created), when its id takes a link and the name is free.
  */
 import fs from "node:fs/promises";
 import net from "node:net";
@@ -513,5 +518,155 @@ describe("the SDK's rule", () => {
         moved("default_project", "agents", "default_agent", "workspaces", "tmp-0a1b2c3d"),
       ),
     );
+  });
+});
+
+/** A Project folder as a build seeds it: the built-in Agents, each with an empty `MEMORY.md`. */
+async function seededFolder(dir: string): Promise<void> {
+  await write(path.join(dir, ".project_config.toml"), 'name = "Seeded"\n');
+  for (const agent of ["default_agent", "penguin_support", "system_agent"]) {
+    await write(path.join(dir, "agents", agent, "agent_state", "memory", "user", "MEMORY.md"), "");
+    await fs.mkdir(path.join(dir, "agents", agent, "scratchpad"), { recursive: true });
+  }
+}
+
+/** A conversation in the Project folder at `dir`: its Trace and its Workspace. */
+async function conversation(dir: string, session: string): Promise<void> {
+  await write(path.join(dir, "agents", "default_agent", "traces", `${session}.jsonl`), "{}\n");
+  await fs.mkdir(path.join(dir, "agents", "default_agent", "workspaces", `tmp-${session}`), {
+    recursive: true,
+  });
+}
+
+describe("a Project with a folder both at its old place and under projects/ (issue #2192)", () => {
+  const NOW = new Date("2026-12-14T08:38:48.123Z");
+  const aside = (id: string) => path.join(root, ".layout-conflicts", `${id}-20261214T083848Z`);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("sets an untouched top-level folder aside and starts on the one under projects/", async () => {
+    await seededFolder(moved("default_project"));
+    await conversation(moved("default_project"), "s1");
+    // What a 0.2.18 rename leaves at the old place.
+    await write(old("default_project", ".project_config.toml"), 'name = "Renamed"\n');
+    const lines: string[] = [];
+
+    await expect(migrateDataRootLayout(root, { log: (l) => lines.push(l) })).resolves.toEqual({
+      movedProjects: [],
+    });
+
+    expect(
+      await fs.readFile(path.join(aside("default_project"), ".project_config.toml"), "utf8"),
+    ).toBe('name = "Renamed"\n');
+    expect((await fs.lstat(old("default_project"))).isSymbolicLink()).toBe(true);
+    expect(await fs.realpath(old("default_project"))).toBe(
+      await fs.realpath(moved("default_project")),
+    );
+    expect(await fs.readdir(moved("default_project", "agents", "default_agent", "traces"))).toEqual(
+      ["s1.jsonl"],
+    );
+    expect((await listProjectDirs(root)).map((p) => p.id)).toEqual(["default_project"]);
+    expect(lines.join("\n")).toContain(aside("default_project"));
+  });
+
+  it("sets an untouched folder under projects/ aside and moves the one in use into its place", async () => {
+    await seededFolder(moved("default_project"));
+    await seededFolder(old("default_project"));
+    await conversation(old("default_project"), "s1");
+
+    await migrateDataRootLayout(root);
+
+    expect(await fs.readdir(path.join(aside("default_project"), "agents"))).toEqual(
+      expect.arrayContaining(["default_agent", "system_agent"]),
+    );
+    expect(await fs.readdir(moved("default_project", "agents", "default_agent", "traces"))).toEqual(
+      ["s1.jsonl"],
+    );
+    expect((await fs.lstat(old("default_project"))).isSymbolicLink()).toBe(true);
+  });
+
+  it("sets the top-level folder aside when both are untouched", async () => {
+    await seededFolder(moved("default_project"));
+    await seededFolder(old("default_project"));
+    await write(
+      old("default_project", "agents", "default_agent", "agent_state", "AGENTS.md"),
+      "old",
+    );
+
+    await migrateDataRootLayout(root);
+
+    expect(
+      await fs.readFile(
+        path.join(aside("default_project"), "agents", "default_agent", "agent_state", "AGENTS.md"),
+        "utf8",
+      ),
+    ).toBe("old");
+    expect((await listProjectDirs(root)).map((p) => p.id)).toEqual(["default_project"]);
+  });
+
+  it("stops with nothing moved when both hold work, saying what each holds", async () => {
+    await seededFolder(moved("default_project"));
+    await conversation(moved("default_project"), "s1");
+    await seededFolder(old("default_project"));
+    await conversation(old("default_project"), "s2");
+    await write(old("default_project", "agents", "writer", "agent_state", "AGENTS.md"), "");
+    const before = await snapshot(root);
+
+    const run = migrateDataRootLayout(root);
+
+    await expect(run).rejects.toMatchObject({ code: "project_folder_conflict" });
+    await expect(run).rejects.toThrow(
+      /both hold work: .*default_project \(1 Agent\(s\) of its own, 1 conversation file\(s\), 1 Workspace\(s\)\) and .*projects.default_project \(0 Agent\(s\) of its own, 1 conversation file\(s\), 1 Workspace\(s\)\).*Nothing was moved or overwritten.*\.layout-conflicts/s,
+    );
+    expect(await snapshot(root)).toEqual(before);
+  });
+
+  it("counts a memory the user kept as work", async () => {
+    await seededFolder(moved("default_project"));
+    await conversation(moved("default_project"), "s1");
+    await seededFolder(old("default_project"));
+    await write(
+      old(
+        "default_project",
+        "agents",
+        "default_agent",
+        "agent_state",
+        "memory",
+        "user",
+        "MEMORY.md",
+      ),
+      "- [Name](name.md)\n",
+    );
+
+    await expect(migrateDataRootLayout(root)).rejects.toMatchObject({
+      code: "project_folder_conflict",
+    });
+  });
+});
+
+describe("the old place of a Project under projects/ with no link", () => {
+  it("is linked by the next run when its id takes a link and the name is free", async () => {
+    // Made by a 0.2.19–0.2.22 build: under projects/ alone.
+    await seededFolder(moved("default_project"));
+    await seededFolder(moved("my_team"));
+    await seededFolder(moved("acme"));
+    await seededFolder(moved("old_notes"));
+    await write(old("old_notes", "readme.txt"), "mine");
+
+    await migrateDataRootLayout(root);
+
+    expect(await fs.realpath(old("default_project"))).toBe(
+      await fs.realpath(moved("default_project")),
+    );
+    expect(await fs.realpath(old("my_team"))).toBe(await fs.realpath(moved("my_team")));
+    // An id without an underscore may be a folder the server makes later: no link takes it.
+    await expect(fs.lstat(old("acme"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await fs.readFile(old("old_notes", "readme.txt"), "utf8")).toBe("mine");
+    expect((await fs.lstat(old("old_notes"))).isDirectory()).toBe(true);
   });
 });

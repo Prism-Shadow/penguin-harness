@@ -37,7 +37,7 @@ import type {
   OrgTicketPriority,
   OrgTicketStatus,
   OrgTicketUpdateRequest,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 
 import {
   Button,

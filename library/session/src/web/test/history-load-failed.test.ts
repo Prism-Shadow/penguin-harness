@@ -20,7 +20,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
+import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,

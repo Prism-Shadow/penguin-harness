@@ -403,10 +403,12 @@ describe("skills api", () => {
     const body = (await res.json()) as AgentSkillsResponse;
     // loadPreinstalledSkills keeps loadLibrarySkills' name sort, matching the installed-list ordering.
     expect(body.skills.map((s) => s.name)).toEqual(preinstalledSkillNames());
-    // The externally shipped defaults keep their Skill names. Optional Apps are absent.
+    // The externally shipped defaults keep their Skill names. Optional Apps are absent, and so
+    // is Firecrawl, which ships with the build but is not preinstalled.
     expect(body.skills.map((s) => s.name)).toEqual(
-      expect.arrayContaining(["a2ui", "plugin-porting", "firecrawl"]),
+      expect.arrayContaining(["a2ui", "plugin-porting"]),
     );
+    expect(body.skills.map((s) => s.name)).not.toContain("firecrawl");
     expect(body.skills.map((s) => s.name)).not.toContain("remote-claude-code");
     expect(body.skills.map((s) => s.name)).not.toContain("humanizer");
     // The installed list likewise passes through the Chinese and short descriptions
@@ -905,6 +907,11 @@ describe("skills api", () => {
    *   stamped with the plugin's one date version — is current: nothing is offered.
    * - A newer version of one skill, or of the hook package (its hooks contribution's `version`), is an
    *   update for that plugin, named once; a new npm version alone is not. Reinstalling clears it.
+   * - An older version of a part put in the library after the copy was installed leaves the copy
+   *   as it was, and the Agent list names the plugin as ahead, with the library's version; a part
+   *   behind at the same time makes it an update instead, never both. Reinstalling clears it.
+   * - A plugin is installed on and uninstalled from an Agent by the npm package name `penguin
+   *   plugin list` prints as well as by its plugin name; a package the library lacks is 404.
    * - The org runtime's per-plugin answer pairs the part that is behind with its library side.
    * - The listing shows the npm version beside each part's dated version.
    * - A library plugin's README.md is served from its package root; none, or no such plugin, is 404.
@@ -937,10 +944,11 @@ describe("skills api", () => {
         }),
       );
     };
-    const updatesOf = async (agentId: string) =>
+    const listed = async (agentId: string) =>
       (
         (await (await owner.get(`/api/projects/${projectId}/agents`)).json()) as AgentsResponse
-      ).agents.find((a) => a.agentId === agentId)!.pluginUpdates;
+      ).agents.find((a) => a.agentId === agentId)!;
+    const updatesOf = async (agentId: string) => (await listed(agentId)).pluginUpdates;
 
     beforeEach(async () => {
       host = await fs.mkdtemp(path.join(t.root, "fixture-library-"));
@@ -989,6 +997,57 @@ describe("skills api", () => {
         ),
       ) as { version: string };
       expect(hooksJson.version).toBe("2026.10.04.1");
+    });
+
+    it("names the plugin as ahead when an older version goes into the library, and as an update instead once a part is behind", async () => {
+      await createPlainAgent("parts_ahead");
+      expect((await owner.post(plugins("parts_ahead"), { names: ["sample"] })).status).toBe(201);
+      expect(await listed("parts_ahead")).toMatchObject({ pluginUpdates: [], pluginsAhead: [] });
+
+      // The library is given an older skill two: the Agent's copy stays where it was.
+      await write("skills/two/SKILL.md", skillMd("two", "2026.10.01.1"));
+      const installed = path.join(skillsDir(t.root, projectId, "parts_ahead"), "two", "SKILL.md");
+      expect(await fs.readFile(installed, "utf8")).toContain("version: 2026.10.04.1");
+      expect(await listed("parts_ahead")).toMatchObject({
+        pluginUpdates: [],
+        pluginsAhead: [{ name: "sample", version: "2026.10.04.1" }],
+      });
+
+      // Skill one moves past the copy as well: reinstalling is an update now, never both.
+      await write("skills/one/SKILL.md", skillMd("one", "2026.10.09.1"));
+      expect(await listed("parts_ahead")).toMatchObject({
+        pluginUpdates: [{ name: "sample", version: "2026.10.09.1" }],
+        pluginsAhead: [],
+      });
+
+      expect((await owner.post(plugins("parts_ahead"), { names: ["sample"] })).status).toBe(201);
+      expect(await fs.readFile(installed, "utf8")).toContain("version: 2026.10.01.1");
+      expect(await listed("parts_ahead")).toMatchObject({ pluginUpdates: [], pluginsAhead: [] });
+    });
+
+    it("installs and uninstalls a plugin by the npm package name as well as by its name", async () => {
+      await createPlainAgent("by_package");
+      const skillNames = async () =>
+        (await fs.readdir(skillsDir(t.root, projectId, "by_package")).catch(() => [])).sort();
+      expect(
+        (await owner.post(plugins("by_package"), { names: ["@penguinharness/sample"] })).status,
+      ).toBe(201);
+      expect(await skillNames()).toEqual(["one", "two"]);
+
+      const removed = await owner.delete(
+        `${plugins("by_package")}/${encodeURIComponent("@penguinharness/sample")}`,
+      );
+      expect(removed.status).toBe(200);
+      expect(
+        ((await removed.json()) as { removed: { skills: string[] } }).removed.skills.sort(),
+      ).toEqual(["one", "two"]);
+      expect(await skillNames()).toEqual([]);
+
+      const unknown = await owner.post(plugins("by_package"), { names: ["@acme/nowhere"] });
+      expect(unknown.status).toBe(404);
+      expect(((await unknown.json()) as { error: { code: string } }).error.code).toBe(
+        "unknown_plugin",
+      );
     });
 
     it("answers the org runtime with the part that is behind, paired with its library side", async () => {

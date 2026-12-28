@@ -20,11 +20,13 @@
  *   --showcase-radius / -radius-sm          a card, a cover on its own; a thumbnail, a control
  *   --showcase-text-sm / -text-xs           the body and the small rung
  *   --showcase-font-mono                    a package name
- *   --showcase-hue-<blue|violet|pink|red|orange|amber|green|teal|slate>
- *   --showcase-field-mix                    how much of the hue a generated cover's field takes
+ *   --showcase-cover-field                  a cover's calm field (default: the muted surface),
+ *                                           tinted with the icon's own hue (`--showcase-cover-hue`,
+ *                                           set by the cover) when it wears an app icon
+ *   --showcase-cover-tile / -tile-shadow    a picture icon's tile (default: the surface, a soft shadow)
  *   --showcase-dur                          hover and fade timing
  *
- * A generated cover measures itself (container units), so its tile, icon and mark keep their
+ * A cover measures itself (container units), so its tile and icon keep their
  * proportions from a rail thumbnail to a page hero. The grid and the carousel measure the
  * column they stand in, never the viewport: in a single phone-width column a card lies down
  * (cover as a thumbnail beside its text) and the carousel's controls drop under its rail.
@@ -33,7 +35,6 @@
 /* ------------------------------------------------------------------ cover */
 
 .showcase-cover {
-  --_hue: var(--showcase-hue, currentColor);
   position: relative;
   display: block;
   width: 100%;
@@ -41,49 +42,10 @@
   overflow: hidden;
   container-type: inline-size;
   background: var(
-    --showcase-cover-tone,
-    color-mix(in oklab, var(--_hue) var(--showcase-field-mix, 14%), var(--showcase-surface, Canvas))
+    --showcase-cover-field,
+    var(--showcase-surface-muted, color-mix(in srgb, currentColor 5%, transparent))
   );
-  color: var(--_hue);
-}
-.showcase-cover[data-hue="blue"] {
-  --showcase-hue: var(--showcase-hue-blue);
-}
-.showcase-cover[data-hue="violet"] {
-  --showcase-hue: var(--showcase-hue-violet);
-}
-.showcase-cover[data-hue="pink"] {
-  --showcase-hue: var(--showcase-hue-pink);
-}
-.showcase-cover[data-hue="red"] {
-  --showcase-hue: var(--showcase-hue-red);
-}
-.showcase-cover[data-hue="orange"] {
-  --showcase-hue: var(--showcase-hue-orange);
-}
-.showcase-cover[data-hue="amber"] {
-  --showcase-hue: var(--showcase-hue-amber);
-}
-.showcase-cover[data-hue="green"] {
-  --showcase-hue: var(--showcase-hue-green);
-}
-.showcase-cover[data-hue="teal"] {
-  --showcase-hue: var(--showcase-hue-teal);
-}
-.showcase-cover[data-hue="slate"] {
-  --showcase-hue: var(--showcase-hue-slate);
-}
-.showcase-cover > img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0;
-  transition: opacity var(--showcase-dur, 150ms) ease-out;
-}
-.showcase-cover[data-state="loaded"] > img {
-  opacity: 1;
+  color: var(--showcase-fg, inherit);
 }
 
 .showcase-art {
@@ -92,50 +54,79 @@
   display: grid;
   place-items: center;
 }
-.showcase-art-motif {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.3;
-  /* On the 160 × 90 field, so the lines thicken with the cover: a hairline on a rail thumbnail,
-     a firm line on a hero. */
-  stroke-width: 0.7;
+/* An app icon's cover: the field takes a soft tint of the icon's own hue, so a row of covers
+   reads as varied as the icons, yet calm: the same light field, only the hue differs. */
+.showcase-cover[data-kind="icon"] {
+  background: color-mix(
+    in oklab,
+    var(--showcase-cover-hue) 9%,
+    var(
+      --showcase-cover-field,
+      var(--showcase-surface-muted, color-mix(in srgb, currentColor 5%, transparent))
+    )
+  );
 }
+/* The tile: the same rounded square at every size; nothing else is drawn on the field. A picture
+   icon fills the card's own surface lifted off the field by a soft shadow. */
 .showcase-art-tile {
   position: relative;
   display: grid;
   place-items: center;
-  width: 23cqw;
+  width: 30cqw;
   aspect-ratio: 1;
   overflow: hidden;
-  border: var(--showcase-line-w, 1px) solid color-mix(in oklab, var(--_hue) 30%, transparent);
-  border-radius: 24%;
-  background: var(--showcase-surface, Canvas);
+  border: var(--showcase-line-w, 1px) solid
+    var(--showcase-line-muted, color-mix(in srgb, currentColor 10%, transparent));
+  border-radius: 23%;
+  background: var(--showcase-cover-tile, var(--showcase-surface, Canvas));
+  box-shadow: var(
+    --showcase-cover-tile-shadow,
+    0 0.6cqw 1.8cqw color-mix(in srgb, currentColor 10%, transparent)
+  );
 }
-.showcase-art-icon {
-  display: block;
-  width: 52%;
-  aspect-ratio: 1;
+/* An app icon brings its own tile and colours (its inline material): a drop shadow in the
+   icon's hue lifts it off the tinted field. */
+.showcase-art-tile[data-kind="app"] {
+  border: 0;
+  box-shadow:
+    0 0.5cqw 1cqw color-mix(in srgb, var(--showcase-cover-hue, currentColor) 18%, transparent),
+    0 1.4cqw 3.2cqw color-mix(in srgb, var(--showcase-cover-hue, currentColor) 22%, transparent);
 }
-.showcase-art-icon > svg {
+.showcase-art-tile > svg {
   display: block;
   width: 100%;
   height: 100%;
 }
-.showcase-art-logo {
+/* A third party's monochrome icon on the app tile: the drawings' grid box, four fifths. */
+.showcase-art-mask {
+  display: block;
+  width: 80%;
+  aspect-ratio: 1;
+}
+/* A screenshot cover (opt-in): the real UI fills the frame, cropped to it with its top edge
+   kept, under a hairline edge inside the frame's own radius; nothing else is drawn. */
+.showcase-cover-shot {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
 }
-.showcase-art-mark {
+.showcase-cover[data-kind="shot"]::after {
+  content: "";
   position: absolute;
-  bottom: 4.5cqw;
-  left: 4.5cqw;
-  width: 7.5cqw;
-  aspect-ratio: 1;
-  border-radius: 24%;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 var(--showcase-line-w, 1px)
+    var(--showcase-line-muted, color-mix(in srgb, currentColor 10%, transparent));
+  pointer-events: none;
+}
+/* A cover that already wears a border (a rail thumbnail, a product page's hero) needs no second. */
+.showcase-rail-item > .showcase-cover::after,
+.showcase-product-media .showcase-cover::after {
+  content: none;
 }
 
 /* ------------------------------------------------------------------- card */
@@ -204,6 +195,7 @@
   display: -webkit-box;
   min-height: 2.9em;
   overflow: hidden;
+  text-wrap: balance;
   color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));
   font-size: var(--showcase-text-xs, 0.75rem);
   line-height: 1.45;
@@ -350,6 +342,12 @@
      its own (the Web App's card is one, for its controls). */
   container: showcase-grid / inline-size;
 }
+/* A card's cover sits inset in the card, its own rounded field, the card's surface around it. */
+.showcase-grid[data-layout="cards"] > .showcase-card > .showcase-card-open > .showcase-cover {
+  width: auto;
+  margin: 0.5rem 0.5rem 0;
+  border-radius: var(--showcase-radius-sm, 0.5rem);
+}
 /* A phone's single column: the card lies down — the cover a thumbnail beside the title and the
    description — so a list of thirty is a few screens long, not thirty covers tall. */
 @container showcase-grid (width < 29rem) {
@@ -367,6 +365,7 @@
   .showcase-grid[data-layout="cards"] > .showcase-card > .showcase-card-open > .showcase-cover {
     width: 7.5rem;
     flex: none;
+    margin: 0;
     border-radius: var(--showcase-radius-sm, 0.5rem);
   }
   .showcase-grid[data-layout="cards"] > .showcase-card > .showcase-card-open > .showcase-card-body {
@@ -815,7 +814,7 @@
   order: -1;
   min-width: 0;
 }
-.showcase-product-media > .showcase-cover {
+.showcase-product-media .showcase-cover {
   border: var(--showcase-line-w, 1px) solid
     var(--showcase-line, color-mix(in srgb, currentColor 14%, transparent));
   border-radius: var(--showcase-radius, 0.75rem);
@@ -870,7 +869,7 @@
   font-size: var(--showcase-text-xs, 0.75rem);
 }
 @container (min-width: 46rem) {
-  .showcase-product-grid {
+  .showcase-product-grid:has(> .showcase-product-media) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
     align-items: center;
     gap: 2.25rem;
@@ -880,6 +879,59 @@
   }
   .showcase-product-title {
     font-size: 2rem;
+  }
+}
+
+/* In the app the actions line up with the name. The facts span the whole
+   column below the icon, including when there is no screenshot. */
+.showcase-product-hero[data-layout="app"] {
+  .showcase-product-text {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 0.5rem 0.875rem;
+  }
+  .showcase-product-heading {
+    flex-basis: 100%;
+    align-items: flex-start;
+    gap: 1rem;
+    margin: 0 0 0.625rem;
+  }
+  .showcase-product-names {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.625rem;
+  }
+  .showcase-product-title {
+    min-width: 0;
+    font-size: 1.5rem;
+  }
+  .showcase-product-tagline {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--showcase-text-sm, 0.875rem);
+    color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .showcase-product-actions {
+    flex-basis: 100%;
+    margin-top: 0.5rem;
+  }
+  .showcase-product-facts {
+    min-width: 0;
+    margin-top: 0;
+  }
+  .showcase-product-media {
+    order: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @container (min-width: 46rem) {
+    .showcase-product-grid:has(> .showcase-product-media) {
+      grid-template-columns: minmax(0, 1fr) 40%;
+      gap: 2rem;
+    }
   }
 }
 
@@ -898,6 +950,24 @@
   flex: 0 0 auto;
   scroll-snap-align: start;
 }
+/* Fit two columns on a phone and add columns when a larger preview will fit.
+   A lone picture stays at preview size even if the whole row is available. */
+.showcase-gallery[data-layout="grid"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, calc(50% - 0.375rem)), 1fr));
+  overflow: visible;
+  padding-bottom: 0;
+
+  .showcase-gallery-item {
+    width: auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .showcase-gallery-item:only-child {
+    max-width: 24rem;
+  }
+}
+.showcase-product-preview,
 .showcase-gallery-open {
   display: block;
   width: 100%;
@@ -909,6 +979,22 @@
   border-radius: var(--showcase-radius-sm, 0.5rem);
   background: var(--showcase-surface-muted, color-mix(in srgb, currentColor 7%, transparent));
 }
+.showcase-product-preview,
+.showcase-gallery[data-layout="grid"] .showcase-gallery-open {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  cursor: zoom-in;
+}
+.showcase-preview-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.showcase-preview-fallback + img {
+  opacity: 0;
+}
+.showcase-product-preview > img,
 .showcase-gallery-open > img {
   display: block;
   width: 100%;
@@ -916,11 +1002,18 @@
   object-fit: cover;
   object-position: top left;
 }
+.showcase-product-preview > img {
+  object-position: top center;
+}
 .showcase-gallery-caption {
   margin: 0.375rem 0 0;
   color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));
   font-size: var(--showcase-text-xs, 0.75rem);
   line-height: 1.45;
+}
+.showcase-product-hero[data-layout="app"] .showcase-gallery-caption,
+.showcase-gallery[data-layout="grid"] .showcase-gallery-caption {
+  text-wrap: balance;
 }
 
 .showcase-section {
@@ -961,6 +1054,9 @@
   padding: 0.625rem 0;
   border-bottom: var(--showcase-line-w, 1px) solid
     var(--showcase-line-muted, color-mix(in srgb, currentColor 8%, transparent));
+}
+.showcase-part:has(> .showcase-part-action):not(:has(.showcase-part-desc)) {
+  align-items: center;
 }
 .showcase-part:last-child {
   border-bottom: 0;
@@ -1072,7 +1168,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .showcase-cover > img,
   .showcase-card,
   .showcase-rail-item,
   .showcase-control,

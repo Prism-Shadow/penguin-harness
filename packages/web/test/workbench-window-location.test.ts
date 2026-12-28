@@ -9,9 +9,9 @@
  *   (`penguin:location`) replace `at` without a history entry; an `at` the address gains on its
  *   own (a pasted address, Back) reaches the page as the same message, in the same document. An
  *   address that names no place brings a running window back where its page is.
- * - `penguin:navigate` takes the viewer to a path of this app, leaving the window minimized and
- *   running; another origin's path, the API, another frame's message and a minimized window's
- *   page are ignored.
+ * - `penguin:navigate` takes the viewer to a path of this app, leaving the window out of sight and
+ *   running; another origin's path, the API, another frame's message and a hidden window's page
+ *   are ignored.
  * - Full screen opens at the page's place, keeps the page's moves in its own address, and its exit
  *   comes back to the window there.
  * - Switching to another page of the workbench starts that page at its root.
@@ -182,8 +182,8 @@ it("keeps the page's moves in the address without a history entry, and sends the
 it("brings a running window back where its page is, from an address that names no place", async () => {
   const router = await open();
   const app = await openWindow();
-  await pageAction("Board", en.appCenter.windowMinimize);
-  // A minimized window's page moves on: the viewer's address stays as it is.
+  await run(() => router.navigate(-1));
+  // A hidden window's page moves on: the viewer's address stays as it is.
   await post(app, { type: "penguin:location", at: "/r3" });
   expect(whereIs(router)).toBe("/apps");
 
@@ -194,7 +194,7 @@ it("brings a running window back where its page is, from an address that names n
   expect(send).not.toHaveBeenCalled();
 });
 
-it("takes the viewer where the page asks, within this app, and leaves the window running minimized", async () => {
+it("takes the viewer where the page asks, within this app, and leaves the window running out of sight", async () => {
   const router = await open();
   const app = await openWindow();
 
@@ -216,7 +216,7 @@ it("takes the viewer where the page asks, within this app, and leaves the window
   expect(app.isConnected).toBe(true);
   expect(reachable(app)).toBe(false);
 
-  // A minimized window's page cannot move the viewer.
+  // A window out of sight cannot move the viewer.
   await post(app, { type: "penguin:navigate", to: "/agents" });
   expect(whereIs(router)).toBe("/chat/1");
 
@@ -232,7 +232,7 @@ it("opens full screen at the page's place, keeps its moves there, and comes back
   const app = await openWindow();
   await post(app, { type: "penguin:location", at: "/r1?tab=a" });
 
-  await pageAction("Board", en.appCenter.windowFullScreen);
+  await pageAction("Board", en.sidebarApps.fullScreen);
   expect(whereIs(router)).toBe(fullPageAt("/r1?tab=a"));
   await until(() => bareFrame() !== null);
   expect(bareFrame()!.getAttribute("src")).toBe(`${srcOf("main")}#/r1?tab=a`);

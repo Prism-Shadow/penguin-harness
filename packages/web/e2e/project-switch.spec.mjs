@@ -264,7 +264,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   // id (agentId is the page state table's key): first uninstall the Default RSI Toolkit's one
   // skill from the current (target) Project via the API, then switch over from the initial
   // Project's plugin library page — before the fix, the old Project's snapshot would overwrite
-  // the freshly fetched data, so "Install on Agent" would always show "Installed."
+  // the freshly fetched data, so the guide would always show "Installed."
   const del = await page.request.delete(
     `${BASE}/api/projects/${projectId}/agents/default_agent/skills/agent-optimization`,
   );
@@ -278,25 +278,29 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await page.getByRole("link", { name: "应用中心" }).click();
   await page.locator('li[data-app="system_agent/plugins"] > button').click();
   await expect(page).toHaveURL(/\/plugins$/);
-  // agent-optimization is the Default RSI Toolkit's only skill. The market card opens its
-  // detail, whose "Install on Agent" opens the install flow on its Agents' step (the server has
-  // it); Escape closes the flow, then the detail.
-  const manageInstalls = async () => {
-    await page.locator('[data-plugin="default-rsi-toolkit"] .showcase-card-open').click();
-    await page.getByRole("button", { name: "安装到 Agent default-rsi-toolkit" }).click();
-  };
-  await manageInstalls();
-  await expect(page.getByRole("button", { name: "卸载 default_agent" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  // agent-optimization is the Default RSI Toolkit's only skill. The market row opens its detail,
+  // which lists the Agents that carry it and lets the owner remove each copy.
+  const openDetail = () =>
+    page.locator('[data-plugin="default-rsi-toolkit"] [data-store-open]').click();
+  const installedOn = page.locator("[data-installed-on]");
+  await openDetail();
+  await expect(
+    installedOn.getByRole("button", { name: "从 Agent 移除 · General Agent", exact: true }),
+  ).toHaveCount(1);
   await page.keyboard.press("Escape");
 
-  // Staying on the plugin library page while switching to target: the same-named default_agent's state must flip to "Install" (not installed).
+  // Staying on the plugin library page while switching to target: the same-named default_agent
+  // no longer carries it, so the row reads Install and the detail lists no Agent.
   await page.getByRole("button", { name: U }).first().click();
   await byName.first().click();
-  await manageInstalls();
-  const selected = page.getByRole("dialog", { name: /安装/ }).last();
-  await expect(selected.locator('input[value="default_agent"]')).toBeChecked();
-  await expect(selected.getByRole("button", { name: /^添加给 / })).toBeVisible();
+  await expect(
+    page.locator('[data-plugin="default-rsi-toolkit"] [data-market-action="install"]'),
+  ).toBeVisible();
+  await openDetail();
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "安装 default-rsi-toolkit", exact: true }),
+  ).toBeVisible();
+  await expect(installedOn).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
 

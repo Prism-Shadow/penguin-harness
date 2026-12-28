@@ -6,14 +6,24 @@ export { ModelCatalogSelect, modelLabel } from "./model-select";
 export { ModelPickerModal } from "./model-picker-modal";
 export {
   SELECTABLE_THINKING_LEVELS,
+  appliedLevel,
   compactionTally,
   effectiveThinkingLevel,
   heldThinkingSwitch,
+  isOnOffLadder,
+  modelDefaultLevel,
   needsThinkingSwitchConfirm,
+  offersThinkingChoice,
+  pickerLevelLabel,
+  pickerLevels,
   sessionThinkingLevel,
   thinkingLevelLabel,
   trailingCompaction,
 } from "./thinking-level";
-export type { StagedThinkingSwitch, ThinkingSwitchItem } from "./thinking-level";
+export type { StagedThinkingSwitch, ThinkingRow, ThinkingSwitchItem } from "./thinking-level";
 
-export { ThinkingLevelSelect } from "./thinking-level-select";
+export {
+  ThinkingLevelSelect,
+  thinkingLevelName,
+  thinkingOnOffNames,
+} from "./thinking-level-select";

@@ -36,6 +36,8 @@ type Thinking = {
   title: string;
   names: Record<string, string>;
   options: Array<{ value: string; label: string }>;
+  /** From a model's options: the level each stored level applies as on that model. */
+  appliesAs?: Record<string, string>;
 };
 
 function EffortControl({
@@ -50,7 +52,8 @@ function EffortControl({
   pick: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const name = levels.names[value] ?? value;
+  const shown = levels.appliesAs?.[value] ?? value;
+  const name = levels.names[shown] ?? shown;
   return (
     <FormPicker
       open={open}
@@ -63,9 +66,10 @@ function EffortControl({
       <MenuSelectBody
         title={levels.title}
         options={levels.options}
-        value={value}
+        value={shown}
         onPick={(level) => {
           setOpen(false);
+          // Written as picked, even the level a stored one the model does not list is shown as.
           pick(level);
         }}
       />
@@ -76,8 +80,9 @@ function EffortControl({
 export function mountEffortControl(element: HTMLElement, pick: (value: string) => void) {
   const root = createRoot(element);
   return (levels: Thinking | null, pin: string | null, disabled: boolean) => {
+    // A model with fewer than two levels to choose between gets no control.
     root.render(
-      levels && (
+      levels && levels.options.length >= 2 && (
         <EffortControl
           levels={levels}
           value={pin || levels.defaultLevel}

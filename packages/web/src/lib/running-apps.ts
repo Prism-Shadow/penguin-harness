@@ -63,7 +63,7 @@ export interface RunningApp {
   machineId: string | null;
   /** In the reader's language. */
   title: string;
-  /** The app's icon image (the UI package's `ImageIcon` draws it); null for the letter tile. */
+  /** The app's icon image (the UI package's `ImageIcon` draws it); null for the app's glyph. */
   icon: IconRef | null;
   /** Its window is the one in front; false while it is minimized. */
   shown: boolean;

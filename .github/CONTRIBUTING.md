@@ -158,10 +158,19 @@ is in [Architecture → Division of responsibilities](https://penguin.ooo/docs/a
 ## Quality gates
 
 PRs and pushes to `main` use pnpm's dependency graph to select changed packages and
-their downstream consumers. CI builds their dependencies, then runs typechecks and tests.
-Browser and site suites run on Linux; affected native runtime packages also run on macOS
-and Windows. Changes to shared build scripts, the lockfile or unclassified inputs select
-the whole workspace. The plan job lists the selection and its reason.
+their downstream consumers. CI builds their dependencies, then runs typechecks and tests,
+on Linux only. macOS and Windows run in the nightly workflow (the whole workspace on all
+three platforms) and before every release; browser and site suites run there only in that
+full pass. A PR that touches OS-sensitive input — the plan job's summary says so — can run
+macOS and Windows before merging, with the `ci:full` label or
+`gh workflow run ci.yml --ref <branch> -f platforms=all`. The label runs once, when it is
+added, against the PR's head at that moment; after new commits, remove it and add it again (or
+run the `gh workflow run` command) to test the new head. Changes to shared build scripts,
+the lockfile or unclassified inputs select the whole workspace. The plan job lists the
+selection and its reason. A failing scheduled nightly run opens a `nightly-failure` issue with
+its failed jobs, their OS and first error lines; later failing runs comment on that issue and the
+next green run closes it. Jobs that never got a hosted runner are listed as runner capacity, not as
+failures.
 
 Core, server and web tests collect branch and line coverage during their Linux run; each
 shard uploads LCOV and JSON summaries. There is no arbitrary coverage threshold. Add
@@ -236,7 +245,7 @@ pnpm test:e2e                                        # core live-model e2e, need
 - **Release prep bumps the repo version**: the same `release: X.Y.Z` PR that renames
   `changelog/unreleased/` also bumps the root and every workspace `package.json`
   (`packages/*` and `plugins/*`, except the plugins that carry their own version)
-  `version`, plus core's `VERSION` constant (`packages/core/src/index.ts`), to the release
+  `version`, plus core's `VERSION` constant (`packages/core/src/internal/version.ts`), to the release
   version. The release workflow refuses a tag push whose version does not match the
   repo's, so a forgotten bump fails before anything is published (v0.2.1 was tagged with a
   0.2.0 repo, and every dev build nagged about an update until the repo caught up).
@@ -342,6 +351,12 @@ If any check fails, CI will report the error and suggest corrections.
 ## Pull requests
 
 - Branch from `main`; keep PRs focused on one topic.
+- New to the repository? Comment on the issue before you fix it: say that you are taking it
+  and how you plan to fix it. We do not accept automated pull requests without human
+  supervision. A workflow labels a pull request `AI generated` and closes it when an account
+  with no history here fixes an issue someone else opened, never commented on that issue, and
+  opened pull requests across many other repositories that week. If a person does stand
+  behind it, a maintainer can exempt it with the `human-verified` label.
 - Make sure CI is green (build, format, typecheck, tests) and describe user-visible
   changes in the PR body.
 - New user-facing behavior should come with tests, and with docs updates when it changes

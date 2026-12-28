@@ -25,6 +25,8 @@ export const ICON_SIZE = {
   rowLead: 14,
   /** A glyph alone inside a square icon button, where it has no text to sit against and needs the extra weight. */
   iconButton: 15,
+  /** A store's single action per item and the corresponding mark when it has no action. */
+  storeAction: 18,
   /** A group header's leading glyph (a folder, a new-chat pencil). */
   groupHeaderGlyph: 15,
   /** A group header's trailing action buttons, all of which must optically line up with each other. */
@@ -39,6 +41,12 @@ export const ICON_SIZE = {
   groupHeaderAvatar: 18,
   /** A mark that anchors a whole block rather than a line: the mobile top bar, a confirm dialog's tinted disc. */
   sectionMark: 18,
+  /**
+   * A site's own icon (its favicon) on a start page tile. One rung above `sectionMark`, the glyph
+   * that stands in for it when the site gives none: a picture fills its box where a line glyph
+   * only draws inside it.
+   */
+  siteTile: 24,
   /**
    * The floating launcher's ball face: a control that floats over the conversation on its own,
    * with nothing beside it to size against, so it sits above every in-flow rung. Its entries

@@ -26,6 +26,7 @@ import monaSans from "./LICENSES/mona-sans.txt?raw";
 import notoSansSc from "./LICENSES/noto-sans-sc.txt?raw";
 import shantellSans from "./LICENSES/shantell-sans.txt?raw";
 import lxgwWenkaiGbScreen from "./LICENSES/lxgw-wenkai-gb-screen.txt?raw";
+import sora from "./LICENSES/sora.txt?raw";
 import lucide from "../components/icons/sets/LICENSES/lucide.txt?raw";
 import octicons from "../components/icons/sets/LICENSES/octicons.txt?raw";
 
@@ -119,6 +120,16 @@ export const FONT_CREDITS: readonly FontCredit[] = [
     source: "https://github.com/lxgw/LxgwWenKai-Screen",
     licenseTitle: OFL,
     licenseText: lxgwWenkaiGbScreen,
+  },
+  {
+    // Vendored, and named by no theme: the public sites' header sets the product name in it,
+    // cut to the name's letters (`vendored-fonts.json`, `sora/README.md`).
+    id: "sora",
+    family: "Sora",
+    themes: [],
+    source: "https://github.com/google/fonts/tree/main/ofl/sora",
+    licenseTitle: OFL,
+    licenseText: sora,
   },
 ];
 

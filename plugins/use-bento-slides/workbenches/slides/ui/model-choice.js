@@ -21,20 +21,53 @@ export function setupModelChoice({
   let startEffort = null;
   let startPicking = false;
   let railModel, newModel, railEffort, newEffort;
+  /** Each model's own thinking options, asked once per model (null while the app answers). */
+  const thinkingByModel = new Map();
+
+  /** The model the rail's controls act on. */
+  const railModelOf = (deck) =>
+    deck?.waitingChoice?.target ?? deck?.pendingModel ?? deck?.model ?? defaultModel;
+
+  /**
+   * A model's thinking options: its own levels once the app has answered, the generic ones
+   * until then (and from an app that answers every model alike).
+   */
+  function thinkingFor(model) {
+    if (!model) return thinking;
+    const k = key(model);
+    if (!thinkingByModel.has(k)) {
+      thinkingByModel.set(k, null);
+      void loadSdk()
+        .then((api) =>
+          api?.getChatThinkingOptions?.({ provider: model.provider, modelId: model.modelId }),
+        )
+        .then((levels) => {
+          if (!levels) return;
+          thinkingByModel.set(k, levels);
+          draw();
+        })
+        .catch(() => thinkingByModel.delete(k));
+    }
+    return thinkingByModel.get(k) ?? thinking;
+  }
 
   function draw() {
     const deck = currentDeck();
     const fallback = defaultModel === null ? S.pickModel : S.defaultModel;
     railModel?.(
-      deck?.waitingChoice?.target ?? deck?.pendingModel ?? deck?.model ?? defaultModel,
+      railModelOf(deck),
       fallback,
       S.chooseModel,
       !deck || !!(deck.choosingModel || deck.retryingChoice),
       !!deck?.choosingModel,
     );
     newModel?.(startModel ?? defaultModel, fallback, S.chooseModel, startPicking, startPicking);
-    railEffort?.(thinking, deck?.draftEffort ?? deck?.effort, !deck || !!deck.choosingModel);
-    newEffort?.(thinking, startEffort, startPicking);
+    railEffort?.(
+      thinkingFor(railModelOf(deck)),
+      deck?.draftEffort ?? deck?.effort,
+      !deck || !!deck.choosingModel,
+    );
+    newEffort?.(thinkingFor(startModel ?? defaultModel), startEffort, startPicking);
     $("send").disabled = !!(deck?.savingChoice || deck?.waitingChoice || deck?.retryingChoice);
     $("rail-reset").disabled = !!deck?.savingChoice;
   }
@@ -166,9 +199,7 @@ export function setupModelChoice({
       let choice = null;
       if (level === null) {
         choice = await api.chooseChatModel(
-          start
-            ? (startModel ?? defaultModel)
-            : (deck.waitingChoice?.target ?? deck.pendingModel ?? deck.model ?? defaultModel),
+          start ? (startModel ?? defaultModel) : railModelOf(deck),
         );
         if (!choice) return;
         labels.set(key(choice), label(choice));
@@ -208,10 +239,11 @@ export function setupModelChoice({
         session.status !== "idle" ||
         talk.messages.some((m) => m.role === "user")
       ) {
+        const levels = thinkingFor(railModelOf(deck));
         const copy = choice
           ? key(choice) !== key(session) && S.modelCost(label(choice))
-          : (session.thinkingLevel ?? thinking?.defaultLevel) !== level && S.effortCost;
-        if (copy && !(await confirm(choice ? S.chooseModel : thinking.title, copy))) return;
+          : (session.thinkingLevel ?? levels?.defaultLevel) !== level && S.effortCost;
+        if (copy && !(await confirm(choice ? S.chooseModel : levels.title, copy))) return;
       }
       if (!stillHere()) return;
       deck.savingChoice = true;

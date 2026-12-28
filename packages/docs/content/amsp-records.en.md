@@ -127,13 +127,15 @@ interface ToolCallOutputPayload {
 interface ImageUrlPayload {
   type: "image_url";
   role: "user";
-  image_url: string;          // web URL or base64 data URL
+  image_url: string;          // web URL, base64 data URL, or penguin-file:<name> (a file in the Session scratchpad)
 }
 
 interface InlineDataPayload {
   type: "inline_data";
   role: "user" | "assistant";
-  data: string;               // other binary content, base64-encoded
+  data: string;               // other binary content, base64-encoded; or, for a user audio clip the Session
+                              // saved, penguin-file:<name> (a file in the Session scratchpad, named by
+                              // the preceding user text's `[attached file: <path>]` line)
   mime_type: string;
   fidelity?: Fidelity;
 }
@@ -219,9 +221,9 @@ Fifteen event payloads record the runtime events outside the model context:
 | `subagent` | A pointer in the parent Trace to a direct child Session |
 | `hook` | A hook's answer: the hook point, name, decision and the hook's own record |
 
-The vocabulary is closed: a record or field is added only when no existing record carries the fact and no reader can derive it. `task_begin` / `task_end` are one of its three stated exceptions (the others are `request_begin.thinking_level` and `session_update`). Before them no record said where a Task starts or whether it reached its end, and every reader derived both from the user's prompts.
+The vocabulary is closed: a record or field is added only when no existing record carries the fact and no reader can derive it. `task_begin` / `task_end` are one of its four stated exceptions (the others are `request_begin.thinking_level`, `session_update` and `compaction_end.handoff`). Before them no record said where a Task starts or whether it reached its end, and every reader derived both from the user's prompts.
 
-The Session writes one pair around each Task: one prompt's run, followed by the `hook` records of the stop hooks it consults. A Task that a stop hook's `continue` drives, such as a goal round, gets a pair of its own. A manual compaction and a model switch are not Tasks and get none. The payload is the type alone. How the Task ended is read from the records inside the pair (`abort`, a terminal `request_end` or `compaction_end`), and who started it from its input. A Task that throws writes no `task_end`, so an unclosed `task_begin` means the Task never reached its end. Where the records sit in the Trace is covered under [Trace design](/sessions-and-traces#trace-design).
+The Session writes one pair around each Task: one prompt's run, followed by the `hook` records of the stop hooks it consults. A Task that a stop hook's `continue` drives, such as a goal round, gets a pair of its own. A manual compaction and a model switch are not Tasks and get none. The payload is the type alone. How the Task ended is read from the records inside the pair (`abort`, a terminal `request_end` or `compaction_end`), and who started it from its input. Every Task that begins is closed: a Task that throws writes an `abort` carrying the error's message, then `task_end`, before the error propagates, so only a process exit leaves a `task_begin` unclosed. Whether a Session is running is read the same way: it runs while its last `task_begin` has no `task_end` or `abort` behind it (`taskRunState(records)` in `@prismshadow/amsp`, which also returns `taskBeganAt` and `lastTaskEnd`). A Task that a process exit left open is closed by the server that next loads the Session, with an `abort` whose `error_code` is `server_shutdown` and a `task_end`. Where the records sit in the Trace is covered under [Trace design](/sessions-and-traces#trace-design).
 
 `session_update` records that a Session-level run setting changed, and carries the new value under the name the setting has elsewhere. It carries one setting today, the model: `provider` and `model_id`, the pair `session_meta` uses, name the model the Session's **next** context opens on. The Session writes it when an in-session model switch completes, through its own Trace sink as it writes the Task records, and it never opens a file: it lands at the end of the file of the context being left, behind the `compaction_end` when there is one, and is streamed once, when written. Until a `request_begin` follows it, that file's context is closed and the next context opens on the model it names; of several, the last one wins. It is not a message, starts no Task and takes no part in a Task's timing. It is a stated exception because between a completed switch and the next file's `session_meta` no other record names the target. Traces written before it carry none, and readers derive a switch from two consecutive `session_meta` records.
 
@@ -229,10 +231,11 @@ Every payload that reports a failure carries the same error pair: `error_code`, 
 
 ```ts
 type ErrorCode =
-  // abort causes (a user interruption, or the turn cap)
+  // abort causes (a user interruption, a server shutdown, or the turn cap)
   | "user_abort"
   | "backoff_interrupted"
   | "compaction_interrupted"
+  | "server_shutdown"         // the server shut down (a restart, an update, a stop) mid-run
   | "max_turns"               // the Task reached max_turns; error_message names the cap
   // LLM request failures (request_end / compaction_end)
   | "timeout"                 // idle timeout / connection went silent
@@ -362,6 +365,19 @@ interface TokenCounts {
   cache_write: number;
   output: number;
   total: number;
+  modalities?: {             // the three buckets split by modality — written only when something is not text;
+    cache_read: ModalityCounts;  // absent = every Token text, no tool call (every record before it)
+    cache_write: ModalityCounts;
+    output: ModalityCounts;    // thinking + response
+  };
+}
+
+interface ModalityCounts {
+  text: number;               // text / image / video / audio are Tokens; each bucket above is their sum
+  image: number;
+  video: number;
+  audio: number;
+  tool: number;               // tool calls billed per call — only in output, in no sum
 }
 
 type CompactionReason = "context" | "turns" | "manual";
@@ -391,12 +407,19 @@ interface CompactionEndPayload {
                               // request's hand-off)
   error_code?: ErrorCode;     // the last failure's cause and detail; on a completed end,
   error_message?: string;     // why there was no full summary
+  handoff?: {                 // on a completed end that carries the error pair:
+    text: string;             // the user text the next context opens with, whole (the
+                              // hand-off note's [context_summary] block, or a model
+                              // switch's [model_switch_from] block)
+    trace_path?: string;      // the closed Trace file's absolute path; absent when the
+                              // Session writes no Trace
+  };
 }
 
 interface AbortPayload {
   type: "abort";
   error_code?: ErrorCode;     // user_abort / backoff_interrupted / compaction_interrupted /
-                              // max_turns (the turn cap)
+                              // server_shutdown / max_turns (the turn cap)
   error_message?: string;     // the turn cap's names the cap: "reached max turns (40)"
   reason?: string | null;     // legacy: older Traces carry the cause as English prose here;
                               // the engine no longer writes it
@@ -426,7 +449,7 @@ interface HookPayload {
 
 A server that is skipped rather than contacted, because its entry references a vault key the agent lacks or because it needs an OAuth sign-in, appears in `results` as `fatal` with `mcp_needs_setup` or `mcp_sign_in_required`; its `error_message` names the missing keys, never a value. See [Vault references](/tools#vault-references).
 
-`compaction_end` never carries `retry_in_ms`: compaction retries are announced on the compaction request's own `request_end`, which stays in the Trace. A `completed` end may carry the error pair: the compaction completed without a full summary, and the pair says why. It is the one fact replay reads to rebuild that opening, the hand-off note, from the `compaction.handoff_note` template in force at resume, so a `completed` end without the pair replays exactly as before (see [Compaction](/agent-loop#when-no-summary-can-be-had)). A span may hold no request at all: when the provider refuses an ordinary request on a context that has completed a turn, its `request_end` is `retryable` with `error_code: "rejected"` and `retry_in_ms: 0`, and the `compaction_begin` / `compaction_end` pair that follows, `completed` with that error pair and no `attempt`, holds nothing between them; replay rebuilds the hand-off note from it (see [A refused request hands off](/agent-loop#a-refused-request-hands-off)). Only a `compaction_end` that is not `completed` can end a run. Older Traces may still spell an MCP connect failure or an abandoned compaction as `failed`, and carry a per-server `error` field instead of the error pair.
+`compaction_end` never carries `retry_in_ms`: compaction retries are announced on the compaction request's own `request_end`, which stays in the Trace. A `completed` end may carry the error pair: the compaction completed without a full summary, and the pair says why. It is the one fact replay reads to rebuild that opening, the hand-off note, from the `compaction.handoff_note` template in force at resume, so a `completed` end without the pair replays exactly as before (see [Compaction](/agent-loop#when-no-summary-can-be-had)). Such an end also carries `handoff`: the text the next context opened with and the path of the Trace file it closed, so a reader of the stream can show the hand-off at once instead of waiting for the next Trace file to open. Replay does not read `handoff`, and an end written before the field has none: its hand-off is the user text at the head of the next file. A span may hold no request at all: when the provider refuses an ordinary request on a context that has completed a turn, its `request_end` is `retryable` with `error_code: "rejected"` and `retry_in_ms: 0`, and the `compaction_begin` / `compaction_end` pair that follows, `completed` with that error pair and no `attempt`, holds nothing between them; replay rebuilds the hand-off note from it (see [A refused request hands off](/agent-loop#a-refused-request-hands-off)). Only a `compaction_end` that is not `completed` can end a run. Older Traces may still spell an MCP connect failure or an abandoned compaction as `failed`, and carry a per-server `error` field instead of the error pair.
 
 ## End reasons
 

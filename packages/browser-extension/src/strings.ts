@@ -102,6 +102,10 @@ const en = {
   popupRelease: "Release this tab",
   popupDriven: (label: string) => `${label} may drive this tab.`,
   popupReleased: "You stopped the agent on this tab. Add it again to hand it back.",
+  popupAgentDriving: "The agent is using this tab; your clicks and keys are paused.",
+  popupTakeControl: "Take control",
+  popupUserControl: "You have control of this tab; the agent is waiting.",
+  popupHandBack: "Hand back to Agent",
   popupRestricted: "Chrome does not let extensions drive this page.",
   popupPause: "Pause",
   popupResume: "Resume",
@@ -119,6 +123,8 @@ const en = {
   consentDeny: "Deny",
   consentAllowed: "Allowed. The cookies are on their way; you can close this tab.",
   consentDenied: "Denied. Nothing was sent.",
+  consentNoAccess:
+    "Chrome did not give this extension access to cookies, so nothing was sent. Start the import again and allow Chrome's request to import.",
   consentGone:
     "This request is no longer open. Start the import again in PenguinHarness if you still want it.",
 };
@@ -187,6 +193,10 @@ const zh: Strings = {
   popupRelease: "收回此标签页",
   popupDriven: (label) => `${label} 可以操作此标签页。`,
   popupReleased: "你已停止 Agent 操作此标签页。再次添加即可交还。",
+  popupAgentDriving: "Agent 正在使用此标签页，你的点击与按键暂不生效。",
+  popupTakeControl: "接管",
+  popupUserControl: "此标签页由你操作，Agent 正在等待。",
+  popupHandBack: "交还给 Agent",
   popupRestricted: "Chrome 不允许扩展操作此页面。",
   popupPause: "暂停",
   popupResume: "继续",
@@ -203,6 +213,8 @@ const zh: Strings = {
   consentDeny: "拒绝",
   consentAllowed: "已允许，Cookie 正在发送，可以关闭此标签页。",
   consentDenied: "已拒绝，没有发送任何内容。",
+  consentNoAccess:
+    "Chrome 没有授予此扩展读取 Cookie 的权限，因此没有发送任何内容。如需导入，请重新发起，并在 Chrome 询问时允许。",
   consentGone: "这次请求已经结束。如果仍要导入，请在 PenguinHarness 中重新发起。",
 };
 

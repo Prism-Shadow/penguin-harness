@@ -20,18 +20,6 @@ export abstract class TracePaths {
   abstract root: string;
 }
 
-/** The harness history's clock (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class HarnessHistoryClock {
-  abstract now(): Date;
-}
-
-/** The harness history's log surface: one line at a time (the server's `Log` satisfies it). */
-@Interface()
-export abstract class HarnessHistoryLog {
-  abstract line(text: string): void;
-}
-
 /** What the harness history notifies through: live clients reload once a version lands (the server's `Channels` satisfies it). */
 @Interface()
 export abstract class HarnessHistoryChannels {
@@ -55,8 +43,12 @@ export abstract class HarnessHistoryRuntime {
 export abstract class HarnessHistoryBuilds {
   /** The runtime's current commit (harness.json), or null on a packaged boot. */
   abstract info(root: string): Promise<HarnessInfo | null>;
-  /** The pushed upgrade body — bundles, web archive, assets, provenance — or null when nothing was pushed here. */
-  abstract pushedBuild(root: string): Buffer | null;
+  /**
+   * Writes the pushed upgrade body — bundles, web archive, assets, provenance — gzipped to
+   * `file`, streamed rather than built in memory; false, with nothing written, when nothing was
+   * pushed here.
+   */
+  abstract writePushedBuild(root: string, file: string): Promise<boolean>;
 }
 
 /** An interface table as this platform was built from it: a hash plus its members, carried as written. */

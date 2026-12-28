@@ -30,9 +30,12 @@
  * one goes: only the dock's own controls put it away (its ×, the toolbar's toggle, the keyboard
  * command, Ctrl+` on the terminal it shows), or a move that carries its last tab elsewhere. The
  * dock's × hides the surface, keeping its tabs — and, through closedDockView, everything their
- * bodies hold — for the next open. Below the desktop breakpoint the two docks render as ONE
- * merged bottom surface (a 320px-minimum right panel does not fit a phone); the stored
- * arrangement splits back apart when the window widens.
+ * bodies hold — for the next open. A dock put away by those controls stays away until the user
+ * opens it: a Session tool coming back with its Session (switching back to the conversation, a
+ * reload, its definition arriving) takes its tab without bringing the dock forward
+ * (attachDockPage); only an opening the user asked for does (revealDockPage). Below the desktop
+ * breakpoint the two docks render as ONE merged bottom surface (a 320px-minimum right panel does
+ * not fit a phone); the stored arrangement splits back apart when the window widens.
  *
  * The store knows panels by id alone. What an id names — its label, its mark, its body — is
  * the panel registry's (panel-registry.ts), so a tab whose panel this build has never heard of
@@ -112,10 +115,15 @@ interface DockAreaState {
   active: string | null;
   /** An open dock is on screen — with tabs it shows the active one, without it its start page. */
   open: boolean;
+  /**
+   * The user put this dock away with its own controls and has not opened it since. Only a closed
+   * dock is put away; anything that opens it clears the mark (commit()).
+   */
+  putAway: boolean;
 }
 
 function emptyArea(): DockAreaState {
-  return { tabs: [], active: null, open: false };
+  return { tabs: [], active: null, open: false, putAway: false };
 }
 
 /** One conversation's arrangement — everything setDockScope swaps. */
@@ -169,7 +177,12 @@ function writeJson(key: string, value: unknown): void {
  * load, where a throw would take the whole app down with it.
  */
 function sanitizeArea(raw: unknown): DockAreaState {
-  const area = (raw ?? {}) as Partial<{ tabs: unknown; active: unknown; open: unknown }>;
+  const area = (raw ?? {}) as Partial<{
+    tabs: unknown;
+    active: unknown;
+    open: unknown;
+    putAway: unknown;
+  }>;
   const tabs = (Array.isArray(area.tabs) ? area.tabs : [])
     .map((key) => (typeof key === "string" ? parseTabKey(key) : null))
     .filter((tab): tab is DockTab => tab !== null);
@@ -187,7 +200,8 @@ function sanitizeArea(raw: unknown): DockAreaState {
       : unique.length > 0
         ? tabKey(unique[unique.length - 1]!)
         : null;
-  return { tabs: unique, active, open: area.open === true };
+  const open = area.open === true;
+  return { tabs: unique, active, open, putAway: !open && area.putAway === true };
 }
 
 function sanitizeScope(key: string, stored: unknown): ScopeLayout {
@@ -209,7 +223,10 @@ function sanitizeScope(key: string, stored: unknown): ScopeLayout {
 
 // Window-local running apps occupy ordinary dock tabs while attached. Only the
 // original panel IDs belong in a saved conversation arrangement.
-const beforePage = new WeakMap<DockAreaState, { active: string | null; open: boolean }>();
+const beforePage = new WeakMap<
+  DockAreaState,
+  { active: string | null; open: boolean; putAway: boolean }
+>();
 const beforePageFocus = new WeakMap<ScopeLayout, DockPosition>();
 // A contextual workbench can temporarily present a native panel already in this layout.
 // Its stored tab and the user's chosen edge stay intact while the app occupies the right dock.
@@ -219,7 +236,7 @@ export function borrowedDockPanel(key: string): string | undefined {
   return panel?.borrowed ? panel.id : undefined;
 }
 
-export function openDockPage(key: string, nativeId: string | null): void {
+function standIn(key: string, nativeId: string | null): void {
   if (nativeId && isPanelId(nativeId)) {
     const panels = contextualPanels.get(layout) ?? new Map();
     const borrowed = panelDock(nativeId) !== null;
@@ -227,7 +244,47 @@ export function openDockPage(key: string, nativeId: string | null): void {
     contextualPanels.set(layout, panels);
     if (borrowed) instant += 1;
   }
+}
+
+export function openDockPage(key: string, nativeId: string | null): void {
+  standIn(key, nativeId);
   openPanel(key, "right");
+}
+
+/** The page the user asked to open just now; at most one is pending. */
+let revealing: string | null = null;
+
+/**
+ * The user asked for this page (opening a tool beside a Session, docking a running app, choosing
+ * a docked app or an App Center entry): when it pairs with its Session, its dock comes forward
+ * even if the user had put it away. Called before the navigation that pairs it.
+ */
+export function revealDockPage(key: string): void {
+  revealing = key;
+}
+
+/**
+ * A page paired with the Session on screen takes its place in the dock (DockScope). `sameScope`
+ * is false when the conversation has just come on screen. The page comes forward when the user
+ * asked for it (revealDockPage), or when its dock is not put away — as it always did: a new page
+ * opens in the right dock, an existing tab is shown. A dock the user put away stays away when
+ * the page only comes back with its Session (switching back, a reload) or its definition arrives:
+ * a missing tab is added as the dock's shown tab, for the next open, and an existing one stays.
+ * False when the page stays out of sight that way.
+ */
+export function attachDockPage(key: string, nativeId: string | null, sameScope: boolean): boolean {
+  const requested = revealing === key;
+  if (requested) revealing = null;
+  const home = panelDock(key);
+  if (!requested && layout[home ?? "right"].putAway) {
+    standIn(key, nativeId);
+    if (home === null) insertTab({ kind: "panel", panel: key }, "right", false);
+    commit();
+    return false;
+  }
+  if (home === null || sameScope) openDockPage(key, nativeId);
+  else activateTab(key);
+  return true;
 }
 
 function storedArea(area: DockAreaState) {
@@ -238,14 +295,24 @@ function storedArea(area: DockAreaState) {
   return {
     tabs,
     active: prefer && tabs.includes(prefer) ? prefer : (tabs.at(-1) ?? null),
-    open: prior?.open ?? area.open,
+    // A dock put away while a page showed in it is stored away, whatever it was before the page.
+    open: area.putAway ? false : (prior?.open ?? area.open),
+    ...(area.putAway || prior?.putAway ? { putAway: true } : {}),
   };
 }
 
 function savedScope(s: ScopeLayout) {
   const right = storedArea(s.right),
     bottom = storedArea(s.bottom);
-  if (!right.tabs.length && !bottom.tabs.length && !right.open && !bottom.open) return null;
+  if (
+    !right.tabs.length &&
+    !bottom.tabs.length &&
+    !right.open &&
+    !bottom.open &&
+    !right.putAway &&
+    !bottom.putAway
+  )
+    return null;
   const active = s[s.focus].active;
   return {
     right,
@@ -293,8 +360,22 @@ function scopeIsEmpty(s: ScopeLayout): boolean {
     s.right.tabs.length === 0 &&
     s.bottom.tabs.length === 0 &&
     !s.right.open &&
-    !s.bottom.open
+    !s.bottom.open &&
+    !s.right.putAway &&
+    !s.bottom.putAway
   );
+}
+
+/**
+ * A window of a conversation (a machine-qualified page of the same Session) keeps tabs of its
+ * own, but which docks the user put away is the conversation's: each side takes the other's.
+ */
+function sharePutAway(from: ScopeLayout, to: ScopeLayout): void {
+  for (const position of ["right", "bottom"] as const) {
+    const away = from[position].putAway;
+    if (away) to[position].open = false;
+    to[position].putAway = away;
+  }
 }
 
 /** Writes the live layout back into the scope map and persists it. */
@@ -346,6 +427,15 @@ function notify(): void {
  * action has to remember the check — a new action that ends in commit() is covered.
  */
 function commit(): void {
+  // Whatever opened a dock, it is no longer put away.
+  for (const area of [layout.right, layout.bottom]) if (area.open) area.putAway = false;
+  const conversation = windowScopes.get(scope);
+  if (conversation !== undefined) {
+    const target = scopes[conversation] ?? emptyScope();
+    sharePutAway(layout, target);
+    if (scopes[conversation] === undefined && !scopeIsEmpty(target))
+      scopes = { ...scopes, [conversation]: target };
+  }
   persist();
   reconcileFullscreen();
   notify();
@@ -382,7 +472,14 @@ export function subscribeDock(listener: () => void): () => void {
  * conversation that is chosen, never clobbering one that has an arrangement of its own.
  */
 export function setDockScope(next: string | null, windowKey?: string): void {
-  if (next && windowKey) windowScopes.set(windowKey, next);
+  if (next && windowKey) {
+    windowScopes.set(windowKey, next);
+    const conversation = next === scope ? layout : scopes[next];
+    const arrangement = scopes[windowKey] ?? emptyScope();
+    if (conversation !== undefined) sharePutAway(conversation, arrangement);
+    if (scopes[windowKey] === undefined && !scopeIsEmpty(arrangement))
+      scopes = { ...scopes, [windowKey]: arrangement };
+  }
   switchScope(windowKey ?? next ?? NO_SCOPE, !windowKey && scope === NO_SCOPE);
 }
 
@@ -613,6 +710,7 @@ export function isTabOnScreen(key: string): boolean {
 // ------------------------------------------------------------------------------ actions
 
 function activate(position: DockPosition, key: string): void {
+  if (revealing === key) revealing = null;
   const state = area(position);
   state.active = key;
   state.open = true;
@@ -627,12 +725,13 @@ export function activateTab(key: string): void {
   commit();
 }
 
-function insertTab(tab: DockTab, position: DockPosition): void {
+/** Adds a tab (moving it from the other dock) and shows it, or with `show` false only selects it. */
+function insertTab(tab: DockTab, position: DockPosition, show = true): void {
   const key = tabKey(tab);
   if (!isPanelId(key)) {
     const area = layout[position];
     if (!area.active || isPanelId(area.active))
-      beforePage.set(area, { active: area.active, open: area.open });
+      beforePage.set(area, { active: area.active, open: area.open, putAway: area.putAway });
     if (!layout[layout.focus].active || isPanelId(layout[layout.focus].active!))
       beforePageFocus.set(layout, layout.focus);
   }
@@ -649,7 +748,8 @@ function insertTab(tab: DockTab, position: DockPosition): void {
   if (!existing || existing.position !== position) {
     layout[position].tabs = [...layout[position].tabs, tab];
   }
-  activate(position, key);
+  if (show) activate(position, key);
+  else layout[position].active = key;
 }
 
 /**
@@ -691,7 +791,11 @@ function detachPages(matches: (key: string) => boolean, except?: string, closed 
         const priorPanel = tabs.find((tab) => tabKey(tab) === previous?.active);
         const selected = priorApp ?? priorPanel ?? tabs.at(-1);
         area.active = selected ? tabKey(selected) : null;
-        if (!stays && !priorApp && previous) area.open = previous.open;
+        // A dock the user put away while the page showed stays away.
+        if (!stays && !priorApp && previous && !area.putAway) {
+          area.open = previous.open;
+          area.putAway = previous.putAway;
+        }
       }
       if (!stays && !tabs.length) area.open = false;
       changed = true;
@@ -786,17 +890,24 @@ export function toggleDock(position: DockPosition): void {
   const state = area(position);
   state.open = !state.open;
   if (state.open) layout.focus = position;
+  else state.putAway = true;
   commit();
+}
+
+/** The user's own control closed these docks: they stay away until the user opens them. */
+function putAway(...positions: DockPosition[]): void {
+  for (const position of positions) {
+    const state = area(position);
+    if (!state.open) continue;
+    state.open = false;
+    state.putAway = true;
+  }
 }
 
 /** The merged view's ×: both docks away (wide views pass their own position instead). */
 export function hideView(view: DockView): void {
-  if (view.merged) {
-    layout.right.open = false;
-    layout.bottom.open = false;
-  } else {
-    area(view.position).open = false;
-  }
+  if (view.merged) putAway("right", "bottom");
+  else putAway(view.position);
   commit();
 }
 
@@ -943,12 +1054,8 @@ export function togglePanelShown(id: PanelId): boolean {
   const home = tabHome(id);
   if (home === null) return false;
   if (isTabShown(id)) {
-    if (narrow) {
-      layout.right.open = false;
-      layout.bottom.open = false;
-    } else {
-      area(home).open = false;
-    }
+    if (narrow) putAway("right", "bottom");
+    else putAway(home);
     commit();
     return true;
   }

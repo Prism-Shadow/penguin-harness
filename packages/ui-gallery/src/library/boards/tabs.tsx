@@ -1,5 +1,5 @@
 /**
- * 标签页: the app's Tabs, plain and with an update badge on one tab; and a tab's sub-page switch
+ * The app's Tabs, plain and with an update badge on one tab; and a tab's sub-page switch
  * under the strip, once with a button as its sub-page's control and once with a search box and a
  * button.
  */
@@ -18,6 +18,7 @@ export function TabsBoard() {
     index === items.length - 1 ? { ...item, badge: t.badgeText } : item,
   );
   const subPages = t.subPageItems.map((label) => ({ key: label, label }));
+  const [scrollActive, setScrollActive] = useState(items[0]?.key ?? "");
   const [buttonPage, setButtonPage] = useState(subPages[1]?.key ?? "");
   const [searchPage, setSearchPage] = useState(subPages[0]?.key ?? "");
   const [query, setQuery] = useState("");
@@ -33,6 +34,17 @@ export function TabsBoard() {
         <div className="lib-box">
           <Tabs items={badged} active={badgedActive} onChange={setBadgedActive} />
           <p className="p-4 text-sm">{t.body(badgedActive)}</p>
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.scrolling}>
+        <div className="lib-box max-w-80" data-testid="scroll-tabs">
+          <Tabs
+            items={[...items, ...subPages]}
+            active={scrollActive}
+            onChange={setScrollActive}
+            scrollLabels={t.scrollLabels}
+          />
+          <p className="p-4 text-sm">{t.body(scrollActive)}</p>
         </div>
       </BoardGroup>
       <BoardGroup title={t.subPages} aside={t.subPagesHint}>

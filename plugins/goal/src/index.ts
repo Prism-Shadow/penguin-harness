@@ -7,6 +7,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "goal.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "goal.card",
@@ -30,7 +31,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.hooks": [
       {
         id: "goal.hooks",
-        version: "2026.10.26.1",
+        version: "2026.11.29.1",
         path: "hooks",
         user_prompt: [{ command: "start.mjs", timeout: 60, trigger: "host" }],
         stop: [{ command: "stop.mjs", timeout: 60 }],

@@ -16,8 +16,9 @@
  *   scales to the box, antialiased.
  * - Given a picture of the Agent's own, it is drawn instead of the mascot, in the Agent's
  *   rounded tile rather than a circle, under the same hook; a stack draws an Agent's picture too.
- * - An account's disc is drawn in tokens, and a stack shows a few avatars then a count, with the
- *   avatars themselves hidden from assistive technology.
+ * - An account without a stored image is the default person glyph on a disc drawn in tokens, never
+ *   a letter; a stack shows a few avatars then a count, with the avatars themselves hidden from
+ *   assistive technology.
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -27,6 +28,7 @@ import { AGENT_AVATAR_VARIANT_NAMES } from "../src/components/icons/avatars/agen
 import { agentColors, agentSlot } from "../src/components/icons/avatars/agent-palette";
 import { AvatarStack } from "../src/components/icons/avatars/avatar-stack";
 import { USER_AVATAR_SIZE, UserAvatar } from "../src/components/icons/avatars/user-avatar";
+import { ICONS } from "../src/components/icons/icons";
 import { classTokens, renderStatic } from "../src/testing";
 
 /** Each drawing's markup, by the `data-variant` it is written under. */
@@ -174,18 +176,17 @@ describe("AgentAvatar", () => {
 });
 
 describe("UserAvatar", () => {
-  it("draws the nickname's initial when no image is stored", () => {
-    const html = renderStatic(
-      createElement(UserAvatar, { userId: "admin", displayName: "zoe", size: 28 }),
-    );
-    expect(html).toContain(">Z</span>");
+  it("draws the default person glyph, and no letter, when no image is stored", () => {
+    const html = renderStatic(createElement(UserAvatar, { size: 28 }));
+    expect(html).toContain(`d="${ICONS.user}"`);
     expect(html).toContain('aria-hidden="true"');
+    // No text node: the disc holds the glyph alone.
+    expect(html.replace(/<[^>]+>/g, "")).toBe("");
   });
 
   it("shows a stored image cropped to the circle, with no alternative text of its own", () => {
     const html = renderStatic(
       createElement(UserAvatar, {
-        userId: "admin",
         avatar: "data:image/png;base64,AAAA",
         size: USER_AVATAR_SIZE.preview,
       }),
@@ -233,5 +234,7 @@ describe("AvatarStack", () => {
     );
     expect(html).toMatch(/^<span class="[^"]*"><span class="[^"]*" aria-hidden="true">/);
     expect(html).toContain("border-radius:50%");
+    expect(html).toContain(`d="${ICONS.user}"`);
+    expect(html).not.toContain(">Z<");
   });
 });

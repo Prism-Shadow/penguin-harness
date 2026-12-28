@@ -103,7 +103,6 @@ export function passwordEnv(
 
 /**
  * What a spawn of ssh (or scp) for a machine takes beyond its argv.
- * @pinnedKey "@prismshadow/penguin-server#SignIn"
  */
 export interface SignIn {
   /** The child's environment; undefined to inherit this process's, as a key sign-in does. */

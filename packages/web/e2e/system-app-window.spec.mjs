@@ -8,12 +8,12 @@
  * is inside itself and what its root carries (language, Project), moves inside itself with links
  * (posting `penguin:location`), and asks the host to go to the Agents page (`penguin:navigate`).
  *
- * - The tile opens the window; a move inside the page replaces the address's `at`; minimize keeps
- *   the page's state and its tile brings it back where it was.
+ * - The tile opens the window; a move inside the page replaces the address's `at`; Back to the grid
+ *   keeps the page's state and its tile brings it back where it was.
  * - The page's own old address under its path opens the window at that place.
  * - A move of the host's address (a link to the window at another place, then Back) reaches the
  *   page as a message, with no reload.
- * - `penguin:navigate` goes to the Agents page with the window minimized; Back brings it back.
+ * - `penguin:navigate` goes to the Agents page with the window out of sight; Back brings it back.
  * - Full screen draws the same page at its place; the exit ball returns to the window there.
  */
 import { test, expect } from "@playwright/test";
@@ -51,7 +51,7 @@ const METRIC = {
   app: "reports",
 };
 
-/** The page's document: where it is, what its root carries, and a counter that survives minimize. */
+/** The page's document: where it is, what its root carries, and a counter that survives a hidden window. */
 const DOCUMENT = `<!doctype html><html><head><meta charset="utf-8"><title>Reports</title>
 <style>
   body { font-family: var(--wb-font, system-ui, sans-serif); color: var(--wb-fg, #222); margin: 0; padding: 28px; }
@@ -138,7 +138,7 @@ const tileOf = (page) =>
 const windowOf = (page) => page.getByRole("region", { name: "Reports" });
 const frameOf = (page) => page.frameLocator('section[aria-label="Reports"] iframe');
 
-test("the tile opens the window, the page's place is in the address, and minimize keeps it", async ({
+test("the tile opens the window, the page's place is in the address, and Back to the grid keeps it", async ({
   page,
 }) => {
   await page.goto(`${BASE}/apps`);
@@ -153,11 +153,7 @@ test("the tile opens the window, the page's place is in the address, and minimiz
   await app.getByRole("button", { name: "Count" }).click();
   await app.getByRole("button", { name: "Count" }).click();
 
-  await page
-    .getByRole("navigation", { name: "Apps", exact: true })
-    .locator('[data-app-row="system_agent/reports"]')
-    .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Minimize", exact: true }).click();
+  await page.goBack();
   await expect(page).toHaveURL(/\/apps$/);
   await expect(tileOf(page)).toHaveAccessibleName("Reports, system app, Running");
 
@@ -212,7 +208,7 @@ test("full screen draws the same page at its place, and its exit returns to the 
     .getByRole("navigation", { name: "Apps", exact: true })
     .locator('[data-app-row="system_agent/reports"]')
     .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Open full screen", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Full screen", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/[^/]+\/system_agent\/reports\?at=%2Fr2$/);
   const full = page.frameLocator('iframe[title="Reports"]');
   await expect(full.locator("#where")).toHaveText("At /r2");
@@ -244,23 +240,19 @@ test("the Apps directory restores a contributed system frame and removes its row
   await tileOf(page).click();
   await expect(row).toHaveCount(1);
   await frameOf(page).getByRole("button", { name: "Count" }).click();
-  await row.hover();
-  await apps
-    .getByRole("listitem")
-    .filter({ has: page.locator('[data-app-row="system_agent/reports"]') })
-    .getByRole("button", { name: "More actions", exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "Minimize", exact: true }).click();
+  // Back to the grid: the frame keeps running behind its row.
+  await page.goBack();
   await expect(row).toHaveCount(1);
   await row.click();
   await expect(frameOf(page).locator("#clicks")).toHaveText("1");
   const item = row.locator("xpath=ancestor::li[1]");
   await row.focus();
-  for (const name of ["More actions", "Open full screen", "Close"]) {
+  for (const name of ["More actions", "Close"]) {
     await page.keyboard.press("Tab");
     await expect(item.getByRole("button", { name, exact: true })).toBeFocused();
   }
-  await item.getByRole("button", { name: "Open full screen", exact: true }).click();
+  await item.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Full screen", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/[^/]+\/system_agent\/reports/);
   await page.getByRole("button", { name: "Exit full screen" }).click();
   await item.getByRole("button", { name: "Close", exact: true }).click();

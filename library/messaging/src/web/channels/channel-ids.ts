@@ -3,7 +3,7 @@
  * them. Dependency-free on purpose: the editor's shell iterates it, and the ui-gallery's mock
  * routes import it without pulling in any channel's form.
  */
-import type { MessagingChannel } from "@prismshadow/penguin-server/api";
+import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 
 const ORDER = ["feishu", "telegram", "qq", "wechat"] as const satisfies readonly MessagingChannel[];
 

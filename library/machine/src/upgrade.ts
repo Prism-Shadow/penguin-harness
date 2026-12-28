@@ -16,7 +16,12 @@ import { machineApi } from "./machine-api.js";
 import type { MachineBuildReader } from "./ports.js";
 import { LEAVE_OUT, UNSATISFIED_PLUGINS_HEADER } from "./contract.js";
 
-/** Long enough for 8 MB over a slow link, plus the unpack, boot and commit on the far side. */
+/**
+ * How long the request may go without a byte moving (a socket idle timeout, not a deadline on
+ * the whole exchange): a build of any size crosses a slow link as long as it keeps moving, and
+ * the far side's unpack, boot and commit before it answers fit inside. The far side's own
+ * server allows a long body the same way (packages/server's index.ts, REQUEST_TIMEOUT_MS).
+ */
 const APPLY_TIMEOUT_MS = 10 * 60_000;
 
 export type UpgradeOutcome =

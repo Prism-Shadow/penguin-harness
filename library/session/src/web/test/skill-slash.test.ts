@@ -12,7 +12,7 @@
  * - The auto-invoke text an empty-body send uses names the picked skills in the UI language.
  */
 import { describe, expect, it } from "vitest";
-import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
+import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   filterSkills,
   localizedShortText,

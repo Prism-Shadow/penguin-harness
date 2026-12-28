@@ -16,12 +16,12 @@
  * first, and nothing closes the dialog while the write is in flight.
  */
 import { useEffect, useState, type ReactNode } from "react";
+import type { VaultUpdateRequest } from "@prismshadow/penguin-library-agent/types";
 import type {
   PluginItem,
   PluginMcpServerItem,
   PluginSetupKeyItem,
-  VaultUpdateRequest,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   FactList,

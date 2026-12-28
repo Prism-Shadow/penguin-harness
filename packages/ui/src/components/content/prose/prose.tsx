@@ -43,7 +43,7 @@
  * the shared plugins away.
  */
 import { createContext, isValidElement, memo, useContext } from "react";
-import type { ComponentPropsWithoutRef, MouseEvent, ReactElement, ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components, ExtraProps, Options } from "react-markdown";
 import { A2uiBlock } from "../a2ui/a2ui-block";
@@ -51,6 +51,7 @@ import { MermaidBlock } from "../a2ui/mermaid-block";
 import { CodeBlock } from "../code-block/code-block";
 import { MdListItem, MdParagraph } from "./block-trailer";
 import { REHYPE_PLUGINS, REMARK_PLUGINS, STREAMING_REHYPE_PLUGINS } from "./markdown-plugins";
+import { useProseLinkResolver } from "./prose-links";
 import { decodeArrivals, rehypeStreamArrivals } from "./stream-arrivals";
 import type { RevealArrival } from "./stream-arrivals";
 import "katex/dist/katex.min.css";
@@ -112,38 +113,15 @@ function MdPre({ children, streaming }: { children?: ReactNode; streaming: boole
 
 type RehypePlugins = NonNullable<Options["rehypePlugins"]>;
 
-/** The attributes a rendered link adds on top of its own. */
-export interface ProseLinkBehavior {
-  target?: "_blank";
-  rel?: "noreferrer";
-  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
-}
-
-/** Decides what a link does from its href. */
-export type ProseLinkResolver = (href: string | undefined) => ProseLinkBehavior;
-
-/**
- * A new tab with no handle back to this window (`noreferrer` implies `noopener`): every link when
- * no resolver is provided.
- */
-export const PROSE_NEW_TAB: ProseLinkBehavior = { target: "_blank", rel: "noreferrer" };
-
-const ProseLinksContext = createContext<ProseLinkResolver | null>(null);
-
-/**
- * Hands the Markdown below a link resolver; `null` restores the default, a new tab for every link.
- * A context change re-renders every link in the tree, memoized bodies included, so pass a resolver
- * that keeps its identity while its inputs do.
- */
-export function ProseLinksProvider({
-  resolve,
-  children,
-}: {
-  resolve: ProseLinkResolver | null;
-  children?: ReactNode;
-}): ReactElement {
-  return <ProseLinksContext.Provider value={resolve}>{children}</ProseLinksContext.Provider>;
-}
+// The link resolver lives in its own module, which plain text's links (`LinkedText`) read without
+// the Markdown pipeline; it is re-exported here, where it has always been imported from.
+export {
+  PROSE_NEW_TAB,
+  ProseLinksProvider,
+  useProseLinkResolver,
+  type ProseLinkBehavior,
+  type ProseLinkResolver,
+} from "./prose-links";
 
 /**
  * Link adapter. With no resolver above, every link opens in a new tab (`target="_blank"` +
@@ -160,8 +138,7 @@ function MdLink({
   title,
   ...anchorProps
 }: ComponentPropsWithoutRef<"a"> & ExtraProps) {
-  const resolve = useContext(ProseLinksContext);
-  const behavior = resolve === null ? PROSE_NEW_TAB : resolve(anchorProps.href);
+  const behavior = useProseLinkResolver()(anchorProps.href);
   return (
     <a {...anchorProps} data-tooltip={title} {...behavior}>
       {children}

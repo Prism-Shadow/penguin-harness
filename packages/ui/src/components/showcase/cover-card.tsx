@@ -49,7 +49,7 @@ export interface CoverCardBarAction {
 }
 
 export interface CoverCardProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
-  /** The card's cover (`Cover`, at its thumbnail rendition). */
+  /** The card's cover (`Cover`). */
   cover: ReactNode;
   title: string;
   /** The id behind a display name, on the title's hover. */
@@ -172,16 +172,21 @@ export function CoverCard({
 
 export type ShowcaseLayout = "cards" | "list";
 
-/** Keep the chosen layout on this browser. A public site's first render must also work on the server. */
-export function useShowcaseLayout(storageKey: string) {
-  const [layout, setLayout] = useState<ShowcaseLayout>("cards");
+/**
+ * Keep the chosen layout on this browser, `fallback` until one is chosen (the in-app market opens
+ * on the list, the public catalog on the cards). A public site's first render must also work on
+ * the server.
+ */
+export function useShowcaseLayout(storageKey: string, fallback: ShowcaseLayout = "cards") {
+  const [layout, setLayout] = useState<ShowcaseLayout>(fallback);
   useEffect(() => {
     try {
-      setLayout(localStorage.getItem(storageKey) === "list" ? "list" : "cards");
+      const stored = localStorage.getItem(storageKey);
+      setLayout(stored === "list" || stored === "cards" ? stored : fallback);
     } catch {
       // The control still works when the browser disallows storage.
     }
-  }, [storageKey]);
+  }, [storageKey, fallback]);
   const chooseLayout = (next: ShowcaseLayout) => {
     setLayout(next);
     try {
@@ -212,7 +217,7 @@ export function CoverCardSkeleton() {
   return (
     <div className="showcase showcase-card" data-part="card" aria-hidden>
       <div className="showcase-card-open">
-        <div className="showcase-cover" data-part="cover" data-state="loading" data-hue="slate" />
+        <div className="showcase-cover" data-part="cover" />
         <span className="showcase-card-body">
           <span className="showcase-skeleton" style={{ width: "45%" }} />
           <span className="showcase-skeleton" style={{ width: "85%", marginTop: "0.5rem" }} />

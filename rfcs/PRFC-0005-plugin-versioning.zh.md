@@ -2,13 +2,9 @@
 
 [English](PRFC-0005-plugin-versioning.md)
 
-> **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0005-plugin-versioning.md`——草案，见设计 PR [#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106)（draft），并于主仓 PR [#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242) 中修订。
-> **修订**：v1.0.0；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
-
 - Feature Name: `plugin-versioning`
 - Start Date: 2026-09-02
-- PRFC PR: [Prism-Shadow/penguin-harness#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242)（承接草案 [Prism-Shadow/penguin-harness-design#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106)）
-- Implementation PR: 未开始
+- Category: PRFC-0003
 - 依赖：[PRFC-0001](./PRFC-0001-module.zh.md)「模块架构」、[PRFC-0003](./PRFC-0003-plugin.zh.md)「插件架构」、PRFC-0004「插件的作用域」
 - 相关：[PRFC-0027](./PRFC-0027-plugin-features.zh.md)「插件特性」（[Prism-Shadow/penguin-harness#1957](https://github.com/Prism-Shadow/penguin-harness/pull/1957)）
 

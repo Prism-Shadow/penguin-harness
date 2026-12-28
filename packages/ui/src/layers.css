@@ -24,7 +24,9 @@
  *                 drop veil, the full-page workbench's exit, a site's header)
  * dock            a dock surface lifted to fullscreen over its row or area
  * dock-handle     the resize handle on a lifted surface's leading edge
- * menu            an in-place menu and a floating panel a dialog must cover (the find bar)
+ * menu            an in-place menu and a floating panel a dialog must cover (the find bar, and
+ *                 a portaled panel that stays open under a dialog it opens: the context panel
+ *                 and its threshold confirmation)
  * modal           a dialog, a drawer, a sheet, the lightbox and the command palette with their scrim
  * popover         a portaled menu, select, picker or popover — above a dialog it was opened from
  * toast           the toasts and progress cards

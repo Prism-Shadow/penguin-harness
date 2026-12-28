@@ -9,7 +9,10 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { migrate } from "./migrations/index.js";
+import { ensureColumn } from "./migrations/migration.js";
 import { SCHEMA_SQL } from "./schema.js";
+
+export { ensureColumn };
 
 // Fetch the runtime module via process.getBuiltinModule (node >=22.3): avoids static
 // resolution of `node:sqlite` by bundlers/vite (some tools' builtin lists don't yet
@@ -46,8 +49,8 @@ export function openDatabaseReadOnly(dbPath: string): DatabaseSync {
   return db;
 }
 
-/** Open (creating if necessary) the database: ensure the parent directory exists, set PRAGMAs, run table creation. */
-export function openDatabase(dbPath: string): DatabaseSync {
+/** Open the database and configure the connection without creating tables or running migrations. */
+export function openBareDatabase(dbPath: string): DatabaseSync {
   if (dbPath !== ":memory:") {
     mkdirSync(path.dirname(dbPath), { recursive: true });
   }
@@ -57,6 +60,12 @@ export function openDatabase(dbPath: string): DatabaseSync {
   // lock rather than failing SQLITE_BUSY at once.
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA foreign_keys = ON;");
+  return db;
+}
+
+/** Open (creating if necessary) the database: ensure the parent directory exists, set PRAGMAs, run table creation. */
+export function openDatabase(dbPath: string): DatabaseSync {
+  const db = openBareDatabase(dbPath);
   db.exec(SCHEMA_SQL);
   // Columns added to the schema after a web.db was formed: CREATE TABLE IF NOT EXISTS never
   // touches an existing table, so they are ALTERed in here. Keep the list in sync with
@@ -125,21 +134,4 @@ function upgradeLastActiveAt(db: DatabaseSync): void {
     db.exec("ROLLBACK");
     throw err;
   }
-}
-
-/**
- * Idempotent per-column upgrade for databases formed before the column existed.
- * Returns whether this call actually ALTERed the table (false = the column was already
- * there), so a caller can gate one-time backfill work on it.
- */
-export function ensureColumn(
-  db: DatabaseSync,
-  table: string,
-  column: string,
-  ddl: string,
-): boolean {
-  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
-  if (cols.some((c) => c.name === column)) return false;
-  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
-  return true;
 }

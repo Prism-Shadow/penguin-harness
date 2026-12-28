@@ -15,7 +15,7 @@
  * stream of its own, or it would never notice its workbench being edited or removed.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
   api,
   ApiError,

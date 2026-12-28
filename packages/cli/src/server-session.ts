@@ -6,7 +6,6 @@
 import path from "node:path";
 import type {
   MessagesResponse,
-  ModelRefDto,
   ModelsResponse,
   SessionCreateResponse,
   SessionInfo,
@@ -85,20 +84,16 @@ export async function createServerSession(
 }
 
 /**
- * The Project's default model (`defaultModel` of GET models): what a Session created without a
- * model runs on. A read only — nothing is created. Null when the Project has none (a new Project
- * starts with none); undefined when it cannot be read, and the caller then names it generically.
+ * The Project's models (GET models): its default model — what a Session created without a model
+ * runs on — and every configured model with the key that reaches it. A read only — nothing is
+ * created. Undefined when it cannot be read, and the caller then names the default generically.
  */
-export async function projectDefaultModel(
+export async function projectModels(
   client: ServerClient,
   projectId: string,
-): Promise<ModelRefDto | null | undefined> {
+): Promise<ModelsResponse | undefined> {
   try {
-    const res = await client.request<ModelsResponse>(
-      "GET",
-      `/api/projects/${enc(projectId)}/models`,
-    );
-    return res.defaultModel ?? null;
+    return await client.request<ModelsResponse>("GET", `/api/projects/${enc(projectId)}/models`);
   } catch {
     return undefined;
   }
@@ -155,8 +150,8 @@ export { getSessionInfo };
 /**
  * The session `session log` / `input` / `rename` act on: an explicit reference (full id or
  * unique fragment) resolves as everywhere else, and omitting it means the agent's most
- * recent session — the same default `chat --resume` carries, off the same newest-first
- * listing. (`rename` passes PENGUIN_SESSION_ID as the reference when it is set.)
+ * recently active session — the same default `chat --resume` carries, off the same listing
+ * (which leaves subagent and company sessions out). (`rename` passes PENGUIN_SESSION_ID as the reference when it is set.)
  * The chosen id is announced on stderr as a dim `[latest]` line so the target is never
  * ambiguous and `--json` on stdout stays parseable.
  *

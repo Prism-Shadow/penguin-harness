@@ -14,7 +14,7 @@
  * (lib/account-sync/theme-packs.ts), so they never blank out, reorder or flicker while it loads.
  */
 import { useState, type ChangeEvent } from "react";
-import type { ThemeInvalidDetails, ThemePackDto } from "@prismshadow/penguin-server/api";
+import type { ThemeInvalidDetails, ThemePackDto } from "@prismshadow/penguin-library-setting/types";
 import {
   ConfirmModal,
   DownloadIcon,

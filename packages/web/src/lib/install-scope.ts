@@ -300,10 +300,16 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "How the Plugins page groups its cards (category, status, contents or none) — the MODE, valid against any root.",
   },
   {
+    kind: "family",
+    key: "penguin.pluginInstalls.",
+    scope: "install",
+    why: "Which Agents took which plugins and when, per Project (plugin install-history.ts): the market's Open and the install guide's default location read it, and its Agent and Project ids are this data root's.",
+  },
+  {
     kind: "exact",
     key: "penguin.pluginsLayout",
     scope: "browser",
-    why: "The chosen plugin catalog view, cards or list, applies across projects and installations.",
+    why: "The plugin market's view, list or cards — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server, and the server copy is the truth.",
   },
   {
     kind: "exact",
@@ -325,9 +331,21 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.sendShortcut",
+    scope: "browser",
+    why: "The account's send key for chats and channels, cached here independently of the data root.",
+  },
+  {
+    kind: "exact",
     key: "penguin.steerMode",
     scope: "browser",
     why: "Steer vs queue-as-follow-up when sending mid-run; a per-user input habit.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.uploadOriginalImages",
+    scope: "browser",
+    why: "Whether the composer sends picked images at original quality — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server.",
   },
   {
     kind: "exact",
@@ -337,6 +355,18 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
 
   // --------------------------------------------------------------- install-scoped state
+  {
+    kind: "exact",
+    key: "penguin.downloads",
+    scope: "install",
+    why: "The download panel's list (lib/downloads/download-store.ts): each row's URL names a Session, a Workspace path or an Agent of this data root, so its Retry against another root would fetch nothing that exists.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.downloads.panel",
+    scope: "install",
+    why: "Whether the download panel is open (lib/downloads/download-store.ts): it opens over the list above, and goes with it.",
+  },
   {
     kind: "family",
     key: "penguin.chatDraft.",
@@ -372,6 +402,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.pinnedSessions.",
     scope: "install",
     why: "Pinned Session ids.",
+  },
+  {
+    kind: "family",
+    key: "penguin.appCenterRecent.",
+    scope: "install",
+    why: "The App Center's recently used apps, per account and Project (library/workbench app-center/recent-apps.ts): layout keys naming this root's Agents and machines.",
   },
   {
     kind: "family",
@@ -510,6 +546,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.tokenDanceBannerDismissed",
     scope: "browser",
     why: "That the models page's TokenDance banner was dismissed in this browser; it names nothing on the server, and a wipe is not a request to show it again.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.hostNoticeDismissed",
+    scope: "browser",
+    why: "The desktop shell's notices closed in this browser, keyed by host command and the notice's words; they describe the machine, not a data root, and a wipe is not a request to show them again.",
   },
   {
     kind: "exact",

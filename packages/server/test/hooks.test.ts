@@ -30,7 +30,7 @@ import type {
   ProjectCreateResponse,
   SessionCreateResponse,
 } from "../src/api/types.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import {

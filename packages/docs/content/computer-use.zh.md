@@ -19,9 +19,9 @@ description: 让 Agent 用 penguin computer 查看并操作电脑桌面上的应
 
 ## 安装
 
-1. 打开**设置 › 插件**，在插件市场中找到**电脑操作**，选择**启用服务端模块**。服务端会为当前 Project 立即加载随包提供的插件。
+1. 管理员在**插件市场**找到**电脑操作**，点击**安装**。核对**安装到**旁的 Agent，点击**更改**可以另选一个。再次点击**安装**，为当前 Project 开启服务，并把 `computer-use` 技能装到所选 Agent 上。
 2. 插件从「插件源」所选的 npm registry 下载 agent-desktop 1.3.1（约 16 MB），按插件钉死的摘要校验，只把本机的程序保存在数据根的 `cache/computer-use/` 下。设置 › 插件中的**电脑操作**卡片显示进度。
-3. 在 Agent 的**插件**标签页把插件装到该 Agent 上，Agent 即获得 `computer-use` 技能，该 Project 也随之在本服务端启用了本插件。
+3. 要为其他 Agent 添加该技能，在插件详情里再次点击**安装**，选择对应的 Agent。
 
 电脑操作有自己的版本号，与 PenguinHarness 的版本分开：从 0.1.0 起，只在插件本身改动时变化。
 
@@ -86,7 +86,7 @@ Agent 须按 `penguin computer list-apps` 打印的名称逐字指明应用；bu
 
 ## 数据在哪里
 
-移除插件不会删除它保存在服务端数据根（缺省 `~/.penguin/data`）中的内容：
+管理员在插件详情顶部选择**卸载**，只会关闭当前 Project 的电脑操作服务。其他 Project 不受影响。Agent 上的技能以及服务端数据根（默认 `~/.penguin/data`）中的以下内容都会保留。
 
 - `cache/computer-use/`——下载的 agent-desktop（约 16 MB）；
 - `computer-use/state/`——各个对话的快照，其中含有从屏幕读到的文字；一个对话的文件夹 14 天未用即被删除。

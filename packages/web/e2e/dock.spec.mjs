@@ -19,7 +19,7 @@
  *   onto the drop targets;
  * - after configuring a model and sending the first message, Files can move to the bottom
  *   and enter fullscreen immediately, even when the original draft page is still mounted;
- * - the Memory tool opened from the Shortcuts menu lists the Agent's memory, and a listing
+ * - the Memory tool opened from the Shortcuts menu lists the Session's memory in one request, and a listing
  *   that cannot be read shows its failure and report instead of waiting forever (reopened from
  *   the start page its closed tab left);
  * - an explicit button expands the right dock across the Session, or the bottom dock up to its
@@ -600,12 +600,17 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   await expect(panel.getByText("Prefers green tea", { exact: true })).toBeVisible();
   await expect(panel.locator(".ui-waiting")).toHaveCount(0);
 
+  const listing = `/api/projects/${projectId}/agents/default_agent/memory/sessions/${sessionId}`;
+  expect(
+    socket.calls.filter((call) => call.path.includes("/memory")).map((call) => call.path),
+  ).toEqual([listing]);
+
   // The same tool, reopened from the start page its closed tab left while the Agent's memory
   // cannot be read: the failure and its report take the list's place, and nothing is left
   // waiting.
   await tool.getByTestId("dock-tab-close").click();
   await expect(tool).toHaveCount(0);
-  socket.answer("GET", `/api/projects/${projectId}/agents/default_agent/memory`, {
+  socket.answer("GET", listing, {
     status: 500,
     body: { error: { code: "internal", message: "memory unreadable" } },
   });

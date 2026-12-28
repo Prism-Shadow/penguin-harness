@@ -4,6 +4,7 @@
 
 - Feature Name: `rfc-invariants`
 - Start Date: 2026-10-23
+- Category: Meta
 
 ## Summary
 [summary]: #summary

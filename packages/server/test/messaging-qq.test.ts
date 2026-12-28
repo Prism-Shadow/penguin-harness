@@ -42,8 +42,8 @@ import type {
   QQBindingResponse,
   QQTestResponse,
 } from "../src/api/types.js";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import type { Projects } from "@prismshadow/penguin-library-project";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import {
   MESSAGING_APPROVAL_NOTICE,
   MESSAGING_TEST_MESSAGE,
@@ -435,7 +435,7 @@ describe("qq binding routes and the passive reply budget", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    wire(ProjectsRepo, { db: t.deps.db }).insert({
+    t.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),
@@ -1156,7 +1156,7 @@ describe("the passive-reply ledger's lifetime", () => {
 
   it("forgets a chat left quiet past the reply window: it refuses rather than restarting", async () => {
     let clock = Date.now();
-    const { fake, client, gateway } = await connected({ now: () => clock });
+    const { fake, client, gateway } = await connected({ clock: { now: () => new Date(clock) } });
     await gateway.fire(c2cText("go", "msg_old"));
     await client.sendText(CHAT, "answered");
 

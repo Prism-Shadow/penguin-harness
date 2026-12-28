@@ -136,3 +136,17 @@ describe("blog post images", () => {
     expect(html).toContain('src="/og-cover.png"');
   });
 });
+
+describe("CJK emphasis", () => {
+  it("bolds a span that closes after full-width punctuation and before a CJK letter", () => {
+    const html = render("**应用中心新增「任务管理器」，把东西列成一棵树。**每个 Agent 一行。");
+    expect(html).toContain("<strong>应用中心新增「任务管理器」，把东西列成一棵树。</strong>每个");
+    expect(html).not.toContain("**");
+  });
+
+  it("bolds a span that ends in a quote mark and is followed by a CJK letter", () => {
+    const html = render("先看**「引号」**后面的字。");
+    expect(html).toContain("<strong>「引号」</strong>后面");
+    expect(html).not.toContain("**");
+  });
+});

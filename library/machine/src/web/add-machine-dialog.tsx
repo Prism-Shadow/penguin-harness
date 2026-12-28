@@ -33,7 +33,7 @@ import type {
   MachinesResponse,
   MachinesUseResponse,
   SshHostSummary,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
   AddMachineFooter as AddMachineFooterView,
   AddMachineShell,

@@ -31,6 +31,8 @@
  *   (`data-tooltip-owned`), then no full-text hint is added inside it.
  * - The whole text shows in the code panel for a monospace line (a path), the text panel
  *   otherwise, and a blank line asks for nothing.
+ * - A menu row's label asks for the right side, so its whole text stands beside the menu rather
+ *   than over the row below; beside a row against the window's right edge, the panel turns left.
  *
  * The panel itself mounts only while hovered and through a portal, which a static render cannot
  * reach; what it may be drawn with (the overlay surface, token inks, the glass hook) is pinned
@@ -57,6 +59,7 @@ import {
   type ReadingNode,
 } from "../src/components/overlays/tooltip/tooltip";
 import { renderStatic, markupStructure } from "../src/testing";
+import { MenuItem } from "../src/components/overlays/menu/menu";
 
 const VIEWPORT = { width: 1000, height: 800 };
 
@@ -123,9 +126,18 @@ describe("besideTrigger", () => {
   });
 
   it("clamps the centre into the viewport and never reports negative room", () => {
-    const offscreen = besideTrigger(box(990, 900, 32, 32), VIEWPORT);
-    expect(offscreen.top).toBe(792);
-    expect(offscreen.room).toBe(0);
+    expect(besideTrigger(box(8, 900, 32, 32), VIEWPORT).top).toBe(792);
+    // A trigger wider than the window leaves no room on either side.
+    expect(besideTrigger(box(-60, 0, 1200, 32), VIEWPORT).room).toBe(0);
+  });
+
+  it("turns to the left of a menu row at the window's right edge, where the right is too narrow", () => {
+    // A menu row ending 60px from the right edge: the panel grows leftward from the row's left.
+    expect(besideTrigger(box(700, 200, 240, 32), VIEWPORT)).toEqual({
+      top: 216,
+      right: 308,
+      room: 684,
+    });
   });
 });
 
@@ -309,6 +321,19 @@ describe("a shortened line with no hint of its own", () => {
     });
     expect(lineRequest("A long memory description", ellipsis)?.content).toBe("text");
     expect(lineRequest("   ", ellipsis)).toBeNull();
+  });
+
+  it("hangs a menu row's whole text beside the menu, never over the row below", () => {
+    // The composer's + menu: "Upload image Attach images to this m…" over the "Upload file" row.
+    expect(
+      lineRequest("Upload image Attach images to this message", ellipsis, "right"),
+    ).toMatchObject({ placement: "right" });
+    const html = renderStatic(
+      createElement(MenuItem, { label: "Upload image", onSelect: () => {} }),
+    );
+    expect(html).toMatch(
+      /<span class="block truncate" data-tooltip-placement="right">Upload image<\/span>/,
+    );
   });
 });
 

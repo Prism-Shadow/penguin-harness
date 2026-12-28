@@ -8,7 +8,8 @@
  * on local calendar days through the Date API's local accessors, so a test built with
  * `new Date(y, m, d)` reads the same in every timezone.
  */
-import type { OrgCalendarItem, OrgCalendarOutcome } from "@prismshadow/penguin-server/api";
+import type { OrgCalendarOutcome } from "@prismshadow/penguin-server/api";
+import type { OrgCalendarItem } from "@prismshadow/penguin-library-organization/types";
 import { packToolLanes } from "@prismshadow/penguin-web/internal";
 
 export type CalendarView = "month" | "week" | "day";

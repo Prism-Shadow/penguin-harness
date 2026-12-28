@@ -8,11 +8,21 @@ test("Support restores both bundled pages and keeps the same question when reope
     .getByRole("link", { name: /^App Center(?: ·|$)/ })
     .first()
     .click();
-  const open = () => page.locator('li[data-app="penguin_support/support"] > button').click();
+  const tile = page.locator('li[data-app="penguin_support/support"] > button');
+  const row = page.locator('[data-app-row="penguin_support/support"]');
+  const open = () => tile.click();
+  // A workbench's versions live in its Agent's settings: leave the window for the grid, then go
+  // there from the tile's menu. The app keeps running, and its row brings the window back.
+  const toSettings = async () => {
+    await page
+      .getByRole("link", { name: /^App Center(?: ·|$)/ })
+      .first()
+      .click();
+    await tile.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "View in agent settings" }).click();
+  };
   const history = async () => {
-    const row = page.locator('[data-app-row="penguin_support/support"]');
-    await row.hover();
-    await row.locator("xpath=ancestor::li").getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "More Support", exact: true }).click();
     await page.getByRole("menuitem", { name: /Version history/i }).click();
     return page.getByRole("dialog");
   };
@@ -35,20 +45,27 @@ test("Support restores both bundled pages and keeps the same question when reope
   await open();
   await expect(content.contentFrame().getByText(question)).toBeVisible();
   await expect(content.contentFrame().locator("#live")).toHaveCount(1);
+  await toSettings();
   const list = await history();
   await expect(list.getByRole("listitem")).toHaveCount(2);
   const current = await list.getByRole("listitem").first().locator(".font-mono").innerText();
   await list.getByRole("button", { name: "Close" }).click();
   await restore(early);
+  await row.click();
   await expect(content).toHaveAttribute("src", /history-2026\.10\.14\.3\.html/);
   await content.contentFrame().getByText(question).click();
   await expect(content.contentFrame().getByText(/Select its workspace/)).toBeVisible();
   await expect(content.contentFrame().locator("#live")).toHaveCount(0);
   await content.contentFrame().getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+  await row
+    .locator("xpath=ancestor::li")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
   await open();
   await expect(content).toHaveAttribute("src", /history-2026\.10\.14\.3\.html/);
+  await toSettings();
   await restore(current);
+  await row.click();
   await expect(content.contentFrame().locator("#live")).toHaveCount(1);
   await expect(content.contentFrame().getByText(question)).toBeVisible();
 });

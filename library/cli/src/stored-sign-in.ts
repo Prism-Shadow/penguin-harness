@@ -1,8 +1,8 @@
 /**
  * Reading the person's remembered sign-in on a data root: `<root>/cli-session.json`, mode 0600,
- * holding the token a login issued. The server package's `penguin auth` writes and clears it
- * (its cli/auth-session.ts, which re-exports this reader beside the writer); the client reads it
- * for the one retry after a `human_required` refusal (client.ts).
+ * holding the token a login issued. The auth domain's CLI module writes and clears it
+ * (`@prismshadow/penguin-library-auth/cli`'s auth-session, which re-exports this reader beside
+ * the writer); the client reads it for the one retry after a `human_required` refusal (client.ts).
  */
 import fs from "node:fs";
 import path from "node:path";

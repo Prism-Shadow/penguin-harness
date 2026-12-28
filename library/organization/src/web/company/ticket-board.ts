@@ -9,7 +9,7 @@ import type {
   OrgTicketItem,
   OrgTicketStatus,
   OrgTicketsResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 
 import { TICKET_SLUG_PATTERN, ticketCreatedDate } from "@prismshadow/penguin-web/internal";
 export { ticketCreatedDate };

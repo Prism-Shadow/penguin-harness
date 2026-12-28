@@ -15,7 +15,7 @@ import {
   type MachineSessionForward,
 } from "@prismshadow/penguin-library-machine/session-forward";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { streamRevocation } from "../http/sse.js";
 
 @Component({

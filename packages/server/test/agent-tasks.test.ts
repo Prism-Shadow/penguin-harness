@@ -36,7 +36,7 @@ function requiringTasks(seen: { tasks?: AgentTasks }): ModuleDef {
   return {
     manifest: parseManifest({
       name: "AcmeTasks",
-      requires: { tasks: { iface: "@prismshadow/penguin-server#AgentTasks" } },
+      requires: { tasks: { iface: "penguin.server#AgentTasks" } },
       provides: {},
       contributes: {},
       children: [],

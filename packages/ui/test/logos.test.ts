@@ -1,6 +1,7 @@
 /**
- * The logos: a preset provider draws its brand mark in currentColor, an unknown group id a letter
- * tile inked through one scheme-following value, and the penguin emblem the asset its caller names.
+ * The logos: a preset provider draws its brand mark in currentColor, an unknown group id the
+ * generic cube on a tile of its own colour, inked through one scheme-following value and never a
+ * letter, and the penguin emblem the asset its caller names.
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -17,11 +18,21 @@ describe("ProviderLogo", () => {
     expect(html).not.toContain("<text");
   });
 
-  it("draws a user-defined group as a letter tile, with no dark-mode class", () => {
+  it("draws a user-defined group as the cube on its own tint, with no letter and no dark-mode class", () => {
     const html = renderStatic(createElement(ProviderLogo, { provider: "team-proxy" }));
-    expect(html).toContain(">T</text>");
-    expect(html).toContain(`fill:${avatarTile("team-proxy").ink}`);
+    const cube = renderStatic(createElement(ProviderLogo, { provider: "custom" }));
+    // The preset cube's own strokes, drawn inside the group's tile.
+    for (const d of cube.match(/<path d="[^"]+"/g)!) expect(html).toContain(d);
+    expect(html).toContain(`stroke:${avatarTile("team-proxy").ink}`);
+    expect(html).toContain(`fill="${avatarTile("team-proxy").bg}"`);
+    expect(html).not.toContain("<text");
     expect(html).not.toContain("dark:");
+  });
+
+  it("tells two user-defined groups apart by their tile's colour", () => {
+    const a = renderStatic(createElement(ProviderLogo, { provider: "team-proxy" }));
+    const b = renderStatic(createElement(ProviderLogo, { provider: "local-vllm" }));
+    expect(a).not.toBe(b);
   });
 });
 

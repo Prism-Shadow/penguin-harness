@@ -20,8 +20,13 @@
  * - Given a manual compaction, or a model switch, no Task record is streamed or written.
  * - Given a Task the user stops mid-request, or while the MCP servers connect, the Task still ends
  *   with task_end.
- * - Given a Task whose bootstrap throws, the error reaches the caller and the task_begin stays
- *   unclosed.
+ * - Given a Task whose bootstrap throws, the error reaches the caller only after the Task is
+ *   closed: an abort carrying the error's message and one task_end, on the stream and on disk,
+ *   so the Trace reads the Session stopped right away.
+ * - Given a model stream that throws mid-reply, or a tool that throws mid-Task, the Task ends
+ *   with exactly one task_end and the Trace reads the Session stopped.
+ * - Given a reader that stops reading mid-Task, the Task is closed in the Trace alone, once.
+ * - Given a Task that ends normally, it is closed once, with no abort.
  * - Given a Trace sink that fails every write, the Task records still reach the stream.
  */
 import { mkdtemp, rm } from "node:fs/promises";
@@ -31,8 +36,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   assistantText,
   mcpConnectBegin,
+  partialText,
   sessionMeta,
+  taskRunState,
   tokenUsage,
+  toolCall,
   toolListReady,
   userText,
 } from "@prismshadow/amsp/records";
@@ -167,6 +175,7 @@ describe("Task records", () => {
     bootstrap?: SessionConfig["bootstrap"];
     sink?: TraceSink;
     metaAlreadyWritten?: boolean;
+    environment?: EnvironmentInterface;
   }): { session: Session; trace: Writer; written: AmspRecord[] } {
     const llms = [...(args.llms ?? [])];
     const trace = new Writer({ tracesDir: traces, sessionId: "sess_tasks" });
@@ -187,7 +196,7 @@ describe("Task records", () => {
           emit(toolListReady([]));
           return { llm: llms.shift()! };
         }),
-      environment: fakeEnvironment,
+      environment: args.environment ?? fakeEnvironment,
       trace: sink,
       ...(args.compaction ? { compaction: args.compaction } : {}),
       openNextContext: ({ modelRef }) => ({
@@ -452,18 +461,110 @@ describe("Task records", () => {
     ]);
   });
 
-  it("a Task whose bootstrap throws reaches the caller with its task_begin left unclosed", async () => {
-    const { session, written } = makeSession({
+  it("a Task whose bootstrap throws is closed with an abort naming the error and one task_end before the error reaches the caller", async () => {
+    const { session, trace, written } = makeSession({
       bootstrap: async () => {
         throw new Error("the credential is gone");
       },
     });
+    const stream: AmspRecord[] = [];
+    const run = session.run([userText("hello")]);
 
-    await expect(collect(session.run([userText("hello")]))).rejects.toThrow(
-      "the credential is gone",
-    );
+    await expect(
+      (async () => {
+        for (;;) {
+          const res = await run.next();
+          if (res.done) return;
+          stream.push(res.value);
+        }
+      })(),
+    ).rejects.toThrow("the credential is gone");
 
-    expect(kinds(written)).toEqual(["session_meta", "task_begin"]);
+    expect(kinds(written)).toEqual(["session_meta", "task_begin", "abort", "task_end"]);
+    expect(kinds(stream)).toEqual(["session_meta", "task_begin", "abort", "task_end"]);
+    expect(written[2]!.payload).toEqual({
+      type: "abort",
+      error_message: "the credential is gone",
+    });
+    expect(taskRunState(await readTrace(trace.currentPath())).running).toBe(false);
+  });
+
+  it("a model stream that throws mid-reply ends its Task once, and the Trace reads the Session stopped", async () => {
+    const llm: LLMInterface = {
+      async *streamGenerate() {
+        yield partialText("delta", "half an ans");
+        throw new Error("the provider stream broke");
+      },
+    };
+    const { session, trace } = makeSession({ llms: [llm] });
+
+    await collect(session.run([userText("hello")], { approve: allowAll }));
+
+    const onDisk = await readTrace(trace.currentPath());
+    const ends = onDisk.filter((m) => (m.payload as { type?: string }).type === "request_end");
+    expect(ends.map((m) => (m.payload as { status?: string }).status)).toEqual(["fatal"]);
+    expect(kinds(onDisk).filter((k) => k === "task_end")).toHaveLength(1);
+    expect(kinds(onDisk).at(-1)).toBe("task_end");
+    expect(taskRunState(onDisk).running).toBe(false);
+  });
+
+  it("a tool that throws mid-Task leaves the Task to end once, and the Trace reads the Session stopped", async () => {
+    const llm = new ScriptedLLM([
+      {
+        messages: [
+          toolCall({ name: "boom", arguments: "{}", toolCallId: "call_boom" }),
+          usage(10, 10),
+        ],
+      },
+      { messages: [assistantText("the tool failed"), usage(20, 30)] },
+    ]);
+    const environment: EnvironmentInterface = {
+      ...fakeEnvironment,
+      // eslint-disable-next-line require-yield
+      async *executeTool() {
+        throw new Error("the tool blew up");
+      },
+    };
+    const { session, trace } = makeSession({ llms: [llm], environment });
+
+    const stream = await collect(session.run([userText("hello")], { approve: allowAll }));
+
+    const onDisk = await readTrace(trace.currentPath());
+    expect(kinds(onDisk).filter((k) => k === "task_end")).toHaveLength(1);
+    expect(kinds(stream).filter((k) => k === "task_end")).toHaveLength(1);
+    expect(kinds(onDisk)).not.toContain("abort");
+    expect(taskRunState(onDisk).running).toBe(false);
+  });
+
+  it("a reader that stops reading mid-Task leaves the Task closed in the Trace, once", async () => {
+    const llm = new ScriptedLLM([{ messages: [assistantText("hi"), usage(10, 10)] }]);
+    const { session, trace } = makeSession({ llms: [llm] });
+    const run = session.run([userText("hello")], { approve: allowAll });
+
+    for (;;) {
+      const res = await run.next();
+      if (res.done || (res.value.payload as { type?: string }).type === "text") break;
+    }
+    await run.return(null);
+
+    const onDisk = await readTrace(trace.currentPath());
+    const closing = kinds(onDisk).filter((k) => k === "abort" || k === "task_end");
+    expect(closing).toEqual(["abort", "task_end"]);
+    expect(taskRunState(onDisk).running).toBe(false);
+  });
+
+  it("a Task that ends normally is closed once, with no abort", async () => {
+    const llm = new ScriptedLLM([{ messages: [assistantText("hi"), usage(10, 10)] }]);
+    const { session, trace } = makeSession({ llms: [llm] });
+
+    const stream = await collect(session.run([userText("hello")], { approve: allowAll }));
+
+    const onDisk = await readTrace(trace.currentPath());
+    for (const records of [stream, onDisk]) {
+      expect(kinds(records).filter((k) => k === "task_end")).toHaveLength(1);
+      expect(kinds(records)).not.toContain("abort");
+    }
+    expect(taskRunState(onDisk).running).toBe(false);
   });
 
   it("a Trace sink that fails every write still lets the Task records reach the stream", async () => {

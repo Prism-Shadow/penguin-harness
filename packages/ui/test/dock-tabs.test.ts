@@ -1,6 +1,7 @@
 /**
  * DockTabs (src/components/navigation/dock-tabs/dock-tabs.tsx): a dock's tab strip — a tab list
- * on the underline hook, whose pills hold a select button and a sibling ×.
+ * on the underline hook, whose pills hold a select button and a sibling ×, and an app's speaker
+ * between them while the app sounds or is muted.
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -50,6 +51,23 @@ describe("DockTabs", () => {
     expect(html).toContain('aria-label="Close panel: Trace"');
     expect(html).toContain('data-tooltip="Close panel (Ctrl+W)"');
     expect(html).toContain('data-tooltip="Trace — this conversation"');
+  });
+
+  it("wears an app's speaker between the name and the ×, a sibling of both", () => {
+    const html = renderStatic(
+      createElement(DockTabs, {
+        tabs: [{ ...TABS[0]!, audio: { state: "muted", label: "Unmute app", onToggle: () => {} } }],
+        active: "workspace",
+        onSelect: () => {},
+        onClose: () => {},
+      }),
+    );
+    const speaker = html.indexOf('aria-label="Unmute app"');
+    expect(speaker).toBeGreaterThan(html.indexOf("Files"));
+    expect(speaker).toBeLessThan(html.indexOf('data-testid="dock-tab-close"'));
+    expect(html).toContain('data-audio="muted"');
+    expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<button/);
+    expect(render()).not.toContain("data-audio");
   });
 
   it("marks a tab's badge with one attention dot", () => {

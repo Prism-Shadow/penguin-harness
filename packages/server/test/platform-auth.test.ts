@@ -1,10 +1,8 @@
 /**
- * Penguin Go key delivery: the platform's device authorization, as the models page drives it
- * through /api/projects/:p/platform-auth, and the catalog sync that follows.
+ * Penguin Go key delivery, through the routes: the platform's device authorization, as the
+ * models page drives it through /api/projects/:p/platform-auth, and the catalog sync that
+ * follows.
  *
- * - A delivery is accepted only for this client with a connection API key; its models are
- *   normalized to their list price with the promotion stored beside it, and a delivery with a
- *   malformed model (no output length, a negative or non-USD price) is refused.
  * - Given a Project whose Penguin Go group has no key, the owner's authorization writes the
  *   delivered key once, as the group's key every model of the group uses, and adds the
  *   delivered models the group lacks with their list price, routing and promotion (a member is
@@ -22,7 +20,21 @@
  *   and other groups while updating the advertised model's prices and promotion.
  * - Given a preset with a platform promotion, adding presets preserves it, Restore defaults
  *   clears it, and a subsequent group sync restores it on the platform's own list price.
+ * - When Penguin Go adds Gemini presets, authorization and sync use the stricter of the
+ *   catalog and platform output limits, even when the platform omits its limit.
  * - A later sync also adds newly listed models with their price, routing and promotion.
+ * - The price a sync writes is the platform's whole table: modality tables and the per-call price
+ *   beside the text prices, on a new row and on a listed one alike, replacing the row's table —
+ *   a modality table the platform no longer states goes — and a promotion takes its fraction off
+ *   every price. Until the platform ships modality prices (a temporary guard), a platform model
+ *   stating only text prices keeps the row's own modality tables and per-call price.
+ * - Given the platform's DeepSeek row with its peak/off-peak schedule, a sync stores the schedule
+ *   beside the platform's list price and promotion, and usage on it is priced on that schedule —
+ *   at the figure Penguin Go charged for the same request — although the platform's price is not
+ *   the catalog's to the digit. A save that changes the row's price drops the schedule with the
+ *   promotion, Restore defaults drops it, and the next sync brings it back.
+ * - A sync names the group's built-in presets the table lacks and the platform's catalog does not
+ *   list (Nano Banana 2.1), which only "Add new models" can add.
  * - An added model stores its protocol and endpoint per field against the group's table as
  *   the file holds it (never the catalog's): a field the table holds is followed — a group
  *   pointed at a proxy takes the new model along, with its key — and one the table lacks is
@@ -30,10 +42,11 @@
  * - Disconnect (clearing the group key) leaves every model in place, none using the key, and a
  *   sync asks for authorization again.
  * - The platform's start backoff reaches the caller as a 429 with Retry-After.
- * - A stored key the platform rejects asks for reauthorization and applies nothing.
- * - A failed write retries with the key already claimed, without polling the platform again.
- * - A rate-limited poll stays pending and polls again only after the platform's backoff.
- * - A flow the user cancels while a poll is in flight applies nothing.
+ *
+ * No test reaches the network: the platform is the suite's fetch fake, standing in for the
+ * global fetch. The delivery's validation and the flow's single-delivery local retry (a
+ * rejected stored key, a failed write, a rate-limited poll, a cancel in flight) are the model
+ * domain package's suite.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -43,8 +56,8 @@ import type {
   PlatformModelSyncResponse,
   ProjectCreateResponse,
 } from "../src/api/types.js";
-import { PlatformAuthService, platformConnection } from "../src/services/platform-auth-service.js";
-import { fakeFetch, jsonResponse, stubFetch } from "./fixtures/fetch.js";
+import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
+import { ratesAt, requestCostUsd } from "../src/services/usage-service.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -121,91 +134,6 @@ const syncCatalog = (models: unknown[] = deliveryBody.connection.models) => ({
   catalogVersion: "a".repeat(64),
   endpoints: deliveryBody.connection.endpoints,
   models,
-});
-
-describe("Penguin Go key delivery validation", () => {
-  it("accepts only the expected client and connection API key", () => {
-    const connection = platformConnection(deliveryBody);
-    expect(connection).toMatchObject({
-      apiKey: "sk-penguin-go-secret-0001",
-      catalog: {
-        models: [
-          {
-            modelId: "gemini-3.8-flash",
-            clientType: "mmsp",
-            // A promoted model normalizes to its list price, which is what a Project stores,
-            // and the fraction off it; the billed price is only checked against the two.
-            pricing: {
-              unit: "usd_per_mtok",
-              cacheRead: 0,
-              cacheWrite: 1.25,
-              output: 10,
-            },
-            discount: 0.5,
-          },
-          {
-            modelId: "deepseek-future",
-            clientType: "mmsp",
-            pricing: { unit: "usd_per_mtok", cacheRead: 0.03, cacheWrite: 0.15, output: 0.6 },
-          },
-        ],
-      },
-    });
-    expect(connection.catalog.models[0]).not.toHaveProperty("listPricing");
-    expect(connection.catalog.models[1]).not.toHaveProperty("discount");
-    expect(() => platformConnection({ ...deliveryBody, client: { id: "another-client" } })).toThrow(
-      "another client",
-    );
-    expect(() =>
-      platformConnection({
-        ...deliveryBody,
-        connection: { ...deliveryBody.connection, apiKey: "" },
-      }),
-    ).toThrow("invalid API key");
-    expect(() =>
-      platformConnection({
-        ...deliveryBody,
-        connection: {
-          ...deliveryBody.connection,
-          models: [{ ...deliveryBody.connection.models[0], maxOutputTokens: 0 }],
-        },
-      }),
-    ).toThrow("maximum output length");
-    expect(() =>
-      platformConnection({
-        ...deliveryBody,
-        connection: {
-          ...deliveryBody.connection,
-          models: [
-            {
-              ...deliveryBody.connection.models[0]!,
-              pricing: {
-                ...deliveryBody.connection.models[0]!.pricing,
-                output: -1,
-              },
-            },
-          ],
-        },
-      }),
-    ).toThrow("invalid effective output price");
-    expect(() =>
-      platformConnection({
-        ...deliveryBody,
-        connection: {
-          ...deliveryBody.connection,
-          models: [
-            {
-              ...deliveryBody.connection.models[0]!,
-              pricing: {
-                ...deliveryBody.connection.models[0]!.pricing,
-                unit: "cny_per_mtok",
-              },
-            },
-          ],
-        },
-      }),
-    ).toThrow("unsupported effective pricing unit");
-  });
 });
 
 describe("Penguin Go key authorization routes", () => {
@@ -421,6 +349,7 @@ describe("Penguin Go key authorization routes", () => {
       defaultOffer: { model: PENGUIN_GO_FLASH },
     });
     const after = await models();
+    expect(after.defaultModel).toEqual(PENGUIN_GO_FLASH);
     expect(after.providers["penguin-go"]?.apiKeyMasked).toBe("sk-p…0001");
     expect(
       after.models
@@ -511,6 +440,13 @@ describe("Penguin Go key authorization routes", () => {
     const added = await sync();
     expect(added).toMatchObject({ added: 1, updated: 0 });
     const future = added.models.find((model) => model.modelId === "gemini-future");
+    // The output limit the platform reports lands on the row, where every request reads it.
+    const futureRow = (
+      (await t.deps.projectConfigService.readRaw(projectId)).models as Array<
+        Record<string, unknown>
+      >
+    ).find((m) => m.provider === "penguin-go" && m.model_id === "gemini-future");
+    expect(futureRow?.max_output_tokens).toBe(65_536);
     // The file takes the platform's LIST price, and the promotion is stored beside it.
     expect(future).toMatchObject({
       displayName: "Gemini Future",
@@ -534,6 +470,105 @@ describe("Penguin Go key authorization routes", () => {
     const unchanged = await sync();
     expect(unchanged).toMatchObject({ added: 0, updated: 0 });
     expect(unchanged.updatedAt).toBe(added.updatedAt);
+  });
+
+  it("writes the platform's whole price table, modality tables and per-call price included", async () => {
+    expect((await authorize()).status).toBe("completed");
+    const text = { unit: "usd_per_mtok", cacheRead: 0.03, cacheWrite: 0.15, output: 0.6 };
+    currentCatalogModels = [
+      {
+        ...(deliveryBody.connection.models[1] as Record<string, unknown>),
+        // Promoted: the billed table is the list table at half price, price for price.
+        pricing: {
+          ...text,
+          cacheRead: 0.015,
+          cacheWrite: 0.075,
+          output: 0.3,
+          image: { output: 15 },
+          tool: { output: 0.005 },
+        },
+        listPricing: { ...text, image: { output: 30 }, tool: { output: 0.01 } },
+        discount: 0.5,
+      },
+      {
+        ...(deliveryBody.connection.models[1] as Record<string, unknown>),
+        modelId: "deepseek-search-future",
+        displayName: "DeepSeek Search Future",
+        pricing: {
+          unit: "usd_per_mtok",
+          cacheRead: 0,
+          cacheWrite: 0,
+          output: 0,
+          tool: { output: 0.002 },
+        },
+      },
+    ];
+    const synced = await sync();
+    expect(synced).toMatchObject({ added: 1, updated: 1 });
+    expect(synced.models.find((m) => m.modelId === "deepseek-future")).toMatchObject({
+      pricing: {
+        cacheRead: 0.03,
+        cacheWrite: 0.15,
+        output: 0.6,
+        image: { output: 30 },
+        tool: { output: 0.01 },
+      },
+      discount: 0.5,
+    });
+    expect(synced.models.find((m) => m.modelId === "deepseek-search-future")?.pricing).toEqual({
+      cacheRead: 0,
+      cacheWrite: 0,
+      output: 0,
+      tool: { output: 0.002 },
+    });
+    // Billed at the promotion, on every price of the table.
+    expect(
+      (await t.deps.projectConfigService.getPricing(projectId, "penguin-go", "deepseek-future"))
+        ?.peak,
+    ).toMatchObject({ output: 0.3, image: { output: 15 }, tool: { output: 0.005 } });
+    expect((await sync()).updated).toBe(0);
+
+    // The platform drops the image price and the promotion: the row's table is the platform's again.
+    currentCatalogModels = [
+      {
+        ...(deliveryBody.connection.models[1] as Record<string, unknown>),
+        pricing: { ...text, tool: { output: 0.01 } },
+      },
+    ];
+    const dropped = await sync();
+    expect(dropped).toMatchObject({ added: 0, updated: 1 });
+    const row = dropped.models.find((m) => m.modelId === "deepseek-future");
+    expect(row?.pricing).toEqual({
+      cacheRead: 0.03,
+      cacheWrite: 0.15,
+      output: 0.6,
+      tool: { output: 0.01 },
+    });
+    expect(row).not.toHaveProperty("discount");
+  });
+
+  it("keeps a row's own modality tables while the platform states only text prices for it", async () => {
+    expect((await authorize()).status).toBe("completed");
+    // The preset Penguin Go search row, priced per call by the catalog.
+    const preset = (await models()).models.find(
+      (m) => m.provider === "penguin-go" && m.modelId === "deepseek-search",
+    );
+    expect(preset?.pricing?.tool?.output).toBeGreaterThan(0);
+    currentCatalogModels = [
+      {
+        ...(deliveryBody.connection.models[1] as Record<string, unknown>),
+        modelId: "deepseek-search",
+        displayName: "DeepSeek Search",
+        pricing: { unit: "usd_per_mtok", cacheRead: 0, cacheWrite: 0.1, output: 0 },
+      },
+    ];
+    const synced = await sync();
+    expect(synced).toMatchObject({ added: 0, updated: 1 });
+    expect(
+      synced.models.find((m) => m.provider === "penguin-go" && m.modelId === "deepseek-search")
+        ?.pricing,
+    ).toEqual({ cacheRead: 0, cacheWrite: 0.1, output: 0, tool: preset!.pricing!.tool });
+    expect((await sync()).updated).toBe(0);
   });
 
   it("refreshes promotion-only changes and clears an ended promotion without rewriting list prices", async () => {
@@ -624,6 +659,60 @@ describe("Penguin Go key authorization routes", () => {
     );
   });
 
+  it("keeps newly delivered Gemini presets within both output limits", async () => {
+    const flash = deliveryBody.connection.models[0]!;
+    const argon = { ...flash, modelId: "gemini-4-argon", displayName: "Gemini 4 Argon" };
+    deliveredModels = [flash, { ...argon, maxOutputTokens: undefined }];
+    const path = `/api/projects/${projectId}/models`;
+    const limits = async () => {
+      const raw = await t.deps.projectConfigService.readRaw(projectId);
+      return (raw.models as Array<Record<string, unknown>>)
+        .filter((m) => m.provider === "penguin-go")
+        .map((m) => m.max_output_tokens);
+    };
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await authorize()).status).toBe("completed");
+    expect(await limits()).toEqual([64_000, 64_000]);
+
+    currentCatalogModels = [{ ...argon, maxOutputTokens: 32_000 }];
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await sync()).added).toBe(1);
+    expect(await limits()).toEqual([32_000]);
+  });
+
+  it("recognizes Argon audio on authorization and sync only on the Penguin Go endpoint", async () => {
+    const argon = { provider: "penguin-go", modelId: "gemini-4-argon" };
+    const path = `/api/projects/${projectId}/models`;
+    const argonRow = (data: ModelsResponse) =>
+      data.models.find((m) => m.provider === argon.provider && m.modelId === argon.modelId);
+    expect(argonRow(await models())).toMatchObject({ audio: true });
+
+    // The relay's published modalities still omit the audio its Google adapter forwards.
+    const advertised = {
+      ...deliveryBody.connection.models[0]!,
+      modelId: argon.modelId,
+      displayName: "Gemini 4 Argon",
+      modalities: { input: ["Text", "Image"], output: ["Text"] },
+    };
+    deliveredModels = [advertised];
+    currentCatalogModels = [advertised];
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await authorize()).status).toBe("completed");
+    expect(argonRow(await models())).toMatchObject({ audio: true });
+
+    expect((await sync()).added).toBe(0);
+    expect(argonRow(await models())).toMatchObject({ ...argon, audio: true });
+
+    // A redirected group might not forward audio, even for the same model ID.
+    const relay = "https://custom.invalid/api/v1";
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await owner.put(path + "/providers/penguin-go", { baseUrl: relay })).status).toBe(200);
+    const redirected = await sync();
+    expect(redirected.added).toBe(1);
+    expect(argonRow(redirected)).toMatchObject({ effective: { baseUrl: relay } });
+    expect(argonRow(redirected)).not.toHaveProperty("audio");
+  });
+
   it("restores a held Argon preset's platform discount after Restore defaults while Add new models preserves it", async () => {
     await authorize();
     const argon = {
@@ -662,6 +751,135 @@ describe("Penguin Go key authorization routes", () => {
     expect(stored).toMatchObject({ pricing: { cache_read: 0.1, cache_write: 2, output: 10 } });
     expect(stored).not.toHaveProperty("discount");
     expect(await sync()).toMatchObject({ added: 0, updated: 0 });
+  });
+
+  it("prices Penguin Go's DeepSeek row on the schedule the platform sends, at what the platform charged", async () => {
+    await authorize();
+    /** Penguin Go's DeepSeek V4.1 Flash as its catalog listed it on 2026-12-14. */
+    const flash = {
+      provider: "deepseek",
+      modelId: "deepseek-flash",
+      displayName: "DeepSeek V4.1 Flash",
+      contextWindow: 1_000_000,
+      maxOutputTokens: 393_216,
+      supportsVision: true,
+      pricing: {
+        unit: "usd_per_mtok",
+        cacheRead: 0.00342857142857,
+        cacheWrite: 0.171428571428,
+        output: 0.685714285716,
+      },
+      listPricing: {
+        unit: "usd_per_mtok",
+        cacheRead: 0.00571428571429,
+        cacheWrite: 0.285714285714,
+        output: 1.14285714286,
+      },
+      discount: 0.4,
+      offPeakDiscount: {
+        rate: 0.5,
+        utcOffsetMinutes: 480,
+        peakDays: [1, 2, 3, 4, 5],
+        peakHours: [
+          [9, 12],
+          [14, 18],
+        ],
+      },
+    };
+    const schedule = flash.offPeakDiscount;
+    currentCatalogModels = [...currentCatalogModels, flash];
+    const synced = await sync();
+    expect(synced).toMatchObject({ added: 0, updated: 1 });
+    const ref = (m: { provider: string; modelId: string }) =>
+      m.provider === "penguin-go" && m.modelId === "deepseek-flash";
+    // The file holds the platform's list price, which is the catalog's only to six decimals.
+    expect(synced.models.find(ref)).toMatchObject({
+      pricing: { cacheRead: 0.00571428571429, cacheWrite: 0.285714285714, output: 1.14285714286 },
+      discount: 0.4,
+      offPeak: schedule,
+    });
+
+    // Requests Penguin Go billed (the key's balance delta, in CNY; the Harness prices in USD at
+    // 7 per USD): 4,734 uncached input and 12 output Tokens at 16:49 Beijing on a Monday cost
+    // CNY 0.0057384; the same at 19:00 bills half of it. The Harness rounds each rate to six
+    // decimals of a USD, which is the only gap.
+    const tiered = (await t.deps.projectConfigService.getPricing(
+      projectId,
+      "penguin-go",
+      "deepseek-flash",
+    ))!;
+    const request = { cacheRead: 0, cacheWrite: 4_734, output: 12 };
+    const cny = (at: string) =>
+      requestCostUsd(request, ratesAt(tiered, "penguin-go", "deepseek-flash", new Date(at))) * 7;
+    expect(cny("2026-12-14T08:49:33Z")).toBeCloseTo(0.0057384, 7);
+    expect(cny("2026-12-14T11:00:00Z")).toBeCloseTo(0.0057384 / 2, 7);
+    expect(await sync()).toMatchObject({ added: 0, updated: 0 });
+
+    // A new price is not the price the platform's schedule was synced against.
+    const table = (await models()).models.map((m) =>
+      ref(m)
+        ? {
+            provider: m.provider,
+            modelId: m.modelId,
+            pricing: { cacheRead: 0.01, cacheWrite: 0.3, output: 1.2 },
+          }
+        : {
+            provider: m.provider,
+            modelId: m.modelId,
+            ...(m.pricing ? { pricing: m.pricing } : {}),
+          },
+    );
+    expect((await owner.put(`/api/projects/${projectId}/models`, { models: table })).status).toBe(
+      200,
+    );
+    const edited = (await models()).models.find(ref);
+    expect(edited).not.toHaveProperty("offPeak");
+    expect(edited).not.toHaveProperty("discount");
+    const flat = (await t.deps.projectConfigService.getPricing(
+      projectId,
+      "penguin-go",
+      "deepseek-flash",
+    ))!;
+    expect(flat.offPeak).toEqual(flat.peak);
+
+    await sync();
+    expect((await models()).models.find(ref)).toMatchObject({ offPeak: schedule });
+    const restore = await owner.post(`/api/projects/${projectId}/models/sync-presets`, {
+      mode: "restore",
+    });
+    expect(restore.status).toBe(200);
+    expect((await models()).models.find(ref)).not.toHaveProperty("offPeak");
+    await sync();
+    expect((await models()).models.find(ref)).toMatchObject({ offPeak: schedule });
+  });
+
+  it("names the group's presets the platform's catalog does not list, which the sync cannot add", async () => {
+    await authorize();
+    const NANO_BANANA = "gemini-nano-banana-2.1";
+    // Nothing is missing yet: every preset is in the table.
+    expect(await sync()).not.toHaveProperty("unlisted");
+    const table = (await models()).models
+      .filter((m) => !(m.provider === "penguin-go" && m.modelId === NANO_BANANA))
+      .map((m) => ({
+        provider: m.provider,
+        modelId: m.modelId,
+        ...(m.pricing ? { pricing: m.pricing } : {}),
+      }));
+    expect((await owner.put(`/api/projects/${projectId}/models`, { models: table })).status).toBe(
+      200,
+    );
+    const synced = await sync();
+    expect(synced.unlisted).toEqual([NANO_BANANA]);
+    expect(
+      synced.models.some((m) => m.provider === "penguin-go" && m.modelId === NANO_BANANA),
+    ).toBe(false);
+    // "Add new models" adds it, and the next sync has nothing left to name.
+    const add = await owner.post(`/api/projects/${projectId}/models/sync-presets`, { mode: "add" });
+    expect(add.status).toBe(200);
+    expect(
+      (await models()).models.some((m) => m.provider === "penguin-go" && m.modelId === NANO_BANANA),
+    ).toBe(true);
+    expect(await sync()).not.toHaveProperty("unlisted");
   });
 
   it("a platform model is stored against the group's table field by field: a group pointed at a proxy takes a new model along with its key, and a field the table lacks is written on the model", async () => {
@@ -750,125 +968,5 @@ describe("Penguin Go key authorization routes", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("7");
     expect(await response.json()).toMatchObject({ error: { code: "platform_rate_limited" } });
-  });
-});
-
-describe("single-delivery local retry", () => {
-  it("requires reauthorization when the stored platform key is rejected", async () => {
-    const applyCatalog = vi.fn();
-    const service = new PlatformAuthService({
-      origin: "https://token.penguin.ooo",
-      getKey: async () => "revoked-key",
-      applyCatalog,
-      fetchImpl: fakeFetch(() => json(401, { error: "Invalid API key" })).fetch,
-    });
-
-    await expect(service.sync("p1")).rejects.toMatchObject({
-      status: 409,
-      code: "platform_reauthorization_required",
-    });
-    expect(applyCatalog).not.toHaveBeenCalled();
-  });
-
-  /** The platform's two device-flow endpoints: `start` succeeds, `poll` answers as told. */
-  const platform = (poll: (n: number) => Response | Promise<Response>, now = () => Date.now()) => {
-    let polls = 0;
-    const fake = fakeFetch((call) => {
-      if (new URL(call.url).pathname.endsWith("/start")) {
-        return json(201, { expiresAt: new Date(now() + 60_000).toISOString() });
-      }
-      // The claim is read from the answer itself: a redirect must never be followed to it.
-      expect(call.init?.redirect).toBe("manual");
-      polls += 1;
-      return poll(polls);
-    });
-    return { fetch: fake.fetch, polls: () => polls };
-  };
-
-  it("reuses the key after a failed write without polling the platform again", async () => {
-    let applies = 0;
-    const flow = platform(() => json(200, deliveryBody));
-    const service = new PlatformAuthService({
-      origin: "https://token.penguin.ooo",
-      getKey: async () => undefined,
-      applyCatalog: async () => {
-        applies += 1;
-        if (applies === 1) throw new Error("disk busy");
-        return { added: 0, updated: 0, applied: 5 };
-      },
-      fetchImpl: flow.fetch,
-    });
-    const started = await service.start({ projectId: "p1", userId: "u1" });
-    expect(
-      await service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" }),
-    ).toMatchObject({ status: "apply_failed", error: "apply_failed" });
-    expect(
-      await service.retryApply({ flowId: started.flowId, projectId: "p1", userId: "u1" }),
-    ).toMatchObject({ status: "completed", applied: 5, changed: true });
-    expect(flow.polls()).toBe(1);
-    expect(applies).toBe(2);
-  });
-
-  it("keeps a rate-limited poll pending and retries after the platform backoff", async () => {
-    let now = 1_000;
-    const flow = platform(
-      (n) =>
-        n === 1
-          ? json(429, { error: "rate_limited", retryAfterSeconds: 2 })
-          : json(200, deliveryBody),
-      () => now,
-    );
-    const service = new PlatformAuthService({
-      origin: "https://token.penguin.ooo",
-      now: () => now,
-      getKey: async () => undefined,
-      applyCatalog: async () => ({ added: 0, updated: 0, applied: 5 }),
-      fetchImpl: flow.fetch,
-    });
-    const started = await service.start({ projectId: "p1", userId: "u1" });
-
-    expect(await service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" })).toEqual(
-      { status: "pending" },
-    );
-    now += 1_999;
-    expect(await service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" })).toEqual(
-      { status: "pending" },
-    );
-    expect(flow.polls()).toBe(1);
-
-    now += 1;
-    expect(
-      await service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" }),
-    ).toMatchObject({ status: "completed", applied: 5, changed: true });
-    expect(flow.polls()).toBe(2);
-  });
-
-  it("does not apply a claimed key when the user cancels while polling", async () => {
-    let releasePoll!: (response: Response) => void;
-    let markPollStarted!: () => void;
-    const pollStarted = new Promise<void>((resolve) => {
-      markPollStarted = resolve;
-    });
-    const applyCatalog = vi.fn(async () => ({ added: 0, updated: 0, applied: 5 }));
-    const service = new PlatformAuthService({
-      origin: "https://token.penguin.ooo",
-      getKey: async () => undefined,
-      applyCatalog,
-      fetchImpl: platform(() => {
-        markPollStarted();
-        return new Promise<Response>((resolve) => {
-          releasePoll = resolve;
-        });
-      }).fetch,
-    });
-    const started = await service.start({ projectId: "p1", userId: "u1" });
-    const status = service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" });
-    await pollStarted;
-
-    service.cancel({ flowId: started.flowId, projectId: "p1", userId: "u1" });
-    releasePoll(json(200, deliveryBody));
-
-    await expect(status).resolves.toEqual({ status: "cancelled" });
-    expect(applyCatalog).not.toHaveBeenCalled();
   });
 });

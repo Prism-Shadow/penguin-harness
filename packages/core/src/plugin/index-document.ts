@@ -6,6 +6,16 @@
  * index by the same rules: a row the App would refuse never reaches the site's catalog.
  */
 
+import { parsePenguinCompatibility, type PenguinCompatibility } from "./compatibility.js";
+
+export {
+  formatCompatibility,
+  isCompatibleWithPenguin,
+  isValidCompatibilityRange,
+  parsePenguinCompatibility,
+  type PenguinCompatibility,
+} from "./compatibility.js";
+
 /**
  * One place a version can be installed from, every channel serving the same bytes the row's
  * `integrity` pins. `github` is a release asset tarball at `url`; `npm` is the npm registry, which
@@ -34,6 +44,15 @@ export interface IndexDocumentEntry {
   icon?: string;
   /** `sha512-<base64>` of the extracted `icon.svg` served at `icon`. */
   iconIntegrity?: string;
+  /**
+   * The served `icon.svg` paints with `currentColor` alone: a mark the host tints, drawn on the
+   * app's tile rather than as a finished picture. Said by the publisher, which has read the file,
+   * so a listing can draw the mark the right way before anyone has fetched it.
+   */
+  iconTint?: boolean;
+  /** A separately published square app icon, paired with the SHA-512 of the image. */
+  colorIcon?: string;
+  colorIconIntegrity?: string;
   /** URL of the extracted `README.md` served by the index. */
   readme?: string;
   /** `sha512-<base64>` of the extracted `README.md` served at `readme`. */
@@ -55,6 +74,8 @@ export interface IndexDocumentEntry {
    * as its package declares them; absent, the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** Host compatibility ranges (`package.json#penguin.compatible`, display filter only). */
+  compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
   updatedAt?: number;
   /** `sha512-<base64>` of the tarball the row's channel serves. */
@@ -142,13 +163,39 @@ function entryFault(value: unknown): string | null {
 }
 
 /** A well-formed raw entry as a row, less what only the serving machine may say. */
-function asIndexEntry(value: object): IndexDocumentEntry {
+function asIndexEntry(value: object, parsedCompat?: PenguinCompatibility): IndexDocumentEntry {
+  const rec = value as Record<string, unknown>;
+  let out: Record<string, unknown> = rec;
   // Only the serving machine can report an installed version, even when the index is self-hosted.
-  if ("localInstall" in value) {
-    const { localInstall: _localOnly, ...entry } = value as Record<string, unknown>;
-    return entry as unknown as IndexDocumentEntry;
+  if ("localInstall" in out) {
+    const { localInstall: _localOnly, ...entry } = out;
+    out = entry;
   }
-  return value as IndexDocumentEntry;
+  // An optional preview cannot take a package (or the whole index) out of the market.
+  if (
+    ("colorIcon" in out || "colorIconIntegrity" in out) &&
+    (typeof out.colorIcon !== "string" ||
+      !out.colorIcon.trim() ||
+      /[<>\s]/.test(out.colorIcon) ||
+      !isValidSha512Integrity(out.colorIconIntegrity))
+  ) {
+    const { colorIcon: _url, colorIconIntegrity: _pin, ...entry } = out;
+    out = entry;
+  }
+  // A drawing hint, not a fact a row stands on: one that is not a boolean is dropped.
+  if ("iconTint" in out && typeof out.iconTint !== "boolean") {
+    const { iconTint: _hint, ...entry } = out;
+    out = entry;
+  }
+  if ("compatible" in out) {
+    if (parsedCompat !== undefined) {
+      out = { ...out, compatible: parsedCompat };
+    } else {
+      const { compatible: _dropped, ...entry } = out;
+      out = entry;
+    }
+  }
+  return out as unknown as IndexDocumentEntry;
 }
 
 /** The row a malformed entry claims to be, for its failure: ` (name@version)` when it says. */
@@ -184,15 +231,24 @@ export function parsePluginIndex(
         `plugin index from ${source} has a malformed entry at index ${i}${claimedRow(raw)}: ${fault}`,
       );
     }
-    const entry = asIndexEntry(raw as object);
+    const rawCompatible = (raw as Record<string, unknown>).compatible;
+    const parsedCompat =
+      rawCompatible !== undefined ? parsePenguinCompatibility(rawCompatible).compatible : undefined;
+    const entry = asIndexEntry(raw as object, parsedCompat);
     return icons === "drop" ? withoutIcon(entry) : entry;
   });
 }
 
 /** An index entry with no `icon`: what a remote source's entry becomes (see parsePluginIndex). */
 export function withoutIcon(entry: IndexDocumentEntry): IndexDocumentEntry {
-  if (!("icon" in entry)) return entry;
-  const { icon: _dropped, ...rest } = entry;
+  if (!("icon" in entry) && !("colorIcon" in entry)) return entry;
+  const {
+    icon: _dropped,
+    iconTint: _hint,
+    colorIcon: _url,
+    colorIconIntegrity: _pin,
+    ...rest
+  } = entry;
   return rest;
 }
 
@@ -328,7 +384,10 @@ export function compareSemver(a: string, b: string): number {
     const xn = /^\d+$/.test(x);
     const yn = /^\d+$/.test(y);
     if (xn && yn) {
-      if (x !== y) return Number(x) - Number(y);
+      if (x !== y) {
+        if (x.length !== y.length) return x.length - y.length;
+        return x < y ? -1 : 1;
+      }
     } else if (xn !== yn) {
       return xn ? -1 : 1;
     } else if (x !== y) {

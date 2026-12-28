@@ -16,13 +16,8 @@ export abstract class MessagingTuning {
   abstract lineDelayMs?: number;
   abstract inboundImageBudgetBytes?: number;
   abstract qqTailFlushMs?: number;
+  abstract inboundQuietMs?: number;
   abstract retryDelayMs?: (failures: number) => number;
-}
-
-/** What the connectors read of the clock: wall time for pacing and fire-at math (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class MessagingClock {
-  abstract now(): Date;
 }
 
 /**

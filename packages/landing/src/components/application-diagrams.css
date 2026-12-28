@@ -1,6 +1,8 @@
-/* Both scenes use the landing's reading sizes and the loop diagram's blue. The
-   launcher is the only multicolour surface: those marks identify real applications. */
-.product-scene {
+/* Both scenes use the landing's reading sizes and the loop diagram's blue. The launcher's
+   tiles are the product's app icons, in their own colours as the App Center draws them. The film's
+   scenes further down the page (story-scenes.css) read the same palette, framed or not. */
+.product-scene,
+.story-stage {
   --scene-ink: var(--color-gray-900);
   --scene-muted: var(--color-gray-600);
   --scene-faint: var(--color-gray-400);
@@ -12,15 +14,14 @@
   --scene-blue-wash: var(--color-brand-50);
   --scene-ring-track: var(--color-gray-300);
   --ui-radius-lg: 14px;
-  --ui-icon-tint-blue: var(--color-brand-500);
-  --ui-icon-tint-slate: var(--color-slate-500);
-  --ui-icon-tint-green: var(--color-green-500);
-  --ui-icon-tint-red: var(--color-red-500);
-  --ui-icon-tint-violet: var(--color-violet-500);
-  --ui-icon-tint-pink: var(--color-pink-500);
-  --ui-icon-tint-teal: var(--color-teal-500);
-  --ui-icon-tint-amber: var(--color-amber-500);
-  --ui-icon-tint-orange: var(--color-orange-500);
+  /* The shadow an app icon casts, as the product's default theme, Frost, declares it
+     (packages/ui/src/themes/modern/tokens.css); an icon's colours are its own. */
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(24 25 27 / 0.07),
+    0 1px 2px rgb(24 25 27 / 0.06), 0 4px 10px -3px rgb(24 25 27 / 0.14);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(24 25 27 / 0.09), 0 1px 1.5px rgb(24 25 27 / 0.1);
+}
+.product-scene {
   max-width: 56rem;
   margin: 0 auto 1.25rem;
   overflow: hidden;
@@ -38,7 +39,7 @@
   max-width: none;
   margin: 0;
 }
-.dark .product-scene {
+.dark :is(.product-scene, .story-stage) {
   --scene-ink: var(--color-gray-100);
   --scene-muted: var(--color-gray-400);
   --scene-faint: var(--color-gray-500);
@@ -49,6 +50,11 @@
   --scene-blue-ink: var(--color-brand-300);
   --scene-blue-wash: var(--color-brand-950);
   --scene-ring-track: var(--color-gray-600);
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 4px rgb(0 0 0 / 0.3),
+    0 6px 14px -4px rgb(0 0 0 / 0.45);
+  --ui-app-tile-shadow-sm:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.35);
 }
 .scene-bar,
 .scene-title {
@@ -211,33 +217,6 @@
   opacity: 0;
   pointer-events: none;
 }
-/* A glyph tile, as the product draws a system app's: the glyph on a two-colour field, each
-   colour pulled towards the accent. */
-.scene-app-system {
-  background: linear-gradient(
-    155deg,
-    color-mix(in oklab, var(--system-from) 85%, var(--scene-blue)),
-    color-mix(in oklab, var(--system-to) 64%, var(--scene-blue))
-  );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 22%),
-    inset 0 -1px 0 rgb(0 0 0 / 12%);
-  color: white;
-}
-.scene-app-system svg {
-  width: 69%;
-  height: 69%;
-  stroke-width: 1.7;
-}
-.scene-app-docs {
-  background: var(--color-slate-600);
-  color: white;
-}
-.scene-app-investment {
-  background: var(--color-teal-700);
-  color: white;
-}
-.scene-app-legal,
 .scene-app-tone-brand {
   background: var(--color-brand-600);
   color: white;
@@ -255,7 +234,7 @@
   background: var(--color-slate-700);
   color: white;
 }
-:is(.scene-app-docs, .scene-app-investment, .scene-app-legal, [class*="scene-app-tone-"]) svg {
+[class*="scene-app-tone-"] svg {
   width: 54%;
   height: 54%;
   stroke-width: 1.7;

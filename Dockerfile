@@ -122,9 +122,9 @@ ARG PENGUIN_COMMIT
 # and the image's own version is a label. BRE: the unescaped | in these patterns is literal.
 RUN set -eux; \
     if [ -n "$PENGUIN_COMMIT" ]; then \
-      grep -q 'export const BUILD_COMMIT: string | null = ' packages/core/src/index.ts; \
-      sed -i "s/export const BUILD_COMMIT: string | null = [^;]*/export const BUILD_COMMIT: string | null = \"$PENGUIN_COMMIT\"/" packages/core/src/index.ts; \
-      grep -Fq "export const BUILD_COMMIT: string | null = \"$PENGUIN_COMMIT\"" packages/core/src/index.ts; \
+      grep -q 'export const BUILD_COMMIT: string | null = ' packages/core/src/internal/version.ts; \
+      sed -i "s/export const BUILD_COMMIT: string | null = [^;]*/export const BUILD_COMMIT: string | null = \"$PENGUIN_COMMIT\"/" packages/core/src/internal/version.ts; \
+      grep -Fq "export const BUILD_COMMIT: string | null = \"$PENGUIN_COMMIT\"" packages/core/src/internal/version.ts; \
     fi
 
 # The desktop package is part of the workspace and its install script would fetch a ~150 MB

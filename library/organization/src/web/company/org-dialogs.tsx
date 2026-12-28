@@ -43,17 +43,15 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import type { AgentsResponse, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import type {
-  AgentsResponse,
-  ModelRefDto,
-  ModelsResponse,
   OrgApprovalMode,
   OrgLanguage,
   OrganizationCreateRequest,
   OrganizationDetail,
   OrganizationPatchRequest,
   OrganizationSettings,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Button,
   Checkbox,

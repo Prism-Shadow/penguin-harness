@@ -14,13 +14,16 @@ export interface Park {
   park(): Json;
 }
 
+/** Static child declaration representing a dynamically keyed collection of instances sharing one {@link Iface}. */
 export interface KeyedDecl {
   kind: "keyed";
   iface: AnyIface;
 }
 
+/** A single child slot in an {@link Iface}: either a fixed child interface or a {@link KeyedDecl} collection. */
 export type ChildDecl = AnyIface | KeyedDecl;
 
+/** Pure-data interface descriptor: version, context schema, runtime method set, static child tree, and state migrations. */
 export interface Iface<A extends Park = Park, C extends Json = Json> {
   kind: "iface";
   name: string;
@@ -40,8 +43,10 @@ export interface Iface<A extends Park = Park, C extends Json = Json> {
 // the erased form keeps the tree walkable. TODO(schema): arktype-era typing can
 // recover per-child types via inference.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+/** Type-erased {@link Iface} used when walking heterogeneous child trees. */
 export type AnyIface = Iface<any, any>;
 
+/** Constructs an {@link Iface} descriptor, defaulting omitted `children` and `migrations` to empty maps. */
 export function defineIface<A extends Park, C extends Json>(def: {
   name: string;
   version: number;
@@ -66,6 +71,7 @@ export function keyed(iface: AnyIface): KeyedDecl {
   return { kind: "keyed", iface };
 }
 
+/** Type guard distinguishing a {@link KeyedDecl} child collection from a single child {@link Iface}. */
 export function isKeyed(decl: ChildDecl): decl is KeyedDecl {
   return "kind" in decl && decl.kind === "keyed";
 }

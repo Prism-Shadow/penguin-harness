@@ -24,6 +24,7 @@
  * the running app along with any unsent draft. Outside the chat area the gesture is inert,
  * not destructive.
  */
+import { isHeifName } from "./attachment-tray/image-header";
 
 /**
  * True when a drag carries OS files: `DataTransfer.types` contains `"Files"`. Every other
@@ -106,18 +107,49 @@ export function dropRegionAction(
 }
 
 /**
+ * Whether a picked or dropped file joins the composer's image intake: anything the browser types
+ * `image/*`, and a HEIC/HEIF photo whose type the browser left empty (it is then named by its
+ * extension) — so a phone photo the browser cannot decode is told so on its tile rather than
+ * silently going nowhere.
+ */
+export function isImageFile(item: { readonly type: string; readonly name?: string }): boolean {
+  return item.type.startsWith("image/") || isHeifName(item.type, item.name ?? "");
+}
+
+/** Raster photo formats the composer's image intake reads and normalizes. */
+const PHOTO_TYPES: ReadonlySet<string> = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "image/heic",
+  "image/heif",
+]);
+
+/**
+ * Whether a file picked through the composer's file entry is really a photo, and joins the image
+ * intake instead: on a phone that entry opens the camera too, and a camera photo sent as a file
+ * would go up whole (5–15 MB on mobile data) and land past the 5 MB a model's file reader opens
+ * as an image. A drawing kept as code (SVG) and anything else stays a file.
+ */
+export function isPhotoFile(item: { readonly type: string; readonly name?: string }): boolean {
+  return PHOTO_TYPES.has(item.type.toLowerCase()) || isHeifName(item.type, item.name ?? "");
+}
+
+/**
  * Splits one dropped batch into the composer's two intakes, preserving drop order within
  * each: images ride the message as `image_url` parts exactly like pasted images, everything
  * else becomes a file attachment (scratchpad + `[attached file: <path>]` line). Generic over
  * "has a MIME type" so tests don't need a DOM `File`.
  */
-export function splitDroppedFiles<T extends { readonly type: string }>(
+export function splitDroppedFiles<T extends { readonly type: string; readonly name?: string }>(
   dropped: readonly T[],
 ): { images: T[]; files: T[] } {
   const images: T[] = [];
   const files: T[] = [];
   for (const item of dropped) {
-    (item.type.startsWith("image/") ? images : files).push(item);
+    (isImageFile(item) ? images : files).push(item);
   }
   return { images, files };
 }

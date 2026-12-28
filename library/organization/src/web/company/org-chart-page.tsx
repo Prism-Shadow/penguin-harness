@@ -39,7 +39,10 @@ import {
 } from "react";
 
 import { useNavigate } from "react-router";
-import type { OrgChartResponse, OrgEmployeeItem } from "@prismshadow/penguin-server/api";
+import type {
+  OrgChartResponse,
+  OrgEmployeeItem,
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Button,
   ConfirmModal,
@@ -591,6 +594,8 @@ export function OrgChartPage() {
                     employee={employee}
                     state={employeeStates.get(employee.agentId) ?? employee.state}
                     currency={currency}
+                    warnRatio={chart.budgetWarnRatio}
+                    pauseRatio={chart.budgetPauseRatio}
                     x={node.x}
                     y={node.y}
                     detached={node.detached}

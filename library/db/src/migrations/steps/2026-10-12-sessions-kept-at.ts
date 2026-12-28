@@ -1,5 +1,4 @@
-import { ensureColumn } from "../../database.js";
-import type { Migration } from "../migration.js";
+import { ensureColumn, type Migration } from "../migration.js";
 
 export const sessionsKeptAt: Migration = {
   name: "2026-10-12-sessions-kept-at",

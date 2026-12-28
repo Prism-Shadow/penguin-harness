@@ -16,7 +16,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { MachineInfo, MachineSocketFact } from "@prismshadow/penguin-server/api";
+import type { MachineInfo, MachineSocketFact } from "@prismshadow/penguin-library-machine/contract";
 import { MachineSocketDetails as MachineRecord } from "@prismshadow/penguin-library-machine/web/machine-detail-dialog";
 import {
   formatDateTime,
