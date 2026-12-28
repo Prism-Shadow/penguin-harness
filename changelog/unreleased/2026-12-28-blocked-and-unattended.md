@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** fix
 - **Scope:** `core`, `library/session`, `plugins`, `docs`
+- **PR:** [#2576](https://github.com/Prism-Shadow/penguin-harness/pull/2576)
 
 [中文版](2026-12-28-blocked-and-unattended.zh.md)
 
