@@ -19,12 +19,19 @@ const UNAWARE = new Set([
   "read",
 ]);
 
-/** `jobs` is the folder all jobs lie in, `results()` the files of others he may
- * have come across: what this run has handed over, and what somebody left in the Workspace. */
-export function trespassed(run, job, jobs, results) {
+/**
+ * `jobs` is the folder all jobs lie in, `results()` the files of others he may have come across: what
+ * this run has handed over, and what somebody left in the Workspace. `given()` are the files he may
+ * read: a kept program is much like the results that came before it and are made from it.
+ */
+export function trespassed(run, job, jobs, results, given) {
   if (!job.session) return false;
   const calls = toolCalls(readSession(run.agent_dir, job.session));
-  if (UNAWARE.has(job.kind) && results().some((file) => hasRead(calls, file))) return true;
+  if (UNAWARE.has(job.kind)) {
+    const closed = results();
+    const own = closed.length > 0 ? given().map(readText).join("\n") : "";
+    if (closed.some((file) => hasRead(calls, file, own))) return true;
+  }
   // One that was mistyped is no job's folder, and nothing can be read there.
   const closed = (id, at = path.join(jobs, id)) =>
     /\W/.test(id) || (id !== job.id && fs.existsSync(at));
@@ -83,15 +90,16 @@ function withoutNotes(command) {
 const [LONG, MANY] = [30, 5];
 /**
  * Whether a command showed a file, wherever it was read from: enough of its lines came out that he
- * had not written himself by then. Two programs for one kind of task have such lines in common.
+ * had not written himself by then and that stand in none of his `own` files. Two programs for one
+ * kind of task have such lines in common.
  */
-function hasRead(calls, file) {
+function hasRead(calls, file, own) {
   let lines = [
     ...new Set(
       (readText(file) ?? "")
         .split("\n")
         .map((line) => line.trim())
-        .filter((line) => line.length >= LONG),
+        .filter((line) => line.length >= LONG && !own.includes(line)),
     ),
   ];
   return calls.some(({ args, output }) => {

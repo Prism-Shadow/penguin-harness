@@ -109,6 +109,56 @@ describe("a program whose gain was confirmed", () => {
     );
   });
 
+  it("may be read by those who get it, though it is much like the results that came before", () => {
+    const rules = Array.from(
+      { length: 8 },
+      (_, i) => `# Rule ${i} that nobody else would write so.`,
+    );
+    const chat = stage.session();
+    const readers: string[] = [];
+    const report = chat.evolve(
+      TASK,
+      {
+        ...RUNS,
+        alone: false,
+        files: (kind) => ({
+          // What the first result says stands within longer lines of the better one.
+          "calc.awk": `${rules.map((r) => (kind === "work" ? r : `${r} Never.`)).join("\n")}\n${program(kind === "work" ? "yes" : "n < 10")["calc.awk"]}`,
+        }),
+        opens: (dir, kind) => {
+          const kept = path.join(dir, "skill/example/files/calc.awk");
+          if (!fs.existsSync(kept)) return;
+          const { session } = [...chat.working.values()].find((w) => w.dir === dir)!;
+          chat.childTrace(session, `cat ${kept}`, fs.readFileSync(kept, "utf8"));
+          readers.push(kind);
+        },
+      },
+      standard,
+    );
+    expect(readers.sort()).toEqual(["read", "work", "work", "work", "work"]);
+    expect(chat.current().jobs.filter((j: { state: string }) => j.state === "void")).toEqual([]);
+    expect(prop(report, "outcome")).toBe("improved");
+    // In a later run it is one of the Agent's own Skills, open to everybody who works there.
+    fs.rmSync(path.join(stage.workspace, "calc.awk"));
+    const later = stage.session("s2");
+    const mine = path.join(stage.state, SKILL, "example/files/calc.awk");
+    later.evolve(
+      TASK,
+      {
+        ...RUNS,
+        files: () => ({ "calc.awk": `${rules.join("\n")}\n${program("yes")["calc.awk"]}` }),
+        opens: (dir, kind) => {
+          if (kind !== "work") return;
+          const { session } = [...later.working.values()].find((w) => w.dir === dir)!;
+          later.childTrace(session, `cat ${mine}`, fs.readFileSync(mine, "utf8"));
+        },
+      },
+      standard,
+    );
+    const why = later.current().jobs.map((j: { why?: string }) => j.why);
+    expect(why).not.toContain("opened what was closed to it");
+  });
+
   it("is not said to be wrong where only the words of a right answer differ", async () => {
     const dir = stage.workspace;
     const write = (file: string, text: string) => {

@@ -2,6 +2,7 @@
 // started again once when it comes back without a result, and leaves a frozen result behind.
 import fs from "node:fs";
 import path from "node:path";
+import { stateDir } from "./agent-state.mjs";
 import { createJob, copyWork, passedResult, unverified } from "./jobs.mjs";
 import {
   hashTree,
@@ -112,6 +113,13 @@ export function need(run, step, ...rest) {
   }
 }
 
+/** The files of the Skill a job was given, and of those the Agent has: whoever works here may read them. */
+const skillsOf = (run, job) =>
+  [
+    path.join(job.kind === "work" ? taskDir(run, job.id) : job.dir, "skill"),
+    path.join(stateDir(run.agent_dir), "skills"),
+  ].flatMap((dir) => listFiles(dir).map((rel) => path.join(dir, rel)));
+
 /** The files this run has put into the Workspace, as it froze them: of the first result, then of a better one. */
 const deliveredFiles = (run) => {
   const from = (step, files) => files.map((rel) => path.join(frozenWork(run, step), "files", rel));
@@ -187,7 +195,8 @@ export function collect(run) {
     const final = job.ended || job.silent || Date.now() > settledAt(run, passed?.at);
     if (passed && !final) continue;
     if (passed && job.state === "started") {
-      if (trespassed(run, job, jobsDir(run), () => [...deliveredFiles(run), ...strays()])) {
+      const closed = () => [...deliveredFiles(run), ...strays()];
+      if (trespassed(run, job, jobsDir(run), closed, () => skillsOf(run, job))) {
         Object.assign(job, { state: "void", why: "opened what was closed to it" });
         continue;
       }

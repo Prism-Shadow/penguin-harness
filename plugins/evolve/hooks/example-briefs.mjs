@@ -27,7 +27,7 @@ ${existing}${secondText(again)}
 ## What to write
 1. ${dir}/lesson.md: the page of the Skill, without front matter, at most ${longest} characters, in this order:
    1. When to start from \`example/\`, and when not. Name what a task must have in common with it. Where it has not, the example is to be left alone and the task done as usual.
-   2. How to start: copy the files, then go through what belongs to this one task and has to be replaced. Read the whole result and name every such place, one by one: the rule, number, table, name, text or assumption, and where it stands. Whoever overlooks one hands in the rules of the old task. Say as well which parts can stay as they are.
+   2. How to start: copy what is in \`example/files/\` and nothing else, then go through what belongs to this one task and has to be replaced. Read the whole result and name every such place, one by one: the rule, number, table, name, text or assumption, and where it stands. Whoever overlooks one hands in the rules of the old task. Say as well which parts can stay as they are.
    3. How to check it: which kinds of input in \`example/tests.json\` to write again for the new task. The values in there follow the old rules.
    4. The mistakes that cost the first attempt points, at most five: what was put in, what came out wrong, and where the example deals with it.
    Nothing else: no general advice on how to work, test or write. The script adds where the Skill comes from and which test inputs the result still gets wrong; leave both out. ${languageRule(lang)}
