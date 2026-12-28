@@ -8,6 +8,7 @@ import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Hmr, Paths } from "../../hmr/capabilities.js";
+import { selectedRelease } from "@prismshadow/penguin-library-plugin/release";
 import { versionReport } from "../../version-report.js";
 import {
   bootIdentity,
@@ -36,6 +37,13 @@ export class HandshakeRoutes {
   @Bind("HandshakeRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     const identity = bootIdentity(this.hmr.resources, this.paths.root, versionReport);
-    this.routes = handshakeRoutes({ identity: () => identity });
+    // Capture the selection of this assembled application, never a later disk write.
+    const selected = selectedRelease(this.paths.root);
+    const answer = selected
+      ? identity.then(({ identity }) => ({
+          identity: { ...identity, releaseDigest: selected.digest },
+        }))
+      : identity;
+    this.routes = handshakeRoutes({ identity: () => answer });
   }
 }

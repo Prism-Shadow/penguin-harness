@@ -25,6 +25,7 @@
  * 30 MB transfer to reach the same place.
  */
 import type { Projects } from "@prismshadow/penguin-library-project";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -376,6 +377,7 @@ export interface MachinesEffects {
   appendHost: typeof appendHostBlock;
   readConfig: typeof readSshConfig;
   writeConfig: typeof writeSshConfig;
+  release?: (NonNullable<PushPlan["release"]> & { version: string }) | undefined;
   resolvePlan: typeof resolvePushPlan;
   install: typeof installOnRemote;
   /** What a machine is, asked in either shell's dialect (install-server.ts). */
@@ -388,7 +390,11 @@ export interface MachinesEffects {
   probe: typeof probeServerState;
   /** One command on a machine, over its shared shell. */
   runOn: (target: RemoteTarget, command: string) => Promise<ExecResult>;
-  startServer: (target: RemoteTarget, port: number) => ReturnType<typeof startRemoteServer>;
+  startServer: (
+    target: RemoteTarget,
+    port: number,
+    manifest?: string,
+  ) => ReturnType<typeof startRemoteServer>;
   /** Brings the one connection to a machine up and HOLDS it (transport/connection.ts). */
   hold: (target: RemoteTarget) => ReturnType<MachineConnection["hold"]>;
   /** The connection held to a machine, while it is up. */
@@ -635,6 +641,8 @@ export class MachinesService {
   ) {
     this.#assets = assets;
     this.#machineId = machineId;
+    const { release } = effects;
+    if (release) layout = { ...layout, packagedCli: true };
     this.#layout = layout;
     this.#settleTimeouts = { ...SETTLE_TIMEOUTS, ...settleTimeouts };
     this.#effects = {
@@ -643,13 +651,22 @@ export class MachinesService {
       appendHost: appendHostBlock,
       readConfig: readSshConfig,
       writeConfig: writeSshConfig,
-      resolvePlan: resolvePushPlan,
+      resolvePlan: release
+        ? () => ({
+            baseVersion: release.version,
+            version: release.version,
+            release,
+            harness: null,
+            hmrDir: null,
+          })
+        : resolvePushPlan,
       install: installOnRemote,
       detect: (target, layout) => detectRemote(target, layout),
       carryRelease: releaseCache(path.join(dataRoot, "machines", "releases")),
       probe: probeServerState,
       runOn: (target, command) => connectionTo(target).exec(command),
-      startServer: (target, port) => startRemoteServer(target, port, layout, this.#effects.runOn),
+      startServer: (target, port, manifest) =>
+        startRemoteServer(target, port, layout, this.#effects.runOn, manifest),
       hold: (target) => connectionTo(target).hold(),
       session: (address) => heldSessionOf(address),
       agent: (target, remotePort) => connectionTo(target).agent(remotePort),
@@ -1759,6 +1776,60 @@ export class MachinesService {
           "That alias reaches this very machine — it answered with this server's own id. A server does not push this build over the program directory it is running from.",
       };
     }
+    if (plan.release) {
+      const failed = (message: string) =>
+        ({ ok: false, step: "install release", message, canReplaceProgram: false }) as const;
+      if (heard.state.kind === "unreachable") return failed(heard.state.detail);
+      const running = heard.state.kind === "running";
+      const port = heard.state.kind === "running" ? heard.state.port : this.#layout.defaultPort;
+      const prior = running ? await this.#handshakeAt(target, port) : null;
+      if (prior?.kind === "failed") return failed(prior.detail);
+      const current = prior !== null && judgeHandshake(prior, plan).inLine;
+      if (!current) {
+        const detected = await this.#effects.detect(target, this.#layout);
+        if ("error" in detected) return failed(detected.error);
+        const { platform, arch, harness } = detected.identity;
+        if (
+          platform === "win32" ||
+          plan.release.target !== `${platform}-${arch}` ||
+          harness !== null
+        )
+          return failed("This release requires a matching POSIX host without a pushed harness.");
+        const file = `release-${randomUUID()}.json`;
+        const root = this.#layout.dataRoot.posix;
+        const dest = `"${root}/${file}"`;
+        say("Sending the selected release manifest…", "install");
+        try {
+          const sent = await connectionTo(target).stream(
+            `(umask 077; mkdir -p "${root}" && cat > ${dest})`,
+            { input: Buffer.from(plan.release.manifest) },
+          );
+          if (sent.code !== 0) return failed(sent.stderr || "The manifest transfer failed.");
+          if (running) {
+            const stopped = await this.#effects.stopServer(target);
+            if (!stopped.ok) return failed(stopped.detail);
+            this.#sessions.delete(address);
+          }
+          const started = await this.#effects.startServer(target, port, file);
+          if (!started.ok) return failed(started.detail);
+          if (!judgeHandshake(await this.#handshakeAt(target, port), plan).inLine)
+            return failed("The selected release did not become active.");
+        } finally {
+          await this.#effects.runOn(target, `rm -f ${dest}`);
+        }
+      }
+      this.#record(address, {
+        version: plan.version,
+        installedAt: this.#effects.now().toISOString(),
+        remotePort: port,
+      });
+      this.#setMember(projectId, address, true);
+      return {
+        ok: true,
+        installed: current ? "already-installed" : "installed",
+        version: plan.version,
+      };
+    }
     say("Putting the program there…", "install");
     const outcome = await this.#effects.install({
       target,
@@ -2031,7 +2102,10 @@ export class MachinesService {
       return { ok: false, step: "use", message: "that host is no longer in the ssh config." };
     }
     let needsInstall =
-      replaceProgram || machine.installed === null || machine.installed.version !== plan.version;
+      plan.release !== undefined ||
+      replaceProgram ||
+      machine.installed === null ||
+      machine.installed.version !== plan.version;
     if (!needsInstall && this.repo.get(address)?.platform !== "win32") {
       // Same version, maybe not the same build: a web, CLI or asset change keeps the version.
       needsInstall = !(await this.#carries(this.#targetOf(machine.alias), plan));
@@ -2357,6 +2431,10 @@ export class MachinesService {
   ): Promise<{ ok: true; port: number; unasked?: string } | { ok: false; message: string }> {
     // The steps below are this connect's, not jobs of their own: their lines, not their phases.
     const tell: Say = (line) => say(line);
+    if (expected?.release) {
+      const check = judgeHandshake(await this.#handshakeAt(target, port), expected);
+      return check.inLine ? { ok: true, port } : { ok: false, message: check.detail };
+    }
     let asked = await this.#askBuild(target, port);
     if (!asked.ok) {
       return {
@@ -2499,6 +2577,7 @@ export class MachinesService {
     // A machine that could not be asked at all — down, no session — is not a pair to repair:
     // installing would wait for the same ssh, and the caller's own probe says what happened.
     if (asked.kind === "failed") return { kind: "unanswered" };
+    if (plan.release) return this.#signOff(address, plan, first.version, first.detail);
     // The same pair, still unrepairable since the last run: no second install on its own.
     const held = this.#incompatible.get(address);
     if (held !== undefined && held.local === plan.version && held.remote === first.version) {

@@ -296,6 +296,8 @@ function versionOfManifest(manifestPath: string): string | null {
  * display form the page and the install records use.
  */
 export interface PushPlan {
+  /** The Home's chosen release, not an HMR store. */
+  release?: { manifest: string; digest: string; target: string };
   /** The base release's version as lib/package.json spells it (no `v`). */
   baseVersion: string;
   /** Raw harness.json text of this server's own hmr state, or null when none exists. */

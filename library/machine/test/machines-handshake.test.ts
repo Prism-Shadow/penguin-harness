@@ -89,6 +89,23 @@ const OURS_IDENTITY = identityOf(OURS);
 const THEIRS_IDENTITY = identityOf(THEIRS);
 
 describe("reading the handshake answer", () => {
+  it("requires the active release even when the host version matches", () => {
+    const plan = {
+      ...PLAN,
+      version: "9.9.9",
+      harness: null,
+      hmrDir: null,
+      release: { digest: "new", manifest: "{}", target: "linux-x64" },
+    };
+    const matches = (releaseDigest?: string) => {
+      const identity = { version: "9.9.9", harness: null, releaseDigest };
+      return judgeHandshake(readHandshakeAnswer(200, JSON.stringify({ identity })), plan).inLine;
+    };
+    expect(matches()).toBe(false);
+    expect(matches("old")).toBe(false);
+    expect(matches("new")).toBe(true);
+  });
+
   it("reads 404 as a build it does not know, never as a failure of the machine", () => {
     expect(readHandshakeAnswer(404, "")).toEqual({
       kind: "unknown",

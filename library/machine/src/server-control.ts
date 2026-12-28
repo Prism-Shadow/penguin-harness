@@ -47,8 +47,9 @@ export async function startRemoteServer(
   port: number,
   layout: RemoteLayout,
   exec: (target: RemoteTarget, command: string) => Promise<ExecResult>,
+  manifest?: string,
 ): Promise<{ ok: true } | { ok: false; detail: string; portTaken?: boolean }> {
-  const started = await exec(target, startServerCommand(port, layout));
+  const started = await exec(target, startServerCommand(port, layout, manifest));
   if (started.code !== 0) {
     return { ok: false, detail: started.stdout.trim() || "the machine could not start it." };
   }

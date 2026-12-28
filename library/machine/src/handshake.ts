@@ -24,13 +24,13 @@ export const HANDSHAKE_PATH = "/api/handshake";
 
 /** The answer, typed: the build this process loaded at its start, in the version door's shape. */
 export interface HandshakeAnswer {
-  identity: VersionReport;
+  identity: VersionReport & { releaseDigest?: string };
 }
 
 /** What one question came back with. */
 export type HandshakeReading =
   /** It answered the build its process runs. */
-  | { kind: "answered"; identity: VersionReport }
+  | { kind: "answered"; identity: HandshakeAnswer["identity"] }
   /** It has no such door (404): its build is unknown, not failed. */
   | { kind: "unknown"; detail: string }
   | { kind: "failed"; detail: string };
@@ -93,6 +93,16 @@ export function judgeHandshake(reading: HandshakeReading, plan: PushPlan): Hands
   const build = runningBuild(reading.identity);
   if (build === null) {
     return { inLine: false, build: null, version: null, detail: "its answer names no build" };
+  }
+  if (plan.release) {
+    return reading.identity.releaseDigest === plan.release.digest
+      ? { inLine: true, build }
+      : {
+          inLine: false,
+          build,
+          version: build.version,
+          detail: "The selected release is not active.",
+        };
   }
   if (runsPlan(build, plan)) return { inLine: true, build };
   return {

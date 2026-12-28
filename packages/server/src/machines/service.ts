@@ -36,6 +36,7 @@ import {
   attachSessionRegistry,
 } from "@prismshadow/penguin-library-machine/transport";
 import { deployPacker, findCheckout } from "@prismshadow/penguin-library-machine/checkout-image";
+import { selectedRelease } from "@prismshadow/penguin-library-plugin/release";
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
@@ -155,11 +156,13 @@ export class MachinesModule {
     // The last answer of each machine read the proxy relayed, to revalidate (answer-cache.ts):
     // this generation's, in memory, as the sockets are.
     const answers = new MachineAnswers();
+    const release = selectedRelease(this.paths.root);
     const machines = new MachinesService(
       this.paths.root,
       repo.ownId(),
       repo,
       {
+        release,
         ...(checkout === null ? {} : { packCheckout: deployPacker(checkout) }),
         // An installed release installs the image its build shipped, unless it was pushed to.
         shippedImage: shippedImage(),

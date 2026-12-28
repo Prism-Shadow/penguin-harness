@@ -158,13 +158,14 @@ export function remotePenguin(
     return `set "PENGUIN_HOME=${layout.dataRoot.win}" & set "PENGUIN_PROFILE=${layout.profile}" & "${dir}\\node\\node.exe" "${dir}\\lib\\dist\\penguin-hmr.js"`;
   }
   const dir = layout.programDir.posix;
+  const cli = layout.packagedCli ? "penguin.js" : "penguin-hmr.js";
   // `env`, not a bare `VAR=value` prefix: startServerCommand puts `nohup` in front of this,
   // and nohup takes the first word as the program — a bare assignment there is "no such
   // command", and the server never starts.
   const extra = Object.entries(extraEnv)
     .map(([name, value]) => ` ${name}=${value}`)
     .join("");
-  return `env PENGUIN_HOME="${layout.dataRoot.posix}" PENGUIN_PROFILE=${layout.profile}${extra} "${dir}/node/bin/node" "${dir}/lib/dist/penguin-hmr.js"`;
+  return `env PENGUIN_HOME="${layout.dataRoot.posix}" PENGUIN_PROFILE=${layout.profile}${extra} "${dir}/node/bin/node" "${dir}/lib/dist/${cli}"`;
 }
 
 /** `ssh <options> -- <alias> <remote command>`. */
@@ -279,16 +280,20 @@ export function unpackStoreCommand(
  * Prints the launched process's pid (`$!`) as its only output, so the caller can tell a
  * server that is still coming up from one that already died (launchedPid, isAliveCommand).
  */
-export function startServerCommand(port: number, layout: RemoteLayout): string {
+export function startServerCommand(port: number, layout: RemoteLayout, manifest?: string): string {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`bad port ${port}`);
   const root = layout.dataRoot.posix;
+  if (manifest && !/^[A-Za-z0-9._-]+$/.test(manifest)) throw new Error("Invalid manifest name");
   // --host is PINNED, not defaulted: the CLI falls back to the HOST environment variable when
   // it is omitted, so a login shell carrying HOST=0.0.0.0 would put that machine's server on
   // every interface. This side only ever reaches it as a channel inside the ssh session, at
   // loopback on the far end, so binding wider is exposure with nothing asking for it.
   // PENGUIN_MACHINE=1 tells that server it runs as this one's machine: a Session there has no
   // browser of its own and uses the person's, through this server (the browser plugin's hub link).
-  const penguin = remotePenguin("linux", layout, { PENGUIN_MACHINE: "1" });
+  const penguin = remotePenguin("linux", layout, {
+    PENGUIN_MACHINE: "1",
+    ...(manifest ? { PENGUIN_RELEASE_MANIFEST: `"${root}/${manifest}"` } : {}),
+  });
   return `mkdir -p "${root}" && nohup ${penguin} server --host 127.0.0.1 --port ${port} >> "${root}/server.log" 2>&1 < /dev/null & echo $!`;
 }
 

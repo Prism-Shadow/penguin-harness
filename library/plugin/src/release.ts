@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -19,12 +20,14 @@ import { pluginsLockPath } from "./plugins-lock.js";
 import { takeSnapshot, topPackages } from "./prefix-snapshot.js";
 
 const pin = type({
+  "+": "delete",
   role: "'runtime' | 'host' | 'library' | 'plugin' | 'web' | 'asset'",
   name: "string",
   version: "string",
   integrity: "string",
 });
 const release = type({
+  "+": "delete",
   schemaVersion: "1",
   target: "string",
   main: "string",
@@ -33,6 +36,20 @@ const release = type({
 });
 type ReleasePackage = typeof pin.infer;
 type ReleaseManifest = typeof release.infer;
+
+/** Only the published pins travel. Never carry a registry, a Home or its credentials. */
+export function selectedRelease(home: string) {
+  const file = path.join(home, "install", "manifest.json");
+  if (!fs.existsSync(file) || fs.existsSync(path.join(home, "hmr", "harness.json"))) return;
+  const selection = release.assert(JSON.parse(fs.readFileSync(file, "utf8")));
+  const manifest = JSON.stringify(selection);
+  return {
+    manifest,
+    digest: createHash("sha256").update(manifest).digest("hex"),
+    version: selection.version,
+    target: selection.target,
+  };
+}
 
 const RETRY_DELAYS_MS = [250, 750] as const;
 const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
@@ -212,7 +229,9 @@ export async function openRelease(
       await writeAppPluginsManifest(dir, [core]);
       if (main) {
         await fetchBootstrapPackage(main, source(main), registry);
-        app = await openApplication(main.name, source(main), home, registry, pending.length - 1);
+        // A headless Machine has no onboarding browser. Finish before serving its handshake.
+        if (process.env.PENGUIN_MACHINE !== "1")
+          app = await openApplication(main.name, source(main), home, registry, pending.length - 1);
       }
     }
   } catch (error) {
@@ -248,6 +267,7 @@ export async function openRelease(
             await takeSnapshot(source(pkg), target, new Set());
           }
           await writeAppPluginsManifest(dir, libraries);
+          await atomicWriteFile(path.join(prefix, "manifest.json"), JSON.stringify(manifest));
           coreOnly = false;
           writing = false;
         },

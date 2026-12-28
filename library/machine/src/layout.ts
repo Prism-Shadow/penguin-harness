@@ -31,6 +31,7 @@ import { profileFromEnv, type Profile } from "./profile.js";
 export { profileFromEnv, type Profile };
 
 export interface RemoteLayout {
+  packagedCli?: boolean;
   profile: Profile;
   /** The installer's target (`PENGUIN_INSTALL_DIR`), in each shell's own spelling. */
   programDir: { posix: string; win: string };
