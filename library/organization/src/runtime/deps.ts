@@ -16,6 +16,7 @@ import type {
   UtilityCompletion,
 } from "@prismshadow/penguin-library-project";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { CompanyServerEvent, OrgCache } from "../organization.js";
@@ -210,7 +211,7 @@ export interface OrgDeps {
   notifyProject: (projectId: string, event: CompanyServerEvent) => void;
   /** The admin master switch, read per pass so a change applies without a restart. */
   companyModeEnabled: () => boolean;
-  now?: () => number;
+  clock?: Clock;
   log?: (line: string) => void;
 }
 

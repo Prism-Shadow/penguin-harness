@@ -60,6 +60,10 @@
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./detect": {
       "types": "./dist/detect.d.ts",
       "import": "./dist/detect.js"
@@ -283,6 +287,7 @@
     "@prismshadow/penguin-library-model": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "hono": "4.13.24",

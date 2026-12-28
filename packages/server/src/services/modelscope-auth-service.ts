@@ -9,7 +9,7 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { normalizeModelScopeBridgeUrl } from "../config.js";
-import { Config } from "../hmr/capabilities.js";
+import { Clock, Config } from "../hmr/capabilities.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
 import {
@@ -35,6 +35,7 @@ export type {
 @Module()
 export class ModelScopeAuthProvider {
   @Use() private readonly config!: Config;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly providerAuthTokens!: ModelProviderAuthTokens;
   @Provide() auth!: ModelScopeAuth;
@@ -43,6 +44,7 @@ export class ModelScopeAuthProvider {
     this.auth = new ModelScopeAuthService({
       // A runtime older than the field publishes none; the default is the production bridge.
       bridgeUrl: this.config.modelscopeBridgeUrl ?? normalizeModelScopeBridgeUrl(undefined),
+      clock: this.clock,
       applyCredential: async (projectId, credential, options) => {
         if (credential.refreshToken !== undefined) {
           return this.projectConfig.setGroupApiKeyWithProviderAuthToken(

@@ -1,0 +1,12 @@
+{
+  "pairs": [
+    { "flash": true, "hy4": true, "count": 156, "flashCost": 0.02553481, "hy4Cost": 3.4847808 },
+    { "flash": true, "hy4": false, "count": 26, "flashCost": 0.002085, "hy4Cost": 2.8331052 },
+    { "flash": false, "hy4": true, "count": 61, "flashCost": 0.00686, "hy4Cost": 2.8452852 },
+    { "flash": false, "hy4": false, "count": 57, "flashCost": 0.0082735, "hy4Cost": 5.5942536 }
+  ],
+  "baseline": { "hy4": 300, "correct": 217, "cost": 14.7574248 },
+  "highestPass": { "hy4": 61, "correct": 243, "cost": 2.88117851 },
+  "lowestCost": { "hy4": 0, "correct": 182, "cost": 0.04275331 },
+  "samePass": { "hy4": 35, "correct": 217, "cost": 0.73202856 }
+}

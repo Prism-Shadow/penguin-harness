@@ -24,7 +24,7 @@ import type { Duplex } from "node:stream";
 import { TLSSocket } from "node:tls";
 import { format } from "node:url";
 import type { Auth, SessionVia } from "@prismshadow/penguin-library-auth";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { parseCookieHeader, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
 import { acceptsOrigin, sameOriginSite } from "@prismshadow/penguin-library-http/public-origin";
 import type { OriginRule } from "@prismshadow/penguin-library-http/public-origin";

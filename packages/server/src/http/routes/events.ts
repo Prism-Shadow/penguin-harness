@@ -9,7 +9,7 @@ import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/ch
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Channels } from "../../hmr/capabilities.js";
-import { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Auth } from "@prismshadow/penguin-library-auth";
 import { userChannelKey } from "../user-channel.js";
 
