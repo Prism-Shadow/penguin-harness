@@ -1534,7 +1534,7 @@ const sidebar: MapNodeInput[] = [
       facts: [
         {
           label: t("单个上传上限", "Largest upload"),
-          from: "value:library/workspace/src/workspace-files-service.ts#MAX_UPLOAD_BYTES",
+          from: "value:library/workspace/src/workspace-file-policy.ts#MAX_UPLOAD_BYTES",
           text: t("{MB} MB", "{MB} MB"),
         },
       ],
