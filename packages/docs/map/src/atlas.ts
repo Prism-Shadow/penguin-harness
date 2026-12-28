@@ -18,7 +18,6 @@ import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
 import type { FoundPlace } from "./extract/found";
 import { readFolders, readSkills } from "./extract/skills";
-import { readSlots } from "./extract/slots";
 import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces";
 import type { Workspace } from "./extract/workspaces";
 import { buildFootprints, columns } from "./footprints";
@@ -323,7 +322,6 @@ export function buildAtlas(
       wires,
       footprints,
       lines,
-      slots: readSlots([...data.modules, ...data.components]),
       guide,
       ...(content.repositories && { repositories: content.repositories }),
     },
