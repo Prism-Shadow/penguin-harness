@@ -21,3 +21,4 @@
 - 在无人值守的 Session（组织的工位会话与工单会话）中，需要人批准的调用会得到专门的 `aborted` 输出，写明没有人看过或决定过它。调用仍然当场拒绝，`approval_decision` 仍记录 `deny`。
 - `ApproveFn` 可用 `"unattended"` 回答这种情况。只返回 `"allow"` 或 `"deny"` 的回调无需改动。未注入回调的运行得到同样的输出。
 - `company-employee` 技能不再纠正旧文案。
+- `company-employee` 技能同时更正了技能更新的说明：服务器只记录存在更新，由人来安装。

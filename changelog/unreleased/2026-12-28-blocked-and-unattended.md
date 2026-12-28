@@ -21,3 +21,4 @@ A goal that only the user can move forward now ends in the round it gets stuck, 
 - A call that needs a person in a Session nobody watches (an organization's desk and ticket sessions) gets its own `aborted` output, saying that no one has seen or decided on it. The call is still refused at once, and `approval_decision` still records `deny`.
 - `ApproveFn` may answer `"unattended"` for this case. Callbacks that return `"allow"` or `"deny"` need no change. A run without a callback gives the same output.
 - The `company-employee` skill no longer corrects the old text.
+- The `company-employee` skill also says correctly how skills are updated: the server only logs that an update exists, and a person installs it.
