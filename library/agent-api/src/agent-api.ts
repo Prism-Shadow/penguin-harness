@@ -86,7 +86,7 @@ export interface AgentApiSettings {
   model: ModelRefDto | null;
   /** Null follows the Agent/Project thinking configuration. */
   thinkingLevel: ThinkingLevelName | null;
-  /** Null creates a temporary Workspace for each new API Session. */
+  /** Default when a new API Session omits workspace. Null gives each one a temporary directory. */
   workspace: string | null;
   /** Positive integer. Checked for each API run; defaults to four concurrent Agent sessions. */
   maxConcurrentRuns: number;

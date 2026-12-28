@@ -20,7 +20,7 @@ Relative to the Agent API's base URL, such as `http://localhost:7364/api/amsp/v1
 | Route | What it does |
 | --- | --- |
 | `GET /agents/:projectId/:agentId` | The agent's id, name and description |
-| `POST /agents/:projectId/:agentId/runs` | One run, `{session_id?, input}`, answered with its stream: `ping` … `[DONE]`. Disconnecting aborts it |
+| `POST /agents/:projectId/:agentId/runs` | Start with `{input, workspace?}` or continue with `{input, session_id}`. The stream runs from `ping` to `[DONE]`. Disconnecting aborts it |
 | `GET /sessions/:id` | An API Session's status and model |
 | `GET /sessions/:id/stream` | The Session stream: records and `ping`, across runs; resumes from `Last-Event-ID` or `?lastEventId=`, or answers `409` `resync_required` when the id has left the buffer |
 | `GET /sessions/:id/messages` | The history: whole, `?tailLimit=n`, or `?before=<cursor>&limit=n`; `live {cursor, fragments}` while it runs |
@@ -33,6 +33,10 @@ Relative to the Agent API's base URL, such as `http://localhost:7364/api/amsp/v1
 A page signed in to the PenguinHarness server reads the same Session stream at `GET /api/sessions/:id/amsp` and the same approvals at `GET /api/sessions/:id/approvals`.
 
 ## Run an agent
+
+To start a Session in a specific worktree, pass its absolute path on the server to `client.run()` or `client.stream()`, for example `{ input: "Summarize README.md", workspace: "/srv/worktrees/feature" }`. The directory must exist. Omit `workspace` to use the agent's API default or, if unset, a temporary directory.
+
+The first `session_meta` record reports the resolved path in `payload.workspace`. The Session keeps it. Sending `workspace` with `sessionId` or to the tasks endpoint returns HTTP 400. Upgrade the server before relying on this option for file edits, as older servers ignore it.
 
 ```ts
 import { AgentClient, isModelMessage } from "@prismshadow/amsp";
