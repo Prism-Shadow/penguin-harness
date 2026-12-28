@@ -48,7 +48,7 @@ const SLOT_CODE_ROOT = "\0slot";
 export type HashedIfaceTable = IfaceTable & { readonly hash: string };
 
 /**
- * Rendered `(ts.version, sliceHash, renderedDts, questions)` tuples already proven clean by
+ * SHA-256 digests of `(ts.version, sliceHash, renderedDts, questions)` tuples verified by
  * `checkIfaces` in this process. Populated only after TypeScript accepts the rendered pair.
  */
 const verifiedIfaceChecks = new Set<string>();
@@ -488,7 +488,9 @@ function verifiedCacheKey(
       return null;
     }
     const signature = questions.map((q) => [q.direction, q.key]);
-    return JSON.stringify([tsVersion, platform.hash, ours.text, signature]);
+    return createHash("sha256")
+      .update(JSON.stringify([tsVersion, platform.hash, ours.text, signature]))
+      .digest("hex");
   } catch {
     return null;
   }
