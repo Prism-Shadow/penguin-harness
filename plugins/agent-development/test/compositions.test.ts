@@ -12,13 +12,14 @@ import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { scan } from "@prismshadow/penguin-library-ui-rules";
 import { compileWorkbench } from "../../../library/workbench/src/compile.js";
 import { installHarnessTypes } from "../../../library/workbench/src/harness-types.js";
 import { findHints } from "../../../library/workbench/src/page-hints.js";
 import type { WorkbenchFolder } from "../../../library/workbench/src/store.js";
-import { compile, COMPOSITIONS, names, serve } from "./compositions/page.js";
+import { compile, COMPOSITIONS, EXAMPLES, examples, names, serve } from "./compositions/page.js";
 
 const skill = path.join(COMPOSITIONS, "..");
 const repo = path.join(skill, "../../../..");
@@ -29,6 +30,29 @@ beforeAll(async () => {
   made = await compile(root);
 }, 180_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+describe("the finished pages to look at", () => {
+  it.each(examples)("%s compiles, and gets no hint", (name) => {
+    expect([...made.files.keys()]).toContain(`ui/example-${name}.js`);
+    const page = {
+      path: "ui/app.tsx",
+      text: readFileSync(path.join(EXAMPLES, name, "app.tsx"), "utf8"),
+    };
+    const components = Object.keys(made.runtime.manifest.kit!.parts!);
+    expect(findHints({ pages: [page], components })).toEqual([]);
+  });
+
+  it("each has a wide picture and one on a phone, kept as text", async () => {
+    const folder = path.join(root, "pictures");
+    const script = path.join(skill, "scripts/examples.mjs");
+    const { stdout } = await promisify(execFile)(process.execPath, [script, folder]);
+    const files = stdout.trim().split("\n");
+    expect(files.map((file) => path.basename(file)).sort()).toEqual(
+      examples.flatMap((name) => [`${name}-phone.webp`, `${name}-wide.webp`]).sort(),
+    );
+    for (const file of files) expect(readFileSync(file).toString("latin1", 8, 12)).toBe("WEBP");
+  });
+});
 
 /** Those that show how a page gets an area and a drawing of its own: the only colors written out. */
 const DRAWN = ["lead", "list-and-detail", "steps"];

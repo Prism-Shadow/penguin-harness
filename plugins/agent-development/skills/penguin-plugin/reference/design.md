@@ -4,16 +4,18 @@ An app made only of rows, small text and grey lines works, and nobody wants to o
 
 ## Look at good ones first
 
-You will know a good page when you see one, so see some before you decide anything. Open these eight pictures in one message:
+You will know a good page when you see one, so see some before you decide anything. This writes eight pictures, four finished apps wide and on a phone, and prints their paths. Open all eight in one message:
 
-`<skill>/examples/{repairs,practice,meter,interviews}/{wide,phone}.png`
+```bash
+node "<skill>/scripts/examples.mjs" <folder>
+```
 
 - **repairs**, rows of work: the one that is due today stands over the list with its own buttons; each row carries five facts and its next step in 72 px, and people find it by its number.
 - **practice**, one thing of several, used with the hands full: the control for this minute is the one filled area; the list beside it says how far each piece is.
 - **meter**, figures: one figure, what it means in words, the chart, what it is made of, and the field for today's figure, all in the first view.
 - **interviews**, text that is read: it has the size of a text, what is done with it stands over it and beside each passage, and it stays there however long the text is.
 
-What they share: many facts in quiet small type and one thing in large type; frames and thin lines instead of wide gaps; nearly everything of a day in the first view; color on two or three things. Their code stands beside them in `app.tsx`: read the one nearest to yours for how it is laid out. **Don't make yours look like one of them**: another subject has another order, other facts and other colors. Take their density and their care.
+What they share: many facts in quiet small type and one thing in large type; frames and thin lines instead of wide gaps; nearly everything of a day in the first view; color on two or three things. Their code is `<skill>/examples/<name>/app.tsx`: read the one nearest to yours for how it is laid out. **Don't make yours look like one of them**: another subject has another order, other facts and other colors. Take their density and their care.
 
 ## The note, written before the first line of code
 
@@ -115,4 +117,4 @@ After the faults are repaired, open `wide.png` and `phone.png` again, put your n
 2. What is seen first? Is it what the person came for?
 3. Where is it empty without a reason, and where are five things equally loud?
 4. What can only be done, found or seen after a press, though it is done every day? Which of the five small things from the note are missing?
-5. Open the example that is nearest, `wide.png` and `phone.png`, and your own two in one message. Which looks more finished, and by what? How many facts and how many things to do does each show in the first view?
+5. Open the two pictures of the nearest example and your own two in one message. Which looks more finished, and by what? How many facts and how many things to do does each show in the first view?
