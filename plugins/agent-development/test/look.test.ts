@@ -296,6 +296,29 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     }
   });
 
+  it("goes on with the page that its script loads again", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "look-"));
+    const server = createServer((req, res) => {
+      if (req.method === "POST") filled = true;
+      res.setHeader("content-type", "text/html");
+      res.end(`<!doctype html><h1>Stock</h1><p>${filled ? "Twelve items" : "Nothing yet"}</p>`);
+    });
+    let filled = false;
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    const fill = path.join(dir, "fill.js");
+    for (const end of ["location.reload();", "setTimeout(() => location.reload(), 50);"]) {
+      filled = false;
+      await writeFile(fill, `await fetch(location.href, { method: "POST" }); ${end}`);
+      const seen = await look(["--url", url, "--do", fill]);
+      expect(seen.err).toBe("");
+      expect(seen.out).toContain("Nothing found in the states it was seen in.");
+      expect(filled).toBe(true);
+    }
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it("takes the kit's dialog for one, and leaves the dimmed page behind it alone", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
     try {

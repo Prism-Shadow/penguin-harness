@@ -12,7 +12,7 @@ import { firstView } from "./look-first-view.mjs";
 import { inPage } from "./look-in-page.mjs";
 
 const USAGE =
-  "Usage: node look.mjs <agent_id> <workbench_id> [--do <fill.js>] [--dialog <open.js>] [--pictures <folder>], inside a PenguinHarness Session, or node look.mjs --url <address> for any other page. Takes about half a minute. --do runs a script of yours in the page first: fill it with real records, a very long name among them, or whatever an empty page can't show. --dialog runs one at the end that opens the app's main form, which is looked at too. Both may use await. --pictures saves wide.png, phone.png, dark.png and dialog.png in the same run, small enough to open all four at once.";
+  "Usage: node look.mjs <agent_id> <workbench_id> [--do <fill.js>] [--dialog <open.js>] [--pictures <folder>], inside a PenguinHarness Session, or node look.mjs --url <address> for any other page. Takes about half a minute. --do runs a script of yours in the page first: fill it with real records, a very long name among them, or whatever an empty page can't show. Records sent to the handler show after `location.reload()`, as its last line. --dialog runs one at the end that opens the app's main form, which is looked at too. Both may use await. --pictures saves wide.png, phone.png, dark.png and dialog.png in the same run, small enough to open all four at once.";
 const argv = process.argv.slice(2);
 const option = (name, count = 1) => {
   const i = argv.indexOf(name);
@@ -576,14 +576,33 @@ async function open(trial = false) {
   await wait(800);
   await inFrame(`(${inPage})(), 0`);
   const run = async (file) => {
+    // A script that filled the app through its handler loads the page again to show it.
+    const gone = () =>
+      evaluate(
+        `(() => { try { return typeof ${frame}.__look === "undefined"; } catch { return true; } })()`,
+      ).catch(() => true);
+    let over = false;
+    const reloads = async () => {
+      while (!over && !(await gone())) await wait(200);
+      return "reloads";
+    };
     const ran = await Promise.race([
+      reloads(),
       evaluate(
         `${frame}.eval(${JSON.stringify(`(async () => {${fs.readFileSync(file, "utf8")}\n})()`)}).then(() => 0)`,
       ),
       limit(30_000, "stuck"),
     ]);
+    over = true;
     if (ran === "stuck") throw new Error(`${file} didn't finish within 30 seconds`);
     await wait(800);
+    if (!(await gone())) return;
+    for (let i = 0; (await evaluate(readiness).catch(() => "no")) !== "shown"; i++) {
+      if (i > 60) throw new Error(`the page shows nothing after ${file} loaded it again`);
+      await wait(500);
+    }
+    await wait(800);
+    await inFrame(`(${inPage})(), 0`);
   };
   const seal = async () => {
     sealed = true;
