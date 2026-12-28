@@ -8,7 +8,7 @@ import {
   type OverlayOptions,
   type Terminal,
 } from "@earendil-works/pi-tui";
-import { ApprovalPanel, DEFAULT_APPROVAL_GUARD_MS } from "./approval.js";
+import { ApprovalPanel, DEFAULT_APPROVAL_GUARD_MS, isMessageText } from "./approval.js";
 import { PenguinAutocompleteProvider } from "./autocomplete.js";
 import { ActivityBar, PenguinEditor, QueueBar } from "./composer.js";
 import { getScreenCopy, type ScreenCopy } from "./copy.js";
@@ -967,6 +967,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       composerEnterFrom = performance.now() + approvalGuardMs;
       return { consume: true };
     }
+    // Somebody writes on: the next Enter is meant for the message again.
+    if (isMessageText(data)) composerEnterFrom = 0;
 
     // 4. Focused editor modal search and paste input take precedence over global shortcuts.
     if (tui.getFocusedComponent() === editor) {

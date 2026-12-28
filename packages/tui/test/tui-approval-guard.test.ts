@@ -14,7 +14,7 @@
  *   it doesn't answer; after a pause it does.
  * - Given a half-written draft, when the approval is answered with a double or held Enter, or is
  *   decided elsewhere just before the Enter, then the draft isn't sent; other keys reach it at
- *   once, and after a pause Enter sends it.
+ *   once, and after a typed character or a pause Enter sends it.
  * - Given an approval that has just opened, when Esc or Ctrl+C arrives, then it denies at once.
  * - Given an approval that has just opened, when a paging key arrives, then the page moves.
  * - Given a second approval after an answered one, or in place of an open one, when keys arrive at
@@ -184,7 +184,6 @@ describe("keys under way when an approval opens", () => {
 
     for (const ch of "cs") term.send(ch);
     expect(screen.getDraft()).toBe("check the docs");
-    vi.advanceTimersByTime(PAST_GUARD_MS);
     term.send("\r");
     expect(submitted).toEqual(["check the docs"]);
   });

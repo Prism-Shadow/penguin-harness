@@ -38,8 +38,8 @@ function sanitizeMetadata(text: string): string {
   return sanitizeSingleLine(text.replace(EXTRA_INVISIBLES, ""));
 }
 
-/** Whether input that the panel has no use for is text: typed, from an input method, or pasted. */
-function isMessageText(data: string): boolean {
+/** Whether input is text for a message: typed, from an input method, or pasted. */
+export function isMessageText(data: string): boolean {
   return data.startsWith("\x1b[200~") || /^[^\p{Cc}]/u.test(decodePrintableKey(data) ?? data);
 }
 
