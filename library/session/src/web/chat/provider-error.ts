@@ -171,14 +171,35 @@ export function providerSentenceOf(message: string | undefined): string | null {
   return words === null ? null : redactSecrets(words);
 }
 
+/** What has a quota or a group of its own is the key; what is wrong with those is not. */
+const NOT_ITS_QUOTA =
+  "(?! (?:quota|balance|credits?|budget|plan|group|limit|count|usage|alias|permissions?)\\b)";
+const NOT_ITS_QUOTA_ZH = "(?! ?的?(?:额度|余额|配额|分组|次数|权限))";
+const NOT_THE_QUOTA_OF =
+  "(?<!\\b(?:quota|balance|credits?|budget|plan|limit|model|model \\S+) (?:of|for|on) (?:\\w+ ){0,3})";
+/** The key as the sentence repeats it. */
+const REPEATED = String.raw`(?: (?=\S*[\d*…"'\`[])\S+)?`;
+
 const KEY_FAULTS: readonly RegExp[] = [
   // "Invalid token", "Missing API key", "invalid x-api-key".
-  /\b(?:invalid|incorrect|wrong|missing|expired|revoked|disabled)[ _-](?:(?:x|api|access|auth|authentication|authorization|bearer|secret)[ _-]?)*(?:key|token)\b/i,
+  new RegExp(
+    String.raw`\b(?:invalid|incorrect|wrong|missing|expired|revoked|disabled)[ _-]["'\`]?(?:(?:x|api|access|auth|authentication|authorization|bearer|secret)[ _-]?)*(?:key|token)\b${NOT_ITS_QUOTA}`,
+    "i",
+  ),
+  // "No API key provided", "You didn't provide an API key".
+  /\bno (?:\w+[ _-]){0,2}(?:key|token) (?:was |is )?(?:provided|supplied|set)\b|\b(?:did|do)(?: not|n['’]t) provide (?:an?|any|your) (?:\w+[ _-]){0,2}(?:key|token)\b/i,
   // "API key not valid", "Token sk-… is disabled", "the key you provided has been revoked". Only the
   // key itself may stand between: a token's quota that has expired is no fault of the key.
-  /\b(?:key|token)\b["'`:]*(?: (?:you )?provided)?(?: \S*[\d*…"'`[]\S*)? (?:(?:is|was|has|been|already) ){0,3}(?:not valid|invalid|incorrect|wrong|missing|expired|revoked|disabled)\b/i,
-  /(?:无效|错误|过期|失效|禁用|缺少|未提供)的? ?(?:api ?)?(?:令牌|密钥|key|token)/i,
-  /(?:令牌|密钥|key|token) ?(?:已经?)?被?(?:无效|不正确|错误|过期|失效|禁用|停用|吊销|撤销)/i,
+  new RegExp(
+    String.raw`${NOT_THE_QUOTA_OF}\b(?:key|token)\b["'\`:]*(?: (?:(?:that )?you )?provided)?${REPEATED} (?:(?:(?:is|was|has|been|already|\w+ly) ){0,3}(?:not valid|invalid|incorrect|wrong|missing|expired|revoked|disabled|deactivated)|is(?: no longer|n['’]t) valid)\b`,
+    "i",
+  ),
+  new RegExp(
+    `(?:无效|错误|过期|失效|禁用|缺少|未提供)的? ?(?:api ?)?(?:令牌|密钥|key|token)${NOT_ITS_QUOTA_ZH}`,
+    "i",
+  ),
+  // "令牌已过期", and with the key between: "令牌 [sk-…] 已过期".
+  /(?:令牌|密钥|key|token)(?: ?\[[^\]\n]*\]+| (?=\S*[\d*…])[\w*….-]+)? ?(?:是|已经?)?被?(?:无效|不正确|错误(?!次数)|过期|失效|禁用|停用|吊销|撤销)/i,
 ];
 
 /** Whether the provider's sentence finds fault with the key itself, whatever else it speaks of. */

@@ -38,6 +38,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   failureHelp,
+  failureKind,
   type FailedRequest,
   type FailureFix,
 } from "@prismshadow/penguin-library-session/web/chat/failure-help";
@@ -417,6 +418,23 @@ describe("a failed request", () => {
   ])("reads what a 401 is about: %s", (message, what, fix) => {
     setActiveStrings(en);
     expect(failureHelp(failed("auth", message))).toMatchObject({ what, fix });
+  });
+
+  it.each<[string, "key" | "credit" | "model"]>([
+    ["The API key that you provided is invalid. Insufficient balance", "key"],
+    ["Your API key is no longer valid. Model gpt-5 not found", "key"],
+    ["Your key has been permanently revoked. Model gpt-5 not found", "key"],
+    ["No API key provided. Model gpt-5 not found", "key"],
+    ["令牌 [sk-abc***xyz] 已过期，余额不足", "key"],
+    ["密钥是无效的，模型不存在", "key"],
+    ["The quota of your API key has expired. Insufficient balance", "credit"],
+    ["Missing token balance: insufficient balance", "credit"],
+    ["API key is not expired, but has insufficient balance", "credit"],
+    ["Invalid token group vip: model gpt-5 not found", "model"],
+    ["无效的令牌分组，模型不存在", "model"],
+    ["令牌额度已过期，余额不足", "credit"],
+  ])("tells a fault of the key from one of its quota or model: %s", (message, kind) => {
+    expect(failureKind(failed("auth", `401 ${JSON.stringify({ error: { message } })}`))).toBe(kind);
   });
 
   // As the clients of the providers put it, from what each of them makes of the same answer.
