@@ -99,7 +99,7 @@
     "color": 30,
     "excused-box": 5,
     "fixed-color": 32,
-    "svg": 3
+    "svg": 4
   },
   "plugins/browser-automation": {
     "excused-box": 1,

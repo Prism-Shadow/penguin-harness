@@ -177,7 +177,7 @@ function App() {
   const on = beat >= 0;
   useEffect(() => {
     if (!on) return;
-    const x = setInterval(() => setBeat((b) => (b + 1) % 3), 60000 / part.tempo);
+    const x = setInterval(() => setBeat((b) => (b + 1) % 2), 60000 / part.tempo);
     return () => clearInterval(x);
   }, [on, part.tempo]);
   const tempo = (to: number) =>
@@ -196,8 +196,10 @@ function App() {
         status={t.concert(12)}
         buttons={[{ id: "add", label: t.add, primary: true, onPress: () => {} }]}
       />
-      <div className="grid min-h-0 flex-1 md:grid-cols-[17rem_1fr]">
-        <nav className={`overflow-y-auto border-e bg-surface p-2 ${open ? "max-md:hidden" : ""}`}>
+      <div className="grid min-h-0 flex-1 grid-rows-[1fr_auto] md:grid-cols-[17rem_1fr] md:grid-rows-1 lg:grid-cols-[17rem_1fr_17rem]">
+        <nav
+          className={`overflow-y-auto border-e bg-surface p-2 lg:row-auto md:row-span-2 ${open ? "max-md:hidden" : ""}`}
+        >
           {pieces.map((p) => (
             <Item key={p.id} size="sm" selected={p === piece}>
               {/* ui-allow hand-box: the key of the piece on its own color, as on the spine of the music */}
@@ -268,34 +270,6 @@ function App() {
                 ))}
               </div>
             </header>
-            {/* ui-allow hand-box: the passage that is played now, in the color of its piece */}
-            <section
-              className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-2xl p-5 text-white"
-              style={{ background: piece.color }}
-            >
-              <div className="min-w-0 flex-1 basis-40">
-                <p className="text-sm opacity-85">{part.bars}</p>
-                <p className="text-xl font-semibold">{part.name}</p>
-                <p className="text-sm opacity-85">{part.note ?? `${t.goal} ${piece.goal}`}</p>
-              </div>
-              <div className="flex gap-1.5">
-                {[0, 1, 2].map((b) => (
-                  // ui-allow hand-box: the beat, lit in time
-                  <span
-                    key={b}
-                    className={`size-3 rounded-full ${b === beat ? "bg-white" : "bg-white/35"}`}
-                  />
-                ))}
-              </div>
-              <p className="flex items-baseline gap-2">
-                <span className="text-5xl font-semibold tabular-nums">{part.tempo}</span>
-                <span className="text-sm opacity-85">/ {piece.goal}</span>
-              </p>
-              <Button size="lg" variant="secondary" onClick={() => setBeat(on ? -1 : 0)}>
-                {on ? <PauseIcon /> : <PlayIcon />}
-                {on ? t.stop : t.start}
-              </Button>
-            </section>
             <Card flush className="gap-0">
               <h2 className="flex items-baseline justify-between border-b px-4 py-2.5 text-sm font-medium">
                 {t.parts}
@@ -368,6 +342,48 @@ function App() {
             </Card>
           </div>
         </main>
+        <aside
+          // ui-allow hand-box: the metronome, as high as the window; on a phone it lies under the thumb
+          className={`flex items-center gap-4 px-5 py-3 text-white lg:flex-col lg:items-stretch lg:gap-0 lg:p-6 ${open ? "" : "max-md:hidden"}`}
+          style={{ background: piece.color }}
+        >
+          <div className="min-w-0 flex-1 lg:flex-none">
+            <p className="text-sm">{part.bars}</p>
+            <p className="truncate text-lg font-semibold lg:text-2xl">{part.name}</p>
+            <p className="text-sm max-lg:hidden">{part.note ?? `${t.goal} ${piece.goal}`}</p>
+          </div>
+          <svg viewBox="0 0 200 250" className="my-auto max-h-72 min-h-0 max-lg:hidden" aria-hidden>
+            <path d="M72 14h56l50 222H22z" fill="currentColor" opacity=".16" />
+            <path d="M38 166h124l16 70H22z" fill="currentColor" opacity=".2" />
+            {[50, 68, 86, 104, 122, 140].map((y) => (
+              <path key={y} d={`M92 ${y}h16`} stroke="currentColor" strokeWidth="2" opacity=".5" />
+            ))}
+            <g
+              className="transition-transform ease-in-out motion-reduce:transition-none"
+              style={{
+                transformOrigin: "100px 200px",
+                transform: `rotate(${on ? (beat % 2 ? 20 : -20) : 0}deg)`,
+                transitionDuration: `${60000 / part.tempo}ms`,
+              }}
+            >
+              <path d="M100 200V26" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+              <path d={`M84 ${150 - part.tempo * 0.7}h32l-6 24h-20z`} fill="currentColor" />
+            </g>
+          </svg>
+          <p className="flex items-baseline gap-2">
+            <span className="text-4xl tabular-nums lg:text-7xl">{part.tempo}</span>
+            <span className="text-sm lg:text-lg">/ {piece.goal}</span>
+          </p>
+          <Button
+            size="lg"
+            variant="secondary"
+            className="lg:mt-4"
+            onClick={() => setBeat(on ? -1 : 0)}
+          >
+            {on ? <PauseIcon /> : <PlayIcon />}
+            {on ? t.stop : t.start}
+          </Button>
+        </aside>
       </div>
     </div>
   );
