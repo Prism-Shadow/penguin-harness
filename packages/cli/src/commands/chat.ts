@@ -1178,11 +1178,17 @@ export function registerChatCommand(chat: Command, t: Messages): void {
                 const enabled = mode.body.length > 0 || !on.includes(mode.name);
                 if (enabled !== on.includes(mode.name)) {
                   // The Server does the same for a Session; a conversation that has none yet has only this.
-                  const modes = enabled
-                    ? [...on.filter((name) => !mode.excludes.includes(name)), mode.name]
-                    : on.filter((name) => name !== mode.name);
+                  const off = enabled
+                    ? mode.excludes.filter((other) => on.includes(other.name))
+                    : [];
+                  const kept = on.filter(
+                    (name) => name !== mode.name && !off.some((other) => other.name === name),
+                  );
+                  const modes = enabled ? [...kept, mode.name] : kept;
                   if (session !== null) await setSessionModes(client, session.sessionId, modes);
                   else if (pending !== null) pending.modes = modes;
+                  for (const other of off)
+                    out.write(`${t.composerModeState(other.command, false)}\n`);
                 }
                 out.write(`${t.composerModeState(mode.command, enabled)}\n`);
                 if (!mode.body) continue;

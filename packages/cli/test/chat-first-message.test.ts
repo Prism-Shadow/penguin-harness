@@ -169,7 +169,7 @@ describe("starting penguin chat and leaving it", () => {
     expect(session!.tasks.every((task) => !("promptHooks" in task))).toBe(true);
   });
 
-  it("turns off the mode the new one does not go with, before there is a Session", async () => {
+  it("turns off the mode the new one does not go with and says so, before there is a Session", async () => {
     const mode = (name: string, other: string) => ({
       name,
       composerMode: true as const,
@@ -178,7 +178,8 @@ describe("starting penguin chat and leaving it", () => {
     });
     server.plugins.library = [mode("loop", "split"), mode("split", "loop")];
     server.plugins.agentHooks.set("default_project/default_agent", ["loop", "split"]);
-    await driveChat(["/loop", "/split", "go", "/exit"]);
+    const out = await driveChat(["/loop", "/split", "go", "/exit"]);
+    expect(out).toContain(t.composerModeState("loop", false));
     expect(creates().at(-1)!.body).toMatchObject({ modes: ["split"] });
   });
 
