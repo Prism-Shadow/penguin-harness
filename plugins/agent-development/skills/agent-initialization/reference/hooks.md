@@ -92,10 +92,6 @@ Runs after every task: the model's final reply, or a cutoff (the user's abort, a
 
 The first `continue` wins. After a cutoff a `continue` is recorded but not run: the user's interruption outranks every hook. A `stop` hook that always continues never lets the agent finish — decide from state (the Trace, a file in the scratchpad), and make sure the state eventually says stop.
 
-## When the user has to agree
-
-An agent can be set to run only the hook versions its user agreed to (Agent settings → Plugins → Hooks, "Ask me before a hook changes"; Exploration Mode turns it on). A package you write or change then waits there: the version agreed to before keeps running, or none. Tell the user that it waits and what it does. Only they can accept it, in the app, and there is no command for it.
-
 ## Failures
 
 A non-zero exit, stdout that is not JSON, or a timeout is a failure. So is a script the Session's sandbox could not confine: it never runs, and its error starts with `sandbox:`. The harness records a failure as a `hook` event carrying the error (the tail of stderr for a non-zero exit) and carries on as if the hook had no opinion. To debug a hook that seems not to fire, look for `"type":"hook"` records in the Trace file, and run the script by hand:

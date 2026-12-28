@@ -4,20 +4,31 @@
 // when they write nothing more. It never continues the conversation itself.
 //
 // A look is due when the conversation was compacted since the last one (its Trace is in a later
-// file), or after `every_rounds` messages of the user when they set that. It waits while another
+// file), or after `every_rounds` messages of the user when the Agent State's explore.json has that
+// (changes.mjs). It waits while another
 // look, or an evolution run, is under way on the Agent, and after a Task that was cut off.
 //
-// stdin:  { "hook": "stop", "session_id", "trace_path", "modes", "settings": { "every_rounds" },
+// stdin:  { "hook": "stop", "session_id", "trace_path", "modes",
 //           "wake": true when asked because the time is over }
 // stdout: nothing, or one JSON object with
 //         "subagent": the background agent, "max_seconds", "max_tokens" and "only" its limits;
 //         "wake_after_s": when to ask again;
-//         "output": { "notice" }: one line for the user, once per look that found something.
+//         "output": { "notice", "hooks_changed" }: a line for the user on what a look found, and
+//         one on what it changed in the Agent's hooks, each once.
 import fs from "node:fs";
 import path from "node:path";
 import { brief } from "./brief.mjs";
-import { asMarkdown, cutOff, messagesOf, metaOf, readTrace, segmentOf } from "./conversation.mjs";
-import { readInput, writeJson, writeText } from "./files.mjs";
+import { changesOf, everyRounds, hooksDir, hooksNow } from "./changes.mjs";
+import {
+  asMarkdown,
+  cutOff,
+  messagesOf,
+  metaOf,
+  readTrace,
+  segmentOf,
+  traceFiles,
+} from "./conversation.mjs";
+import { readInput, readJson, writeJson, writeText } from "./files.mjs";
 import {
   LOOK_SECONDS,
   LOOK_TOKENS,
@@ -50,10 +61,18 @@ const state = loadState(home) ?? { segment, since: "", looks: 0, shown: 0, given
 const before = JSON.stringify(state);
 
 const answer = {};
-const found = resultOf(home, state.looks);
-if (found?.headline && state.shown < state.looks) {
+if (state.shown < state.looks && !underWay(home, state.looks)) {
   state.shown = state.looks;
-  answer.output = { look: state.looks, notice: found.headline };
+  const notice = resultOf(home, state.looks)?.headline;
+  const look = readJson(path.join(lookDir(home, state.looks), "look.json"));
+  const changed = look === null ? "" : changesOf(look, agentDir, spawnedFor(state.looks));
+  if (notice || changed) {
+    answer.output = {
+      look: state.looks,
+      ...(notice ? { notice } : {}),
+      ...(changed ? { hooks_changed: changed } : {}),
+    };
+  }
 }
 if (underWay(home, state.looks)) answer.wake_after_s = LOOK_AGAIN_S;
 else if (!input.wake && !cutOff(records)) startIfDue();
@@ -61,8 +80,19 @@ else if (!input.wake && !cutOff(records)) startIfDue();
 if (JSON.stringify(state) !== before || loadState(home) === null) saveState(home, state);
 if (Object.keys(answer).length > 0) process.stdout.write(`${JSON.stringify(answer)}\n`);
 
+/** The Session of look `n`, off the event the harness recorded for this hook's answer. */
+function spawnedFor(n) {
+  const event = traceFiles(agentDir, sessionId)
+    .flatMap(readTrace)
+    .findLast(
+      (r) =>
+        r.payload?.type === "hook" && r.payload.output?.look === n && r.payload.output.session_id,
+    );
+  return event?.payload.output.session_id ?? "";
+}
+
 function startIfDue() {
-  const every = Number(input.settings?.every_rounds ?? 0);
+  const every = everyRounds(meta.agent_state);
   if (segment <= state.segment && !(every > 0)) return;
   const messages = messagesOf(agentDir, sessionId);
   const fresh = messages.filter((m) => m.at > state.since);
@@ -79,10 +109,13 @@ function startIfDue() {
     started: new Date().toISOString(),
     session: sessionId,
     agentState: meta.agent_state,
+    hooks: hooksNow(meta.agent_state),
+    every,
     private: privateWords(meta.workspace),
   });
   fs.mkdirSync(path.join(dir, "out"), { recursive: true });
   const command = writeLauncher(dir);
+  const hooks = hooksDir(meta.agent_state);
   Object.assign(state, { segment, looks: n, since: messages.at(-1).at });
   answer.output = { ...answer.output, look: n };
   answer.wake_after_s = LOOK_AGAIN_S;
@@ -90,12 +123,18 @@ function startIfDue() {
     prompt: brief({
       dir,
       command,
-      agentState: meta.agent_state,
+      hooks,
       today: new Date().toISOString().slice(0, 10),
     }),
     max_seconds: LOOK_SECONDS,
     max_tokens: LOOK_TOKENS,
-    // The harness refuses it every other command, tool and folder.
-    only: { command, read_dir: dir, write_dir: path.join(dir, "out") },
+    // The harness refuses it every other command, tool and folder, so that a search goes through
+    // the check in look.mjs. The scripts of this package, that check among them, stay closed.
+    only: {
+      command,
+      read_dirs: [dir, hooks],
+      write_dirs: [path.join(dir, "out"), hooks],
+      sealed_dirs: [import.meta.dirname],
+    },
   };
 }

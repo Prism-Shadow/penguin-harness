@@ -341,9 +341,7 @@ export class AuthService implements Auth {
    * span reaches the renewal window slides — a one-hour minted token must expire at its hour,
    * not stretch by being used.
    */
-  authenticateWithMeta(
-    token: string,
-  ): { user: UserRow; via: SessionVia; byPerson: boolean; renewed: boolean } | null {
+  authenticateWithMeta(token: string): { user: UserRow; via: SessionVia; renewed: boolean } | null {
     const tokenHash = sessionTokenHash(token);
     const session = this.authSessions.findByTokenHash(tokenHash);
     if (!session) return null;
@@ -369,21 +367,7 @@ export class AuthService implements Auth {
           : session.via === "setup"
             ? "setup"
             : "password";
-    // What a program can make on its own is no proof of a person: a session exchanged from the
-    // local API token, one minted by the CLI, or a sign-in with a password a program set. A
-    // machine reached from another server has nobody signed in, and that server's user comes in
-    // through a session minted by the CLI over ssh: there it stands for them.
-    const byPerson =
-      session.via !== "remote" &&
-      (session.via !== "cli" || !this.attended()) &&
-      !this.users.passwordSetByProgram(user.userId);
-    return { user, via, byPerson, renewed };
-  }
-
-  /** Whether people sign in to this server itself: its admin has a password, or somebody's sign-in is open. */
-  private attended(): boolean {
-    const admin = this.users.findById(ADMIN_USER_ID);
-    return admin?.passwordIsInitial === false || this.authSessions.anyOfPerson();
+    return { user, via, renewed };
   }
 
   /**

@@ -1700,20 +1700,6 @@ export const zh = {
       patch: "读取补丁",
       diffLabel: "src/config.ts 的改动",
       patchLabel: "src/limits.ts 的改动",
-      review: "改动审阅",
-      reviewHint:
-        "把一项改动完整摆在「同意」和「拒绝」之上：理由、决定时要看的事实，以及每个文件的全文。新文件显示为代码，修改显示为差异，没有变化的文件只列名字。",
-      reviewReason: "回复语言被纠正了两次，问候语应当直接设定它。",
-      reviewFacts: [
-        { label: "运行时机", value: "你每次发消息时" },
-        { label: "代码会", value: "读取环境变量" },
-      ],
-      reviewLabels: {
-        added: "新增",
-        changed: "修改",
-        removed: "移除",
-        unchanged: "保持不变：",
-      },
       composer: "输入框的 Markdown",
       composerHint:
         "高亮只是显示：标记符保留可见，任何样式都不改变字宽；发送、草稿与回填都是键入的原文。草稿可以直接编辑。",

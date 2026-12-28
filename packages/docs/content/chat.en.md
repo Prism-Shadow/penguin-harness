@@ -109,7 +109,7 @@ A mode changes how the agent works in one conversation. Open **Conversation mode
 
 - **Plan mode**: the agent settles the goal, the alternatives and the trade-offs with you before it does the work.
 - **Self-evolution mode**: background subagents score the result and improve it, and what worked becomes a lesson. See [Self-Evolution Mode](/self-evolution-mode).
-- **Exploration mode**: a background agent remembers your habits and searches the web for what helps. See [Exploration Mode](/exploration-mode).
+- **Exploration mode**: a background agent remembers your habits and checks on the web whether what your task relies on has changed. See [Exploration Mode](/exploration-mode).
 
 Good to know:
 

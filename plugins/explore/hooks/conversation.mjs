@@ -18,7 +18,7 @@ export function readTrace(file) {
 export const segmentOf = (file) => Number(/_(\d+)\.jsonl$/.exec(file)?.[1] ?? 1);
 
 /** Every Trace file of one Session, oldest first. */
-function traceFiles(agentDir, sessionId) {
+export function traceFiles(agentDir, sessionId) {
   const root = path.join(agentDir, "traces");
   const list = (dir) => {
     try {

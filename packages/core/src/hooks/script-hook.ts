@@ -41,7 +41,6 @@ import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
 import type { SubagentLimits } from "./confined-subagent.js";
 import type { StopHook, StopHookInput, StopHookResult } from "./stop-hook.js";
-import { fromMemory } from "./from-memory.js";
 import type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 import type { UserPromptHook, UserPromptHookInput, UserPromptHookResult } from "./prompt-hook.js";
 
@@ -70,8 +69,6 @@ export interface RunHookScriptOptions {
    * unconfined. Absent = unconfined (SDK/CLI standalone use).
    */
   confine?: (argv: readonly string[]) => ConfinedSpawn;
-  /** The package's files as the host holds them: the script runs from these and not from the disk (see from-memory.ts). */
-  files?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -87,10 +84,7 @@ export async function runHookScript(
   const timeoutMs = (opts.timeoutS ?? DEFAULT_HOOK_TIMEOUT_S) * 1000;
   // Confined before anything is spawned, so a policy nothing can enforce is the hook's
   // failure and not a script running outside the sandbox.
-  const held = opts.files
-    ? fromMemory(script, opts.cwd ?? path.dirname(script), opts.files)
-    : { args: [script], ahead: "" };
-  const argv = [process.execPath, ...held.args];
+  const argv = [process.execPath, script];
   let confined: ConfinedSpawn;
   try {
     confined = opts.confine ? opts.confine(argv) : { argv };
@@ -167,7 +161,6 @@ export async function runHookScript(
     child.stdin.on("error", () => {
       // A script that exits without reading stdin closes the pipe; the exit code says the rest.
     });
-    child.stdin.write(held.ahead);
     child.stdin.end(`${JSON.stringify(input)}\n`);
   });
 }
@@ -236,16 +229,18 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
   return result;
 }
 
-/** `{ command, read_dir, write_dir }`, all of them, or null. */
+/** `{ command, read_dirs, write_dirs }` and optionally `sealed_dirs`, or null when one of them cannot be read. */
 function limitsOf(value: unknown): SubagentLimits | null {
   const v = objectAnswer(value);
   if (!v) return null;
-  const { command, read_dir: readDir, write_dir: writeDir } = v;
+  const { command, read_dirs: readDirs, write_dirs: writeDirs, sealed_dirs: sealedDirs = [] } = v;
   if (typeof command !== "string" || !command.trim()) return null;
-  if (typeof readDir !== "string" || !path.isAbsolute(readDir)) return null;
-  if (typeof writeDir !== "string" || !path.isAbsolute(writeDir)) return null;
-  return { command, readDir, writeDir };
+  if (!areFolders(readDirs) || !areFolders(writeDirs) || !areFolders(sealedDirs)) return null;
+  return { command, readDirs, writeDirs, sealedDirs };
 }
+
+const areFolders = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((dir) => typeof dir === "string" && path.isAbsolute(dir));
 
 const stringList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
@@ -280,10 +275,6 @@ export interface ScriptHookOptions {
    * `scope` below.
    */
   confineSpawn?: () => SpawnConfiner | null;
-  /** The host's say before every run (see {@link HostedHook.beforeRun}): a throw keeps the script from running and is the hook's failure. */
-  beforeRun?: () => Promise<Record<string, unknown>>;
-  /** See {@link HostedHook.files}. */
-  files?: Readonly<Record<string, string>>;
   /** The Session's Workspace and scratchpad, the confiner's scope; absent = the package directory stands in for the Workspace. */
   scope?: { workspaceDir: string; scratchpadDir?: string };
 }
@@ -300,34 +291,28 @@ function scriptRunner(
   opts: ScriptHookOptions,
 ): (input: Record<string, unknown>, signal: AbortSignal | undefined) => Promise<unknown> {
   const script = path.resolve(dir, command);
-  return async (input, signal) => {
-    const fromHost = (await opts.beforeRun?.()) ?? {};
+  return (input, signal) => {
     // Re-read per call, like the command-spawn side: the host may point PATH somewhere
     // else, or change the Session's policy, without the Session being rebuilt.
     const confiner = opts.confineSpawn?.() ?? null;
-    return runHookScript(
-      script,
-      { ...fromHost, ...input },
-      {
-        cwd: dir,
-        ...(opts.files ? { files: opts.files } : {}),
-        ...(opts.timeoutS !== undefined ? { timeoutS: opts.timeoutS } : {}),
-        ...(signal ? { signal } : {}),
-        ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend() } : {}),
-        ...(confiner !== null
-          ? {
-              confine: (argv: readonly string[]) =>
-                confiner(argv, {
-                  cwd: dir,
-                  workspaceDir: opts.scope?.workspaceDir ?? dir,
-                  ...(opts.scope?.scratchpadDir !== undefined
-                    ? { scratchpadDir: opts.scope.scratchpadDir }
-                    : {}),
-                }),
-            }
-          : {}),
-      },
-    );
+    return runHookScript(script, input, {
+      cwd: dir,
+      ...(opts.timeoutS !== undefined ? { timeoutS: opts.timeoutS } : {}),
+      ...(signal ? { signal } : {}),
+      ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend() } : {}),
+      ...(confiner !== null
+        ? {
+            confine: (argv: readonly string[]) =>
+              confiner(argv, {
+                cwd: dir,
+                workspaceDir: opts.scope?.workspaceDir ?? dir,
+                ...(opts.scope?.scratchpadDir !== undefined
+                  ? { scratchpadDir: opts.scope.scratchpadDir }
+                  : {}),
+              }),
+          }
+        : {}),
+    });
   };
 }
 

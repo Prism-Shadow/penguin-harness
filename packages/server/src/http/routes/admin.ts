@@ -43,19 +43,19 @@ function adminUsersRoutes(adminService: Admin): Hono<AppEnv> {
     const body = await readJson(c);
     const userId = requireString(body, "userId", { label: "userId" });
     const password = requireString(body, "password", { label: "password" });
-    const user = await adminService.createUser(userId, password, c.var.byPerson !== true);
+    const user = await adminService.createUser(userId, password);
     return c.json({ user } satisfies AdminUserCreateResponse, 201);
   });
 
   app.post("/:userId/password", async (c) => {
     const body = await readJson(c);
     const password = requireString(body, "password", { label: "password" });
-    await adminService.resetPassword(pathParam(c, "userId"), password, c.var.byPerson !== true);
+    await adminService.resetPassword(pathParam(c, "userId"), password);
     return c.body(null, 204);
   });
 
   app.delete("/:userId", async (c) => {
-    await adminService.deleteUser(pathParam(c, "userId"), c.var.byPerson === true);
+    await adminService.deleteUser(pathParam(c, "userId"));
     return c.body(null, 204);
   });
 

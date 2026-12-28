@@ -100,10 +100,6 @@ export function dropBrowserExtensions(db: DatabaseSync): void {
   db.exec("DROP TABLE IF EXISTS project_data_migrations;");
   // 2026-12-14-model-off-peak after that.
   db.exec("DROP TABLE IF EXISTS model_off_peak;");
-  // 2026-12-27-hook-consent after that.
-  db.exec(
-    "DROP TABLE IF EXISTS hook_proposals; DROP TABLE IF EXISTS hook_consent; DROP TABLE IF EXISTS program_set_passwords;",
-  );
 }
 
 /** Takes 2026-09-14-user-profile's two columns off a database built from the current declaration. */

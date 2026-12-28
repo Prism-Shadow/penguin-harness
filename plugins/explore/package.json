@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/explore",
   "version": "0.2.23",
-  "description": "Exploration mode: a background agent looks back over the conversation now and then, notes the user's habits, checks on the web whether what the task relies on is out of date, and may propose a change to the Agent's hooks, which waits for the user's click. That consent is no sandbox: code that runs inside the server, such as a Workbench the Agent wrote, gets round it.",
+  "description": "Exploration mode: a background agent notes the user's habits and checks on the web whether the versions, rules and dates the task relies on have changed. A correction can come after the first answer, and it costs extra tokens. It may change hooks, under the approval mode of the conversation.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",

@@ -20,7 +20,6 @@ export abstract class AuthSessions {
   abstract touch(tokenHash: string, expiresAt: string): void;
   abstract delete(tokenHash: string): void;
   abstract deleteExpired(nowIso: string): void;
-  abstract anyOfPerson(): boolean;
   abstract deleteByUser(userId: string): void;
   abstract deleteByUserAndVia(userId: string, via: SessionViaValue): void;
 }
@@ -46,7 +45,7 @@ export abstract class Auth {
   abstract authenticateApiToken(token: string): { user: UserRow; via: SessionVia } | null;
   abstract authenticateWithMeta(
     token: string,
-  ): { user: UserRow; via: SessionVia; byPerson: boolean; renewed: boolean } | null;
+  ): { user: UserRow; via: SessionVia; renewed: boolean } | null;
   abstract sessionIsLive(token: string): boolean;
   abstract isAdmin(userId: string): boolean;
 }

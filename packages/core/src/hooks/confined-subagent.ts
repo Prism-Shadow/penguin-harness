@@ -1,13 +1,14 @@
 /**
- * A background agent that a stop hook limits to one command and two folders (the answer's
+ * A background agent that a stop hook limits to one command and some folders (the answer's
  * `subagent.only`). The harness decides each of its tool calls here, before the Session's own
- * approval does, so the limit holds whatever the agent reads or is told:
+ * approval does, so the limit holds whatever the agent reads or is told. What it lets through
+ * takes the approval mode of the conversation, as every other tool call does:
  *
  * - `exec_command` runs one call of `command` and nothing else: no second command, no pipe, no
  *   redirection, no variable, substitution or file pattern. What the command itself does, the
  *   network included, is the hook author's to check. `input_command` only waits for it or ends it.
- * - `read_file` opens files below `readDir`, `edit_file` and `write_file` below `writeDir`. A web
- *   address is no file below either.
+ * - `read_file` opens files below `readDirs`, `edit_file` and `write_file` below `writeDirs` and
+ *   not below `sealedDirs`. A web address is no file below any.
  * - Every other tool is refused: MCP servers, subagents, whatever a plugin adds.
  *
  * The limit is on what the agent does by itself. Whoever writes to its Session afterwards starts
@@ -18,10 +19,12 @@ import path from "node:path";
 import type { ApproveFn } from "../interfaces/shared.js";
 
 export interface SubagentLimits {
-  /** As it is typed: a path in quotes when it needs them. Must not lie below `writeDir`. */
+  /** As it is typed: a path in quotes when it needs them. Must not lie where the agent may write. */
   command: string;
-  readDir: string;
-  writeDir: string;
+  readDirs: readonly string[];
+  writeDirs: readonly string[];
+  /** Parts of `writeDirs` that are not to be written: what the command itself runs, when it lies there. */
+  sealedDirs: readonly string[];
 }
 
 /** Ctrl-C, as input_command takes it. */
@@ -42,26 +45,36 @@ export function isOneCallOf(cmd: string, command: string): boolean {
   return ONLY_ARGUMENTS.test(text.slice(typed.length));
 }
 
-/** Whether `file` is below `dir`, with symbolic links on the way resolved. */
-function isBelow(file: unknown, dir: string): boolean {
-  if (typeof file !== "string" || !path.isAbsolute(file)) return false;
+/**
+ * Where `file` really is, links on the way resolved and in the letter case the disk has, so that
+ * another spelling of a folder is the same folder. Null when that cannot be told.
+ */
+function realPlace(file: unknown): string | null {
+  if (typeof file !== "string" || !path.isAbsolute(file)) return null;
   try {
-    const root = fs.realpathSync(dir);
     let at = path.resolve(file);
     const rest: string[] = [];
     while (!fs.existsSync(at)) {
       // A link to nothing does not exist, but a write goes where it points.
-      if (fs.lstatSync(at, { throwIfNoEntry: false }) !== undefined) return false;
+      if (fs.lstatSync(at, { throwIfNoEntry: false }) !== undefined) return null;
       rest.unshift(path.basename(at));
       const up = path.dirname(at);
-      if (up === at) return false;
+      if (up === at) return null;
       at = up;
     }
-    const real = path.join(fs.realpathSync(at), ...rest);
-    return real.startsWith(root + path.sep);
+    return path.join(fs.realpathSync.native(at), ...rest);
   } catch {
-    return false;
+    return null;
   }
+}
+
+function isBelow(file: unknown, dirs: readonly string[]): boolean {
+  const real = realPlace(file);
+  if (real === null) return false;
+  return dirs.some((dir) => {
+    const root = realPlace(dir);
+    return root !== null && real.startsWith(root + path.sep);
+  });
 }
 
 function permitted(name: string, argsJson: string, limits: SubagentLimits): boolean {
@@ -78,10 +91,12 @@ function permitted(name: string, argsJson: string, limits: SubagentLimits): bool
     case "input_command":
       return args.chars === undefined || args.chars === "" || args.chars === INTERRUPT;
     case "read_file":
-      return isBelow(args.file_path, limits.readDir);
+      return isBelow(args.file_path, limits.readDirs);
     case "edit_file":
     case "write_file":
-      return isBelow(args.file_path, limits.writeDir);
+      return (
+        isBelow(args.file_path, limits.writeDirs) && !isBelow(args.file_path, limits.sealedDirs)
+      );
     default:
       return false;
   }

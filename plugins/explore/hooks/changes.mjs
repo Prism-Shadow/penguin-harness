@@ -1,0 +1,72 @@
+// What a look changed in the way the Agent works: hook packages the background agent wrote, and
+// how often it looks. Read off the disk and the look's own Trace, so that the line the user gets
+// says what happened and not what the agent says of it.
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { readTrace, traceFiles } from "./conversation.mjs";
+import { readJson, readText, writeJson } from "./files.mjs";
+
+export const hooksDir = (agentState) => path.join(agentState, "hooks");
+const settingsFile = (agentState) => path.join(agentState, "explore.json");
+
+/** After how many messages of the user to look back, besides after a compaction; 0 = not at all. */
+export function everyRounds(agentState) {
+  const n = readJson(settingsFile(agentState))?.every_rounds;
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
+export function setEveryRounds(agentState, n) {
+  const settings = readJson(settingsFile(agentState)) ?? {};
+  writeJson(settingsFile(agentState), { ...settings, every_rounds: n });
+}
+
+/** Each hook package with a hash of its files. */
+export function hooksNow(agentState) {
+  const root = hooksDir(agentState);
+  if (!fs.existsSync(root)) return {};
+  const files = fs
+    .readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)));
+  const packages = {};
+  for (const file of files.sort()) {
+    const name = file.split(path.sep)[0];
+    packages[name] ??= createHash("sha256");
+    packages[name].update(`${file}\0${readText(path.join(root, file)) ?? ""}\0`);
+  }
+  return Object.fromEntries(
+    Object.entries(packages).map(([name, hash]) => [name, hash.digest("hex")]),
+  );
+}
+
+/** The hook packages the look's own Session wrote to. */
+function writtenBy(agentDir, sessionId) {
+  const root = hooksDir(path.join(agentDir, "agent_state"));
+  const names = traceFiles(agentDir, sessionId)
+    .flatMap(readTrace)
+    .filter((r) => ["write_file", "edit_file"].includes(r.payload?.name))
+    .map((r) => {
+      try {
+        return path.relative(root, JSON.parse(r.payload.arguments).file_path);
+      } catch {
+        return "..";
+      }
+    })
+    .filter((file) => !file.startsWith("..") && !path.isAbsolute(file));
+  return new Set(names.map((file) => file.split(path.sep)[0]));
+}
+
+/** One line on what changed since `look` (look.json) began, or "" when nothing did. */
+export function changesOf(look, agentDir, sessionId) {
+  const now = hooksNow(look.agentState);
+  const changed = [...writtenBy(agentDir, sessionId)]
+    .filter((name) => now[name] !== look.hooks[name])
+    .map((name) => {
+      const says = readJson(path.join(hooksDir(look.agentState), name, "hooks.json"))?.description;
+      return says ? `${name} (${String(says).replace(/\s+/g, " ").trim().slice(0, 100)})` : name;
+    });
+  const every = everyRounds(look.agentState);
+  if (every !== look.every) changed.push(`explore: every_rounds ${look.every} → ${every}`);
+  return changed.join("; ");
+}

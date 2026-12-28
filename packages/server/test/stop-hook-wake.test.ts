@@ -66,9 +66,6 @@ it("goes on after a restart, once somebody opens the Session", async () => {
     const agentDir = path.dirname(
       path.dirname(sessionScratchpadDir(t.root, project, agent, "any")),
     );
-    // The package is written by hand, and what runs is the folder: no consent asked.
-    const consent = `/api/projects/${project}/agents/${agent}/hook-consent`;
-    expect((await client.put(consent, { guarded: false })).status).toBe(200);
     const hook = path.join(agentDir, "agent_state", "hooks", "flow");
     await fs.mkdir(hook, { recursive: true });
     await fs.writeFile(path.join(hook, "flow.mjs"), FLOW);

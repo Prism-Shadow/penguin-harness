@@ -80,7 +80,4 @@ export type {
 
 export { usePluginSourceAssist } from "./plugin-source-assist";
 
-export { HookConsentNotice } from "./hook-consent/hook-consent-notice";
-export { HookConsentSection } from "./hook-consent/hook-consent-section";
-
 export { PluginsModule } from "./module";

@@ -48,8 +48,7 @@ export interface SkippedPaths {
 /**
  * Paths whose answer depends on the KIND of session behind the request — the desktop shell's
  * own window (`sessionVia === "desktop"`: its update, tray and privacy relays, folder access,
- * revealing a file), a first-login link (a password change without the old password), or whether a
- * person signed in themselves (hook changes, and the installs that count as agreeing to one). The
+ * revealing a file) or a first-login link (a password change without the old password). The
  * socket's handshake does not say how the cookie behind it was minted, so these are made over
  * HTTP: the socket answers them 421 `not_on_socket` and the Web App never sends them there.
  */
@@ -59,8 +58,6 @@ export function sessionKindPath(pathname: string): boolean {
     pathname === "/api/desktop" ||
     pathname.startsWith("/api/desktop/") ||
     /^\/api\/projects\/[^/]+\/dirs\/access$/.test(pathname) ||
-    /^\/api\/projects\/[^/]+\/agents\/[^/]+\/(hook-consent|hooks|plugins)(\/|$)/.test(pathname) ||
-    pathname.startsWith("/api/admin/users") ||
     (pathname.startsWith("/api/") && pathname.endsWith("/reveal"))
   );
 }

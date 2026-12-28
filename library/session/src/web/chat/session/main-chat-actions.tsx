@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   S,
+  agentSettingsPath,
   api,
   bucketCostUsd,
   createStreamModel,
@@ -21,6 +22,7 @@ import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import { backgroundApprovals } from "../background-approvals";
 import { useListedSubagents } from "../use-listed-subagents";
 
 import { openPanel } from "../../dock";
@@ -137,8 +139,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   );
   const pricingOf = (ref: ModelRefDto | null) => turnPricing(models?.models, ref);
   const modelPricing = pricingOf(activeModelRef);
+  const fromBackground = backgroundApprovals(stream.pendingApprovals.values(), stream.subagents);
   const ctx: StreamRenderContext = {
     pendingApprovals: stream.pendingApprovals,
+    backgroundApprovals: fromBackground,
     bodies: stream.bodies,
     onApprove,
     onSendToBackground,
@@ -172,6 +176,14 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       setSubagentTaskScope({ anchorSessionId: origin[0] ?? sessionId });
       setSubagentFocus({ sessionId, origin: [...origin, sessionId] });
     },
+    ...(selected
+      ? {
+          onOpenHooks: () =>
+            navigate(
+              agentSettingsPath(selected.agentId, machineForSession(selected.sessionId), "hooks"),
+            ),
+        }
+      : {}),
     onOpenMemory: () => {
       // The Memory tab on its list.
       openPanel("memory");
@@ -196,8 +208,11 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
 
   // Any pending approval sitting inside a subagent (approvalKey = "originChain toolCallId";
   // main-session keys start with a space): surfaces an amber dot on the toolbar button so a
-  // nested approval stays discoverable while the panel is closed.
-  const anySubagentPending = [...stream.pendingApprovals.keys()].some((k) => !k.startsWith(" "));
+  // nested approval stays discoverable while the panel is closed. One the conversation itself
+  // shows (a hook's background agent) is not in the panel, so it raises no dot there.
+  const anySubagentPending =
+    [...stream.pendingApprovals.keys()].filter((k) => !k.startsWith(" ")).length >
+    fromBackground.length;
   return {
     ...scope,
     newChat,

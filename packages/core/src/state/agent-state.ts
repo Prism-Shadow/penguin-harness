@@ -18,7 +18,6 @@ import type { YAMLSeq } from "yaml";
 import { libraryPluginPackage, loadPreinstalledPlugins } from "../plugin/library-reader.js";
 import type { HookManifest, LibraryPlugin } from "../plugin/library-reader.js";
 import type { HookCommand } from "../plugin/library.js";
-import { readHookSettings } from "../plugin/contributions.js";
 import { readInstalledIcon } from "../plugin/icon.js";
 import type { IconImage } from "../plugin/icon.js";
 import { iconFileName, isIconFileName } from "../plugin/icon-format.js";
@@ -629,7 +628,7 @@ function schedulesSection(
  * rejects empty, absolute, backslash-bearing, and any `..`-segment path so a file entry can never
  * escape `skills/<name>/`. Mirrors the archive route's zip-slip check for the library-install path.
  */
-export function assertSafeSkillFile(rel: string): void {
+function assertSafeSkillFile(rel: string): void {
   if (
     rel.length === 0 ||
     path.isAbsolute(rel) ||
@@ -1041,30 +1040,6 @@ export async function uninstallPluginMcpServers(
   return removed;
 }
 
-/** Whether the Agent's `system_config.yaml` has its hooks switched on (`hooks.enabled`; absent = on). */
-export async function readHooksEnabled(
-  root: string,
-  projectId: string,
-  agentId: string,
-): Promise<boolean> {
-  const js = parseYaml(await fs.readFile(systemConfigPath(root, projectId, agentId), "utf8"));
-  return !(isRecord(js) && isRecord(js.hooks) && js.hooks.enabled === false);
-}
-
-/** Writes `hooks.enabled`; the rest of the file, comments included, is kept. */
-export async function writeHooksEnabled(
-  root: string,
-  projectId: string,
-  agentId: string,
-  enabled: boolean,
-): Promise<void> {
-  const file = systemConfigPath(root, projectId, agentId);
-  const doc = parseDocument(await fs.readFile(file, "utf8"));
-  if (!isMap(doc.get("hooks"))) doc.set("hooks", doc.createNode({}));
-  doc.setIn(["hooks", "enabled"], enabled);
-  await atomicWriteFile(file, doc.toString(), { followSymlinks: true });
-}
-
 /** One `tools.mcpServers` entry of an Agent, with what stands between it and a connection. */
 export interface InstalledMcpServer {
   entry: MCPServerConfig;
@@ -1147,26 +1122,14 @@ function readHookCommands(dir: string, value: unknown): HookCommand[] {
  * finds the three lists as arrays.
  */
 async function readHookManifest(dir: string): Promise<HookManifest | null> {
-  let text: string;
-  try {
-    text = await fs.readFile(path.join(dir, "hooks.json"), "utf8");
-  } catch {
-    return null;
-  }
-  return parseHookManifest(dir, text);
-}
-
-/** {@link readHookManifest} for the text of a `hooks.json` whose package runs, or would run, in `dir`. */
-export function parseHookManifest(dir: string, text: string): HookManifest | null {
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(await fs.readFile(path.join(dir, "hooks.json"), "utf8"));
   } catch {
     return null;
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const manifest = raw as Record<string, unknown>;
-  const settings = readHookSettings(manifest.settings);
   return {
     name: typeof manifest.name === "string" ? manifest.name : "",
     description: typeof manifest.description === "string" ? manifest.description : "",
@@ -1180,8 +1143,6 @@ export function parseHookManifest(dir: string, text: string): HookManifest | nul
     stop: readHookCommands(dir, manifest.stop),
     pre_tool_use: readHookCommands(dir, manifest.pre_tool_use),
     user_prompt: readHookCommands(dir, manifest.user_prompt),
-    ...(manifest.consent === true ? { consent: true as const } : {}),
-    ...(settings !== undefined ? { settings } : {}),
   };
 }
 

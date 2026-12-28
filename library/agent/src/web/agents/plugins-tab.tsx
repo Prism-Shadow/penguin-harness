@@ -80,7 +80,6 @@ import {
   installsKey,
   pluginLibrary,
   AgentPluginGroups,
-  HookConsentSection,
   workbenchLoadFailure,
 } from "@prismshadow/penguin-web/internal-hub";
 import { agentPluginTitle } from "./agent-plugin-actions";
@@ -494,10 +493,6 @@ export function PluginsTab({
     hooks: () => (
       <>
         {hooksSwitch.toggleCard}
-        <HookConsentSection
-          target={{ projectId, agentId, machineId }}
-          onChanged={() => void changed()}
-        />
         <SettingsList
           label={S.agentPlugins.subPages.hooks}
           loading={loading}

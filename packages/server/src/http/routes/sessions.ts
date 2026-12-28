@@ -223,7 +223,6 @@ import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
 import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Machines } from "../../machines/service.js";
-import type { HookConsent } from "@prismshadow/penguin-library-plugin/hook-consent";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
@@ -2162,7 +2161,6 @@ export class SessionApiRoutes {
   @Use() private readonly sessionService!: SessionServiceIface;
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly agents!: AgentLifecycle;
-  @Use() private readonly hookConsent!: HookConsent;
   @Use() private readonly messaging!: Messaging;
   @Use() private readonly schedulesRepo!: Schedules;
   @Use() private readonly access!: Access;
@@ -2314,7 +2312,6 @@ export class SessionApiRoutes {
       manager,
       access,
       config: this.config,
-      hooksSwitched: (...change) => this.hookConsent.switched(...change),
     });
     this.vaultRoutes = vaultRoutes({ agentConfigService, access });
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);

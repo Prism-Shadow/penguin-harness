@@ -1,6 +1,7 @@
 /**
- * A background agent that a hook limits to one command and two folders: whatever it reads or is
- * told, the harness lets it run that command, read in one folder and write in the other.
+ * A background agent that a hook limits to one command and some folders: whatever it reads or is
+ * told, the harness lets it run that command, read and write in the folders named for each, and
+ * leaves the rest to the conversation's approval.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -13,23 +14,31 @@ let root: string;
 let dir: string;
 let out: string;
 let command: string;
+let hooks: string;
+let approval: "allow" | "deny";
 
 beforeEach(() => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "confined-")));
   dir = path.join(root, "look-1");
   out = path.join(dir, "out");
   command = path.join(dir, "look");
+  hooks = path.join(root, "hooks");
+  approval = "allow";
   fs.mkdirSync(out, { recursive: true });
+  fs.mkdirSync(path.join(hooks, "own"), { recursive: true });
   fs.writeFileSync(path.join(dir, "conversation.md"), "hello");
   fs.writeFileSync(path.join(root, "secret"), "x");
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-/** What the harness decides when the Session itself would allow everything. */
+/** What the harness decides; the Session itself would allow everything unless a test says otherwise. */
 const decide = (name: string, args: unknown) =>
-  withSubagentLimits(async () => "allow", { command, readDir: dir, writeDir: out })(
-    toolCall({ name, toolCallId: "c1", arguments: JSON.stringify(args) }),
-  );
+  withSubagentLimits(async () => approval, {
+    command,
+    readDirs: [dir, hooks],
+    writeDirs: [out, hooks],
+    sealedDirs: [path.join(hooks, "own")],
+  })(toolCall({ name, toolCallId: "c1", arguments: JSON.stringify(args) }));
 const run = (cmd: string) => decide("exec_command", { description: "d", cmd });
 
 describe("a background agent with limits", () => {
@@ -94,6 +103,18 @@ describe("a background agent with limits", () => {
     }
   });
 
+  it("writes a hook but not what the command itself runs, and only as the approval allows", async () => {
+    const write = (...at: string[]) =>
+      decide("write_file", { file_path: path.join(hooks, ...at), content: "x" });
+    fs.symlinkSync(path.join(hooks, "own"), path.join(hooks, "link"));
+    expect(await write("say-date", "hooks.json")).toBe("allow");
+    expect(await write("own", "look.mjs")).toBe("forbidden");
+    expect(await write("own", "new", "file.mjs")).toBe("forbidden");
+    expect(await write("link", "look.mjs")).toBe("forbidden");
+    approval = "deny";
+    expect(await write("say-date", "hooks.json")).toBe("deny");
+  });
+
   it("has no other tool, and can only wait for its command or end it", async () => {
     expect(await decide("input_command", { process_id: "p" })).toBe("allow");
     expect(await decide("input_command", { process_id: "p", chars: "\u0003" })).toBe("allow");
@@ -104,14 +125,20 @@ describe("a background agent with limits", () => {
   });
 
   it("does not start at all when its limits cannot be read", () => {
-    const only = { command, read_dir: dir, write_dir: out };
+    const only = { command, read_dirs: [dir], write_dirs: [out] };
     const ask = (value: unknown) => parseStopHookResult({ subagent: { prompt: "p", only: value } });
-    expect(ask(only)?.subagent?.only).toEqual({ command, readDir: dir, writeDir: out });
+    expect(ask(only)?.subagent?.only).toEqual({
+      command,
+      readDirs: [dir],
+      writeDirs: [out],
+      sealedDirs: [],
+    });
     for (const broken of [
       {},
       null,
       "look",
-      { ...only, write_dir: "out" },
+      { ...only, write_dirs: ["out"] },
+      { ...only, sealed_dirs: "own" },
       { ...only, command: "" },
     ]) {
       expect(ask(broken)?.subagent).toBeUndefined();

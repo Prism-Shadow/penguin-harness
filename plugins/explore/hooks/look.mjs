@@ -1,24 +1,21 @@
 #!/usr/bin/env node
 // The background agent's tool: `look <folder> <command>`, called through the launcher in its
 // folder (launcher.mjs). Everything that leaves the machine, reaches the user or stays in the
-// Memory goes through here, so that the rules are checked and not only asked for.
+// Memory goes through here, so that the rules are checked and not only asked for. How long and how
+// much it may look is the harness's to limit (stop.mjs), not this command's.
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { everyRounds, setEveryRounds } from "./changes.mjs";
 import { dropHabit, habitsOf, keepHabit, memoryOff } from "./habits.mjs";
 import { readJson, readText, writeJson, writeText } from "./files.mjs";
-import { resultOf } from "./looks.mjs";
 import { refusal } from "./private.mjs";
-import { listProposals, propose } from "./propose.mjs";
 import { releases } from "./releases.mjs";
 import { PAGE_CHARS, asMaterial, passages, read, search } from "./web.mjs";
 
-const MAX_SEARCHES = 10;
-const MAX_RELEASES = 8;
-const MAX_PAGES = 12;
 const HEADLINE_CHARS = 120;
 const NOTE_CHARS = 2000;
-/** What the background agent may write: its note, and the files of a hook it proposes. */
+/** Where the background agent writes its note. */
 const OUT = "out";
 
 const [dir, command, ...rest] = process.argv.slice(2);
@@ -33,42 +30,17 @@ const { values, positionals } = parseArgs({
     from: { type: "string" },
     headline: { type: "string" },
     note: { type: "string" },
-    title: { type: "string" },
-    why: { type: "string" },
-    files: { type: "string" },
-    set: { type: "string", multiple: true },
-    remove: { type: "boolean" },
     find: { type: "string" },
   },
 });
 const text = positionals.join(" ").trim();
-// The agent may call this several times at once, so what a look has used and seen is only ever
-// added to, a line a time: { "used" }, { "back" } for a call that came to nothing, { "urls" }.
-const LOG = path.join(dir, "log.jsonl");
-const add = (entry) => fs.appendFileSync(LOG, `${JSON.stringify(entry)}\n`);
-const log = () =>
-  (readText(LOG) ?? "")
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-const known = () => new Set(log().flatMap((entry) => entry.urls ?? []));
+// The addresses this look has come across. The agent may call this several times at once, so the
+// file is only ever added to.
+const SEEN = path.join(dir, "seen.txt");
+const known = () => new Set((readText(SEEN) ?? "").split("\n"));
 const bare = (url) => url.replace(/#.*$/, "").replace(/\/$/, "");
-const remember = (urls) => add({ urls: [...new Set(urls.map(bare))].slice(0, 1000) });
-
-/** Runs `call` as one of the `most` a look has of its kind; a call that fails is not counted. */
-async function counted(what, most, call) {
-  add({ used: what });
-  const count = (key) => log().filter((entry) => entry[key] === what).length;
-  try {
-    if (count("used") - count("back") > most) {
-      throw new Error(`you have used your ${most} ${what} for this look`);
-    }
-    return await call();
-  } catch (err) {
-    add({ back: what });
-    throw err;
-  }
-}
+const remember = (urls) =>
+  fs.appendFileSync(SEEN, `${[...new Set(urls.map(bare))].slice(0, 1000).join("\n")}\n`);
 
 /** A path the agent gave, in the folder it writes to and nowhere else. */
 function written(name) {
@@ -86,7 +58,7 @@ const COMMANDS = {
       said.map((m) => m.text),
     );
     if (why) throw new Error(`not sent: ${why}. Search for the subject in general words.`);
-    const found = await counted("searches", MAX_SEARCHES, () => search(text));
+    const found = await search(text);
     remember(found.urls);
     return asMaterial("search results", found.text);
   },
@@ -98,7 +70,7 @@ const COMMANDS = {
     if (why) throw new Error(`not sent: ${why}`);
     const from = values.from?.replace(/^v/, "");
     if (from && !/^\d+(\.\d+){0,3}$/.test(from)) throw new Error("--from is a version such as 4.2");
-    const found = await counted("names", MAX_RELEASES, () => releases(text, from));
+    const found = await releases(text, from);
     remember(found.urls);
     return asMaterial("versions", found.text);
   },
@@ -116,7 +88,7 @@ const COMMANDS = {
           : refusal(parts.join(" ").slice(0, 160), look.private, []);
       if (why) throw new Error(`not fetched: ${why}`);
     }
-    const page = await counted("pages", MAX_PAGES, () => read(url.href));
+    const page = await read(url.href);
     remember([url.href, page.url, ...page.urls]);
     const file = path.join(dir, "pages", `${process.pid}.txt`);
     writeText(file, page.text);
@@ -163,18 +135,13 @@ const COMMANDS = {
 
   "drop-habit": () => `Dropped: ${dropHabit(look.agentState, Number(text), today)}`,
 
-  proposals: () => listProposals(),
-
-  propose() {
-    const pages = fs.existsSync(path.join(dir, "pages"))
-      ? fs.readdirSync(path.join(dir, "pages")).map((f) => readText(path.join(dir, "pages", f)))
-      : [];
-    const files = values.files && written(values.files);
-    return propose({ name: text, session: look.session, pages, ...values, files });
+  every() {
+    if (!/^\d{1,3}$/.test(text)) return `Now: ${everyRounds(look.agentState)}`;
+    setEveryRounds(look.agentState, Number(text));
+    return `From now on after every ${text} messages of the user (0 = only after a compaction).`;
   },
 
   done() {
-    if (resultOf(path.dirname(dir), look.n) !== null) throw new Error("this look is over already");
     const headline = (values.headline ?? "").replace(/\s+/g, " ").trim();
     const note = values.note ? (readText(written(values.note)) ?? "").trim() : "";
     if (values.note && !note) throw new Error(`there is nothing in ${values.note}`);
@@ -186,9 +153,7 @@ const COMMANDS = {
       );
     }
     if (note.length > NOTE_CHARS) {
-      throw new Error(
-        `the note has ${note.length} characters, ${NOTE_CHARS} are the most: keep what helps`,
-      );
+      throw new Error(`the note has ${note.length} characters, ${NOTE_CHARS} are the most`);
     }
     const cited = [...note.matchAll(/https?:\/\/[^\s"'<>)\]]+/g)].map((m) =>
       bare(m[0].replace(/[.,;:]+$/, "")),
@@ -197,11 +162,6 @@ const COMMANDS = {
     if (unseen.length > 0) throw new Error(`you have not seen ${unseen[0]}: cite pages you read`);
     if (note && cited.length === 0)
       throw new Error("the note names no source: give the address behind each finding");
-    if (note && new Set(cited).size === 1 && !/one source/i.test(note)) {
-      throw new Error(
-        "the note rests on one page: confirm it in a second one, or write “one source” there",
-      );
-    }
     writeJson(path.join(dir, "result.json"), {
       at: new Date().toISOString(),
       headline,

@@ -340,10 +340,14 @@ export interface SubagentItem {
   model: StreamModel;
 }
 
-/** One line a stop hook has for the user (`output.notice`), such as what a background agent found. */
+/**
+ * One line a stop hook has for the user: what a background agent found (`output.notice`), or
+ * what it changed in the Agent's hooks (`output.hooks_changed`, `about: "hooks"`).
+ */
 export interface HookNoteItem {
   kind: "hook_note";
   id: number;
+  about: "notice" | "hooks";
   text: string;
 }
 
@@ -2067,9 +2071,14 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
         // The hook has its own word about the notices it was asked about.
         model.unasked = [];
       }
-      const notice = p.hook === "stop" ? p.output?.notice : undefined;
-      if (typeof notice === "string" && notice.trim() !== "") {
-        model.items.push({ kind: "hook_note", id: nextId(model), text: notice.trim() });
+      if (p.hook === "stop") {
+        for (const [about, said] of [
+          ["notice", p.output?.notice],
+          ["hooks", p.output?.hooks_changed],
+        ] as const) {
+          if (typeof said !== "string" || said.trim() === "") continue;
+          model.items.push({ kind: "hook_note", id: nextId(model), about, text: said.trim() });
+        }
       }
       return;
     }

@@ -4,13 +4,11 @@
  * The plugin implementation lives in `./plugin.ts` (`@prismshadow/penguin-library-session`).
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { Opaque } from "@prismshadow/penguin-core/kernel";
 import type {
   AgentHostIdentity,
   AmspRecord,
   ControlEnvContext,
   CreateSessionOptions,
-  HostedHook,
   ModelRequestContext,
   ProjectConfig,
   PromptSection,
@@ -90,11 +88,6 @@ export interface AgentOpenOptions {
   controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
   pathPrepend?: () => string[];
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
-  /** The hook packages a context runs where the user's consent decides them (see core `CreateAgentOptions.hostedHooks`). */
-  hostedHooks?: (agent: {
-    projectId: string;
-    agentId: string;
-  }) => Promise<Opaque<"HostedHook", HostedHook>[] | null>;
   assembly?: {
     promptSections?: () => readonly PromptSection[];
     supportsChatAudio?: (modelId: string, clientType?: string, baseUrl?: string) => boolean;

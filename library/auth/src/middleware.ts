@@ -120,7 +120,6 @@ export function authMiddleware(
       }
       c.set("user", viaToken.user);
       c.set("sessionVia", viaToken.via);
-      c.set("byPerson", false);
       await next();
       return;
     }
@@ -156,7 +155,6 @@ export function authMiddleware(
     }
     c.set("user", authed.user);
     c.set("sessionVia", authed.via);
-    c.set("byPerson", authed.byPerson);
     await next();
   };
 }
@@ -170,7 +168,7 @@ export function bearerToken(header: string | undefined): string | null {
 
 // The refusal of the local API token on a person's own writes lives in its own module (code
 // plugins reach it through the plugin face); re-exported for the routes that import it here.
-export { requireHuman, requirePerson } from "./require-human.js";
+export { requireHuman } from "./require-human.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 

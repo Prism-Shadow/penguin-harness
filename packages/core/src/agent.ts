@@ -188,14 +188,6 @@ export interface CreateAgentOptions {
    */
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   /**
-   * The hook packages the contexts of this Agent's Sessions run with, decided by the host
-   * instead of read from `agent_state/hooks/`: the server answers the content the user agreed
-   * to, for an Agent whose hooks take the user's consent. Asked when a context opens; null =
-   * read the folder. Host policy like `proxyEnv`, inherited by subagents' Agents (whose own
-   * Sessions run no hooks). Absent = the folder (SDK/CLI standalone use).
-   */
-  hostedHooks?: HostedHooks;
-  /**
    * What a host adds to every Session this Agent assembles — see {@link AgentAssembly}.
    * Host policy like
    * `proxyEnv`: inherited by subagents' Agents, re-read at every Session creation so a
@@ -203,26 +195,6 @@ export interface CreateAgentOptions {
    */
   assembly?: AgentAssembly;
 }
-
-/** A hook package a host answers with: `dir` is where its commands run from. */
-export interface HostedHook extends InstalledHook {
-  /**
-   * Asked right before each run of one of the package's commands. Its fields join the script's
-   * stdin (the harness's own win); a throw is recorded as the hook's failure and nothing runs.
-   */
-  beforeRun?: () => Promise<Record<string, unknown>>;
-  /**
-   * The package's files, by path within it. With them, a command's script and the modules it
-   * imports from the package are run from this content, whatever the files in `dir` hold by then.
-   */
-  files?: Readonly<Record<string, string>>;
-}
-
-/** See {@link CreateAgentOptions.hostedHooks}. */
-export type HostedHooks = (agent: {
-  projectId: string;
-  agentId: string;
-}) => Promise<HostedHook[] | null>;
 
 /**
  * The host's contributions to Session assembly. Everything an Agent's own folder
@@ -292,8 +264,6 @@ export interface OpenAgentDirectoryOptions {
   controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
   pathPrepend?: () => string[];
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
-  /** See {@link CreateAgentOptions.hostedHooks}; it needs `identity` to know the Agent. */
-  hostedHooks?: HostedHooks;
   assembly?: AgentAssembly;
 }
 
@@ -471,7 +441,7 @@ interface AssembledContext {
    * subagent's work belongs to its parent's Trace, and a child could not spawn a subagent
    * anyway.
    */
-  hookPackages: HostedHook[];
+  hookPackages: InstalledHook[];
   /** The session_meta describing this context: the prompt and the model it runs with, and the Session-fixed facts. */
   meta: SessionMetaPayload;
 }
@@ -679,7 +649,6 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     opts.pathPrepend,
     opts.confineSpawn,
     opts.assembly,
-    opts.hostedHooks,
   );
 }
 
@@ -705,8 +674,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     private readonly confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null,
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
     private readonly assembly?: AgentAssembly,
-    /** See {@link CreateAgentOptions.hostedHooks}; asked at every context open. */
-    private readonly hostedHooks?: HostedHooks,
     binding?: Pick<OpenAgentDirectoryOptions, "agentDir" | "projectConfig" | "identity">,
   ) {
     if (binding !== undefined) {
@@ -746,7 +713,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       opts.pathPrepend,
       opts.confineSpawn,
       opts.assembly,
-      opts.hostedHooks,
       opts,
     );
   }
@@ -856,12 +822,8 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // Hook packages are not part of the request prefix, and are read on the same schedule
     // all the same: a package the model wrote during one context is consulted from the next.
     const child = spec.subagentDepth > 0 || spec.source === "subagent";
-    // Where the host decides, it decides on the switch too: the file is the Agent's to write.
-    const { projectId = "", agentId = "" } = this.identity ?? {};
-    const hosted = child ? [] : await this.hostedHooks?.({ projectId, agentId });
     const hookPackages =
-      hosted ??
-      (state.systemConfig.hooks?.enabled === false ? [] : await listInstalledHooksFrom(dir));
+      child || state.systemConfig.hooks?.enabled === false ? [] : await listInstalledHooksFrom(dir);
     let systemPrompt = opts.systemPrompt;
     if (systemPrompt === undefined) {
       const installedSkills = await listInstalledSkillsFrom(dir);
@@ -1609,7 +1571,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
-                ...(parentAgent.hostedHooks ? { hostedHooks: parentAgent.hostedHooks } : {}),
               })
             : parentAgent;
         // The child Session follows the PARENT Session, never the Project default: with the
@@ -1674,7 +1635,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
-                ...(parentAgent.hostedHooks ? { hostedHooks: parentAgent.hostedHooks } : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
         return subagentHandleFor(childSession, true);
@@ -2158,7 +2118,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
    */
   private sessionHooks(
     runner: SubagentRunner,
-    installed: readonly HostedHook[],
+    installed: readonly InstalledHook[],
     spec: SessionSpec,
   ): SessionHooks {
     const ctx = this.controlContext(spec.sessionId);
@@ -2175,27 +2135,25 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         scratchpadDir: sessionScratchpadDirFrom(this.dir, spec.sessionId),
       },
     };
-    const optionsFor = (hook: HostedHook, timeoutS: number | undefined): ScriptHookOptions => ({
+    const withTimeout = (timeoutS: number | undefined): ScriptHookOptions => ({
       ...options,
-      ...(hook.beforeRun ? { beforeRun: hook.beforeRun } : {}),
-      ...(hook.files ? { files: hook.files } : {}),
       ...(timeoutS !== undefined ? { timeoutS } : {}),
     });
     const stop = installed.flatMap((hook) =>
       hook.stop.map((cmd) =>
-        scriptStopHook(hook.name, hook.dir, cmd.command, optionsFor(hook, cmd.timeout)),
+        scriptStopHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
       ),
     );
     const preToolUse = installed.flatMap((hook) =>
       hook.pre_tool_use.map((cmd) =>
-        scriptPreToolUseHook(hook.name, hook.dir, cmd.command, optionsFor(hook, cmd.timeout)),
+        scriptPreToolUseHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
       ),
     );
     const userPrompt = installed.flatMap((hook) => {
       remindToUpdate(hook);
       return hook.user_prompt.map((cmd) =>
         scriptUserPromptHook(hook.name, hook.dir, cmd.command, {
-          ...optionsFor(hook, cmd.timeout),
+          ...withTimeout(cmd.timeout),
           trigger: userPromptTrigger(hook.version, cmd),
         }),
       );

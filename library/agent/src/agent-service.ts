@@ -200,12 +200,7 @@ export class AgentService implements AgentLifecycle {
    * disk when it throws, turning a retry into 409 `agent_exists`. The returned Agent is not
    * read: the call runs for the State initialization alone.
    */
-  private readonly hostCreateAgent!: (
-    opts: Parameters<typeof coreCreateAgent>[0],
-    byPerson: boolean,
-  ) => Promise<unknown>;
-  /** Called once a new Agent has everything it was made with; injected by the assembly. */
-  private readonly agentMade?: (projectId: string, agentId: string) => Promise<unknown>;
+  private readonly hostCreateAgent!: typeof coreCreateAgent;
 
   /** Deletions this process knows, by `${projectId}/${deletionId}`. */
   private readonly deletions = new Map<string, AgentDeletionInfo>();
@@ -857,7 +852,7 @@ export class AgentService implements AgentLifecycle {
     const directorySeed = directory
       ? await this.directorySkills.resolve(directory.path, directory.names)
       : [];
-    await this.hostCreateAgent({ root: this.root, projectId, agentId }, creation.byPerson === true);
+    await this.hostCreateAgent({ root: this.root, projectId, agentId });
     try {
       if (archive !== undefined) {
         // No pre-import snapshot: it protects existing State, and this Agent has none yet.
@@ -877,7 +872,6 @@ export class AgentService implements AgentLifecycle {
       for (const skill of directorySeed) {
         await installSkill(this.root, projectId, agentId, skill);
       }
-      await this.agentMade?.(projectId, agentId);
     } catch (err) {
       // If initialization fails partway through, clean up the directory: an orphaned
       // directory would make retries with this agent id 409 forever.

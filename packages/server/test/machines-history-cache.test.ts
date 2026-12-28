@@ -1086,7 +1086,7 @@ describe("a machine Session's history opened by its URL alone", () => {
       );
       await waitFor(() => waiting.has("progress"));
       expect(waiting.ended).toBe(false);
-      await hubApp.deps.adminService.resetPassword("admin", "a new password, long enough", false);
+      await hubApp.deps.adminService.resetPassword("admin", "a new password, long enough");
       // At once — well before the stream's next beat would notice the sign-in gone.
       const ended = await Promise.race([
         waiting.finished.then(() => true),

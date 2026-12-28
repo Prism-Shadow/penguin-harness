@@ -390,31 +390,4 @@ CREATE TABLE IF NOT EXISTS org_desk_notices (   -- DERIVED CACHE (company mode):
   at         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_org_desk_notices_agent ON org_desk_notices(project_id, org_id, agent_id);
-CREATE TABLE IF NOT EXISTS hook_consent (      -- the hook content a user agreed to, per Agent whose hooks take the user's consent (PRFC-0058); a context of that Agent runs these and never agent_state/hooks/
-  project_id TEXT NOT NULL,                  -- no reference: a row outlives a Project a program deleted, so that one it makes under the same id is no way round the consent
-  agent_id   TEXT NOT NULL,
-  guarded    INTEGER NOT NULL DEFAULT 1,     -- 0 = a user turned the consent off for this Agent; the row stays so that nothing turns it on again by itself
-  packages   TEXT NOT NULL,                  -- JSON { <package>: { content, previous?, by, at } }
-  PRIMARY KEY (project_id, agent_id)
-);
-CREATE TABLE IF NOT EXISTS hook_proposals (    -- a hook change waiting for the user, or what became of it; the content of a row never changes
-  id         TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-  agent_id   TEXT NOT NULL,
-  package    TEXT NOT NULL,                  -- hook package name
-  session_id TEXT,                           -- the conversation it came from, as the proposer names it; display only
-  base_hash  TEXT NOT NULL,                  -- hash of the content agreed to when it was made; '' = the package was not there
-  hash       TEXT NOT NULL,
-  content    TEXT NOT NULL,                  -- JSON { files, settings }, or null = remove the package
-  says       TEXT NOT NULL,                  -- JSON { title, why }: the proposer's own words
-  found      INTEGER NOT NULL DEFAULT 0,     -- 1 = nobody proposed it: the server found it in agent_state/hooks/
-  status     TEXT NOT NULL DEFAULT 'pending',-- pending | accepted | declined | replaced
-  created_at TEXT NOT NULL,
-  decided_by TEXT,
-  decided_at TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_hook_proposals_agent ON hook_proposals(project_id, agent_id, status);
-CREATE TABLE IF NOT EXISTS program_set_passwords ( -- accounts whose password was last set by a program (the local API token or a sign-in made from it): signing in with it is not a person's sign-in
-  user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE
-);
 `;

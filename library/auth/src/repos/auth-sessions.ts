@@ -92,16 +92,6 @@ export class AuthSessionsRepo implements AuthSessions {
     this.db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").run(nowIso);
   }
 
-  /** Whether any session stands that a person made: neither the CLI's nor one exchanged from the API token. */
-  anyOfPerson(): boolean {
-    const row = this.db
-      .prepare(
-        "SELECT 1 FROM auth_sessions WHERE COALESCE(via, 'password') NOT IN ('cli', 'remote') LIMIT 1",
-      )
-      .get();
-    return row !== undefined;
-  }
-
   /** Clear all sessions for a user (forces re-login after an admin resets the password). */
   deleteByUser(userId: string): void {
     this.db.prepare("DELETE FROM auth_sessions WHERE user_id = ?").run(userId);

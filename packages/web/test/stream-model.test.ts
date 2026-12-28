@@ -190,7 +190,11 @@ describe("what a stop hook found after the round", () => {
       assistantText("Version 24."),
       requestEnd("completed"),
       taskEnd(),
-      hookEvent({ hook: "stop", name: "explore", output: { notice: "26 is the LTS now" } }),
+      hookEvent({
+        hook: "stop",
+        name: "explore",
+        output: { notice: "26 is the LTS now", hooks_changed: "say-date" },
+      }),
     ];
     const live = createStreamModel();
     messages.slice(0, 5).forEach((message) => pushMessage(live, message));
@@ -205,6 +209,11 @@ describe("what a stop hook found after the round", () => {
         "assistant_text",
         "task_stats",
         "hook_note",
+        "hook_note",
+      ]);
+      expect(items(model).slice(-2)).toMatchObject([
+        { about: "notice", text: "26 is the LTS now" },
+        { about: "hooks", text: "say-date" },
       ]);
     }
   });

@@ -4489,75 +4489,6 @@ export const zh = {
     },
   },
 
-  /** The user's consent to an Agent's hooks: the line over the composer, the review dialog and the Hooks sub-page's section. */
-  hookConsent: {
-    guard: "钩子改动先问我",
-    guardInfo:
-      "钩子是在该 Agent 工作前后自动运行的脚本。开启后，钩子目录里的改动会在这里等你同意，你自己手写的也一样；期间继续运行你同意过的版本。这不是沙盒：Agent 写的工作台等在服务端里运行的代码能绕过它。",
-    offTitle: "不再询问钩子改动？",
-    offBody: "之后该 Agent 钩子目录里的内容都会直接运行，无论是谁写的，包括 Agent 自己。",
-    offConfirm: "不再询问",
-    waitingList: "等你决定",
-    waiting: (title: string): string => `有一项钩子改动等你决定：${title}`,
-    waitingMany: (n: number): string => cjk`有 ${n} 项钩子改动等你决定`,
-    review: "查看",
-    later: "暂不处理",
-    foundTitle: (name: string): string => cjk`钩子「${name}」在磁盘上被改动`,
-    foundWhy:
-      "这项改动没有人提出过：钩子目录里的文件与你同意的版本不同。目前仍运行你同意的版本；拒绝会恢复原来的文件。",
-    says: (why: string): string => `Agent 给出的理由：${why}`,
-    package: "钩子",
-    what: "改动",
-    kinds: {
-      add: "新增钩子",
-      change: "修改钩子",
-      remove: "移除钩子",
-      off: "关闭这个 Agent 的全部钩子",
-      on: "重新启用这个 Agent 的钩子",
-    },
-    switchTitle: {
-      off: "这个 Agent 的钩子被关闭，不是你操作的",
-      on: "这个 Agent 的钩子被启用，不是你操作的",
-    },
-    switchWhy: "这项改动写在 Agent 的设置里，现已改回。同意后才会生效；拒绝则保持你原来的设置。",
-    when: "运行时机",
-    runs: {
-      userPrompt: "你每次发消息时",
-      preToolUse: "每次调用工具前",
-      stop: "每个任务结束后",
-    },
-    never: "从不",
-    can: "代码会",
-    touches: {
-      approvals: "替你批准工具调用",
-      programs: "启动其他程序",
-      network: "访问网络",
-      writes: "写入或删除文件",
-      environment: "读取环境变量",
-      unseen: "运行这里看不到的代码",
-    },
-    nothing: "未发现访问网络、文件或其他程序",
-    join: "；",
-    fromTo: (from: number, to: number): string => `${from} → ${to}`,
-    files: {
-      added: "新增",
-      changed: "修改",
-      removed: "移除",
-      unchanged: "保持不变：",
-    },
-    caution:
-      "钩子会在这台机器上运行，之后不再询问。上面的概括是从代码里读出来的，可能有遗漏，请只同意你看得懂的改动。",
-    accept: "同意",
-    decline: "拒绝",
-    changedList: "可以撤销的改动",
-    changedAt: (time: string): string => cjk`上次改动 ${time}`,
-    problem: (why: string): string => `钩子目录里有另一个版本，不会运行：${why}。`,
-    undo: "撤销",
-    undoTitle: (name: string): string => cjk`撤销对 ${name} 的上次改动？`,
-    undoBody: "从下一个任务起恢复运行改动之前的版本。",
-    range: (min: number, max: number): string => cjk`${min} 到 ${max} 的整数`,
-  },
-
   pluginRegistry: {
     empty: "暂无插件",
     /** Card metadata: the entry's package specifier doubles as the install string. */
@@ -5937,6 +5868,12 @@ export const zh = {
     harnessInjected: "由 harness 注入",
     /** The fixed phrase before the one line a stop hook has for the user. */
     hookNote: "后台发现",
+    /** The fixed phrase before the hooks a background agent changed, on a line that opens them. */
+    hooksChanged: "后台改动了钩子",
+    /** Above a tool call that waits for the person in an agent a hook started. */
+    backgroundApproval: "后台智能体请求批准",
+    hooksChangedOpen: "打开此 Agent 的钩子",
+    hooksChangedName: (what: string): string => `后台改动了钩子：${what}。打开此 Agent 的钩子。`,
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "目标",
     goalProgress: (rounds: number, tokens: string): string => `第 ${rounds} 轮 · tokens ${tokens}`,

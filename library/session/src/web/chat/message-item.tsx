@@ -603,8 +603,17 @@ export function MessageItem({
       return (
         <TranscriptNote
           mark={ICONS.fishHook}
-          label={S.chat.hookNote}
+          label={item.about === "hooks" ? S.chat.hooksChanged : S.chat.hookNote}
           subject={item.text}
+          {...(item.about === "hooks" && ctx.onOpenHooks
+            ? {
+                action: {
+                  onClick: ctx.onOpenHooks,
+                  hint: S.chat.hooksChangedOpen,
+                  name: S.chat.hooksChangedName(item.text),
+                },
+              }
+            : {})}
           className="anim-msg my-2"
         />
       );

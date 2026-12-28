@@ -21,19 +21,15 @@ export abstract class Users {
     patch: { displayName?: string | null; avatar?: string | null },
   ): void;
   abstract delete(userId: string): void;
-  /** Notes who set the account's password last: a program (the local API token, or a sign-in made from it) or a person. */
-  abstract notePasswordSetBy(userId: string, program: boolean): void;
-  abstract passwordSetByProgram(userId: string): boolean;
 }
 
 /** Admin: the user-management service contract (list, create, password reset, delete). */
 @Interface()
 export abstract class Admin {
   abstract listUsers(): UserInfo[];
-  /** `byProgram` says that no person's sign-in is behind the call; the same for a reset. */
-  abstract createUser(userId: string, password: string, byProgram: boolean): Promise<UserInfo>;
-  abstract resetPassword(userId: string, password: string, byProgram: boolean): Promise<void>;
-  abstract deleteUser(userId: string, byPerson?: boolean): Promise<void>;
+  abstract createUser(userId: string, password: string): Promise<UserInfo>;
+  abstract resetPassword(userId: string, password: string): Promise<void>;
+  abstract deleteUser(userId: string): Promise<void>;
 }
 
 /** Row -> DTO. The two profile columns are omitted rather than sent as null when unset. */

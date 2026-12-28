@@ -317,7 +317,6 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -389,7 +388,6 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -455,7 +453,6 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -524,7 +521,6 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -581,7 +577,6 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -635,7 +630,6 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -706,7 +700,6 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
         { session_id: "s1", purpose: null },
@@ -757,7 +750,6 @@ describe("a usage table from before the modality split: 2026-12-09-usage-records
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       expect(db.prepare("SELECT session_id, modalities FROM usage_records").all()).toEqual([
         { session_id: "s1", modalities: null },
@@ -804,7 +796,6 @@ describe("a database from before the module requests: 2026-11-19-plugin-module-r
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -862,7 +853,6 @@ describe("a database from before the preinstall record: 2026-11-19-plugin-module
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       const record = db.prepare(
         "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
@@ -916,7 +906,6 @@ describe("a database from before the project data migrations record: 2026-11-26-
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       const begin = db.prepare(
         "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",
@@ -979,7 +968,6 @@ describe("a database from before platform off-peak schedules: 2026-12-14-model-o
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
         "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -1029,10 +1017,7 @@ describe("a sessions table from before the conversation modes: 2026-12-27-sessio
   it("adds the column while a pushed platform boots, leaving every existing Session without a mode", () => {
     const db = openPreModes();
     try {
-      expect(migrate(db, { swapPath: true }).applied).toEqual([
-        "2026-12-27-sessions-modes",
-        "2026-12-27-hook-consent",
-      ]);
+      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-12-27-sessions-modes"]);
       expect(db.prepare("SELECT session_id, modes FROM sessions").all()).toEqual([
         { session_id: "s1", modes: null },
       ]);
@@ -1050,27 +1035,6 @@ describe("a sessions table from before the conversation modes: 2026-12-27-sessio
       expect(db.prepare("SELECT modes FROM sessions").get()).toEqual({ modes: '["plan"]' });
     } finally {
       db.close();
-    }
-  });
-});
-
-describe("a database from before the consent to hooks: 2026-12-27-hook-consent", () => {
-  const TABLES = ["hook_consent", "hook_proposals", "program_set_passwords"];
-
-  it("adds its tables while a pushed platform boots, and down takes them away again", () => {
-    const db = openFresh();
-    const fresh = openFresh();
-    try {
-      for (const table of [...TABLES].reverse()) db.exec(`DROP TABLE ${table}`);
-      stampThrough(db, "2026-12-27-sessions-modes");
-      const before = shape(db);
-      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-12-27-hook-consent"]);
-      expect(shape(db)).toBe(shape(fresh));
-      rollbackTo(db, "2026-12-27-sessions-modes");
-      expect(shape(db)).toBe(before);
-    } finally {
-      db.close();
-      fresh.close();
     }
   });
 });

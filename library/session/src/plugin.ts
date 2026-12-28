@@ -43,7 +43,6 @@ export class DirectoryAgentOpener implements AgentOpener {
       ...(options.controlEnv !== undefined ? { controlEnv: options.controlEnv } : {}),
       ...(options.pathPrepend !== undefined ? { pathPrepend: options.pathPrepend } : {}),
       ...(options.confineSpawn !== undefined ? { confineSpawn: options.confineSpawn } : {}),
-      ...(options.hostedHooks !== undefined ? { hostedHooks: options.hostedHooks } : {}),
       ...(options.assembly !== undefined ? { assembly: options.assembly } : {}),
     });
   }

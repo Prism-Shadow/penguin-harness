@@ -50,6 +50,7 @@ import { MessageItem } from "./message-item";
 import type { RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
+import { BackgroundApprovals } from "./background-approvals";
 import { withoutQuietTasks } from "./quiet-tasks";
 import { readOnlyActions } from "./a2ui-answered";
 
@@ -76,6 +77,8 @@ const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();
 export interface StreamRenderContext {
   /** approvalKey(origin, toolCallId) → pending approval (disambiguates by origin when parent/child session tool_call_ids collide). */
   pendingApprovals: ReadonlyMap<string, PendingApproval>;
+  /** Those a background agent of a hook asked for: the main conversation shows them itself (background-approvals.tsx). */
+  backgroundApprovals?: readonly PendingApproval[];
   onApprove: (toolCallId: string, decision: "allow" | "deny", origin: string[]) => Promise<void>;
   /**
    * "Move to background" on an executing tool call: the call hands its work back as a
@@ -141,6 +144,8 @@ export interface StreamRenderContext {
    * it only for a child whose records this page does not hold (agent-topology.ts childRunning).
    */
   listedSubagents?: ReadonlyMap<string, boolean>;
+  /** Opens the Agent's hooks in its settings (the line that says a background agent changed one); the line is no button if this isn't wired up. */
+  onOpenHooks?: () => void;
   /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */
   onOpenMemory?: () => void;
   /** Opens the Memory panel on this row's memory content (memory-changes card row click); rows render inert if this isn't wired up. */
@@ -787,6 +792,7 @@ export function MessageStream({
               <FindRevealContext.Provider value={revealedForFind}>
                 <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                   <MessageItems items={items} ctx={ctx} />
+                  {ctx.origin.length === 0 && <BackgroundApprovals ctx={ctx} />}
                 </ElidedBodiesContext.Provider>
               </FindRevealContext.Provider>
             </WorkspaceLinksProvider>

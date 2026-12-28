@@ -128,15 +128,6 @@ export interface HookCommand {
   trigger?: UserPromptTrigger;
 }
 
-/** One whole-number setting of a hook package, changed by the user; its scripts read the current value from `settings` on stdin. */
-export interface HookSetting {
-  default: number;
-  min: number;
-  max: number;
-  title: string;
-  titleZh?: string;
-}
-
 /** `PluginLibraryModule.hooks` — at most one per package, installed into `agent_state/hooks/<plugin>/` with a `hooks.json` generated from it. */
 export interface HookPackageContribution {
   /** `YYYY.MM.DD.N`: what an installed hooks.json is compared against. */
@@ -146,10 +137,6 @@ export interface HookPackageContribution {
   stop?: HookCommand[];
   pre_tool_use?: HookCommand[];
   user_prompt?: HookCommand[];
-  /** `true`: an Agent that carries this package runs only hook content its user agreed to, whichever package it belongs to. */
-  consent?: boolean;
-  /** The package's settings, by the name its scripts read them under. */
-  settings?: Record<string, HookSetting>;
 }
 
 /** One vault key a plugin's MCP server needs before it can connect. */

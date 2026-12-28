@@ -3,12 +3,10 @@
  * in its modal.
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
-import { hookConsentEvents } from "./hook-consent/store";
 import { PluginsPage } from "./plugins-page";
 
 @Module({
   contributes: {
-    "SessionsModule.userEvents": [{ id: "plugins.hook-consent", order: 40 }],
     "WebAppModule.pages": [
       {
         id: "plugins.list",
@@ -29,5 +27,4 @@ import { PluginsPage } from "./plugins-page";
 })
 export class PluginsModule {
   @Bind("plugins.list") list = PluginsPage;
-  @Bind("plugins.hook-consent") hookConsent = hookConsentEvents;
 }

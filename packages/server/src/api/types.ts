@@ -20,10 +20,7 @@ import type {
   ToolBindingsChangedEvent,
 } from "@prismshadow/penguin-library-model/types";
 import type { CompanyServerEvent } from "@prismshadow/penguin-library-organization/types";
-import type {
-  HookConsentChangedEvent,
-  PluginModulesChangedEvent,
-} from "@prismshadow/penguin-library-plugin/types";
+import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/types";
 import type {
   ScheduleNotification,
   SessionServerEvent,
@@ -220,7 +217,6 @@ export type ServerEvent =
   | CredentialsUpdatedEvent
   | ToolBindingsChangedEvent
   | PluginModulesChangedEvent
-  | HookConsentChangedEvent
   | CompanyServerEvent
   | BuiltinBrowserServerEvent
   | MachineServerEvent;

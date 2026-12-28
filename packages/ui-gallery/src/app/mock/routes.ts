@@ -20,7 +20,6 @@ import type {
   AgentApiSettings,
   AgentCreateResponse,
   AgentHooksResponse,
-  HookConsentView,
   AgentMcpServersResponse,
   AgentSkillsResponse,
   AgentsResponse,
@@ -2753,26 +2752,6 @@ router
     agentOf(ctx).hookCount = installed.hooks.length;
     return empty();
   })
-  .get("/api/projects/:projectId/agents/:agentId/hook-consent", (): HookConsentView => ({
-    guarded: false,
-    proposals: [],
-    packages: [],
-  }))
-  .put("/api/projects/:projectId/agents/:agentId/hook-consent", () =>
-    readOnly("turn hook consent on or off"),
-  )
-  .post("/api/projects/:projectId/agents/:agentId/hook-consent/proposals/:id/accept", () =>
-    readOnly("accept a hook change"),
-  )
-  .post("/api/projects/:projectId/agents/:agentId/hook-consent/proposals/:id/decline", () =>
-    readOnly("decline a hook change"),
-  )
-  .post("/api/projects/:projectId/agents/:agentId/hook-consent/packages/:name/undo", () =>
-    readOnly("undo a hook change"),
-  )
-  .put("/api/projects/:projectId/agents/:agentId/hook-consent/packages/:name/settings", () =>
-    readOnly("change a hook setting"),
-  )
   .post("/api/projects/:projectId/agents/:agentId/hooks/archive", () =>
     readOnly("install a hook archive"),
   )

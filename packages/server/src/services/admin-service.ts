@@ -49,7 +49,7 @@ export class AdminService implements Admin {
     });
   }
 
-  async createUser(userId: string, password: string, byProgram: boolean): Promise<UserInfo> {
+  async createUser(userId: string, password: string): Promise<UserInfo> {
     if (!USERNAME_PATTERN.test(userId)) {
       throw new HttpError(
         400,
@@ -73,7 +73,6 @@ export class AdminService implements Admin {
       createdAt: this.clock.now().toISOString(),
     };
     this.users.insert(user);
-    this.users.notePasswordSetBy(userId, byProgram);
     try {
       await this.projectService.provisionInitialProject(user, false);
     } catch (err) {
@@ -91,7 +90,7 @@ export class AdminService implements Admin {
    * first-login link exists for — so the initial flag stays off and no link is re-opened.
    * Every other user gets the flag, to be prompted to change the password their admin picked.
    */
-  async resetPassword(userId: string, password: string, byProgram: boolean): Promise<void> {
+  async resetPassword(userId: string, password: string): Promise<void> {
     if (!this.users.findById(userId)) {
       throw new HttpError(404, "user_not_found", `User does not exist: ${userId}.`);
     }
@@ -100,7 +99,6 @@ export class AdminService implements Admin {
     }
     const isSelfAdminReset = userId === ADMIN_USER_ID;
     this.users.updatePassword(userId, await this.hasher.hash(password), !isSelfAdminReset);
-    this.users.notePasswordSetBy(userId, byProgram);
     this.signOutEverywhere(userId);
   }
 
@@ -119,7 +117,7 @@ export class AdminService implements Admin {
   }
 
   /** Delete user: the built-in admin cannot be deleted; owned Projects (including data directories) are deleted along with it. */
-  async deleteUser(userId: string, byPerson = false): Promise<void> {
+  async deleteUser(userId: string): Promise<void> {
     const target = this.users.findById(userId);
     if (!target) {
       throw new HttpError(404, "user_not_found", `User does not exist: ${userId}.`);
@@ -128,7 +126,7 @@ export class AdminService implements Admin {
       throw new HttpError(409, "cannot_delete_admin", "The built-in admin cannot be deleted.");
     }
     for (const project of this.projects.listByOwner(userId)) {
-      await this.projectService.destroyProject(project.projectId, byPerson);
+      await this.projectService.destroyProject(project.projectId);
     }
     this.users.delete(userId); // project_members / ui_prefs cascade-deleted
     // The session rows went with the user row (ON DELETE CASCADE), so this is about the

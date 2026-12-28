@@ -501,9 +501,6 @@ describe("hook packages in a conversation", { timeout: 30_000 }, () => {
       ],
     });
     expect(models.status).toBe(200);
-    // These packages are written by hand, and what runs is the folder: no consent asked.
-    const consent = `/api/projects/${projectId}/agents/default_agent/hook-consent`;
-    expect((await api.put(consent, { guarded: false })).status).toBe(200);
   });
   afterEach(async () => {
     await t.deps.manager.shutdown();

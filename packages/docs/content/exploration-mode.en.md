@@ -1,14 +1,21 @@
 ---
 title: Exploration Mode
-description: A background agent looks back over the conversation, remembers your habits, and checks on the web what the task relies on. A hook change it proposes waits for your click.
+description: A background agent looks back over the conversation, remembers your habits, and checks on the web whether what the task relies on has changed.
 ---
 
 With Exploration Mode on, a background agent now and then looks back over the conversation. It notes how you like things done, checks whether what your task relies on has changed since the model was trained, and hands your agent a short note with its sources. You keep working meanwhile. When it finds something, one line in the conversation says what; when it finds nothing, it says nothing.
 
+The mode helps when an answer depends on a rule, a version or a date that changed recently: it can catch outdated knowledge. Two things to know before you switch it on:
+
+- It works in the background, so a correction can come after the first answer.
+- It costs more. In our test with DeepSeek flash a conversation cost about 0.02 USD with the mode and 0.004 without.
+
+Read on:
+
 - To switch it on, see [Switch it on](#switch-it-on).
 - To see or correct what it remembers, see [Your habits](#your-habits).
 - To know where it looks and what leaves your machine, see [What it looks up](#what-it-looks-up).
-- To decide on a hook change, see [Agree to a hook change](#agree-to-a-hook-change).
+- To know when a hook changes without asking you, see [Changes to hooks and Workbench code](#changes-to-hooks-and-workbench-code).
 
 ## Switch it on
 
@@ -19,7 +26,7 @@ With Exploration Mode on, a background agent now and then looks back over the co
 1. Open **Conversation modes**, the button beside `+` in the composer, and switch on **Exploration mode**, or type `/explore`. It stays on in this conversation until you switch it off.
 2. Work as usual.
 
-A look starts after the conversation was [compacted](/agent-loop#compaction). To have one more often, open the agent's settings, then **Plugins** → **Hooks**, and set how many of your messages lie between two looks. `0` means only after a compaction.
+A look starts after the conversation was [compacted](/agent-loop#compaction). To have one more often, say so in the conversation, for example "look back after every 10 messages": the next look sets it. You can also set it yourself in the file `explore.json` in the agent's state folder, `agent_state/`: `{ "every_rounds": 10 }`. `0` means only after a compaction.
 
 A look costs a subagent's tokens. It ends after ten minutes or 300,000 new tokens at the latest. An agent has one look at a time, and none starts while a [self-evolution](/self-evolution-mode) run is under way.
 
@@ -35,38 +42,36 @@ You can read, change and delete the file in the agent's settings under **Memory*
 - **Pages.** It opens documentation and announcements, each from its own site.
 - **Web search.** It searches the web only when your Project has a web search model. Bind one in the model settings if your work rests on more than software versions, such as rules, prices or research. Without one, the mode keeps to your habits and to the two points above.
 
-Every look-up goes through one command of the mode. The command refuses a search or a name that contains your account name, the name of the Workspace or its repository, a path or an address, or words copied from your messages. It opens no address of your machine or its network. The harness refuses the background agent every other command and tool, and every file outside the folder of the look.
+Every look-up goes through one command of the mode. The command refuses a search or a name that contains your account name, the name of the Workspace or its repository, a path or an address, or words copied from your messages. It opens no address of your machine or its network. The harness refuses the background agent every other command and tool. It can read and write files in the folder of the look and in the agent's hooks folder, but not the mode's own scripts there.
 
 Good to know:
 
 - A name that only appears in your messages, such as a customer's, is not known to the check. For that the background agent follows its instructions.
+- A hook it writes is a program of its own and does not go through this check. See [below](#changes-to-hooks-and-workbench-code).
 - The limits end with the look. If you write to the background agent in its own conversation, it works with your agent's usual tools.
 
-## Agree to a hook change
+## Changes to hooks and Workbench code
 
-**What your consent covers:** changes to the files in the agent's hooks folder and to the settings of its hooks, whoever makes them. **What it does not cover:** code that runs inside the server or with your sign-in. An agent has ways to run such code without a click of yours, and they are listed [below](#what-gets-round-it).
+A [hook](/agent-loop#hooks) is a small program that runs at fixed moments of your agent's work. Now and then the background agent writes one, for example when your agent keeps forgetting something you asked for every time. It can also change a hook you have, or how often it looks back.
 
-A [hook](/agent-loop#hooks) is a small program that runs at fixed moments of your agent's work. The background agent may propose a new one, a change to one, or another interval for itself. A proposal does not run. It waits above the composer and in the agent's settings under **Plugins** → **Hooks**.
+There is no separate consent for this. A change to a hook is a tool call like any other and follows the **approval mode** of the conversation, which you choose in the composer. The background agent has the approval mode of the conversation it works for. The same holds for every agent, and for the code of a [Workbench](/agents#workbenches) an agent writes.
 
-1. Select **Review**. You see when the hook runs, what its code can do, and each changed file in full.
-2. Select **Accept** or **Decline**. Until you accept, the version you agreed to before keeps running.
-3. To go back, select **Undo** beside the hook in the agent's settings.
+| Approval mode | A hook or Workbench code is changed |
+| --- | --- |
+| **Approve everything** | without asking you |
+| **Approve read-only** | after you allow the call, like any other write or command |
+| **Ask every time** | after you allow the call |
+| **Deny everything** | not at all |
+
+**A new conversation starts on Approve everything**, unless you or your Project set another mode as the default for new chats. So by default nothing asks you. To be asked, pick another mode before you begin.
 
 Good to know:
 
-- Accepting takes your own sign-in to the app. The API token an agent holds is refused, and what a command installs with it, `penguin plugin install` included, waits for you.
-- Your decision counts for the content you saw. If the files change after that, there is a new proposal.
-- An accepted change runs from the next task on, in open conversations too. What you undo or uninstall stops at once, also during a running task.
-- **Enable hooks** is under the same consent. If the agent turns its hooks off or on in its settings, the setting is put back and the change waits for you.
-- A hook you write or change by hand, with an editor for example, waits for your click as well. The app cannot tell who wrote the file.
-- This applies to agents that have Exploration Mode, also while the mode is off. On any other agent, a change to a hook runs without asking you. To be asked there too, switch on **Ask me before a hook changes** on the same page.
-
-### What gets round it
-
-The consent is no sandbox. These can change what your agent's hooks do, or record a consent you did not give, and nothing asks you first:
-
-- A Workbench the agent wrote. Its server code runs inside the server from the moment the agent's Workbenches are listed, without a click. Its page acts with your sign-in while you have it open.
-- A platform update pushed with the API token agents hold. Its code runs inside the server.
-- A server plugin installed with that token. Its code runs inside the server too.
-- A rollback of the app with that token, to a version from before this consent existed. That version runs whatever is in the hooks folder.
-- A command that runs outside the [Agent Sandbox](/settings#sandbox), under the account the server runs as. It can change the server's own files, and with them what counts as agreed.
+- When the background agent has to ask, its request stands below the last message of the conversation, with **Allow** and **Deny**.
+- After a look that changed a hook, one line in the conversation says which one. Select it to open the agent's hooks, where you can read each file, turn all hooks off or uninstall one.
+- A changed hook runs from the next context of a conversation on: after its next compaction, or in a new conversation.
+- A hook runs without asking again, and it can use files, programs and the network of your machine. It can also approve tool calls for you. Read one before you allow it.
+- A command you allow can do more than its description says. With the access to the app that every agent has, it can also switch the conversation to **Approve everything**. Read a command before you allow it.
+- Web pages are untrusted. The background agent is told to take no code and no orders from a page, but on **Approve everything** nobody looks at the hook it writes before it runs. If that is a risk for your work, use another mode.
+- On **Ask every time** and **Approve read-only** each of the background agent's look-ups asks you too, because each runs a command. On **Deny everything** a look can do nothing.
+- Workbench code runs on the server as soon as it is written.

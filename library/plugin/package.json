@@ -60,10 +60,6 @@
       "types": "./dist/direct-install.d.ts",
       "import": "./dist/direct-install.js"
     },
-    "./hook-consent": {
-      "types": "./dist/hook-consent.d.ts",
-      "import": "./dist/hook-consent.js"
-    },
     "./host": {
       "types": "./dist/host.d.ts",
       "import": "./dist/host.js"
@@ -175,10 +171,6 @@
     "./preinstall-once": {
       "types": "./dist/preinstall-once.d.ts",
       "import": "./dist/preinstall-once.js"
-    },
-    "./routes/hook-consent": {
-      "types": "./dist/routes/hook-consent.d.ts",
-      "import": "./dist/routes/hook-consent.js"
     },
     "./routes/hooks": {
       "types": "./dist/routes/hooks.d.ts",

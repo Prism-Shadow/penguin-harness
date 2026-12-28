@@ -1738,20 +1738,6 @@ export const en: GalleryStrings = {
       patch: "From a patch",
       diffLabel: "Changes to src/config.ts",
       patchLabel: "Changes to src/limits.ts",
-      review: "Change review",
-      reviewHint:
-        "A change laid out above an Accept and a Decline: the reason, the facts that decide it, and every file whole. A new file shows as code, a changed one as a diff; one that stays the same is only named.",
-      reviewReason: "The reply language was corrected twice, so the greeting should set it.",
-      reviewFacts: [
-        { label: "Runs", value: "with each of your messages" },
-        { label: "In its code", value: "reads environment variables" },
-      ],
-      reviewLabels: {
-        added: "New",
-        changed: "Changed",
-        removed: "Removed",
-        unchanged: "Stay as they are:",
-      },
       composer: "Markdown in the composer",
       composerHint:
         "The highlight is display only: markers stay visible and no style changes a glyph's width; what is sent, saved as a draft or recalled is the text as typed. The draft can be edited.",

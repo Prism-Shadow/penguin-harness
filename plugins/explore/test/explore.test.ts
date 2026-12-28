@@ -2,10 +2,11 @@
  * Exploration mode's scripts, run as the harness runs them: JSON on stdin, an answer on stdout,
  * and the files of an Agent on disk around them.
  *
- * - A look starts after the conversation was compacted, or after the number of messages the user
+ * - A look starts after the conversation was compacted, or after the number of messages that was
  *   set, and only with the mode on. None starts while another look or an evolution run is under way
  *   on the Agent, nor after a Task that was cut off.
  * - What a look found reaches the user as one line, once, and the Agent once, with the next message.
+ * - What a look changed in the Agent's hooks reaches the user as one line too, read off the disk.
  * - A habit takes two messages of the user or a rule they state; nothing personal is kept.
  * - A search that names the user, their work or their words does not go out, and an address of
  *   this machine or its network is not read.
@@ -94,8 +95,8 @@ function look(n: number, ...args: string[]) {
 /** Pages look `n` has come across. */
 const seen = (n: number, ...urls: string[]) =>
   fs.appendFileSync(
-    path.join(scratchpad(), "explore", `look-${n}`, "log.jsonl"),
-    `${JSON.stringify({ urls })}\n`,
+    path.join(scratchpad(), "explore", `look-${n}`, "seen.txt"),
+    `${urls.join("\n")}\n`,
   );
 
 /** A conversation that was just compacted, with look 1 under way. */
@@ -128,20 +129,22 @@ describe("when a look starts", () => {
     expect(decision).toBeUndefined();
     expect(subagent.max_seconds).toBeGreaterThan(0);
     expect(subagent.max_tokens).toBeGreaterThan(0);
-    // The harness holds it to this command and these folders.
+    // The harness holds it to this command and to its folder and the hooks, without its own scripts.
     const dir = path.join(scratchpad(), "explore", "look-1");
-    expect(subagent.only).toMatchObject({ read_dir: dir, write_dir: path.join(dir, "out") });
+    const hooks = path.join(agent, "agent_state", "hooks");
+    expect(subagent.only.write_dirs).toEqual([path.join(dir, "out"), hooks]);
+    expect(subagent.only.sealed_dirs).toEqual([HOOKS]);
     expect(subagent.only.command).toContain(dir);
     task(2, "fourth");
     expect(stop(2).subagent).toBeUndefined();
   });
 
-  it("after the number of messages the user set", () => {
-    const settings = { every_rounds: 2 };
+  it("after the number of messages the Agent State has set", () => {
+    write(path.join(agent, "agent_state", "explore.json"), JSON.stringify({ every_rounds: 2 }));
     task(1, "first");
-    expect(stop(1, { settings })).toBeUndefined();
+    expect(stop(1)).toBeUndefined();
     task(1, "second");
-    expect(stop(1, { settings }).subagent).toBeDefined();
+    expect(stop(1).subagent).toBeDefined();
   });
 
   it("not with the mode off, nor after a Task that was cut off", () => {
@@ -211,18 +214,72 @@ describe("what becomes of a look", () => {
     }
   });
 
-  it("refuses a note that rests on one page without saying so, and one from another folder", () => {
+  it("takes no note from another folder", () => {
     compacted("which database");
-    const dir = path.join(scratchpad(), "explore", "look-1");
-    const pages = ["https://sqlite.org/wal.html", "https://sqlite.org/faq.html"];
-    seen(1, ...pages);
-    const done = (note: string) => look(1, "done", "--headline", "WAL", "--note", note).ok;
-    write(path.join(dir, "out", "note.md"), `WAL needs a local disk. ${pages[0]}`);
-    expect(done("note.md")).toBe(false);
-    write(path.join(root, "note.md"), `WAL needs a local disk. ${pages.join(" ")}`);
-    expect(done(path.join(root, "note.md"))).toBe(false);
-    write(path.join(dir, "out", "note.md"), `WAL needs a local disk. ${pages.join(" ")}`);
-    expect(done("note.md")).toBe(true);
+    const page = "https://sqlite.org/wal.html";
+    seen(1, page);
+    write(path.join(root, "note.md"), `WAL needs a local disk. ${page}`);
+    const file = path.join(root, "note.md");
+    expect(look(1, "done", "--headline", "WAL", "--note", file).ok).toBe(false);
+  });
+});
+
+describe("a change to how the Agent works", () => {
+  const CHILD = "2026-12-27-11-00-00-abcdef";
+  const hook = (name: string, file: string) => path.join(agent, "agent_state", "hooks", name, file);
+  /** The background agent's Session, as its Trace shows what it asked to write. */
+  const asked = (...files: string[]) =>
+    write(
+      path.join(agent, "traces", "2026-12-27", `${CHILD}_001.jsonl`),
+      files
+        .map((file_path) => ({ name: "write_file", arguments: JSON.stringify({ file_path }) }))
+        .map((payload) => `${JSON.stringify({ type: "model_msg", payload })}\n`)
+        .join(""),
+    );
+  /** The event the harness records for the answer that started look 1. */
+  const spawned = () =>
+    record(2, { type: "hook", hook: "stop", output: { look: 1, session_id: CHILD } });
+  const told = () => stop(2, { wake: true })?.output;
+
+  it("is told to the user in one line, once: the hook it wrote, and none it was refused", () => {
+    write(hook("theirs", "hooks.json"), "{}");
+    compacted("hello");
+    spawned();
+    const manifest = hook("say-date", "hooks.json");
+    asked(manifest, hook("theirs", "hooks.json"), "/elsewhere/file");
+    write(manifest, JSON.stringify({ description: "Tells the date" }));
+    look(1, "done");
+    expect(told()).toEqual({ look: 1, hooks_changed: "say-date (Tells the date)" });
+    expect(told()).toBeUndefined();
+  });
+
+  it("does not claim a hook that somebody else wrote meanwhile", () => {
+    compacted("hello");
+    spawned();
+    write(hook("mine", "hooks.json"), "{}");
+    look(1, "done");
+    expect(told()).toBeUndefined();
+  });
+
+  it("tells of what a look changed that was cut off", () => {
+    compacted("hello");
+    spawned();
+    const manifest = hook("say-date", "hooks.json");
+    asked(manifest);
+    write(manifest, "{}");
+    const state = path.join(scratchpad(), "explore", "look-1", "look.json");
+    const begun = JSON.parse(fs.readFileSync(state, "utf8"));
+    write(state, JSON.stringify({ ...begun, started: new Date(0).toISOString() }));
+    expect(told().hooks_changed).toBe("say-date");
+  });
+
+  it("sets how often it looks back, and says so", () => {
+    compacted("look back after every message");
+    expect(look(1, "every", "1").ok).toBe(true);
+    look(1, "done");
+    expect(told().hooks_changed).toContain("0 → 1");
+    task(2, "more");
+    expect(stop(2).subagent).toBeDefined();
   });
 });
 

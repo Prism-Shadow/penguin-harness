@@ -90,11 +90,6 @@ export interface AgentCreation {
   archive?: AgentPackage;
   /** Who creates it, for the `plugins`' server modules (PRFC-0031). */
   actor?: ModuleActor | null;
-  /**
-   * A person signed in here creates it (auth's `byPerson`). Without it, an Agent that takes the
-   * id of one whose hooks needed the user's consent starts with nothing agreed to.
-   */
-  byPerson?: boolean;
 }
 
 /** AgentConfig: the mechanism AgentConfigService implements. */

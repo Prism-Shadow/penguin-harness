@@ -1,5 +1,3 @@
-import type { HookSetting } from "@prismshadow/penguin-core";
-import type { IconRef } from "@prismshadow/penguin-library-http/types";
 import type { PenguinCompatibility } from "@prismshadow/penguin-core/plugin-index";
 
 /**
@@ -51,74 +49,7 @@ export interface HookItem {
   icon?: IconRef;
 }
 
-/** What a hook package's code gives away about itself (a reading aid, not a limit). `approvals` = it can let a tool call through without asking; `unseen` = it may run code that is not in the package. */
-export type HookTouch = "approvals" | "programs" | "network" | "writes" | "environment" | "unseen";
-
-/** `replaced` = a later proposal for the package, or a change by the user, took its place. */
-export type HookProposalStatus = "pending" | "accepted" | "declined" | "replaced";
-
-/** A change to an Agent's hooks that waits for the user, or was decided by them (PRFC-0058). */
-export interface HookProposalItem {
-  id: string;
-  /** Hook package name. */
-  package: string;
-  /** `off` / `on`: no package but the switch for all the Agent's hooks. */
-  kind: "add" | "change" | "remove" | "off" | "on";
-  /** The proposer's own words; empty strings when `found`. */
-  says: { title: string; why: string };
-  /** Nobody proposed it: the server found it in the Agent's hooks folder. */
-  found: boolean;
-  /** What Accept sends back: the content shown, and the one it replaces. */
-  hash: string;
-  baseHash: string;
-  runs: { stop: boolean; preToolUse: boolean; userPrompt: boolean };
-  touches: HookTouch[];
-  /** Every file of the package, before and after; for one decided already, `after` alone. */
-  files: { path: string; before?: string; after?: string }[];
-  /** The settings it changes. */
-  settings: { name: string; title: string; titleZh?: string; from?: number; to: number }[];
-  /** The conversation it says it came from. */
-  sessionId?: string;
-  status: HookProposalStatus;
-  createdAt: string;
-  decidedAt?: string;
-}
-
-/** A hook package whose content the user agreed to. */
-export interface AgreedHookItem {
-  name: string;
-  /** What Undo sends back. */
-  hash: string;
-  /** False when its removal is what was agreed to last. */
-  installed: boolean;
-  changedAt: string;
-  canUndo: boolean;
-  /** The folder holds another version that cannot be shown in full, so it is not offered: why. */
-  problem?: string;
-  settings: (HookSetting & { name: string; value: number })[];
-}
-
-/** GET …/agents/:a/hook-consent. */
-export interface HookConsentView {
-  /** Whether this Agent runs only hook content its user agreed to. */
-  guarded: boolean;
-  /** The waiting ones first, then the last ones decided. */
-  proposals: HookProposalItem[];
-  packages: AgreedHookItem[];
-}
-
-/** POST …/agents/:a/hook-consent/proposals. */
-export interface HookProposalResponse {
-  id: string;
-}
-
-/** A change around an Agent's hook consent: whoever shows it reads it again. */
-export interface HookConsentChangedEvent {
-  type: "hook_consent_changed";
-  projectId: string;
-  agentId: string;
-}
-
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
 export type { IconRef };
 
 /**

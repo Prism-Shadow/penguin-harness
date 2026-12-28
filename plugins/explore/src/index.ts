@@ -6,9 +6,8 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
  * and on no other. `hooks/stop.mjs` starts a background agent after the conversation was
  * compacted, or every so many messages (`every_rounds`); `hooks/note.mjs` hands what it found to
  * the Agent with the user's next message; `hooks/look.mjs` is the one tool the background agent
- * works through. `consent` puts the hooks of an Agent that carries this package under its user's
- * consent: what the background agent proposes to change there waits for their click. That is no
- * sandbox; code that runs inside the server gets round it (docs, exploration-mode).
+ * works through. A hook the background agent writes takes the approval mode of the conversation,
+ * as every other tool call does.
  * Data only: the class has no body and the package no entry point; `build` writes this literal
  * into `ifaces.json`.
  */
@@ -21,7 +20,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Exploration Mode",
         titleZh: "探索模式",
         descriptionZh:
-          "后台智能体不时回看对话：记下你的习惯，核对手头任务依赖的版本和文档有没有变化，把有用的发现附在你的下一条消息后面交给智能体。它也可以提议改动钩子，提议会等你点同意；这项同意不是沙盒，管不到智能体写的工作台等在服务端里运行的代码。搜索网页需要项目绑定联网搜索模型；没有时只查版本、发布说明和文档。",
+          "后台智能体不时回看对话：记下你的习惯，并核对任务依赖的版本、规则和日期最近有没有变化。更正可能晚于第一个回答，也会多用一些 Token。它可以改动钩子，按对话的审批模式处理。搜索网页需要项目绑定联网搜索模型。",
         shortDescription:
           "Notes your habits and checks what your task relies on. Web search needs a search model.",
         shortDescriptionZh: "记下你的习惯，核对任务依赖的信息。搜索网页需要项目绑定联网搜索模型。",
@@ -46,21 +45,10 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.hooks": [
       {
         id: "explore.hooks",
-        version: "2026.12.28.1",
+        version: "2026.12.29.1",
         path: "hooks",
         user_prompt: [{ command: "note.mjs", timeout: 15 }],
         stop: [{ command: "stop.mjs", timeout: 60 }],
-        consent: true,
-        settings: {
-          every_rounds: {
-            default: 0,
-            min: 0,
-            max: 50,
-            title:
-              "Exploration mode also looks back after this many messages (0 = only after a compaction)",
-            titleZh: "探索模式每隔多少条消息也回看一次（0 = 只在压缩对话之后）",
-          },
-        },
       },
     ],
   },

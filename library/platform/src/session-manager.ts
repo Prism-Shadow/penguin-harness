@@ -99,7 +99,6 @@ import type {
   HostedSubagentAccess,
   CompactAvailability,
   ControlEnvContext,
-  HostedHook,
   AgentAssembly,
   AmspRecord,
   ProjectConfig,
@@ -115,7 +114,6 @@ import type {
   ToolDetachResult,
 } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
-import type { HookConsent } from "@prismshadow/penguin-library-plugin/hook-consent";
 import { agentNoProxy, cliShimDir } from "./agent-env.js";
 import {
   HttpError,
@@ -4868,8 +4866,6 @@ export abstract class SessionEnv {
   /** The directories at the FRONT of every command's PATH: the harness's own CLI shim (see CreateAgentOptions.pathPrepend). */
   abstract pathPrepend(): string[];
   abstract confineSpawn(ctx: ControlEnvContext): SpawnConfiner | null;
-  /** The hook packages a context runs where the user's consent decides them (see CreateAgentOptions.hostedHooks). */
-  abstract hostedHooks(agent: { projectId: string; agentId: string }): Promise<HostedHook[] | null>;
 }
 
 @Module({
@@ -4908,8 +4904,6 @@ export class SessionsModule {
   @Use() private readonly messagingRepo!: MessagingBindings;
   /** Company-mode caches: which organization owns a Session (read at every command spawn). */
   @Use() private readonly orgCache!: OrgCache;
-  /** What an Agent's hooks run, where the user's consent decides it. */
-  @Use() private readonly hookConsent!: HookConsent;
   @Provide() manager!: Sessions;
   @Provide() sessionService!: SessionServiceIface;
   @Provide() env!: SessionEnv;
@@ -5002,7 +4996,6 @@ export class SessionsModule {
           },
           agentWritableRoots(config.root, ctx.projectId, ctx.agentId),
         ),
-      hostedHooks: (agent) => this.hookConsent.hostedHooks(agent),
     };
 
     const notifyProjectUsers = (projectId: string, event: SessionServerEvent): void =>
@@ -5036,7 +5029,6 @@ export class SessionsModule {
         controlEnv: env.controlEnv,
         pathPrepend: env.pathPrepend,
         confineSpawn: env.confineSpawn,
-        hostedHooks: env.hostedHooks,
         assembly,
       });
     };

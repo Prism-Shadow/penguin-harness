@@ -31,7 +31,6 @@ import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting
 import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
-import type { HookConsent } from "@prismshadow/penguin-library-plugin/hook-consent";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import { ProjectRuns, ProjectService } from "@prismshadow/penguin-library-project/project-service";
 
@@ -54,7 +53,6 @@ export class ProjectServiceProvider {
   @Use() private readonly schedules!: Schedules;
   /** Company-mode caches: a destroyed Project takes its organization projections with it. */
   @Use() private readonly orgCache!: OrgCache;
-  @Use() private readonly hookConsent!: HookConsent;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   /** What destroying a Project needs of the session runtime — declared at the consumer. */
   @Use() private readonly manager!: ProjectRuns;
@@ -87,7 +85,6 @@ export class ProjectServiceProvider {
       errorRecorder: this.errorRecorder,
       schedules: this.schedules,
       orgCache: this.orgCache,
-      hookConsent: this.hookConsent,
       projectConfig: this.projectConfig,
       manager: this.manager,
       traceIndex: this.traceIndex,
@@ -110,12 +107,7 @@ export class ProjectServiceProvider {
       },
       pluginModules: this.pluginModules,
       appSeeds: this.appSeeds,
-      provisionAgents: async (opts: { root: string; projectId: string }) => {
-        const agentIds = await provisionProjectAgents(opts);
-        // What an Agent is made with is what counts as agreed, not what a program adds before its first run.
-        for (const agentId of agentIds) await this.hookConsent.view(opts.projectId, agentId);
-        return agentIds;
-      },
+      provisionAgents: provisionProjectAgents,
     });
     this.ProjectLifecycle = this.ProjectService;
   }
