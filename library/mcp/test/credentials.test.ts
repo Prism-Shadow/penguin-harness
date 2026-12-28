@@ -16,6 +16,7 @@
  * - Given a server that answers from the private network where it was a public one at the sign-in,
  *   that one renewal goes there too, and nothing of it is stored; one that still answers publicly
  *   opens nothing, and neither does the sign-out after a private answer.
+ * - Given a credential for a plain http address on the internet, its token is not handed out.
  * - Signing out, and an entry that is gone or has another address, drops what is remembered of the
  *   server's tools.
  * - Given invalid_grant, a refused new token, or an expired token without a refresh token, the
@@ -318,6 +319,7 @@ describe("an answer that comes late", () => {
 });
 
 describe("where the server is", () => {
+  let scheme = "https";
   const contacted: string[] = [];
   const resolved: string[] = [];
   const reach = () => world.repo.get(world.ref())!.reach;
@@ -354,7 +356,7 @@ describe("where the server is", () => {
             }),
         }),
     });
-    const url = `http://mcp.corp.example:${port}/mcp`;
+    const url = `${scheme}://mcp.corp.example:${port}/mcp`;
     world.entries = [{ name: "mail", config: { url } }];
     // As a sign-in from outside left it: the same server, seen at a public address.
     const metadata = {
@@ -419,6 +421,17 @@ describe("where the server is", () => {
     await new Promise((done) => setTimeout(done, 20));
     expect(contacted).toEqual(["mcp.corp.example", "sso.corp.example"]);
     expect(world.repo.get(ref)).toBeUndefined();
+  });
+
+  it("hands out no token for a plain http address on the internet", async () => {
+    scheme = "http";
+    const ref = await away(() => "93.184.216.34");
+    scheme = "https";
+    expect(await world.credentials.token(ref)).toBeUndefined();
+    expect(world.credentials.identity(ref)).toBe("nobody");
+    expect(await world.credentials.refused(ref, { token: "old" })).toBe(false);
+    expect(contacted).toEqual([]);
+    expect(await world.state()).toBe("sign_in");
   });
 
   it("stays public for a server that answers publicly", async () => {

@@ -17,6 +17,7 @@ Agent 可以登录需要 OAuth 的 `http` 与 `sse` MCP Server。Project owner �
 - 条目自带客户端密钥（`oauth.client_secret`）时，还需要写 `oauth.issuer`；密钥只发往这个登录服务。
 - 访问权限会自动续期。需要重新登录或更多权限时，行上会显示。
 - 按需使用的 Server 从下一次调用起就使用新的登录。退出登录后，原账户能看到的工具不再能搜到。
+- 地址为 `http://` 的 Server 只有在本机或内网中才能登录，其他情况会提示改用 `https://` 地址。
 - `penguin agent mcp ls` 与 `logout` 列出登录状态和退出登录。
 - 修改 Server 的 URL 或移除 Server，会让 Agent 退出登录。
 - token 保存在服务器的数据库中，不出现在导出文件、API 响应、Trace 或工具结果里。

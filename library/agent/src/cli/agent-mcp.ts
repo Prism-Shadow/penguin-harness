@@ -164,11 +164,14 @@ export function registerAgentMcpCommands(agent: Command, t: AgentMessages): void
     .action(async (name: string, opts: AgentMcpOpts) => {
       const { client, path, ref } = await connect(opts);
       await asPerson(t, async () => {
-        const started = await client.request<StartAnswer>(
-          "POST",
-          `${path}/servers/${enc(name)}/start`,
-          { mode: opts.paste === true ? "manual" : "callback" },
-        );
+        const started = await client
+          .request<StartAnswer>("POST", `${path}/servers/${enc(name)}/start`, {
+            mode: opts.paste === true ? "manual" : "callback",
+          })
+          .catch((err: unknown) => {
+            const code = err instanceof ApiError ? err.code.replace(/^mcp_oauth_/, "") : "";
+            throw Object.hasOwn(t.agent.mcpErrors, code) ? new Error(t.agent.mcpErrors[code]) : err;
+          });
         // On stderr, so that stdout holds the outcome alone.
         const { authorizationHost, serverHost, scopes, authorizeUrl, mode } = started;
         process.stderr.write(

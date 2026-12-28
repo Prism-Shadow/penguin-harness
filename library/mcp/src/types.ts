@@ -75,6 +75,8 @@ export type McpSignInErrorCode =
   | "issuer_needed"
   /** The authorization server refused to register this installation. */
   | "registration_refused"
+  /** The entry's address is plain http and leads out of the private network: a token could be read on its way. */
+  | "https_needed"
   /** An address in the flow is not one this server may contact. */
   | "unsafe_address"
   | "unreachable"

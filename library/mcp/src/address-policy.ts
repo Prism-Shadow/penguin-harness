@@ -132,14 +132,23 @@ export function policyFor(entryUrl: string, reach?: Reach): AddressPolicy {
 
 /**
  * Takes in where the entry's own server answered from. It is a private one only as long as every
- * answer came from a private address; one public answer settles it for good.
+ * answer came from a private address or from this machine; one public answer settles it for good.
+ * A name never opens this machine to its neighbours: that takes an address spelled out.
  */
 export function learnReach(policy: AddressPolicy, zones: readonly Zone[]): void {
   if (policy.literal || zones.length === 0) return;
-  const isPrivate = zones.every((zone) => zone === "private");
+  const isPrivate = zones.every((zone) => zone === "private" || zone === "loopback");
   if (!isPrivate) policy.reach = "public";
   else if (!policy.settled) policy.reach = "private";
   policy.settled = true;
+}
+
+/**
+ * Whether what is sent to the entry's own server could be read on its way: plain http, and not
+ * known to stay on this machine or in the private network. Such a server gets no credential.
+ */
+export function isInClear(entryUrl: string, { reach }: Pick<AddressPolicy, "reach">): boolean {
+  return new URL(entryUrl).protocol === "http:" && reach === "public";
 }
 
 /** Whether the policy admits an address of this zone. */
@@ -152,13 +161,14 @@ export function admits(policy: AddressPolicy, zone: Zone): boolean {
 
 /**
  * Whether a URL may be contacted, before anything is resolved: https, or plain http to a local
- * address when the entry itself is a spelled-out local one; no user info; and no literal address
- * outside the policy. A name's addresses are judged when the connection is made.
+ * address when the entry itself is a spelled-out local one, or to the entry's own server once that
+ * was seen to be local; no user info; and no literal address outside the policy. A name's
+ * addresses are judged when the connection is made.
  */
 export function admitsUrl(policy: AddressPolicy, target: URL): boolean {
   if (target.username !== "" || target.password !== "") return false;
   if (target.protocol !== "https:" && target.protocol !== "http:") return false;
-  if (target.origin === policy.ownOrigin) return true;
+  if (target.origin === policy.ownOrigin) return !isInClear(target.href, policy);
   const zone = zoneOfHost(target.hostname);
   if (target.protocol === "http:" && (!policy.literal || zone === null || zone === "public")) {
     return false;

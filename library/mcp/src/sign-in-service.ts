@@ -22,7 +22,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
-import { zoneOfHost, type AddressPolicy } from "./address-policy.js";
+import { isInClear, zoneOfHost, type AddressPolicy } from "./address-policy.js";
 import { storedTokens, type McpCredentialsService } from "./credentials-service.js";
 import { configuredClient, entryTag, type McpEntry } from "./entry.js";
 import { GuardedFetch, type FetchFn } from "./guarded-fetch.js";
@@ -121,6 +121,8 @@ const START_MESSAGES: Partial<Record<McpSignInError["code"], string>> = {
   client_id_needed:
     "The authorization server registers no clients. Register one there and set oauth.client_id on the entry.",
   registration_refused: "The authorization server refused to register this installation.",
+  https_needed:
+    "The server's address starts with http://, so the access token would travel unencrypted. Use its https:// address in the entry; plain http is accepted only on this machine or in a private network.",
   unsafe_address: "The sign-in leads to an address that this server may not contact.",
   unreachable: "The server could not be reached.",
 };
@@ -208,7 +210,7 @@ export class McpSignInService implements McpSignIn {
       headers.set("accept", "application/json, text/event-stream");
       const post = entry.transport === "http";
       if (post) headers.set("content-type", "application/json");
-      const response = await this.fetch.for(policy, { headersOnly: true })(entry.url, {
+      const response = await this.fetch.for(policy, { probe: true })(entry.url, {
         method: post ? "POST" : "GET",
         headers,
         ...(post ? { body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) } : {}),
@@ -300,6 +302,7 @@ export class McpSignInService implements McpSignIn {
     const policy = this.fetch.policy(entry.url);
     const seen = await this.probe(ref, entry, policy);
     if (seen.answer === "silent") throw new McpSignInError("unreachable");
+    if (isInClear(entry.url, policy)) throw new McpSignInError("https_needed");
     const fetchFn = this.fetch.for(policy);
     const authorization = await discover(entry, seen.resourceMetadataUrl, fetchFn);
     const { metadata } = authorization;

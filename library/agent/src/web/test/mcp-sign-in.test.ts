@@ -207,6 +207,14 @@ describe("signing in", () => {
     expect(dialogText()).toContain("issuer: https://login.example");
   });
 
+  it("a server at a plain http address is told to use https, with nothing to report", async () => {
+    answer = (r) =>
+      r.path.endsWith("/start") ? apiError(422, "mcp_oauth_https_needed") : undefined;
+    await show();
+    await click(button(t.signIn));
+    await waitFor(() => dialogText().includes(t.errors.https_needed));
+  });
+
   it("says why a new sign-in is needed", async () => {
     state = { name: "mail", state: "sign_in_again" };
     await show();

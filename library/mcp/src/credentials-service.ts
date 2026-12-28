@@ -16,7 +16,7 @@
 import { computeScopeUnion, refreshAuthorization } from "@modelcontextprotocol/client";
 import type { OAuthTokens } from "@modelcontextprotocol/client";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
-import type { AddressPolicy } from "./address-policy.js";
+import { isInClear, type AddressPolicy } from "./address-policy.js";
 import { canonicalUrl, configuredClient, sameIssuer, type McpEntry } from "./entry.js";
 import { GuardedFetch, REFRESH_TIMEOUT_MS, UnsafeAddressError } from "./guarded-fetch.js";
 import { McpCredentials } from "./mcp.js";
@@ -126,6 +126,8 @@ export class McpCredentialsService implements McpCredentials {
   private bound(ref: McpServerRef): McpCredentialRow | undefined {
     const row = this.stored(ref);
     if (row === undefined || row.serverUrl !== canonicalUrl(ref.url)) return undefined;
+    // No sign-in is made for such an address; should there be one, its token stays here.
+    if (isInClear(row.serverUrl, row)) return undefined;
     return ref.issuer !== undefined && !sameIssuer(ref.issuer, row.issuer) ? undefined : row;
   }
 
@@ -440,7 +442,7 @@ export class McpCredentialsService implements McpCredentials {
     } catch (err) {
       if (!(err instanceof UnsafeAddressError)) throw err;
       const policy = this.fetch.policy(row.serverUrl);
-      await this.fetch.for(policy, { headersOnly: true })(row.serverUrl);
+      await this.fetch.for(policy, { probe: true })(row.serverUrl);
       if (policy.reach === row.reach) throw err;
       return this.refreshFrom(policy, row);
     }

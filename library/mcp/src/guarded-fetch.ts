@@ -108,19 +108,27 @@ export class GuardedFetch {
     return policyFor(entryUrl, reach);
   }
 
-  /** A fetch for one entry's sign-in. `headersOnly` drops the body, for a stream that never ends. */
-  for(policy: AddressPolicy, options: { timeoutMs?: number; headersOnly?: boolean } = {}): FetchFn {
+  /**
+   * A fetch for one entry's sign-in. `probe` is for asking the entry's own server whether it wants
+   * one: nothing secret is sent, so it goes to plain http wherever that is, and the body, which
+   * may be a stream that never ends, is dropped.
+   */
+  for(policy: AddressPolicy, options: { timeoutMs?: number; probe?: boolean } = {}): FetchFn {
     return async (input, init) => {
       const url = new URL(input);
-      if (!admitsUrl(policy, url)) throw new UnsafeAddressError();
       const own = url.origin === policy.ownOrigin;
+      const probe = own && options.probe === true;
+      if (!probe && !admitsUrl(policy, url)) throw new UnsafeAddressError();
+      const isPlain = url.protocol === "http:" && !probe;
       let zones: Zone[] = [];
       const dispatcher = this.openDispatcher((hostname, asked, callback) => {
         this.lookup(hostname).then(
           (found) => {
-            const usable = found.filter(
-              ({ address }) => own || admits(policy, zoneOfAddress(address)),
-            );
+            const usable = found.filter(({ address }) => {
+              const zone = zoneOfAddress(address);
+              if (isPlain && zone !== "private" && zone !== "loopback") return false;
+              return own || admits(policy, zone);
+            });
             if (own && hostname === url.hostname) {
               zones = usable.map(({ address }) => zoneOfAddress(address));
             }
@@ -144,7 +152,7 @@ export class GuardedFetch {
           dispatcher: dispatcher as never,
         });
         learnReach(policy, zones);
-        const bodiless = options.headersOnly === true || [204, 205, 304].includes(response.status);
+        const bodiless = options.probe === true || [204, 205, 304].includes(response.status);
         const body = bodiless ? null : await readBody(response);
         return new Response(body, { status: response.status, headers: response.headers });
       } catch (err) {

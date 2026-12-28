@@ -1,5 +1,6 @@
 /** One Agent with MCP entries, its sign-in routes mounted as the server mounts them, and a clock. */
 import { Hono } from "hono";
+import { Agent } from "undici";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { MCPServerConfig } from "@prismshadow/penguin-core";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -20,6 +21,22 @@ import type {
 
 const ORIGIN = "http://127.0.0.1:7364";
 let worlds = 0;
+
+/** Every name is answered with `address`; whatever is admitted is connected to on this machine. */
+export function answeredWith(address: () => string): GuardedFetchOptions {
+  return {
+    lookup: async () => [{ address: address(), family: 4 }],
+    openDispatcher: (resolve) =>
+      new Agent({
+        connect: {
+          lookup: ((host: string, options: object, done: (...a: unknown[]) => void) =>
+            resolve(host, options, (err) =>
+              err !== null ? done(err, "") : done(null, [{ address: "127.0.0.1", family: 4 }]),
+            )) as never,
+        },
+      }),
+  };
+}
 
 export class McpWorld {
   readonly db = openDatabase(":memory:");

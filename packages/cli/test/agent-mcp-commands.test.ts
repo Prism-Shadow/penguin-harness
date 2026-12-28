@@ -5,7 +5,7 @@
  * - `ls` asks the servers nothing is known about and prints each one's state, the host the
  *   approval came from and who signed in; `--json` prints the answer as it came.
  * - `login` says on which host the approval is asked for before the address, waits until the
- *   server knows the outcome, and prints it; a refusal exits 1 with the reason.
+ *   server knows the outcome, and prints it; a refusal, also of the start, exits 1 with the reason.
  * - With `--paste` the address comes from stdin; one that isn't this sign-in's is said, and the
  *   next line is tried. Input that ends without one exits 1.
  * - `logout` signs out. Without a person's sign-in, login and logout say what to run.
@@ -135,6 +135,15 @@ describe("penguin agent mcp", () => {
     stdin("");
     expect(await cli(["agent", "mcp", "login", "mail", "--paste", ...AGENT])).toBe(1);
     expect(err()).toContain(t.mcpNoAddress());
+  });
+
+  it("a server at a plain http address is told to use https", async () => {
+    server.mcpOAuth = () => ({
+      status: 422,
+      body: { error: { code: "mcp_oauth_https_needed", message: "…" } },
+    });
+    expect(await cli(["agent", "mcp", "login", "mail", ...AGENT])).toBe(1);
+    expect(err()).toContain(t.mcpErrors["https_needed"]);
   });
 
   it("logout signs out, and says what to run without a person's sign-in", async () => {

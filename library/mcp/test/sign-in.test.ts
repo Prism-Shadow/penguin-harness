@@ -14,12 +14,14 @@
  *   HEAD, with a foreign state, or for an entry that was edited meanwhile.
  * - No code is sent when `iss` is wrong or was promised and is missing; that answer's error is not
  *   told either.
+ * - No sign-in starts for a server at a plain http address on the internet, whose token could be
+ *   read on its way; one in the private network or without a sign-in is as good as any.
  * - No person is sent on without PKCE, for another server's metadata, or to a page that isn't safe.
  * - No member, local API token or stranger starts, finishes or ends a sign-in.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
-import { McpWorld } from "./world.js";
+import { answeredWith, McpWorld } from "./world.js";
 
 let as: FakeAuthorizationServer;
 let mcp: FakeMcpServer;
@@ -149,6 +151,42 @@ describe("the page the person is sent to", () => {
     as.metadata = metadata;
     mcp.resourceMetadata = resource;
     expect(await refusal()).toEqual({ status: 422, code: `mcp_oauth_${code}` });
+  });
+});
+
+describe("a server at a plain http address by name", () => {
+  /** The same server under a name that is answered with `address`. */
+  function named(address: string): void {
+    world.close();
+    world = new McpWorld(answeredWith(() => address));
+    const url = `http://mcp.named:${new URL(mcp.url).port}/mcp`;
+    world.entries = [{ name: "mail", config: { url } }];
+    mcp.resourceMetadata = { resource: url };
+  }
+
+  it("on the internet is asked for no more than whether it wants a sign-in", async () => {
+    named("93.184.216.34");
+    expect(await world.state(true)).toBe("sign_in");
+    const res = await world.request("POST", "/servers/mail/start", {});
+    expect(res.status).toBe(422);
+    const { error } = (await res.json()) as { error: { code: string; message: string } };
+    expect(error.code).toBe("mcp_oauth_https_needed");
+    expect(error.message).toContain("https://");
+    expect(mcp.asked("/.well-known")).toEqual([]);
+    expect(as.seen).toEqual([]);
+  });
+
+  it("on the internet stays usable where it wants no sign-in", async () => {
+    named("93.184.216.34");
+    mcp.guarded = false;
+    expect(await world.state(true)).toBe("not_needed");
+  });
+
+  it.each(["10.0.0.5", "127.0.0.1"])("at %s is asked how to sign in", async (address) => {
+    named(address);
+    // The authorization server of this test is on this machine by http, where no name may lead.
+    expect(await refusal()).toEqual({ status: 422, code: "mcp_oauth_unsafe_address" });
+    expect(mcp.asked("/.well-known").length).toBeGreaterThan(0);
   });
 });
 

@@ -7,6 +7,8 @@
  *   a cloud metadata service never.
  * - Given a server whose name is answered with a private address now and a public one then, the
  *   private network stays closed: only a server that itself answers from there opens it.
+ * - Plain http is used only where the address is local: spelled out, or a name's that answered from
+ *   there. On the internet an entry's own server is only asked whether it wants a sign-in.
  * - The entry's own headers go to the MCP server and to nobody else.
  * - An endless or huge answer ends.
  */
@@ -17,13 +19,14 @@ import { Agent } from "undici";
 import { admitsUrl, learnReach, policyFor, zoneOfAddress } from "../src/address-policy.js";
 import { GuardedFetch, UnreachableError, UnsafeAddressError } from "../src/guarded-fetch.js";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
-import { McpWorld } from "./world.js";
+import { answeredWith, McpWorld } from "./world.js";
 
 const names: Record<string, string> = {
   "mcp.example": "93.184.216.34",
   "rebound.example": "127.0.0.1",
   "metadata.example": "169.254.169.254",
   "mcp.corp": "10.0.0.5",
+  "mcp.here": "127.0.0.1",
 };
 const lookup = async (host: string) => [{ address: names[host] ?? "93.184.216.34", family: 4 }];
 
@@ -70,6 +73,14 @@ describe("addresses", () => {
     ["http://192.168.1.5/mcp", "https://169.254.169.254/", false],
     ["https://mcp.corp/mcp", "https://10.0.0.6/", true],
     ["https://mcp.corp/mcp", "http://10.0.0.6/", false],
+    ["http://mcp.example/mcp", "http://mcp.example/revoke", false],
+    ["http://93.184.216.34/mcp", "http://93.184.216.34/revoke", false],
+    ["http://mcp.example/mcp", "https://login.example/", true],
+    ["http://unasked.example/mcp", "http://unasked.example/revoke", false],
+    ["http://mcp.corp/mcp", "http://mcp.corp/revoke", true],
+    ["http://mcp.corp/mcp", "http://10.0.0.6/", false],
+    ["http://mcp.here/mcp", "http://mcp.here/revoke", true],
+    ["http://mcp.here/mcp", "https://127.0.0.1/", false],
   ])("a server at %s may lead to %s: %s", async (entry, target, allowed) => {
     const policy = policyFor(entry);
     const known = names[new URL(entry).hostname];
@@ -147,15 +158,30 @@ describe("the connection", () => {
         }),
     });
     const { port } = new URL(origin);
-    const fetchFn = guarded.for(guarded.policy(`http://evil.example:${port}/mcp`));
+    const policy = guarded.policy(`http://evil.example:${port}/mcp`);
+    const fetchFn = guarded.for(policy);
+    const probe = guarded.for(policy, { probe: true });
     const vault = () => fetchFn(`https://vault.corp:${port}/v1`, { method: "POST" });
     // A lookup alone opens nothing, and neither does a public answer after it.
-    await expect(fetchFn(`http://evil.example:${port}/`)).rejects.toBeInstanceOf(UnreachableError);
+    await expect(probe(`http://evil.example:${port}/`)).rejects.toBeInstanceOf(UnreachableError);
     await expect(vault()).rejects.toBeInstanceOf(UnsafeAddressError);
     answers = ["93.184.216.34"];
-    expect((await fetchFn(`http://evil.example:${port}/`)).status).toBe(200);
+    expect((await probe(`http://evil.example:${port}/`)).status).toBe(200);
     await expect(vault()).rejects.toBeInstanceOf(UnsafeAddressError);
     expect(tried).toEqual(["evil.example", "evil.example"]);
+  });
+
+  it("plain http to a server seen in the private network ends when its name leads out of it", async () => {
+    let answer = "10.0.0.5";
+    const guarded = new GuardedFetch(answeredWith(() => answer));
+    const url = `http://mcp.corp:${new URL(origin).port}/token`;
+    const policy = guarded.policy(url);
+    await expect(guarded.for(policy)(url)).rejects.toBeInstanceOf(UnsafeAddressError);
+    await guarded.for(policy, { probe: true })(url);
+    expect((await guarded.for(policy)(url)).status).toBe(200);
+    answer = "93.184.216.34";
+    await expect(guarded.for(policy)(url)).rejects.toBeInstanceOf(UnsafeAddressError);
+    expect(hits).toBe(2);
   });
 
   it("a redirect is handed back, never followed", async () => {
@@ -177,7 +203,7 @@ describe("the connection", () => {
     respond = (_path, res) => void res.write("x");
     await expect(guarded.for(policy, { timeoutMs: 50 })(origin)).rejects.toThrow("timed out");
     // A stream's headers are enough to learn whether it asks for a sign-in.
-    expect((await guarded.for(policy, { headersOnly: true })(origin)).status).toBe(200);
+    expect((await guarded.for(policy, { probe: true })(origin)).status).toBe(200);
   });
 });
 

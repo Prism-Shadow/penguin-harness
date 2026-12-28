@@ -17,6 +17,7 @@ An agent can sign in to `http` and `sse` MCP servers that require OAuth. The Pro
 - An entry that has a client secret of its own (`oauth.client_secret`) also needs `oauth.issuer`; the secret goes to that sign-in service only.
 - Access is renewed on its own. The row says when a new sign-in or more access is needed.
 - An on-demand server uses the new sign-in from its next call. After a sign-out, the tools the old account was offered are no longer found.
+- A server at an `http://` address can be signed in to only on this machine or in a private network. Elsewhere the sign-in asks for the `https://` address.
 - `penguin agent mcp ls` and `logout` list the sign-ins and end one.
 - Changing a server's URL, or removing the server, signs the agent out of it.
 - Tokens are kept in the server's database. They are not in exports, API answers, Traces or tool results.

@@ -36,6 +36,7 @@ const REFUSALS: ReadonlySet<McpSignInErrorCode> = new Set([
   "entry_changed",
   "client_id_needed",
   "issuer_needed",
+  "https_needed",
   "not_supported",
   "no_pkce",
 ]);
