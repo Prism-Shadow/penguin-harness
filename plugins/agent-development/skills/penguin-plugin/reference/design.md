@@ -10,7 +10,7 @@ You will know a good page when you see one, so see some before you decide anythi
 node "<skill>/scripts/examples.mjs" <folder>
 ```
 
-- **repairs**, rows of work: the one that is due today stands over the list on the color of varnish, with its own buttons, and the list begins with the next; each row carries five facts and its next step in 72 px, and people find it by its number.
+- **repairs**, rows of work: the one that is due today is a ticket with its stub, in the color of varnish, with its own buttons, and the list begins with the next; each row carries five facts and its next step in 72 px, and people find it by its number.
 - **practice**, one thing of several, used with the hands full: the control for this minute is the one filled area; the list beside it says how far each piece is.
 - **meter**, figures: one figure, what it means in words, the chart, what it is made of, and the field for today's figure, all in the first view.
 - **interviews**, text that is read: it has the size of a text, what is done with it stands over it and beside each passage, and it stays there however long the text is.
@@ -38,13 +38,15 @@ Write `<Workspace>/<name>/DESIGN.md`, about thirty lines, in this order. Decide,
 
 Every good page has one place that is seen first. It has a ground, a size or a color that nothing else on the page has, **and people do there what they came for**. Take the first of these that fits your app:
 
-1. **One record matters now**: the next one due, the one that is running, the one for today. It stands over the list on a filled ground of its own, deep or clear: its name in `text-3xl`, how long until then or since when, its facts in one line, its own buttons. The list under it begins with the one after; it isn't said again there. On a phone it is the large one too.
-2. **Something is put in**: a file, a text, the figures of today. The place that takes it is the area, as wide as the page, on a ground in the color of the thing, with a drawing of it, what it takes and how much. What came in stands under it.
-3. **There is one answer**: a figure or a sentence, very large on the plain page. What it is made of stands beside it, each part in the color it has in the chart and in the rows.
+1. **One record matters now**: the next one due, the one that is running, the one for today. It stands over the list on a filled ground of its own, deep or clear: its name in `text-3xl`, how long until then or since when, its facts in one line, its own buttons. The list under it begins with the one after; it isn't said again there. It holds what is still to come: what is over or called off stands behind its filter. On a phone it is the large one too.
+2. **Something is put in**: a file, a text, the figures of today. The place that takes it is the area, as wide as the page, on a ground in the color of the thing, with a drawing of it, what it takes and how much. What came in stands under it. Once something is open, that is what people came for: the place to put in becomes one line, or the button in the title row.
+3. **There is one answer**: a figure or a sentence, very large on the plain page. What it is made of stands beside it, each part in the color it has in the chart and in the rows. In the chart, parts that are compared stand side by side for each day or week; they are piled up only where their sum is the question.
 4. **The things can be seen**: their pictures are the face, large where one is open, each on a strong ground of its own.
 5. **There is a tool**: the chart, the calendar, the plan of the room or the sheet that is written on is the page, as wide as the window.
 
 A second place may speak too, more quietly: the mark of each record, or the column at the side. More than two, and nothing is seen first.
+
+**Which ground.** A dark bar across the top is everybody's first idea; ten apps with it look like one app. Take the color the thing has in daylight, clear and not grey: straw, brick, mint, sky, the yellow of a school bus. Dark is for a thing that is dark itself: a stage, a night, cast iron. **And take the thing's shape**: a ticket with its stub, a tray, a label with a hole, a column down the side as high as the window, a sheet that lies on the page. If the area would fit any other app with another color, it has no shape yet.
 
 **It works, or it isn't there.** A filled area with a name, two facts and a picture and nothing to do in it is a banner; it pushes down what people came for. A second tinted box beside the first, round a form, a sum or a text, takes the first one's strength: the rest stands on the plain page or in the white frame of a `Card`.
 
@@ -76,7 +78,7 @@ Everything that is no control is yours: areas, fills, large type, drawings. Clas
 - Text that people read or send: the page's own size, `leading-relaxed`, never larger, at most `max-w-3xl` wide.
 - A column beside the page: 17 to 19 rem. Between areas `gap-5`, inside one `p-5`.
 - On a desktop window five to eight records or the whole of the open one, on a phone three to five.
-- **A row on a phone** is about 340 px wide, and its name needs 200 of them to stay on one line. So one thing stands before the name and one behind it: a tick _or_ a mark, a figure _or_ a button. Only where a tick stands does the mark go (`hidden sm:grid`), and its day becomes a word in the line below; without one the mark stays, for people find the row by it. What a "…" holds stands in the opened row. The one record that matters now stays the large one here too. The line below holds two facts, not four, and doesn't wrap.
+- **A row on a phone** is about 340 px wide, and its name needs 200 of them to stay on one line. So one thing stands before the name and one behind it: a tick _or_ a mark, a figure _or_ a button. Only where a tick stands does the mark go (`hidden sm:grid`), and its day becomes a word in the line below; without one the mark stays, for people find the row by it. What a "…" holds stands in the opened row. The one record that matters now stays the large one here too. The line below holds two facts, not four, and doesn't wrap. Three short fields, such as a length, a width and a height, share one line here too, without − and +.
 
 **Grounds.** The page is one; `bg-surface` lies lower (a side column, a tray of facts). A ground of your own, if 4 asks for one, has a hex for light and one for dark, `bg-[#…] dark:bg-[#…]`; on a deep one put the class `dark` beside it, and the words and the kit's controls inside turn light by themselves. It holds something to work with. Round it with `rounded-2xl`, and leave out border and shadow. Rows inside it keep off its edge: `p-2` on the ground at least. A card inside a card is one too many.
 
@@ -105,6 +107,7 @@ A mark is 40 to 56 px high, a plain fill or none, its words `text-lg` or `text-x
 
 **A drawing of the thing** is a component in `ui/art.tsx` that takes the record and draws it: small in the list, larger, about 160 px, where the record is open. `compositions/list-and-detail.tsx` holds one. Name the fields first that make two of them look different at 56 px: other colors, another shape, other parts, not another detail. If only a detail changes, it is no drawing of this record.
 
+- Nothing drawn runs behind words or buttons.
 - 12 to 40 plain filled shapes in one `viewBox`, four to six colors as hex, chosen for this subject. No outline icon made large, no gradient, no text in it.
 - Seen from one side (from above, or from the front), with one soft shadow: the same shape, moved a little, in black at 12 %.
 - Things that lie together are turned and spread by a rule (`i * 137.5` degrees), not by a row of equal ones.

@@ -25,7 +25,7 @@ This page and [design.md](reference/design.md) are all you need before you write
    ```bash
    node "<skill>/scripts/new.mjs" "<Workspace>/<name>" <start> "<title>" "<标题>"
    ```
-2. **Design it.** Read [design.md](reference/design.md), open the eight pictures it names before you decide anything, and write the note it asks for, `<Workspace>/<name>/DESIGN.md`: the person, what the page does for them, what it is like, where its face sits, the first view drawn with characters. An app that works and looks like any other is half done.
+2. **Design it.** Read [design.md](reference/design.md), open the eight pictures it names before you decide anything, and write the note it asks for, `<Workspace>/<name>/DESIGN.md`: the person, what the page does for them, what it is like, where its face sits, the first view drawn with characters.
 3. **Read the page and the handler it made**, `workbenches/<name>/ui/app.tsx` and `workbenches/<name>/index.ts`. Keep how the start loads, saves, fails and speaks two languages. Its looks are a bare frame, not a model: lay the page out anew from your note. Set the app's `icon` in `workbenches/<name>/package.json`, a [Lucide](https://lucide.dev/icons) name that shows what the app does (`receipt`, `calendar-days`), and the two short descriptions in `src/index.ts`. Edit the package, never the copy on the Agent.
 4. **Install and check it**:
    ```bash
@@ -40,7 +40,17 @@ This page and [design.md](reference/design.md) are all you need before you write
    ```bash
    node "<skill>/scripts/look.mjs" <agent_id> <name> --sync "<Workspace>/<name>" --do <fill.js> --dialog <open.js> --pictures <folder>
    ```
-   It draws the page wide, narrow, low, light and dark, uses it, measures where the work begins in the first view, names each fault with its repair and saves five small pictures. Both scripts are yours and run in the page, where `document` is your page and `fetch("../api/…")` your handler. `<fill.js>` runs first: it adds records, one with a very long name, and ends with `location.reload()` if it sent them. `<open.js>` runs last and presses what opens the main form, or a record, a step, the view for the work; it needs no dialog. What it opened is `dialog.png`, and `dialog-phone.png` on a phone. Write no browser scripts of your own.
+   It draws the page wide, narrow, low, light and dark, uses it, measures where the work begins in the first view, names each fault with its repair and saves five small pictures. Both scripts are yours and run in the page, with `await`. `<fill.js>` runs first and adds records, one with a very long name; `<open.js>` runs last and presses what opens the main form, or a record, a step, the view for the work:
+   ```js
+   // fill.js; as its last line, since the page asks for its records when it loads
+   for (const name of ["…", "…"]) await fetch("../api/records", { method: "POST", body: JSON.stringify({ name }) });
+   location.reload();
+   ```
+   ```js
+   // open.js
+   [...document.querySelectorAll("button")].find((b) => /Add|新建/.test(b.textContent)).click();
+   ```
+    What it opened is `dialog.png`, and `dialog-phone.png` on a phone. Write no browser scripts of your own.
    **A round is three messages**: all repairs together, that command, the pictures together. Each message sends the whole conversation again, so ten small ones cost more than the app itself. A finding names its place and its repair. If the picture shows nothing wrong there, leave it; don't read the scripts to learn why. Two rounds for the faults, two for the second pass, then hand over and name what is left.
 7. **Go over it a second time, as the person who asked.** The app works now. This pass is about the page. Fill the app with what that person would have in it after a month: some of it over or late, one as long as a real one gets (a letter has fifteen lines), and take the pictures anew with the main thing opened. Open them all. Forget why you built it so. Write down the three weakest things of the page in that person's words ("I can't tell these two apart"), each with the place in the picture; the five questions at the end of design.md help to find them. Repair those three, also if the page has to be laid out anew for it. Take new pictures, open them, and check the three. Then take your trial records out again; an example that belongs to the app stays.
 8. **Hand it over**: its title, that it is on the App Center (**Apps** in the sidebar), its full page `/app/<project>/<agent_id>/<name>`, and that the package is in `<Workspace>/<name>/`.
@@ -59,9 +69,9 @@ A new page is TSX with `@prismshadow/penguin-kit`, the components the app itself
    Where a line has none, or for what you change, read `kit/<part>.md`: its props and a whole example. For how a delete, a form or a wait behaves, read `kit/flows/<flow>.md`.
 3. **Lay out with classes, without a stylesheet**: `flex gap-4`, `grid md:grid-cols-3`, `text-4xl`, `bg-[#1c3a4a]`. Write each class out whole; one put together while the page runs does nothing.
 4. **One place that is seen first, and people work in it.** design.md says which: the record that matters now, the place where something is put in, the answer, the pictures, the tool. The rest of the ground stays as it is. Where people tell kinds apart (a category, a source, a type), give the Badge, IconTile, ItemMedia, EntityCardMedia, Progress or chart series a `color`: `kindColorsOf(ids)` picks one for each, the same everywhere. How something went is the part's `variant` (`success`, `warning`, `destructive`), never a `color`.
-5. **Every word in both languages**, in `TEXT` at the top of the page, as in the starts. Sums and days go through `useText()` too.
+5. **Every word in both languages**, in `TEXT` at the top of the page, as in the starts. Sums and days go through `useText()` too. A field for a sum is a `NumberInput` with `format={{ style: "currency", currency: "CNY" }}`, not with a sign put before it.
 6. **The app's name goes into `AppTitleRow`, and with it a button that opens something new**, as in the starts: the app shows them on its window's top row. The button that sends fields standing on the page stays with them, right under the last one. The page doesn't repeat the name; its own large words are the thing that is open or the answer.
-7. **One answer first**, large; the rest is quiet. One filled button a page, for what people come to do. No fact twice, no badge that every row has, no text that explains a button. Counts, sums and what is left stand where people decide: on a filter, over a list, beside a step.
+7. **One answer first**, large; the rest is quiet. One filled button a page, for what people come to do. No fact twice, no badge that every row has, no text that explains a button.
 8. **It opens at work, not as an empty form.** An app that needs products, prices or categories brings a few, marked by one line under the list, without the word "example" at any name, and gone with one press; never invented customers, reviews or results that could pass for real: [any-page.md](reference/any-page.md).
 
 The server sets up stylesheet, fonts, theme, language, tooltips and the place for `toast.add({ title })`. A page imports `react`, `react-dom/client`, `@prismshadow/penguin-kit`, `lucide-react`, `recharts` and your own files under `ui/` (`./rows.js` for `rows.tsx`). Any other import fails the load.
