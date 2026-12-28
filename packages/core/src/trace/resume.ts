@@ -348,8 +348,12 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     : `${opts.sessionId ?? meta?.payload.session_id ?? "session"}_001.jsonl`;
   const effectiveSessionId = opts.sessionId ?? meta?.payload.session_id;
 
+  const closedFile = opts.allShardMessages?.at(-2) ?? opts.predecessorMessages ?? [];
+  const carriedPlain =
+    closedFile.length > 0 && materializeShard(closedFile, { shardFilename: "" }).ridesOnPlain;
   const shard = materializeShard(messages, {
     shardFilename,
+    carriedPlain,
     ...(effectiveSessionId !== undefined ? { sessionId: effectiveSessionId } : {}),
   });
 
@@ -613,9 +617,26 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   const carriedLen = shard.carriedTurns.length;
   const projectedCarried = projected.turns.slice(0, carriedLen);
   const projectedReplay = projected.turns.slice(carriedLen);
+  // The same turns as the model was sent them, which is what its history holds.
+  const sentTurns = projectTurnsForModel(
+    [
+      ...shard.carriedTurns,
+      ...shard.replayTurns.map((turn, i) => ({
+        ...turn,
+        userInputs: shard.sentInputs[i] ?? turn.userInputs,
+      })),
+    ],
+    [],
+    {
+      ...(targetModel !== undefined ? { targetModel } : {}),
+      ...(opts.targetVision !== undefined ? { targetVision: opts.targetVision } : {}),
+    },
+  ).turns;
+  const sentReplay = sentTurns.slice(carriedLen);
 
   // From here on nothing before the thinking has changed since it was written.
-  const { toolset, since } = lastToolset(messages);
+  const { toolset, since: toolsetSince } = lastToolset(messages);
+  const since = Math.max(toolsetSince, shard.unsettledUntil - 1);
   const recorded = [...shard.carriedTurns, ...shard.replayTurns];
   const imagesReplaced =
     opts.targetVision === false &&
@@ -627,12 +648,13 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   const standing = imagesReplaced
     ? -1
     : shard.replayTurns.findIndex((turn) => messages.indexOf(turn.assistant[0]!) > since);
-  const firstStanding = standing < 0 ? undefined : projectedReplay[standing]!.assistant[0];
+  const firstStanding = standing < 0 ? undefined : sentReplay[standing]!.assistant[0];
 
   const { history, carryOver } = assembleHistoryAndCarryOver({
-    priorOpening: shard.priorOpening,
-    retainedTurns: projectedCarried,
-    localTurns: projectedReplay,
+    // It is part of the first turn's input where that is given as it was sent.
+    priorOpening: carriedLen === 0 && shard.sentInputs[0] ? null : shard.priorOpening,
+    retainedTurns: sentTurns.slice(0, carriedLen),
+    localTurns: sentReplay,
     carriedUserInputs: shard.carriedUserInputs,
     pendingUserInputs: shard.pendingUserInputs,
   });

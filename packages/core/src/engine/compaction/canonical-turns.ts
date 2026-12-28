@@ -44,6 +44,8 @@ import type {
 import { isInterruptedToolCall } from "../../interfaces/llm.js";
 import { refusedAsSent, replaceInputImages, withoutAttachments } from "../rejected-images.js";
 import { carriedRecordsOf, wireOpening } from "./opening-assembly.js";
+import { SentInputReplay } from "./sent-input.js";
+import type { SentInput } from "./sent-input.js";
 import type { CanonicalTurn, CompactionRuntimeState } from "./types.js";
 
 function isRequestBegin(msg: AmspRecord): msg is AmspRecord<RequestBeginPayload> {
@@ -83,6 +85,11 @@ function isConversationalOpeningCandidate(
     parseInPlaceModelSwitch(p.text, sessionId) !== null;
   if (!matchesMarker) return { isOpening: false, trusted: false, text: "" };
   return { isOpening: true, trusted: p.sender === "harness", text: p.text };
+}
+
+function isThinking(msg: AmspRecord): boolean {
+  const { type } = msg.payload as { type?: string };
+  return type === "thinking" || type === "inline_thinking";
 }
 
 function isSyntheticTurnRecord(msg: AmspRecord): boolean {
@@ -421,6 +428,11 @@ export interface ShardMaterializationOptions {
   shardFilename: string;
   /** Expected session ID when known (falls back to `session_meta.payload.session_id`). */
   sessionId?: string;
+  /**
+   * Whether the unanswered input the opening names was sent as it reads there (the closed file's
+   * `ridesOnPlain`); false where that isn't known.
+   */
+  carriedPlain?: boolean;
   /** Optional exclusive record index to stop replaying at (e.g. a closing `compaction_begin`). */
   stopBeforeIndex?: number;
 }
@@ -451,6 +463,16 @@ export interface MaterializedShard {
   committedTurns: CanonicalTurn[];
   /** All committed turns on this shard, including committed in-band compaction rounds for open-shard replay. */
   replayTurns: CanonicalTurn[];
+  /**
+   * By `replayTurns` index, the input a turn was sent where it reads otherwise than `userInputs`
+   * (a `[turn_aborted]` or `[turn_retried]` block). It holds `priorOpening` too where that went
+   * with the turn's request.
+   */
+  sentInputs: (AmspRecord[] | undefined)[];
+  /** Thinking recorded before this index may stand behind input the file can't tell the form of. */
+  unsettledUntil: number;
+  /** Whether the unanswered input this file leaves goes on without a block of a failed request. */
+  ridesOnPlain: boolean;
   /** Remaining non-`tool_call_output` user inputs after the last committed request. */
   pendingUserInputs: AmspRecord[];
   /** Count of committed live ordinary turns on this shard (`0` until a live request completes). */
@@ -522,6 +544,9 @@ export function materializeShard(
     toolCallIds: string[];
     toolOutputs: Map<string, AmspRecord>;
     abortedAfter: boolean;
+    /** How its request was sent, and which process sent it. */
+    sent: SentInput;
+    process: number;
   }
 
   const rawTurns: RawCommittedTurn[] = [];
@@ -564,9 +589,27 @@ export function materializeShard(
   let sessionTokens: TokenCounts = emptyTokenCounts();
   const renderMessages: AmspRecord[] = [];
 
+  // What each request was sent. A process writes its toolset once, behind its first input: a
+  // further one on the file is a restart, which starts from the plain input.
+  const sentInput = new SentInputReplay();
+  let requestInput: SentInput = { records: [], known: true };
+  let compactionRetried = false;
+  const processStarts: number[] = [];
+  const plainInput = (): AmspRecord[] => [
+    ...(rawTurns.length === 0 && carriedTurns.length === 0 && priorOpening ? [priorOpening] : []),
+    ...(rawTurns.length === 0 ? carriedUserInputs : []),
+    ...pending.filter((item) => toolCallOutputId(item) === null),
+  ];
+
   const finalizePreOpen = (): void => {
     if (preOpenFinalized) return;
     preOpenFinalized = true;
+    parsePreOpen();
+    // An opening names the input that rode on, not the form it had after a failed request.
+    sentInput.restart(plainInput(), carriedUserInputs.length === 0 || opts.carriedPlain === true);
+  };
+
+  const parsePreOpen = (): void => {
     inPreOpenHeader = false;
     if (preOpenRecords.length === 0) return;
     const parsed = parseCarriedTurnsFromRecords(preOpenRecords, {
@@ -618,6 +661,18 @@ export function materializeShard(
         finalizePreOpen();
         continue;
       }
+      if (p.type === "approval_decision") {
+        sentInput.decide((p as { tool_call_id: string }).tool_call_id);
+        continue;
+      }
+      if (p.type === "tool_list_ready") {
+        processStarts.push(i);
+        if (preOpenFinalized && processStarts.length > 1) {
+          if (inRequest) dropUncommittedRound();
+          sentInput.restart(plainInput());
+        }
+        continue;
+      }
       if (p.type === "session_update") {
         const u = p as SessionUpdatePayload;
         if (typeof u.provider === "string" && typeof u.model_id === "string") {
@@ -645,6 +700,8 @@ export function materializeShard(
         if (inRequest) dropUncommittedRound();
         lastRequestWasOrdinaryCompleted = false;
         inCompaction = true;
+        compactionRetried = false;
+        sentInput.beginSpan();
         compactionPending = [];
         closingSpanTrailingRecords = [];
         danglingBegin = msg as AmspRecord<CompactionBeginPayload>;
@@ -705,6 +762,7 @@ export function materializeShard(
       }
       if (p.type === "abort") {
         renderMessages.push(msg);
+        if (!inCompaction) sentInput.abort((p as { error_code?: string }).error_code);
         if (rawTurns.length > 0 && !inRequest) {
           rawTurns[rawTurns.length - 1]!.abortedAfter = true;
         }
@@ -728,10 +786,14 @@ export function materializeShard(
           compactionPending = [];
         } else if (inCompaction) {
           owed = pending.length;
+          const prompt = compactionPending.filter((item) => toolCallOutputId(item) === null);
+          requestInput = sentInput.beginCompaction(prompt);
+          if (compactionRetried) requestInput.known = false;
           snapshot = [...pending, ...compactionPending];
           pending = [];
           compactionPending = [];
         } else {
+          requestInput = sentInput.begin();
           snapshot = pending;
           pending = [];
         }
@@ -778,7 +840,10 @@ export function materializeShard(
               toolCallIds: turnCallIds,
               toolOutputs: new Map(),
               abortedAfter: false,
+              sent: requestInput,
+              process: processStarts.length,
             });
+            sentInput.commit();
             if (!inCompaction) {
               sessionTurns += 1;
               lastRequestWasOrdinaryCompleted = true;
@@ -795,6 +860,8 @@ export function materializeShard(
           currentRequestIsolated = false;
           currentRequestTokenTotal = 0;
         } else {
+          if (inCompaction) compactionRetried ||= !currentRequestIsolated;
+          else if (!currentRequestIsolated) sentInput.fail(msg.payload, outputs);
           const code = msg.payload.error_code;
           const imagesRefused = code === "image_rejected";
           if (
@@ -888,9 +955,11 @@ export function materializeShard(
           if (allCommittedCallIds.has(outId)) {
             recordToolOutputForTurn(outId, msg, false);
           }
+          sentInput.output(msg);
           pending.push(msg);
           continue;
         }
+        sentInput.add(msg);
         pending.push(msg);
       } else if (inRequest) {
         outputs.push(msg);
@@ -961,6 +1030,31 @@ export function materializeShard(
   const committedTurns = buildTurns(rawTurns.filter((r) => !r.inCompaction));
   const replayTurns = buildTurns(rawTurns);
 
+  // A turn reads as it was sent only where thinking was written behind it before the next restart.
+  // Without any there is nothing to keep valid, and releases before this one went on from the plain
+  // input: what was written after that restart stands behind it.
+  let unsettledUntil = 0;
+  const sentInputs = rawTurns.map(({ sent, process }, i) => {
+    const plain = [
+      ...(i === 0 && carriedTurns.length === 0 && priorOpening ? [priorOpening] : []),
+      ...replayTurns[i]!.userInputs,
+    ];
+    if (
+      sent.known &&
+      sent.records.length === plain.length &&
+      sent.records.every((record, j) => record === plain[j])
+    ) {
+      return undefined;
+    }
+    const thoughtBehind = rawTurns
+      .slice(i)
+      .some((turn) => turn.process === process && turn.assistant.some(isThinking));
+    if (!thoughtBehind) return undefined;
+    if (sent.known) return sent.records;
+    unsettledUntil = Math.max(unsettledUntil, processStarts[process] ?? messages.length);
+    return undefined;
+  });
+
   return {
     meta,
     activeModel,
@@ -971,6 +1065,9 @@ export function materializeShard(
     carriedTurns,
     committedTurns,
     replayTurns,
+    sentInputs,
+    unsettledUntil,
+    ridesOnPlain: sentInput.ridesOnPlain(closingCompaction !== undefined),
     pendingUserInputs: remainingUserInputs,
     sessionTurns,
     lastOrdinaryRequestTotal,

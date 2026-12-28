@@ -25,6 +25,7 @@ import {
 } from "../src/index.js";
 import type { AmspRecord, SystemConfig } from "../src/index.js";
 import type { Session } from "../src/session.js";
+import { imageUrlMessage } from "@prismshadow/amsp/records";
 import { withoutThinking } from "../src/engine/compaction/index.js";
 import { thinkingBoundToPrefix } from "../src/llm/model-registry.js";
 import { systemConfigPath } from "../src/state/paths.js";
@@ -49,6 +50,13 @@ type Reply = {
   refuse?: string;
   total?: number;
   redacted?: boolean;
+  /** An HTTP error, no content but the thinking, a stop at the output cap, a stream that ends early. */
+  status?: number;
+  thinkingOnly?: boolean;
+  cut?: boolean;
+  drop?: boolean;
+  /** The stream stays open before its last block ends, and the user stops the run. */
+  stop?: () => void;
 };
 
 const isThinking = (block: Block): boolean =>
@@ -132,6 +140,12 @@ beforeEach(async () => {
         res.end(JSON.stringify({ type: "error", error }));
         return;
       }
+      if (answer.status !== undefined) {
+        res.writeHead(answer.status, { "content-type": "application/json" });
+        const type = answer.status === 401 ? "authentication_error" : "api_error";
+        res.end(JSON.stringify({ type: "error", error: { type, message: "no" } }));
+        return;
+      }
       res.writeHead(200, { "content-type": "text/event-stream" });
       const send = (type: string, data: object): void => {
         res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
@@ -158,7 +172,7 @@ beforeEach(async () => {
               ],
             ],
       ];
-      if (answer.text !== undefined) {
+      if (answer.text !== undefined && !answer.thinkingOnly) {
         blocks.push([{ type: "text", text: "" }, [{ type: "text_delta", text: answer.text }]]);
       }
       if (answer.read !== undefined) {
@@ -171,9 +185,15 @@ beforeEach(async () => {
       for (const [index, [block, deltas]] of blocks.entries()) {
         send("content_block_start", { index, content_block: block });
         for (const delta of deltas) send("content_block_delta", { index, delta });
+        if (index === blocks.length - 1 && answer.drop) return void res.end();
+        if (index === blocks.length - 1 && answer.stop) return void setTimeout(answer.stop, 5);
         send("content_block_stop", { index });
       }
-      const stop_reason = answer.read !== undefined ? "tool_use" : "end_turn";
+      const stop_reason = answer.cut
+        ? "max_tokens"
+        : answer.read !== undefined
+          ? "tool_use"
+          : "end_turn";
       send("message_delta", { delta: { stop_reason }, usage: { output_tokens: 5 } });
       send("message_stop", {});
       res.end();
@@ -375,6 +395,97 @@ it("a restart keeps the thinking behind an unchanged start, and leaves it out be
   await say(await reopen(session), "four");
   expect(refused).toEqual([]);
   expect(thinkingIn(requests[3]!)).toBe(1);
+});
+
+/** A request without its thinking and cache marks: what the thinking behind it is bound to. */
+const sentAs = (body: Body): string[] =>
+  contentOf(body)
+    .filter(({ block }) => !isThinking(block))
+    .map(({ role, block }) =>
+      JSON.stringify([role, block], (key, value: unknown) =>
+        key === "cache_control" ? undefined : value,
+      ),
+    );
+
+const PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+const FAILURES: [string, Reply[], AmspRecord[]?][] = [
+  ["a stop", [{ text: "partial words", stop: () => stopRun() }]],
+  ["a stop behind a tool", [{ read: "big" }, { text: "partial", stop: () => stopRun() }]],
+  ["a 401", [{ status: 401 }]],
+  ["a 401 behind a tool", [{ read: "big" }, { status: 401 }]],
+  ["two dropped requests", [{ status: 500 }, { text: "half", drop: true }]],
+  ["an answer cut off", [{ read: "big" }, { text: "cut off", cut: true }]],
+  ["an answer of thinking alone", [{ text: "", thinkingOnly: true }]],
+  ["a refused image", [{ refuse: "Could not process image" }], [imageUrlMessage(PNG)]],
+];
+let stopRun: () => void = () => {};
+
+it.each(FAILURES)(
+  "after %s a restart sends the answered turn as it was sent, thinking and all",
+  { timeout: 30_000 },
+  async (_name, failures, extra = []) => {
+    const session = await open({ ...PRUNES, prune_tool_outputs: false });
+    let next: Reply[] = [];
+    reply = (n) => next.shift() ?? { text: `answer ${n}` };
+    await say(session, "zero");
+    const stop = new AbortController();
+    stopRun = () => stop.abort();
+    next = failures.map((r) => (r.read === undefined ? r : { ...r, read: big() }));
+    const run = session.run([userText("one"), ...extra], {
+      approve: async () => "allow",
+      signal: stop.signal,
+    });
+    await drain(run);
+    await say(session, "two");
+    const live = requests.at(-1)!;
+    expect(said(live)).toMatch(/turn_aborted|turn_retried/);
+
+    // Behind the restart nothing before the thinking has changed, and again behind the next one.
+    let resumed = await reopen(session);
+    await say(resumed, "three");
+    expect(sentAs(requests.at(-1)!).slice(0, sentAs(live).length)).toEqual(sentAs(live));
+    expect(thinkingIn(requests.at(-1)!)).toBe(thinkingIn(live) + 1);
+    resumed = await reopen(resumed);
+    await say(resumed, "four");
+    expect(thinkingIn(requests.at(-1)!)).toBe(thinkingIn(live) + 2);
+    expect(refused).toEqual([]);
+  },
+);
+
+it("a restart before the answer sends the plain message, and the next one sees that", async () => {
+  const session = await open({ ...PRUNES, prune_tool_outputs: false });
+  const next: Reply[] = [];
+  reply = (n) => next.shift() ?? { text: `answer ${n}` };
+  await say(session, "zero");
+  next.push({ status: 401 });
+  await say(session, "one");
+  let resumed = await reopen(session);
+  await say(resumed, "two");
+  expect(said(requests.at(-1)!)).not.toContain("turn_aborted");
+  resumed = await reopen(resumed);
+  await say(resumed, "three");
+  expect(refused).toEqual([]);
+  expect(thinkingIn(requests.at(-1)!)).toBe(2);
+});
+
+it("input that rode on through a compaction in a block's form costs the thinking, not the answer", async () => {
+  const session = await open({ ...PRUNES, prune_tool_outputs: false });
+  const next: Reply[] = [];
+  reply = (n, body) =>
+    next.shift() ?? (isSummaryRequest(body) ? { status: 401 } : { text: `answer ${n}` });
+  await say(session, "zero");
+  next.push({ status: 401 });
+  await say(session, "one");
+  await drain(session.compact());
+  await say(session, "two");
+  const resumed = await reopen(session);
+  await say(resumed, "three");
+  await say(await reopen(resumed), "four");
+  expect(refused).toEqual([]);
+  expect(said(requests.at(-1)!)).toContain("one");
+  expect(thinkingIn(requests.at(-1)!)).toBe(1);
 });
 
 it("leaves no message empty, and touches nothing but thinking", () => {
