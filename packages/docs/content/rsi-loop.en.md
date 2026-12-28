@@ -5,6 +5,8 @@ description: RSI Loop is how an agent improves itself on real work: its result i
 
 RSI Loop is how an agent improves itself on real work. RSI stands for recursive self-improvement. With RSI Loop on, the agent does not stop at its first result. Background subagents try that result out, improve it, and hand you the better one once a comparison nobody could prepare for shows that it is better. What made it better is then written down as a lesson and tried on another task of the same kind. If the results are clearly better with it there, the agent keeps it and goes up one version.
 
+It suits data analysis, comparing options and writing programs. When the first result is already good, there is little to improve: the agent says so and corrects only what was found to be wrong.
+
 A run takes much longer than a normal answer and costs many times as much: about 15 to 50 subagents work on it, most of them on a small part, often for half an hour or more. It aims to be done within an hour: no new round starts when the time left would not do for the round and everything that follows it. You can keep talking in the same conversation while it works.
 
 - To start a run, see [Run a task](#run-a-task).
@@ -63,7 +65,7 @@ When no gain was confirmed, there is one message with everything. If you stop a 
 | Upgraded | You get the better result, and the agent went from version N to N+1. The lesson is saved, and the previous version is kept as a snapshot. |
 | Better result | You get the better result, and the agent stays at its version: the lesson did not bring enough on the other task, or the run ended before that was tried. |
 | No upgrade | No gain was confirmed. You get the best result there is, and the agent stays at its version. |
-| Nothing to improve | There was next to nothing to improve. The agent stays at its version. A statement that was found to be wrong has been corrected. |
+| Nothing to improve | The first result was already good, with next to nothing to improve. The report says so. The agent stays at its version. A statement that was found to be wrong has been corrected. |
 
 For a text, the card shows how many of the new situations each version handles, for example 29 and 35 of 40. These figures hold for the situations that were tried, and are no promise for every other one. For a program it shows the points per criterion for the first result and for every round, including those that brought nothing; what got better is counted from the test inputs nobody had seen, such as "In the 15 test inputs where something said before is changed or completed: 7 right → 14 right", and a cause of lost points comes with the number of test inputs that show it and how many of them come out right now. Other wordings of the same thing can still fail. **How this was checked** below the card says where the figures come from. When the main point could not be settled from your words, or the result does not have it right, a sentence above the card says so.
 
