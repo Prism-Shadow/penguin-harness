@@ -5,7 +5,8 @@
  * - Given an entry saved through the config route, whose address holds a vault reference, the owner
  *   signs in; the way back is open to a browser without a session, and stores nothing by itself.
  * - The administrator's proxy settings carry the requests.
- * - Moving the entry to another address, deleting the Agent and deleting the Project each drop the
+ * - The Agent's server list marks an entry with an `oauth` block as waiting only until then.
+ * - Removing the server, moving the entry to another address, deleting the Agent and deleting the Project each drop the
  *   credential.
  * - The token an Agent's commands hold signs nobody in or out.
  */
@@ -78,6 +79,21 @@ describe("an Agent's MCP sign-in on the assembled server", () => {
     await saveServers(`${mcp.origin}/\${PATH_KEY}`);
     expect(rows()).toBe(1);
     await saveServers(`${mcp.origin}/mcp/other`);
+    expect(rows()).toBe(0);
+  });
+
+  it("clears the mark in the Agent's server list, and goes when the server is removed", async () => {
+    const waits = async () => {
+      const res = await owner.get(`${agent()}/mcp-servers`);
+      return ((await res.json()) as { servers: { signIn: boolean }[] }).servers[0]!.signIn;
+    };
+    await owner.put(`${agent()}/config`, {
+      config: { mcpServers: [{ name: "mail", config: { url: mcp.url, oauth: {} } }] },
+    });
+    expect(await waits()).toBe(true);
+    expect(await signIn()).toBe("done");
+    expect(await waits()).toBe(false);
+    expect((await owner.delete(`${agent()}/mcp-servers/mail`)).status).toBe(204);
     expect(rows()).toBe(0);
   });
 
