@@ -17,6 +17,5 @@ The site has a new first-level page, [Harness Map](https://penguin.ooo/map/): th
 - Four trees are read from the code as well: the CLI's commands, the repository's folders with its packages and libraries, the data folder, and the Skills. Each entry is linked to the capabilities it was made for. The check also fails on a Skill, a root folder, or a file of the data folder that nobody has placed.
 - For each of the 18 features the build counts what it consists of: lines of source by the paths the feature owns, its commands, its Skills in characters of context, and its entries in the data folder. Beside the counts stand how a person and how an Agent uses it, and the documents written for people, for Agents and for coding agents that change it. A path or a section of a document that is gone, a path with two owners, and a feature without its ways of use fail the build; a missing document is shown as missing.
 - The whole map is also one Markdown text in each language (`/harness-map.md`, `/harness-map.zh.md`), written from the same data, for an Agent to read.
-- Which slots of the module tree each built-in plugin fills is read from the code as well.
 - The docs bundle an installation keeps under `$PENGUIN_HOME/docs` is unchanged.
 - The gallery's main bar follows the chosen language; it stayed Chinese in English.
