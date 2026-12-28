@@ -1821,3 +1821,306 @@ describe("Security, capacity, and replay hardening regressions (PRFC-0046)", () 
     expect(resumedSecond.history.length).toBeGreaterThan(0);
   });
 });
+
+/** The engine's settings for a policy, as the Agent hands them over. */
+function settingsFor(
+  project: Record<string, unknown>,
+  contextWindow = 128_000,
+): CompactionSettings {
+  const policy = resolveCompactionPolicy({
+    project: { restore_state: false, ...project },
+    contextWindow,
+  });
+  return {
+    maxContextLength: policy.maxContextLength,
+    maxSessionTurns: policy.maxSessionTurns,
+    mode: policy.mode,
+    prompt: policy.prompt,
+    maxRounds: 2,
+    reminder: policy.reminder,
+    handoffNote: policy.handoffNote,
+    policy,
+  };
+}
+
+const eventOf = (records: AmspRecord[], type: string): Record<string, unknown> | undefined =>
+  records.findLast((r) => r.type === "event_msg" && (r.payload as { type: string }).type === type)
+    ?.payload as Record<string, unknown> | undefined;
+
+/** How often `word` stands in user messages; notes that quote the conversation are left out. */
+const timesSaid = (records: readonly AmspRecord[], word: string): number =>
+  records
+    .map((r) => r.payload as Partial<TextPayload>)
+    .filter(
+      (p) => p.type === "text" && p.role === "user" && !p.text!.startsWith("[context_summary]"),
+    )
+    .reduce((n, p) => n + p.text!.split(word).length - 1, 0);
+
+const FATAL_AUTH: LLMOutcome = { status: "fatal", errorCode: "auth", errorMessage: "401" };
+const TOO_LONG: LLMOutcome = {
+  status: "fatal",
+  errorCode: "rejected",
+  errorMessage: "prompt is too long: maximum context length",
+};
+const ASK = "UNANSWERED: never touch billing.ts";
+
+describe("input nobody answered survives every compaction and restart, once", () => {
+  let engine: ContextEngine;
+  let trace: Writer;
+  let next: StatefulScriptedLLM;
+
+  async function start(
+    first: ScriptedTurn[],
+    policy: Record<string, unknown>,
+    extra: Partial<ConstructorParameters<typeof ContextEngine>[0]> = {},
+    output = "ok",
+  ): Promise<StatefulScriptedLLM> {
+    const llm = new StatefulScriptedLLM(first);
+    const meta = makeMeta("s1", tempDir);
+    trace = new Writer({ tracesDir: join(tempDir, "traces"), sessionId: "s1" });
+    await trace.write(meta);
+    next = new StatefulScriptedLLM([
+      { messages: [], outcome: FATAL_AUTH },
+      { messages: [assistantText("done")], requestTotal: 1500 },
+    ]);
+    engine = new ContextEngine({
+      llm,
+      environment: makeEnv(tempDir, { exec_command: async () => output }),
+      trace,
+      sessionMeta: meta,
+      compaction: settingsFor(policy),
+      openNextContext: () => ({ llm: next, sessionMeta: meta }),
+      ...extra,
+    });
+    return llm;
+  }
+
+  const run = (text?: string) =>
+    drain(engine.run(text === undefined ? [] : [userText(text)], { approve: allowAll }));
+
+  const afterRestart = async (): Promise<AmspRecord[]> => {
+    const resumed = resumeTrace(await readTrace(trace.currentPath()));
+    return [...resumed.history, ...resumed.carryOver];
+  };
+
+  /** From the compaction on: a restart, the next context's failed request, a restart, its answer, a restart. */
+  async function expectAskedOnce(): Promise<void> {
+    expect(timesSaid(await afterRestart(), ASK)).toBe(1);
+    await run("go on");
+    const asked = [...(next.seededHistories.at(-1) ?? []), ...next.calls[0]!];
+    expect(timesSaid(asked, ASK)).toBe(1);
+    expect(timesSaid(await afterRestart(), ASK)).toBe(1);
+    await run();
+    expect(timesSaid(next.getHistory().slice(-20), ASK)).toBeGreaterThanOrEqual(1);
+    expect(timesSaid(await afterRestart(), ASK)).toBe(1);
+  }
+
+  it("a failed request's words, then a turn, then a compaction that skips the summary", async () => {
+    await start(
+      [
+        { messages: [], outcome: FATAL_AUTH },
+        {
+          messages: [toolCall({ toolCallId: "t1", name: "exec_command", arguments: "{}" })],
+          requestTotal: 2000,
+        },
+        { messages: [assistantText("read it")], requestTotal: 8000 },
+      ],
+      { max_context_length: 7500, prune_tool_outputs: { protect_recent_tokens: 0 } },
+      {},
+      "L".repeat(24_000),
+    );
+    await run(ASK);
+    const second = await run("carry on");
+    expect(eventOf(second, "compaction_end")).toMatchObject({ status: "completed" });
+    expect(eventOf(second, "compaction_end")).not.toHaveProperty("attempt");
+    await expectAskedOnce();
+  });
+
+  it("a failed request's words, then a turn that retain_tokens keeps", async () => {
+    await start(
+      [
+        { messages: [assistantText("one")], requestTotal: 100 },
+        { messages: [], outcome: FATAL_AUTH },
+        { messages: [assistantText("two")], requestTotal: 8000 },
+        { messages: [assistantText("[summary]sum[/summary]")] },
+      ],
+      { max_context_length: 7500, retain_tokens: 200 },
+    );
+    await run("hello ".repeat(200));
+    await run(ASK);
+    await run("carry on");
+    await expectAskedOnce();
+  });
+
+  it("a failed request's words, then a turn that summarize_model summarizes", async () => {
+    const aux = new StatefulScriptedLLM([{ messages: [assistantText("[summary]s[/summary]")] }]);
+    await start(
+      [
+        { messages: [], outcome: FATAL_AUTH },
+        { messages: [assistantText("ok")], requestTotal: 8000 },
+      ],
+      { max_context_length: 7500, summarize_model: { provider: "a", model_id: "b" } },
+      {
+        createIsolatedCompactionClient: async () => ({ llm: aux, provider: "a", modelId: "b" }),
+      },
+    );
+    await run(ASK);
+    await run("carry on");
+    expect(timesSaid([...aux.seededHistories[0]!, ...aux.calls[0]!], ASK)).toBe(1);
+  });
+
+  it.each([
+    ["ends in the hand-off note", {}, [{ messages: [], outcome: FATAL_AUTH }]],
+    ["discards", { mode: "discard" }, []],
+    [
+      "keeps the turns before them",
+      { retain_tokens: 500 },
+      [{ messages: [assistantText("[summary]sum[/summary]")] }],
+    ],
+  ])("/compact that %s", async (_name, policy, compaction) => {
+    const llm = await start(
+      [
+        { messages: [assistantText("one")], requestTotal: 100 },
+        { messages: [assistantText("two")], requestTotal: 200 },
+        { messages: [], outcome: FATAL_AUTH },
+        ...compaction,
+      ],
+      policy,
+    );
+    await run("hello ".repeat(400));
+    await run("q2");
+    await run(ASK);
+    const events = await drain(engine.compact({ approve: allowAll }));
+    expect(eventOf(events, "compaction_end")).toMatchObject({ status: "completed" });
+    expect(llm.calls).toHaveLength(3 + compaction.length);
+    await expectAskedOnce();
+  });
+
+  it("/compact whose summary request is too long: the retry is sent them too", async () => {
+    const retry = new StatefulScriptedLLM([{ messages: [assistantText("[summary]s[/summary]")] }]);
+    await start(
+      [
+        { messages: [assistantText("one")], requestTotal: 3000 },
+        { messages: [assistantText("two")], requestTotal: 4000 },
+        { messages: [], outcome: TOO_LONG },
+      ],
+      {},
+      {
+        createIsolatedCompactionClient: async () => ({
+          llm: retry,
+          provider: "test",
+          modelId: "m1",
+        }),
+      },
+    );
+    await run("q1");
+    await run("q2");
+    const stopped = new AbortController();
+    stopped.abort();
+    await drain(engine.run([userText(ASK)], { signal: stopped.signal }));
+    await drain(engine.compact({ approve: allowAll }));
+    expect(timesSaid([...retry.seededHistories[0]!, ...retry.calls[0]!], ASK)).toBe(1);
+  });
+
+  it("/compact that is stopped: the context is owed them still, after a restart too", async () => {
+    const stop = new AbortController();
+    const llm = await start([{ messages: [assistantText("one")], requestTotal: 3000 }], {});
+    await run("q1");
+    const aborted = new AbortController();
+    aborted.abort();
+    await drain(engine.run([userText(ASK)], { signal: aborted.signal }));
+    llm.streamGenerate = async function* () {
+      stop.abort();
+      return { status: "aborted" };
+    };
+    await drain(engine.compact({ approve: allowAll, signal: stop.signal }));
+    expect(timesSaid(await afterRestart(), ASK)).toBe(1);
+  });
+
+  it("a refused request handed off, and a switch away from an unreachable model", async () => {
+    await start(
+      [
+        { messages: [assistantText("one")], requestTotal: 3000 },
+        { messages: [], outcome: FATAL_AUTH },
+        { messages: [], outcome: TOO_LONG },
+      ],
+      {},
+    );
+    await run("q1");
+    await run(ASK);
+    await run("carry on");
+    expect(timesSaid(next.calls[0]!, ASK)).toBe(1);
+    expect(timesSaid(await afterRestart(), ASK)).toBe(1);
+
+    await start(
+      [
+        { messages: [assistantText("one")], requestTotal: 3000 },
+        { messages: [], outcome: FATAL_AUTH },
+      ],
+      {},
+    );
+    await run("q1");
+    await run(ASK);
+    const note = userText("[context_summary]\nread the Trace file\n[/context_summary]", "harness");
+    await drain(engine.handOverContext(note));
+    expect(engine.opensWith(note)).toBe(true);
+    await run("go on");
+    expect(timesSaid(next.calls[0]!, ASK)).toBe(1);
+    expect(timesSaid(await afterRestart(), ASK)).toBe(1);
+  });
+});
+
+describe("what may compact a context by itself", () => {
+  const WINDOW = 20_000;
+
+  function engineWith(
+    llm: StatefulScriptedLLM,
+    next: StatefulScriptedLLM[],
+    policy: Record<string, unknown>,
+    tools: Parameters<typeof makeEnv>[1] = {},
+  ): ContextEngine {
+    return new ContextEngine({
+      llm,
+      environment: makeEnv(tempDir, tools),
+      sessionMeta: makeMeta("s1", tempDir, { model_context_window: WINDOW }),
+      compaction: settingsFor(policy, WINDOW),
+      openNextContext: () => ({ llm: next.shift()! }),
+    });
+  }
+  const say = (engine: ContextEngine, text: string) =>
+    drain(engine.run([userText(text)], { approve: allowAll }));
+
+  it("contexts that open without a summary name the running tasks once, and no failed summary", async () => {
+    const turnsOf = (k: number) =>
+      new StatefulScriptedLLM([
+        {
+          messages: [toolCall({ toolCallId: `t${k}`, name: "exec_command", arguments: "{}" })],
+          requestTotal: 2000,
+        },
+        {
+          messages: [toolCall({ toolCallId: `u${k}`, name: "exec_command", arguments: "{}" })],
+          requestTotal: 18_000,
+        },
+      ]);
+    const last = new StatefulScriptedLLM([
+      { messages: [assistantText("done")], requestTotal: 900 },
+    ]);
+    const contexts = [...[0, 1, 2, 3].map(turnsOf), last];
+    const policy = {
+      max_context_length: 15_000,
+      prune_tool_outputs: { protect_recent_tokens: 0 },
+      restore_state: { background_tasks: true },
+      handoff_note: "Summary failed: {{ERROR}}",
+    };
+    const engine = engineWith(contexts[0]!, contexts.slice(1), policy, {
+      exec_command: async () => "L".repeat(24_000),
+    });
+    await drain(engine.run([userText("go")], { approve: allowAll }));
+    const opening = [...(last.seededHistories.at(-1) ?? []), ...last.calls[0]!]
+      .map((r) => (r.payload as Partial<TextPayload>).text ?? "")
+      .find((t) => t.startsWith("[context_summary]"))!;
+    expect(opening.split("## Running background tasks")).toHaveLength(2);
+    expect(opening).toContain("pruned to reclaim context budget without calling");
+    expect(opening).not.toMatch(/Summary failed|could be written|LLM summarization/);
+  });
+});

@@ -5,6 +5,7 @@ import {
   buildCarriedUserRequestBlock,
   buildContextSummaryText,
   buildModelSwitchMessage,
+  extractCarriedUserRequest,
   markerBlock,
   MARKER_TAGS,
   sanitizeOpeningSection,
@@ -20,14 +21,17 @@ import type {
   AmspRecord,
   ErrorCode,
   TextPayload,
+  TextSender,
   ToolCallOutputPayload,
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import {
   DEFAULT_COMPACTION_HANDOFF_NOTE,
   DEFAULT_ZERO_LLM_HANDOFF_NOTE,
+  ZERO_LLM_NOTE_LEAD,
 } from "../../state/compaction-config.js";
-import { renderRestoredStateSections } from "./restore-state.js";
+import { isText, textOf } from "../payloads.js";
+import { RESTORED_SECTION_TITLES, renderRestoredStateSections } from "./restore-state.js";
 import type { RestoredStateBundle } from "./restore-state.js";
 import type { CanonicalTurn } from "./types.js";
 
@@ -112,10 +116,12 @@ function quoteLastTurn(turn: CanonicalTurn | undefined): string {
   return lines.join("\n");
 }
 
+const EXCERPTS_HEADING = "## Earlier recent-turn excerpts (trimmed from retained window)";
+
 /** Formats bounded excerpt lines for canonical turns late-evicted from `retained_tail` during headroom trimming. */
 export function formatTurnExcerpts(turns: readonly CanonicalTurn[], maxCharsPerItem = 240): string {
   if (turns.length === 0) return "";
-  const lines: string[] = ["## Earlier recent-turn excerpts (trimmed from retained window)"];
+  const lines: string[] = [EXCERPTS_HEADING];
   for (const turn of turns) {
     const userSnippet = turn.userInputs
       .flatMap((m) => {
@@ -153,9 +159,9 @@ export interface OpeningAssemblyInput {
   outcome: OpeningOutcomeKind;
   /** Model summary text when `outcome === "summary"`. */
   summaryBody?: string;
-  /** Custom Agent `handoff_note` template (undefined uses built-in failed or zero-LLM template). */
+  /** The Agent's `handoff_note` template for `fallback_error` (undefined: the built-in one). A skipped summary is no failed one and never opens with it. */
   customHandoffTemplate?: string;
-  /** Scratchpad-substituted default zero-LLM template when `outcome === "zero_llm"` and `customHandoffTemplate === undefined`. */
+  /** Scratchpad-substituted zero-LLM template when `outcome === "zero_llm"`. */
   defaultZeroLlmTemplate?: string;
   /** Scratchpad-substituted default error template when `outcome === "fallback_error"` and `customHandoffTemplate === undefined`. */
   defaultErrorTemplate?: string;
@@ -182,6 +188,98 @@ export interface OpeningAssemblyInput {
   workspaceDir: string;
   /** When set, wraps the assembled opening as `[model_switch_from]` instead of `[context_summary]`. */
   modelSwitchOrigin?: ModelSwitchOrigin;
+}
+
+/** Input as an opening names it: its text, and a note where an item is no text. */
+export function carriedItemsOf(records: readonly AmspRecord[]): CarriedUserRequestItem[] {
+  return records.flatMap((record): CarriedUserRequestItem[] => {
+    const p = record.payload as {
+      type?: string;
+      text?: string;
+      sender?: TextSender;
+      mime_type?: string;
+    };
+    if (p.type === "text" && typeof p.text === "string") {
+      return [{ text: p.text, ...(p.sender !== undefined ? { sender: p.sender } : {}) }];
+    }
+    if (p.type === "image_url") {
+      return [{ text: "[attached image carried across context compaction]" }];
+    }
+    if (p.type === "inline_data") {
+      return [
+        { text: `[attached ${p.mime_type ?? "binary"} item carried across context compaction]` },
+      ];
+    }
+    return [];
+  });
+}
+
+const withText = (opening: AmspRecord, text: string): AmspRecord =>
+  ({ ...opening, payload: { ...opening.payload, text } }) as AmspRecord;
+
+/**
+ * `opening` with `items` named in its `[Carried user request]` block, in place of what it named
+ * before; without an opening, one that holds the block alone. It is how input nobody answered yet
+ * gets into the file of the context it is sent in, where a restart finds it.
+ */
+export function nameCarried(
+  opening: AmspRecord | null,
+  items: readonly CarriedUserRequestItem[],
+): AmspRecord | null {
+  if (items.length === 0) return opening;
+  const block = buildCarriedUserRequestBlock(items);
+  const body = opening && extractCarriedUserRequest(textOf(opening)).openingWithoutCarried;
+  if (!opening || !body) return userText(markerBlock(MARKER_TAGS.contextSummary, block), "harness");
+  const close = /\n\[\/[a-z_]+\]\s*$/.exec(body);
+  const end = close ? close.index : body.length;
+  return withText(opening, `${body.slice(0, end)}\n\n${block}${body.slice(end)}`);
+}
+
+/** An opening as the model gets it: without the input it names, which is sent as such. Null when it holds nothing else. */
+export function wireOpening(opening: AmspRecord | null): AmspRecord | null {
+  if (!opening || !isText(opening)) return opening;
+  const { openingWithoutCarried, carriedItems } = extractCarriedUserRequest(textOf(opening));
+  if (carriedItems.length === 0) return opening;
+  return openingWithoutCarried !== "" ? withText(opening, openingWithoutCarried) : null;
+}
+
+const RESTORED_SECTION_LINE = new RegExp(`^## (?:${RESTORED_SECTION_TITLES.join("|")})\\b`, "m");
+const RESTORED_SECTION_LINES = new RegExp(RESTORED_SECTION_LINE, "gm");
+const SUMMARY_TRACE_LINE =
+  /\n+Trace file of the compacted context \(JSONL, one record per line\): [^\n]*$/;
+
+const KEPT_TURNS_LINE = /^The newest [^\n]* directly in your active context window\.\n\n/;
+
+/** Text ahead of the restored sections: it can't pass a line of its own off as one of their headings. */
+const sanitizeProse = (text: string): string =>
+  sanitizeOpeningSection(text).replace(RESTORED_SECTION_LINES, "\\$&");
+
+/** An opening's own text: without the working state restored behind it and the Trace file it names. */
+export function openingBody(opening: AmspRecord | null): string {
+  const wire = wireOpening(opening);
+  if (!wire || !isText(wire)) return "";
+  const tag = MARKER_TAGS.contextSummary;
+  let body = textOf(wire)
+    .trim()
+    .replace(new RegExp(`^\\[${tag}\\]\\n?`), "")
+    .replace(new RegExp(`\\n?\\[/${tag}\\]$`), "");
+  const restored = RESTORED_SECTION_LINE.exec(body);
+  if (restored) body = body.slice(0, restored.index);
+  return body.replace(SUMMARY_TRACE_LINE, "").trim();
+}
+
+/**
+ * What a context that opens without a new summary says of the conversation before the last one:
+ * the opening's own text, but no note of a skipped summary, which says nothing of it. The state
+ * of its moment, its Trace file and such a note it gets anew, so none of them piles up.
+ */
+export function openingProse(opening: AmspRecord | null): string | undefined {
+  let body = openingBody(opening);
+  if (body.replace(KEPT_TURNS_LINE, "").startsWith(ZERO_LLM_NOTE_LEAD)) {
+    const excerpts = body.indexOf(EXCERPTS_HEADING);
+    body = excerpts === -1 ? "" : body.slice(excerpts);
+  }
+  return body === "" ? undefined : body;
 }
 
 function suppressDefaultUserMessagesSection(template: string): string {
@@ -221,10 +319,11 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
     input.summaryBody !== undefined &&
     input.summaryBody.trim() !== ""
   ) {
-    const cleanSummary = sanitizeOpeningSection(input.summaryBody.trim());
+    const cleanSummary = sanitizeProse(input.summaryBody.trim());
     if (cleanSummary !== "") nonCarriedBlocks.push(cleanSummary);
   } else if (input.outcome === "zero_llm" || input.outcome === "fallback_error") {
-    const hasCustom = input.customHandoffTemplate !== undefined;
+    const hasCustom =
+      input.outcome === "fallback_error" && input.customHandoffTemplate !== undefined;
     const explicitlyNamesUsers =
       hasCustom && input.customHandoffTemplate!.includes("{{USER_MESSAGES}}");
 
@@ -243,11 +342,9 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
     }
 
     const errorVal =
-      input.outcome === "zero_llm"
-        ? "none (LLM summarization not configured)"
-        : input.errorCode !== undefined || input.errorMessage !== undefined
-          ? transcribeRequestError(input.errorCode, headOf(input.errorMessage ?? "", QUOTE_CHARS))
-          : "";
+      input.errorCode !== undefined || input.errorMessage !== undefined
+        ? transcribeRequestError(input.errorCode, headOf(input.errorMessage ?? "", QUOTE_CHARS))
+        : "";
 
     const values: Record<string, string> = {
       ERROR: errorVal,
@@ -263,7 +360,6 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
     );
 
     if (
-      input.outcome === "fallback_error" &&
       hasCustom &&
       input.customHandoffTemplate!.trim() !== "" &&
       !input.customHandoffTemplate!.includes("{{ERROR}}") &&
@@ -272,7 +368,7 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
       rendered = `${errorVal}\n\n${rendered}`;
     }
 
-    if (input.outcome === "zero_llm" && !hasCustom && input.retainedTail.length > 0) {
+    if (input.outcome === "zero_llm" && input.retainedTail.length > 0) {
       rendered = `The newest ${count(input.retainedTail.length, "turn")} remain directly in your active context window.\n\n${rendered}`;
     }
 
@@ -282,22 +378,23 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
       if (line === expectedTraceLine) {
         return line;
       }
-      return sanitizeOpeningSection(line);
+      return sanitizeProse(line);
     });
     const cleanRendered = sanitizedLines.join("\n").trim();
     if (cleanRendered !== "") nonCarriedBlocks.push(cleanRendered);
   }
 
-  for (const section of rawRestoredSections) {
-    const clean = sanitizeOpeningSection(section.trim());
-    if (clean !== "") nonCarriedBlocks.push(clean);
-  }
-
+  // Ahead of the restored sections: `openingProse` takes what stands before them.
   if (input.lateEvictedTurns && input.lateEvictedTurns.length > 0) {
     const excerptText = sanitizeOpeningSection(
       formatTurnExcerpts(input.lateEvictedTurns, input.lateExcerptMaxChars),
     );
     if (excerptText !== "") nonCarriedBlocks.push(excerptText);
+  }
+
+  for (const section of rawRestoredSections) {
+    const clean = sanitizeOpeningSection(section.trim());
+    if (clean !== "") nonCarriedBlocks.push(clean);
   }
 
   if (input.focus !== undefined && input.focus.trim() !== "") {
@@ -333,7 +430,7 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
     (!input.focus || input.focus.trim() === "") &&
     carriedBlock === ""
   ) {
-    const cleanSummary = sanitizeOpeningSection((input.summaryBody ?? "").trim());
+    const cleanSummary = sanitizeProse((input.summaryBody ?? "").trim());
     return userText(buildContextSummaryText(cleanSummary, input.tracePath), "harness");
   }
 

@@ -10,7 +10,7 @@
  * mid-stream (opening tag written, closing tag not yet) therefore reads as plain text
  * rather than disappearing until the model closes the block.
  */
-import { extractCarriedUserRequest, extractSummary } from "@prismshadow/amsp/markers";
+import { extractSummary } from "@prismshadow/amsp/markers";
 import { handoverNoteText } from "./context-opening";
 import type { ChatItem, CompactionItem } from "./stream-model";
 
@@ -18,10 +18,7 @@ const RESTORED_OR_FOCUS_HEADING_RE =
   /(?:^|\n)## (?:Recent user requests|Restored workspace files|Session scratchpad|Running background tasks|Compaction focus)\b/;
 
 function cleanHealthyOpeningDetail(rawOpening: string): string {
-  const { openingWithoutCarried } = extractCarriedUserRequest(rawOpening);
-  if (openingWithoutCarried.trim() === "") return "";
-  const body = handoverNoteText(openingWithoutCarried);
-  const lines = body.split("\n");
+  const lines = handoverNoteText(rawOpening).split("\n");
   while (lines.length > 0) {
     const last = lines[lines.length - 1]!.trim();
     if (last === "" || last.startsWith("Trace file ")) {

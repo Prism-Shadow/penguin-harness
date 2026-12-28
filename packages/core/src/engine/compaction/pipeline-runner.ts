@@ -18,7 +18,6 @@ import {
   parseInPlaceModelSwitch,
   parseModelSwitchMessage,
   startsWithMarker,
-  unwrapSyntheticBlock,
 } from "@prismshadow/amsp/markers";
 import type { CarriedUserRequestItem, ModelSwitchOrigin } from "@prismshadow/amsp/markers";
 import { compactionEnd, isCompleteModelMessage, userText } from "@prismshadow/amsp/records";
@@ -60,10 +59,18 @@ import {
 import type { HeadroomLimits } from "./headroom.js";
 import { partitionRetainedTail } from "./keep-tail.js";
 import { approximateCanonicalTurnTokens, evaluateToolOutputPruning } from "./mask-observations.js";
-import { assembleOpeningMessage } from "./opening-assembly.js";
+import {
+  assembleOpeningMessage,
+  carriedItemsOf,
+  nameCarried,
+  openingBody,
+  openingProse,
+  wireOpening,
+} from "./opening-assembly.js";
 import type { OpeningOutcomeKind } from "./opening-assembly.js";
 import { collectRestoreState, renderRestoredStateSections } from "./restore-state.js";
 import type { RestoredStateBundle } from "./restore-state.js";
+import { isText, textOf } from "../payloads.js";
 import { hasInputImages, replaceInputImages } from "../rejected-images.js";
 import {
   buildIsolatedSummarizeSeed,
@@ -185,11 +192,14 @@ export interface ExecutePipelineOptions {
   priorOpening: AmspRecord | null;
   committedTurns: readonly CanonicalTurn[];
   foldedToolOutputs: readonly AmspRecord[];
-  pendingHumanInputs: readonly AmspRecord[];
-  syntheticResiduals: readonly AmspRecord[];
+  /** The other input the context is owed, as its next request would send it. */
+  heldInput: readonly AmspRecord[];
+  /** What the user is still owed an answer to (`unansweredInput` of the held input). */
+  unanswered: readonly AmspRecord[];
   focus?: string;
   isModelSwitch?: boolean;
-  preservePendingHumanInputs?: boolean;
+  /** No summary may take in the held input: it is still to be answered as it was written. */
+  preserveHeldInput?: boolean;
   skipUnreachableInBandSummarize?: boolean;
   signal?: AbortSignal;
   approve: ApproveFn;
@@ -254,7 +264,8 @@ export type ExecutePipelineResult =
       pendingTrimState?: PendingTurnOneTrimState | null;
       noReclaimFloor: number;
       skippedLlmByPruning?: boolean;
-      usedFallback?: boolean;
+      /** Whether the held input is sent again behind the opening, which names it; else the summary took it in. */
+      heldRidesOn: boolean;
     }
   | {
       status: "aborted" | "fatal";
@@ -360,38 +371,9 @@ function isContextOverflowRejection(result: CompactionTurnResult): boolean {
   );
 }
 
-function extractCarriedItems(inputs: readonly AmspRecord[]): CarriedUserRequestItem[] {
-  const items: CarriedUserRequestItem[] = [];
-  for (const m of inputs) {
-    if (!isCompleteModelMessage(m)) continue;
-    const p = m.payload as { type?: string; role?: string; text?: string; sender?: string };
-    if (p.type === "text" && p.role === "user" && typeof p.text === "string") {
-      if (unwrapSyntheticBlock(p.text) !== null) continue;
-      items.push({
-        text: p.text,
-        ...(p.sender !== undefined ? { sender: p.sender as CarriedUserRequestItem["sender"] } : {}),
-      });
-    }
-  }
-  return items;
-}
-
 function extractPriorOpeningSemanticBody(priorOpening: AmspRecord | null): string {
-  if (!priorOpening || !isCompleteModelMessage(priorOpening)) return "";
-  const p = priorOpening.payload as { type?: string; text?: string };
-  if (p.type !== "text" || typeof p.text !== "string") return "";
-  const { openingWithoutCarried } = extractCarriedUserRequest(p.text);
-  return openingWithoutCarried.trim();
-}
-
-function extractPriorOpeningInnerBody(priorOpening: AmspRecord | null): string | undefined {
-  const semantic = extractPriorOpeningSemanticBody(priorOpening);
-  if (semantic === "") return undefined;
-  const stripped = semantic
-    .replace(new RegExp(`^\\[${MARKER_TAGS.contextSummary}\\]\\n?`), "")
-    .replace(new RegExp(`\\n?\\[/${MARKER_TAGS.contextSummary}\\]$`), "")
-    .trim();
-  return stripped !== "" ? stripped : undefined;
+  const wire = wireOpening(priorOpening);
+  return wire && isText(wire) ? textOf(wire).trim() : "";
 }
 
 /** An opening, marked as the harness's own text: replay trusts only such a one. */
@@ -464,16 +446,13 @@ export async function* executeCompactionPipeline(
 
   // Fast path: `discard` mode (non-model-switch, or model switch without summarization).
   if (effectiveMode === "discard" && !isModelSwitch) {
-    const carriedItems = opts.preservePendingHumanInputs
-      ? extractCarriedItems(opts.pendingHumanInputs)
-      : [];
     const openingMsg = ensureHarnessSender(
       assembleOpeningMessage({
         outcome: "discard",
         evictedPrefix: [],
         retainedTail: [],
         restoredState: null,
-        carriedItems,
+        carriedItems: carriedItemsOf(opts.unanswered),
         workspaceDir: opts.workspaceDir,
       }),
     );
@@ -530,7 +509,7 @@ export async function* executeCompactionPipeline(
       targetBaseTokens,
       openingMessage: openingMsg,
       retainedTail: [],
-      extraPendingInputs: [...opts.syntheticResiduals, ...opts.pendingHumanInputs],
+      extraPendingInputs: [...opts.heldInput],
     });
     if (Number.isFinite(targetLimits.windowCeiling) && discardTotal > targetLimits.windowCeiling) {
       opened.onAbort?.();
@@ -575,17 +554,18 @@ export async function* executeCompactionPipeline(
       }
     }
     opened.onCommit?.();
-    const wireOpening = extractWireOpening(openingMsg);
+    const wire = wireOpening(openingMsg);
     return {
       status: "completed",
       opened,
       traceOpening: openingMsg,
-      wirePendingOpening: wireOpening,
-      pendingOpening: wireOpening,
+      wirePendingOpening: wire,
+      pendingOpening: wire,
       postRotationCarryOver: [],
       carriedTurns: [],
       pendingTrimState: null,
       noReclaimFloor: 0,
+      heldRidesOn: true,
     };
   }
 
@@ -604,10 +584,7 @@ export async function* executeCompactionPipeline(
     opts.activeTools,
     opts.activeBaseTokens,
   );
-  const pendingTokensEstimate = approximateMessagesTokens([
-    ...opts.pendingHumanInputs,
-    ...opts.syntheticResiduals,
-  ]);
+  const pendingTokensEstimate = approximateMessagesTokens([...opts.heldInput]);
   const defaultZeroLlmTemplate = substituteScratchpad(
     DEFAULT_ZERO_LLM_HANDOFF_NOTE,
     opts.sessionScratchpadDir,
@@ -635,17 +612,12 @@ export async function* executeCompactionPipeline(
       ...(tracePath !== undefined ? { tracePath } : {}),
     });
 
-    const priorOpeningBody = extractPriorOpeningInnerBody(opts.priorOpening);
+    const priorOpeningBody = openingProse(opts.priorOpening);
     const postPruneBudget = Math.floor(DEFAULT_POST_PRUNE_BUDGET_RATIO * activeTrigger);
-    const carriedItems = opts.preservePendingHumanInputs
-      ? extractCarriedItems(opts.pendingHumanInputs)
-      : [];
+    const carriedItems = carriedItemsOf(opts.unanswered);
     const preCheckOpening = assembleOpeningMessage({
       outcome: "zero_llm",
       ...(priorOpeningBody !== undefined ? { summaryBody: priorOpeningBody } : {}),
-      ...(opts.rawHandoffTemplate !== undefined
-        ? { customHandoffTemplate: opts.rawHandoffTemplate }
-        : {}),
       defaultZeroLlmTemplate,
       evictedPrefix: [],
       retainedTail: pruneAll.turns,
@@ -658,7 +630,7 @@ export async function* executeCompactionPipeline(
       targetBaseTokens: baseTokensEstimate,
       openingMessage: preCheckOpening,
       retainedTail: pruneAll.turns,
-      extraPendingInputs: opts.syntheticResiduals,
+      extraPendingInputs: [],
     });
 
     if (
@@ -725,9 +697,6 @@ export async function* executeCompactionPipeline(
         const destCheckOpening = assembleOpeningMessage({
           outcome: "zero_llm",
           ...(priorOpeningBody !== undefined ? { summaryBody: priorOpeningBody } : {}),
-          ...(opts.rawHandoffTemplate !== undefined
-            ? { customHandoffTemplate: opts.rawHandoffTemplate }
-            : {}),
           defaultZeroLlmTemplate,
           evictedPrefix: [],
           retainedTail: destProjectedTurns,
@@ -740,7 +709,7 @@ export async function* executeCompactionPipeline(
           targetBaseTokens: destBaseTokens,
           openingMessage: destCheckOpening,
           retainedTail: destProjectedTurns,
-          extraPendingInputs: opts.syntheticResiduals,
+          extraPendingInputs: [],
         });
         if (
           destMinimalTotal <= postPruneBudget &&
@@ -768,6 +737,7 @@ export async function* executeCompactionPipeline(
             defaultErrorTemplate: policy.handoffNote,
             summarizeRanOnEvicted: false,
             skippedLlmByPruning: true,
+            heldRidesOn: true,
             opts,
             inBandCommittedTurns,
           });
@@ -982,6 +952,11 @@ async function* runStage2Through4(args: {
   const evictedPrefix = prunedCombined.turns.slice(0, rawEvictedPrefix.length);
   let retainedTail = prunedCombined.turns.slice(rawEvictedPrefix.length);
 
+  // The summary takes in the held input, whichever model writes it, unless that input is still to
+  // be answered as it stands or turns kept verbatim would come between the two.
+  const summaryTakesHeld = !opts.preserveHeldInput && retainedTail.length === 0;
+  const summarized = summaryTakesHeld ? opts.heldInput : [];
+
   // -------------------------------------------------------------------------
   // Stage 2: Summarization (`summarize_model` or in-band active model)
   // -------------------------------------------------------------------------
@@ -1041,10 +1016,7 @@ async function* runStage2Through4(args: {
           priorOpening: opts.priorOpening,
           evictedPrefix,
           retainedTail,
-          residualRecords: [
-            ...opts.syntheticResiduals,
-            ...(isManual && !opts.preservePendingHumanInputs ? opts.pendingHumanInputs : []),
-          ],
+          residualRecords: summarized,
           prompt: policy.prompt,
           focus: opts.focus,
           signal: opts.signal,
@@ -1082,12 +1054,7 @@ async function* runStage2Through4(args: {
         evictedPrefix,
         retainedTail,
         foldedToolOutputs: opts.foldedToolOutputs,
-        // What an interrupted run left goes to the model with the Prompt, its `[turn_aborted]`
-        // block included: the summary that comes back stands for it too.
-        foldedExtraInputs:
-          isManual && !opts.preservePendingHumanInputs
-            ? [...opts.syntheticResiduals, ...opts.pendingHumanInputs]
-            : [],
+        foldedExtraInputs: summarized,
         focus: opts.focus,
         signal: opts.signal,
         approve: opts.approve,
@@ -1096,7 +1063,11 @@ async function* runStage2Through4(args: {
       });
       summarizeAttempts += inBandRes.attempts;
       if (inBandRes.remainingCarryOver !== undefined) {
-        remainingCarryOver = inBandRes.remainingCarryOver;
+        // A committed reply absorbed what it was sent, and no more than that.
+        remainingCarryOver = [
+          ...inBandRes.remainingCarryOver,
+          ...(summaryTakesHeld ? [] : opts.heldInput),
+        ];
       }
       if (inBandRes.aborted || opts.signal?.aborted) {
         opened?.onAbort?.();
@@ -1126,7 +1097,7 @@ async function* runStage2Through4(args: {
           priorOpening: opts.priorOpening,
           evictedPrefix,
           retainedTail,
-          residualRecords: opts.syntheticResiduals,
+          residualRecords: summarized,
           prompt: policy.prompt,
           focus: opts.focus,
           signal: opts.signal,
@@ -1282,6 +1253,7 @@ async function* runStage2Through4(args: {
       : {}),
     summarizeRanOnEvicted,
     skippedLlmByPruning: false,
+    heldRidesOn: outcome !== "summary" || !summaryTakesHeld,
     opts,
     inBandCommittedTurns,
     ...(remainingCarryOver !== undefined ? { remainingCarryOver } : {}),
@@ -1754,8 +1726,9 @@ export function handoffOf(
   opening: AmspRecord | null,
   tracePath: string | undefined,
 ): CompactionEndDetail["handoff"] {
-  const text = (opening?.payload as { text?: string } | undefined)?.text;
-  if (typeof text !== "string" || text === "") return undefined;
+  const wire = wireOpening(opening);
+  const text = wire && isText(wire) ? textOf(wire) : "";
+  if (text === "") return undefined;
   return { text, ...(tracePath !== undefined ? { tracePath } : {}) };
 }
 
@@ -1884,6 +1857,7 @@ async function* finalizeOpenedContext(args: {
   verbatimOpening?: AmspRecord;
   summarizeRanOnEvicted: boolean;
   skippedLlmByPruning: boolean;
+  heldRidesOn: boolean;
   opts: ExecutePipelineOptions;
   inBandCommittedTurns: {
     userInputs: AmspRecord[];
@@ -1913,9 +1887,7 @@ async function* finalizeOpenedContext(args: {
     opts.activeTools,
     opts.activeBaseTokens,
   );
-  const carriedItems = opts.preservePendingHumanInputs
-    ? extractCarriedItems(opts.pendingHumanInputs)
-    : [];
+  const carriedItems = args.heldRidesOn ? carriedItemsOf(opts.unanswered) : [];
 
   // Project carried turns onto the destination model BEFORE headroom sizing so the ceiling check
   // sizes the exact wire-projected messages (including text-only image stripping or cross-model rules).
@@ -1940,13 +1912,13 @@ async function* finalizeOpenedContext(args: {
   ).sections.length;
 
   if (args.verbatimOpening !== undefined) {
-    finalOpening = ensureHarnessSender(args.verbatimOpening);
+    finalOpening = nameCarried(ensureHarnessSender(args.verbatimOpening), carriedItems);
     finalCarriedTurns = [];
     minimalTotal = estimateFirstRequestTotalTokens({
       targetBaseTokens,
       openingMessage: finalOpening,
       retainedTail: [],
-      extraPendingInputs: opts.syntheticResiduals,
+      extraPendingInputs: [],
     });
     exceededHardLimit =
       Number.isFinite(targetLimits.hardLimit) && minimalTotal > targetLimits.hardLimit;
@@ -1956,13 +1928,12 @@ async function* finalizeOpenedContext(args: {
     args.outcome === "fallback_error" &&
     projectedTail.length === 0 &&
     restoredSectionsCount === 0 &&
-    carriedItems.length === 0 &&
     !opts.focus &&
     args.modelSwitchOrigin === undefined
   ) {
     // Pure fallback hand-off with no retained turns or restored working state: delegate to
     // `callbacks.buildLegacyHandoff`, then size against the actual destination limits.
-    const legacyOpening = ensureHarnessSender(
+    const note = ensureHarnessSender(
       await callbacks.buildLegacyHandoff(
         opts.rawHandoffTemplate,
         opts.closingTracePath,
@@ -1976,11 +1947,12 @@ async function* finalizeOpenedContext(args: {
         }),
       ),
     );
+    const legacyOpening = nameCarried(note, carriedItems);
     const legacyTotal = estimateFirstRequestTotalTokens({
       targetBaseTokens,
       openingMessage: legacyOpening,
       retainedTail: [],
-      extraPendingInputs: opts.syntheticResiduals,
+      extraPendingInputs: [],
     });
     const legacyOverHard =
       Number.isFinite(targetLimits.hardLimit) && legacyTotal > targetLimits.hardLimit;
@@ -2007,12 +1979,12 @@ async function* finalizeOpenedContext(args: {
           evictedPrefix: args.evictedPrefix,
           retainedTail: [],
           restoredState: null,
-          carriedItems: [],
+          carriedItems,
           ...(opts.closingTracePath !== undefined ? { tracePath: opts.closingTracePath } : {}),
           workspaceDir: opts.workspaceDir,
         },
         summarizeRanOnEvicted: args.summarizeRanOnEvicted,
-        extraPendingInputs: opts.syntheticResiduals,
+        extraPendingInputs: [],
         protectRetainedTail: true,
       });
       finalOpening = ensureHarnessSender(trimResult.openingMessage);
@@ -2047,7 +2019,7 @@ async function* finalizeOpenedContext(args: {
           : {}),
       },
       summarizeRanOnEvicted: args.summarizeRanOnEvicted,
-      extraPendingInputs: opts.syntheticResiduals,
+      extraPendingInputs: [],
       protectRetainedTail: true,
     });
 
@@ -2135,12 +2107,12 @@ async function* finalizeOpenedContext(args: {
 
   // Seed destination LLM client's history with opening + carried turns (when `setHistory` is supported)
   // and consume BOTH `(history, carryOver)` outputs so the opening is never duplicated on the first request.
-  const wireOpening = extractWireOpening(finalOpening);
-  let pendingOpening: AmspRecord | null = wireOpening;
+  const wire = wireOpening(finalOpening);
+  let pendingOpening: AmspRecord | null = wire;
   let postRotationCarryOver: AmspRecord[] = [];
   if (typeof opened.llm?.setHistory === "function" && finalCarriedTurns.length > 0) {
     const { history, carryOver } = assembleHistoryAndCarryOver({
-      priorOpening: wireOpening,
+      priorOpening: wire,
       retainedTurns: finalCarriedTurns,
       localTurns: [],
       pendingUserInputs: [],
@@ -2203,24 +2175,15 @@ async function* finalizeOpenedContext(args: {
     status: "completed",
     opened,
     traceOpening: finalOpening,
-    wirePendingOpening: wireOpening,
+    wirePendingOpening: wire,
     pendingOpening,
     postRotationCarryOver,
     carriedTurns: finalCarriedTurns,
     pendingTrimState,
     noReclaimFloor,
     skippedLlmByPruning: args.skippedLlmByPruning,
-    usedFallback: args.outcome === "fallback_error",
+    heldRidesOn: args.heldRidesOn,
   };
-}
-
-function extractWireOpening(opening: AmspRecord | null): AmspRecord | null {
-  if (!opening || !isCompleteModelMessage(opening)) return opening;
-  const p = opening.payload as { type?: string; text?: string; sender?: string };
-  if (p.type !== "text" || typeof p.text !== "string") return opening;
-  const { openingWithoutCarried, carriedItems } = extractCarriedUserRequest(p.text);
-  if (carriedItems.length === 0) return opening;
-  return openingWithoutCarried !== "" ? userText(openingWithoutCarried, "harness") : null;
 }
 
 /**
@@ -2244,10 +2207,7 @@ export function reconstructTrimStateFromOpening(opts: {
     parseInPlaceModelSwitch(openingWithoutCarried, opts.sessionId) ??
     parseModelSwitchMessage(openingWithoutCarried) ??
     undefined;
-  const bodyText = openingWithoutCarried
-    .replace(new RegExp(`^\\[${MARKER_TAGS.contextSummary}\\]\\n?`), "")
-    .replace(new RegExp(`\\n?\\[/${MARKER_TAGS.contextSummary}\\]$`), "")
-    .trim();
+  const bodyText = openingBody(opts.opening);
   const shardPath =
     opts.tracePath ??
     (opts.retainedTail[0]?.shardFilename

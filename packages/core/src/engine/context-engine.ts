@@ -65,13 +65,7 @@ import {
   subagentEvent,
   userText,
 } from "@prismshadow/amsp/records";
-import {
-  extractCarriedUserRequest,
-  MARKER_TAGS,
-  startsWithMarker,
-  unwrapSyntheticBlock,
-} from "@prismshadow/amsp/markers";
-import type { CarriedUserRequestItem } from "@prismshadow/amsp/markers";
+import { MARKER_TAGS, startsWithMarker } from "@prismshadow/amsp/markers";
 import type {
   AmspRecord,
   ApprovalDecision,
@@ -80,7 +74,6 @@ import type {
   CompactionReason,
   SessionMetaPayload,
   StopReason,
-  TextPayload,
   TokenCounts,
   TokenUsagePayload,
   ToolCallPayload,
@@ -126,6 +119,7 @@ import {
   buildCarryOver,
   interruptedOutput,
   transcribeAttempt,
+  unansweredInput,
   withRetriedBlock,
 } from "./carry-over.js";
 import type { Attempt } from "./carry-over.js";
@@ -141,6 +135,7 @@ import {
   applyCircuitBreakerTransition,
   assembleHistoryAndCarryOver,
   assembleOpeningMessage,
+  carriedItemsOf,
   cloneCanonicalTurn,
   collectRestoreState,
   CompactionFocusError,
@@ -152,11 +147,13 @@ import {
   flattenCarriedTurnsToRecords,
   handoffOf,
   isHumanReadEpochBoundary,
+  nameCarried,
   projectTurnsForModel,
   reconstructTrimStateFromOpening,
   renderRestoredStateSections,
   runIterativeHeadroomTrim,
   validateCompactFocusInput,
+  wireOpening,
 } from "./compaction/index.js";
 import type {
   CanonicalTurn,
@@ -332,8 +329,8 @@ interface CompactionPlan {
   /** The note that stands in for a summary that could not be had, instead of the in-place one (a model switch's). */
   handoff?: AmspRecord | undefined;
   isModelSwitch?: boolean | undefined;
-  /** The user input it takes over is still to be answered: it rides on in the next opening. */
-  preservePendingHumanInputs?: boolean;
+  /** The input it takes over is about to be sent: no summary stands for it, it rides on behind the next opening. */
+  preserveHeldInput?: boolean;
   /** The outgoing model cannot be reached: hand off without asking it for a summary. */
   skipUnreachableInBandSummarize?: boolean | undefined;
   /** Runs right before the next context is adopted (a switch persists its `session_update` there); throwing keeps the context. */
@@ -405,10 +402,6 @@ function pipelineContext(next: OpenedContext, records: AmspRecord[]): PipelineOp
     ...(next.onAbort !== undefined ? { onAbort: next.onAbort } : {}),
   };
 }
-
-/** Whether a record is text the engine wrote for the model alone (a `[turn_aborted]`, a `[turn_retried]`). */
-const isSynthetic = (record: AmspRecord): boolean =>
-  isText(record) && unwrapSyntheticBlock(textOf(record)) !== null;
 
 // ---------------------------------------------------------------------------
 // The engine
@@ -649,11 +642,12 @@ export class ContextEngine {
   /**
    * Whether `record` is the text the running context opens with (a model switch's handoff,
    * written at its file's head and streamed with it): that very record, or one that says the
-   * same at the same moment — a compaction marks its opening as the harness's in a copy.
+   * same at the same moment — a compaction marks its opening as the harness's in a copy — but
+   * for the unanswered input it names.
    */
   opensWith(record: AmspRecord): boolean {
-    const { opening } = this;
-    if (opening === record) return true;
+    if (this.opening === record) return true;
+    const opening = wireOpening(this.opening);
     return (
       opening !== null &&
       opening.type === record.type &&
@@ -718,9 +712,7 @@ export class ContextEngine {
 
   /** Approximate tokens of the user's own input the context is still owed. */
   pendingHumanInputTokens(): number {
-    return approximateMessagesTokens(
-      withoutOutputs(this.carryOver).filter((record) => !isSynthetic(record)),
-    );
+    return approximateMessagesTokens(unansweredInput(this.carryOver));
   }
 
   /** Approximate tokens the running LLM object's fixed prefix holds beyond the system prompt. */
@@ -788,10 +780,10 @@ export class ContextEngine {
       };
       const first = yield* this.startTask(prompt, opts?.userPrompt, task);
       if (!Array.isArray(first)) return first;
-      const fitted = yield* this.fitWindow(first, task, true);
-      if (!Array.isArray(fitted)) return fitted;
+      const input = yield* this.fitWindow(first, task, true);
+      if (!Array.isArray(input)) return input;
 
-      let turn = newTurn(fitted);
+      let turn = newTurn(input);
       // One iteration is one request. Its verdict picks the one step that follows.
       for (let turnsStarted = 1; ;) {
         const reply = yield* this.request(turn.attemptInput, {
@@ -827,9 +819,9 @@ export class ContextEngine {
               return yield* this.abortRun("max_turns", `reached max turns (${this.maxTurns})`);
             }
             turnsStarted += 1;
-            const fitted = yield* this.fitWindow(next, task, false);
-            if (!Array.isArray(fitted)) return fitted;
-            turn = newTurn(fitted);
+            const input = yield* this.fitWindow(next, task, false);
+            if (!Array.isArray(input)) return input;
+            turn = newTurn(input);
             break;
           }
 
@@ -1017,9 +1009,9 @@ export class ContextEngine {
   }
 
   /**
-   * Compacts the context to make room for an input it is about to be sent. Returns the input
-   * for the next context; the input as it was when the context had to be kept; a cut-off when
-   * the user stopped the compaction.
+   * Compacts the context to make room for an input it is about to be sent. Returns what to send:
+   * to the next context, or to this one when it had to be kept; a cut-off when the user stopped
+   * the compaction.
    */
   private async *shedContext(
     input: AmspRecord[],
@@ -1028,24 +1020,11 @@ export class ContextEngine {
     const result = yield* this.runCompaction("context", input, {
       signal: task.signal,
       approve: task.approve,
-      preservePendingHumanInputs: true,
+      preserveHeldInput: true,
     });
-    if (result.status === "completed") {
-      yield* this.openPendingContext();
-      return [...this.takePendingInput(), ...withoutOutputs(input)];
-    }
-    // The context was kept. A compaction request that committed absorbed the tool outputs it was
-    // sent, and may have left others to answer: those are owed in their place.
-    this.carryOver = [];
-    const owed =
-      result.remainingCarryOver !== undefined
-        ? [...result.remainingCarryOver, ...withoutOutputs(input)]
-        : input;
-    if (result.status === "aborted") {
-      this.carryOver = owed;
-      return yield* this.abortRun("compaction_interrupted");
-    }
-    return owed;
+    if (result.status === "aborted") return yield* this.abortRun("compaction_interrupted");
+    if (result.status === "completed") yield* this.openPendingContext();
+    return this.takePendingInput();
   }
 
   /**
@@ -1604,9 +1583,9 @@ export class ContextEngine {
   }
 
   /**
-   * Notes a committed turn: what a later compaction prunes, keeps or evicts, and what the size of
-   * the next input is estimated behind. Its input is the user's: the opening, tool outputs (they
-   * belong to the turn that asked for them) and the engine's own blocks are left out.
+   * Notes a committed turn: what a later compaction prunes, keeps or evicts. Its input is what it
+   * answered (`unansweredInput`), without the context's opening; tool outputs belong to the turn
+   * that asked for them.
    */
   private recordTurn(
     input: readonly AmspRecord[],
@@ -1614,8 +1593,8 @@ export class ContextEngine {
     toolOutputs: readonly AmspRecord[],
   ): void {
     const first = this.localTurns.length === 0 && this.retainedTurns.length === 0;
-    const userInputs = withoutOutputs(input).filter(
-      (record) => !isSynthetic(record) && !(first && record === this.priorOpening),
+    const userInputs = unansweredInput(input).filter(
+      (record) => !(first && record === this.priorOpening),
     );
     const model = this.modelOfContext();
     const ordinal = this.localTurns.length;
@@ -1827,10 +1806,14 @@ export class ContextEngine {
     this.localTurns = [];
     const text = this.carryOver.filter(isText);
     this.carryOver = text;
+    // The next file names what is still owed an answer: the block that holds it is never written.
+    const owed = carriedItemsOf(
+      unansweredInput(text).filter((record) => record !== this.priorOpening),
+    );
+    this.opening = nameCarried(note ?? this.opening, owed);
     if (note) {
-      this.opening = note;
-      this.pendingOpening = note;
-      this.priorOpening = note;
+      this.priorOpening = wireOpening(this.opening);
+      this.pendingOpening = this.priorOpening;
       this.retainedTurns = [];
     } else if (this.retainedTurns.length > 0 && this.llm.setHistory) {
       // The turns are kept as the next model receives them (another model's reasoning and
@@ -1897,11 +1880,12 @@ export class ContextEngine {
    * | the context is closed by | the next one opens with | of `folded`, rides on behind it |
    * | ------------------------ | ----------------------- | ------------------------------- |
    * | a summary                | the summary             | nothing: the summary absorbed it |
-   * | a hand-off               | `handoff`, else the note | its text                       |
-   * | a discard                | nothing                 | all but its tool outputs        |
+   * | anything else            | `handoff`, the note, nothing | all but its tool outputs   |
    *
-   * Behind the opening stand the turns that were kept verbatim. Tool outputs never cross
-   * otherwise: they pair with calls of the closed context. A compaction that was stopped, or
+   * With turns kept verbatim between the two, or with `folded` about to be sent, it rides on
+   * behind a summary as well. What rides on of the user's is named in the opening, so that the
+   * next context's file has it too. Tool outputs never cross otherwise than with a kept turn: they
+   * pair with calls of the closed context. A compaction that was stopped, or
    * could not open a next context, keeps the running one: it is then owed `folded` still, or
    * what the latest committed reply left to answer (issue #85) — `folded` then lives in the LLM
    * object's history, and strict providers reject the duplicates as stale tool_results.
@@ -1930,11 +1914,11 @@ export class ContextEngine {
       priorOpening: this.priorOpening,
       committedTurns: [...this.retainedTurns, ...this.localTurns],
       foldedToolOutputs: folded.filter(isToolOutput),
-      pendingHumanInputs: input.filter((record) => !isSynthetic(record)),
-      syntheticResiduals: input.filter(isSynthetic),
+      heldInput: input,
+      unanswered: unansweredInput(input),
       ...(focus !== undefined ? { focus } : {}),
       ...(plan.isModelSwitch ? { isModelSwitch: true } : {}),
-      ...(plan.preservePendingHumanInputs ? { preservePendingHumanInputs: true } : {}),
+      ...(plan.preserveHeldInput ? { preserveHeldInput: true } : {}),
       ...(plan.skipUnreachableInBandSummarize ? { skipUnreachableInBandSummarize: true } : {}),
       ...(signal !== undefined ? { signal } : {}),
       approve,
@@ -2008,18 +1992,16 @@ export class ContextEngine {
     this.adopt(next!, published);
     this.pendingTrimState = result.pendingTrimState ?? null;
     this.opening = result.traceOpening;
-    this.priorOpening = result.wirePendingOpening ?? this.wireOpening(result.traceOpening);
+    this.priorOpening = result.wirePendingOpening ?? wireOpening(result.traceOpening);
     this.pendingOpening = result.pendingOpening ?? null;
     this.retainedTurns = result.carriedTurns;
     this.localTurns = [];
-    const ridesOn = plan.preservePendingHumanInputs
-      ? []
-      : (mode ?? settings.mode) === "discard"
-        ? input
-        : result.usedFallback
-          ? input.filter(isText)
-          : [];
-    this.carryOver = [...(result.postRotationCarryOver ?? []), ...ridesOn];
+    // A model switched to may take no images.
+    const ridesOn = this.modelHasVision ? input : input.filter(isText);
+    this.carryOver = [
+      ...(result.postRotationCarryOver ?? []),
+      ...(result.heldRidesOn ? ridesOn : []),
+    ];
     yield* published;
     return result;
   }
@@ -2300,12 +2282,9 @@ export class ContextEngine {
       startsWithMarker(textOf(record), MARKER_TAGS.contextSummary) ||
       startsWithMarker(textOf(record), MARKER_TAGS.modelSwitchFrom);
     const extraPendingInputs = refused.filter(isOpening);
-    const carriedItems = refused
-      .filter((record) => !isOpening(record))
-      .map((record): CarriedUserRequestItem => {
-        const { text, sender } = record.payload as TextPayload;
-        return { text, ...(sender !== undefined ? { sender } : {}) };
-      });
+    const carriedItems = carriedItemsOf(
+      unansweredInput(refused).filter((record) => !isOpening(record)),
+    );
     const assembly = {
       outcome: "fallback_error" as const,
       ...(settings.handoffNote !== undefined
@@ -2434,7 +2413,7 @@ export class ContextEngine {
 
     this.adopt(next, published);
     this.opening = opening;
-    this.priorOpening = this.wireOpening(opening);
+    this.priorOpening = wireOpening(opening);
     this.pendingOpening = null;
     this.retainedTurns = kept;
     this.localTurns = [];
@@ -2538,12 +2517,11 @@ export class ContextEngine {
       });
     if (!state || state.outcome === "discard") return null;
 
-    const extras = withoutOutputs(input).filter(
-      (record) => record !== this.priorOpening && record !== this.opening,
-    );
+    // What the opening names is among them, so it is sized without it.
+    const extras = withoutOutputs(input).filter((record) => record !== this.priorOpening);
     const total = estimateFirstRequestTotalTokens({
       targetBaseTokens,
-      openingMessage: this.opening,
+      openingMessage: this.priorOpening,
       retainedTail: this.retainedTurns,
       extraPendingInputs: extras,
     });
@@ -2584,7 +2562,6 @@ export class ContextEngine {
         retainedTail: this.llm.setHistory ? this.projectForContext(this.retainedTurns).turns : [],
         restoredState,
         ...(state.focus !== undefined ? { focus: state.focus } : {}),
-        carriedItems: state.carriedItems,
         ...(state.tracePath !== undefined ? { tracePath: state.tracePath } : {}),
         workspaceDir,
         ...(state.modelSwitchOrigin !== undefined
@@ -2600,8 +2577,8 @@ export class ContextEngine {
       retainedTail: fitted.retainedTail,
       restoredState: fitted.restoredState,
     };
-    this.opening = fitted.openingMessage;
-    this.priorOpening = this.wireOpening(fitted.openingMessage);
+    this.opening = nameCarried(fitted.openingMessage, state.carriedItems);
+    this.priorOpening = wireOpening(this.opening);
     this.retainedTurns = fitted.retainedTail;
     if (this.retainedTurns.length > 0 && this.llm.setHistory) return this.seedHistory(extras);
     this.llm.setHistory?.([]);
@@ -2715,15 +2692,6 @@ export class ContextEngine {
     const path = this.deps.trace?.currentPath?.();
     if (path) return basename(path);
     return formatTraceFileName(this.sessionId(), this.deps.trace?.currentIndex?.() ?? 1);
-  }
-
-  /** An opening as the model gets it: without the user requests it names, which are sent as such. */
-  private wireOpening(opening: AmspRecord | null): AmspRecord | null {
-    if (!opening || !isText(opening)) return opening;
-    if ((opening.payload as TextPayload).sender !== "harness") return opening;
-    const { openingWithoutCarried, carriedItems } = extractCarriedUserRequest(textOf(opening));
-    if (carriedItems.length === 0) return opening;
-    return openingWithoutCarried !== "" ? userText(openingWithoutCarried, "harness") : null;
   }
 
   /**

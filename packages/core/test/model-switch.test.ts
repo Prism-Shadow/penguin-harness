@@ -70,6 +70,7 @@ import type { ModelRef } from "../src/state/project-config.js";
 import {
   buildContextSummaryText,
   buildModelSwitchMessage,
+  extractCarriedUserRequest,
   parseModelSwitchMessage,
 } from "@prismshadow/amsp/markers";
 import { Writer, readTrace, resumeTrace } from "../src/trace/index.js";
@@ -362,6 +363,14 @@ const switchTo = (session: Session, model: ModelRef, signal?: AbortSignal) =>
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+/** A file's opening: `text`, with the unanswered prompt named in it. */
+function expectOpensNaming(opening: AmspRecord, text: string, prompt: string): void {
+  expect(extractCarriedUserRequest(textOf(opening))).toEqual({
+    openingWithoutCarried: text,
+    carriedItems: [{ text: prompt }],
+  });
+}
 
 describe("in-session model switch", () => {
   let traces: string;
@@ -691,14 +700,18 @@ describe("in-session model switch", () => {
 
     await collect(h.session.run([userText("task three")], { approve: allowAll }));
     // In-process the aborted input is carried as-is (it never reached a request), the summary
-    // once; the next file holds the summary at its head, once.
+    // once; the next file holds the summary at its head, once, which names that input.
     expect(llmB.calls[0]!.map(textOf)).toEqual([SUMMARY_TEXT, "task two", "task three"]);
     expect(h.trace.currentPath()).not.toBe(openPath);
     const opened = await readTrace(h.trace.currentPath());
     expect(payloadTypes(opened).slice(0, 3)).toEqual(["session_meta", "tool_list_ready", "text"]);
     expect(modelOf(opened[0]!)).toEqual(MODEL_B);
-    expect(textOf(opened[2]!)).toBe(SUMMARY_TEXT);
-    expect(userTexts(resumeTrace(opened).history)).toEqual([SUMMARY_TEXT, "task three"]);
+    expectOpensNaming(opened[2]!, SUMMARY_TEXT, "task two");
+    expect(userTexts(resumeTrace(opened).history)).toEqual([
+      SUMMARY_TEXT,
+      "task two",
+      "task three",
+    ]);
   });
 
   it("switching twice before typing: the second switch replaces the untouched context without a pair, one file holds both records, and the summary heads the next file", async () => {
@@ -850,9 +863,9 @@ describe("in-session model switch", () => {
     expect(h.trace.currentPath()).not.toBe(bPath);
     expect(payloadTypes(opened).slice(0, 3)).toEqual(["session_meta", "tool_list_ready", "text"]);
     expect(modelOf(opened[0]!)).toEqual(MODEL_C);
-    expect(textOf(opened[2]!)).toBe(SUMMARY_TEXT);
+    expectOpensNaming(opened[2]!, SUMMARY_TEXT, "task two");
     // The live request carries the flatten (the summary inside it) — request assembly after a
-    // failed request is unchanged — and the file carries the summary as a plain record.
+    // failed request is unchanged — and the file the summary, which names the prompt.
     const live = llmC.calls[0]!.map(textOf);
     expect(live).toHaveLength(2);
     expect(live[0]).toMatch(/^\[turn_aborted\]/);
@@ -860,6 +873,7 @@ describe("in-session model switch", () => {
     expect(live[1]).toBe("task three");
     expect(userTexts(resumeTrace(await readTrace(h.trace.currentPath())).history)).toEqual([
       SUMMARY_TEXT,
+      "task two",
       "task three",
     ]);
   });
@@ -903,8 +917,12 @@ describe("in-session model switch", () => {
     const opened = await readTrace(h.trace.currentPath());
     expect(payloadTypes(opened).slice(0, 3)).toEqual(["session_meta", "tool_list_ready", "text"]);
     expect(modelOf(opened[0]!)).toEqual(MODEL_B);
-    expect(textOf(opened[2]!)).toBe(SUMMARY_TEXT);
-    expect(userTexts(resumeTrace(opened).history)).toEqual([SUMMARY_TEXT, "task three"]);
+    expectOpensNaming(opened[2]!, SUMMARY_TEXT, "task two");
+    expect(userTexts(resumeTrace(opened).history)).toEqual([
+      SUMMARY_TEXT,
+      "task two",
+      "task three",
+    ]);
   });
 
   it("a summary written mid-Task is kept the same way: the Task's next request fails, a switch follows, and a restart from that file lands on the target with the summary", async () => {
@@ -1783,7 +1801,7 @@ describe("in-session model switch", () => {
     );
   });
 
-  it("a /model conversation's source block stays its Prompt after a restart: a switch carries it as text, and the next file opens without it", async () => {
+  it("a /model conversation's source block stays its Prompt after a restart: a switch carries it as text, and the next file names it", async () => {
     // The first message of a conversation /model opened names the Session it came from; its
     // first request never completed. Only a handoff naming this Session opens a context.
     const sourceBlock = buildModelSwitchMessage({
@@ -1813,11 +1831,55 @@ describe("in-session model switch", () => {
     });
     await collect(h.session.run([userText("go on")], { approve: allowAll }));
     expect(llmB.calls[0]!.map(textOf)).toEqual([sourceBlock, "go on"]);
-    // The next file opens with no opening of its own: the block is the user's input, not one.
+    // The next file has no opening of its own to give: it names the block as the user's input.
     const opened = await readTrace(h.trace.currentPath());
     expect(payloadTypes(opened).slice(0, 3)).toEqual(["session_meta", "tool_list_ready", "text"]);
-    expect(textOf(opened[2]!)).toBe("go on");
+    expect(extractCarriedUserRequest(textOf(opened[2]!))).toEqual({
+      openingWithoutCarried: "",
+      carriedItems: [{ text: sourceBlock }],
+    });
+    expect(userTexts(resumeTrace(opened).history)).toEqual([sourceBlock, "go on"]);
   });
+
+  it.each(["compact", "switch"])(
+    "after a restart, a prompt stopped while the context was still being set up, then a %s: the next file has the prompt",
+    async (how) => {
+      const llmA = new ScriptedLLM(
+        [{ messages: [assistantText(SUMMARY_REPLY), usage(60, 110)] }],
+        "A",
+      );
+      const next = () =>
+        new ScriptedLLM([{ messages: [assistantText("answer"), usage(20, 20)] }], "next");
+      let connecting: (() => void) | undefined = () => {};
+      const h = harness(traces, {
+        llmA,
+        llms: { [MODEL_A.model_id]: [next()], [MODEL_B.model_id]: [next()] },
+        extras: {
+          initialEngineState: { carryOver: [], sessionTurns: 1 },
+          bootstrap: () =>
+            connecting
+              ? new Promise((resolve) => (connecting = () => resolve({ llm: llmA })))
+              : Promise.resolve({ llm: llmA }),
+        },
+      });
+      sessions.push(h.session);
+
+      const stop = new AbortController();
+      const stopped = collect(h.session.run([userText("task two")], { signal: stop.signal }));
+      setTimeout(() => stop.abort(), 5);
+      await stopped;
+      connecting = undefined;
+
+      await collect(how === "compact" ? h.session.compact() : switchTo(h.session, MODEL_B));
+      await collect(h.session.run([userText("task three")], { approve: allowAll }));
+      const opened = resumeTrace(await readTrace(h.trace.currentPath()));
+      const said = userTexts([...opened.history, ...opened.carryOver]).join("\n");
+      // The summary stands for a prompt it was sent; a hand-over names it.
+      const summarized = userTexts(llmA.calls.flat()).filter((t) => t === "task two").length;
+      expect(summarized + said.split("task two").length - 1).toBe(1);
+      expect(said).toContain("task three");
+    },
+  );
 
   it("a stop after a failed summary and before the fallback keeps the old model: nothing is opened, and the next run extends the old context", async () => {
     const llmA = new ScriptedLLM(

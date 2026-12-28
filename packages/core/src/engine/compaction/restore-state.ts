@@ -447,6 +447,19 @@ function capTextToTokens(
 // Restored state structured representation (supports granular headroom trimming)
 // ---------------------------------------------------------------------------
 
+const REQUESTS_TITLE = "Recent user requests";
+const FILES_TITLE = "Restored workspace files";
+const SCRATCHPAD_TITLE = "Session scratchpad";
+const BACKGROUND_TITLE = "Running background tasks";
+
+/** The headings the restored sections stand under in an opening. */
+export const RESTORED_SECTION_TITLES: readonly string[] = [
+  REQUESTS_TITLE,
+  FILES_TITLE,
+  SCRATCHPAD_TITLE,
+  BACKGROUND_TITLE,
+];
+
 export interface RestoredFileCandidate {
   canonicalPath: string;
   displayPath: string;
@@ -936,7 +949,7 @@ export async function collectRestoreState(
 
       const snapTime = opts.nowIso ?? new Date().toISOString();
       const lines: string[] = [
-        `## Running background tasks (snapshot at ${snapTime} — verify status before spawning duplicates)`,
+        `## ${BACKGROUND_TITLE} (snapshot at ${snapTime} — verify status before spawning duplicates)`,
       ];
       for (const cmd of runningCmds) {
         const summary = cmd.cmd.trim().replace(/\s+/g, " ");
@@ -979,7 +992,7 @@ export function renderRestoredStateSections(
   if (bundle.userMessages.length > 0) {
     hasRestoredUserMessages = true;
     const formatted = bundle.userMessages.map((m, idx) => `${idx + 1}. ${m}`).join("\n\n");
-    sections.push(`## Recent user requests\n${formatted}`);
+    sections.push(`## ${REQUESTS_TITLE}\n${formatted}`);
   }
 
   if (bundle.fileCandidates.length > 0 && bundle.maxFiles > 0 && bundle.maxTotalFileTokens > 0) {
@@ -1013,7 +1026,7 @@ export function renderRestoredStateSections(
         const truncSuffix = f.truncated ? " (truncated)" : "";
         return `### ${f.displayPath}${truncSuffix}\n\`\`\`\n${f.sliceText}\n\`\`\``;
       });
-      sections.push(`## Restored workspace files\n${blocks.join("\n\n")}`);
+      sections.push(`## ${FILES_TITLE}\n${blocks.join("\n\n")}`);
     }
   }
 
@@ -1030,7 +1043,7 @@ export function renderRestoredStateSections(
       spParts.push(`### Scratchpad files\n${listLines.join("\n")}`);
     }
     if (spParts.length > 0) {
-      sections.push(`## Session scratchpad\n${spParts.join("\n\n")}`);
+      sections.push(`## ${SCRATCHPAD_TITLE}\n${spParts.join("\n\n")}`);
     }
   }
 

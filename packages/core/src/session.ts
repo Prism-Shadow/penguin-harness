@@ -1247,8 +1247,16 @@ export class Session {
             ...(baseTrace.tracesRootDir ? { tracesRootDir: () => baseTrace.tracesRootDir!() } : {}),
           }
         : baseTrace;
+    // Input an aborted bootstrap left with the Session, unless a run has just taken it into its
+    // own: a compaction or a switch closes the file it was written to, so it has to know of it.
+    const held = this.carryOverInput;
+    this.carryOverInput = [];
+    const initial = this.engineDeps.initialState;
     this.engine = new ContextEngine({
       ...this.engineDeps,
+      ...(held.length > 0
+        ? { initialState: { ...initial, carryOver: [...(initial?.carryOver ?? []), ...held] } }
+        : {}),
       ...(trace !== undefined ? { trace } : {}),
       llm,
       sessionMeta: this.meta,
@@ -1467,9 +1475,6 @@ export class Session {
             beforeCommit: persistSessionUpdate,
           });
       if (status === "completed") {
-        this.carryOverInput = this.carryOverInput.filter(
-          (m) => (m.payload as { type?: string }).type === "text",
-        );
         this.engine!.notifyModelUpdated();
         switchCommitted = true;
         // Re-pinned before the switch's record goes out, so a host that books the new model

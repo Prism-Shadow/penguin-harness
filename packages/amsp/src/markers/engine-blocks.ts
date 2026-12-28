@@ -386,15 +386,15 @@ export function extractCarriedUserRequest(openingText: string): {
     /\n{3,}/g,
     "\n\n",
   );
-  // Clean up leading/trailing blank lines right inside outer [context_summary] tags, and collapse
+  // Clean up leading/trailing blank lines right inside the outer tags, and collapse
   // a wrapper that carried nothing except [Carried user request] (the discard + carried-input case).
   const emptyWrapper = /^\[context_summary\]\s*\[\/context_summary\]\s*$/;
   if (emptyWrapper.test(remaining)) {
     remaining = "";
   } else {
     remaining = remaining
-      .replace(/^(\[context_summary\]\n)\n+/, "$1")
-      .replace(/\n+(\n\[\/context_summary\]\s*)$/, "$1");
+      .replace(/^(\[(?:context_summary|model_switch_from)\]\n)\n+/, "$1")
+      .replace(/\n+(\n\[\/(?:context_summary|model_switch_from)\]\s*)$/, "$1");
   }
   return { openingWithoutCarried: remaining, carriedItems };
 }

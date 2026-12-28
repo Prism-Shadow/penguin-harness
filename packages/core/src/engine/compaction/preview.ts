@@ -8,8 +8,6 @@
  * `closed-temp`, no-network `SpawnConfiner`; `stop` hooks are listed statically and never executed.
  */
 import path from "node:path";
-import { extractCarriedUserRequest, MARKER_TAGS } from "@prismshadow/amsp/markers";
-import { isCompleteModelMessage } from "@prismshadow/amsp/records";
 import type { AmspRecord, CompactionMode } from "@prismshadow/amsp/records";
 import { scriptCompactionHook } from "../../hooks/script-hook.js";
 import type { SpawnConfiner } from "../../interfaces/index.js";
@@ -27,7 +25,7 @@ import { foldCircuitBreakerEvents } from "./canonical-turns.js";
 import { computeHeadroomLimits, estimateFirstRequestTotalTokens } from "./headroom.js";
 import { partitionRetainedTail } from "./keep-tail.js";
 import { approximateCanonicalTurnTokens, evaluateToolOutputPruning } from "./mask-observations.js";
-import { assembleOpeningMessage } from "./opening-assembly.js";
+import { assembleOpeningMessage, openingProse } from "./opening-assembly.js";
 import { collectRestoreState, isUnattendedReadAuthorized } from "./restore-state.js";
 import type { RestorationEnvironment } from "./restore-state.js";
 import type { CanonicalTurn, RestorationPolicy } from "./types.js";
@@ -172,8 +170,6 @@ export interface EvaluateCompactionPreviewOptions {
   };
   /** Live base token estimate (system prompt + tools) when available. */
   baseTokensEstimate?: number;
-  /** Caller's explicit Agent `handoff_note` template when configured (`undefined` = built-in default). */
-  rawHandoffTemplate?: string;
   /** Installed hook packages on the Agent. */
   installedHooks?: readonly PreviewInstalledHookPackage[];
   /** Whether `hooks.enabled` is true on the Agent (defaults to true). */
@@ -195,20 +191,6 @@ export interface EvaluateCompactionPreviewOptions {
     RestorationPolicy | undefined | Promise<RestorationPolicy | undefined>;
   /** Additional warnings (e.g. `summarize_model` not configured or missing credentials). */
   extraWarnings?: readonly string[];
-}
-
-function extractPriorOpeningInnerBody(priorOpening: AmspRecord | null): string | undefined {
-  if (!priorOpening || !isCompleteModelMessage(priorOpening)) return undefined;
-  const p = priorOpening.payload as { type?: string; text?: string };
-  if (p.type !== "text" || typeof p.text !== "string") return undefined;
-  const { openingWithoutCarried } = extractCarriedUserRequest(p.text);
-  const semantic = openingWithoutCarried.trim();
-  if (semantic === "") return undefined;
-  const stripped = semantic
-    .replace(new RegExp(`^\\[${MARKER_TAGS.contextSummary}\\]\\n?`), "")
-    .replace(new RegExp(`\\n?\\[/${MARKER_TAGS.contextSummary}\\]$`), "")
-    .trim();
-  return stripped !== "" ? stripped : undefined;
 }
 
 function estimateTraceBaseTokens(
@@ -491,7 +473,7 @@ export async function evaluateCompactionPreview(
   });
   const baseTokens =
     opts.baseTokensEstimate ?? estimateTraceBaseTokens(resumed.meta?.payload, opts.traceRecords);
-  const priorOpeningBody = extractPriorOpeningInnerBody(priorOpening);
+  const priorOpeningBody = openingProse(priorOpening);
   const defaultZeroLlmTemplate = opts.scratchpadDir
     ? DEFAULT_ZERO_LLM_HANDOFF_NOTE.split(COMPACTION_SCRATCHPAD_PLACEHOLDER).join(
         opts.scratchpadDir,
@@ -500,9 +482,6 @@ export async function evaluateCompactionPreview(
   const zeroLlmOpening = assembleOpeningMessage({
     outcome: "zero_llm",
     ...(priorOpeningBody !== undefined ? { summaryBody: priorOpeningBody } : {}),
-    ...(opts.rawHandoffTemplate !== undefined
-      ? { customHandoffTemplate: opts.rawHandoffTemplate }
-      : {}),
     defaultZeroLlmTemplate,
     evictedPrefix: [],
     retainedTail: pruneAll.turns,

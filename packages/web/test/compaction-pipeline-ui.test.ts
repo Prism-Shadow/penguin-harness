@@ -15,6 +15,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildCarriedUserRequestBlock } from "@prismshadow/amsp/markers";
 import { compactionBegin, compactionEnd, userText } from "@prismshadow/amsp/records";
 import { CompactionBanner } from "@prismshadow/penguin-library-session/web/chat/compaction-banner";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -25,6 +26,7 @@ import {
   compactionResultVisible,
   compactionSummaryText,
 } from "../src/lib/amsp/compaction-summary";
+import { handoverNoteText } from "../src/lib/amsp/context-opening";
 import { createStreamModel, pushMessages } from "../src/lib/amsp/stream-model";
 import type { CompactionItem } from "../src/lib/amsp/stream-model";
 import {
@@ -82,6 +84,12 @@ describe("Web compaction banner folding and PRFC-0046 auto-threshold helpers", (
     expect(html).toContain("Compacted");
     expect(html).toContain('data-state="done"');
     expect(html).not.toContain('role="img"');
+  });
+
+  it("shows a hand-over's note without the messages it carries on: the chat has them already", () => {
+    const carried = buildCarriedUserRequestBlock([{ text: "never touch billing.ts" }]);
+    const note = `[context_summary]\nread the Trace file\n\n${carried}\n[/context_summary]`;
+    expect(handoverNoteText(note)).toBe("read the Trace file");
   });
 
   it("resolves 'auto' compaction limits via model-aware derivation without triggering small-window warnings", () => {

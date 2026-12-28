@@ -9,6 +9,7 @@
  */
 import {
   dualFormPatterns,
+  extractCarriedUserRequest,
   MARKER_TAGS,
   matchDualForm,
   parseInPlaceModelSwitch,
@@ -66,10 +67,11 @@ const OPENING_BLOCKS = [MARKER_TAGS.contextSummary, MARKER_TAGS.modelSwitchFrom]
 
 /**
  * A hand-over's note as its section shows it: the block's own lines, its tags stripped as the
- * result section strips the summary's. Anything but one whole block reads as written.
+ * result section strips the summary's, and without the messages it carries on, which the chat shows
+ * where they were written. Anything but one whole block reads as written.
  */
 export function handoverNoteText(text: string): string {
-  const trimmed = text.trim();
+  const trimmed = extractCarriedUserRequest(text.trim()).openingWithoutCarried;
   for (const patterns of OPENING_BLOCKS) {
     const block = matchDualForm(patterns, trimmed);
     if (block !== null && block.index === 0 && block[0].length === trimmed.length) {

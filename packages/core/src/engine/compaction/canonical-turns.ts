@@ -43,6 +43,7 @@ import type {
 } from "@prismshadow/amsp/records";
 import { isInterruptedToolCall } from "../../interfaces/llm.js";
 import { replaceInputImages } from "../rejected-images.js";
+import { wireOpening } from "./opening-assembly.js";
 import type { CanonicalTurn, CompactionRuntimeState } from "./types.js";
 
 function isRequestBegin(msg: AmspRecord): msg is AmspRecord<RequestBeginPayload> {
@@ -541,6 +542,8 @@ export function materializeShard(
 
   let pending: AmspRecord[] = [];
   let snapshot: AmspRecord[] = [];
+  // How many of the snapshot's first records the context was owed before a compaction's request.
+  let owed = 0;
   let outputs: AmspRecord[] = [];
   let inRequest = false;
   let currentRequestIsolated = false;
@@ -579,8 +582,9 @@ export function materializeShard(
   const dropUncommittedRound = (): void => {
     if (!currentRequestIsolated) {
       if (inCompaction) {
-        const keepTools = snapshot.filter((m) => toolCallOutputId(m) !== null);
-        pending = [...keepTools, ...pending];
+        // The compaction's own prompts are dropped with it; what it had folded in is owed still.
+        const kept = snapshot.filter((m, i) => i < owed || toolCallOutputId(m) !== null);
+        pending = [...kept, ...pending];
       } else {
         pending = [...snapshot, ...pending];
       }
@@ -723,6 +727,7 @@ export function materializeShard(
           snapshot = compactionPending;
           compactionPending = [];
         } else if (inCompaction) {
+          owed = pending.length;
           snapshot = [...pending, ...compactionPending];
           pending = [];
           compactionPending = [];
@@ -857,15 +862,9 @@ export function materializeShard(
             rawOpeningRecord = msg;
             priorOpeningTrusted = cand.trusted;
             if (cand.trusted) {
-              const { openingWithoutCarried, carriedItems } = extractCarriedUserRequest(cand.text);
-              priorOpening =
-                carriedItems.length === 0
-                  ? msg
-                  : openingWithoutCarried !== ""
-                    ? userText(openingWithoutCarried, "harness")
-                    : null;
-              carriedUserInputs = carriedItems.map((it) =>
-                it.sender !== undefined ? userText(it.text, it.sender) : userText(it.text),
+              priorOpening = wireOpening(msg);
+              carriedUserInputs = extractCarriedUserRequest(cand.text).carriedItems.map((it) =>
+                userText(it.text, it.sender),
               );
             } else {
               priorOpening = msg;

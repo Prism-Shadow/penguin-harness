@@ -2372,13 +2372,6 @@ export class SessionManager {
 
     const ctx: ControlEnvContext = { projectId, agentId, sessionId };
     const modelVision = modelEntry?.vision !== false;
-    const rawAgentHandoff =
-      parsedAgent.compaction !== null &&
-      typeof parsedAgent.compaction === "object" &&
-      !Array.isArray(parsedAgent.compaction) &&
-      typeof (parsedAgent.compaction as Record<string, unknown>).handoff_note === "string"
-        ? ((parsedAgent.compaction as Record<string, unknown>).handoff_note as string)
-        : undefined;
     const defaultProtected = [
       projectConfigPath(root, projectId),
       agentVaultPath(root, projectId, agentId),
@@ -2452,7 +2445,6 @@ export class SessionManager {
         : {}),
       ...(liveCompactability !== undefined ? { liveCompactability } : {}),
       ...(liveCheckpoint !== undefined ? { liveCheckpoint } : {}),
-      ...(rawAgentHandoff !== undefined ? { rawHandoffTemplate: rawAgentHandoff } : {}),
       installedHooks,
       hooksEnabled,
       readOnlyConfiner: confiner,

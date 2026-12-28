@@ -45,11 +45,15 @@ export const DEFAULT_RESTORE_RECENT_FILES_MAX_TOTAL_TOKENS = 25000;
 export const DEFAULT_RESTORE_SCRATCHPAD_MAX_PLAN_TOKENS = 4000;
 export const DEFAULT_RESTORE_SCRATCHPAD_MAX_FILES = 20;
 
+/** What the note below starts with, and is told by. */
+export const ZERO_LLM_NOTE_LEAD =
+  "Earlier tool outputs were pruned to reclaim context budget without calling a summarization model.";
+
 /**
  * Default continuity prose for zero-LLM compactions (such as Stage-1 pruning skipping Stage 2):
  * carries no error wording so neither the model nor the user sees a false failure notice.
  */
-export const DEFAULT_ZERO_LLM_HANDOFF_NOTE = `Earlier tool outputs were pruned to reclaim context budget without calling a summarization model. Full unpruned outputs remain available in the Trace file below.
+export const DEFAULT_ZERO_LLM_HANDOFF_NOTE = `${ZERO_LLM_NOTE_LEAD} Full unpruned outputs remain available in the Trace file below.
 
 Trace file (JSONL, one record per line): {{TRACE_PATH}}
 Hand-off files written earlier, if any, are under ${COMPACTION_SCRATCHPAD_PLACEHOLDER}/handoff/.

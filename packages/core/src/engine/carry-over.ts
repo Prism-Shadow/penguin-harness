@@ -1,6 +1,7 @@
 /**
  * What a turn that did not commit leaves to be sent again: the carry-over held across runs,
- * and the retry input a reconnect resends within one. Pure.
+ * and the retry input a reconnect resends within one; and what of a request's input that is still
+ * to be answered.
  *
  * Everything built here is synthetic: sent to the model only and never written to the Trace,
  * which records real messages alone. A resume rebuilds the same content from those.
@@ -39,6 +40,26 @@ export interface Attempt {
   toolOutputs: AmspRecord[];
   /** The complete thinking and text segments, partial ones closed on interruption included. */
   segments: AmspRecord[];
+}
+
+/** Whether a record is text the engine wrote for the model alone (a `[turn_aborted]`, a `[turn_retried]`). */
+export const isSynthetic = (record: AmspRecord): boolean =>
+  isText(record) && unwrapSyntheticBlock(textOf(record)) !== null;
+
+/** The records whose words each `[turn_aborted]` block of this process holds as text. */
+const behindBlock = new WeakMap<AmspRecord, readonly AmspRecord[]>();
+
+/**
+ * What of a request's input still waits for a reply, as the records the Trace has: the one place
+ * that says so. A tool output answers a call and is no part of it; a `[turn_aborted]` block stands
+ * for the messages it was flattened from. The turn that commits is recorded with these, and a
+ * compaction carries them on, just as a replay finds them in the file.
+ */
+export function unansweredInput(input: readonly AmspRecord[]): AmspRecord[] {
+  return input.flatMap((record) => {
+    if (isToolOutput(record)) return [];
+    return isSynthetic(record) ? (behindBlock.get(record) ?? []) : [record];
+  });
 }
 
 /** The output standing in for a committed call that never ran to its end: the pairing a provider insists on. */
@@ -97,7 +118,9 @@ function flatten(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
   lines.push(...transcribeAttempt(attempt));
   const error = requestErrorLine(attempt.outcome);
   if (error !== null) lines.push(error);
-  return [...attemptInput.filter(isToolOutput), userText(buildTurnAbortedBlock(lines))];
+  const block = userText(buildTurnAbortedBlock(lines));
+  behindBlock.set(block, unansweredInput(attemptInput));
+  return [...attemptInput.filter(isToolOutput), block];
 }
 
 /**

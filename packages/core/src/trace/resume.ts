@@ -38,6 +38,7 @@ import {
   materializeShard,
 } from "../engine/compaction/canonical-turns.js";
 import { parseTraceFileName } from "./file-name.js";
+import { carriedItemsOf, nameCarried, wireOpening } from "../engine/compaction/opening-assembly.js";
 import { projectTurnsForModel } from "../engine/compaction/wire-projection.js";
 import type { CanonicalTurn, CompactionRuntimeState } from "../engine/compaction/types.js";
 import type {
@@ -48,19 +49,14 @@ import type {
   RequestBeginPayload,
   RequestEndPayload,
   SessionMetaMessage,
-  TextSender,
   TokenCounts,
   TokenUsagePayload,
 } from "@prismshadow/amsp/records";
 import {
-  buildCarriedUserRequestBlock,
   buildContextSummaryText,
   buildModelSwitchMessage,
   extractCarriedUserRequest,
   extractSummary,
-  MARKER_TAGS,
-  markerBlock,
-  startsWithMarker,
 } from "@prismshadow/amsp/markers";
 
 /** Replay result: all the state needed to resume a Session. */
@@ -273,85 +269,22 @@ export interface ResumeTraceOptions {
   targetVision?: boolean;
 }
 
-function recordsToCarriedItems(records: readonly AmspRecord[]) {
-  const out: { text: string; sender?: TextSender }[] = [];
-  for (const m of records) {
-    if (m.type !== "model_msg") continue;
-    const p = m.payload as {
-      type?: string;
-      role?: string;
-      text?: string;
-      sender?: TextSender;
-      mime_type?: string;
-    };
-    if (p.role !== "user") continue;
-    if (p.type === "text" && typeof p.text === "string") {
-      out.push({ text: p.text, ...(p.sender !== undefined ? { sender: p.sender } : {}) });
-    } else if (p.type === "image_url") {
-      out.push({ text: "[attached image carried across context compaction]" });
-    } else if (p.type === "inline_data") {
-      out.push({
-        text: `[attached ${p.mime_type ?? "binary"} item carried across context compaction]`,
-      });
-    }
-  }
-  return out;
-}
-
-function mergeBehindIntoOpening(
-  openingRecord: AmspRecord | null | undefined,
-  behindRecords: readonly AmspRecord[],
-  mode: CompactionMode,
-): {
-  traceOpening: AmspRecord | undefined;
-  wireOpening: AmspRecord | null;
-  allCarried: AmspRecord[];
-} {
-  if (!openingRecord) {
-    if (mode === "discard" && behindRecords.length === 0) {
-      return { traceOpening: undefined, wireOpening: null, allCarried: [] };
-    }
-    return {
-      traceOpening: undefined,
-      wireOpening: null,
-      allCarried: [...behindRecords],
-    };
-  }
-  const rawText = (openingRecord.payload as { text?: string }).text ?? "";
-  const { openingWithoutCarried, carriedItems } = extractCarriedUserRequest(rawText);
-  const existingCarriedRecords = carriedItems.map((it) =>
-    it.sender !== undefined ? userText(it.text, it.sender) : userText(it.text),
-  );
-  const allCarried = [...existingCarriedRecords, ...behindRecords];
-  const wireOpening =
-    openingWithoutCarried !== "" ? userText(openingWithoutCarried, "harness") : null;
-
-  if (behindRecords.length === 0) {
-    return { traceOpening: openingRecord, wireOpening, allCarried };
-  }
-
-  const mergedItems = [...carriedItems, ...recordsToCarriedItems(behindRecords)];
-  const carriedBlock = buildCarriedUserRequestBlock(mergedItems);
-  let rebuiltText: string;
-  if (openingWithoutCarried === "") {
-    rebuiltText = markerBlock(MARKER_TAGS.contextSummary, carriedBlock);
-  } else if (startsWithMarker(openingWithoutCarried, MARKER_TAGS.contextSummary)) {
-    const inner = openingWithoutCarried
-      .replace(/^\[context_summary\]\n?/, "")
-      .replace(/\n?\[\/context_summary\]$/, "");
-    rebuiltText = markerBlock(MARKER_TAGS.contextSummary, `${inner}\n\n${carriedBlock}`);
-  } else if (startsWithMarker(openingWithoutCarried, MARKER_TAGS.modelSwitchFrom)) {
-    const inner = openingWithoutCarried
-      .replace(/^\[model_switch_from\]\n?/, "")
-      .replace(/\n?\[\/model_switch_from\]$/, "");
-    rebuiltText = markerBlock(MARKER_TAGS.modelSwitchFrom, `${inner}\n\n${carriedBlock}`);
-  } else {
-    rebuiltText = `${openingWithoutCarried}\n\n${carriedBlock}`;
-  }
+/**
+ * The opening of a closed file's next context with `behind`, the input that came after it, named
+ * beside what it names already; and all of it as the records that context's first request sends.
+ */
+function openingWith(
+  openingRecord: AmspRecord | null,
+  behind: readonly AmspRecord[],
+): { traceOpening: AmspRecord | null; wire: AmspRecord | null; allCarried: AmspRecord[] } {
+  const named = openingRecord
+    ? extractCarriedUserRequest((openingRecord.payload as { text?: string }).text ?? "")
+        .carriedItems
+    : [];
   return {
-    traceOpening: userText(rebuiltText, "harness"),
-    wireOpening,
-    allCarried,
+    traceOpening: nameCarried(openingRecord, [...named, ...carriedItemsOf(behind)]),
+    wire: wireOpening(openingRecord),
+    allCarried: [...named.map((item) => userText(item.text, item.sender)), ...behind],
   };
 }
 
@@ -402,27 +335,32 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
 
   const closing = closingCompaction(messages);
 
+  /** The next context opens with `opening`, and `behind` is still to be answered. */
   const closedResult = (
-    carryOver: AmspRecord[],
+    behind: readonly AmspRecord[],
     opening: AmspRecord | undefined,
     degraded = false,
-  ): ResumeResult => ({
-    history: [],
-    carryOver,
-    contextClosed: true,
-    ...(opening !== undefined ? { pendingSummary: opening, openingSummary: opening } : {}),
-    ...(switched !== undefined ? { pendingModel: switched } : {}),
-    sessionTokens,
-    lastRequestTotal: 0,
-    sessionTurns: 0,
-    renderMessages: [],
-    meta,
-    retainedTurns: [],
-    localTurns: [],
-    priorOpening: opening ?? null,
-    compactionState,
-    ...(degraded ? { compactionDegraded: true } : {}),
-  });
+  ): ResumeResult => {
+    const { traceOpening, wire, allCarried } = openingWith(opening ?? null, behind);
+    return {
+      history: [],
+      carryOver: allCarried,
+      contextClosed: true,
+      ...(wire !== null ? { pendingSummary: wire } : {}),
+      ...(traceOpening !== null ? { openingSummary: traceOpening } : {}),
+      ...(switched !== undefined ? { pendingModel: switched } : {}),
+      sessionTokens,
+      lastRequestTotal: 0,
+      sessionTurns: 0,
+      renderMessages: [],
+      meta,
+      retainedTurns: [],
+      localTurns: [],
+      priorOpening: wire,
+      compactionState,
+      ...(degraded ? { compactionDegraded: true } : {}),
+    };
+  };
 
   // —— Path 1: Shard closed by `compaction_end(status: "completed")` (deferred rotation on `_001.jsonl`).
   if (closing) {
@@ -434,11 +372,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     // right before `compaction_end(status: "completed")`.
     const committed = shard.closingCompaction;
     if (committed && (committed.openingRecord !== null || committed.carriedTurns.length > 0)) {
-      const { traceOpening, wireOpening, allCarried } = mergeBehindIntoOpening(
-        committed.openingRecord,
-        behind,
-        committed.mode,
-      );
+      const { traceOpening, wire, allCarried } = openingWith(committed.openingRecord, behind);
       const targetModel = switched
         ? { provider: switched.provider, modelId: switched.model_id }
         : meta
@@ -450,7 +384,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
       });
       if (projected.turns.length > 0) {
         const { history, carryOver } = assembleHistoryAndCarryOver({
-          priorOpening: wireOpening,
+          priorOpening: wire,
           retainedTurns: projected.turns,
           localTurns: [],
           carriedUserInputs: allCarried,
@@ -460,9 +394,9 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
           history: history as CompleteModelMessage[],
           carryOver,
           contextClosed: true,
-          // Note: `history` already begins with `wireOpening` via `assembleHistoryAndCarryOver`,
-          // so omit `pendingSummary` here to avoid sending `wireOpening` a second time on Turn 1.
-          ...(traceOpening !== undefined ? { openingSummary: traceOpening } : {}),
+          // Note: `history` already begins with `wire` via `assembleHistoryAndCarryOver`,
+          // so omit `pendingSummary` here to avoid sending it a second time on Turn 1.
+          ...(traceOpening !== null ? { openingSummary: traceOpening } : {}),
           ...(switched !== undefined ? { pendingModel: switched } : {}),
           sessionTokens,
           lastRequestTotal: 0,
@@ -476,29 +410,16 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
               ? projected.turns.map((t) => ({ ...t, model: targetModel }))
               : projected.turns,
           localTurns: [],
-          priorOpening: wireOpening,
+          priorOpening: wire,
           compactionState,
           ...(committed.errorCode !== undefined ? { compactionDegraded: true } : {}),
         };
       }
-      return {
-        history: [],
-        carryOver: allCarried,
-        contextClosed: true,
-        ...(wireOpening !== null ? { pendingSummary: wireOpening } : {}),
-        ...(traceOpening !== undefined ? { openingSummary: traceOpening } : {}),
-        ...(switched !== undefined ? { pendingModel: switched } : {}),
-        sessionTokens,
-        lastRequestTotal: 0,
-        sessionTurns: 0,
-        renderMessages: [],
-        meta,
-        retainedTurns: [],
-        localTurns: [],
-        priorOpening: wireOpening,
-        compactionState,
-        ...(committed.errorCode !== undefined ? { compactionDegraded: true } : {}),
-      };
+      return closedResult(
+        behind,
+        committed.openingRecord ?? undefined,
+        committed.errorCode !== undefined,
+      );
     }
 
     // Legacy pre-PRFC-0046 closing shard fallback.
@@ -520,21 +441,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         : null;
     const preClosureHuman = preClosureMat?.pendingUserInputs ?? [];
 
-    if (p.mode !== "summarize") {
-      const mergedDiscard = [...preClosureHuman, ...behind];
-      if (preClosureHuman.length > 0) {
-        const items = recordsToCarriedItems(mergedDiscard);
-        const traceWrap = userText(
-          markerBlock(MARKER_TAGS.contextSummary, buildCarriedUserRequestBlock(items)),
-          "harness",
-        );
-        return {
-          ...closedResult(mergedDiscard, undefined),
-          openingSummary: traceWrap,
-        };
-      }
-      return closedResult(mergedDiscard, undefined);
-    }
+    if (p.mode !== "summarize") return closedResult([...preClosureHuman, ...behind], undefined);
 
     const { tracePath, handoffNote } = opts;
     if (p.error_code === undefined && p.error_message === undefined) {
@@ -575,11 +482,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   // Pending switch with no compaction on an open shard.
   if (switched !== undefined) {
     const behindSet = new Set(messages.slice(switchAt + 1));
-    const allPendingText = [
-      ...(shard.priorOpening ? [shard.priorOpening] : []),
-      ...shard.carriedUserInputs,
-      ...shard.pendingUserInputs,
-    ];
+    const allPendingText = [...shard.carriedUserInputs, ...shard.pendingUserInputs];
     const before = allPendingText.filter((m) => !behindSet.has(m));
     const after = shard.pendingUserInputs.filter((m) => behindSet.has(m));
     let handoff: AmspRecord | undefined;
@@ -595,9 +498,9 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         "harness",
       );
     } else if (opensWith) {
-      handoff = shard.rawOpeningRecord ?? undefined;
+      handoff = shard.priorOpening ?? undefined;
     }
-    const carried = before.filter((m) => m !== handoff && isText(m));
+    const carried = before.filter(isText);
     const switchTextInputs = [...carried, ...after];
     // When switching away from a 0-new-turn shard that already carries verbatim retained turns
     // from a prior compaction, preserve those retained turns (projected for the target model) so
@@ -610,9 +513,9 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
       });
       const retainedTurns = projected.turns.map((t) => ({ ...t, model: targetModel }));
       if (projected.turns.length > 0) {
-        const wireOpening = shard.priorOpening ?? handoff ?? null;
+        const { traceOpening, wire } = openingWith(handoff ?? null, switchTextInputs);
         const { history, carryOver } = assembleHistoryAndCarryOver({
-          priorOpening: wireOpening,
+          priorOpening: wire,
           retainedTurns: projected.turns,
           localTurns: [],
           carriedUserInputs: switchTextInputs,
@@ -622,7 +525,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
           history: history as CompleteModelMessage[],
           carryOver,
           contextClosed: true,
-          ...(handoff !== undefined ? { openingSummary: handoff } : {}),
+          ...(traceOpening !== null ? { openingSummary: traceOpening } : {}),
           pendingModel: switched,
           sessionTokens,
           lastRequestTotal: 0,
@@ -631,7 +534,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
           meta,
           retainedTurns,
           localTurns: [],
-          priorOpening: wireOpening,
+          priorOpening: wire,
           compactionState,
         };
       }
@@ -649,13 +552,6 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   const carriedLen = shard.carriedTurns.length;
   const projectedCarried = projected.turns.slice(0, carriedLen);
   const projectedReplay = projected.turns.slice(carriedLen);
-  const projectedLocal =
-    shard.replayTurns.length === shard.committedTurns.length
-      ? projectedReplay
-      : projectTurnsForModel(shard.committedTurns, [], {
-          ...(targetModel !== undefined ? { targetModel } : {}),
-          ...(opts.targetVision !== undefined ? { targetVision: opts.targetVision } : {}),
-        }).turns;
 
   const { history, carryOver } = assembleHistoryAndCarryOver({
     priorOpening: shard.priorOpening,
@@ -686,7 +582,8 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         }
       : {}),
     retainedTurns: projectedCarried,
-    localTurns: projectedLocal,
+    // The compaction requests an abandoned compaction left in the history included, as live.
+    localTurns: projectedReplay,
     priorOpening: shard.priorOpening,
     compactionState,
   };
