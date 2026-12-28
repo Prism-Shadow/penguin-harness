@@ -5,7 +5,7 @@ import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotoc
 import type { ConfinedSpawn, SpawnConfiner } from "../../interfaces/index.js";
 import type { McpAuthChallenge, McpServerAuth } from "./auth.js";
 import type { ResolvedMCPServer } from "./config.js";
-import { MAX_MESSAGE_BYTES, challengeOf, serverFetch } from "./http-fetch.js";
+import { MAX_MESSAGE_BYTES, challengeOf, serverFetch, tokenOf } from "./http-fetch.js";
 import { describeError } from "./redaction.js";
 
 /** Rolling stderr tail kept per stdio server for connect-failure diagnostics (chars). */
@@ -78,7 +78,8 @@ export function createTransport(
 function authProvider(auth: McpServerAuth): AuthProvider {
   return {
     token: () => auth.token(),
-    onUnauthorized: ({ response }) => auth.onUnauthorized(challengeOf(response) ?? { status: 401 }),
+    onUnauthorized: ({ response }) =>
+      auth.onUnauthorized(challengeOf(response) ?? { status: 401 }, tokenOf(response)),
   };
 }
 

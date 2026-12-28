@@ -24,4 +24,5 @@ export { canonicalUrl, readMcpEntries, readMcpEntry } from "./entry.js";
 export type { McpEntry } from "./entry.js";
 export { GuardedFetch } from "./guarded-fetch.js";
 export type { ConnectLookup, GuardedFetchOptions, OpenDispatcher } from "./guarded-fetch.js";
+export { mcpServerAuth } from "./session-auth.js";
 export type * from "./types.js";

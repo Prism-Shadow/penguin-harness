@@ -57,6 +57,7 @@ import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
+import type { McpAuthResolver } from "./mcp/auth.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
@@ -203,6 +204,8 @@ export class Environment implements EnvironmentInterface {
   private readonly sessionScratchpadDir: string | null;
   /** The Session's confiner getter (see EnvironmentConfig.confineSpawn), for the stdio MCP servers and the file helper this Environment starts; commands take it through their session manager. */
   private readonly confineSpawn: (() => SpawnConfiner | null) | undefined;
+  /** See EnvironmentConfig.mcpAuth. */
+  private readonly mcpAuth: McpAuthResolver | undefined;
   /** The file tools' sandboxed helper (see tools/fs-worker.ts): started at the first confined file operation, kept for the Session, restarted when the confiner's answer changes. */
   private readonly fsHost = new SandboxedFsHost();
 
@@ -230,6 +233,7 @@ export class Environment implements EnvironmentInterface {
     });
     this.sessionScratchpadDir = config.sessionScratchpadDir ?? null;
     this.confineSpawn = config.confineSpawn;
+    this.mcpAuth = config.mcpAuth;
     this.subagentSessions = new SubagentSessionManager();
     // Background-task liveness fans in from both registries and from the subagent run-state
     // pings: the host's background-state listener hears every change of "what is still
@@ -289,6 +293,7 @@ export class Environment implements EnvironmentInterface {
           // A stdio server is started under the Session's sandbox like a command, with the
           // same confiner and scope (see McpToolProviderOptions.confineSpawn).
           ...(this.confineSpawn !== undefined ? { confineSpawn: this.confineSpawn } : {}),
+          ...(this.mcpAuth !== undefined ? { auth: this.mcpAuth } : {}),
           ...(this.sessionScratchpadDir !== null
             ? { scratchpadDir: this.sessionScratchpadDir }
             : {}),

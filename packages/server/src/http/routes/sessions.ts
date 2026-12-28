@@ -223,6 +223,7 @@ import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-a
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import { mcpServerAuth } from "@prismshadow/penguin-library-mcp";
 import type { McpCredentials, McpSignIn } from "@prismshadow/penguin-library-mcp";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
@@ -2271,6 +2272,7 @@ export class SessionApiRoutes {
     this.agentConfigRoutes = agentConfigRoutes({
       agentConfigService,
       mcpSignIn: this.mcpSignIn,
+      mcpAuth: (agent, server) => mcpServerAuth(this.mcpCredentials, agent, server),
       manager,
       access,
       config: this.config,

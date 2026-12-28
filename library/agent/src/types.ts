@@ -584,6 +584,8 @@ export interface McpServerTestResponse {
   error?: string;
   /** The entry references the vault and is not saved as it is: nothing was filled in or contacted — save it, then test (`error` says so in English). */
   saveFirst?: boolean;
+  /** The server wants an OAuth sign-in, or a new one. */
+  signInRequired?: boolean;
   /** Connect + discovery wall time (both outcomes) — the models test reports latency, this matches. */
   latencyMs?: number;
 }

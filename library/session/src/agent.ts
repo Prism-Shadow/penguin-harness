@@ -5,6 +5,7 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type {
+  AgentAssembly,
   AgentHostIdentity,
   AmspRecord,
   ControlEnvContext,
@@ -92,6 +93,7 @@ export interface AgentOpenOptions {
     promptSections?: () => readonly PromptSection[];
     supportsChatAudio?: (modelId: string, clientType?: string, baseUrl?: string) => boolean;
     resolveModelApiKey?: (context: ModelRequestContext) => Promise<string | undefined>;
+    mcpAuth?: AgentAssembly["mcpAuth"];
   };
 }
 

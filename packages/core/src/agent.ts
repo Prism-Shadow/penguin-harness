@@ -82,6 +82,7 @@ import {
 } from "./trace/index.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
+import type { McpAuthResolver, McpServerAuth } from "./environment/mcp/auth.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
@@ -211,6 +212,15 @@ export interface AgentAssembly {
    * rotate short-lived credentials here; core neither knows nor interprets the provider.
    */
   resolveModelApiKey?(context: ModelRequestContext): Promise<string | undefined>;
+  /**
+   * The credentials of an Agent's MCP servers that somebody signed in to; the host keeps them
+   * and core asks per request (see {@link McpAuthResolver}). A subagent's own Agent is asked for
+   * by its own id.
+   */
+  mcpAuth?(
+    agent: { projectId: string; agentId: string },
+    server: Parameters<McpAuthResolver>[0],
+  ): McpServerAuth | null;
 }
 
 export interface ModelRequestContext {
@@ -1829,6 +1839,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         ? {
             confineSpawn: () => this.confineSpawn!(hostCtx),
           }
+        : {}),
+      ...(this.assembly?.mcpAuth
+        ? { mcpAuth: (server) => this.assembly!.mcpAuth!(hostCtx, server) }
         : {}),
     });
 

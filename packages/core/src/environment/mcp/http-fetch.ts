@@ -33,8 +33,18 @@ export function serverFetch(options: ServerFetchOptions): FetchLike {
     const response = await fetch(url, { ...init, headers });
     const challenge = challengeOf(response);
     if (challenge) options.onChallenge?.(challenge);
-    return bounded(response, options.onOversize);
+    const answer = bounded(response, options.onOversize);
+    const token = /^Bearer (.+)$/i.exec(headers.get("authorization") ?? "")?.[1];
+    if (token !== undefined) sentTokens.set(answer, token);
+    return answer;
   };
+}
+
+const sentTokens = new WeakMap<Response, string>();
+
+/** The bearer token of the request that `response` answers. */
+export function tokenOf(response: Response): string | undefined {
+  return sentTokens.get(response);
 }
 
 /** What `response` says about the credential, when it refuses one. */

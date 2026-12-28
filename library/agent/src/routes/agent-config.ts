@@ -15,11 +15,12 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import {
   McpToolProvider,
+  SIGN_IN_REQUIRED,
   collectVaultRefs,
   loadAgentVault,
   resolveMCPServer,
 } from "@prismshadow/penguin-core";
-import type { MCPServerConfig } from "@prismshadow/penguin-core";
+import type { AgentAssembly, MCPServerConfig } from "@prismshadow/penguin-core";
 import type {
   AgentConfigResponse,
   AgentConfigUpdateRequest,
@@ -45,6 +46,8 @@ export interface AgentConfigRouteDeps {
   access: Access;
   /** Signs out of MCP servers that an edit removed or moved. */
   mcpSignIn: { entriesEdited(projectId: string, agentId: string): Promise<void> };
+  /** The credentials a Session would use, so that a test answers what a Session would meet. */
+  mcpAuth: NonNullable<AgentAssembly["mcpAuth"]>;
   /** The data root, for the Agent's vault the mcp-test probe fills an entry's references from. */
   config: Pick<Config, "root">;
 }
@@ -177,6 +180,8 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
       // reference, so an empty vault changes nothing for it.
       vault: asSaved ? await loadAgentVault(deps.config.root, projectId, agentId) : {},
       warn: (m) => warnings.push(m),
+      // Bound to name and address: an entry that was changed for the test gets no token.
+      auth: (server) => deps.mcpAuth({ projectId, agentId }, server),
     });
     const startedAt = Date.now();
     try {
@@ -192,6 +197,7 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
           error:
             outcome?.error_message ??
             (warnings.length > 0 ? warnings.join("; ") : "connect failed"),
+          ...(outcome?.error_code === SIGN_IN_REQUIRED ? { signInRequired: true } : {}),
           latencyMs,
         } satisfies McpServerTestResponse);
       }

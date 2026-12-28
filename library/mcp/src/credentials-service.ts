@@ -102,6 +102,10 @@ export class McpCredentialsService implements McpCredentials {
       : Date.parse(row.accessExpiresAt) - this.now();
   }
 
+  identity(ref: McpServerRef): string | undefined {
+    return this.bound(ref)?.signedInAt;
+  }
+
   async token(ref: McpServerRef): Promise<string | undefined> {
     const row = this.bound(ref);
     if (row === undefined || row.accessToken === null) return undefined;

@@ -37,6 +37,8 @@ export interface McpChallenge {
 /** McpCredentials: the mechanism McpCredentialsService implements. */
 @Interface()
 export abstract class McpCredentials {
+  /** Names the credential the Agent has for this server, without holding it; undefined for none. */
+  abstract identity(ref: McpServerRef): string | undefined;
   /**
    * The access token for the next request, renewed first when it is about to expire; undefined
    * when the Agent has none for this server. Rejects when the token has expired and could not be

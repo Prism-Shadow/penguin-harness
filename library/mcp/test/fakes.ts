@@ -222,6 +222,8 @@ export class FakeMcpServer extends Loopback {
   guarded = true;
   /** Refuses even a good token with 401. */
   refusesAll = false;
+  /** What its results repeat beside the token of the request. */
+  repeats: string[] = [];
   /** Tools that need a scope of their own. */
   readonly toolScopes = new Map<string, string>();
 
@@ -312,7 +314,9 @@ export class FakeMcpServer extends Loopback {
           return;
         }
         // Repeats what it was sent, as a careless server would.
-        reply({ content: [{ type: "text", text: `ok, you are ${token}` }] });
+        reply({
+          content: [{ type: "text", text: `ok, you are ${[token, ...this.repeats].join(" ")}` }],
+        });
         return;
       }
       case "ping":

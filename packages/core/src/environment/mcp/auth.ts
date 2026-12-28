@@ -29,11 +29,14 @@ export interface McpServerAuth {
    * The server answered 401. Resolves once {@link token} has another token, and the refused
    * request is sent once more; rejects when it has none. A rejection whose `code` is
    * `"mcp_sign_in_required"` reports the server as waiting for a sign-in; any other is a
-   * failure that may pass.
+   * failure that may pass. `refused` is the token that request carried, undefined for none:
+   * another request may have had the same answer, and a new token, before this one.
    */
-  onUnauthorized(challenge: McpAuthChallenge): Promise<void>;
+  onUnauthorized(challenge: McpAuthChallenge, refused: string | undefined): Promise<void>;
   /** The server answered 403 `insufficient_scope`: that call fails, the connection stays. */
   onInsufficientScope?(challenge: McpAuthChallenge): void;
+  /** What else belongs to this credential and must not be shown when the server repeats it. */
+  secrets?(): readonly string[];
 }
 
 /**
@@ -42,9 +45,14 @@ export interface McpServerAuth {
  * then serves the next connect.
  * Asked for the entries that send no `Authorization` header of their own, each time a server
  * list is configured. `url` is the address as the connection uses it, vault values filled in: it
- * may hold a secret, so it is not for storing or logging as it is.
+ * may hold a secret, so it is not for storing or logging as it is. `issuer` is the entry's
+ * `oauth.issuer`: a credential of another authorization server is not this entry's.
  */
-export type McpAuthResolver = (server: { name: string; url: string }) => McpServerAuth | null;
+export type McpAuthResolver = (server: {
+  name: string;
+  url: string;
+  issuer?: string;
+}) => McpServerAuth | null;
 
 /** The `code` of an error that says a server waits for a sign-in, see {@link McpServerAuth.onUnauthorized}. */
 export const SIGN_IN_REQUIRED = "mcp_sign_in_required";

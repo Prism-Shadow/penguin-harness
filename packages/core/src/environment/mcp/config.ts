@@ -83,6 +83,8 @@ export interface ResolvedMCPServer {
    * in every error text it reports for the server.
    */
   vaultKeys?: string[];
+  /** The authorization server the entry names (`oauth.issuer`), see {@link McpAuthResolver}. */
+  issuer?: string;
 }
 
 /**
@@ -347,9 +349,13 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
     throw new Error(`"permission" must be "auto", "r" or "rw"`);
   }
 
+  const oauth = config["oauth"];
+  const issuer = isRecord(oauth) ? oauth["issuer"] : undefined;
+
   return {
     name,
     transport,
+    ...(typeof issuer === "string" && issuer !== "" ? { issuer } : {}),
     connectTimeoutMs: connectTimeoutMs ?? DEFAULT_MCP_CONNECT_TIMEOUT_MS,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(maxOutputLength !== undefined ? { maxOutputLength } : {}),

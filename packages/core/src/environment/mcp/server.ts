@@ -130,7 +130,12 @@ export class McpServerClient {
 
   private resolveAuth(server: ResolvedMCPServer): McpServerAuth | null {
     if (server.transport.kind === "stdio" || sendsAuthorization(server)) return null;
-    const auth = this.host.auth?.({ name: server.name, url: server.transport.url }) ?? null;
+    const auth =
+      this.host.auth?.({
+        name: server.name,
+        url: server.transport.url,
+        ...(server.issuer !== undefined ? { issuer: server.issuer } : {}),
+      }) ?? null;
     if (auth === null) return null;
     return {
       ...(auth.identity !== undefined ? { identity: auth.identity } : {}),
@@ -139,15 +144,19 @@ export class McpServerClient {
         if (token !== undefined) this.tokens.add(token);
         return token;
       },
-      onUnauthorized: (challenge) => auth.onUnauthorized(challenge),
+      onUnauthorized: (challenge, refused) => auth.onUnauthorized(challenge, refused),
       onInsufficientScope: (challenge) => auth.onInsufficientScope?.(challenge),
+      secrets: () => auth.secrets?.() ?? [],
     };
   }
 
   /** What the server was given, for cleaning its answers. */
   private given(): GivenValue[] {
     const tokens = [...this.tokens].map((value) => ({ value, shown: "[access token]" }));
-    return [...this.vault, ...tokens];
+    const others = (this.auth?.secrets?.() ?? [])
+      .filter((value) => !this.tokens.has(value))
+      .map((value) => ({ value, shown: "[sign-in secret]" }));
+    return [...this.vault, ...tokens, ...others];
   }
 
   /**
