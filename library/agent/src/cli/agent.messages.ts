@@ -302,7 +302,7 @@ export const agentEn: AgentText = {
         "The answer came from another sign-in service than expected. It was not used.",
       unreachable: "The server or its sign-in service did not answer. Try again later.",
       https_needed:
-        "The server's address starts with http://, so its access token would travel unencrypted. Use the https:// address in the server's entry.",
+        "The server's address starts with http://, so its access token would travel unencrypted. Use the https:// address in the server's entry. Behind an outbound proxy, a server in a private network needs https too, because PenguinHarness can't tell there whether an address is private.",
       entry_changed: "The server's entry was changed during the sign-in. Start again.",
     },
     exportDesc: "Export an agent as a zip of its directory (the vault never travels)",
@@ -452,7 +452,7 @@ export const agentZh: AgentText = {
       issuer_mismatch: "答复来自另一个登录服务，未被采用。",
       unreachable: "Server 或它的登录服务没有响应，请稍后再试。",
       https_needed:
-        "此 Server 的地址以 http:// 开头，access token 会以明文传输。请在条目中改用 https:// 地址。",
+        "此 Server 的地址以 http:// 开头，access token 会以明文传输。请在条目中改用 https:// 地址。经代理访问时，PenguinHarness 无法判断地址是否属于内网，因此内网 Server 也需要 https。",
       entry_changed: "登录期间此 Server 的条目被修改，请重新开始。",
     },
     exportDesc: "将 Agent 导出为其目录的 zip（vault 从不进包）",

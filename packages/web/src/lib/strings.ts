@@ -2210,7 +2210,7 @@ export const zh = {
         "条目中有客户端密钥，但没有写明它属于哪个登录服务。Server 指明的是下面这个。如果应用就是在那里注册的，请把这一行加到条目的 oauth 块中：",
       registration_refused: "登录服务拒绝注册 PenguinHarness。",
       https_needed:
-        "此 Server 的地址以 http:// 开头，access token 会以明文传输。请在条目中改用 https:// 地址。",
+        "此 Server 的地址以 http:// 开头，access token 会以明文传输。请在条目中改用 https:// 地址。经代理访问时，PenguinHarness 无法判断地址是否属于内网，因此内网 Server 也需要 https。",
       unsafe_address: "登录会转到 PenguinHarness 不打开的地址。",
       entry_changed: "登录期间此 Server 的条目被修改，请重新开始。",
     },

@@ -2096,7 +2096,7 @@ export const en: Strings = {
         "The entry has a client secret but doesn't say which sign-in service it is for. The server names the one below. If the app is registered there, add this line to the entry's oauth block:",
       registration_refused: "The sign-in service refused to register PenguinHarness.",
       https_needed:
-        "The server's address starts with http://, so its access token would travel unencrypted. Use the https:// address in the server's entry.",
+        "The server's address starts with http://, so its access token would travel unencrypted. Use the https:// address in the server's entry. Behind an outbound proxy, a server in a private network needs https too, because PenguinHarness can't tell there whether an address is private.",
       unsafe_address: "The sign-in leads to an address that PenguinHarness doesn't open.",
       entry_changed: "The server's entry was changed during the sign-in. Start again.",
     },

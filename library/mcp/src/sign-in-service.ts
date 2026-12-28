@@ -122,7 +122,7 @@ const START_MESSAGES: Partial<Record<McpSignInError["code"], string>> = {
     "The authorization server registers no clients. Register one there and set oauth.client_id on the entry.",
   registration_refused: "The authorization server refused to register this installation.",
   https_needed:
-    "The server's address starts with http://, so the access token would travel unencrypted. Use its https:// address in the entry; plain http is accepted only on this machine or in a private network.",
+    "The server's address starts with http://, so the access token would travel unencrypted. Use its https:// address in the entry; plain http is accepted only on this machine or in a private network, and behind an outbound proxy this server can't tell whether an address is private.",
   unsafe_address: "The sign-in leads to an address that this server may not contact.",
   unreachable: "The server could not be reached.",
 };
