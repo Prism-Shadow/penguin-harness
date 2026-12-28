@@ -305,6 +305,58 @@ export function firstView() {
       cramped,
       `is too small for its words: they touch its upper or lower edge or cross it. A class such as \`text-xs\` or \`text-2xl\` brings its own line height, so \`leading-none\` on the area does nothing for them: write it on each line of words, or make the area larger.`,
     );
+  // A tick, a picture, a button or words right at the side of the card they lie in. What fills the
+  // card from side to side, or is laid over it, belongs there.
+  const things = all.filter(
+    (el) =>
+      el.matches("button, input, textarea, img, svg, [role=checkbox], [role=switch]") ||
+      [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim().length > 1),
+  );
+  let stuck;
+  const card = all.find((el) => {
+    if (el.matches("html, body, button, a, table, input, textarea") || el.closest("svg, button"))
+      return false;
+    const [b, css] = [box(el), style(el)];
+    if (b.width < 200 || b.height < 60 || parseFloat(css.borderTopLeftRadius) < 6) return false;
+    const framed = parseFloat(css.borderLeftWidth) > 0 && rgba(css.borderLeftColor)[3] > 0.05;
+    if (!framed && !own(el)) return false;
+    stuck = things.find((e) => {
+      if (e === el || !el.contains(e) || !shown(e)) return false;
+      const t = box(e);
+      if (t.width < 8 || t.height < 8 || t.width > b.width * 0.6) return false;
+      const pad = e.matches("svg, img, button, input") ? 0 : parseFloat(style(e).paddingLeft) || 0;
+      const room = t.left + pad - b.left;
+      if (room < -1 || room >= 7) return false;
+      for (let up = e; up !== el; up = up.parentElement) {
+        const { position, overflowX } = style(up);
+        // What scrolls sideways may stand anywhere, and a button's own words are the button's.
+        if (["absolute", "fixed"].includes(position) || /auto|scroll/.test(overflowX)) return false;
+        if (up !== e && up.matches("button, svg")) return false;
+      }
+      return true;
+    });
+    return stuck;
+  });
+  if (card)
+    add(
+      "stuck-to-the-side",
+      stuck,
+      `stands right at the side of the ${name(card)} it lies in. Give each row \`px-4\`, on a phone too; a list on a colored ground gets \`p-2\` round it.`,
+    );
+  // The page's first words, field or picture right under the app's top row, which is drawn in the page.
+  const row = document.querySelector("[data-slot=app-title-row]");
+  const top = row ? box(row).bottom : 0;
+  const highest = things.find((e) => {
+    if (floats(e) || row?.contains(e)) return false;
+    const t = box(e);
+    return t.width >= 8 && t.height >= 8 && t.top >= top - 1 && t.top < top + 7;
+  });
+  if (highest)
+    add(
+      "stuck-to-the-top",
+      highest,
+      `begins right under the app's top row. Give the page \`pt-4\` or \`pt-5\`, each of its columns too.`,
+    );
   const seen = lists
     .filter(({ rows }) => rows[0].top < H)
     .map(({ rows }) => `${rows.filter((b) => b.bottom <= H + 1).length} of ${rows.length}`);

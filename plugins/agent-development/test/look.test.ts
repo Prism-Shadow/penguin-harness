@@ -288,6 +288,25 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     expect(form.out).toMatch(/“28 Dec” .*says the same on 3 rows.*\[same-mark\]/);
     expect(form.out).toMatch(/“12 Sat” .*is too small for its words.*\[words-past-the-edge\]/);
     expect(form.out).toMatch(/<form> .*its words begin right at its edge.*\[words-on-the-edge\]/);
+    // A tick at the side of its card, and a page that begins right under the app's top row.
+    const card = (pad: string) =>
+      `<section style="margin:0 24px 24px;border:1px solid #888;border-radius:12px;padding:12px ${pad}"><label style="display:flex;gap:12px"><input type="checkbox">Harbour, Friday</label><p>Ten letters to go</p></section>`;
+    const top = (gap: string) =>
+      `<div data-slot="app-title-row" style="height:50px">Rounds</div><div style="padding-top:${gap}">`;
+    const bare = "body{margin:0} input{margin:0}";
+    const close = await look([
+      "--url",
+      page(`${top("0")}<h1 style="margin:0">Today</h1>${card("4px")}</div>`, bare),
+    ]);
+    expect(close.out).toMatch(
+      /<input> .*stands right at the side of the <section>.*\[stuck-to-the-side\]/,
+    );
+    expect(close.out).toMatch(/<h1> .*begins right under the app's top row.*\[stuck-to-the-top\]/);
+    const roomy = await look([
+      "--url",
+      page(`${top("20px")}<h1 style="margin:0">Today</h1>${card("16px")}</div>`, bare),
+    ]);
+    expect(roomy.out).not.toMatch(/stuck-to-the/);
     expect(tall.out).toMatch(
       /<li> .*a window of 1280 × 800 holds 4\.\d rows: 5 at least.*\[few-rows\]/,
     );
