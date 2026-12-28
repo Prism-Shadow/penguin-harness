@@ -97,13 +97,19 @@ Search ranks tools with BM25 over server name, tool name, title, description, an
 
 The host keeps a catalog of each server's tools and answers searches from it, so a known server need not be started to be searched. The first search of an unknown server connects to it. A server that cannot connect is named in the result, and the others still answer.
 
-A catalog belongs to one transport configuration and one credential, identified by a hash; secrets are never stored in it. It is dropped when the configuration changes or the account is signed out, and refreshed when the server connects or announces a changed list.
+A catalog belongs to one transport configuration and one credential, identified by a hash. Vault values and tokens are replaced in its descriptions; one that a server itself puts into an `enum`, a `const` or a name stays, since a call could not match it otherwise. It is dropped when the configuration changes or the account is signed out, and refreshed when the server connects or announces a changed list.
+
+A catalog is good for 30 minutes from when it was read, and an empty list is never kept: a server may only not have been ready. While no Session is connected, nobody hears that a server changed its tools, so an answer that would rest on memory alone is checked. A listing of one server, and a search that matches nothing, connect the remembered servers they concern and look again, at most once per server and context. When such a server can't be reached, the answer shows what is remembered and says so. A connection test of a saved entry drops its catalog. Catalogs are kept in the host's memory only, within a fixed total size, so a restart costs one connection per server.
 
 ### A call
 
 1. **Find the target.** The host connects if necessary and looks the tool up in the server's live list, never only in the catalog. An unknown tool is answered with the nearest names. Arguments that don't fit the schema are refused before they reach the server.
 2. **Decide.** Pre-tool hooks and approval judge the target. The permission is the entry's `permission`, or else the live `readOnlyHint` annotation, with `rw` when neither says otherwise. The card shows server and tool.
 3. **Run.** Timeout, cancellation, Trace, image results and the output limit are those of an ordinary tool. Output over the limit is cut and the full text saved to a file that the model can read.
+
+Judging a call connects its server: the catalog doesn't say what a tool may do, and only the live list carries the annotation. So a server may start before the person has answered, though its tool doesn't run. If the server can't be reached or doesn't list the tool, the permission is `rw`. A call judged `r` is held to that answer: if the server lists its tool as a writing one by the time the call is sent, also over a connection opened in between, the call is refused before it reaches the server, and the model may make it again to have it judged anew.
+
+Hooks receive the call as if it had been direct: the name is `mcp__<server>__<tool>` and the arguments are the tool's own, however the model wrote the call. A hook that matches the name of a tool therefore holds when its server moves to on-demand; one that matches `mcp_call` sees only calls that name no target. The Trace keeps `mcp_call` as the model made it.
 
 `mcp_search` has the permission `r`: read-only mode does not ask for it. A direct-name call to an on-demand tool fails with the `mcp_call` to use instead.
 
@@ -172,7 +178,7 @@ An upgrade must not take tools away from an Agent, and an entry must be readable
 - **Weaker argument checking by the provider.** The provider sees `arguments` as a free object, so it can't enforce the tool's schema. The host checks it instead, and a mistake costs a turn.
 - **Unproven with weak models.** Published gains are for search built into the provider. How well small models use a gateway has to be measured.
 - **Results reach the model unfiltered.** Unlike in a shell pipeline or a script, the model can't reduce a result before it sees it. The output limit and the saved file soften this.
-- **A search can start a server.** `mcp_search` needs no approval, although the first search of a `stdio` server starts its process. Direct servers start without asking today.
+- **A search or an unanswered approval can start a server.** `mcp_search` needs no approval, although the first search of a `stdio` server starts its process, and an `mcp_call` starts it to learn the permission of its target, even if the person then refuses. Direct servers start without asking today.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
