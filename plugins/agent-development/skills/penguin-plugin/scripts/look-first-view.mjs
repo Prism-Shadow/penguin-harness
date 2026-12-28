@@ -29,7 +29,7 @@ export function firstView() {
     const rows = [...list.children].filter((e) => {
       const b = box(e);
       // The way through an app is a list too, but its rows are one line high.
-      const least = list.closest("nav") ? 44 : 32;
+      const least = e.matches("tr") ? 20 : list.closest("nav") ? 44 : 32;
       return shown(e) && b.height >= least && b.width >= 160 && words(e);
     });
     const kinds = Map.groupBy(rows, (e) => `${e.tagName}|${Math.round(box(e).width)}`);
