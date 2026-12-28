@@ -60,7 +60,7 @@
   color: var(--map-muted);
   font-size: 1rem;
   line-height: 1.5rem;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .map .dg header button {
   display: inline-flex;
@@ -415,6 +415,12 @@
   }
 }
 @media (max-width: 767px) {
+  .dg header {
+    display: block;
+  }
+  .map .dg header button {
+    margin-top: 0.5rem;
+  }
   .dg-figure {
     flex-direction: column;
   }
