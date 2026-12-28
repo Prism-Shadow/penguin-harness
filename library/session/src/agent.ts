@@ -5,11 +5,11 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type {
-  AgentAssembly,
   AgentHostIdentity,
   AmspRecord,
   ControlEnvContext,
   CreateSessionOptions,
+  McpAuthChallenge,
   ModelRequestContext,
   ProjectConfig,
   PromptSection,
@@ -93,7 +93,20 @@ export interface AgentOpenOptions {
     promptSections?: () => readonly PromptSection[];
     supportsChatAudio?: (modelId: string, clientType?: string, baseUrl?: string) => boolean;
     resolveModelApiKey?: (context: ModelRequestContext) => Promise<string | undefined>;
-    mcpAuth?: AgentAssembly["mcpAuth"];
+    /**
+     * See core's `AgentAssembly.mcpAuth`. Spelled out: the host compares this interface with the
+     * plugin's own copy by its members, and a named type with functions in it isn't one it can.
+     */
+    mcpAuth?: (
+      agent: { projectId: string; agentId: string },
+      server: { name: string; url: string; issuer?: string },
+    ) => {
+      identity?: string;
+      token: () => Promise<string | undefined>;
+      onUnauthorized: (challenge: McpAuthChallenge, refused: string | undefined) => Promise<void>;
+      onInsufficientScope?: (challenge: McpAuthChallenge) => void;
+      secrets?: () => readonly string[];
+    } | null;
   };
 }
 
