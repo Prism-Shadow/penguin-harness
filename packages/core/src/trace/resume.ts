@@ -52,6 +52,7 @@ import type {
   SessionMetaMessage,
   TokenCounts,
   TokenUsagePayload,
+  ToolDefinition,
 } from "@prismshadow/amsp/records";
 import {
   buildContextSummaryText,
@@ -64,6 +65,15 @@ import {
 export interface ResumeResult {
   /** Committed history (complete model_msg, in order), injected in one shot via setHistory. */
   history: CompleteModelMessage[];
+  /**
+   * How many records of `history` hold thinking whose start has changed since it was written: the
+   * turns the context was handed, and those before a change of the toolset or a replaced image.
+   * What is behind them stands where it was written. A model that binds its thinking to what
+   * stood before it (`LLMInterface.thinkingBoundToPrefix`) takes back only that.
+   */
+  staleThinkingEnd: number;
+  /** The toolset the open context last ran with, where its file records one. */
+  toolset?: ToolDefinition[] | undefined;
   /** Pending input (carry-over): resent alongside new input with the first `run` after resume. */
   carryOver: AmspRecord[];
   /** This file's context is closed — by a completed compaction or pending model switch. */
@@ -376,6 +386,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     const { traceOpening, wire, allCarried } = openingWith(opening ?? null, behind);
     return {
       history: [],
+      staleThinkingEnd: 0,
       carryOver: allCarried,
       contextClosed: true,
       ...(wire !== null ? { pendingSummary: wire } : {}),
@@ -424,6 +435,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         });
         return {
           history: history as CompleteModelMessage[],
+          staleThinkingEnd: history.length,
           carryOver,
           contextClosed: true,
           // Note: `history` already begins with `wire` via `assembleHistoryAndCarryOver`,
@@ -555,6 +567,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         });
         return {
           history: history as CompleteModelMessage[],
+          staleThinkingEnd: history.length,
           carryOver,
           contextClosed: true,
           ...(traceOpening !== null ? { openingSummary: traceOpening } : {}),
@@ -585,6 +598,21 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   const projectedCarried = projected.turns.slice(0, carriedLen);
   const projectedReplay = projected.turns.slice(carriedLen);
 
+  // From here on nothing before the thinking has changed since it was written.
+  const { toolset, since } = lastToolset(messages);
+  const recorded = [...shard.carriedTurns, ...shard.replayTurns];
+  const imagesReplaced =
+    opts.targetVision === false &&
+    projected.turns.some(
+      (turn, i) =>
+        turn.userInputs.some((record, j) => record !== recorded[i]!.userInputs[j]) ||
+        turn.toolOutputs.some((record, j) => record !== recorded[i]!.toolOutputs[j]),
+    );
+  const standing = imagesReplaced
+    ? -1
+    : shard.replayTurns.findIndex((turn) => messages.indexOf(turn.assistant[0]!) > since);
+  const firstStanding = standing < 0 ? undefined : projectedReplay[standing]!.assistant[0];
+
   const { history, carryOver } = assembleHistoryAndCarryOver({
     priorOpening: shard.priorOpening,
     retainedTurns: projectedCarried,
@@ -595,6 +623,8 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
 
   return {
     history: history as CompleteModelMessage[],
+    staleThinkingEnd: firstStanding === undefined ? history.length : history.indexOf(firstStanding),
+    toolset,
     carryOver,
     contextClosed: false,
     ...(opensWith && shard.rawOpeningRecord !== null
@@ -619,6 +649,30 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     priorOpening: shard.priorOpening,
     compactionState,
   };
+}
+
+/** The toolset the file's context last ran with, and where a change to it was recorded (-1: never). */
+function lastToolset(messages: readonly AmspRecord[]): {
+  toolset: ToolDefinition[] | undefined;
+  since: number;
+} {
+  let toolset: ToolDefinition[] | undefined;
+  let since = -1;
+  messages.forEach((message, i) => {
+    const p = message.payload as { type?: string; tools?: ToolDefinition[] };
+    if (p.type !== "tool_list_ready" || !Array.isArray(p.tools)) return;
+    if (toolset !== undefined && !sameToolset(toolset, p.tools)) since = i;
+    toolset = p.tools;
+  });
+  return { toolset, since };
+}
+
+/** Whether two toolsets are the same in a request, down to the wording. */
+export function sameToolset(
+  a: readonly ToolDefinition[] | undefined,
+  b: readonly ToolDefinition[] | undefined,
+): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function lastModelUpdate(messages: AmspRecord[]): number {

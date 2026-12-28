@@ -6,7 +6,8 @@
  * `fidelity` and foreign `thinking` / `inline_thinking` blocks are stripped so the target provider
  * never rejects foreign signatures, `tool_call_id`s are normalized collision-free across `tool_call` and
  * `tool_call_output` pairs, and image items are replaced with text notes when the target model
- * does not accept images.
+ * does not accept images. A model that binds its thinking to what stood before it gets none of the
+ * thinking of turns that go behind another start, not even its own (`withoutThinking`).
  */
 import { assistantText, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
@@ -24,10 +25,62 @@ function sameModel(
   return a.provider === b.provider && a.modelId === b.modelId;
 }
 
+/** What an assistant message says when all it held is left out: a message can't be empty. */
+const LEFT_OUT_MESSAGE = "(assistant response)";
+
+/**
+ * Leaves the thinking out of the first `end` records and keeps everything else. For a model that
+ * binds its thinking to what stood before it (`LLMInterface.thinkingBoundToPrefix`), wherever
+ * that is changed: behind a new opening, pruned outputs, another system prompt or toolset. An
+ * assistant message that was thinking alone keeps its place with a line of text.
+ */
+export function withoutThinking(
+  records: readonly AmspRecord[],
+  end: number = records.length,
+): AmspRecord[] {
+  const out: AmspRecord[] = [];
+  let onlyThinking: AmspRecord | null = null;
+  const closeMessage = (): void => {
+    if (onlyThinking === null) return;
+    const line = assistantText(LEFT_OUT_MESSAGE);
+    line.timestamp = onlyThinking.timestamp;
+    out.push(line);
+    onlyThinking = null;
+  };
+  let saysSomething = false;
+  records.forEach((record, i) => {
+    const p = record.payload as { type?: string; role?: string; text?: string };
+    if (p.role !== "assistant") {
+      closeMessage();
+      saysSomething = false;
+      out.push(record);
+      return;
+    }
+    if (i < end && (p.type === "thinking" || p.type === "inline_thinking")) {
+      if (!saysSomething) onlyThinking ??= record;
+      return;
+    }
+    // An empty text is no content of its own.
+    if (p.type !== "text" || (p.text ?? "") !== "") {
+      saysSomething = true;
+      onlyThinking = null;
+    }
+    out.push(record);
+  });
+  closeMessage();
+  return out;
+}
+
 export interface WireProjectionOptions {
   targetModel?: { provider: string; modelId: string };
   /** When `false`, images on user inputs and tool outputs are replaced with text notes. */
   targetVision?: boolean;
+  /**
+   * The target binds its thinking to what stood before it (`LLMInterface.thinkingBoundToPrefix`),
+   * and the turns go behind another start than the one they were produced behind: their thinking
+   * stays out, the target's own too.
+   */
+  leaveOutThinking?: boolean;
 }
 
 /**
@@ -131,7 +184,7 @@ export function projectTurnsForModel(
     const userInputs = turn.userInputs.map((m) => projectUserItem(m, crossModel, turnIdMap));
 
     const assistant: AmspRecord[] = [];
-    for (const m of turn.assistant) {
+    for (const m of opts.leaveOutThinking ? withoutThinking(turn.assistant) : turn.assistant) {
       if (m.type !== "model_msg") {
         assistant.push(m);
         continue;
@@ -181,7 +234,7 @@ export function projectTurnsForModel(
     }
 
     if (assistant.length === 0) {
-      assistant.push(assistantText("(assistant response)"));
+      assistant.push(assistantText(LEFT_OUT_MESSAGE));
     }
 
     const toolOutputs = turn.toolOutputs.map((m) => projectUserItem(m, crossModel, turnIdMap));

@@ -21,6 +21,7 @@
 - 在 `@prismshadow/penguin-core` 中实现固定四阶段压缩流水线：阶段 1 预先拟合 `retain_tokens` 并执行确定性 `prune_tool_outputs` 与 `read_file` 去重（自动压力触发且裁剪后预估上下文降到 `<= floor(0.75 * active_trigger)` 且低于窗口上限时跳过阶段 2 模型摘要）；阶段 2 支持单次调用的 `summarize_model` 与活跃模型回退、切换模型热前缀摘要保留及隔离头部裁剪重试；阶段 3 的 `restore_state` 仅在允许无人值守读取时读盘，并排除 `.project_config.toml`、`.vault.toml`、`agent_state`、`.env*` 与 `maskPaths`；阶段 4 在写出 `compaction_end(status: "completed")` 前将裁剪后的开篇文本与保留轮次持久化写入关闭分片。
 - 在 `hooks.json` 中新增 `compaction` 钩子，为 `stop` 钩子补充 `compact` / `compact_focus` 与上下文指标，加入 `session_turns === 0` 循环保护、子 Agent 排除与 `discard` 模式下的自然 Task 边界延迟；在 `@prismshadow/amsp` 中增量扩展 `"compaction"` 钩子、`"compact"` 决策、`"hook"` 压缩原因以及 `request_begin` 的 `provider`、`model_id` 与 `isolated` 字段。
 - 尚未得到回答的消息会跨越每次压缩、切换模型与重启保留下来：它要么交给撰写摘要的模型，要么在下一段开篇之后重新发送，并在 Trace 的开篇中写明。开篇只带当前的工作状态，也只在确实跳过摘要时才说明跳过。
+- 压缩、切换模型或以不同工具重启后，若轮次之前的内容已改变，则对经 Anthropic Messages API 访问的 Claude 模型去除其中的思考内容，因为这些模型会拒收；文本与工具调用保留。
 - 估算不再结束运行：看起来过大的输入会先压缩上下文，然后照常发出，由供应商判断能否放下。上下文大小取供应商上次回报的总数，且不计思考签名的字符。`max_context_length: -1` 时，上下文不会因为大小自行压缩。
 - `stop` 钩子改为只在由人或服务器运行的 Session 中执行：子 Agent 的 Session 此前会执行，现在不再执行。
 - 为 `compaction_end` 新增 `summarize_model_failure`：`summarize_model` 没能写出摘要时，聊天里的压缩行与 CLI 会写明是哪个模型、原因是什么。

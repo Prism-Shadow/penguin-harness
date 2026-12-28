@@ -85,6 +85,7 @@ import { markInterruptedToolCall } from "../interfaces/llm.js";
 import { userAgent } from "../internal/version.js";
 import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
+import { thinkingBoundToPrefix } from "./model-registry.js";
 import type { AutoLLMClientOptions } from "./model-client.js";
 import { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
 import { imageReferenceDataUrl, unavailableImageNote } from "./image-references.js";
@@ -799,6 +800,8 @@ export class GenerativeModel implements LLMInterface {
    * `lastRequestTotal`, and re-seeds it in `setHistory`.
    */
   readonly baseInputTokens: number;
+  /** See `LLMInterface.thinkingBoundToPrefix`. */
+  readonly thinkingBoundToPrefix: boolean;
   /**
    * The current context's size: the most recent completed request's real
    * `token_usage.request.total` once one exists (a measured total always includes the
@@ -854,6 +857,7 @@ export class GenerativeModel implements LLMInterface {
     );
 
     this.uniConfig = buildUniConfig(config);
+    this.thinkingBoundToPrefix = thinkingBoundToPrefix(config.modelId, config.clientType);
     this.defaultThinkingLevel = config.thinkingLevel;
     this.withholdsThinking = config.withholdThinking === true;
     this.requestTimeoutMs = config.requestTimeoutMs ?? 600000;

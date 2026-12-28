@@ -228,6 +228,12 @@ export interface LLMInterface {
   /** Estimated fixed request prefix tokens (system prompt + tool schemas), when known by the client. */
   readonly baseInputTokens?: number;
   /**
+   * The provider binds a turn's thinking to exactly what stood before it (system prompt, tools,
+   * earlier messages) and refuses it behind anything else, so a history whose start was changed
+   * goes without that thinking.
+   */
+  readonly thinkingBoundToPrefix?: boolean;
+  /**
    * The level this object sends when a request names none (its construction default). The
    * engine reads it to resolve each request's effective level once — pin, else this — and
    * both sends that value and records it on the request's `request_begin`, so the record

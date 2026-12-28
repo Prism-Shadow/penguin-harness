@@ -2315,7 +2315,15 @@ export class ContextEngine {
       next.llm.setHistory &&
       Number.isFinite(limits.usableWindow)
     ) {
-      const pruned = evaluateToolOutputPruning(turns, policy.pruneToolOutputs, {
+      const nextModel = nextMeta && isSessionMeta(nextMeta) ? nextMeta.payload : undefined;
+      const projected = projectTurnsForModel(turns, [], {
+        ...(nextModel
+          ? { targetModel: { provider: nextModel.provider, modelId: nextModel.model_id } }
+          : {}),
+        ...(next.modelHasVision !== undefined ? { targetVision: next.modelHasVision } : {}),
+        leaveOutThinking: next.llm.thinkingBoundToPrefix === true,
+      });
+      const pruned = evaluateToolOutputPruning(projected.turns, policy.pruneToolOutputs, {
         workspaceDir,
         ...(tracePath !== undefined ? { tracePath } : {}),
       });
@@ -2596,12 +2604,13 @@ export class ContextEngine {
     return carryOver;
   }
 
-  /** Turns as the running context's model takes them. */
+  /** Turns the context was handed, as its model takes them. */
   private projectForContext(turns: readonly CanonicalTurn[]): { turns: CanonicalTurn[] } {
     const targetModel = this.modelOfContext();
     return projectTurnsForModel(turns, [], {
       ...(targetModel !== undefined ? { targetModel } : {}),
       targetVision: this.modelHasVision,
+      leaveOutThinking: this.llm.thinkingBoundToPrefix === true,
     });
   }
 

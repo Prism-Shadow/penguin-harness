@@ -337,9 +337,13 @@ function projectForDestination(
 ): CanonicalTurn[] {
   if (turns.length === 0) return [];
   const destMeta = opened?.sessionMeta ?? fallbackMeta;
-  if (!destMeta) return turns.map(cloneCanonicalTurn);
+  const leaveOutThinking = opened?.llm?.thinkingBoundToPrefix === true;
+  if (!destMeta && !leaveOutThinking) return turns.map(cloneCanonicalTurn);
   const projected = projectTurnsForModel(turns, [], {
-    targetModel: { provider: destMeta.provider, modelId: destMeta.model_id },
+    ...(destMeta
+      ? { targetModel: { provider: destMeta.provider, modelId: destMeta.model_id } }
+      : {}),
+    leaveOutThinking,
     ...(opened?.modelHasVision !== undefined ? { targetVision: opened.modelHasVision } : {}),
   });
   return projected.turns;
@@ -1238,6 +1242,7 @@ async function* runIsolatedSingleShotSummarize(args: {
     evictedTurns: args.evictedPrefix,
     residualRecords: args.residualRecords,
     targetModel: { provider: handle.provider, modelId: handle.modelId },
+    thinkingBoundToPrefix: handle.llm.thinkingBoundToPrefix === true,
     ...(handle.vision !== undefined ? { targetVision: handle.vision } : {}),
   });
 
@@ -1612,6 +1617,7 @@ async function* runOverflowTrimRetry(args: {
       evictedTurns: remaining,
       residualRecords: args.residualRecords,
       targetModel: { provider: handle.provider, modelId: handle.modelId },
+      thinkingBoundToPrefix: handle.llm.thinkingBoundToPrefix === true,
       ...(handle.vision !== undefined ? { targetVision: handle.vision } : {}),
       trimmedTurnsCount: totalDropped,
     });

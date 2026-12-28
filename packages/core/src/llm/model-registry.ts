@@ -15,6 +15,21 @@ export function modelClientFor(modelId: string, clientType?: string): string | u
 }
 
 /**
+ * Whether a model's thinking is bound to what stood before it, so that it can't be sent back behind
+ * anything else (`LLMInterface.thinkingBoundToPrefix`). Claude's is, over Anthropic's Messages API
+ * ("preserved thinking"; its documentation lets every Claude model go without earlier thinking).
+ * Other models behind that API may demand their thinking back, so the model has to be a Claude.
+ * Anthropic's own client serves nothing else, whatever a cloud deployment is called.
+ */
+export function thinkingBoundToPrefix(modelId: string, clientType?: string): boolean {
+  const client = modelClientFor(modelId, clientType);
+  return (
+    client === "anthropic-official" ||
+    (client === "ant-messages" && modelId.toLowerCase().includes("claude"))
+  );
+}
+
+/**
  * MMSP's registry row for a model on its routed client and endpoint (the row's own base URL,
  * else the client's environment or default endpoint): a gateway may answer differently from its
  * client under the same model id, so only a matching endpoint counts.

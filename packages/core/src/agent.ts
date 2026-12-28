@@ -77,8 +77,8 @@ import {
   readShardsForResume,
   resumeTrace,
 } from "./trace/index.js";
-import { lastSessionTokens } from "./trace/resume.js";
-import { computeHeadroomLimits } from "./engine/compaction/index.js";
+import { lastSessionTokens, sameToolset } from "./trace/resume.js";
+import { computeHeadroomLimits, withoutThinking } from "./engine/compaction/index.js";
 import type {
   IsolatedCompactionClientHandle,
   IsolatedCompactionClientRequest,
@@ -1355,10 +1355,28 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // lazy, that corruption now surfaces on the first run instead of at resume time —
     // the price of a resume that no longer blocks on MCP connects.
     const bootstrap: typeof rt.bootstrap = async (opts) => {
-      const r = await rt.bootstrap(opts);
+      let toolset: ToolDefinition[] | undefined;
+      const r = await rt.bootstrap({
+        ...opts,
+        emit: (record) => {
+          const p = record.payload as { type?: string; tools?: ToolDefinition[] };
+          if (p.type === "tool_list_ready") toolset = p.tools;
+          opts.emit(record);
+        },
+      });
       if (resumed.history.length > 0) {
+        // The tools are today's and the system prompt may have been relocated: a model that binds
+        // its thinking to them takes none of it back behind a change (see `withoutThinking`).
+        const samePrefix =
+          context.systemPrompt === meta.system_prompt && sameToolset(toolset, resumed.toolset);
+        const history = r.llm.thinkingBoundToPrefix
+          ? withoutThinking(
+              resumed.history,
+              samePrefix ? resumed.staleThinkingEnd : resumed.history.length,
+            )
+          : resumed.history;
         try {
-          r.llm.setHistory(resumed.history);
+          r.llm.setHistory(history);
         } catch (err) {
           const detail = err instanceof Error ? err.message : String(err);
           throw new Error(

@@ -93,6 +93,8 @@ export function buildIsolatedSummarizeSeed(opts: {
   residualRecords: readonly AmspRecord[];
   targetModel: { provider: string; modelId: string };
   targetVision?: boolean;
+  /** `LLMInterface.thinkingBoundToPrefix` of the client the seed is for. */
+  thinkingBoundToPrefix?: boolean;
   trimmedTurnsCount?: number;
 }): { seededHistory: AmspRecord[]; firstTurnPrefix: AmspRecord[] } {
   const trimHeader =
@@ -105,12 +107,10 @@ export function buildIsolatedSummarizeSeed(opts: {
       ? userText(opts.priorOpeningSemanticBody.trim(), "harness")
       : null;
 
-  // The turns go as another model's even to the one that wrote them: this request has a system
-  // prompt, a tool list and a start of its own, and a provider that binds its thinking to what
-  // came before it refuses the thinking behind such a change (Claude: "preserved thinking").
-  const turnsOfNoModel = opts.evictedTurns.map(({ model: _model, ...turn }) => turn);
-  const projected = projectTurnsForModel(turnsOfNoModel, opts.residualRecords, {
+  // This request has a system prompt, a tool list and a start of its own.
+  const projected = projectTurnsForModel(opts.evictedTurns, opts.residualRecords, {
     targetModel: opts.targetModel,
+    leaveOutThinking: opts.thinkingBoundToPrefix === true,
     ...(opts.targetVision !== undefined ? { targetVision: opts.targetVision } : {}),
   });
 
