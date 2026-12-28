@@ -1,6 +1,6 @@
 ---
 title: Exploration Mode
-description: A background agent looks back over the conversation, remembers your habits, and checks on the web what the task relies on. Hook changes it proposes run only once you agree.
+description: A background agent looks back over the conversation, remembers your habits, and checks on the web what the task relies on. A hook change it proposes waits for your click.
 ---
 
 With Exploration Mode on, a background agent now and then looks back over the conversation. It notes how you like things done, checks whether what your task relies on has changed since the model was trained, and hands your agent a short note with its sources. You keep working meanwhile. When it finds something, one line in the conversation says what; when it finds nothing, it says nothing.
@@ -44,6 +44,8 @@ Good to know:
 
 ## Agree to a hook change
 
+**What your consent covers:** changes to the files in the agent's hooks folder and to the settings of its hooks, whoever makes them. **What it does not cover:** code that runs inside the server or with your sign-in. An agent has ways to run such code without a click of yours, and they are listed [below](#what-gets-round-it).
+
 A [hook](/agent-loop#hooks) is a small program that runs at fixed moments of your agent's work. The background agent may propose a new one, a change to one, or another interval for itself. A proposal does not run. It waits above the composer and in the agent's settings under **Plugins** → **Hooks**.
 
 1. Select **Review**. You see when the hook runs, what its code can do, and each changed file in full.
@@ -56,11 +58,15 @@ Good to know:
 - Your decision counts for the content you saw. If the files change after that, there is a new proposal.
 - An accepted change runs from the next task on, in open conversations too. What you undo or uninstall stops at once, also during a running task.
 - **Enable hooks** is under the same consent. If the agent turns its hooks off or on in its settings, the setting is put back and the change waits for you.
-- A file you change in the hooks folder yourself, with an editor for example, waits for you as well. The app cannot tell who wrote it.
-- This applies to every agent that has Exploration Mode. For another agent, switch on **Ask me before a hook changes** on the same page.
+- A hook you write or change by hand, with an editor for example, waits for your click as well. The app cannot tell who wrote the file.
+- This applies to agents that have Exploration Mode, also while the mode is off. On any other agent, a change to a hook runs without asking you. To be asked there too, switch on **Ask me before a hook changes** on the same page.
 
-**This is not a sandbox.** These can still get round it:
+### What gets round it
 
-- A Workbench the agent wrote. Its server code runs inside the server, from the moment the agent's Workbenches are listed and without asking you. Its page acts with your sign-in while you have it open.
-- A platform update or a server plugin sent with the API token agents hold. Its code runs inside the server.
+The consent is no sandbox. These can change what your agent's hooks do, or record a consent you did not give, and nothing asks you first:
+
+- A Workbench the agent wrote. Its server code runs inside the server from the moment the agent's Workbenches are listed, without a click. Its page acts with your sign-in while you have it open.
+- A platform update pushed with the API token agents hold. Its code runs inside the server.
+- A server plugin installed with that token. Its code runs inside the server too.
+- A rollback of the app with that token, to a version from before this consent existed. That version runs whatever is in the hooks folder.
 - A command that runs outside the [Agent Sandbox](/settings#sandbox), under the account the server runs as. It can change the server's own files, and with them what counts as agreed.

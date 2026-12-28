@@ -4312,7 +4312,7 @@ export const en: Strings = {
   hookConsent: {
     guard: "Ask me before a hook changes",
     guardInfo:
-      "Hooks are scripts that run by themselves around this agent's work. With this on, it runs only the versions you agreed to: a change made by an agent, a script or another program waits here until you accept it.",
+      "Hooks are scripts that run by themselves around this agent's work. With this on, a change in the hooks folder waits here for your click, one you wrote by hand included, and the version you agreed to keeps running. This is no sandbox: code inside the server, such as a Workbench the agent wrote, can get round it.",
     offTitle: "Stop asking about hook changes?",
     offBody:
       "Whatever is in this agent's hooks folder will then run, whoever wrote it, the agent itself included.",

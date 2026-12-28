@@ -77,5 +77,5 @@ export async function propose({ name, session, pages, title, why, files, set, re
     ...(remove ? { files: null } : next ? { files: next } : {}),
     ...(set ? { settings } : {}),
   });
-  return "Proposed. The user decides; it runs only if they agree.";
+  return "Proposed. The user decides; it waits for their click.";
 }

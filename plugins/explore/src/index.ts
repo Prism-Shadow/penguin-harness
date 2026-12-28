@@ -7,7 +7,8 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
  * compacted, or every so many messages (`every_rounds`); `hooks/note.mjs` hands what it found to
  * the Agent with the user's next message; `hooks/look.mjs` is the one tool the background agent
  * works through. `consent` puts the hooks of an Agent that carries this package under its user's
- * consent, so that what the background agent proposes to change there runs only when they agree.
+ * consent: what the background agent proposes to change there waits for their click. That is no
+ * sandbox; code that runs inside the server gets round it (docs, exploration-mode).
  * Data only: the class has no body and the package no entry point; `build` writes this literal
  * into `ifaces.json`.
  */
@@ -20,7 +21,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Exploration Mode",
         titleZh: "探索模式",
         descriptionZh:
-          "后台智能体不时回看对话：记下你的习惯，核对手头任务依赖的版本和文档有没有变化，把有用的发现附在你的下一条消息后面交给智能体。它也可以提出改动钩子，但只有你点了同意才会生效。搜索网页需要项目绑定联网搜索模型；没有时只查版本、发布说明和文档。",
+          "后台智能体不时回看对话：记下你的习惯，核对手头任务依赖的版本和文档有没有变化，把有用的发现附在你的下一条消息后面交给智能体。它也可以提议改动钩子，提议会等你点同意；这项同意不是沙盒，管不到智能体写的工作台等在服务端里运行的代码。搜索网页需要项目绑定联网搜索模型；没有时只查版本、发布说明和文档。",
         shortDescription:
           "Notes your habits and checks what your task relies on. Web search needs a search model.",
         shortDescriptionZh: "记下你的习惯，核对任务依赖的信息。搜索网页需要项目绑定联网搜索模型。",
