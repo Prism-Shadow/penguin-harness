@@ -30,6 +30,9 @@ export interface ChatText {
   /** Acknowledgment when a message sent while the Session compacts is queued to start after it (echoes the text). */
   messageQueued(text: string): string;
 
+  /** A line entered at an approval question that may belong to the message being written: the question comes again after it. */
+  approvalNotAnswered(): string;
+
   /** A control such as `/compact` typed while a run is shown: it wasn't carried out, and the model didn't get it either. */
   controlRefusedMidRun(control: string): string;
 
@@ -143,6 +146,9 @@ export const chatEn: ChatText = {
 
   messageQueued: (text) => `» queued (sent when the current run ends): ${text}`,
 
+  approvalNotAnswered: () =>
+    "Not taken as an answer: it may belong to your message, which keeps what you typed.",
+
   controlRefusedMidRun: (control) =>
     `${control} doesn't work during a run and was not sent to the agent. Wait for the run to end or press Ctrl-C, then enter it again.`,
 
@@ -240,6 +246,8 @@ export const chatZh: ChatText = {
   steerQueued: (text) => `» 插话已排队（随下一轮送达）：${text}`,
 
   messageQueued: (text) => `» 已排队（当前运行结束后发出）：${text}`,
+
+  approvalNotAnswered: () => "没有算作答复：它可能属于你的消息，键入的文字已留给这条消息。",
 
   controlRefusedMidRun: (control) =>
     `运行期间不能使用 ${control}，也没有发给 Agent。请等运行结束或按 Ctrl-C 中断，再重新输入。`,

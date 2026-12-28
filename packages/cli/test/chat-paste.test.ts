@@ -160,6 +160,8 @@ describe("chat: a paste while a Task runs", () => {
       toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
     });
     await question();
+    // The question ignores what is typed in its first moment; a person reads it first.
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 501);
     // `y` and Enter arrive as two keystrokes, as a person types them.
     tty.type("y");
     await new Promise((resolve) => setImmediate(resolve));

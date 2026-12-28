@@ -935,6 +935,8 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 
 At an approval prompt, `n` or `no` denies the call. `y`, `yes` or any other answer, including a bare Enter, approves it.
 
+On a terminal, `penguin chat` doesn't take what you type for a message as an answer. There, only `y`, `yes` and a bare Enter approve. Neither counts within the first half a second, and a bare Enter doesn't count either if you had begun a message when the question appeared. The chat then says so in one line and asks again, and your text comes back in the input line once you have answered. `n`, `no` and Ctrl-C deny at once. Answers from a pipe work as described above.
+
 ## penguin config
 
 Manages a Project's model configuration, its groups' connections, per-agent vault environment variables and the UI language. Every subcommand except `lang` takes `--project-id <id>` (default: the default Project) and `--root <dir>`.

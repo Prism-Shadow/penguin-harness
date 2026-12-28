@@ -9,6 +9,7 @@ import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow
 import { parseApprovalAnswer, terminalInput, type Messages } from "@prismshadow/penguin-server/cli";
 import { LineComposer, PasteFilter } from "../input.js";
 import type { ApprovalGate } from "@prismshadow/penguin-cli-runtime/interactive/approval";
+import { dim } from "@prismshadow/penguin-cli-runtime/render";
 import { isExitCommand } from "@prismshadow/penguin-cli-runtime/interactive/slash-commands";
 import { decideSigint, type ChatState } from "./sigint.js";
 
@@ -23,10 +24,27 @@ export const BUSY = Symbol.for("penguin-harness.cli.chat.busy");
 export const MAIN_PROMPT = "> ";
 export const CONT_PROMPT = "… ";
 
+/** Covers a key pressed just before the question and the first repeat of a held one; reading the call takes longer. */
+const EARLY_ANSWER_MS = 500;
+
 interface RlInternals {
   line: string;
   cursor: number;
   _refreshLine?: () => void;
+}
+
+/** The open approval question, and the message being written that it interrupted. */
+interface OpenQuestion {
+  /** The message text so far; comes back into the input line once the question is answered. */
+  draft: string;
+  cursor: number;
+  /** Whether the next line may still be the end of that message, so that a bare Enter is no answer. */
+  unfinished: boolean;
+  /** Whether a line meant for the message has ended during the question. */
+  lineEnded: boolean;
+  shownAt: number;
+  /** Whether the current line got a key within `EARLY_ANSWER_MS`. */
+  early: boolean;
 }
 
 /** Narrow renderer surface needed by the readline terminal layer. */
@@ -92,6 +110,7 @@ export class ReplTerminal {
   private state: ChatState = "idle";
   private steeringVisible = false;
   private closed = false;
+  private question: OpenQuestion | null = null;
   private pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
   private markClosed: () => void = () => {};
 
@@ -237,29 +256,80 @@ export class ReplTerminal {
    * steering draft and cursor across the question.
    */
   promptApproval = (tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> => {
-    const { line, cursor } = this.rli;
-    this.rli.line = "";
-    this.rli.cursor = 0;
+    const question: OpenQuestion = {
+      draft: this.rli.line,
+      cursor: this.rli.cursor,
+      unfinished: this.rli.line.length > 0 || this.composer.hasPending(),
+      lineEnded: false,
+      shownAt: 0,
+      early: false,
+    };
+    this.question = question;
     this.state = "approving";
     const decision = this.opts.approvalGate.request(tc, {
       onBeforeResolve: () => {
+        this.question = null;
         this.state = "running";
-        this.rli.line = line;
-        this.rli.cursor = cursor;
+        this.rli.line = question.draft;
+        this.rli.cursor = question.cursor;
         // A paste still waiting for Enter holds output again before the screen unlocks
         // and drains what queued during the question.
         this.syncInputHold();
       },
       onAfterResolve: () => {
-        if (line.length > 0 || this.composer.hasPending()) {
+        if (question.draft.length > 0 || this.composer.hasPending()) {
           queueMicrotask(this.showSteeringPrompt);
         }
       },
     });
-    this.rl.setPrompt(this.t.approvePrompt());
-    this.rl.prompt();
+    this.ask(question);
     return decision;
   };
+
+  private ask(question: OpenQuestion): void {
+    question.shownAt = performance.now();
+    question.early = false;
+    this.rli.line = "";
+    this.rli.cursor = 0;
+    this.rl.setPrompt(this.t.approvePrompt());
+    this.rl.prompt();
+  }
+
+  /**
+   * One line entered at the question. On a terminal, text typed for a message never allows: the
+   * line has to be `y`, `yes` or empty, begun after `EARLY_ANSWER_MS`, and an empty one must not
+   * be the end of a message begun before. Any other line goes back to the message and the
+   * question is asked again. `n` denies at once. Over a pipe every line is the answer.
+   */
+  private answer(line: string): void {
+    const question = this.question;
+    const denies = parseApprovalAnswer(line, "allow") === "deny";
+    const says = denies || parseApprovalAnswer(line, "deny") === "allow";
+    const allows = says || (line.trim().length === 0 && question?.unfinished !== true);
+    if (!this.isTTY || question === null || denies || (allows && !question.early)) {
+      this.opts.approvalGate.resolveAnswer(line, "allow");
+      return;
+    }
+    // A lone early `y` with no message begun is an answer that came too soon, not text to keep.
+    if (!says || question.unfinished) this.keepForMessage(question, line);
+    this.askAgain(question);
+  }
+
+  /** Puts text typed at the question where the cursor stood in the interrupted message. */
+  private keepForMessage(question: OpenQuestion, text: string): void {
+    if (text.trim().length === 0) return;
+    const before = question.draft.slice(0, question.cursor);
+    const joined = `${before}${question.lineEnded && before.length > 0 ? " " : ""}${text}`;
+    question.draft = joined + question.draft.slice(question.cursor);
+    question.cursor = joined.length;
+    question.lineEnded = true;
+  }
+
+  private askAgain(question: OpenQuestion): void {
+    question.unfinished = false;
+    this.out.write(`${dim(this.t.approvalNotAnswered())}\n`);
+    this.ask(question);
+  }
 
   /** Closes readline, restores terminal raw mode / bracketed paste, and detaches exit hook. */
   dispose(): void {
@@ -297,6 +367,9 @@ export class ReplTerminal {
     // Readline echoes a printable key immediately, including keys followed by Enter
     // in the same stdin chunk. Establish the prompt before its keypress listener.
     inputStream.prependListener("keypress", (text: string | undefined, key: Key) => {
+      if (this.question !== null && performance.now() - this.question.shownAt < EARLY_ANSWER_MS) {
+        this.question.early = true;
+      }
       if (
         (text && !key.ctrl && !key.meta && text >= " ") ||
         key.name === "up" ||
@@ -317,8 +390,17 @@ export class ReplTerminal {
     if (!this.pasteFilter) return;
     // A paste is message text whether or not a Task runs: it waits in the composer for
     // Enter, which sends it as the next prompt or, mid-run, as steering, the same as a
-    // typed line. Only the y/N answers (approval, exit confirmation) take no paste.
+    // typed line. The exit confirmation takes no paste; one made at an approval question waits
+    // for the message, and the question is asked again.
     this.pasteFilter.on("paste", (text: string) => {
+      if (this.question !== null) {
+        const { lineCount, normalized } = this.composer.pushPaste(text);
+        if (lineCount === 0) return;
+        this.keepForMessage(this.question, this.rli.line);
+        this.out.write(`\n${normalized}\n`);
+        this.askAgain(this.question);
+        return;
+      }
       if (this.state !== "idle" && this.state !== "running") return;
       const { lineCount, normalized } = this.composer.pushPaste(text);
       if (lineCount === 0) return;
@@ -365,8 +447,7 @@ export class ReplTerminal {
         return;
       }
       if (this.state === "approving" && this.opts.approvalGate.isPending) {
-        // Tool approval defaults to allow: pressing Enter (empty input) is treated as allow.
-        this.opts.approvalGate.resolveAnswer(line, "allow");
+        this.answer(line);
         return;
       }
       // running: a non-empty message becomes a steering message for the running Task, a
