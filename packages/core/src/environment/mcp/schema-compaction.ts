@@ -27,7 +27,8 @@ export function compactSchema(schema: Schema, limit: number): CompactedSchema | 
 
 const STEPS: ((schema: unknown) => unknown)[] = [
   (schema) => walk(schema, (node) => omit(node, ANNOTATIONS)),
-  (schema) => walk(schema, (node) => clipTexts(node, 200, 30)),
+  // From here on schemas lose what they demand, and a `not` that demands less forbids more.
+  (schema) => walk(schema, (node) => clipTexts(omit(node, ["not"]), 200, 30)),
   (schema) => walk(schema, (node, depth) => (depth > 1 ? omit(node, ["description"]) : node)),
   (schema) => walk(schema, (node, depth) => (depth >= 3 ? outline(node) : node)),
   (schema) => walk(schema, (node, depth) => (depth >= 1 ? clipTexts(outline(node), 80, 10) : node)),
@@ -55,7 +56,6 @@ const ONE = [
   "propertyNames",
   "unevaluatedItems",
   "unevaluatedProperties",
-  "not",
   "if",
   "then",
   "else",
@@ -99,22 +99,19 @@ function omit(node: Schema, keys: readonly string[]): Schema {
 }
 
 function clipTexts(node: Schema, length: number, values: number): Schema {
-  const { description, enum: choices } = node;
+  const { enum: choices } = node;
+  const description =
+    typeof node["description"] === "string" ? clip(node["description"], length) : undefined;
+  if (!Array.isArray(choices) || choices.length <= values) {
+    return description === undefined ? node : { ...node, description };
+  }
+  // Without its choices rather than with a few of them, which would read as all there are.
+  const some = choices.slice(0, 5).map((choice) => JSON.stringify(choice));
+  const about = `one of ${choices.length} values, such as ${some.join(", ")}`;
   return {
     ...node,
-    ...(typeof description === "string" && description.length > length
-      ? { description: clip(description, length) }
-      : {}),
-    // Without its choices rather than with a few of them, which would read as all there are.
-    ...(Array.isArray(choices) && choices.length > values
-      ? {
-          enum: undefined,
-          description: `One of ${choices.length} values, such as ${choices
-            .slice(0, 5)
-            .map((c) => JSON.stringify(c))
-            .join(", ")}`,
-        }
-      : {}),
+    enum: undefined,
+    description: description ? `${description} (${about})` : about,
   };
 }
 
@@ -164,8 +161,8 @@ function pruneDefinitions(schema: unknown): unknown {
       for (const [, name] of JSON.stringify(value).matchAll(
         /"\$ref":"#\/(?:\$defs|definitions)\/([^"/]+)/g,
       )) {
-        const at = decodeURIComponent(name!).replaceAll("~1", "/").replaceAll("~0", "~");
-        if (used.has(at) || !(at in definitions)) continue;
+        const at = pointerName(name!);
+        if (used.has(at) || !Object.hasOwn(definitions, at)) continue;
         used.add(at);
         visit(definitions[at]);
       }
@@ -176,6 +173,17 @@ function pruneDefinitions(schema: unknown): unknown {
     node = kept.length > 0 ? { ...rest, [key]: Object.fromEntries(kept) } : rest;
   }
   return node;
+}
+
+/** The name a `$ref` spells, percent-encoded or, as a server may write it, not. */
+function pointerName(name: string): string {
+  let decoded = name;
+  try {
+    decoded = decodeURIComponent(name);
+  } catch {
+    // A percent sign that encodes nothing.
+  }
+  return decoded.replaceAll("~1", "/").replaceAll("~0", "~");
 }
 
 /** `text` cut to `length` characters, the ellipsis included, never through a surrogate pair. */

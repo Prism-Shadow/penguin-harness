@@ -13,6 +13,9 @@
  * - A schema within the limit is shown as the server wrote it.
  * - A longer one keeps every parameter's name and type and what is required; a parameter called
  *   `title` or `description` is a parameter, not an annotation; no reference is left dangling.
+ * - What it says stays true: a `not` goes rather than forbid more, and choices too many to show
+ *   are told beside the parameter's own description.
+ * - A reference no pointer can be made of is left as it is.
  *
  * Servers
  * - Every server has its line in the order configured; one without a description its name alone.
@@ -21,12 +24,14 @@
 import { describe, expect, it } from "vitest";
 import { ROSTER_LIMIT, rosterText } from "../src/environment/mcp/roster.js";
 import { compactSchema } from "../src/environment/mcp/schema-compaction.js";
+import { schemaProblem } from "../src/environment/mcp/schema-check.js";
 import { nearNames, rankTools } from "../src/environment/mcp/search.js";
 
 const props = (...names: string[]) => ({
   type: "object",
   properties: Object.fromEntries(names.map((name) => [name, { type: "string" }])),
 });
+const objectOf = (properties: Record<string, object>) => ({ type: "object", properties });
 const tool = (
   name: string,
   description = "",
@@ -172,6 +177,62 @@ describe("the shortened schema of a tool", () => {
       }
     },
   );
+
+  it("drops a `not`, which would forbid more once what it names is cut", () => {
+    const wide = {
+      type: "object",
+      properties: {
+        a: { type: "string" },
+        b: { type: "string", description: long },
+        c: { type: "object", properties: { d: { type: "string", not: { enum: ["x"] } } } },
+      },
+      not: { required: ["a", "b"] },
+    };
+    expect(JSON.parse(compactSchema(wide, 10_000)!.text)).toHaveProperty("not");
+    for (const limit of [400, 200]) {
+      const { text } = compactSchema(wide, limit)!;
+      expect(text).not.toContain('"not"');
+      expect(schemaProblem(JSON.parse(text) as object, { a: "1", b: "2" })).toBeUndefined();
+    }
+  });
+
+  it("tells of too many choices beside what the parameter says itself", () => {
+    const { zone } = (
+      JSON.parse(
+        compactSchema(
+          objectOf({
+            zone: { ...schema.properties.zone, description: "Must be the account's own" },
+          }),
+          500,
+        )!.text,
+      ) as { properties: Record<string, { description: string }> }
+    ).properties;
+    expect(zone!.description).toMatch(
+      /^Must be the account's own \(one of 400 values, such as "Zone/,
+    );
+    expect(zone).not.toHaveProperty("enum");
+  });
+
+  it.each(["100%", "toString", "a/b", "50~1"])("reads a definition called %j", (name) => {
+    const definitions = {
+      [name]: { type: "string" },
+      other: { type: "string", description: long },
+    };
+    for (const spelled of [name, encodeURIComponent(name)]) {
+      const ref = `#/$defs/${spelled.replaceAll("~", "~0").replaceAll("/", "~1")}`;
+      const { text } = compactSchema(
+        { ...objectOf({ p: { $ref: ref } }), $defs: definitions },
+        300,
+      )!;
+      expect(Object.keys((JSON.parse(text) as { $defs: object }).$defs)).toEqual([name]);
+    }
+    // Named like something every object has, and defined nowhere.
+    const dangling = {
+      ...objectOf({ p: { $ref: "#/$defs/toString" } }),
+      $defs: { x: { description: long } },
+    };
+    expect(compactSchema(dangling, 300)!.text).not.toContain('$defs":');
+  });
 
   it("falls back to the required parameters, and to nothing when they don't fit either", () => {
     const wide = {
