@@ -1,13 +1,13 @@
 /**
  * A Project of its own for one journey spec, on the mock model: the suite shares one data root,
  * and a journey builds apps and changes Agents. `remove` deletes it with everything the journey
- * made.
+ * made. `imageModel` adds a scripted image model and has the multimodal tools draw with it.
  */
 import { expect, test } from "@playwright/test";
 
 const BASE = process.env.BASE_URL;
 
-export async function openProject(page, id) {
+export async function openProject(page, id, { imageModel } = {}) {
   // --repeat-each reruns a spec on the same data root.
   const index = test.info().repeatEachIndex;
   const projectId = index === 0 ? id : `${id}${index}`;
@@ -21,7 +21,18 @@ export async function openProject(page, id) {
       defaultModel: model,
       models: [
         { ...model, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 200000 },
+        ...(imageModel === undefined
+          ? []
+          : [
+              {
+                ...imageModel,
+                apiKey: "sk-mock",
+                baseUrl: `${process.env.MOCK_URL}/v1`,
+                clientType: "openai-image",
+              },
+            ]),
       ],
+      ...(imageModel === undefined ? {} : { toolModels: { t2i: imageModel } }),
     },
   });
   expect(models.ok(), await models.text()).toBeTruthy();

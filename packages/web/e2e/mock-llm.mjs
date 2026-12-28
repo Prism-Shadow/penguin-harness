@@ -1,8 +1,9 @@
 /**
  * Mock Anthropic Messages API (streaming SSE) for E2E.
  * Branches on request body:
- *  - the home page's three examples (journey-*.spec): the app's own "Build New App", Evaluate and
- *    Optimize prompts -> tool_use(exec_command) running journey-agent.mjs, then a one-line reply;
+ *  - the journeys (journey-*.spec): the app's own "Build New App", Evaluate and Optimize prompts,
+ *    a picture for the "journey robot" and a chore on the "journey shop" ->
+ *    tool_use(exec_command) running journey-agent.mjs, then a one-line reply;
  *    "journey held reply" -> a reply held open until GET /journey/release
  *  - title request (prompt contains "concise title") -> short text
  *  - files-card probe ("files card test") -> text with two backtick paths (one real, one missing)
@@ -34,9 +35,13 @@
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
  *  - otherwise (first user turn) -> thinking + text + tool_use(exec_command)
+ *
+ * It is the image model too: POST /v1/images/generations and /v1/images/edits, the OpenAI Images
+ * API, answer with the pictures of journey-pictures.mjs.
  */
 import http from "node:http";
 import { fileURLToPath } from "node:url";
+import { NIGHT, SUNRISE, pngSize } from "./journey-pictures.mjs";
 
 /** The run_subagent prompt; also the marker the mock uses to detect "this is the child session's own request". */
 const SUBAGENT_PROMPT = "Count the TODO items in the repository";
@@ -108,9 +113,9 @@ const heldReplies = [];
 
 /**
  * What the shell of a journey spec's Agent runs for the conversation's newest request, and what
- * the Agent says once it has run. The three journeys are the home page's examples; their
- * requests are the app's own prompts, so a prompt that stops saying what an Agent needs fails
- * the spec. `cmd` is null once the request's command has run.
+ * the Agent says once it has run. The home page's examples send the app's own prompts, so a
+ * prompt that stops saying what an Agent needs fails the spec. `cmd` is null once the request's
+ * command has run; what it printed as `reply: …` is then part of what the Agent says.
  */
 function journeyTurn(messages) {
   const textOf = (message) =>
@@ -124,6 +129,7 @@ function journeyTurn(messages) {
   for (let at = messages.length - 1; at >= 0; at--) {
     if (messages[at].role !== "user") continue;
     const text = textOf(messages[at]);
+    const shop = /journey shop at (http:\/\/[\w.:]+)/.exec(text)?.[1];
     let args = null;
     let reply = "";
     if (text.includes("journey expense log")) {
@@ -138,9 +144,27 @@ function journeyTurn(messages) {
     } else if (text.includes("improve the Test Agent against its frozen Benchmark")) {
       args = ["optimize", field(text, "BENCHMARK_DIR"), field(text, "model_id")];
       reply = "Kept version 2: its score is higher.";
+    } else if (text.includes("journey robot: draw")) {
+      // The size is in the picture's own bytes: the Agent can only name it when they reached it.
+      const picture = (Array.isArray(messages[at].content) ? messages[at].content : []).find(
+        (part) => part.type === "image",
+      );
+      const path = /\[attached image: ([^\]]+)\]/.exec(text)?.[1];
+      args = path === undefined ? ["draw"] : ["draw", path];
+      if (picture !== undefined) {
+        const { width, height } = pngSize(Buffer.from(picture.source.data, "base64"));
+        reply = `Your picture is ${width} by ${height}. `;
+      }
+    } else if (text.includes("journey robot")) {
+      return { cmd: null, reply: "Ready. Send me a picture and say what to draw from it." };
+    } else if (shop !== undefined) {
+      args = ["file-report", shop];
     }
     if (args === null) continue;
-    const ran = JSON.stringify(messages.slice(at)).includes("journey-agent.mjs");
+    const since = JSON.stringify(messages.slice(at));
+    const ran = since.includes("journey-agent.mjs");
+    // The printed line ends at the end of its JSON-escaped line.
+    reply += /reply: ((?:[^"\\])+)/.exec(since)?.[1] ?? "";
     const script = fileURLToPath(new URL("./journey-agent.mjs", import.meta.url));
     const cmd = ["node", script, ...args].map((part) => `'${part}'`).join(" ");
     return { cmd: ran ? null : cmd, reply };
@@ -165,6 +189,24 @@ const server = http.createServer((req, res) => {
     try {
       json = JSON.parse(body);
     } catch {}
+    if (req.url.startsWith("/v1/images/")) {
+      const edits = req.url === "/v1/images/edits";
+      if (edits !== (json.images ?? []).length > 0) {
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "edits take images, generations take none" } }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          created: 1,
+          output_format: "png",
+          data: [{ b64_json: (edits ? NIGHT : SUNRISE).toString("base64") }],
+          usage: { input_tokens: 40, output_tokens: 200, total_tokens: 240 },
+        }),
+      );
+      return;
+    }
     const messages = json.messages || [];
     const flat = JSON.stringify(messages);
     // The title request is one out-of-band one-shot whose material is the run's own user text,
