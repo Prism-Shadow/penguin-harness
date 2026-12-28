@@ -17,14 +17,14 @@ import {
 import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
 import type { AtlasIndex } from "../../../../docs/map/src/types";
 import { CopyButton } from "../../components/map/copy-button";
-import { Designs } from "../../components/map/designs/designs";
 import { Drawer } from "../../components/map/drawer";
-import { Features } from "../../components/map/features/features";
+import { Lessons } from "../../components/map/lessons/lessons";
 import { Lists } from "../../components/map/lists/lists";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
-import { Repositories } from "../../components/map/repositories/repositories";
+import { Scenarios } from "../../components/map/scenarios/scenarios";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
+import { WorldMap } from "../../components/map/world/world";
 import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, REPOSITORIES, siteHref, writeAddress } from "../../lib/map/address";
@@ -47,7 +47,7 @@ interface PlaceResult extends SiteSearchResult {
 const textUrl = (locale: "zh" | "en") =>
   new URL(siteHref(locale === "zh" ? "/harness-map.zh.md" : "/harness-map.md"), location.href).href;
 
-type PartName = "features" | "designs" | "repositories" | "lists";
+type PartName = "world" | "lists" | "scenarios" | "lessons";
 
 function Part({ name, children }: { name: PartName; children: ReactNode }) {
   return (
@@ -122,8 +122,8 @@ export function MapPage() {
   const still = location.state?.still === true;
   useEffect(() => {
     if (selected === null || inPlace || still) return;
-    // One repository is always chosen.
-    const chosen = '[aria-pressed="true"]:not([data-repository])';
+    // One repository is always chosen, and a component of the architecture is a choice of its own.
+    const chosen = '[aria-pressed="true"]:not([data-repository], [data-mark])';
     const reveal = () => {
       const boxes = [...root.current!.querySelectorAll<HTMLElement>(chosen)].filter(
         (box) => box.getClientRects().length > 0,
@@ -180,7 +180,7 @@ export function MapPage() {
 
   return (
     <MapStateContext.Provider value={state}>
-      <div ref={root} className="map site-ui" onClick={onClick}>
+      <div ref={root} className="map site-ui" data-ready={atlas ? "" : undefined} onClick={onClick}>
         <header className="map-top">
           {/* The light the site's other pages stand in, here behind the head alone. */}
           <div className="map-ground">
@@ -188,6 +188,7 @@ export function MapPage() {
           </div>
           <h1>{S.map.title}</h1>
           <p>{S.map.lead}</p>
+          <p className="map-about">{S.map.about}</p>
           <div className="map-tools">
             <SiteSearchButton
               label={S.map.search.button}
@@ -201,20 +202,20 @@ export function MapPage() {
             />
           </div>
         </header>
-        <Part name="features">
-          <Features />
-        </Part>
-        <Part name="designs">
-          <Designs />
-        </Part>
-        <Part name="repositories">
-          <Repositories
-            data={atlas?.repositories ?? null}
+        <Part name="world">
+          <WorldMap
+            repositories={atlas?.repositories ?? null}
             prompt={atlas?.repositories?.setupPrompt[locale] ?? null}
           />
         </Part>
         <Part name="lists">
           <Lists />
+        </Part>
+        <Part name="scenarios">
+          <Scenarios />
+        </Part>
+        <Part name="lessons">
+          <Lessons />
         </Part>
         {selected !== null && !inPlace && (
           <Drawer escape={!searching} onClose={clear}>

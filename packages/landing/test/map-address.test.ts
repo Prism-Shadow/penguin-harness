@@ -15,7 +15,7 @@ const read = (href: string) => {
 
 describe("an address", () => {
   it("brings back what it was written from", () => {
-    const nothing = { id: null, at: null, tree: null, mark: null };
+    const nothing = { id: null, at: null, tree: null, mark: null, view: null };
     for (const address of [
       nothing,
       { ...nothing, at: "release:ci" },
@@ -23,6 +23,7 @@ describe("an address", () => {
       { ...nothing, tree: "code" as const },
       { ...nothing, tree: "cli" as const, mark: "session" },
       { ...nothing, tree: "defaults" as const },
+      { ...nothing, view: "architecture" as const },
     ])
       expect(read(writeAddress(address))).toEqual(address);
   });
@@ -40,6 +41,13 @@ describe("an address", () => {
     expect(read("/map/libraries/session/?tree=cli&mark=chat")).toEqual(
       read("/map/libraries/session/"),
     );
+  });
+
+  it("shows the picture that holds a repository or a component marked in the code", () => {
+    expect(read("/map/repositories/penguin-harness-apps/").view).toBe("repositories");
+    expect(read("/map/?mark=chat").view).toBe("architecture");
+    expect(read("/map/?tree=cli&mark=chat").view).toBeNull();
+    expect(read("/map/?view=moon")).toEqual(read("/map/"));
   });
 
   it("shows the page's top for the parts that are gone", () => {

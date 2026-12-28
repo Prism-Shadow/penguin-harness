@@ -11,8 +11,7 @@ async function open(page, path = "/map/", { locale = "en", width = 1440, height 
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  // The late chunk brings what is told of the repositories: with it the page has its whole height.
-  await expect(page.locator(".rp-details").first()).toBeAttached();
+  await expect(page.locator(".map[data-ready]")).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -27,7 +26,7 @@ const untidy = (page) =>
       const node = walk.currentNode;
       const parent = node.parentElement;
       // The heads of the table stay in sight and cover the rows that pass below them.
-      const other = ".sr-only, #features > h2, svg, aside, [aria-hidden=true], .sf thead";
+      const other = ".sr-only, svg, aside, [aria-hidden=true], .sf thead";
       if (!node.data.trim() || parent.closest(other)) continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const range = document.createRange();
@@ -68,14 +67,43 @@ test("the page stands on the same edge as the navigation bar", async ({ page }) 
   }
 });
 
-test("the first screen holds the whole diagram, and nothing is wider than its box", async ({
-  page,
-}) => {
+test("the parts stand in their order, each under its title", async ({ page }) => {
+  for (const [locale, titles] of [
+    ["en", ["World map", "In numbers", "Scenarios", "What we learned"]],
+    ["zh", ["世界地图", "统计", "场景", "经验"]],
+  ]) {
+    await open(page, "/map/", { locale });
+    await expect(page.locator(".map-part > h2")).toHaveText(titles);
+  }
+});
+
+test("the world map shows one picture at a time, and the address says which", async ({ page }) => {
+  await open(page);
+  const map = page.locator("#world");
+  for (const [name, picture] of [
+    ["Code", "architecture"],
+    ["Repositories", "repositories"],
+    ["Product", "features"],
+  ]) {
+    await map.getByRole("tab", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/map/\\?view=${picture}$`));
+    await expect(map.locator(`#${picture}`)).toBeVisible();
+    await expect(map.getByRole("tabpanel")).toHaveCount(1);
+  }
+  await page.goBack();
+  await expect(map.locator("#repositories")).toBeVisible();
+  await page.reload();
+  await expect(map.locator("#repositories")).toBeVisible();
+});
+
+test("the product stands on one screen, and nothing is wider than its box", async ({ page }) => {
   for (const locale of ["zh", "en"]) {
     await open(page, "/map/", { locale });
-    await expect(features(page).locator(".ft-tile")).toHaveCount(25);
-    const diagram = await page.locator(".ft").boundingBox();
-    expect(diagram.y + diagram.height, locale).toBeLessThanOrEqual(900);
+    await expect(features(page).locator(".ft-tile")).toHaveCount(19);
+    // From the title of the map on, the picture is on one screen.
+    const world = await page.locator("#world").boundingBox();
+    expect(world.height, locale).toBeLessThanOrEqual(900 - 80);
+    expect(world.y, `${locale}: the map begins on the first screen`).toBeLessThan(450);
     for (const width of [1440, 1024]) {
       await page.setViewportSize({ width, height: 900 });
       const wide = await features(page).evaluate((part) =>
@@ -116,7 +144,7 @@ test("a feature opens its details in plain words, and leads a developer to its r
   await expect(page).toHaveURL(/\/map\/\?tree=features&mark=chat$/);
   await expect(drawer(page)).toHaveCount(0);
   await expect(
-    page.locator("#lists").getByRole("button", { name: "Chat", exact: true }),
+    page.locator("#components").getByRole("button", { name: "Chat", exact: true }),
   ).toBeInViewport();
 
   await page.goBack();
@@ -231,7 +259,7 @@ test("hands an Agent the whole map as text", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   for (const [locale, name] of [
     ["en", "Chat"],
-    ["zh", "多模态工具"],
+    ["zh", "多模态"],
   ]) {
     await open(page, "/map/", { locale });
     await page.locator(".map-top .map-copy").click();
@@ -276,39 +304,52 @@ test("arrows say how each group meets the loop, at any width", async ({ page }) 
   }
 });
 
-for (const locale of ["zh", "en"])
-  test(`every key design has its claim, its figure and its details, ${locale}`, async ({
-    page,
-  }) => {
-    await open(page, "/map/", { locale });
-    const designs = page.locator("#designs article");
-    await expect(designs).toHaveCount(10);
-    for (const design of await designs.all()) {
-      const claim = await design.getByRole("heading").innerText();
-      const figure = await design.locator(".dg-figure").boundingBox();
-      expect(figure.height, claim).toBeGreaterThan(150);
+test("a scenario says how many of its steps work, and a step opens its component", async ({
+  page,
+}) => {
+  for (const width of [1440, 1024, 390]) {
+    await open(page, "/map/", { width });
+    const cards = page.locator("#scenarios [data-scenario]");
+    await expect(cards).toHaveCount(5);
+    for (const card of await cards.all()) {
+      const steps = await card.locator("ol > li").count();
+      const missing = await card.locator("ol > li[data-missing]").count();
+      const works = steps - missing;
+      await expect(card.locator(".sc-state")).toContainText(
+        missing === 0 ? "Works from end to end" : `${works} of ${steps} steps work`,
+      );
     }
-    const first = designs.first();
-    await first.getByRole("button").click();
-    await expect(page).toHaveURL(/\/map\/engine\/designs\/output-to-disk\/$/);
-    await expect(title(page).or(page.locator("aside h2")).first()).toBeVisible();
-  });
+  }
+  const step = page.locator("#scenarios").getByRole("button", { name: /^World Connect/ });
+  await step.click();
+  await expect(page).toHaveURL(/\/map\/capabilities\/world\/$/);
+  await expect(title(page)).toContainText("World");
+  await expect(step).toBeInViewport();
+});
 
-test("the multimodal tools stand each in a box, and open like a feature", async ({ page }) => {
+test("what we learned names the Skill of each column; a practice opens its details", async ({
+  page,
+}) => {
   await open(page);
-  const block = features(page).locator("[data-parts]");
-  await expect(block.locator(".ft-tile")).toHaveCount(8);
-  await block.getByRole("button", { name: /^Search/ }).click();
-  await expect(page).toHaveURL(/\/map\/capabilities\/multimodal\/search\/$/);
-  await expect(title(page)).toContainText("Search");
-  await block.getByRole("button", { name: "Multimodal tools" }).click();
-  await expect(title(page)).toContainText("Multimodal tools");
+  const lessons = page.locator("#lessons");
+  await expect(lessons.locator(".gl-skill")).toHaveText([
+    "/design-principles",
+    "/project-goals",
+    "/empirical-research",
+  ]);
+  for (const column of await lessons.locator("section").all())
+    expect(await column.getByRole("listitem").count()).toBeGreaterThan(3);
+  const practice = lessons.locator(".gl-goal").first().getByRole("button").first();
+  const claim = await practice.innerText();
+  await practice.click();
+  await expect(page).toHaveURL(/\/map\/engine\/designs\/evolve\/$/);
+  await expect(title(page)).toContainText(claim);
 });
 
 test("each table of what to know is tidy; a default opens its reasons", async ({ page }) => {
   await open(page);
   const part = page.locator("#lists");
-  for (const name of ["Versions", "Documents", "Defaults"]) {
+  for (const name of ["Versions", "Defaults"]) {
     await part.getByRole("tab", { name }).click();
     await expect(part.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
     expect(await untidy(page)).toEqual([]);

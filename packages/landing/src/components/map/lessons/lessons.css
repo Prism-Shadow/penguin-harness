@@ -1,0 +1,141 @@
+/** Three columns side by side, each ending with the Skill it is taken from. */
+.gl {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: 1fr 1.25fr 1fr;
+}
+.gl > section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.gl > section + section {
+  padding-left: 2rem;
+  border-left: 1px solid var(--map-line);
+}
+.gl h3 {
+  margin-bottom: 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
+.gl ul > li + li {
+  border-top: 1px solid var(--map-line);
+}
+.map .gl button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4375rem 0;
+  gap: 0.5rem;
+  text-align: left;
+  cursor: pointer;
+}
+.gl svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: var(--map-muted);
+}
+.gl button:is(:hover, [aria-pressed="true"]) {
+  color: var(--map-lit-ink);
+}
+.gl-goal + .gl-goal {
+  margin-top: 1.25rem;
+}
+.gl h4 {
+  font-weight: 600;
+}
+.gl h4 span {
+  margin-left: 0.625rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.gl-goal > p {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+}
+.gl-goal strong {
+  color: var(--dg-accent-ink);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 2rem;
+  white-space: nowrap;
+}
+.gl :is(p, ol) span {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+/* One line from the idea to the decision. */
+.gl ol {
+  counter-reset: step;
+}
+.gl ol > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0.125rem 0 1.5rem 2.25rem;
+  counter-increment: step;
+}
+.gl ol > li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1.5px solid var(--dg-line);
+  border-radius: 50%;
+  background: var(--map-raised);
+  color: var(--dg-ink);
+  content: counter(step);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.375rem;
+  text-align: center;
+}
+.gl ol > li:not(:last-child)::after {
+  position: absolute;
+  top: 1.625rem;
+  bottom: 0.125rem;
+  left: calc(0.75rem - 0.75px);
+  border-left: 1.5px solid var(--dg-line);
+  content: "";
+}
+.gl ol b {
+  font-weight: 600;
+}
+.gl-tried {
+  padding-top: 1rem;
+  border-top: 1px solid var(--map-line);
+}
+.gl-skill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: auto;
+  padding-top: 1rem;
+  gap: 0.25rem;
+  color: var(--map-muted);
+  font-family: var(--map-mono);
+  font-size: 0.8125rem;
+}
+.gl-skill:hover {
+  color: var(--map-lit-ink);
+}
+@media (max-width: 899px) {
+  .gl {
+    display: block;
+  }
+  .gl > section + section {
+    margin-top: 1.5rem;
+    padding: 1.5rem 0 0;
+    border-top: 1px solid var(--map-line);
+    border-left: 0;
+  }
+}

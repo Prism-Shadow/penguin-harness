@@ -1,30 +1,5 @@
-/** What a feature consists of, as the list of the features writes it. */
-import type { FootprintSummary, Reader, SkillSize } from "../../../../docs/map/src/types";
+/** What a component consists of, as its row of the table writes it. */
 import type { Wiring } from "./wiring";
-
-export const READERS: readonly Reader[] = ["person", "agent", "developer"];
-
-/** What the Skills put into the context once each is used; the files beside them are not read yet. */
-export const inContext = (skills: readonly SkillSize[]): number =>
-  skills.reduce((sum, { always, used }) => sum + always + used, 0);
-
-/** How much some features are made of. What two of them share, a Skill or a file, counts once. */
-export function sizesOf(prints: readonly FootprintSummary[]) {
-  const skills = new Map(prints.flatMap((print) => print.skills).map((skill) => [skill.id, skill]));
-  return {
-    code: prints.reduce((sum, { lines }) => sum + lines, 0),
-    cli: new Set(prints.flatMap(({ commands }) => commands)).size,
-    skills: inContext([...skills.values()]),
-    data: new Set(prints.flatMap(({ data }) => data)).size,
-  };
-}
-
-/** How many features have nothing written for a reader. */
-export function missingFor(prints: readonly FootprintSummary[]): Record<Reader, number> {
-  const count = (reader: Reader) =>
-    prints.filter(({ documents }) => documents[reader] === 0).length;
-  return { person: count("person"), agent: count("agent"), developer: count("developer") };
-}
 
 export interface CommandGroup {
   /** The words the commands share: `config model`. */

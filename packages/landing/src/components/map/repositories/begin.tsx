@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import { S } from "../../../lib/strings";
 import { CopyButton } from "../copy-button";
-import { Arrow } from "../designs/parts";
+import { Arrow } from "../figure";
 import { MapIcon } from "../map-icon";
 
 export function Begin({ prompt }: { prompt: string | null }) {

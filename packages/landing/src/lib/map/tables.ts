@@ -17,16 +17,12 @@ export const RULE_WORDS = {
   form: t("写法", "Form"),
   example: t("例子", "Example"),
   none: t("无", "None"),
-  docs: t("文档", "Documents"),
-  contents: t("写什么", "What is in it"),
-  place: t("在哪里", "Where it is"),
 };
 
 /** What each table is about: the places, and the jobs of a release (release.ts). */
 const PLACES: Readonly<Record<TableName, readonly string[]>> = {
   defaults: ["rules/defaults"],
   versions: ["rules/versions", "rules/release", "release:"],
-  docs: ["rules/docs"],
 };
 
 /** The table a place is told in. */
@@ -134,6 +130,3 @@ export const VERSIONS: VersionRow[] = [
     t("整数", "Whole number"),
   ),
 ];
-
-/** Named by whom they are for. */
-export const DOC_KINDS = ["rules/docs/people", "rules/docs/contributors", "rules/docs/runtime"];

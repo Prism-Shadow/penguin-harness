@@ -2,7 +2,7 @@
  * PenguinHarness in one picture. In the middle the loop: the model, the tools, and what goes back
  * and forth until the task is done. Around it the features in their groups, each group where it
  * meets the loop, with an arrow that says how. Every feature stands here once and opens its
- * details. The look is that of the key designs beneath (designs/parts.tsx).
+ * details.
  */
 import type { ReactNode } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
@@ -10,11 +10,11 @@ import type { IconName } from "../../../../../ui/src/components/icons/icons";
 import type { NodeSummary } from "../../../../../docs/map/src/types";
 import { groups } from "../../../lib/map/drawn";
 import { S } from "../../../lib/strings";
-import { Arrow } from "../designs/parts";
+import { Arrow } from "../figure";
 import { artOf } from "../map-art";
 import { MapIcon, iconOf } from "../map-icon";
 import { useMapState } from "../state";
-import "../designs/designs.css";
+import "../figure.css";
 import "./features.css";
 
 /** The feature's own line glyph: the one the app shows in its sidebar and its tabs. */
@@ -23,8 +23,7 @@ function FeatureIcon({ node }: { node: NodeSummary }) {
   return icon && <MapIcon name={icon} path={artOf(node.id)?.glyph} />;
 }
 
-/** `bare` writes the name alone; what it does is still read out. */
-function Tile({ node, bare }: { node: NodeSummary; bare: boolean }) {
+function Tile({ node }: { node: NodeSummary }) {
   const { locale } = useSiteLocale();
   const { selected, toggle } = useMapState();
   // A part of the feature may be what is chosen in its details.
@@ -42,7 +41,7 @@ function Tile({ node, bare }: { node: NodeSummary; bare: boolean }) {
       <FeatureIcon node={node} />
       <span>
         <strong id={`ft-${node.id}`}>{node.title[locale]}</strong>
-        <span id={`ft-${node.id}-line`} className={bare ? "sr-only" : "ft-line"}>
+        <span id={`ft-${node.id}-line`} className="ft-line">
           {node.line[locale]}
         </span>
       </span>
@@ -53,39 +52,19 @@ function Tile({ node, bare }: { node: NodeSummary; bare: boolean }) {
 /** One of the owner's groups: its name and its boxes. */
 function Group({ name }: { name: string }) {
   const { locale } = useSiteLocale();
-  const { nodes, selected, toggle } = useMapState();
+  const { nodes } = useMapState();
   const id = `capabilities/${name}`;
   const own = groups.find((group) => group.id === id)?.features ?? [];
-  // The one feature of a group is the group's name, its parts are the boxes.
-  const single = own.length === 1 ? nodes.get(own[0]!.id) : undefined;
-  const boxes = single
-    ? [...nodes.values()].filter(({ parent, weight }) => parent === single.id && weight === 1)
-    : own.map((feature) => nodes.get(feature.id)!);
   return (
-    <section
-      className="ft-group"
-      data-group={name}
-      data-parts={single ? "" : undefined}
-      aria-labelledby={`ft-${id}`}
-    >
-      <h3 id={`ft-${id}`}>
-        {single ? (
-          <button
-            type="button"
-            aria-pressed={selected === single.id}
-            onClick={() => toggle(single.id)}
-          >
-            {single.title[locale]}
-            <MapIcon name="chevronRight" />
-          </button>
-        ) : (
-          nodes.get(id)?.title[locale]
-        )}
+    <section className="ft-group" data-group={name} aria-labelledby={`ft-${id}`}>
+      {/* The box of the tools has the name of its group already. */}
+      <h3 id={`ft-${id}`} className={name === "tools" ? "sr-only" : undefined}>
+        {nodes.get(id)?.title[locale]}
       </h3>
       <ul>
-        {boxes.map((node) => (
-          <li key={node.id}>
-            <Tile node={node} bare={single !== undefined} />
+        {own.map((feature) => (
+          <li key={feature.id}>
+            <Tile node={nodes.get(feature.id)!} />
           </li>
         ))}
       </ul>

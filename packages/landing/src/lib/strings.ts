@@ -820,8 +820,15 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     comma: "，",
     description:
       "PenguinHarness 的技术全览图：它会做什么、怎样运行、由什么组成，以及怎样参与开发。让你的 Agent 快速了解项目全貌。",
-    /** Beneath the title. */
+    /** Beneath the title: what it is, then how it is used. */
     lead: "PenguinHarness 的技术全览图，让你的 Agent 快速了解项目全貌",
+    about: "由代码自动生成，和当前版本一致。点任何一处看它做什么、代码在哪里。",
+    /** Part 2: three pictures, one at a time. */
+    world: {
+      title: "世界地图",
+      views: "选一张图",
+      tabs: { features: "产品", architecture: "代码", repositories: "仓库" },
+    },
     /** The head's button: a prompt that has an Agent read the whole map as text. */
     forAgent: {
       copy: "复制给 Agent",
@@ -854,19 +861,133 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         core: "提供模型和插件，记下花费",
       },
     },
-    /** Part 2: one idea to a figure. Claims and sentences are the places' own. */
-    designs: {
-      title: "关键设计",
-      chapters: { context: "长任务也跑得动", trust: "放心交给它", grow: "会的越来越多" },
-      more: "怎么做到的",
-      about: (title: string) => `${title}：怎么做到的`,
+    /** Part 3: the code in bands, and the component whose code is lit. */
+    architecture: {
+      choose: "选一个组件，看它的代码在哪里",
+      component: "组件",
+      /** On a phone: no component chosen. */
+      all: "全部代码",
+      bands: {
+        entrances: "入口",
+        server: "服务端",
+        libraries: "领域库",
+        engine: "引擎与协议",
+        data: "数据文件夹",
+      },
+      /** The rows of the libraries, by their layers. */
+      rows: ["上层", "中层", "底层"],
+      /** What the atlas has no few words for: these have no folder of their own. */
+      notes: {
+        messaging: "飞书、Telegram、微信等",
+        api: "接进你自己的程序",
+        mmsp: "对接各家模型的格式",
+      },
+      plugins: "插件",
+      texts: (n: number) => `另外 ${n} 个以文字为主`,
+      /** What a plugin brings to a band. */
+      plugs: {
+        entrances: "页面、命令",
+        server: "服务器模块",
+        engine: "Skill、钩子、MCP",
+      },
+      into: (band: string) => `接入${band}`,
+      aside: "网站与工具",
+      /** Behind a number, for who hears it. */
+      lines: " 行",
+      /** Behind the lines of the chosen component, for the same reader. */
+      linesOf: (all: string) => ` 行，共 ${all} 行`,
+      legend: "数字是代码行数，不含测试。上面的用下面的，不会反过来。",
+      uses: (name: string, uses: number, by: number) => `${name} 用到 ${uses} 个，被 ${by} 个用到`,
+      made: (title: string, lines: string, boxes: number) =>
+        `${title}：${lines} 行，分在 ${boxes} 处`,
+    },
+    /** The components, a row to each, and the three guides written for it. */
+    components: {
+      title: "组件和说明",
+      table: "每个组件的代码、命令、数据和三份说明",
+      component: "组件",
+      code: "代码",
+      cli: "CLI",
+      data: "数据",
+      guides: "三份说明，点开就能读",
+      readers: { person: "给人看", developer: "开发 Skill", agent: "使用 Skill" },
+      /** Under the head of a column, and behind a number that stands outside the columns. */
+      unit: {
+        code: "行",
+        cli: "条命令",
+        data: "项",
+        person: "字",
+        developer: "字符",
+        agent: "字符",
+      },
+      count: { cli: (n: number) => `${n} 条命令`, data: (n: number) => `${n} 项数据` },
+      guideOf: (component: string, reader: string) => `${component}：${reader}`,
+      /** In the open row. */
+      made: "由什么组成",
+      skills: "Skill",
+      goal: "怎样算好",
+      usedBy: { person: "人怎么用", agent: "Agent 怎么用" },
+      moreFor: {
+        person: "更多文档",
+        developer: "开发时还可以读",
+        agent: "Agent 还可以读",
+      },
+      cannot: "不能用",
+      nothing: "没有",
+      lines: (n: string) => `${n} 行`,
+      skill: (always: string, used: string, further: string | null) =>
+        `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
+      shared: "所有组件共用",
+      /** A component whose code is counted in the next row. */
+      counted: "见下行",
+    },
+    /** The scenarios that are the long-term goals. */
+    scenarios: {
+      title: "场景",
+      done: (done: number, all: number) =>
+        done === all ? "全程走通" : `${all} 步走通了 ${done} 步`,
+      tested: "每次改动自动检查",
+      untested: "还没有自动检查",
+      missing: "还缺",
+    },
+    /** What was learned. A number is one that was published, or there is none. */
+    lessons: {
+      title: "经验",
+      principles: "设计原则",
+      goals: "怎样算好",
+      research: "先试再定",
+      of: {
+        quality: {
+          title: "质量",
+          aim: "做得对，而且越做越好",
+          measured: { value: "56 → 70 分", of: "自进化后，30 道没见过的题" },
+        },
+        cost: {
+          title: "成本",
+          aim: "只为用到的内容付费",
+          measured: { value: "省 80%", of: "有缓存时的输入费用（估算）" },
+        },
+        speed: { title: "速度", aim: "能同时做的，不排队", measured: null },
+      },
+      steps: [
+        { title: "一个新想法", note: "写成可以被推翻的猜测" },
+        { title: "对照原则和目标", note: "说得清的，直接做决定" },
+        { title: "最小的实验", note: "同样的任务，新旧各跑几遍" },
+        { title: "留下，或放弃", note: "学到的写回原则和目标" },
+      ],
+      /** The Skills themselves, tried as they ask: changelog 2026-12-28-decision-skills. */
+      tried: {
+        title: "这三个 Skill 自己也试过",
+        value: "14 → 18",
+        of: "24 个过去的决定里，Agent 选对的个数。样本小，还不是定论",
+      },
     },
     /** The last part: everything that is a list, one at a time. */
     lists: {
-      title: "清单",
+      title: "统计",
       /** Over the switch: how big it all is. */
       numbers: {
-        features: "个核心功能",
+        features: "个组件",
         lines: "行代码",
         packages: "个包和库",
         commands: "条 CLI 命令",
@@ -874,14 +995,13 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       },
       views: "选一张清单",
       tabs: {
-        features: "按功能",
+        features: "组件",
         code: "代码",
         cli: "CLI 命令",
         data: "数据文件夹",
         skills: "Skill",
         defaults: "默认设置",
         versions: "版本号",
-        docs: "文档",
       },
       /** In a job of a release that a person does. */
       byHand: "人来做",
@@ -911,39 +1031,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       madeNone: (feature: string) => `这棵树里没有专为${feature}而做的部分`,
       read: (feature: string) => `${feature}是什么`,
       all: "显示全部",
-      /** The table of the features. */
-      byFeature: {
-        table: "每组功能由什么组成，有没有文档",
-        feature: "功能",
-        made: "由什么组成",
-        documents: "文档写给",
-        code: "代码",
-        cli: "CLI",
-        skills: "Skill",
-        data: "数据",
-        /** Under the head of a column. */
-        unit: { code: "行", cli: "条命令", skills: "上下文字符", data: "项" },
-        /** Behind a number that stands outside the table's columns. */
-        label: { code: "行代码", cli: "条命令", skills: "字符的 Skill", data: "项数据" },
-        usedBy: { person: "人怎么用", agent: "Agent 怎么用" },
-        documentsShort: "文档：",
-        readers: { person: "人", agent: "Agent", developer: "开发 Agent" },
-        documentsFor: {
-          person: "给人看的文档",
-          agent: "给 Agent 使用时看的文档",
-          developer: "给开发 Agent 看的文档",
-        },
-        there: "有",
-        missing: "缺",
-        written: (n: number, all: number) => `${n} / ${all}`,
-        cannot: "不能用",
-        nothing: "没有",
-        lines: (n: string) => `${n} 行`,
-        characters: (n: string) => `${n} 字符`,
-        skill: (always: string, used: string, further: string | null) =>
-          `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
-        shared: "所有功能共用",
-      },
       features: "功能",
       /** Over the numbers beside the features. */
       parts: { code: "包和库", cli: "命令", data: "文件", skills: "插件" },
@@ -1042,6 +1129,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       file: "数据文件",
       default: "默认值",
       standard: "规范",
+      principle: "设计原则",
       stage: "步骤",
       doc: "文档",
       repository: "仓库",

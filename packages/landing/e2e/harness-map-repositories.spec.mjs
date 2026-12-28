@@ -18,7 +18,7 @@ async function open(page, path, { locale = "en", width = 1440, height = 900 } = 
 }
 
 test("the product is chosen at first, and the page stays at its top", async ({ page }) => {
-  await open(page, "/map/");
+  await open(page, "/map/?view=repositories");
   await expect(chosen(page)).toHaveCount(1);
   await expect(panel(page, "penguin-harness")).toBeVisible();
   expect(await page.evaluate(() => scrollY)).toBe(0);
@@ -89,7 +89,9 @@ test("every address of a repository leads to it, in sight and without a drawer",
     await open(page, path);
     await expect(panel(page, name), path).toBeVisible();
     await expect(box(page, name), path).toHaveAttribute("aria-pressed", "true");
-    await expect(part(page).getByRole("heading", { level: 2 }), path).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("tab", { name: "Repositories" }), path).toBeInViewport({
+      ratio: 1,
+    });
     await expect(box(page, name), path).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("complementary"), path).toHaveCount(0);
   }
@@ -98,7 +100,7 @@ test("every address of a repository leads to it, in sight and without a drawer",
 test("Back and a reload restore the choice, and another part's address leaves it", async ({
   page,
 }) => {
-  await open(page, "/map/");
+  await open(page, "/map/?view=repositories");
   await box(page, "artspec").click();
   await box(page, "awesome-rsi").click();
   await page.goBack();
@@ -110,8 +112,8 @@ test("Back and a reload restore the choice, and another part's address leaves it
   await expect(panel(page, "artspec")).toBeVisible();
   await page.goBack();
   await page.goBack();
-  await expect(page).toHaveURL(/\/map\/$/);
-  await expect(panel(page, "penguin-harness")).toBeVisible();
+  await expect(page).toHaveURL(/\?view=repositories$/);
+  await expect(chosen(page)).toHaveCount(1);
 });
 
 test("taking part is one line: a prompt to copy, and to read before", async ({ page, context }) => {
@@ -137,14 +139,18 @@ test("a Skill to develop with says what it is easily taken for", async ({ page }
   await expect(details.getByText("web-design")).toBeInViewport();
 });
 
-test("a feature's link still finds its tile, though a repository is always chosen", async ({
-  page,
-}) => {
+test("a search from the picture of the repositories opens beside it", async ({ page }) => {
   await open(page, "/map/repositories/");
   await page.keyboard.press("Control+k");
+  await expect(page.getByRole("combobox", { name: "Find a place on the map" })).toBeFocused();
   await page.keyboard.type("Terminal");
+  await expect(page.getByRole("option").first()).toContainText("Terminal");
   await page.keyboard.press("Enter");
-  await expect(page.locator('#features [aria-pressed="true"]')).toBeInViewport({ ratio: 1 });
+  // The picture stays, so nothing above what is being read moves; the details open beside it.
+  await expect(page.getByRole("complementary").getByRole("heading", { level: 2 })).toContainText(
+    "Terminal",
+  );
+  await expect(chosen(page)).toHaveCount(1);
 });
 
 test("works from the keyboard, and the prompt can be copied", async ({ page, context }) => {
