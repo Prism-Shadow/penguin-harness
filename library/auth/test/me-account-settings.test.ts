@@ -47,8 +47,8 @@ describe("the account's Settings preferences", () => {
 
   beforeEach(async () => {
     t = await createAuthTestApp();
-    ann = apiClient(t.app, (await provisionUser(t.app, "ann")).cookie);
-    ben = apiClient(t.app, (await provisionUser(t.app, "ben")).cookie);
+    ann = apiClient(t.app, (await provisionUser(t, "ann")).cookie);
+    ben = apiClient(t.app, (await provisionUser(t, "ben")).cookie);
   });
   afterEach(async () => {
     await t.cleanup();

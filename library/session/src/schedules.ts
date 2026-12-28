@@ -19,7 +19,8 @@
 import { createHash } from "node:crypto";
 import { Hono } from "hono";
 import { isValidId } from "@prismshadow/penguin-core";
-import type { AgentConfigView } from "@prismshadow/penguin-library-agent/types";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
+import type { AgentConfigView } from "@prismshadow/penguin-library-agent/contract";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import {
   badRequest,
@@ -42,84 +43,22 @@ import {
 import type { ScheduleDefinition } from "./schedule-file.js";
 import { latestSlotAt, nextSlotAfter, parseScheduleFile, slotInWindow } from "./schedule-file.js";
 import { scheduleStatus } from "./schedules-status.js";
-
-// ---------------------------------------------------------------------------
-// Response vocabulary (was api/types.ts's; the routes read and write it, so the
-// words live with the routes)
-// ---------------------------------------------------------------------------
-
-/**
- * Display-facing schedule status: the file's `enabled` only expresses intent; the rest is derived from runtime state.
- * The scheduler archives an agent's settled tasks (done / missed / expired) into `schedule/expired/`, so the agent
- * listings show those three only while a queued fire is still to be sent or when the move failed.
- */
-export type ScheduleStatus = "active" | "disabled" | "expired" | "done" | "missed" | "invalid";
-
-export interface ScheduleItem {
-  /** Filename (without .toml) is the identifier. */
-  name: string;
-  prompt: string;
-  enabled: boolean;
-  /** ISO 8601. */
-  startAt: string;
-  /** Raw fixed interval (e.g. `30m`); unset means a one-off task. */
-  period?: string;
-  endAt?: string;
-  /** Bound target Session; defaults to creating a new Session each time. */
-  sessionId?: string;
-  workspace?: string;
-  /** Model for new-Session mode (upstream id, always paired with provider); absent means the Project's default reference. */
-  modelId?: string;
-  /** Provider group for `modelId`; present exactly when `modelId` is — a model reference is always a pair. */
-  provider?: string;
-  status: ScheduleStatus;
-  invalidReason?: string;
-  /** Next scheduled fire time (ISO 8601); unset when done/missed/invalid/disabled. */
-  nextFireAt?: string;
-  /** Most recent actual fire time (ISO 8601). */
-  lastFiredAt?: string;
-  /** Queued, waiting for the target Session to become idle. */
-  queued: boolean;
-  creatorUserId?: string;
-}
-
-export interface SchedulesResponse {
-  schedules: ScheduleItem[];
-  /** Files that failed to parse (skipped from scheduling and logged as errors). */
-  invalidFiles: Array<{ name: string; error: string }>;
-}
-
-/**
- * One task in the Project-wide listing (GET /api/projects/:projectId/schedules): the agent's
- * item plus the agent whose schedule directory holds it, since the list spans every agent.
- */
-export interface ProjectScheduleItem extends ScheduleItem {
-  agentId: string;
-}
-
-export interface ProjectSchedulesResponse {
-  /** Every agent's tasks: agents in id order, each agent's tasks in the order its own listing returns them. */
-  schedules: ProjectScheduleItem[];
-  /** Files that failed to parse (skipped from scheduling and logged as errors), with the agent that holds each. */
-  invalidFiles: Array<{ agentId: string; name: string; error: string }>;
-}
-
-export interface ScheduleUpsertRequest {
-  prompt: string;
-  enabled: boolean;
-  startAt: string;
-  period?: string;
-  endAt?: string;
-  sessionId?: string;
-  workspace?: string;
-  /** Model for new-Session mode (upstream id); always sent together with provider, omit both for the Project's default reference. */
-  modelId?: string;
-  /**
-   * Provider group for `modelId`. Both fields are sent as a pair (400 otherwise); the
-   * pair is checked against the Project config at save/reconciliation time.
-   */
-  provider?: string;
-}
+import type {
+  ProjectScheduleItem,
+  ProjectSchedulesResponse,
+  ScheduleItem,
+  ScheduleStatus,
+  ScheduleUpsertRequest,
+  SchedulesResponse,
+} from "./contract.js";
+export type {
+  ProjectScheduleItem,
+  ProjectSchedulesResponse,
+  ScheduleItem,
+  ScheduleStatus,
+  ScheduleUpsertRequest,
+  SchedulesResponse,
+} from "./contract.js";
 
 // ---------------------------------------------------------------------------
 // Structural ports (the server binds them to its own mechanisms)
@@ -154,7 +93,12 @@ export interface SchedulesRouteDeps {
   access: SchedulesAccess;
   scheduler: Scheduling;
   schedulesRepo: Schedules;
+  /** Wall clock for past-time validation, status, and nextFireAt (defaults to systemClock). */
+  clock?: Clock;
 }
+
+const nowOf = (deps: Pick<SchedulesRouteDeps, "clock">): number =>
+  (deps.clock ?? systemClock).now().getTime();
 
 /** Validate and shape the POST/PUT request body into file fields (semantic validation is left to parseScheduleFile). */
 function parseUpsertBody(body: Record<string, unknown>): {
@@ -257,7 +201,7 @@ async function upsert(
   const parsed = parseScheduleFile(name, raw);
   if (!parsed.ok) throw badRequest(`Invalid schedule configuration: ${parsed.error}`);
   // A one-shot in the past would fire at once (not offered); a past end_at could never fire.
-  const nowMs = Date.now();
+  const nowMs = nowOf(deps);
   if (parsed.def.periodMs === undefined && parsed.def.startAtMs <= nowMs) {
     throw badRequest("start_at is already past: a one-time task needs a future start time.");
   }
@@ -305,7 +249,7 @@ async function readItem(
 ): Promise<ScheduleItem> {
   const { entries, invalid } = await deps.scheduler.listAgent(projectId, agentId);
   const entry = entries.find((e) => e.def.name === name);
-  if (entry) return toItem(entry.def, entry.state, entry.queued, Date.now());
+  if (entry) return toItem(entry.def, entry.state, entry.queued, nowOf(deps));
   const bad = invalid.find((i) => i.name === name);
   if (bad) throw badRequest(`Invalid schedule file: ${bad.error}`);
   throw new HttpError(404, "schedule_not_found", `Schedule does not exist: ${name}`);
@@ -320,7 +264,7 @@ export function scheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfigService.requireExists(projectId, agentId);
     const { entries, invalid } = await deps.scheduler.listAgent(projectId, agentId);
-    const nowMs = Date.now();
+    const nowMs = nowOf(deps);
     const res: SchedulesResponse = {
       schedules: entries.map((e) => toItem(e.def, e.state, e.queued, nowMs)),
       invalidFiles: invalid,
@@ -416,7 +360,7 @@ export function projectScheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
     const { entries, invalid } = await deps.scheduler.listProject(projectId);
     // One clock reading for the whole response: every row's status and next fire time is derived
     // against the same instant, so a long list cannot straddle a slot boundary.
-    const nowMs = Date.now();
+    const nowMs = nowOf(deps);
     const res: ProjectSchedulesResponse = {
       schedules: entries.map((e) => ({
         agentId: e.agentId,
@@ -430,15 +374,4 @@ export function projectScheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
   return app;
 }
 
-/** Schedule notification (user-level event stream; firing and delivery are notified via /api/events). */
-export type ScheduleNotification =
-  /** Fired and sent (sessionId is the session that received the Prompt; a new session under new-Session mode). */
-  | { type: "schedule_fired"; projectId: string; agentId: string; name: string; sessionId: string }
-  /** Target Session is running; this firing is queued and will be sent once it's idle. */
-  | {
-      type: "schedule_queued";
-      projectId: string;
-      agentId: string;
-      name: string;
-      sessionId: string;
-    };
+export type { ScheduleNotification } from "./contract.js";

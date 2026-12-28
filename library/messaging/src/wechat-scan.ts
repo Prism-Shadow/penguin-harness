@@ -1,6 +1,6 @@
 import { Bind, Component, Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Opaque } from "@prismshadow/penguin-core/kernel";
-import type { MessagingClock } from "./ports.js";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { ScanFlow, ScanFlowPoll } from "./scan-flow.js";
 /**
  * WeChat scan-to-connect: binding the official claw bot by scanning a QR code in WeChat.
@@ -298,7 +298,7 @@ export interface WeChatScanPoll extends ScanFlowPoll {
 }
 
 export interface WeChatScanServiceOpts {
-  now?: () => number;
+  clock?: Clock;
 }
 
 /**
@@ -315,7 +315,7 @@ export interface WeChatScanServiceOpts {
  */
 export class WeChatScanService implements ScanFlow {
   private readonly tasks = new Map<string, WeChatScanTask>();
-  private readonly now: () => number;
+  private readonly clock: Clock;
   /** The self-re-arming sweep, alive only while a task is remembered (see `armSweep`). */
   private sweepTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -323,7 +323,11 @@ export class WeChatScanService implements ScanFlow {
     private readonly transport: WeChatScanTransport,
     opts: WeChatScanServiceOpts = {},
   ) {
-    this.now = opts.now ?? (() => Date.now());
+    this.clock = opts.clock ?? systemClock;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
   }
 
   /** Starts a scan: a fresh code, a task registered under a handle of this module's own. */
@@ -514,11 +518,11 @@ export class WeChatScanTransportProvider {
 })
 export class WechatScanFlow {
   @Use() private readonly wechatScanTransport!: WeChatScanTransportHandle;
-  @Use() private readonly clock!: MessagingClock;
+  @Use() private readonly clock!: Clock;
   @Bind("messaging-wechat.scan-flow") flow!: ScanFlow;
   setup() {
     this.flow = new WeChatScanService(this.wechatScanTransport.transport, {
-      now: () => this.clock.now().getTime(),
+      clock: this.clock,
     });
   }
 }

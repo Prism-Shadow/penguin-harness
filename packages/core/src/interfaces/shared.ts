@@ -57,20 +57,6 @@ export interface ApprovalReason {
   rule: string;
 }
 
-/** What `Session` tells an {@link ApproveFn} besides the call itself; empty means an ordinary call, decided by the approval mode. */
-export interface ApprovalContext {
-  /** Present when the Project's security policy asks for a person (see {@link ApprovalReason}). */
-  reason?: ApprovalReason;
-  /** True when a `PreToolUse` hook asked to force manual confirmation even on auto-allow modes. */
-  forceAsk?: boolean;
-  /**
-   * Optional `PermissionRequest` hook callback consulted by an interactive host right before
-   * surfacing a genuine manual approval prompt (never on auto modes or unattended Sessions, and
-   * never allowed to auto-approve over a command-policy `ask` or `forceAsk`).
-   */
-  permissionRequest?: () => Promise<"allow" | "deny" | undefined>;
-}
-
 /**
  * Per-tool approval callback: the Human boundary gives allow/deny for each complete `tool_call`.
  * `context_engine` calls it once per tool call within a turn, with the call alone. Subagents
@@ -86,8 +72,27 @@ export interface ApprovalContext {
  */
 export type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
-  context?: ApprovalContext,
+  /**
+   * Written out here, not as a named interface: the Session contract carries this callback
+   * between a plugin and the platform, and the two would project a named interface that holds a
+   * function differently ("the version … does not fit").
+   */
+  context?: {
+    /** Present when the Project's security policy asks for a person (see {@link ApprovalReason}). */
+    reason?: ApprovalReason;
+    /** True when a `PreToolUse` hook asked to force manual confirmation even on auto-allow modes. */
+    forceAsk?: boolean;
+    /**
+     * Optional `PermissionRequest` hook callback consulted by an interactive host right before
+     * surfacing a genuine manual approval prompt (never on auto modes or unattended Sessions, and
+     * never allowed to auto-approve over a command-policy `ask` or `forceAsk`).
+     */
+    permissionRequest?: () => Promise<"allow" | "deny" | undefined>;
+  },
 ) => Promise<ApprovalDecision>;
+
+/** What `Session` tells an {@link ApproveFn} besides the call itself; empty means an ordinary call, decided by the approval mode. */
+export type ApprovalContext = NonNullable<Parameters<ApproveFn>[1]>;
 
 /**
  * What one pass over the pre-tool-use hooks produced, handed to `context_engine` by the

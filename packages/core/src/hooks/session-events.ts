@@ -71,7 +71,6 @@ export interface SessionEventOptions {
   agentId: string;
   projectId: string;
   model: string;
-  root: string;
   installedDirs: readonly string[];
   config: SessionEventConfig;
   script: ScriptHookOptions;

@@ -17,7 +17,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Hono } from "hono";
 import type { Db, Hmr } from "../hmr/capabilities.js";
 import {

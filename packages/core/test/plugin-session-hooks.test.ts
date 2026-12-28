@@ -77,7 +77,6 @@ describe("plugin session hook contributions", () => {
       agentId,
       projectId,
       model: "gpt-5",
-      root: data,
       installedDirs: installed.map((h) => h.dir),
       script: { pathPrepend: () => [path.dirname(process.execPath)] },
       commandPolicy: () => undefined,

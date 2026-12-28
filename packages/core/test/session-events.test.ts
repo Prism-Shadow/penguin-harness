@@ -86,7 +86,6 @@ function makeOptions(
     agentId: "agent-1",
     projectId: "proj-1",
     model: "gpt-5",
-    root: path.join(tmpRoot, "data-root"),
     installedDirs: [],
     script: {},
     commandPolicy: () => undefined,
