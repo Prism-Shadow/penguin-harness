@@ -954,6 +954,11 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         { title: "The smallest experiment", note: "the same tasks, old and new, a few times" },
         { title: "Keep it or drop it", note: "write back what was learned" },
       ],
+      tried: {
+        title: "These three Skills were tried too",
+        value: "14 → 18",
+        of: "of 24 past decisions an Agent got right. A small sample, not yet proof",
+      },
     },
     lists: {
       title: "In numbers",

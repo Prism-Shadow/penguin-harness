@@ -110,6 +110,10 @@
 .gl ol b {
   font-weight: 600;
 }
+.gl-tried {
+  padding-top: 1rem;
+  border-top: 1px solid var(--map-line);
+}
 .gl-skill {
   display: inline-flex;
   align-items: center;

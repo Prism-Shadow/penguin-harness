@@ -113,7 +113,8 @@ export function Lists() {
     (list: ListName, next: string | null) => {
       const to = writeAddress({ tree: list, mark: next });
       own.current = to;
-      void navigate(to);
+      // The table of the components brings itself into sight, unless it is told to stay.
+      void navigate(to, list === COMPONENTS ? { state: { still: true } } : undefined);
     },
     [navigate, own],
   );

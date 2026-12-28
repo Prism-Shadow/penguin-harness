@@ -976,6 +976,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         { title: "最小的实验", note: "同样的任务，新旧各跑几遍" },
         { title: "留下，或放弃", note: "学到的写回原则和目标" },
       ],
+      /** The Skills themselves, tried as they ask: changelog 2026-12-28-decision-skills. */
+      tried: {
+        title: "这三个 Skill 自己也试过",
+        value: "14 → 18",
+        of: "24 个过去的决定里，Agent 选对的个数。样本小，还不是定论",
+      },
     },
     /** The last part: everything that is a list, one at a time. */
     lists: {

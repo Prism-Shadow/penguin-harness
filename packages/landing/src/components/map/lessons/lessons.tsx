@@ -93,6 +93,13 @@ export function Lessons() {
             </li>
           ))}
         </ol>
+        <div className="gl-goal gl-tried">
+          <h4>{words.tried.title}</h4>
+          <p>
+            <strong>{words.tried.value}</strong>
+            <span>{words.tried.of}</span>
+          </p>
+        </div>
       </Column>
     </div>
   );
