@@ -92,7 +92,6 @@ function body(over: Partial<AddMachineBodyProps> = {}) {
     errors: {},
     onField: vi.fn(),
     onSignIn: vi.fn(),
-    error: null,
     ...over,
   };
   const markup = readMarkup(renderToStaticMarkup(createElement(AddMachineBody, props)));
@@ -237,12 +236,6 @@ describe("the dialog's tabs", () => {
       S.machines.addDialog.pickNone,
     );
   });
-
-  it("says why the last Add did not go through", () => {
-    expect(seenText(body({ error: "That alias is already in the ssh config." }).markup)).toContain(
-      "That alias is already in the ssh config.",
-    );
-  });
 });
 
 describe("Add", () => {
@@ -266,6 +259,7 @@ describe("Add", () => {
   it("is pressable with nothing ticked, held only while adding; the box starts ticked", () => {
     const footer = (over: Partial<AddMachineFooterProps>) => {
       const props: AddMachineFooterProps = {
+        error: null,
         installNow: true,
         onInstallNow: vi.fn(),
         submitLabel: S.machines.addDialog.submit,
@@ -289,5 +283,9 @@ describe("Add", () => {
     expect(ready.box.attrs["aria-checked"]).toBe("true");
     expect(footer({ installNow: false }).box.attrs["aria-checked"]).toBe("false");
     expect(ready.text).toContain(S.machines.addDialog.installNow);
+    // Why the last Add did not go through is said over the buttons, outside what scrolls.
+    const refused = "That alias is already in the ssh config.";
+    expect(ready.text).not.toContain(refused);
+    expect(footer({ error: refused }).text).toContain(refused);
   });
 });

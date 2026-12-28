@@ -3502,13 +3502,13 @@ export const zh = {
     groupImportKeyHint: "使用厂商官方地址时可以留空",
     groupImportListing: "正在获取模型列表…",
     groupImportSaving: (n: number): string => `正在导入 ${n} 个模型…`,
-    /** The three ways a listing comes to nothing; each points at the model-ID box it opens below. */
-    groupImportUnsupported: "该协议不支持列出模型，请在下方填写模型 ID",
+    /** The three ways a listing comes to nothing; each points at the model-ID box it opens above. */
+    groupImportUnsupported: "该协议不支持列出模型，请在上方填写模型 ID",
     groupImportFailed: (reason: string | null): string =>
       reason
-        ? `获取模型列表失败（${reason}），请在下方填写模型 ID`
-        : "获取模型列表失败，请在下方填写模型 ID",
-    groupImportEmpty: "该端点没有可导入的模型，请在下方填写模型 ID",
+        ? `获取模型列表失败（${reason}），请在上方填写模型 ID`
+        : "获取模型列表失败，请在上方填写模型 ID",
+    groupImportEmpty: "该端点没有可导入的模型，请在上方填写模型 ID",
     groupImported: (added: number, skipped: number): string =>
       skipped > 0 ? `已导入 ${added} 个模型，跳过 ${skipped} 个条目` : `已导入 ${added} 个模型`,
     /** The model-ID box a failed listing opens: its label, and the rule under it. */

@@ -15,7 +15,7 @@
  * outside) asks first. A field's error shows once the field differs from what the dialog opened
  * with — an untouched required field is marked by its asterisk, not by an error — and every
  * error shows once a test is asked for an entry that cannot be built. A rejection from the
- * server lands at the form's foot as an alert, and the dialog stays open with what was typed. The form is
+ * server is an alert over the footer, and the dialog stays open with what was typed. The form is
  * mounted only while the dialog is open.
  */
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
@@ -205,7 +205,7 @@ export function McpServerDialog({
 }: McpServerDialogProps) {
   const [initial] = useState(() => (entry === null ? emptyMcpForm() : serverToForm(entry)));
   const form = useFormDraft(initial, { normalize: normalizeMcp });
-  // Server-side rejection (transport validation 400) rendered at the dialog's foot.
+  // Server-side rejection (transport validation 400), over the dialog's footer.
   const [refused, setRefused] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
@@ -526,22 +526,24 @@ export function McpServerDialog({
               </div>
               <FieldDescription>{S.agent.mcpBudgetsHint}</FieldDescription>
             </div>
-            {/* Not a failure: the entry reads the vault and is not saved as it is, so the test
-                fills nothing in. */}
-            {saveFirst && (
-              <Alert>
-                <KeyRoundIcon aria-hidden />
-                <AlertDescription>{S.agent.mcpTestSaveFirst}</AlertDescription>
-              </Alert>
-            )}
-            {refused && (
-              <Alert variant="destructive">
-                <CircleAlertIcon aria-hidden />
-                <AlertDescription>{refused}</AlertDescription>
-              </Alert>
-            )}
           </FieldGroup>
         </DialogBody>
+        {/* What Test and Save answer stands over their buttons, not at the end of the fields, where
+            the body can have it scrolled out of sight. */}
+        {/* Not a failure: the entry reads the vault and is not saved as it is, so the test
+            fills nothing in. */}
+        {saveFirst && (
+          <Alert>
+            <KeyRoundIcon aria-hidden />
+            <AlertDescription>{S.agent.mcpTestSaveFirst}</AlertDescription>
+          </Alert>
+        )}
+        {refused && (
+          <Alert variant="destructive">
+            <CircleAlertIcon aria-hidden />
+            <AlertDescription>{refused}</AlertDescription>
+          </Alert>
+        )}
         <DialogFooter>
           {/* The entry-level action, live once the target (command / url) is filled in; its
               result pops as a toast. */}

@@ -366,6 +366,7 @@ function FormDialog({
   busy,
   closable = false,
   wide = false,
+  failed,
   children,
 }: {
   open?: boolean;
@@ -382,6 +383,8 @@ function FormDialog({
   /** Cancel stays live while the action runs: the caller says its end elsewhere. */
   closable?: boolean;
   wide?: boolean;
+  /** Why the last press did not go through, for no one field: over the buttons, always in sight. */
+  failed?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -407,6 +410,7 @@ function FormDialog({
         </DialogHeader>
         {/* The one scroller: the title and the actions stay whole however long the form is. */}
         <DialogBody>{children}</DialogBody>
+        <FieldError>{failed}</FieldError>
         <DialogFooter>
           <Button variant="outline" onClick={onRequestClose} disabled={busy && !closable}>
             {S.common.cancel}
@@ -742,6 +746,7 @@ function HireForm({
         busy={busy}
         closable
         wide
+        failed={failed}
       >
         <FieldGroup className="gap-4">
           {/* Always here, so that nothing moves the name when the Agents arrive. */}
@@ -916,7 +921,6 @@ function HireForm({
               )}
             </FieldGroup>
           </DetailsFold>
-          <FieldError>{failed}</FieldError>
         </FieldGroup>
       </FormDialog>
       {/* Only a new Agent whose picked plugin brings a stdio MCP server asks before the hire: that
@@ -1199,6 +1203,7 @@ function EmployeeEditForm({
       open={open}
       onOpenChangeComplete={onOpenChangeComplete}
       title={chart.editTitle(employee.name)}
+      failed={failure?.of === "save" ? failure.text : null}
       onRequestClose={requestClose}
       action={S.common.save}
       actionDisabled={busy || !dirty}
@@ -1292,7 +1297,6 @@ function EmployeeEditForm({
             onChange={setPicked}
           />
         )}
-        <FieldError>{failure?.of === "save" ? failure.text : null}</FieldError>
       </FieldGroup>
     </FormDialog>
   );

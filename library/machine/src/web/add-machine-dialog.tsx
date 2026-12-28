@@ -108,8 +108,6 @@ export interface AddMachineBodyProps {
   pickError?: string | undefined;
   onField: (field: HostField, value: string) => void;
   onSignIn: (signIn: SignIn) => void;
-  /** Why the last Add did not go through, when the server said so; null otherwise. */
-  error: ReactNode;
 }
 
 /**
@@ -228,12 +226,11 @@ function ConfigPanel({
 }
 
 /**
- * The body: a tab per way in (kit `Tabs`, the line look), the active tab's panel, and — when the
- * last Add did not go through — why, under it.
+ * The body: a tab per way in (kit `Tabs`, the line look) and the active tab's panel.
  */
 export function AddMachineBody(props: AddMachineBodyProps) {
   const a = S.machines.addDialog;
-  const { tab, onTab, form, errors, onField, onSignIn, error } = props;
+  const { tab, onTab, form, errors, onField, onSignIn } = props;
   return (
     <div className="space-y-4">
       <Tabs value={tab} onValueChange={(next) => onTab(next as AddTab)}>
@@ -252,17 +249,13 @@ export function AddMachineBody(props: AddMachineBodyProps) {
           )}
         </TabsContent>
       </Tabs>
-      {error !== null && (
-        <Alert variant="warning">
-          <CircleAlertIcon />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
     </div>
   );
 }
 
 export interface AddMachineFooterProps {
+  /** Why the last Add did not go through, when the server said so; null otherwise. */
+  error: ReactNode;
   installNow: boolean;
   onInstallNow: (on: boolean) => void;
   /** Add's word: how many the first tab has ticked, when more than one. */
@@ -273,11 +266,13 @@ export interface AddMachineFooterProps {
 }
 
 /**
- * The footer: the box at the start of the row, Cancel and Add at its end. On a phone the footer
+ * The footer: the box at the start of the row, Cancel and Add at its end, and over them, when the
+ * last Add did not go through, why. On a phone the footer
  * stacks in reverse (Add on top); the box is ordered last so it still sits above the buttons it
  * changes, and comes before them in tab order.
  */
 export function AddMachineFooter({
+  error,
   installNow,
   onInstallNow,
   submitLabel,
@@ -286,30 +281,39 @@ export function AddMachineFooter({
   onSubmit,
 }: AddMachineFooterProps) {
   return (
-    <DialogFooter className="sm:items-center">
-      <Field
-        orientation="horizontal"
-        className="w-auto max-sm:order-last sm:mr-auto in-data-stacked:order-last"
-      >
-        <Checkbox
-          id="add-machine-install-now"
-          data-option="install-now"
-          checked={installNow}
-          onCheckedChange={(on) => onInstallNow(on)}
-        />
-        <FieldLabel htmlFor="add-machine-install-now" className="font-normal">
-          {S.machines.addDialog.installNow}
-        </FieldLabel>
-      </Field>
-      <Button variant="outline" disabled={busy} onClick={onCancel}>
-        {S.common.cancel}
-      </Button>
-      {/* Always pressable: pressing it says what is missing (the kit's Forms pattern). */}
-      <Button disabled={busy} aria-busy={busy} data-action="add" onClick={onSubmit}>
-        {busy ? <Spinner /> : <PlusIcon />}
-        {submitLabel}
-      </Button>
-    </DialogFooter>
+    <>
+      {/* Over the button that asked, in sight wherever the fields are scrolled to. */}
+      {error !== null && (
+        <Alert variant="warning">
+          <CircleAlertIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <DialogFooter className="sm:items-center">
+        <Field
+          orientation="horizontal"
+          className="w-auto max-sm:order-last sm:mr-auto in-data-stacked:order-last"
+        >
+          <Checkbox
+            id="add-machine-install-now"
+            data-option="install-now"
+            checked={installNow}
+            onCheckedChange={(on) => onInstallNow(on)}
+          />
+          <FieldLabel htmlFor="add-machine-install-now" className="font-normal">
+            {S.machines.addDialog.installNow}
+          </FieldLabel>
+        </Field>
+        <Button variant="outline" disabled={busy} onClick={onCancel}>
+          {S.common.cancel}
+        </Button>
+        {/* Always pressable: pressing it says what is missing (the kit's Forms pattern). */}
+        <Button disabled={busy} aria-busy={busy} data-action="add" onClick={onSubmit}>
+          {busy ? <Spinner /> : <PlusIcon />}
+          {submitLabel}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -497,10 +501,10 @@ export function AddMachineDialog({
             pickError={pickError}
             onField={field}
             onSignIn={signIn}
-            error={error}
           />
         </DialogBody>
         <AddMachineFooter
+          error={error}
           installNow={installNow}
           onInstallNow={(on) => draft.patch({ installNow: on })}
           submitLabel={count > 1 ? a.submitCount(count) : a.submit}

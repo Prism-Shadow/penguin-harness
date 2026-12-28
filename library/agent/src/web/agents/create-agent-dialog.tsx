@@ -648,9 +648,10 @@ function CreateAgentForm({
                   setRefused(undefined);
                 }}
               />
-              <FieldError>{failed}</FieldError>
             </FieldGroup>
           </DialogBody>
+          {/* Over the button that asked, in sight wherever the fields are scrolled to. */}
+          <FieldError>{failed}</FieldError>
           <DialogFooter>
             <Button variant="outline" onClick={requestClose}>
               {S.common.cancel}

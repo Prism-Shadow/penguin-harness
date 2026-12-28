@@ -824,9 +824,10 @@ export function CreateOrganizationDialog({
                 setIdError(undefined);
               }}
             />
-            {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
           </FieldGroup>
         </DialogBody>
+        {/* Over the button that asked, in sight wherever the fields are scrolled to. */}
+        {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
         <DialogFooter>
           {/* Dropping the draft is a form action, not a dialog verdict: it sits away from
               Cancel / Create so a click on it can never be mistaken for either. */}

@@ -3282,12 +3282,12 @@ export const en: Strings = {
     groupImportListing: "Fetching model list…",
     groupImportSaving: (n: number): string =>
       n === 1 ? "Importing 1 model…" : `Importing ${n} models…`,
-    groupImportUnsupported: "This protocol cannot list models — type the model IDs below",
+    groupImportUnsupported: "This protocol cannot list models — type the model IDs above",
     groupImportFailed: (reason: string | null): string =>
       reason
-        ? `Fetching the model list failed (${reason}) — type the model IDs below`
-        : "Fetching the model list failed — type the model IDs below",
-    groupImportEmpty: "No models to import from this endpoint — type the model IDs below",
+        ? `Fetching the model list failed (${reason}) — type the model IDs above`
+        : "Fetching the model list failed — type the model IDs above",
+    groupImportEmpty: "No models to import from this endpoint — type the model IDs above",
     groupImported: (added: number, skipped: number): string => {
       const models = added === 1 ? "1 model" : `${added} models`;
       if (skipped === 0) return `Imported ${models}`;

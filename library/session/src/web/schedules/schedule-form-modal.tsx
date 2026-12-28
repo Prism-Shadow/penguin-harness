@@ -609,14 +609,15 @@ function ScheduleFormDialog({
                   )}
                 </>
               )}
-              {formError && (
-                <Alert variant="destructive">
-                  <CircleAlertIcon />
-                  <AlertDescription>{formError}</AlertDescription>
-                </Alert>
-              )}
             </FieldGroup>
           </DialogBody>
+          {/* Over the button that asked, in sight wherever the fields are scrolled to. */}
+          {formError && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{formError}</AlertDescription>
+            </Alert>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={requestClose}>
               {S.common.cancel}

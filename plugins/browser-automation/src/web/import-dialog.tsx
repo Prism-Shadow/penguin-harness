@@ -297,10 +297,11 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
               {source !== null && cookiesChosen && appBoundLikely(navigator.userAgent, source) && (
                 <FieldDescription>{S.builtinBrowser.importAppBoundHint(route)}</FieldDescription>
               )}
-              {error !== null && <FieldError>{error}</FieldError>}
             </FieldGroup>
           </DialogBody>
         )}
+        {/* Over the button that asked, in sight wherever the choices are scrolled to. */}
+        <FieldError>{result === null ? error : null}</FieldError>
         <DialogFooter>{footer}</DialogFooter>
       </DialogContent>
     </Dialog>
