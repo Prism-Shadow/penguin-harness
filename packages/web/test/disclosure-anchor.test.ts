@@ -22,8 +22,11 @@ import type { SourceFile } from "./helpers/roots";
 /** Web and the shared UI package: the rule follows InfoPopover's call sites wherever they live. */
 const SCAN = scanSources();
 
-/** Components whose whole job is to render a field's or a section's title. */
-const TITLE_ELEMENTS = new Set(["FieldLabel"]);
+/**
+ * Elements whose whole job is to render a field's or a section's title: the field label, and a
+ * plain `<label>` naming its control by `htmlFor` (the "?" stands beside it, outside it).
+ */
+const TITLE_ELEMENTS = new Set(["FieldLabel", "label"]);
 
 /**
  * The "?" right of a statistic's total. Its anchor is a reading — a value in an element of its
@@ -162,6 +165,9 @@ describe("disclosure anchoring", () => {
     expect(anchoredOf("<h1>{title}{ok && <InfoPopover>d</InfoPopover>}</h1>")).toBe(true);
     expect(
       anchoredOf("<span><FieldLabel>{l}</FieldLabel><InfoPopover>d</InfoPopover></span>"),
+    ).toBe(true);
+    expect(
+      anchoredOf('<span><label htmlFor="s">{l}</label><InfoPopover>d</InfoPopover></span>'),
     ).toBe(true);
     // Alone in a stack; preceded only by a comment; and beside a control that is not a title.
     expect(anchoredOf('<div className="space-y-4"><InfoPopover>d</InfoPopover></div>')).toBe(false);

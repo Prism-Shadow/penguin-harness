@@ -36,7 +36,7 @@
  * machine's.
  */
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import type { ProjectScheduleItem } from "@prismshadow/penguin-server/api";
+import type { ProjectScheduleItem } from "@prismshadow/penguin-library-session/schedules";
 import * as api from "@prismshadow/penguin-web/internal";
 import { failureNode, type UserEventHandler } from "@prismshadow/penguin-web/internal";
 

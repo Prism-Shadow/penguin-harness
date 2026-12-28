@@ -18,7 +18,7 @@
  */
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { Notice } from "@prismshadow/penguin-ui";
 import {
   api,

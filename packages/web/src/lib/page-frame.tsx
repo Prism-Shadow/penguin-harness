@@ -9,11 +9,13 @@
  *
  * Where the page keeps a location of its own (lib/frame-messages.ts), the frame is the host's end
  * of it (lib/frame-location.ts): `at` is where the host wants the page, `onLocation` hears its own
- * moves and `onNavigate` its requests to go elsewhere in the app.
+ * moves and `onNavigate` its requests to go elsewhere in the app. The frame of an app (`appKey`)
+ * counts the page's sound for the app and keeps it told of the app's mute (lib/frame-audio.ts).
  */
 import { useCallback, useEffect, useRef } from "react";
 import { documentLangFor, useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
+import { useFrameAudio } from "./frame-audio";
 import { stampFrameContext } from "./frame-context";
 import { useFrameLocation, type FrameLocation } from "./frame-location";
 import {
@@ -28,13 +30,16 @@ export interface PageFrameProps extends FrameLocation {
   title: string;
   /** The current Project, written on the page's root; null when there is none. */
   projectId: string | null;
+  /** The app the page is, as the sidebar keys it; none for a page that is no app. */
+  appKey?: string;
 }
 
-export function PageFrame({ src, title, projectId, ...location }: PageFrameProps) {
+export function PageFrame({ src, title, projectId, appKey, ...location }: PageFrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const loaded = useFrameLocation(frameRef, src, location);
+  useFrameAudio(frameRef, projectId, appKey ?? null);
 
   const context = useRef({ lang, projectId });
   context.current = { lang, projectId };

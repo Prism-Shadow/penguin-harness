@@ -1,0 +1,333 @@
+# Native gitoxide backing packages for @penguinharness/agent-state-gix (PRFC-0027).
+#
+# On pull requests this workflow triggers ONLY when plugins/agent-state-gix/** or this workflow
+# file changes, so ordinary TypeScript PRs never pay Rust compilation time. Desktop builds
+# (desktop-build.yml) call it via workflow_call to collect per-target backing tarballs and
+# conditionally stage each platform/architecture's own binary before signing.
+name: Agent State Gix
+
+on:
+  push:
+    tags:
+      - "agent-state-gix/v*"
+      - "agent-state-gitcl/v*"
+  pull_request:
+    paths:
+      - "plugins/agent-state-gix/**"
+      - ".github/workflows/agent-state-gix.yml"
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to check out; empty is the calling run's own."
+        required: false
+        type: string
+        default: ""
+      artifact:
+        description: "Combined artifact name holding all per-target backing package tarballs."
+        required: false
+        type: string
+        default: "agent-state-gix-targets"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: gix native (${{ matrix.target }})
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/agent-state-gix/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            cargo_cmd: zigbuild
+            cargo_target: x86_64-unknown-linux-gnu.2.28
+            rustflags: ""
+            check_glibc: true
+            lint_rust: true
+            run_suite: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            cargo_cmd: zigbuild
+            cargo_target: aarch64-unknown-linux-gnu.2.28
+            rustflags: ""
+            check_glibc: true
+            lint_rust: false
+            run_suite: false
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            cargo_cmd: zigbuild
+            cargo_target: x86_64-unknown-linux-musl
+            rustflags: "-C target-feature=-crt-static"
+            check_glibc: true
+            lint_rust: false
+            run_suite: false
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            cargo_cmd: zigbuild
+            cargo_target: aarch64-unknown-linux-musl
+            rustflags: "-C target-feature=-crt-static"
+            check_glibc: true
+            lint_rust: false
+            run_suite: false
+          - os: macos-15
+            target: aarch64-apple-darwin
+            cargo_cmd: build
+            cargo_target: aarch64-apple-darwin
+            rustflags: ""
+            check_glibc: false
+            lint_rust: false
+            run_suite: true
+          - os: macos-15
+            target: x86_64-apple-darwin
+            cargo_cmd: build
+            cargo_target: x86_64-apple-darwin
+            rustflags: ""
+            check_glibc: false
+            lint_rust: false
+            run_suite: false
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            cargo_cmd: build
+            cargo_target: x86_64-pc-windows-msvc
+            rustflags: ""
+            check_glibc: false
+            lint_rust: false
+            run_suite: true
+          - os: windows-latest
+            target: aarch64-pc-windows-msvc
+            cargo_cmd: build
+            cargo_target: aarch64-pc-windows-msvc
+            rustflags: ""
+            check_glibc: false
+            lint_rust: false
+            run_suite: false
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - uses: ./.github/actions/setup
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: ${{ matrix.lint_rust && 'clippy' || '' }}
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: plugins/agent-state-gix/native -> target
+
+      - name: Install cargo-zigbuild and zig (Linux glibc 2.28 portability)
+        if: matrix.cargo_cmd == 'zigbuild'
+        shell: bash
+        run: |
+          python3 -m pip install --user --break-system-packages cargo-zigbuild ziglang
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Cargo clippy and unit tests
+        if: matrix.lint_rust
+        shell: bash
+        run: |
+          cargo clippy --manifest-path plugins/agent-state-gix/native/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path plugins/agent-state-gix/native/Cargo.toml
+
+      - name: Build native addon (${{ matrix.target }})
+        shell: bash
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        run: |
+          node plugins/agent-state-gix/scripts/stage-native.mjs --cargo "${{ matrix.cargo_cmd }}" --target "${{ matrix.cargo_target }}" --out "plugins/agent-state-gix/native/index.node"
+
+      - name: Pack PRFC-0027 backing package (${{ matrix.target }})
+        shell: bash
+        run: |
+          mkdir -p "${{ runner.temp }}/gix-target"
+          node plugins/agent-state-gix/scripts/pack-target.mjs --target "${{ matrix.target }}" --binary "plugins/agent-state-gix/native/index.node" --out "${{ runner.temp }}/gix-target" --pack
+
+      - name: Verify Linux native addon loads on glibc 2.28
+        if: matrix.check_glibc
+        shell: bash
+        run: |
+          node scripts/check-native-glibc.mjs --expect 'index.node' "${{ runner.temp }}/gix-target"/*.tgz
+
+      - name: Build facade and verify offline packed install + test suite
+        if: matrix.run_suite
+        shell: bash
+        env:
+          PENGUIN_MUST_RUN: agent-state-gix
+        run: |
+          pnpm --filter @penguinharness/agent-state-gix... build
+          pnpm --filter @penguinharness/agent-state-gitcl build
+          pnpm --filter @prismshadow/penguin-library-workbench... build
+          mkdir -p "${{ runner.temp }}/gix-smoke"
+          pnpm --dir plugins/agent-state-gix pack --pack-destination "${{ runner.temp }}/gix-smoke"
+          mkdir -p "${{ runner.temp }}/gix-offline"
+          npm install --prefix "${{ runner.temp }}/gix-offline" --offline --ignore-scripts --no-audit --no-fund "${{ runner.temp }}/gix-smoke"/*.tgz "${{ runner.temp }}/gix-target"/*.tgz
+          node plugins/agent-state-gix/test/packed.mjs "${{ runner.temp }}/gix-offline/node_modules/@penguinharness/agent-state-gix"
+          pnpm --filter @penguinharness/agent-state-gix test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact || 'agent-state-gix-targets' }}--${{ matrix.target }}
+          path: ${{ runner.temp }}/gix-target/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  collect:
+    name: Collect gix backing packages
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/agent-state-gix/v')
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.artifact || 'agent-state-gix-targets' }}--*
+          path: gix-targets
+          merge-multiple: true
+      - name: List and verify all 8 collected backing packages
+        shell: bash
+        run: |
+          ls -la gix-targets
+          count=$(ls -1 gix-targets/*.tgz | wc -l)
+          if [ "$count" -ne 8 ]; then
+            echo "::error title=Missing gix targets::Expected 8 target backing tarballs, found $count."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact || 'agent-state-gix-targets' }}
+          path: gix-targets/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  release-gix:
+    name: Release agent-state-gix (monthly pre-release)
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-state-gix/v')
+    needs: collect
+    runs-on: ubuntu-latest
+    concurrency:
+      group: monthly-plugin-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Verify tag matches package.json, native/Cargo.toml, and CHANGELOG.md
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gix/v}"
+          PKG_V="$(node -p 'require("./plugins/agent-state-gix/package.json").version')"
+          CRATE_V="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' plugins/agent-state-gix/native/Cargo.toml | head -n 1)"
+          if [ "$PKG_V" != "$V" ] || [ "$CRATE_V" != "$V" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} expects version $V, found package.json=$PKG_V, Cargo.toml=$CRATE_V"
+            exit 1
+          fi
+          node scripts/plugin-changelog.mjs extract plugins/agent-state-gix "$V" --out "${{ runner.temp }}/release-notes.md"
+      - name: Build and pack facade package
+        shell: bash
+        run: |
+          pnpm --filter @penguinharness/agent-state-gix... build
+          mkdir -p release-assets
+          pnpm --dir plugins/agent-state-gix pack --pack-destination "$PWD/release-assets"
+      - name: Download all 8 native backing tarballs
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact || 'agent-state-gix-targets' }}
+          path: release-assets
+      - name: Generate per-package SHA256SUMS
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gix/v}"
+          cd release-assets
+          sha256sum -- *.tgz > "SHA256SUMS.agent-state-gix-${V}"
+          ls -la
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-state-gix-release
+          path: |
+            release-assets/*.tgz
+            release-assets/SHA256SUMS.*
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish to monthly rolling pre-release (plugins/YYYY-MM)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gix/v}"
+          YM="$(date -u +%Y-%m)"
+          MONTHLY_TAG="plugins/${YM}"
+          if ! gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$MONTHLY_TAG"               --repo "$GITHUB_REPOSITORY"               --prerelease               --latest=false               --title "Plugin Releases (${YM})"               --notes "Rolling monthly pre-release collecting independently versioned plugin packages published in **${YM}**."               --target "$GITHUB_SHA"
+          fi
+          gh release upload "$MONTHLY_TAG" release-assets/*.tgz release-assets/SHA256SUMS.*             --repo "$GITHUB_REPOSITORY"             --clobber
+          gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "${{ runner.temp }}/existing-body.md"
+          node scripts/plugin-changelog.mjs merge-monthly             --pkg agent-state-gix             --version "$V"             --tag "$GITHUB_REF_NAME"             --month "$YM"             --notes "${{ runner.temp }}/release-notes.md"             --existing "${{ runner.temp }}/existing-body.md"             --repo "$GITHUB_REPOSITORY"             --out "${{ runner.temp }}/merged-body.md"
+          gh release edit "$MONTHLY_TAG"             --repo "$GITHUB_REPOSITORY"             --prerelease             --latest=false             --notes-file "${{ runner.temp }}/merged-body.md"
+
+  release-gitcl:
+    name: Release agent-state-gitcl (monthly pre-release)
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-state-gitcl/v')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: monthly-plugin-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Verify tag matches package.json and CHANGELOG.md
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
+          PKG_V="$(node -p 'require("./plugins/agent-state-gitcl/package.json").version')"
+          if [ "$PKG_V" != "$V" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} expects version $V, found package.json=$PKG_V"
+            exit 1
+          fi
+          node scripts/plugin-changelog.mjs extract plugins/agent-state-gitcl "$V" --out "${{ runner.temp }}/release-notes.md"
+      - name: Build, test, and pack agent-state-gitcl
+        shell: bash
+        env:
+          PENGUIN_MUST_RUN: agent-state-gitcl
+        run: |
+          pnpm --filter @penguinharness/agent-state-gitcl... build
+          pnpm --filter @penguinharness/agent-state-gitcl test
+          mkdir -p release-assets
+          pnpm --dir plugins/agent-state-gitcl pack --pack-destination "$PWD/release-assets"
+          V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
+          cd release-assets
+          sha256sum -- *.tgz > "SHA256SUMS.agent-state-gitcl-${V}"
+          ls -la
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-state-gitcl-release
+          path: |
+            release-assets/*.tgz
+            release-assets/SHA256SUMS.*
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish to monthly rolling pre-release (plugins/YYYY-MM)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
+          YM="$(date -u +%Y-%m)"
+          MONTHLY_TAG="plugins/${YM}"
+          if ! gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$MONTHLY_TAG"               --repo "$GITHUB_REPOSITORY"               --prerelease               --latest=false               --title "Plugin Releases (${YM})"               --notes "Rolling monthly pre-release collecting independently versioned plugin packages published in **${YM}**."               --target "$GITHUB_SHA"
+          fi
+          gh release upload "$MONTHLY_TAG" release-assets/*.tgz release-assets/SHA256SUMS.*             --repo "$GITHUB_REPOSITORY"             --clobber
+          gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "${{ runner.temp }}/existing-body.md"
+          node scripts/plugin-changelog.mjs merge-monthly             --pkg agent-state-gitcl             --version "$V"             --tag "$GITHUB_REF_NAME"             --month "$YM"             --notes "${{ runner.temp }}/release-notes.md"             --existing "${{ runner.temp }}/existing-body.md"             --repo "$GITHUB_REPOSITORY"             --out "${{ runner.temp }}/merged-body.md"
+          gh release edit "$MONTHLY_TAG"             --repo "$GITHUB_REPOSITORY"             --prerelease             --latest=false             --notes-file "${{ runner.temp }}/merged-body.md"

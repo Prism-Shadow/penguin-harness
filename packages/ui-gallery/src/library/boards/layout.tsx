@@ -3,13 +3,17 @@
  * back and the actions), the card padded and flush, the ruled section, the collapsible section
  * open and folded, the entity header, the navigation list at both densities, an app window's
  * title bar with all three controls, with close alone and with the app's pages to switch between,
- * the sidebar's app list in each of its rows' states, and the dock's start page as tiles at a
- * dock's width and as rows across a bottom band — all from the package.
+ * the sidebar's app list in each of its rows' states (one sounding, one muted), a dock's tab
+ * strip with an app's speaker, the dock's start page as tiles at a dock's width and as rows across
+ * a bottom band, and the update button beside the account in each of its states — all from the
+ * package.
  */
 import { useState } from "react";
 import {
   AgentAvatar,
   APP_ROW_ICON_PX,
+  AppFaviconIcon,
+  appArtOf,
   AppRow,
   AppShell,
   AppWindowBar,
@@ -21,37 +25,41 @@ import {
   CopyButton,
   Count,
   DockPicker,
+  DockTabs,
   EntityHeader,
-  GlyphAppIcon,
   GlyphIcon,
   GroupHeader,
   ICONS,
   ICON_SIZE,
   IconButton,
-  Input,
+  LaunchGlyph,
   ListRow,
   NavList,
   NavRow,
   PageFrame,
   PageHeader,
+  PageSearch,
   ProviderLogo,
   Rail,
   RailItem,
+  RailUpdateButton,
   RuledSection,
   Segmented,
   SidebarAccountButton,
   SidebarFrame,
   SidebarNavArea,
   SidebarSwitcherButton,
+  SidebarUpdateButton,
   Text,
+  UserAvatar,
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
 
 /**
  * The start page's choices, as a conversation's right dock offers them: the App Center, then the
- * panels by their order. Each is its "+" row's glyph on the neutral tile, Session tools included:
- * the start page is the dock's chrome, and only the App Center draws an app's own art.
+ * panels by their order. Each is its "+" row's glyph, bare, Session tools included: only the App
+ * Center draws an app on its tile.
  */
 const LAUNCH = [
   { key: "appCenter", glyph: ICONS.tiles },
@@ -90,6 +98,27 @@ export function LayoutBoard() {
   const [windowPage, setWindowPage] = useState("0");
   const [appsOpen, setAppsOpen] = useState(true);
   const [frontApp, setFrontApp] = useState<string | null>("notes");
+  /** The apps muted on the board: "board" starts muted while silent, "notes" sounds until muted. */
+  const [mutedApps, setMutedApps] = useState<ReadonlySet<string>>(() => new Set(["board"]));
+  const [dockTab, setDockTab] = useState("notes");
+  /** A speaker while the app sounds, the crossed one while it is muted; none while it is silent. */
+  const audioOf = (key: string, sounding: boolean) => {
+    const muted = mutedApps.has(key);
+    if (!muted && !sounding) return {};
+    return {
+      audio: {
+        state: muted ? ("muted" as const) : ("playing" as const),
+        label: muted ? t.appsUnmute : t.appsMute,
+        onToggle: () =>
+          setMutedApps((now) => {
+            const next = new Set(now);
+            if (muted) next.delete(key);
+            else next.add(key);
+            return next;
+          }),
+      },
+    };
+  };
   return (
     <div className="gf-board">
       <BoardGroup title={t.page} aside={t.pageHint}>
@@ -102,15 +131,12 @@ export function LayoutBoard() {
               back={{ label: t.back, onClick: () => {} }}
               actions={
                 <>
-                  <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
-                    <Input
-                      size="sm"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder={t.search}
-                      aria-label={t.search}
-                    />
-                  </div>
+                  <PageSearch
+                    value={query}
+                    onChange={setQuery}
+                    placeholder={t.search}
+                    aria-label={t.search}
+                  />
                   <Button
                     size="sm"
                     variant="primary"
@@ -292,10 +318,32 @@ export function LayoutBoard() {
               <ul aria-label={t.appsGroup} className="space-y-px">
                 {(
                   [
-                    { key: "board", glyph: ICONS.tiles, build: "ready", running: false },
-                    { key: "notes", glyph: ICONS.penLine, build: "ready", running: true },
-                    { key: "build", glyph: ICONS.chip, build: "building", running: false },
-                    { key: "broken", glyph: ICONS.alarmClock, build: "failed", running: false },
+                    // A third party's app with no artwork of its own: the default app icon.
+                    {
+                      key: "board",
+                      art: undefined,
+                      build: "ready",
+                      running: false,
+                    },
+                    {
+                      key: "notes",
+                      art: appArtOf("use-bento-slides/slides"),
+                      build: "ready",
+                      running: true,
+                      sounding: true,
+                    },
+                    {
+                      key: "build",
+                      art: appArtOf("models"),
+                      build: "building",
+                      running: false,
+                    },
+                    {
+                      key: "broken",
+                      art: appArtOf("schedules"),
+                      build: "failed",
+                      running: false,
+                    },
                   ] as const
                 ).map((app) => {
                   const state = app.running
@@ -311,34 +359,53 @@ export function LayoutBoard() {
                     <AppRow
                       key={app.key}
                       appKey={app.key}
-                      icon={<GlyphAppIcon d={app.glyph} size={APP_ROW_ICON_PX} />}
+                      icon={<AppFaviconIcon art={app.art} size={APP_ROW_ICON_PX} />}
                       name={name}
-                      {...(label !== undefined ? { label, hint: label } : {})}
+                      {...(label !== undefined ? { label } : {})}
                       active={frontApp === app.key}
                       running={app.running}
                       build={app.build}
+                      {...audioOf(app.key, "sounding" in app && app.sounding)}
                       menuActions={[
                         {
-                          id: frontApp === app.key ? "minimize" : "restore",
-                          label: frontApp === app.key ? t.appsMinimize : t.appsRestore,
-                          glyph: frontApp === app.key ? ICONS.minus : ICONS.appWindow,
-                          onSelect: () => setFrontApp(frontApp === app.key ? null : app.key),
+                          id: "fullscreen",
+                          label: t.appsFullScreen,
+                          glyph: ICONS.cornersOut,
+                          onSelect: () => setFrontApp(app.key),
                         },
                         {
-                          id: "settings",
-                          label: t.appsSettings,
-                          glyph: ICONS.gear,
+                          id: "reload",
+                          label: t.appsReload,
+                          glyph: ICONS.refresh,
                           onSelect: () => {},
                         },
                       ]}
                       moreLabel={t.appsMore}
+                      closeLabel={t.appsClose}
                       onOpen={() => setFrontApp(app.key)}
+                      onClose={() => setFrontApp(frontApp === app.key ? null : frontApp)}
                     />
                   );
                 })}
               </ul>
             )}
           </div>
+        </div>
+        <span className="lib-caption">{t.appsDockTabs}</span>
+        <div className="lib-box p-2" style={{ width: "22rem", maxWidth: "100%" }}>
+          <DockTabs
+            aria-label={t.appsDockTabs}
+            tabs={(["notes", "board"] as const).map((key) => ({
+              key,
+              label: t.appsRows[key],
+              glyph: <GlyphIcon d={ICONS.appWindow} size={ICON_SIZE.inlineGlyph} />,
+              closeLabel: t.appsClose,
+              ...audioOf(key, key === "notes"),
+            }))}
+            active={dockTab}
+            onSelect={setDockTab}
+            onClose={() => {}}
+          />
         </div>
       </BoardGroup>
       <BoardGroup title={t.launch} aside={t.launchHint}>
@@ -356,7 +423,7 @@ export function LayoutBoard() {
                   choices={LAUNCH.map((choice) => ({
                     key: choice.key,
                     name: t.launchNames[choice.key],
-                    icon: (size) => <GlyphAppIcon d={choice.glyph} size={size} />,
+                    icon: (size) => <LaunchGlyph d={choice.glyph} size={size} />,
                     ...(choice.key === "terminal"
                       ? { hint: `${t.launchNames.terminal} (${t.launchShortcut})` }
                       : {}),
@@ -472,6 +539,48 @@ export function LayoutBoard() {
           </AppShell>
         </div>
       </BoardGroup>
+      <BoardGroup title={t.updateButton} aside={t.updateButtonHint}>
+        <div className="flex flex-wrap items-end gap-6">
+          <div className="flex w-64 flex-col gap-2 rounded-md bg-surface-muted p-2">
+            {UPDATE_STATES.map((state) => (
+              <SidebarAccountButton
+                key={state}
+                avatar={<UserAvatar />}
+                name={t.entityName}
+                expanded={false}
+                onClick={() => {}}
+                aside={
+                  <SidebarUpdateButton
+                    text={t.updateStates[state].text}
+                    sentence={t.updateStates[state].sentence}
+                    busy={state === "downloading" || state === "restarting"}
+                    busyLabel={t.updateBusy}
+                    onClick={() => {}}
+                  />
+                }
+              />
+            ))}
+          </div>
+          <div className="flex flex-col items-center gap-1 rounded-md bg-surface-muted p-2">
+            <RailUpdateButton
+              sentence={t.updateStates.ready.sentence}
+              busy={false}
+              busyLabel={t.updateBusy}
+              onClick={() => {}}
+            />
+            <RailUpdateButton
+              sentence={t.updateStates.downloading.sentence}
+              busy
+              busyLabel={t.updateBusy}
+              onClick={() => {}}
+            />
+            <UserAvatar />
+          </div>
+        </div>
+      </BoardGroup>
     </div>
   );
 }
+
+/** The update button's four states, in the order the update moves through them. */
+const UPDATE_STATES = ["available", "downloading", "ready", "restarting"] as const;

@@ -131,6 +131,39 @@ describe("installSkill / removeSkill", () => {
     }
   });
 
+  it("leaves a Skill that already holds what a reinstall would write untouched, and replaces one that differs in any way", async () => {
+    const skill = {
+      name: "multi",
+      content: "---\nname: multi\n---\nBody\n",
+      files: { "reference/API.md": "# API\n" },
+    };
+    const reinstall = () => installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, skill);
+    const dir = path.dirname(skillMd("multi"));
+    /** The folder's identity on disk: a replace swaps in a new folder, so it changes. */
+    const identity = async () => (await fs.stat(dir, { bigint: true })).ino;
+    await reinstall();
+    const installed = await identity();
+
+    await reinstall();
+    expect(await identity()).toBe(installed);
+
+    // A file the install does not ship goes, as on any reinstall.
+    await fs.writeFile(skillFile("multi", "notes.md"), "mine\n");
+    await reinstall();
+    await expect(fs.access(skillFile("multi", "notes.md"))).rejects.toThrow();
+    const cleaned = await identity();
+    expect(cleaned).not.toBe(installed);
+
+    // So does an edit to a shipped file, and an empty folder left inside.
+    await fs.writeFile(skillFile("multi", "reference/API.md"), "# API (edited)\n");
+    await reinstall();
+    expect(await fs.readFile(skillFile("multi", "reference/API.md"), "utf8")).toBe("# API\n");
+    expect(await identity()).not.toBe(cleaned);
+    await fs.mkdir(skillFile("multi", "empty"));
+    await reinstall();
+    await expect(fs.access(skillFile("multi", "empty"))).rejects.toThrow();
+  });
+
   it("stages the install and leaves no staging directory behind", async () => {
     const skill = stampedSkill("penguin-sdk");
     await install(skill.name, skill.content);

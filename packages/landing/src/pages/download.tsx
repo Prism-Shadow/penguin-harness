@@ -1,13 +1,12 @@
 /** Desktop downloads with platform-first choices and a visible source speed report. */
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import type { ComponentType, SVGProps } from "react";
 import { S } from "../lib/strings";
 import {
   DESKTOP_INSTALLERS,
   DESKTOP_SHA256SUMS,
   GITHUB_LATEST_DOWNLOAD,
-  LINUX_APPIMAGE_CHMOD_CMD,
   OSS_ORIGIN,
   RELEASES_URL,
 } from "../lib/links";
@@ -31,10 +30,8 @@ import type {
   Mirror,
 } from "../lib/download-source";
 import { Section } from "../components/section";
-import { CodeCard } from "../components/code-card";
 import {
   CheckIcon,
-  ChevronDownIcon,
   DownloadIcon,
   ExternalLinkIcon,
   LinuxIcon,
@@ -61,31 +58,6 @@ const RELEASE_MIRROR: Mirror = {
 
 function installerSuffix(file: string): string {
   return file.match(/(\.AppImage|\.dmg|\.exe|\.deb)$/)?.[1] ?? "";
-}
-
-function FaqItem({
-  question,
-  defaultOpen,
-  children,
-}: {
-  question: string;
-  defaultOpen: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <details
-      open={defaultOpen}
-      className="group rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
-    >
-      <summary className="flex cursor-default list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium tracking-tight [&::-webkit-details-marker]:hidden">
-        {question}
-        <ChevronDownIcon className="h-4 w-4 shrink-0 text-gray-400 transition-transform group-open:rotate-180 dark:text-gray-500" />
-      </summary>
-      <div className="border-t border-gray-200 px-4 py-3 text-sm leading-6 text-gray-600 dark:border-gray-800 dark:text-gray-400">
-        {children}
-      </div>
-    </details>
-  );
 }
 
 export function formatSpeed(bytesPerSecond: number): string {
@@ -335,22 +307,7 @@ export function DownloadPage() {
         </p>
       </div>
 
-      <div className="mx-auto mt-14 max-w-3xl">
-        <h3 className="text-center text-base font-semibold tracking-tight">
-          {S.download.faq.title}
-        </h3>
-        <p className="mt-1 text-center text-sm leading-6 text-gray-600 dark:text-gray-400">
-          {S.download.faq.intro}
-        </p>
-        <div className="mt-4 flex flex-col gap-3 text-left">
-          <FaqItem question={S.download.faq.linux.question} defaultOpen={detected === "linux"}>
-            <p>{S.download.faq.linux.answer}</p>
-            <CodeCard code={LINUX_APPIMAGE_CHMOD_CMD} label="shell" className="mt-2" />
-          </FaqItem>
-        </div>
-      </div>
-
-      <div className="mx-auto mt-10 max-w-4xl text-center">
+      <div className="mx-auto mt-6 max-w-4xl text-center">
         <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">
           {S.download.cliHint}{" "}
           <Link to="/#quickstart-install" className={textLink}>

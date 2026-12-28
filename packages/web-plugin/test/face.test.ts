@@ -10,7 +10,7 @@
  * - A plugin's error codes are found in the language on screen; a code no table carries is not.
  * - The testing stand-in sends a plugin's request through the global fetch as JSON, throws the
  *   API error the server named and words it with the plugin's own text for that code, and
- *   records the toast, the Settings request and the dock opening it cannot show.
+ *   records the toast, the Settings request, the dock opening and the download it cannot show.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -19,9 +19,13 @@ import {
   defineStrings,
   openPanel,
   requestSettings,
+  retryDownload,
+  revealDownload,
+  startDownload,
   subscribeUserEvents,
   toastApiError,
   toneInk,
+  useFormatMoney,
   webLocale,
 } from "../src/index";
 import { contributedErrorText, provideWebHost, setWebLocale, type WebHost } from "../src/host";
@@ -65,10 +69,20 @@ function standInHost(calls: unknown[][]): WebHost {
     formatRelativeShort: (iso) => iso,
     formatRelativeLong: (iso) => iso,
     formatBytes: (bytes) => String(bytes),
+    useFormatMoney: () => (usd) => `money ${usd}`,
     subscribeUserEvents: (listener) => {
       calls.push(["subscribeUserEvents", typeof listener]);
       return () => undefined;
     },
+    startDownload: async (request) => {
+      calls.push(["startDownload", request]);
+      return "download-1";
+    },
+    useDownload: () => null,
+    retryDownload: async (id) => {
+      calls.push(["retryDownload", id]);
+    },
+    revealDownload: record("revealDownload"),
     toneInk: tones,
     toneSurface: tones,
     toneDot: tones,
@@ -89,10 +103,17 @@ describe("the face's host abilities", () => {
     openPanel("board", "bottom");
     const unsubscribe = subscribeUserEvents(() => undefined);
     expect(typeof unsubscribe).toBe("function");
+    expect(useFormatMoney()(1.5)).toBe("money 1.5");
+    expect(await startDownload({ url: "/api/board.zip", name: "board.zip" })).toBe("download-1");
+    await retryDownload("download-1");
+    revealDownload("download-1");
     expect(calls).toEqual([
       ["apiFetch", "/api/board", { method: "POST", body: { a: 1 } }],
       ["openPanel", "board", "bottom", undefined],
       ["subscribeUserEvents", "function"],
+      ["startDownload", { url: "/api/board.zip", name: "board.zip" }],
+      ["retryDownload", "download-1"],
+      ["revealDownload", "download-1"],
     ]);
     expect(new HostApiError(409, "busy", "x") instanceof ApiError).toBe(true);
     expect(toneInk.danger).toBe("d");
@@ -167,10 +188,12 @@ describe("the testing stand-in host", () => {
     toastApiError(failed);
     requestSettings({ section: "board" });
     openPanel("board");
+    expect(await startDownload({ url: "/api/board.zip", name: "board.zip" })).toBe("download-1");
     expect(record).toEqual({
       toasts: ["The board is locked."],
       settings: ["board"],
       panels: ["board"],
+      downloads: [{ url: "/api/board.zip", name: "board.zip" }],
     });
     expect(toneInk.danger).toBe("tone-danger");
   });

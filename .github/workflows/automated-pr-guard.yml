@@ -1,0 +1,55 @@
+# Flags pull requests that look like unsupervised automated submissions: an outside author
+# closing someone else's issue without having said a word on it, while opening pull requests
+# across many other repositories in the same week. The rules live in
+# .github/scripts/automated-pr-guard.mjs; maintainers exempt an account in
+# .github/automated-pr-allowlist.txt, or one pull request with the human-verified label.
+#
+# pull_request_target runs with this repository's token, so this workflow must never check out
+# or run the pull request's code: it checks out the base branch's .github directory only and
+# reads everything else through the GitHub API.
+name: Automated PR guard
+
+on:
+  pull_request_target:
+    types: [opened, reopened, edited, synchronize]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: automated-pr-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  # Auto-close is on: a flagged pull request gets the "AI generated" label, the comment and a
+  # close. Set "true" to test the rules label-only (label and job summary, no comment, no close).
+  DRY_RUN: "false"
+  # Fan-out: the author opened at least FANOUT_MIN_PRS pull requests across at least
+  # FANOUT_MIN_REPOS other repositories in the FANOUT_DAYS days before this one.
+  FANOUT_MIN_PRS: "5"
+  FANOUT_MIN_REPOS: "3"
+  FANOUT_DAYS: "7"
+
+jobs:
+  guard:
+    # Only outside authors on forks can match; skip the rest without starting a runner step.
+    if: >-
+      github.event.pull_request.head.repo.full_name != github.repository &&
+      contains(fromJSON('["NONE", "FIRST_TIME_CONTRIBUTOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      # The base branch's copy (the default ref under pull_request_target), never the PR head.
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const { readFile } = await import("node:fs/promises");
+            const root = process.env.GITHUB_WORKSPACE;
+            const { run } = await import(`${root}/.github/scripts/automated-pr-guard-run.mjs`);
+            const allowlistText = await readFile(`${root}/.github/automated-pr-allowlist.txt`, "utf8");
+            await run({ github, context, core, env: process.env, allowlistText });

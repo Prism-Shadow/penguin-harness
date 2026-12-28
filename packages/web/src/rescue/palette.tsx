@@ -115,8 +115,8 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
     [],
   );
   const toggleShortcut = useShortcutLabel("palette.toggle");
-  const { desktopMode, sessionVia } = useAuth();
-  const newWindow = offersNewWindow({ desktopMode, sessionVia });
+  const { sessionVia } = useAuth();
+  const newWindow = offersNewWindow({ sessionVia });
 
   const { user } = useAuth();
   const isAdmin = user?.isAdmin === true;

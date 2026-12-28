@@ -25,10 +25,13 @@
  * Moved from the server's services (services+http+cli restack S14) with the archive DTOs; the
  * server keeps the routes and re-exports the shapes.
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { SessionCategory, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import { isPageSource } from "@prismshadow/amsp";
 import type { SessionSource } from "@prismshadow/amsp";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { SessionIndex, SessionInfo, SessionStatus } from "./session.js";
 import type { ProjectSummary, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
@@ -40,113 +43,30 @@ import {
   isTempWorkspace,
   matchesWorkspaceGroup,
 } from "@prismshadow/penguin-library-workspace/workspace-group";
-
-/**
- * The archive page's source filter: `user` is a conversation archived by hand (source
- * `user`, or a row whose Trace has not been read yet); the other three are what a program
- * opened. `subagent` and `company` Sessions are never archived, so never listed.
- */
-export type ArchivedSessionSource = "user" | "api" | "schedule" | "cli" | "workbench";
-
-/** Query of GET /api/me/archived-sessions/groups, and the part every archive query shares. */
-export interface ArchivedSessionsQuery {
-  /** Case-insensitive substring of the title (the DB title, else the Trace's first-prompt title); at most 200 characters. */
-  q?: string;
-  source?: ArchivedSessionSource;
-  /** One Project the user can open (404 `project_not_found` otherwise); absent = every Project they own or are a member of. */
-  projectId?: string;
-}
-
-/** Query of GET /api/me/archived-sessions: one group's page, newest activity first. */
-export interface ArchivedSessionsRowsQuery extends ArchivedSessionsQuery {
-  projectId: string;
-  /** The group's `workspace` (a path, or `temp`). */
-  workspace: string;
-  /** 1–100. */
-  limit: number;
-  /** `<lastActiveAt>,<sessionId>` of the last row held, as the Session list's cursor. */
-  before?: string;
-  /** The group's machine (`ArchivedSessionGroup.machineId`): the page is read from it. */
-  machineId?: string;
-}
-
-/**
- * Which servers' groups GET /api/me/archived-sessions/groups answers with: `here` this server's
- * alone, never waiting on a machine; `machines` the machines' alone. Absent: both, in one answer.
- * The Web App asks the two apart, so a machine that answers nothing never holds this server's.
- */
-export type ArchivedSessionGroupServers = "here" | "machines";
-
-/** One group of the archive page: one Workspace of one Project, on this server or on one machine. */
-export interface ArchivedSessionGroup {
-  projectId: string;
-  projectName: string;
-  /** The Workspace path, as the sidebar groups it; `temp` for the merged temporary Workspaces. */
-  workspace: string;
-  /** Archived Sessions in the group matching the query. */
-  count: number;
-  /** The newest `lastActiveAt` in the group — the order the groups come in, newest first. */
-  latest: string;
-  /** The machine the group's Sessions live on (its own id); absent on this server's groups. */
-  machineId?: string;
-  /** That machine's ssh alias, for the group's header. */
-  machineAlias?: string;
-  /** That machine's own time when it counted the group: a batch on the whole group passes it as `until`. */
-  asOf?: string;
-}
-
-/** GET /api/me/archived-sessions/groups. */
-export interface ArchivedSessionGroupsResponse {
-  groups: ArchivedSessionGroup[];
-  /** Sum of the groups' counts. */
-  total: number;
-  /**
-   * The server's time when these counts were taken (ISO). A group's batch passes it as its
-   * filter's `until`, so it acts on the Sessions the count saw and on none that came after.
-   */
-  asOf: string;
-  /** Machines the user's Projects use whose archive could not be read (not connected, or no answer). */
-  unreachable?: Array<{ machineId: string; alias: string }>;
-}
-
-/** GET /api/me/archived-sessions. */
-export interface ArchivedSessionsResponse {
-  /** `title` falls back to the Trace's first-prompt title when the row has none. */
-  sessions: SessionInfo[];
-  hasMore: boolean;
-}
-
-/**
- * What an archive-page batch acts on: explicit ids (1–500), or every archived row a filter
- * matches — on this server, or with `machineId` on that machine (the filter then names its Project).
- */
-export type ArchivedSessionsBatch = (
-  { sessionIds: string[] } | { filter: ArchivedSessionsBatchFilter }
-) & { machineId?: string };
-
-/** A batch's filter: the archive query, one group's Workspace, and the snapshot it was counted at. */
-export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
-  workspace?: string;
-  /**
-   * The groups response's `asOf` the user acted on (ISO): only Sessions archived by then and
-   * not active since are acted on, so one archived or run after the count is left alone.
-   */
-  until?: string;
-  /** Sessions left out although the filter matches them — rows unticked after Select all (1–500). */
-  exclude?: string[];
-}
-
-/** POST /api/me/archived-sessions/unarchive and /delete. */
-export interface ArchivedSessionsBatchResponse {
-  /**
-   * Sessions acted on. Unarchive counts only the ones that were archived. Delete counts every
-   * named one; a filter's delete leaves a running Session alone (it is not aborted) and does not
-   * count it.
-   */
-  done: number;
-  /** Ids that name nothing the user can open (the ids form only; a filter never reports any). */
-  missing: string[];
-}
+import type {
+  ArchivedSessionGroup,
+  ArchivedSessionGroupServers,
+  ArchivedSessionGroupsResponse,
+  ArchivedSessionSource,
+  ArchivedSessionsBatch,
+  ArchivedSessionsBatchFilter,
+  ArchivedSessionsBatchResponse,
+  ArchivedSessionsQuery,
+  ArchivedSessionsResponse,
+  ArchivedSessionsRowsQuery,
+} from "./contract.js";
+export type {
+  ArchivedSessionGroup,
+  ArchivedSessionGroupServers,
+  ArchivedSessionGroupsResponse,
+  ArchivedSessionSource,
+  ArchivedSessionsBatch,
+  ArchivedSessionsBatchFilter,
+  ArchivedSessionsBatchResponse,
+  ArchivedSessionsQuery,
+  ArchivedSessionsResponse,
+  ArchivedSessionsRowsQuery,
+} from "./contract.js";
 
 /** What the archive page reaches. */
 export interface ArchivedSessionsDeps {
@@ -164,13 +84,16 @@ export interface ArchivedSessionsDeps {
   };
   /** The Trace index's per-Session facts: the first-prompt title of a row that has none. */
   traceStore: Pick<TraceIndexStore, "listSessionsByAgent">;
-  /** Deletes one Session the way DELETE /api/sessions/:id does (children and events included). */
-  deleteSession(row: SessionRow): Promise<void>;
+  /**
+   * Deletes one Session the way DELETE /api/sessions/:id does (children and events included);
+   * resolves with the entries the OS refused to remove.
+   */
+  deleteSession(row: SessionRow): Promise<SkippedPath[]>;
   /** A Session's run status: a filter's delete leaves a running one alone. */
   statusOf(sessionId: string): SessionStatus;
   notifyProjectUsers(projectId: string, event: SessionServiceEvent): void;
   /** The clock the keep mark and the groups' `asOf` are read from (tests pin it). */
-  now?: () => string;
+  clock?: Clock;
   /**
    * The machines a Project uses, as an admin's page asks them. Absent: this server lists its own
    * Sessions only.
@@ -272,7 +195,7 @@ export class ArchivedSessionsService {
   constructor(private readonly deps: ArchivedSessionsDeps) {}
 
   private now(): string {
-    return this.deps.now?.() ?? new Date().toISOString();
+    return (this.deps.clock ?? systemClock).now().toISOString();
   }
 
   /**
@@ -509,15 +432,16 @@ export class ArchivedSessionsService {
     const { rows, missing } = await this.resolve(caller, target);
     const named = "sessionIds" in target;
     let done = 0;
+    const skipped: SkippedPath[] = [];
     for (const row of rows) {
       const current = this.deps.sessions.findById(row.sessionId);
       if (current !== null) {
         if (!named && this.deps.statusOf(current.sessionId) !== "idle") continue;
-        await this.deps.deleteSession(current);
+        skipped.push(...(await this.deps.deleteSession(current)));
       }
       done += 1;
     }
-    return { done, missing };
+    return skipped.length > 0 ? { done, missing, ...skippedPaths(skipped) } : { done, missing };
   }
 
   /**

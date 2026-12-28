@@ -203,7 +203,7 @@ test("compaction mid-turn: the reply's stats line is still reachable by hovering
  * usage and duration never fold into it; but history rebuild has no idle signal, so that round
  * still looks open — compaction's Token, cost, and elapsed time would get folded wholesale into
  * the previous round. The symptom: the same reply's stats look fine at first, then after a
- * reload they flip from "260 tokens · $0.0012 · 401ms" to "510 · $0.0020 · 1.7s".
+ * reload they flip from "260 tokens · $0.001 · 401ms" to "510 · $0.002 · 1.7s".
  *
  * The unit test (stream-model) locks down the message sequence, but it can't lock down whether
  * a real `/compact` actually emits compaction_begin.reason === manual — that's exactly what the

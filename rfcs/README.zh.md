@@ -1,6 +1,6 @@
 # 设计 RFC（PRFC）
 
-这个目录是 PenguinHarness 的设计 RFC 面：一份文档记一个设计决定，文件名 `PRFC-NNNN-slug.md`。这里的每份文档都迁自设计仓库 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design)（同名文件居其 `rfcs/` 目录下）。迁移按两种状态全收：已落地于设计仓默认分支的文档，与仍被 open 或 draft 设计 PR 携带的草案。已落地的文档在这个目录里；每份草案随它自己的 PR 进来，在那之前索引行只写文件名、不带链接。
+这个目录是 PenguinHarness 的设计 RFC 面：一份文档记一个设计决定，文件名 `PRFC-NNNN-slug.md`。已落地的文档直接保存在本目录；尚未合入的 Open / Draft 草案随各自 PR 存在，并在站内索引里链向对应 GitHub PR。
 
 [English](README.md)
 
@@ -18,7 +18,7 @@
 
 每份文档保留标题行（`# PRFC-NNNN …`）、元数据列表与正文；节名沿用 Rust RFC 模板（[TEMPLATE.md](TEMPLATE.md)）。每份 RFC 是一对——`PRFC-NNNN-slug.md` 英文与 `PRFC-NNNN-slug.zh.md` 中文，同一份设计的两语版本——两个文件顶部各有语言链接，可在两者之间切换；下面的索引链到英文文件。
 
-- **头部只写不会变的事**：`Feature Name`、`Start Date`，可选的 `Related`（相关 RFC）。不写 PR 条目、不写 `Rev` 行、不写来源标记；CI 会拒绝它们。
+- **头部只写不会变的事**：`Feature Name`、`Start Date`、`Category`（分类路径如 `Harness / Agent` 或另一个 RFC 编号如 `PRFC-0003`；未分类的 RFC 会被 CI 拒绝），以及可选的 `Related`（相关 RFC）。不写 PR 条目、不写 `Rev` 行、不写来源标记；CI 会拒绝它们。
 - **`## Invariants` 可选**（[PRFC-0022](PRFC-0022-rfc-invariant.zh.md)）：没有必须一直成立的性质的文档省略这一节。
 - **每份文档以 `## Changes` 收尾**：每次修订记为一个 SemVer `### vX.Y.Z` 标题，自 `v1.0.0` 起；中文版记录同样的版本。
 
@@ -27,12 +27,12 @@
 RFC 页面在正文之上显示三项信息，都不写在文档里：
 
 - **当前版本**——`## Changes` 下最高的 `### vX.Y.Z`。
-- **相关 PR**——每个修改该文档、带 `request-for-comments` 标签的 PR。PR 修改 `rfcs/PRFC-NNNN-*.md` 时，工作流自动打上已有的 `request-for-comments` 标签。
+- **相关 PR**——每个修改该文档、带 `request-for-comments`（新 RFC）或 `rfc-revision`（已有 RFC 修订）标签的 PR。工作流会自动按文件变更类型二选一打标，两者互斥，不会同时出现在同一个 PR 上。
 - **更新时间**——这些 PR 中最近一次开启或合并到 `main` 的日期；关闭而未合并的 PR 不计。
 
 修改文档正文要提升版本；只改头部不需要。
 
 ## 编号
 
-编号与文件名原样沿用设计仓。`0013` 号已退役：HMR RFC 曾以 PRFC-0013 起草，落地前改号为 PRFC-0002。
+运行 `pnpm --filter @prismshadow/penguin-landing exec artspec allocate-rfc` 获取已落地 RFC 与 **OPEN** 状态 `request-for-comments` PR 之外的第一个未使用 4 位编号（已关闭未合并的 PR 不占号）。如果两个 Open PR 撞号，**PR 号更小的一方胜出**；在另一方分支运行 `artspec allocate-rfc --fix` 即可自动重新编号。
 

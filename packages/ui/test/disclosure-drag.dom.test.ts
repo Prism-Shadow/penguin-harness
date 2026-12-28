@@ -37,6 +37,22 @@ describe("an InfoPopover", () => {
     expect(button.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("uses the new trigger coordinates on the first open after a resize", async () => {
+    const button = await trigger();
+    const rect = vi.spyOn(button, "getBoundingClientRect");
+    const panel = () => document.querySelector<HTMLElement>('[role="tooltip"]')!;
+    rect.mockReturnValue(new DOMRect(540, 260, 13, 13));
+    await act(async () => button.click());
+    expect(panel().style.top).toBe("277px");
+
+    await fire(window, new Event("resize"));
+    expect(panel()).toBeNull();
+    rect.mockReturnValue(new DOMRect(330, 194, 13, 13));
+    await act(async () => button.click());
+    expect(panel().style.left).toBe("330px");
+    expect(panel().style.top).toBe("211px");
+  });
+
   it("pins open on a click, and opens nothing on focus alone", async () => {
     const button = await trigger();
     await act(async () => {

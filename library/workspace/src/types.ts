@@ -1,10 +1,8 @@
 /**
- * The workspace domain's API vocabulary: the Files panel's list/search/write/move/create/stat
- * shapes and the file-content read the preview and download serve. Moved from the server's
- * api/types.ts and workspace-files-service.ts so the contract lives beside its implementation
- * (services+http+cli restack S4). One package, no server dependencies — packages/server
- * imports these; nothing here imports the server.
+ * The workspace domain's browser-safe wire DTOs: Files panel list/search/write/move/create/stat,
+ * directory picker shapes, and directory-skill discovery shapes.
  */
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
 
 /** Workspace file entry (Files tab). */
 export interface WorkspaceFileEntry {
@@ -107,30 +105,76 @@ export interface FilesStatResponse {
   existing: string[];
 }
 
-export interface WorkspaceFileContent {
-  data: Buffer;
-  fileName: string;
-  contentType: string;
-  /**
-   * Which kind of scriptable document this is, or false. Both kinds would execute scripts if
-   * a browser rendered them as a same-origin document, but they need different inline
-   * handling: `"html"` falls back to plain text, while `"svg"` keeps its real type so an
-   * `<img>` can render it (an image never runs the SVG's scripts) and is served with a
-   * sandbox CSP so a direct navigation to it stays inert. See the file-content routes.
-   */
-  scriptable: "html" | "svg" | false;
-  /** True when a bounded preview returned only the beginning of the file. */
-  truncated?: boolean;
-  /** The file's version at the moment it was read — the service module's `fileVersion` computes it. */
+/**
+ * One Skill found in a picked directory: structurally matches `SkillMetadataItem` (from
+ * `@prismshadow/penguin-library-plugin/types`) plus which layout it came from, declared locally
+ * to avoid a `workspace -> plugin -> session -> workspace` dependency cycle.
+ */
+export interface DirectorySkillItem {
+  /** Skill directory name (the identity key for install / uninstall / Prompt addressing). */
+  name: string;
+  description: string;
+  /** Short description for frontend display (frontmatter short_description, optional; falls back to description if missing). */
+  shortDescription?: string;
+  shortDescriptionZh?: string;
+  /** The `icon.<ext>` in the skill's directory, served at `GET …/dir-skills/icon`. */
+  icon?: IconRef;
+  /** The skill's own dated version (`YYYY.MM.DD.N`, frontmatter version; legacy `YYYY-MM-DD.N` is accepted and returned unchanged); empty string when absent or malformed. */
   version: string;
+  /** The npm version of the plugin the skill came with; absent for directory-discovered skills. */
+  pluginVersion?: string;
+  /** `.agents/skills` or `.claude/skills` — shown so the origin of an offered Skill is visible. */
+  source: string;
 }
-export interface WorkspaceFileReadOptions {
-  /** Return at most this many bytes. Used for bounded text previews. */
-  maxBytes?: number;
+
+export interface DirectorySkillsResponse {
+  /** Absolute path that was scanned (realpath). */
+  path: string;
+  /** Installable Skills found under the directory's Skill layouts; empty when it carries none. */
+  skills: DirectorySkillItem[];
 }
-/** One existing file from a batch existence check, with the time it was last written. */
-export interface WorkspaceFileStat {
-  /** The path as it was asked for, not its canonical form. */
-  rel: string;
-  mtimeMs: number;
+
+/** Server directory browsing (the Workspace picker): starts from the home directory by default, can navigate up to the root. */
+export interface DirEntryInfo {
+  name: string;
+  /** Absolute path of this entry (a folder's can be submitted directly as a Workspace). */
+  path: string;
+  /**
+   * `file` for anything that is not a folder (a symlink counts as what it points to). Absent
+   * means a folder: a machine listed over ssh reports folders only.
+   */
+  kind?: "dir" | "file";
+  /** Last modification, epoch milliseconds; absent when unknown (listings over ssh, an entry stat could not reach). */
+  mtime?: number;
+  /** Hidden by the machine's own rules beyond the dot-name convention (Windows hidden/system attribute). */
+  hidden?: true;
+}
+/** A storage location the machine offers beside its folders: a Windows drive, a macOS volume, a Linux root or mount. */
+export interface DirLocation {
+  /** Absolute path it opens (`C:\\`, `/`, `/Volumes/USB`, `/media/me/USB`, `/mnt/c`). */
+  path: string;
+  kind: "drive" | "removable" | "network" | "optical" | "volume" | "root";
+  /** The machine's own name for it (volume label, volume name, share `\\nas\media`, WSL `C:`); absent when none. */
+  label?: string;
+}
+/** The platform's standard folders as that machine resolves them; only those that exist. */
+export interface DirStandardFolders {
+  desktop?: string;
+  documents?: string;
+  downloads?: string;
+  pictures?: string;
+}
+export interface DirListResponse {
+  /** Absolute path of the current directory (realpath). */
+  path: string;
+  /** Absolute path of the parent directory; null when already at the root. */
+  parent: string | null;
+  /** Entries sorted by name, hidden ones included (the picker drops them). */
+  entries: DirEntryInfo[];
+  /** The listed machine's `process.platform`; absent for a machine listed over ssh. */
+  platform?: string;
+  /** Home request with `places=1` only. */
+  standardFolders?: DirStandardFolders;
+  /** Home request with `places=1` only, in the order the sidebar lists them. */
+  locations?: DirLocation[];
 }

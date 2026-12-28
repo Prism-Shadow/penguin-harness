@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     "src/index.ts",
     "src/trace.ts",
+    "src/types.ts",
     "src/repos/index.ts",
     "src/repos/trace-index.ts",
     "src/ports.ts",
@@ -24,6 +25,7 @@ export default defineConfig({
     "src/routes.ts",
     "src/context-breakdown.ts",
     "src/session-history.ts",
+    "src/stream-image.ts",
     "src/history-lines.ts",
     "src/history-stream.ts",
     "src/harness-history.ts",

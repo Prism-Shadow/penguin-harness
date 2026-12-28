@@ -138,7 +138,7 @@ export interface PluginConfigActionResult {
 }
 
 /** What the settings page reads and writes. */
-@Interface("@prismshadow/penguin-server#PluginConfigAdmin")
+@Interface()
 export abstract class PluginConfigAdmin {
   /** Every declared group, in order, with its live notices; values masked. */
   abstract describe(): PluginConfigEntry[];

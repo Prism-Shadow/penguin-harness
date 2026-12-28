@@ -1,5 +1,6 @@
 # Adding the ci:full label to an open pull request triggers a full cross-platform CI pass
-# without letting unrelated PR label edits cancel or restart active CI runs.
+# without letting unrelated PR label edits cancel or restart active CI runs. The pull request's
+# own CI tests on Linux alone; the label is how it asks for macOS and Windows before merging.
 name: CI (ci:full label)
 
 on:
@@ -20,4 +21,5 @@ jobs:
     with:
       ref: ${{ github.event.pull_request.head.sha }}
       full: true
+      platforms: all
     secrets: inherit

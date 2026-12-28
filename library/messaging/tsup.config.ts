@@ -38,6 +38,7 @@ export default defineConfig({
     "src/scan-flow.ts",
     "src/scan-routes.ts",
     "src/task-attachments.ts",
+    "src/upload-staging.ts",
     "src/telegram-api.ts",
     "src/telegram-connector.ts",
     "src/telegram-html.ts",

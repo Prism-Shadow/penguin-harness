@@ -65,7 +65,7 @@ export interface TaskTokens {
   /** The Tokens the provider counted: what a price is computed from. */
   total: number;
   requests: number;
-  /** The Session's price in the account's currency; null while any of its requests is unpriced. */
+  /** The Session's price in USD; null while any of its requests is unpriced. */
   cost: number | null;
 }
 
@@ -131,4 +131,20 @@ export interface TaskTreeResponse {
   tokens: TaskTokens;
   /** Total number of idle sessions across the caller's Projects (before any `idleLimit` cap). */
   idleTotal?: number;
+  /**
+   * Whether this server samples CPU and memory — the plugin's `collectSystemUsage` setting, off
+   * by default — and whether the caller may turn it on (an administrator). While it is off every
+   * figure is null. Absent from a server older than the setting, which sampled wherever it could.
+   */
+  systemUsage?: TaskSystemUsage;
 }
+
+/** The task manager's system-usage collection, as the caller sees it. */
+export interface TaskSystemUsage {
+  collecting: boolean;
+  canChange: boolean;
+}
+
+/** The plugin's settings group (Settings › Plugins › Task Manager) and its one field. */
+export const TASK_MANAGER_SETTINGS_GROUP = "task-manager";
+export const COLLECT_SYSTEM_USAGE_FIELD = "collectSystemUsage";

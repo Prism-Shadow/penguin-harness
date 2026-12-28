@@ -14,12 +14,16 @@
  * - Given a member (not an admin), nothing is read and the account is settled at once.
  * - Given an answer a request already brought (every machines POST answers with the list), the
  *   account takes it without reading again.
+ * - Given the reader coming back — the page shown again, the window focused, the network back —
+ *   the list is read again, once for the burst; a page going into the background reads nothing.
+ * - Given a machine whose next attempt was due and nothing said since, the list is read again —
+ *   once for that moment, however often the answer still names it — and again for the next one.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import type { MachineInfo, MachinesResponse, MeResponse } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { mount, run, settle, unmountAll } from "./helpers/dom";
+import { mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const PROJECTS = ["alpha", "beta"] as const;
@@ -47,6 +51,39 @@ function machineList(alias: string): MachinesResponse {
     root: "~/.penguin/data",
   };
   return { machines: [machine], imageVersion: "0.2.16", job: null, jobs: [] };
+}
+
+/** `list`, its machine being brought back by the server: its next attempt due at `nextAt`. */
+function reconnecting(list: MachinesResponse, nextAt: number): MachinesResponse {
+  const [machine] = list.machines;
+  return {
+    ...list,
+    machines: [
+      {
+        ...machine!,
+        connection: null,
+        reconnect: {
+          since: new Date(nextAt - 60_000).toISOString(),
+          attempts: 2,
+          maxAttempts: 5,
+          nextAt: new Date(nextAt).toISOString(),
+          lastError: "office did not answer.",
+          diagnosis: null,
+        },
+      },
+    ],
+  };
+}
+
+/** Lets `ms` of real time pass inside `act`, then settles what it set off. */
+async function pass(ms: number): Promise<void> {
+  await run(() => new Promise((resolve) => setTimeout(resolve, ms)));
+}
+
+/** Sets what the page reports as its visibility, and tells it, as the browser does. */
+async function showPage(state: "visible" | "hidden"): Promise<void> {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  await run(() => document.dispatchEvent(new Event("visibilitychange")));
 }
 
 /**
@@ -204,6 +241,47 @@ describe("the machines account", () => {
     await account.changed();
     expect(server.reads()).toEqual([]);
     expect(account.shown()).toBe("settled —");
+  });
+
+  it("reads again when the reader comes back, once for a burst of returns; going away reads nothing", async () => {
+    const server = machinesServer();
+    const account = await mountAccount();
+    expect(server.reads()).toHaveLength(1);
+    try {
+      await showPage("hidden");
+      await pass(400);
+      expect(server.reads()).toHaveLength(1);
+
+      server.lists.alpha = machineList("alpha-box-back");
+      await showPage("visible");
+      await run(() => {
+        window.dispatchEvent(new Event("focus"));
+        window.dispatchEvent(new Event("online"));
+      });
+      await pass(400);
+      expect(server.reads()).toHaveLength(2);
+      expect(account.shown()).toBe("settled alpha-box-back");
+    } finally {
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    }
+  });
+
+  it("reads again once a machine's next attempt was due with nothing said since — once per moment", async () => {
+    const server = machinesServer();
+    // The page was away: the attempt it would count down to was due ten seconds ago.
+    server.lists.alpha = reconnecting(machineList("alpha-box"), Date.now() - 10_000);
+    const account = await mountAccount();
+    await waitFor(() => server.reads().length === 2);
+    // The server still names that moment (its timer is late): it is not asked again for it.
+    await pass(100);
+    expect(server.reads()).toHaveLength(2);
+
+    // The next attempt, also due, is a moment of its own.
+    server.lists.alpha = reconnecting(machineList("alpha-box"), Date.now() - 5_000);
+    await account.changed();
+    await waitFor(() => server.reads().length === 4);
+    await pass(100);
+    expect(server.reads()).toHaveLength(4);
   });
 
   it("takes the list a request already brought without reading again", async () => {

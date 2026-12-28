@@ -5,8 +5,7 @@
  * This is a different question from isDesktopShellWindow (lib/account-menu), which asks
  * whether the page may drive the shell around it and is answered by the session, because the
  * server enforces it. What the renderer is decides only how the page itself may behave, and
- * the session cannot answer it: in attach mode the shell's window is signed in to a server
- * that was not started in desktop mode (`desktopMode` false, whatever `sessionVia` says), yet
+ * the session cannot answer it: a shell window on the login page holds no session at all, yet
  * it is still an Electron window — one with no popup blocker, whose shell refuses every blank
  * window.
  *

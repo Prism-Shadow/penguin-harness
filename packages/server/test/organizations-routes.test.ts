@@ -32,7 +32,7 @@ import type {
 } from "../src/api/types.js";
 import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
-import type { OrganizationService } from "../src/runtime/organization/service.js";
+import type { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
 import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

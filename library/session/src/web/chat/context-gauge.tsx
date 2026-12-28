@@ -65,6 +65,12 @@
  * Esc / a scroll that moves the ring itself / resize — the message list scrolling under a
  * streaming reply leaves it open. It opens upward on its own: the composer sits at the bottom of
  * the page, so there is never room below.
+ *
+ * It sits on the `menu` layer, not `popover`, because it stays open under the confirmation it
+ * opens: a popover paints over every dialog, so on that layer the panel covered the dialog's
+ * field and its Save button wherever the two met (a narrow window, a phone's bottom sheet). On
+ * `menu` the dialog's scrim covers it like the rest of the page; nothing it opens is a menu or a
+ * picker that has to clear a dialog.
  */
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -263,7 +269,7 @@ export function ContextGauge({
               maxWidth: PANEL_MAX_WIDTH,
               maxHeight: PANEL_MAX_HEIGHT,
             }}
-            className="anim-pop z-popover overflow-y-auto rounded-md border border-gray-200 bg-white p-3 text-xs shadow-lg dark:border-gray-700 dark:bg-gray-900"
+            className="anim-pop z-menu overflow-y-auto rounded-md border border-gray-200 bg-white p-3 text-xs shadow-lg dark:border-gray-700 dark:bg-gray-900"
           >
             <ContextPanel
               sessionId={sessionId}

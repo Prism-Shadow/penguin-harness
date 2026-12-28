@@ -1,3 +1,4 @@
+import type { SessionMemoryScope } from "@prismshadow/penguin-library-agent/types";
 import type {
   AdminPasswordResetRequest,
   AdminUserCreateRequest,
@@ -101,6 +102,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   OrganizationCreateRequest,
   OrganizationDeleteResponse,
   OrganizationDetail,
@@ -151,6 +154,7 @@ import type {
   PluginModuleRequestsResponse,
   PluginLibraryResponse,
   PluginUninstallResponse,
+  PluginDataResponse,
   PrefsResponse,
   ProjectCreateRequest,
   ProjectCreateResponse,
@@ -158,6 +162,7 @@ import type {
   ProjectsResponse,
   ProjectUpdateRequest,
   ProjectUpdateResponse,
+  ProjectDeleteResponse,
   QQBindingPutRequest,
   QQBindingResponse,
   QQScanPollResponse,
@@ -190,6 +195,7 @@ import type {
   SessionCreateResponse,
   SessionForkRequest,
   SessionForkResponse,
+  SessionDeleteResponse,
   SessionPatchRequest,
   SessionProcessesResponse,
   SessionResponse,
@@ -241,11 +247,13 @@ import type {
   UsageGranularity,
   UsageGroupBy,
   UsageModelTotals,
+  UsageSessionResponse,
   UsageResponse,
   VaultResponse,
   VaultUpdateRequest,
   InstalledPluginsResponse,
   PluginArchiveImportRequest,
+  PluginInstallCancelResponse,
   VersionHistoryDiffResponse,
   VersionHistoryResponse,
   WorkbenchAppCenterRequest,
@@ -277,6 +285,7 @@ import { iconsOn } from "./machine-icons";
 import { ApiError, apiFetch, apiFetchStream, apiFetchWithMeta, apiUpload } from "./client";
 import { machineForSession, rememberSessionMachine } from "../lib/session-machines";
 import { apiUrl } from "../lib/server-context";
+import { randomHex } from "../lib/random-id";
 import { activityCursorParam, type ActivityKey } from "../lib/session-grouping";
 import type {
   SpokenReply,
@@ -430,8 +439,14 @@ export const updateProject = (projectId: string, body: ProjectUpdateRequest) =>
     body,
   });
 
+/**
+ * Deletes a Project. A 204 (read as undefined) left nothing behind; a 200 names the files of its
+ * folder the server was not allowed to remove — the Project is deleted either way.
+ */
 export const deleteProject = (projectId: string) =>
-  apiFetch<void>(`/api/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" });
+  apiFetch<ProjectDeleteResponse | undefined>(`/api/projects/${encodeURIComponent(projectId)}`, {
+    method: "DELETE",
+  });
 
 export const listMembers = (projectId: string) =>
   apiFetch<MembersResponse>(`/api/projects/${encodeURIComponent(projectId)}/members`);
@@ -646,6 +661,13 @@ export const detectVision = (projectId: string, body: ModelVisionDetectRequest) 
     { method: "POST", body },
   );
 
+/** Manual audio probe. Sends a short WAV in one billed completion on the draft credential. */
+export const detectAudio = (projectId: string, body: ModelAudioDetectRequest) =>
+  apiFetch<ModelAudioDetectResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/models/detect-audio`,
+    { method: "POST", body },
+  );
+
 // Provider key minting (owner) ----------------------------------------------------------
 
 /**
@@ -788,6 +810,21 @@ const memoryBase = (projectId: string, agentId: string) =>
 
 const memoryFilesBase = (projectId: string, agentId: string, scopeKey: string) =>
   `${memoryBase(projectId, agentId)}/scopes/${encodeURIComponent(scopeKey)}/files`;
+
+export function getSessionMemory(
+  projectId: string,
+  agentId: string,
+  sessionId: string,
+  machineId: string | null,
+  changed: Set<string>,
+) {
+  const query = new URLSearchParams();
+  for (const key of changed) query.append("scope", key);
+  return apiFetch<SessionMemoryScope[]>(
+    `${memoryBase(projectId, agentId)}/sessions/${encodeURIComponent(sessionId)}${query.size ? `?${query}` : ""}`,
+    { server: machineId },
+  );
+}
 
 export const getMemoryOverview = (projectId: string, agentId: string, machineId: string | null) =>
   apiFetch<MemoryOverviewResponse>(memoryBase(projectId, agentId), { server: machineId });
@@ -1190,8 +1227,15 @@ export const patchSession = (
     ...(machineId !== undefined && { server: machineId }),
   });
 
+/**
+ * Deletes a Session and its subagent children. A 204 (read as undefined) left nothing behind; a
+ * 200 names the scratchpad and Trace files the server was not allowed to remove — the Session is
+ * deleted either way.
+ */
 export const deleteSession = (sessionId: string) =>
-  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+  apiFetch<SessionDeleteResponse | undefined>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+  });
 
 // The archive page (Settings › Archived chats) -------------------------------------------
 
@@ -1521,6 +1565,14 @@ export interface ChildSessionEntry {
   spawnedAt: string;
   turnKey: string;
   title: string | null;
+  /** The exact `subagent_id` the parent's model was handed for this child; absent when it was never handed one (or from a server that predates it). */
+  subagentId?: string;
+  /** The child's last Task is open in its own Trace (amsp taskRunState); absent from a server that predates it, read as not running. */
+  running?: boolean;
+  /** When the child's last Task began. */
+  taskBeganAt?: string;
+  /** When the child's last Task closed; absent while it is open. */
+  lastTaskEnd?: string;
 }
 
 export const getChildSessions = (sessionId: string, before?: string, machineId?: string | null) =>
@@ -1740,6 +1792,26 @@ export const clearUsageErrors = (
 export const getUsageModelTotals = (projectId: string) =>
   apiFetch<UsageModelTotals>(`/api/projects/${encodeURIComponent(projectId)}/usage/model-totals`);
 
+/**
+ * One Session's lifetime usage row, priced by the server per tier (null before its first
+ * request): the chat header's cost and its details popover. `server` is the server that records
+ * the Session's usage — omitted or null for this one, a machine's id for a Session on it.
+ */
+export const getSessionUsage = (
+  projectId: string,
+  sessionId: string,
+  server: string | null = null,
+) =>
+  apiFetch<UsageSessionResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/usage/sessions/${encodeURIComponent(sessionId)}`,
+    { server },
+  );
+
+/**
+ * Usage rows of the Project, priced by the server per tier. `server` is the server whose records
+ * to read: omitted or null for this one, a machine's id for that machine's — a Session on a
+ * machine records its usage there, so its row is the machine's to answer.
+ */
 export const getUsage = (
   projectId: string,
   params: {
@@ -1756,8 +1828,10 @@ export const getUsage = (
     provider?: string;
     modelId?: string;
   },
+  server: string | null = null,
 ) =>
   apiFetch<UsageResponse>(`/api/projects/${encodeURIComponent(projectId)}/usage`, {
+    server,
     query: {
       from: params.from,
       to: params.to,
@@ -2197,21 +2271,39 @@ export const askPluginPackage = (projectId: string, pkg: string, agentId: string
 
 /**
  * Uninstalls a whole plugin from the Agent on its server, in one request (Project owner): its
- * workbenches, its MCP server entries, its hook package and its Skills. The answer lists what was
- * removed, and `failed` what could not be (the rest is removed regardless). 404
- * `plugin_not_installed` when the Agent carries nothing of it; any other 404 is a server older
- * than the route.
+ * workbenches, its MCP server entries, its hook package and its Skills. The workbenches' data
+ * folders stay (`keptData`) unless `deleteData`. The answer lists what was removed, and `failed`
+ * what could not be (the rest is removed regardless). 404 `plugin_not_installed` when the Agent
+ * carries nothing of it; any other 404 is a server older than the route.
  */
 export const uninstallAgentPlugin = (
   projectId: string,
   agentId: string,
   name: string,
   machineId: string | null,
+  deleteData = false,
 ) =>
   apiFetch<PluginUninstallResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
       `/plugins/${encodeURIComponent(name)}`,
-    { method: "DELETE", server: machineId },
+    { method: "DELETE", server: machineId, query: { deleteData: deleteData ? "1" : undefined } },
+  );
+
+/**
+ * The data folders the plugin's workbenches keep on the Agent, measured, for the uninstall
+ * confirm (Project members). A 404 `not_found` is a server older than the rule that an uninstall
+ * keeps them: its uninstall deletes them.
+ */
+export const getAgentPluginData = (
+  projectId: string,
+  agentId: string,
+  name: string,
+  machineId: string | null,
+) =>
+  apiFetch<PluginDataResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
+      `/plugins/${encodeURIComponent(name)}/data`,
+    { server: machineId },
   );
 
 /**
@@ -2782,6 +2874,18 @@ export const putOrgHandbook = (projectId: string, orgId: string, content: string
 const handbookFileUrl = (projectId: string, orgId: string, path: string) =>
   `${orgBase(projectId, orgId)}/handbook/files/${path.split("/").map(encodeURIComponent).join("/")}`;
 
+/**
+ * A file cited in the organization's messages, by the path as written: the server serves it only
+ * from the organization's handbook and workspaces. An `<img>`, a PDF frame and a fetch can use it.
+ */
+export const orgCitedFileUrl = (
+  projectId: string,
+  orgId: string,
+  path: string,
+  download = false,
+): string =>
+  `${orgBase(projectId, orgId)}/file?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
+
 export const listOrgHandbookFiles = (projectId: string, orgId: string) =>
   apiFetch<OrgHandbookFilesResponse>(`${orgBase(projectId, orgId)}/handbook/files`);
 
@@ -3225,15 +3329,22 @@ export const putInstalledPlugins = (projectId: string, plugins: readonly string[
  * own table. The machines that will run it install it — this server npm-installs it into its
  * data root unless the build ships it, and only when it runs it itself — then the App is
  * re-assembled. Slow for a cold registry fetch.
+ *
+ * `server` is the server that installs: null for this one, or a machine's id to send the request
+ * through that machine's tunnel, so the package lands in that machine's own library. A link is
+ * installed only by the server it is sent to, which is why the import dialog sends it there
+ * rather than naming the machine in `machineId`.
  */
 export const installPlugin = (
   projectId: string,
   specifier: string,
   machineId: string | null = null,
+  server: string | null = null,
 ) =>
   apiFetch<InstalledPluginsResponse>(pluginsPath(projectId), {
     method: "POST",
     body: machineId === null ? { specifier } : { specifier, machineId },
+    ...(server !== null ? { server } : {}),
   });
 
 /** How a channel install reports its download as it arrives: bytes so far, the total when known. */
@@ -3251,7 +3362,8 @@ export type InstallStage =
 /**
  * The same install as {@link installPlugin}, read as it arrives: the server answers a
  * `text/event-stream` that opens with `npm`, says the registry check, each source it tries and the
- * App's re-assembly as `stage` events, carries a channel's bytes on their way in as `download` events, and ends with
+ * App's re-assembly as `stage` events, carries a channel's bytes on their way in as `download` events, says
+ * what it does in the server's own words as `log` events (one `{ line }` each), and ends with
  * `result`, the finished list (a `ping` keeps a long install's stream alive). An `error` event
  * carries the status the JSON answer would have had, and is raised as an {@link ApiError} — a
  * stream that ends with no `result` is a lost connection.
@@ -3262,19 +3374,100 @@ export const installPluginStream = async (
   machineId: string | null,
   onProgress: InstallProgressListener,
   onStage?: (stage: InstallStage) => void,
+  onLog?: (line: string) => void,
+  cancel?: {
+    /** The run's id, minted here, so {@link cancelPluginInstall} can name it. */
+    run: string;
+    /** The server can (still) cancel it, or no longer can: past its commit point. */
+    onRun?: (run: InstallRunState) => void;
+    /**
+     * Aborting it asks the server to cancel the run — again while the server has not registered
+     * it yet — and the stream then ends as the server says: 409 `install_cancelled` once rolled
+     * back, or the install's result when it was past its commit point.
+     */
+    signal?: AbortSignal;
+  },
+): Promise<InstalledPluginsResponse> => {
+  const settled = cancelOnAbort(cancel?.signal, () => cancelPluginInstall(projectId, cancel!.run));
+  try {
+    return await readInstallStream(
+      projectId,
+      specifier,
+      machineId,
+      onProgress,
+      onStage,
+      onLog,
+      cancel,
+    );
+  } finally {
+    settled();
+  }
+};
+
+/** How often a cancel that found no run yet (the server has not registered it) is asked again. */
+const CANCEL_RETRY_MS = 500;
+
+/**
+ * Asks `cancel` once `signal` aborts, again on 404 `install_not_found` until the install has
+ * settled — what the returned function says, and stops listening.
+ */
+function cancelOnAbort(signal: AbortSignal | undefined, cancel: () => Promise<unknown>) {
+  if (signal === undefined) return () => {};
+  let settled = false;
+  const ask = async () => {
+    while (!settled) {
+      try {
+        await cancel();
+        return;
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "install_not_found")) return;
+        await new Promise((resolve) => setTimeout(resolve, CANCEL_RETRY_MS));
+      }
+    }
+  };
+  const onAbort = () => void ask();
+  if (signal.aborted) onAbort();
+  else signal.addEventListener("abort", onAbort, { once: true });
+  return () => {
+    settled = true;
+    signal.removeEventListener("abort", onAbort);
+  };
+}
+
+const readInstallStream = async (
+  projectId: string,
+  specifier: string,
+  machineId: string | null,
+  onProgress: InstallProgressListener,
+  onStage: ((stage: InstallStage) => void) | undefined,
+  onLog: ((line: string) => void) | undefined,
+  cancel: { run: string; onRun?: (run: InstallRunState) => void } | undefined,
 ): Promise<InstalledPluginsResponse> => {
   const response = await apiFetchStream(pluginsPath(projectId), {
     method: "POST",
-    body: machineId === null ? { specifier } : { specifier, machineId },
+    body: {
+      specifier,
+      ...(machineId === null ? {} : { machineId }),
+      ...(cancel !== undefined ? { run: cancel.run } : {}),
+    },
     headers: { accept: "text/event-stream" },
   });
   for await (const { event, data } of sseEvents(response)) {
     if (event === "result") return JSON.parse(data) as InstalledPluginsResponse;
-    if (event === "download") {
+    if (event === "run") {
+      // A server older than cancelling never says it: the page offers no cancel for its part.
+      const said = JSON.parse(data) as Partial<InstallRunState>;
+      if (typeof said.id === "string" && typeof said.cancellable === "boolean") {
+        cancel?.onRun?.({ id: said.id, cancellable: said.cancellable });
+      }
+    } else if (event === "download") {
       const progress = JSON.parse(data) as { received: number; total: number | null };
       onProgress(progress.received, progress.total);
     } else if (event === "stage") {
       onStage?.(JSON.parse(data) as InstallStage);
+    } else if (event === "log") {
+      const said = JSON.parse(data) as { line?: unknown };
+      if (typeof said.line === "string") onLog?.(said.line);
     } else if (event === "error") {
       const failure = JSON.parse(data) as { status: number; code: string; message: string };
       throw new ApiError(failure.status, failure.code, failure.message);
@@ -3284,6 +3477,31 @@ export const installPluginStream = async (
   }
   throw new ApiError(0, "network_error", "the stream ended with no result.");
 };
+
+/** An install run as its stream says it (05 「中途取消」): whether it can still be cancelled. */
+export interface InstallRunState {
+  id: string;
+  cancellable: boolean;
+}
+
+/** A fresh id for an install run, for {@link installPluginStream} and {@link cancelPluginInstall}. */
+export const newInstallRun = (): string => randomHex(32);
+
+/**
+ * Cancels an install run (admin; 05 「中途取消」): 202 while it can still stop — it is rolled back,
+ * and its own answer then fails with 409 `install_cancelled` — 409 `install_committing` past its
+ * commit point, 404 `install_not_found` when none is under way. `server` is the server the
+ * install was sent to: null for this one.
+ */
+export const cancelPluginInstall = (projectId: string, run: string, server: string | null = null) =>
+  apiFetch<PluginInstallCancelResponse>(
+    `${pluginsPath(projectId)}/runs/${encodeURIComponent(run)}`,
+    { method: "DELETE", server },
+  );
+
+/** Whether an install's failure is its cancellation: rolled back, not failed. */
+export const isInstallCancelled = (err: unknown): boolean =>
+  err instanceof ApiError && err.code === "install_cancelled";
 
 /**
  * Reads a `text/event-stream` answer one event at a time: a blank line ends an event, whose
@@ -3338,13 +3556,14 @@ export const getPluginHolders = (pkg: string, server: string | null) =>
 
 /**
  * Uninstalls a plugin from the server (admin): from every Agent there first — their copies, local
- * edits and workbench data included — then from the server itself. 409 `plugin_shipped`,
- * `plugin_shared` or `module_failed`, 404 `plugin_not_installed`.
+ * edits included; the workbenches' data stays unless `deleteData` — then from the server itself.
+ * 409 `plugin_shipped`, `plugin_shared` or `module_failed`, 404 `plugin_not_installed`.
  */
-export const uninstallPluginFromServer = (pkg: string, server: string | null) =>
-  apiFetch<PluginServerUninstallResponse>(`/api/admin/plugins?package=${encodeURIComponent(pkg)}`, {
+export const uninstallPluginFromServer = (pkg: string, server: string | null, deleteData = false) =>
+  apiFetch<PluginServerUninstallResponse>("/api/admin/plugins", {
     method: "DELETE",
     server,
+    query: { package: pkg, deleteData: deleteData ? "1" : undefined },
   });
 
 /**
@@ -3364,15 +3583,21 @@ export const uninstallPlugin = (
   );
 
 /**
- * Admin only: installs a plugin package from an uploaded zip on this server — 409
+ * Admin only: installs a plugin package from an uploaded zip, or a `.tgz` as npm packs it — 409
  * plugin_exists while another version is installed, unless `overwrite`. A package of server
- * modules is listed for this machine and applied; a package of Skills or hooks joins the
- * library. `installed` says which.
+ * modules is listed for the installing machine and applied; a package of Skills or hooks joins
+ * the library. `installed` says which. `server` is the server that installs it: null for this
+ * one, or a machine's id to upload through that machine's tunnel into its own library.
  */
-export const importPluginArchive = (projectId: string, body: PluginArchiveImportRequest) =>
+export const importPluginArchive = (
+  projectId: string,
+  body: PluginArchiveImportRequest,
+  server: string | null = null,
+) =>
   apiFetch<InstalledPluginsResponse>(`${pluginsPath(projectId)}/archive`, {
     method: "POST",
     body,
+    ...(server !== null ? { server } : {}),
   });
 
 /** Zip download URL of a library plugin's package (any member; the server names the file, `<name>-v<version>.zip`). */

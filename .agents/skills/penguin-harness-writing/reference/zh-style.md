@@ -3,11 +3,8 @@
 The voice and the banned list for Chinese text: posts, docs pages and landing copy alike. What
 differs by kind of text (shape, reader, how it ends) lives in the `profile-*.md` files.
 
-The block between the `prompt` markers is sent to the model verbatim as `{{STYLE}}` /
-`{{STYLE_TARGET}}` by `scripts/prose.mjs`, and its `翻译腔` line doubles as the core of the zh
-translation tells. The check patterns after it are what `prose.mjs check` greps for. Change the
-two together: a phrase banned in the prompt and missing from the patterns slips through `check`,
-and a pattern with no line in the prompt fails drafts for a rule the model was never given.
+Apply the guidance between the markers directly. Keep the patterns used by
+`prose.mjs check` in sync with the rules they detect. Read the result in context.
 
 <!-- prompt -->
 语气：一位做过工程、也写过设计文档的人在写给开发者看，平实、直接、具体。

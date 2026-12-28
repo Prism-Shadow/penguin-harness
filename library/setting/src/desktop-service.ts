@@ -1,30 +1,22 @@
 /**
- * Desktop mode (PENGUIN_DESKTOP_TOKEN): the shell that spawned this server proves itself
- * with a per-launch random token, which backs two endpoints with different consumption
- * rules:
+ * The desktop shell's side of this server: whatever the shell can do that neither the page nor
+ * the server can — client updates, the tray icon, the Workspace picker's macOS folder access,
+ * the Privacy & Security pane, a second window, the host commands of the command palette — and
+ * the graceful stop the shell asks for.
  *
- * - `GET /api/auth/claim?token=…` — ONE-SHOT: the window's first navigation
- *   redeems the token for a standard admin cookie session; every later attempt fails,
- *   so a leaked URL cannot be replayed.
- * - `POST /api/desktop/shutdown` (Authorization: Bearer <token>) — REUSABLE for the
- *   process lifetime: the token here identifies the supervising shell, which may need
- *   the endpoint at any point (POSIX quit, and the only graceful path on Windows,
- *   where killing a child is a hard TerminateProcess).
+ * There is no desktop mode. The server is the same whoever started it — the desktop app,
+ * `penguin server|web`, a launchd or cron job — and the shell is an ordinary client of it: it
+ * signs in with a session it mints into the data root (`via = desktop`) and opens the desktop
+ * link, a WebSocket (desktop-link.ts) carrying the same frames the utilityProcess port used
+ * to. This service holds what the link carries: the shell's last pushes, read by the page at
+ * GET /api/desktop/update and /api/desktop/tray, and the senders its commands go out through.
+ * While no shell is linked every request answers false (the routes say 503
+ * `shell_unreachable`) and every push the last shell made is forgotten, so a page never acts
+ * on the state of a shell that has gone.
  *
- * Comparisons hash both sides first so timingSafeEqual gets equal-length buffers.
- *
- * The service is also the shell↔web relay for two shell-owned surfaces: client updates
- * and the tray icon. In both directions it is the same utilityProcess message channel
- * (index.ts wires the port) — the shell pushes its current state, the web reads it at
- * GET /api/desktop/update or /api/desktop/tray and writes back a command that is
- * forwarded to the shell. The window itself stays a plain browser — every capability
- * flows through this HTTP surface, never a renderer IPC bridge.
- *
- * The same channel carries the Workspace picker's macOS folder access: a request the shell
- * answers (its main process reads a folder in the app's own name), and a command that opens
- * System Settings at a privacy pane.
+ * The window itself stays a plain browser — every capability flows through this HTTP surface,
+ * never a renderer IPC bridge.
  */
-import { createHash, timingSafeEqual } from "node:crypto";
 import type {
   DesktopFolderAccessResult,
   DesktopPrivacyPane,
@@ -40,29 +32,27 @@ import { LEGACY_HOST_COMMANDS } from "./types.js";
 /** What the page may ask the shell's updater to do (the relayed command's `action`). */
 export type UpdaterCommand = DesktopUpdaterCommandMessage["action"];
 
-function digest(value: string): Buffer {
-  return createHash("sha256").update(value).digest();
-}
-
 export class DesktopService {
-  private readonly tokenDigest: Buffer;
-  private loginConsumed = false;
   private shutdownHandler: (() => void) | null = null;
+  private linkedShell = false;
 
-  constructor(token: string) {
-    this.tokenDigest = digest(token);
+  /** Whether a desktop shell is linked right now (desktop-link.ts reports it). */
+  isLinked(): boolean {
+    return this.linkedShell;
   }
 
-  /** Constant-time token check (no consumption). */
-  verifyToken(candidate: string): boolean {
-    return timingSafeEqual(digest(candidate), this.tokenDigest);
-  }
-
-  /** One-shot login redemption: true exactly once, for the correct token. */
-  redeemLoginToken(candidate: string): boolean {
-    if (this.loginConsumed || !this.verifyToken(candidate)) return false;
-    this.loginConsumed = true;
-    return true;
+  /**
+   * desktop-link.ts reports a shell arriving or leaving. Leaving forgets everything the shell
+   * pushed: the next shell pushes its own state when it links, and until then the page reads
+   * "nothing known" rather than a departed shell's updater or tray.
+   */
+  setLinked(linked: boolean): void {
+    this.linkedShell = linked;
+    if (!linked) {
+      this.updateStatus = null;
+      this.trayStatus = null;
+      this.offers = [];
+    }
   }
 
   /** index.ts registers the actual graceful-shutdown trigger after assembly. */
@@ -92,14 +82,14 @@ export class DesktopService {
     this.updateStatus = status;
   }
 
-  /** index.ts registers the message-port sender; absent outside a shell-forked process. */
+  /** index.ts registers the message-port sender; wired once, at startup, to the desktop link. */
   onUpdateCommand(sender: (action: UpdaterCommand) => void): void {
     this.updateCommandSender = sender;
   }
 
-  /** Invoked by the update routes; false when no shell port is wired (tests, plain runs). */
+  /** Invoked by the update routes; false while no shell is linked. */
   requestUpdateCommand(action: UpdaterCommand): boolean {
-    if (!this.updateCommandSender) return false;
+    if (!this.linkedShell || !this.updateCommandSender) return false;
     this.updateCommandSender(action);
     return true;
   }
@@ -119,14 +109,14 @@ export class DesktopService {
     this.trayStatus = status;
   }
 
-  /** index.ts registers the message-port sender; absent outside a shell-forked process. */
+  /** index.ts registers the message-port sender; wired once, at startup, to the desktop link. */
   onTrayCommand(sender: (patch: DesktopTrayPatch) => void): void {
     this.trayCommandSender = sender;
   }
 
-  /** Invoked by the tray route; false when no shell port is wired (tests, plain runs). */
+  /** Invoked by the tray route; false while no shell is linked. */
   requestTrayCommand(patch: DesktopTrayPatch): boolean {
-    if (!this.trayCommandSender) return false;
+    if (!this.linkedShell || !this.trayCommandSender) return false;
     this.trayCommandSender(patch);
     return true;
   }
@@ -136,28 +126,29 @@ export class DesktopService {
   private folderAccessSender: FolderAccessSender | null = null;
   private privacySettingsSender: ((pane: DesktopPrivacyPane) => void) | null = null;
 
-  /** index.ts registers the message-port request; absent outside a shell-forked process. */
+  /** index.ts registers the message-port request; wired once, at startup, to the desktop link. */
   onFolderAccessRequest(sender: FolderAccessSender): void {
     this.folderAccessSender = sender;
   }
 
   /**
    * Invoked by the dirs access route: has the shell read `path` in the app's own name. Null
-   * when no shell port is wired (tests, plain runs); the promise resolves null when the shell
+   * while no shell is linked; the promise resolves null when the shell
    * does not answer in time.
    */
   requestFolderAccess(path: string): Promise<DesktopFolderAccessResult | null> | null {
+    if (!this.linkedShell) return null;
     return this.folderAccessSender?.(path) ?? null;
   }
 
-  /** index.ts registers the message-port sender; absent outside a shell-forked process. */
+  /** index.ts registers the message-port sender; wired once, at startup, to the desktop link. */
   onPrivacySettingsCommand(sender: (pane: DesktopPrivacyPane) => void): void {
     this.privacySettingsSender = sender;
   }
 
-  /** Invoked by the privacy-settings route; false when no shell port is wired (tests, plain runs). */
+  /** Invoked by the privacy-settings route; false while no shell is linked. */
   requestPrivacySettings(pane: DesktopPrivacyPane): boolean {
-    if (!this.privacySettingsSender) return false;
+    if (!this.linkedShell || !this.privacySettingsSender) return false;
     this.privacySettingsSender(pane);
     return true;
   }
@@ -198,7 +189,7 @@ export class DesktopService {
 
   /** True once handed to the host. Whether the id is one to run is the caller's check: it is the host's word (`getCommandOffers`), not this service's. */
   requestCommand(command: string): boolean {
-    if (!this.commandSender) return false;
+    if (!this.linkedShell || !this.commandSender) return false;
     this.commandSender(command);
     return true;
   }
@@ -207,14 +198,14 @@ export class DesktopService {
 
   private openWindowSender: (() => void) | null = null;
 
-  /** index.ts registers the message-port sender; absent outside a shell-forked process. */
+  /** index.ts registers the message-port sender; wired once, at startup, to the desktop link. */
   onOpenWindowCommand(sender: () => void): void {
     this.openWindowSender = sender;
   }
 
-  /** Invoked by the window route; false when no shell port is wired (tests, plain runs). */
+  /** Invoked by the window route; false while no shell is linked. */
   requestOpenWindow(): boolean {
-    if (!this.openWindowSender) return false;
+    if (!this.linkedShell || !this.openWindowSender) return false;
     this.openWindowSender();
     return true;
   }

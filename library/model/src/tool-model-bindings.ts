@@ -91,7 +91,7 @@ export interface ToolModelBindingsSlots {
 }
 
 /** What a plugin reads and the routes serve: the declared bindings and a Project's choices. */
-@Interface("@prismshadow/penguin-server#ToolModelBindings")
+@Interface()
 export abstract class ToolModelBindings {
   /** Every declared binding, in load order, with this Project's model and its candidates. */
   abstract list(projectId: string): Promise<ToolModelBindingView[]>;
@@ -184,6 +184,17 @@ function accepts(binding: DeclaredBinding, model: ToolModelCandidate): boolean {
     );
     return false;
   }
+}
+
+/** Check the proposed connection with the same plugin and MMSP data as the manual picker. */
+export function acceptsConnectTool(
+  binding: DeclaredBinding,
+  { baseUrl, ...model }: ToolModelTestSubject,
+): boolean {
+  return (
+    binding.package === "@penguinharness/multimodal-tools" &&
+    accepts(binding, { ...model, ...modelModalities(model.modelId, model.clientType, baseUrl) })
+  );
 }
 
 /** A binding's test request; a code half that throws declares none for this call. */

@@ -9,6 +9,8 @@
  *   been started.
  * - Given a first pass that fails, the failure is recorded and the boot is untouched.
  */
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { Startup } from "../src/platform.js";
@@ -27,6 +29,8 @@ function startup(pass: () => Promise<void>) {
     errors: { record: (args: ErrorRecordArgs) => void errors.push(args) },
     projectConfig: { migrateStoredConfigs: async () => {} },
     agents: { resumeDeletions: async () => {} },
+    // A data root with no Projects: the thinking-level migration has nothing to visit.
+    paths: { root: path.join(os.tmpdir(), `startup-boot-${process.pid}-empty-root`) },
   });
   return { step, scheduler, orgScheduler, errors };
 }

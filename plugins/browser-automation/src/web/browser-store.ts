@@ -10,6 +10,7 @@ import {
   INITIAL_BROWSER_STATE,
   browserOffered,
   linkTarget,
+  opensLinkClicks,
   reduceBrowser,
   type BrowserAction,
   type BrowserState,
@@ -45,4 +46,9 @@ export function isBrowserOffered(): boolean {
 /** Where a link from the conversation would open now (browser-state.ts `linkTarget`). */
 export function browserLinkTarget(): BrowserBackend | null {
   return linkTarget(state);
+}
+
+/** Whether a plain click on a conversation's web link opens in the built-in browser now. */
+export function browserTakesLinkClicks(): boolean {
+  return opensLinkClicks(state);
 }

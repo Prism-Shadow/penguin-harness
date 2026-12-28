@@ -24,6 +24,7 @@ export function FrameAppBody({
       src={src}
       title={title}
       projectId={projectId}
+      appKey={appKey}
       at={at}
       onLocation={onLocation}
       onNavigate={onNavigate}

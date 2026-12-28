@@ -2,7 +2,7 @@
  * The TypeScript compiler as something a build carries.
  *
  * The server type-checks and transpiles workflows, and lets the compiler decide whether a
- * package's interfaces still fit the platform (packages/server/src/plugin/typescript.ts). It
+ * package's interfaces still fit the platform (library/http/src/typescript.ts). It
  * is a dependency of the server package, which covers an npm install and a checkout — but a
  * hot push lands on machines whose program was installed before that, and the desktop build
  * bundles the server into one file with no `node_modules` of its own. Both therefore carry
@@ -37,7 +37,7 @@ export function typescriptPayload(serverDir) {
 
 /**
  * `[{ rel, abs }]` for the Node declarations a workbench's server code is checked with
- * (packages/server/src/plugin/typescript.ts `nodeTypesRoot`): `@types/node` and the
+ * (library/http/src/typescript.ts `nodeTypesRoot`): `@types/node` and the
  * `undici-types` it references, resolved from `serverDir`, each `rel` relative to
  * `node_modules/`. Its `package.json` files and declarations only.
  */

@@ -23,7 +23,7 @@ import type {
   ScheduleItem,
   SchedulesResponse,
   ScheduleStatus,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-session/schedules";
 import {
   Badge,
   Button,

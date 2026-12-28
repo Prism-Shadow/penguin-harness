@@ -2,16 +2,16 @@
  * The server's platform facts the plugin library package reads through ports, bound once here:
  * where a pushed bundle's assets are unpacked (hmr/asset-archives.ts), the platform's own
  * interface table (ifaces.json), and whether this process runs from a development checkout.
- * The server's plugin import paths call {@link ensurePluginPlatformPorts} before anything loads.
+ * The startup fallback and each platform bundle call {@link ensurePluginPlatformPorts} before anything loads.
  */
 import {
   bindPluginPlatformPorts,
   type PluginUninstallWorkbenches,
 } from "@prismshadow/penguin-library-plugin/ports";
 import { unpackedAssetsDir } from "../hmr/asset-archives.js";
-import { profileFromEnv } from "@prismshadow/penguin-library-machine/layout";
-import type { Workbenches } from "../mechanisms/workbenches.js";
-import { WorkbenchNotFound } from "../workbenches/errors.js";
+import { profileFromEnv } from "@prismshadow/penguin-library-machine/profile";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
+import { WorkbenchNotFound } from "@prismshadow/penguin-library-workbench/errors";
 import platformTable from "../ifaces.json" with { type: "json" };
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 
@@ -33,8 +33,8 @@ export function pluginUninstallWorkbenches(
   workbenches: Pick<Workbenches, "remove">,
 ): PluginUninstallWorkbenches {
   return {
-    remove: (projectId, agentId, workbenchId) =>
-      workbenches.remove(projectId, agentId, workbenchId),
+    remove: (projectId, agentId, workbenchId, options) =>
+      workbenches.remove(projectId, agentId, workbenchId, undefined, options),
     notFound: (err) => err instanceof WorkbenchNotFound,
   };
 }

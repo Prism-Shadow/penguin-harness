@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { Button, Modal, NoticeStrip } from "@prismshadow/penguin-ui";
 import { api, S, toastApiError } from "@prismshadow/penguin-web/internal";
 

@@ -10,7 +10,7 @@ import { defineStrings } from "@prismshadow/penguin-web-plugin";
 const zh = {
   tasks: {
     title: "任务管理器",
-    info: "正在运行的任务与会话：支持平铺视图（默认，优先显示运行中会话与最近 5 个空闲会话）与按机器/用户/应用分组的树形视图。单击会话可直接进入对话，右键可打开操作菜单。",
+    info: "正在运行的任务与会话：支持平铺视图（默认，优先显示运行中会话与最近 5 个空闲会话）与按机器/用户/应用分组的树形视图。单击只选中一行；用行内的打开按钮或回车进入对话，右键可打开操作菜单。",
     /** Shown while the first answer is on its way. */
     loading: "正在读取任务树…",
     /** The first answer failed; `reason` is the server's words. */
@@ -19,6 +19,9 @@ const zh = {
     empty: "现在没有会话。",
     emptyHint: "开一个会话（应用的或对话的都行），它就会出现在这里。",
     retry: "重试",
+    /** The header's refresh button (its tooltip and name), and what its spinner announces. */
+    refresh: "刷新",
+    refreshing: "正在刷新…",
     /** View switcher in the page header. */
     viewFlat: "平铺",
     viewTree: "树形",
@@ -87,7 +90,7 @@ const zh = {
     background: "后台命令",
     pending: "待审批",
     exited: "已退出",
-    /** A figure nobody could take (a pending call, a non-Linux host, an exited process). */
+    /** A figure nobody could take (a pending call, an exited process). */
     unmeasured: "—",
     /** A Session's, or a level's, Tokens as one line. */
     tokens: (total: string, requests: number): string => `${total} tokens，${requests} 次请求`,
@@ -96,18 +99,25 @@ const zh = {
     memoryUsage: (memory: string): string => `内存 ${memory}`,
     /** A pid's own line, when the process has one. */
     pid: (pid: number): string => `pid ${pid}`,
+    /** System-usage collection is off (the plugin setting): the admin's offer and the member's note. */
+    usageOffAdmin: "未采集 CPU 与内存。开启后每次打开本页读取一次，无需更高权限。",
+    usageOffMember: "未采集 CPU 与内存。管理员可在「设置 › 插件 › 任务管理器」中开启。",
+    turnOnUsage: "开启采集",
+    turnOnUsageFailed: (reason: string): string => `无法开启采集：${reason}`,
   },
 };
 
 const en: typeof zh = {
   tasks: {
     title: "Task Manager",
-    info: "Active tasks and sessions: switch between the default flat view (running sessions first, plus the 5 most recent idle sessions) and the hierarchical machine → user → app tree view. Click a session to open it, or right-click for actions.",
+    info: "Active tasks and sessions: switch between the default flat view (running sessions first, plus the 5 most recent idle sessions) and the hierarchical machine → user → app tree view. A click only selects a row; open a conversation with the row's open button or Enter, or right-click for actions.",
     loading: "Reading the task tree…",
     loadFailed: (reason: string): string => `Could not read the task tree: ${reason}`,
     empty: "No sessions right now.",
     emptyHint: "Start a session — an app's or a chat's — and it appears here.",
     retry: "Retry",
+    refresh: "Refresh",
+    refreshing: "Refreshing…",
     viewFlat: "Flat",
     viewTree: "Tree",
     machine: "Machine",
@@ -175,6 +185,12 @@ const en: typeof zh = {
     cpuUsage: (cpu: string): string => `CPU ${cpu}`,
     memoryUsage: (memory: string): string => `Mem ${memory}`,
     pid: (pid: number): string => `pid ${pid}`,
+    usageOffAdmin:
+      "CPU and memory are not collected. Turned on, they are read each time this page opens, with no extra permissions.",
+    usageOffMember:
+      "CPU and memory are not collected. An administrator can turn this on in Settings › Plugins › Task Manager.",
+    turnOnUsage: "Turn on",
+    turnOnUsageFailed: (reason: string): string => `Could not turn on collection: ${reason}`,
   },
 };
 

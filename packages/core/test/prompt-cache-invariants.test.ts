@@ -16,11 +16,12 @@
  * lifetime, breakpoint lookback, minimum cacheable size — is `prompt-cache-lifecycle.test.ts`,
  * which puts the same kind of recording through the simulator.
  */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  imageUrlMessage,
   sessionMeta,
   thinkingMessage,
   toolCall,
@@ -345,6 +346,62 @@ describe("prompt-cache invariants of request assembly", () => {
     expect(blockTypes(assistant)).toEqual(["thinking", "tool_use"]);
     expect(assistant.content[0]!.signature).toBe("sig-resume-1");
     expect(blockTypes(wireMessage(first, 2))).toEqual(["tool_result"]);
+  });
+
+  it("an image recorded by reference goes out as the same bytes on the turn that sends it, every later turn and after a resume", async () => {
+    // The Session records an input image as `penguin-file:<name>`; GenerativeModel encodes
+    // the file when it assembles the request. A provider caches a prefix only while it repeats
+    // byte for byte, so the turn that sends the picture, the turns after it and a resumed
+    // Session's rebuilt history must all carry identical bytes.
+    const scratchpad = join(traces, "scratchpad");
+    await mkdir(scratchpad);
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    await writeFile(join(scratchpad, "upload-0a1b2c3d.png"), png);
+    const input = [
+      userText(`what is this?\n\n[attached image: ${join(scratchpad, "upload-0a1b2c3d.png")}]`),
+      imageUrlMessage("penguin-file:upload-0a1b2c3d.png"),
+    ];
+    const live = recordingModel(modelConfig({ scratchpadDir: scratchpad }), [
+      { text: "A single pixel." },
+      { text: "Still a single pixel." },
+    ]);
+    const trace = new Writer({ tracesDir: traces, sessionId: SESSION_ID });
+    const engine = new ContextEngine({
+      llm: live.model,
+      environment: fakeEnvironment,
+      trace,
+      sessionMeta: metaMessage,
+    });
+    await collect(engine.run(input, { approve: allowAll }));
+    await collect(engine.run([userText("and now?")], { approve: allowAll }));
+
+    const reasons = diagnoseSeries(live.requests);
+    expect(reasons, formatDiagnostics(live.requests, reasons)).toEqual([{ type: "none" }]);
+    const imageBlock = (request: RecordedRequest) => {
+      const block = wireMessage(request, 0).content.find((b) => b.type === "image");
+      if (block === undefined) throw new Error("the first message carries no image");
+      return block;
+    };
+    expect(JSON.stringify(imageBlock(live.requests[0]!))).toContain(png.toString("base64"));
+    expect(imageBlock(live.requests[1]!)).toEqual(imageBlock(live.requests[0]!));
+    // The Trace carries the reference, never the bytes.
+    const recorded = await readFile(trace.currentPath(), "utf8");
+    expect(recorded).toContain("penguin-file:upload-0a1b2c3d.png");
+    expect(recorded).not.toContain("data:image/");
+
+    // A resumed Session re-encodes from the file and lands on the same bytes.
+    const resumed = resumeTrace(await readTrace(trace.currentPath()));
+    const next = recordingModel(modelConfig({ scratchpadDir: scratchpad }), [{ text: "Yes." }]);
+    next.model.setHistory(resumed.history);
+    const resumedEngine = new ContextEngine({ llm: next.model, environment: fakeEnvironment });
+    await collect(resumedEngine.run([userText("sure?")], { approve: allowAll }));
+    const liveHistory = await wireHistoryOf(live.model);
+    const first = next.requests[0]!;
+    expect(first.wire.slice(0, liveHistory.length)).toEqual(liveHistory);
+    expect(imageBlock(first)).toEqual(imageBlock(live.requests[0]!));
   });
 
   it("the compaction request extends the turn it follows", async () => {

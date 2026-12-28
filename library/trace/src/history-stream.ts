@@ -21,6 +21,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { BodySource } from "@prismshadow/penguin-core/interfaces";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { FRAME_TEXT_BUDGET } from "@prismshadow/penguin-library-http/socket-line-frames";
@@ -37,17 +38,20 @@ import type {
   MessagesPageRequest,
   MessagesResponse,
 } from "./trace.js";
-import { Interface } from "@prismshadow/penguin-core/kernel";
-import { MESSAGES_PAGE_MAX_BYTES } from "./trace-service.js";
+import { Component, Interface } from "@prismshadow/penguin-core/kernel";
+import {
+  HISTORY_RESPONSE_MAX_BYTES,
+  MESSAGES_PAGE_MAX_BYTES,
+  historyTooLarge,
+} from "./trace-service.js";
 import { messagesPageQuery } from "./session-history.js";
 
 /**
  * What an HTTP stream is held against (packages/server `http/sse.ts`): the sign-in behind the
- * connection. The library declares the mechanism; the registry is the server's (its
- * `LiveStreamRegistry`). The pinned key keeps the table entry the server already published —
- * a hot update from an earlier build compares revocations under the same name.
+ * connection. {@link LiveStreamRegistry} is the in-process implementation tracked beside this
+ * mechanism.
  */
-@Interface("@prismshadow/penguin-server#LiveStreams")
+@Interface()
 export abstract class LiveStreams {
   /**
    * Track a live stream for `userId`. The returned call removes it again and must run on
@@ -61,7 +65,58 @@ export abstract class LiveStreams {
   abstract countFor(userId: string): number;
 }
 
-@Interface("@prismshadow/penguin-server#SseRevocation")
+/** One tracked stream. An object rather than the bare callback, so two streams sharing a callback identity stay two entries. */
+interface TrackedStream {
+  end: () => void;
+}
+
+/**
+ * In-process index of the live SSE streams a user's sessions are holding open, so revoking
+ * sessions can end them immediately instead of waiting for the next heartbeat check.
+ *
+ * Nothing is persisted: a connection belongs to the process holding it, and a hot push builds
+ * a new registry along with the App (previous-generation streams end on their own heartbeat).
+ */
+@Component()
+export class LiveStreamRegistry implements LiveStreams {
+  private readonly byUser = new Map<string, Set<TrackedStream>>();
+
+  add(userId: string, end: () => void): () => void {
+    const tracked: TrackedStream = { end };
+    let streams = this.byUser.get(userId);
+    if (streams === undefined) {
+      streams = new Set<TrackedStream>();
+      this.byUser.set(userId, streams);
+    }
+    const held = streams;
+    held.add(tracked);
+    let released = false;
+    return () => {
+      // Idempotent: a stream that ends itself while the registry is ending it would
+      // otherwise release twice, and the second release could drop a set a later
+      // connection is already using.
+      if (released) return;
+      released = true;
+      held.delete(tracked);
+      if (held.size === 0 && this.byUser.get(userId) === held) this.byUser.delete(userId);
+    };
+  }
+
+  endForUser(userId: string): number {
+    const streams = this.byUser.get(userId);
+    if (streams === undefined) return 0;
+    // Over a snapshot: ending a stream runs its own release, which mutates this very set.
+    const ending = [...streams];
+    for (const stream of ending) stream.end();
+    return ending.length;
+  }
+
+  countFor(userId: string): number {
+    return this.byUser.get(userId)?.size ?? 0;
+  }
+}
+
+@Interface()
 export abstract class SseRevocation {
   abstract userId: string;
   abstract streams: LiveStreams;
@@ -292,7 +347,12 @@ export function serializeWindow(
   response.messages.forEach((message, i) => {
     const source = sourceOf(message, i);
     const record = source === null ? message : elideHistoryRecord(message, source).record;
-    text += `${JSON.stringify(record)}\n`;
+    const line = `${JSON.stringify(record)}\n`;
+    // The reads bound what reaches here; the window is still never built past the answer cap.
+    if (text.length + line.length > HISTORY_RESPONSE_MAX_BYTES) {
+      throw historyTooLarge(HISTORY_RESPONSE_MAX_BYTES);
+    }
+    text += line;
   });
   const windowId = newWindowId();
   return {
@@ -331,13 +391,18 @@ interface HeldWindow {
 export class HeldWindows {
   readonly #held = new Map<string, HeldWindow>();
 
-  constructor(private readonly now: () => number = () => Date.now()) {}
+  constructor(private readonly clock: Clock = systemClock) {}
 
   hold(window: HistoryWindow, owner: WindowOwner): void {
     this.#sweep();
     const bytes = window.page.bytes;
     if (bytes > HELD_BYTES_PER_USER) return;
-    this.#held.set(window.windowId, { window, owner, bytes, until: this.now() + HELD_WINDOW_MS });
+    this.#held.set(window.windowId, {
+      window,
+      owner,
+      bytes,
+      until: this.clock.now().getTime() + HELD_WINDOW_MS,
+    });
     // Per reader, oldest first: at most HELD_WINDOWS_PER_USER windows within HELD_BYTES_PER_USER.
     const mine = [...this.#held.values()].filter((entry) => entry.owner.userId === owner.userId);
     let count = mine.length;
@@ -372,7 +437,7 @@ export class HeldWindows {
   }
 
   #sweep(): void {
-    const now = this.now();
+    const now = this.clock.now().getTime();
     for (const [id, entry] of this.#held) if (entry.until <= now) this.#held.delete(id);
   }
 }
@@ -520,7 +585,7 @@ export class ProgressOut {
 
   constructor(
     private readonly out: HistoryOut,
-    private readonly now: () => number = () => Date.now(),
+    private readonly clock: Clock = systemClock,
   ) {
     out.signal.addEventListener("abort", () => this.#cancel(), { once: true });
   }
@@ -528,7 +593,7 @@ export class ProgressOut {
   report(progress: HistoryProgress): void {
     if (JSON.stringify(progress) === this.#last) return;
     this.#pending = progress;
-    const wait = this.#sentAt + PROGRESS_EVERY_MS - this.now();
+    const wait = this.#sentAt + PROGRESS_EVERY_MS - this.clock.now().getTime();
     if (wait <= 0) {
       this.#flushNow();
       return;
@@ -555,7 +620,7 @@ export class ProgressOut {
     const data = JSON.stringify(progress);
     if (data === this.#last) return Promise.resolve();
     this.#last = data;
-    this.#sentAt = this.now();
+    this.#sentAt = this.clock.now().getTime();
     return this.out.send("progress", null, data).catch(() => undefined);
   }
 

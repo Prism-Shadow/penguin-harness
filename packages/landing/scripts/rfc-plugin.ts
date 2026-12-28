@@ -12,6 +12,7 @@ export function rfcPrStatus(options?: { offline?: boolean }): Plugin {
   const force = process.env.PENGUIN_RFCS_REFRESH === "1" || process.env.ARTSPEC_REFRESH === "1";
   return artspecRfcPlugin({
     virtualId: "virtual:penguin-rfc-prs",
+    historyVirtualId: "virtual:penguin-rfc-history",
     offline,
     force,
   }) as unknown as Plugin;

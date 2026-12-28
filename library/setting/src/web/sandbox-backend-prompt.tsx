@@ -37,6 +37,8 @@ export function SandboxBackendPrompt({
     callbacks: {
       onProgress: (received: number, total: number | null) => void;
       onStage: (stage: InstallStage) => void;
+      onRun?: (run: { cancellable: boolean }) => void;
+      signal?: AbortSignal;
     },
   ) => Promise<BatchInstallResult>;
   onConfirm?: ((opts: { dontAskAgain: boolean }) => void) | undefined;

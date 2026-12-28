@@ -6,13 +6,22 @@
  * - Given a rendered Markdown file with an image and a link, when the panel renders again for
  *   something that is not the file, the image and the link on screen are the elements that were
  *   there: the text is not parsed again and nothing in it is rebuilt.
+ * - Given a Markdown file, when the view switches between rendered and source, there is one Edit
+ *   button on screen in both, and it is the same button in the same place; pressed from either
+ *   view, it opens the source editor.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { AuthProvider } from "@prismshadow/penguin-web/internal";
+import { AuthProvider, S } from "@prismshadow/penguin-web/internal";
 import { WorkspaceBrowser } from "@prismshadow/penguin-library-workspace/web/workspace-browser";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  button,
+  click,
+  mount,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 
@@ -53,6 +62,19 @@ const panel = () =>
   );
 
 const image = () => document.querySelector(".md-body img");
+const editButtons = () =>
+  [...document.querySelectorAll("button")].filter(
+    (b) => b.getAttribute("aria-label") === S.common.edit,
+  );
+const editor = () => document.querySelector("textarea");
+
+async function openMarkdown(): Promise<void> {
+  disk();
+  await mount(panel());
+  await waitFor(() => document.querySelector(`[data-tree-path="${FILE}"]`) !== null);
+  await click(document.querySelector(`[data-tree-path="${FILE}"]`)!);
+  await waitFor(() => image() !== null);
+}
 const link = () => document.querySelector(".md-body a");
 
 afterEach(async () => {
@@ -73,5 +95,33 @@ describe("a rendered Markdown file in the Files panel", () => {
 
     expect(image()).toBe(before.image);
     expect(link()).toBe(before.link);
+  });
+});
+
+describe("Edit on a Markdown file", () => {
+  it("is one button that keeps its place whether the file reads rendered or as source", async () => {
+    await openMarkdown();
+    const rendered = editButtons();
+    expect(rendered).toHaveLength(1);
+
+    await click(button(S.files.htmlSource));
+    await waitFor(() => image() === null);
+
+    expect(editButtons()).toHaveLength(1);
+    expect(editButtons()[0]).toBe(rendered[0]);
+  });
+
+  it("opens the source editor from the rendered view and from the source view alike", async () => {
+    await openMarkdown();
+    await click(button(S.common.edit));
+    await waitFor(() => editor() !== null);
+    expect(editor()!.value).toBe(TEXT);
+
+    await click(button(S.files.discardChanges));
+    await waitFor(() => editor() === null);
+    await click(button(S.files.htmlSource));
+    await click(button(S.common.edit));
+    await waitFor(() => editor() !== null);
+    expect(editor()!.value).toBe(TEXT);
   });
 });

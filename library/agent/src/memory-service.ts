@@ -41,6 +41,9 @@ import {
   atomicWriteFile,
   hasMemoryPlaceholder,
   insertMemoryPlaceholder,
+  isMergedWorktreeScope,
+  isTemporaryWorkspace,
+  workspaceMemoryKey,
   memoryDir,
   memoryScopeDir,
   parseMemoryFrontmatter,
@@ -55,6 +58,7 @@ import type {
   MemoryImportResponse,
   MemoryOverviewResponse,
   MemoryScopeInfo,
+  SessionMemoryScope,
 } from "./types.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
@@ -86,6 +90,53 @@ const SCOPE_KEY_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 function indexLinkPattern(fileName: string): RegExp {
   const escaped = fileName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`\\]\\(\\s*<?(?:\\./)?${escaped}>?\\s*(?:"[^"]*"\\s*)?\\)`);
+}
+
+async function scopeLabel(dir: string, scopeKey: string): Promise<SessionMemoryScope["info"]> {
+  if (scopeKey === USER_SCOPE_KEY) return { scopeKey, kind: "user" };
+  const workspacePath = await readWorkspaceMarker(dir);
+  return { scopeKey, kind: "workspace", ...(workspacePath ? { workspacePath } : {}) };
+}
+
+/** Preflight before changing any topic. Only an absent index may be created from scratch. */
+async function readImportIndex(target: string): Promise<string | null> {
+  const stat = await fs.lstat(target).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  });
+  if (!stat) return null;
+  if (!stat.isFile())
+    throw new HttpError(409, "memory_index_not_file", "MEMORY.md must be a regular file.");
+  return fs.readFile(target, "utf8");
+}
+
+function withoutTopicLines(index: string, names: string[]): string {
+  if (!names.length) return index;
+  const links = names.map(indexLinkPattern);
+  return index
+    .split("\n")
+    .filter((line) => !links.some((link) => link.test(line)))
+    .join("\n");
+}
+
+/** Append at most one line per imported topic. Never copy a line describing a skipped topic. */
+function extendIndex(
+  current: string | null,
+  incoming: string,
+  written: string[],
+  skipped: string[],
+): string | null {
+  const lines = withoutTopicLines(incoming, skipped).split("\n");
+  const additions = new Set<string>();
+  for (const name of written) {
+    const link = indexLinkPattern(name);
+    if (current && link.test(current)) continue;
+    const line = lines.find((l) => link.test(l));
+    if (line !== undefined) additions.add(line);
+  }
+  if (!additions.size) return current;
+  const head = current && !current.endsWith("\n") ? current + "\n" : (current ?? "");
+  return head + [...additions].join("\n") + "\n";
 }
 
 /** Whether a name could be one path component inside a scope: not empty, not a dotfile (the Harness's own and every temporary write are), and no path separator. */
@@ -323,24 +374,24 @@ export class MemoryService implements Memory {
     } catch {
       // No memory/ directory yet (never initialized): the User scope entry below still stands.
     }
-    const workspaces = await Promise.all(
-      entries.map((key) => this.scopeInfo(path.join(base, key), key, "workspace")),
-    );
+    // A worktree scope merged into its main checkout's is left out; its files stay on disk.
+    const live = [];
+    for (const key of entries) {
+      if (!(await isMergedWorktreeScope(path.join(base, key)))) live.push(key);
+    }
+    const workspaces = await Promise.all(live.map((key) => this.scopeInfo(base, key)));
     workspaces.sort((a, b) => {
       if (a.updatedAt && b.updatedAt) return b.updatedAt.localeCompare(a.updatedAt);
       if (a.updatedAt) return -1;
       if (b.updatedAt) return 1;
       return a.scopeKey.localeCompare(b.scopeKey);
     });
-    const userScope = await this.scopeInfo(path.join(base, USER_SCOPE_KEY), USER_SCOPE_KEY, "user");
+    const userScope = await this.scopeInfo(base, USER_SCOPE_KEY);
     return [userScope, ...workspaces];
   }
 
-  private async scopeInfo(
-    dir: string,
-    key: string,
-    kind: MemoryScopeInfo["kind"],
-  ): Promise<MemoryScopeInfo> {
+  private async scopeInfo(base: string, key: string): Promise<MemoryScopeInfo> {
+    const dir = path.join(base, key);
     const scan = await scanScope(dir);
     let latest = 0;
     for (const name of scan.topics) {
@@ -353,28 +404,49 @@ export class MemoryService implements Memory {
         latest = Math.max(latest, Date.parse(file.modifiedAt));
       }
     }
-    const workspacePath = kind === "workspace" ? await readWorkspaceMarker(dir) : undefined;
     return {
-      scopeKey: key,
-      kind,
-      ...(workspacePath !== undefined ? { workspacePath } : {}),
+      ...(await scopeLabel(dir, key)),
       fileCount: scan.topics.length,
       hasIndex: await this.hasIndexFile(dir),
       ...(latest > 0 ? { updatedAt: new Date(latest).toISOString() } : {}),
     };
   }
 
-  /**
-   * Whether the scope holds its own `MEMORY.md`. lstat, not stat: a symlink planted at that name
-   * is not an index — treating it as one would carry a read or a write outside the Memory
-   * directory, and the atomic write below replaces such a link instead of following it.
-   */
+  /** A symlink at the index path is never counted or exported. */
   private async hasIndexFile(dir: string): Promise<boolean> {
     try {
       return (await fs.lstat(path.join(dir, MEMORY_INDEX_FILENAME))).isFile();
     } catch {
       return false;
     }
+  }
+
+  /** Read only this Session's scopes and historical change targets. A removed scope has no rows. */
+  async listSessionFiles(
+    projectId: string,
+    agentId: string,
+    workspace: string,
+    changed: string[],
+  ): Promise<SessionMemoryScope[]> {
+    const keys = new Set([USER_SCOPE_KEY]);
+    if (workspace && !(await isTemporaryWorkspace(this.root, projectId, workspace))) {
+      keys.add(await workspaceMemoryKey(workspace));
+    }
+    for (const key of changed) if (SCOPE_KEY_PATTERN.test(key)) keys.add(key);
+    const scopes: SessionMemoryScope[] = [];
+    for (const scopeKey of keys) {
+      try {
+        const { files, orphanFiles } = await this.listFiles(projectId, agentId, scopeKey);
+        const info = await scopeLabel(
+          memoryScopeDir(this.root, projectId, agentId, scopeKey),
+          scopeKey,
+        );
+        scopes.push({ info, files, orphanFiles });
+      } catch (err) {
+        if (!(err instanceof HttpError && err.code === "memory_scope_not_found")) throw err;
+      }
+    }
+    return scopes;
   }
 
   /** One scope's topic files with their frontmatter and the files each keeps, then the files that belong to no topic. */
@@ -496,7 +568,7 @@ export class MemoryService implements Memory {
    * they would actually destroy something, since a confirmation that names nothing is just a
    * click. The refusal's `details` name what is at stake, so a client can ask about exactly that.
    *
-   * The index follows the files. A scope with no index takes the import's; `replace` takes it
+   * The index follows the files. A scope with no index and no skipped memories takes the import's; `replace` takes it
    * too (the whole scope is being replaced); a merge keeps the index that is there and appends
    * the import's lines for the topics it wrote, because only the indexes enter the model's
    * context and an unindexed memory is one the Agent never reads. Only topic lines are ever
@@ -570,8 +642,9 @@ export class MemoryService implements Memory {
       }
     }
     // `replace` takes the import's index over the scope's own, which is the user's text too.
-    const replacesIndex =
-      request.mode === "replace" && set.index !== null && (await this.hasIndexFile(dir));
+    const indexPath = path.join(dir, MEMORY_INDEX_FILENAME);
+    const before = await readImportIndex(indexPath);
+    const replacesIndex = request.mode === "replace" && set.index !== null && before !== null;
     if (!request.confirm && (overwritten.length > 0 || removed.length > 0 || replacesIndex)) {
       throw new HttpError(
         409,
@@ -617,44 +690,19 @@ export class MemoryService implements Memory {
       await removeFolder(path.join(dir, stem));
     }
 
-    const written = writes.flatMap((p) => (p.memory.topic === null ? [] : [p.memory.topic.name]));
-    let indexWritten = false;
-    if (set.index !== null) {
-      if (replacesIndex || !(await this.hasIndexFile(dir))) {
-        await this.writeScopeFile(path.join(dir, MEMORY_INDEX_FILENAME), set.index);
-        indexWritten = true;
-      } else {
-        indexWritten = await this.extendIndex(dir, set.index, written);
-      }
+    // A Session may have edited the index while topics were being written.
+    const current =
+      set.index !== null || dropped.length ? await readImportIndex(indexPath) : before;
+    let index = set.index ?? current;
+    if (set.index !== null && !replacesIndex && (current !== null || skipped.length)) {
+      const written = writes.flatMap(({ memory }) => (memory.topic ? [memory.topic.name] : []));
+      const excluded = skipped.length ? collides.map((p) => p.name) : [];
+      index = extendIndex(current, set.index, written, excluded);
     }
-    // Whatever the index now says, it must not list a topic this import deleted.
-    for (const topic of dropped) await this.pruneIndexLines(dir, topic);
-
+    const next = index === null ? null : withoutTopicLines(index, dropped);
+    const indexWritten = next !== null && next !== current;
+    if (indexWritten) await this.writeScopeFile(indexPath, next);
     return { scopeKey, mode: request.mode, added, overwritten, skipped, removed, indexWritten };
-  }
-
-  /**
-   * Appends the import's index lines for the topics it wrote: a line linking a written topic that
-   * the scope's index does not already link is added at the end, in the import's own
-   * order. Nothing else is touched — the mirror image of pruneIndexLines, so between them the
-   * index lists neither a file that is gone nor omits one that arrived.
-   */
-  private async extendIndex(dir: string, docIndex: string, written: string[]): Promise<boolean> {
-    const indexPath = path.join(dir, MEMORY_INDEX_FILENAME);
-    const current = await this.readTextFile(indexPath);
-    if (current === null) return false;
-    const docLines = docIndex.split("\n");
-    const additions: string[] = [];
-    for (const name of written) {
-      const link = indexLinkPattern(name);
-      if (link.test(current)) continue;
-      const line = docLines.find((l) => link.test(l));
-      if (line !== undefined && !additions.includes(line)) additions.push(line);
-    }
-    if (additions.length === 0) return false;
-    const head = current === "" || current.endsWith("\n") ? current : `${current}\n`;
-    await this.writeScopeFile(indexPath, `${head}${additions.join("\n")}\n`);
-    return true;
   }
 
   /**
@@ -670,12 +718,6 @@ export class MemoryService implements Memory {
    */
   private async writeScopeFile(target: string, content: string | Uint8Array): Promise<void> {
     await atomicWriteFile(target, content);
-  }
-
-  /** Reads a regular file as text, null when it is absent, unreadable, or not a regular file (lstat, so a symlink is never followed). */
-  private async readTextFile(target: string): Promise<string | null> {
-    const data = await this.readRegularFile(target);
-    return data === null ? null : Buffer.from(data).toString("utf8");
   }
 
   /** Reads a regular file's bytes, null when it is absent, unreadable, or not a regular file (lstat). */
@@ -749,11 +791,8 @@ export class MemoryService implements Memory {
     } catch {
       return;
     }
-    const link = indexLinkPattern(fileName);
-    const lines = content.split("\n");
-    const kept = lines.filter((line) => !link.test(line));
-    if (kept.length === lines.length) return;
-    await this.writeScopeFile(indexPath, kept.join("\n"));
+    const kept = withoutTopicLines(content, [fileName]);
+    if (kept !== content) await this.writeScopeFile(indexPath, kept);
   }
 
   private async fileInfo(

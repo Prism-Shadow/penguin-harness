@@ -240,6 +240,47 @@ describe("bucketCostUsd", () => {
     ).toBe(8); // 2M×$0.5/M + 1M×$2/M + 0.5M×$10/M = 1 + 2 + 5
   });
 
+  it("a Task mixing text-only and image Requests is estimated at the image price for its image Tokens, and per call for tool calls", () => {
+    const t = createTaskStatsTracker();
+    trackMainUsage(t, req(0, 1_000, 100));
+    const media: TokenUsagePayload = {
+      type: "token_usage",
+      session: { cache_read: 0, cache_write: 0, output: 0, total: 0 },
+      request: {
+        cache_read: 0,
+        cache_write: 0,
+        output: 1_000,
+        total: 1_000,
+        modalities: {
+          cache_read: { text: 0, image: 0, video: 0, audio: 0, tool: 0 },
+          cache_write: { text: 0, image: 0, video: 0, audio: 0, tool: 0 },
+          output: { text: 0, image: 1_000, video: 0, audio: 0, tool: 2 },
+        },
+      },
+    };
+    trackMainUsage(t, media);
+    const pricing = {
+      cacheRead: 0,
+      cacheWrite: 1,
+      output: 10,
+      image: { output: 30 },
+      tool: { output: 0.01 },
+    };
+    const live = bucketCostUsd(
+      {
+        cacheRead: t.taskCacheRead,
+        cacheWrite: t.taskCacheWrite,
+        output: t.taskOutput,
+        ...(t.taskModalities !== undefined ? { modalities: t.taskModalities } : {}),
+      },
+      pricing,
+    );
+    // 1,000 text in at $1/M, 100 text out at $10/M, 1,000 image out at $30/M, two calls at $0.01.
+    expect(live).toBeCloseTo((1_000 * 1 + 100 * 10 + 1_000 * 30) / 1e6 + 0.02, 12);
+    const s = endTask(t, 100);
+    expect(bucketCostUsd(s!.tokensByBucket, pricing)).toBeCloseTo(live!, 12);
+  });
+
   it("no pricing -> null (uncosted; callers keep the value as-is instead of fabricating $0)", () => {
     const buckets = { cacheRead: 100, cacheWrite: 100, output: 100 };
     expect(bucketCostUsd(buckets, undefined)).toBeNull();

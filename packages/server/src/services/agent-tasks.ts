@@ -15,8 +15,11 @@ import type {
   AgentTaskStart,
   AgentTaskStatus,
 } from "@prismshadow/penguin-library-agent/agent-tasks";
-import type { AgentConfig } from "../mechanisms/agents.js";
-import type { SessionServiceIface, Sessions } from "../runtime/session-manager.js";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
+import type {
+  SessionServiceIface,
+  Sessions,
+} from "@prismshadow/penguin-library-platform/session-manager";
 import { workbenchResult } from "@prismshadow/penguin-library-workbench/result";
 import { HostAgentTasks } from "@prismshadow/penguin-library-agent/agent-tasks";
 
@@ -68,6 +71,7 @@ export class HostAgentTasksProvider {
           opts?: Parameters<Sessions["startTask"]>[2],
         ) => manager.startTask(sessionId, input, opts),
         statusOf: (sessionId: string) => manager.statusOf(sessionId),
+        isQuiescent: (sessionId: string) => manager.isQuiescent(sessionId),
         pendingApprovalCount: (sessionId: string) => manager.pendingApprovalCount(sessionId),
       },
       drivers: this.drivers,

@@ -18,12 +18,15 @@
  * lives in `session_meta`; a context's boundaries in the compaction pair and the file split)
  * and that readers cannot derive it. The PR description says why the existing records could
  * not carry it. The rule itself is stated in the architecture spec's message-format section.
- * Three stated exceptions, all asked for by the owner: `request_begin.thinking_level` (each
+ * Four stated exceptions, all asked for by the owner: `request_begin.thinking_level` (each
  * request's effective level — `session_meta` deliberately omits the level and it can change
  * mid-context, so no existing record carries it), the `task_begin` / `task_end` pair
- * (where a Task starts and whether it reached its end — see TaskBeginPayload), and
+ * (where a Task starts and whether it reached its end — see TaskBeginPayload),
  * `session_update` (the model a completed switch left for the next context, which no record
- * names until that context's file opens — see SessionUpdatePayload).
+ * names until that context's file opens — see SessionUpdatePayload), and
+ * `compaction_end.handoff` (the text a compaction that got no summary opened the next context
+ * with, which no record holds until that context's file opens and no stream ever carried —
+ * see CompactionHandoff).
  *
  * These types are the Trace's vocabulary and AMSP's alike: every Trace line is an AMSP
  * record as it stands. They live in this package, which has no dependency and runs in browsers,
@@ -105,12 +108,42 @@ export type MessageOrigin = string;
  */
 export type ApprovalDecision = "allow" | "deny" | "forbidden";
 
-/** Token counts (input/output/cache/total). */
+/** A modality a usage count is split by: MMSP's `UsageModality`, spelled the same. */
+export type TokenModality = "text" | "image" | "video" | "audio" | "tool";
+
+/**
+ * One bucket split by modality, all five keys present. `text` / `image` / `video` / `audio` are
+ * Tokens; `tool` is a number of tool calls billed per call, and is non-zero only in `output`.
+ */
+export interface ModalityCounts {
+  text: number;
+  image: number;
+  video: number;
+  audio: number;
+  tool: number;
+}
+
+/** The three buckets of {@link TokenCounts}, each split by modality. */
+export interface TokenModalities {
+  cache_read: ModalityCounts;
+  cache_write: ModalityCounts;
+  output: ModalityCounts;
+}
+
+/**
+ * Token counts (input/output/cache/total). The four numbers are sums: each bucket is the Tokens
+ * of its modalities, `total` the three buckets', and tool calls are in none of them.
+ */
 export interface TokenCounts {
   cache_read: number;
   cache_write: number;
   output: number;
   total: number;
+  /**
+   * The buckets split by modality; written only when something is not text. Absent means every
+   * Token is text and no tool call was billed — which is how every record before it reads.
+   */
+  modalities?: TokenModalities;
 }
 
 // ---------------------------------------------------------------------------
@@ -241,14 +274,20 @@ export interface TextPayload {
 export interface ImageUrlPayload {
   type: "image_url";
   role: "user";
-  /** A web URL or a base64 data URL. */
+  /**
+   * A web URL, a base64 data URL, or `penguin-file:<file name>` — a file in the Session's own
+   * scratchpad, which is what core records for an input image (see image-reference.ts).
+   */
   image_url: string;
 }
 
 export interface InlineDataPayload {
   type: "inline_data";
   role: Role;
-  /** Base64-encoded bytes. */
+  /**
+   * Base64-encoded bytes — or, for a user audio clip core's Session has written to the
+   * scratchpad, a `penguin-file:<name>` reference to that file (audio-input.ts, PRFC-0041).
+   */
   data: string;
   mime_type: string;
   /** Provider-fidelity payload, kept as-is and restored verbatim. */
@@ -367,10 +406,11 @@ export interface ApprovalDecisionPayload {
  * output, exception prose), shown verbatim because it is not translatable.
  */
 export type ErrorCode =
-  // Abort causes: a user interruption, or the Task reaching its turn cap.
+  // Abort causes: a user interruption, a server shutdown, or the Task reaching its turn cap.
   | "user_abort"
   | "backoff_interrupted"
   | "compaction_interrupted"
+  | "server_shutdown" // the server shut down (a restart, an update, a stop) mid-run
   | "max_turns" // the Task reached max_turns; error_message names the cap
   // LLM request failures (request_end / compaction_end; the status carries the retry
   // decision, the code carries the classified cause).
@@ -437,9 +477,10 @@ export interface TokenUsagePayload {
  *
  * The payload is the type alone: how the Task ended is read from the records inside the pair
  * (`abort`, a terminal `request_end` / `compaction_end`) and who started it from its input
- * (`sender`, origin blocks). A Task that ends by throwing (a host
- * failure that left none of those records) writes no `task_end`: an unclosed `task_begin` is
- * "did not reach its end" — a process exit reads the same. The stated exception to the
+ * (`sender`, origin blocks). A Task that ends by throwing (a host failure that left none of
+ * those records) still closes: an `abort` carrying the error's message, then `task_end`. Only
+ * a process exit leaves a `task_begin` unclosed, and the server that next loads the Session
+ * closes it (`abort` with `server_shutdown`, then `task_end`). The stated exception to the
  * closed-vocabulary rule above (owner decision 2026-10-22): before this pair no record said where
  * a Task starts or whether it finished, and every reader derived it from user Prompts. Traces
  * written before the pair carry none, and readers keep that derivation for them.
@@ -569,6 +610,30 @@ export interface CompactionBeginPayload {
 }
 
 /**
+ * What a compaction that got no summary opened the next context with, carried on its
+ * `compaction_end`. A stated exception to the closed-vocabulary rule above: the text is in no
+ * other record until the next context's Trace file opens — a compaction at a Task boundary
+ * leaves that to the next message — it is never on the stream, and a reader cannot rebuild it,
+ * since it is a function of the closed file and the Agent's hand-off template at that moment.
+ *
+ * A summary is not repeated this way: it is the text of the span's last completed Request.
+ * Neither are the hand-off files a compaction wrote: they are the span's own tool calls.
+ */
+export interface CompactionHandoff {
+  /**
+   * The user text the next context opens with, whole and as sent: the `[context_summary]` block
+   * holding the hand-off note, or a model switch's `[model_switch_from]` block. The record
+   * written at the head of the next Trace file, once that file opens, holds the same text.
+   */
+  text: string;
+  /**
+   * Absolute path of the closed context's Trace file — the file this record is in — on the
+   * machine the Session runs on. Absent when the Session writes no Trace.
+   */
+  trace_path?: string;
+}
+
+/**
  * Inherits the shared RetryDetail block: `attempt` is the final attempt's 1-based ordinal
  * (the span's requests that were not tool rounds, failed attempts and retries included —
  * stamped by summarize mode; absent when the span made no request, as when a refused ordinary
@@ -590,6 +655,14 @@ export interface CompactionEndPayload extends RetryDetail {
    * Traces' `retryable`, `fatal` and legacy `failed` all read "abandoned, original context kept".
    */
   status: StopReason;
+  /**
+   * The hand-off the next context opened with in a summary's place: written on every
+   * `completed` summarize end that carries the error pair. The error pair alone still decides
+   * which way a compaction completed, so records written before this field read as they did:
+   * their hand-off is the user text at the head of the next Trace file. For display only:
+   * replay never reads it.
+   */
+  handoff?: CompactionHandoff;
 }
 
 /** A hook's decision: at the stop point `continue` keeps the run going (its injected input follows as the next user message) and `stop` lets the run end; at the pre_tool_use point `allow` approves the call without asking and `deny` refuses it. */

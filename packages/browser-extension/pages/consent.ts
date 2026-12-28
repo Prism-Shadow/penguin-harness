@@ -2,9 +2,11 @@
  * The consent page a server's `read-cookies` opens: which server asks for this Chrome profile's
  * cookies, what handing them over means, and Allow or Deny. The worker holds the question
  * (cookie-export.ts); the page shows it and sends the answer, and the worker then closes the tab.
- * A page whose question is gone — answered, timed out, or the worker restarted — says so and
- * offers nothing to press.
+ * Allow first has Chrome grant the cookie access the import needs (cookie-access.ts), from that
+ * click; if Chrome does not, the answer is a refusal and the page says why. A page whose question
+ * is gone — answered, timed out, or the worker restarted — says so and offers nothing to press.
  */
+import { requestCookieAccess } from "../src/cookie-access.js";
 import type { ConsentRequest } from "../src/cookie-export.js";
 import { stringsFor, type Strings } from "../src/strings.js";
 import { followPreferences, setText } from "./view.js";
@@ -13,7 +15,8 @@ const id = new URLSearchParams(location.search).get("id") ?? "";
 let strings: Strings = stringsFor("en");
 /** Undefined until the worker answers; null when there is no open question. */
 let request: ConsentRequest | null | undefined;
-let answered: boolean | null = null;
+/** How the question was answered; `no-access` is an Allow that Chrome's access did not follow. */
+let answered: "allowed" | "denied" | "no-access" | null = null;
 
 const allow = document.getElementById("allow") as HTMLButtonElement;
 const deny = document.getElementById("deny") as HTMLButtonElement;
@@ -31,26 +34,42 @@ function render(): void {
   deny.hidden = !open;
   setText(
     "outcome",
-    answered === true
+    answered === "allowed"
       ? strings.consentAllowed
-      : answered === false
+      : answered === "denied"
         ? strings.consentDenied
-        : request === null
-          ? strings.consentGone
-          : "",
+        : answered === "no-access"
+          ? strings.consentNoAccess
+          : request === null
+            ? strings.consentGone
+            : "",
   );
 }
 
-async function answer(allowed: boolean): Promise<void> {
+async function send(allowed: boolean): Promise<void> {
+  await chrome.runtime.sendMessage({ type: "consent-answer", id, allow: allowed });
+}
+
+/** Allow: Chrome's access is requested before anything awaits, while the click still counts. */
+async function allowImport(): Promise<void> {
   allow.disabled = true;
   deny.disabled = true;
-  await chrome.runtime.sendMessage({ type: "consent-answer", id, allow: allowed });
-  answered = allowed;
+  const granted = await requestCookieAccess();
+  await send(granted);
+  answered = granted ? "allowed" : "no-access";
   render();
 }
 
-allow.addEventListener("click", () => void answer(true));
-deny.addEventListener("click", () => void answer(false));
+async function denyImport(): Promise<void> {
+  allow.disabled = true;
+  deny.disabled = true;
+  await send(false);
+  answered = "denied";
+  render();
+}
+
+allow.addEventListener("click", () => void allowImport());
+deny.addEventListener("click", () => void denyImport());
 
 void chrome.runtime
   .sendMessage({ type: "consent", id })

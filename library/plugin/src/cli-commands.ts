@@ -55,7 +55,7 @@ import type {
   CliCommandSummary,
 } from "@prismshadow/penguin-core/cli";
 import { effectivePluginTable, isValidId } from "@prismshadow/penguin-core";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
 import type {
@@ -90,7 +90,7 @@ export interface PluginCliCommandRun extends Omit<PluginCliCommandRunRequest, "f
 }
 
 /** What the routes read: the plugins' commands, and one run against a plugin's commands. */
-@Interface("@prismshadow/penguin-server#PluginCliCommands")
+@Interface()
 export abstract class PluginCliCommands {
   /** Every valid plugin command, in load order. */
   abstract list(): readonly PluginCliCommand[];

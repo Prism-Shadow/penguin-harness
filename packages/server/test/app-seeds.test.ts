@@ -22,7 +22,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { agentDir, projectConfigPath, SYSTEM_AGENT_ID } from "@prismshadow/penguin-core";
 import { copyAppSeeds } from "../src/services/app-seeds.js";
 import type { SeedTarget } from "../src/services/app-seeds.js";
-import type { PluginBase } from "../src/plugin/loader.js";
+import type { PluginBase } from "@prismshadow/penguin-library-plugin/loader";
 import {
   createTestApp,
   makeTempRoot,

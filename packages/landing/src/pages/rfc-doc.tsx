@@ -1,7 +1,7 @@
 /**
  * Thin PenguinHarness route over `@artspec/ui-react`'s `<RfcDocView>`.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { RfcDocView } from "@artspec/ui-react";
 import {
@@ -16,16 +16,19 @@ import {
 import { RFC_MD_COMPONENTS, usePenguinRfcShellProps } from "../components/rfc-sidebar";
 import { useDocumentMeta } from "../lib/document-meta";
 import {
+  loadRfcHistory,
   repositoryHref,
   rfcArticleBodyMarkdown,
   rfcBodyMarkdown,
   rfcDocForLocale,
   rfcEntryChanges,
+  rfcEntryDiffSources,
   rfcEntryMeta,
   rfcEntryOf,
   rfcEntryShortTitle,
   rfcEntryTitle,
   shortRfcNumber,
+  type RfcHistoryMap,
 } from "../lib/rfcs";
 import { S } from "../lib/strings";
 import { rfcIndexMarkdown } from "./rfcs";
@@ -33,6 +36,18 @@ import { rfcIndexMarkdown } from "./rfcs";
 export function RfcDocPage() {
   const { id = "" } = useParams();
   const { locale } = useSiteLocale();
+  const [historyMap, setHistoryMap] = useState<RfcHistoryMap | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void loadRfcHistory().then((map) => {
+      if (active) setHistoryMap(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const entry = rfcEntryOf(id);
   const doc = entry ? rfcDocForLocale(entry, locale) : undefined;
   const title = entry ? rfcEntryTitle(entry, locale) : S.rfcs.title;
@@ -40,6 +55,22 @@ export function RfcDocPage() {
 
   const meta = entry ? rfcEntryMeta(entry, locale) : undefined;
   const changes = entry ? rfcEntryChanges(entry, locale) : undefined;
+  const diffSources = useMemo(
+    () => (entry ? rfcEntryDiffSources(entry, historyMap) : []),
+    [entry, historyMap],
+  );
+  const bilingual = useMemo(
+    () =>
+      entry?.en && entry?.zh
+        ? {
+            enRaw: entry.en.raw,
+            zhRaw: entry.zh.raw,
+            titleEn: entry.title,
+            titleZh: entry.titleZh,
+          }
+        : undefined,
+    [entry],
+  );
   const tocSource = useMemo(() => (doc ? rfcBodyMarkdown(doc.raw) : ""), [doc]);
   const body = useMemo(
     () =>
@@ -111,6 +142,8 @@ export function RfcDocPage() {
         </SiteMarkdown>
       }
       changes={changes}
+      diffSources={diffSources}
+      bilingual={bilingual}
     />
   );
 }

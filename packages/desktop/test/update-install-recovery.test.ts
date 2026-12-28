@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ElectronHttpExecutor } from "electron-updater/out/electronHttpExecutor.js";
 import type { WindowsUpdater } from "../src/windows-updater.js";
-import type { DesktopUpdateStatus } from "@prismshadow/penguin-server/api";
+import type { DesktopUpdateStatus } from "@prismshadow/penguin-library-setting/types";
 
 const boundary = vi.hoisted(() => ({
   root: "",

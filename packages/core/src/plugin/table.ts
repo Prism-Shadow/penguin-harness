@@ -42,6 +42,53 @@ function isExactSemver(version: string): boolean {
   return canonical === version;
 }
 
+export type DepVersionOp = "=" | ">=" | ">";
+
+export interface ParsedDepVersionConstraint {
+  readonly op: DepVersionOp;
+  readonly version: string;
+}
+
+/** Whether `name` is a pure valid npm package name (no `@version` suffix). */
+export function isValidDepPackageName(name: string): boolean {
+  return (
+    name.length > 0 &&
+    name === name.trim() &&
+    name.length <= MAX_NPM_NAME_LENGTH &&
+    NPM_PACKAGE_NAME.test(name)
+  );
+}
+
+/**
+ * Parses a required PRFC-0027 dependency version constraint: strictly `=v`, `>=v`, or `>v`
+ * where `v` is an exact canonical SemVer (`major.minor.patch[-pre][+build]`).
+ * Returns `null` for bare versions, `^`, `~`, `*`, whitespace, or invalid SemVer.
+ */
+export function parseDepVersionConstraint(constraint: string): ParsedDepVersionConstraint | null {
+  if (constraint.length === 0 || constraint !== constraint.trim()) return null;
+  let op: DepVersionOp;
+  let version: string;
+  if (constraint.startsWith(">=")) {
+    op = ">=";
+    version = constraint.slice(2);
+  } else if (constraint.startsWith(">")) {
+    op = ">";
+    version = constraint.slice(1);
+  } else if (constraint.startsWith("=")) {
+    op = "=";
+    version = constraint.slice(1);
+  } else {
+    return null;
+  }
+  if (!isExactSemver(version)) return null;
+  return { op, version };
+}
+
+/** Whether `constraint` is a valid PRFC-0027 dependency version constraint (`=v`, `>=v`, or `>v`). */
+export function isValidDepVersionConstraint(constraint: string): boolean {
+  return parseDepVersionConstraint(constraint) !== null;
+}
+
 /** Whether `specifier` is a valid npm package name or `<npm-package-name>@<exact-semver>`. */
 export function isValidDepPackageSpecifier(specifier: string): boolean {
   if (specifier.length === 0 || specifier !== specifier.trim()) return false;
@@ -72,6 +119,7 @@ export interface PluginDeclaration {
 /** One static dependency entry projected into `ifaces.json#deps` (PRFC-0027). */
 export interface PluginTableDep {
   package: string;
+  version: string;
   when?: string;
   features?: readonly string[];
 }
@@ -203,10 +251,15 @@ export function parsePluginTable(text: string, file: string): PluginTable {
       if (
         !isRecord(rawDep) ||
         typeof rawDep.package !== "string" ||
-        !isValidDepPackageSpecifier(rawDep.package)
+        !isValidDepPackageName(rawDep.package)
       ) {
         throw new Error(
-          `${file}#deps[${i}].package: expected a valid npm package name or exact <name>@<semver>`,
+          `${file}#deps[${i}].package: expected a valid npm package name (put the version constraint in 'version')`,
+        );
+      }
+      if (typeof rawDep.version !== "string" || !isValidDepVersionConstraint(rawDep.version)) {
+        throw new Error(
+          `${file}#deps[${i}].version: required and must be '=v', '>=v', or '>v' with an exact semver`,
         );
       }
       if (rawDep.when !== undefined) {
@@ -250,6 +303,7 @@ export function parsePluginTable(text: string, file: string): PluginTable {
       }
       deps.push({
         package: rawDep.package,
+        version: rawDep.version,
         ...(rawDep.when !== undefined ? { when: rawDep.when } : {}),
         ...(rawDep.features !== undefined ? { features: rawDep.features } : {}),
       });

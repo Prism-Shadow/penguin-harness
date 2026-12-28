@@ -12,7 +12,7 @@ import type {
   MachineJob,
   MachinePhase,
   SshHostResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import { ICONS } from "@prismshadow/penguin-ui";
 import type { MachineState } from "@prismshadow/penguin-ui";
 import {

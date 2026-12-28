@@ -1,0 +1,56 @@
+/**
+ * The composer takes the keyboard each time it comes on screen: entering a Session from the
+ * home composer, opening one from the sidebar, switching back to one the page workspace kept
+ * alive, and opening the draft. The caret goes to the end of whatever text is already there.
+ *
+ * Not React's `autoFocus`. That runs once, in the commit that mounts the textarea, and a
+ * conversation's composer mounts inside an `<Activity>` that stays hidden until its history
+ * has loaded (main-chat-body.tsx keeps it mounted so a resumed pane keeps its draft); a page
+ * the workspace keeps alive is hidden the same way (page-slot.tsx). A hidden mount does not
+ * focus, and revealing the subtree does not replay `autoFocus`, so every opened Session's
+ * composer sat without focus and typing went nowhere. An Activity does replay its effects on
+ * every reveal, and that reveal is the moment wanted here.
+ *
+ * It never takes the keyboard from someone using it, and does nothing on a touch-first device
+ * (composer-focus-rule.ts).
+ */
+import { useEffect, useRef, type RefObject } from "react";
+import { hasEscLayers } from "@prismshadow/penguin-ui";
+import { COARSE_POINTER_QUERY, usePaneFocus } from "@prismshadow/penguin-web/internal";
+import { composerMayTakeFocus, focusHolder, type FocusMoment } from "./composer-focus-rule";
+
+/**
+ * Focuses `ref`'s text box, caret at the end, whenever the calling component comes on screen
+ * (its mount, and each reveal of an `<Activity>` around it), if {@link composerMayTakeFocus}
+ * allows it at that moment. Off when `enabled` is false.
+ */
+export function useComposerAutoFocus(
+  ref: RefObject<HTMLTextAreaElement | null>,
+  enabled: boolean,
+): void {
+  const paneFocused = usePaneFocus();
+  // Read when the composer comes on screen, not a reason to refocus it: a click that brings a
+  // pane beside to the front is the user choosing where to click, not an arrival.
+  const paneRef = useRef(paneFocused);
+  paneRef.current = paneFocused;
+  useEffect(() => {
+    if (!enabled) return;
+    // One frame later: the route's own effects (a dialog opened on arrival) have run, and a
+    // page hidden in the same commit has given up its focus.
+    const frame = requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el || !el.isConnected || el.disabled || document.activeElement === el) return;
+      const moment: FocusMoment = {
+        coarsePointer: window.matchMedia?.(COARSE_POINTER_QUERY).matches === true,
+        layerOpen: hasEscLayers(),
+        paneFocused: paneRef.current,
+        holder: focusHolder(document.activeElement, document),
+      };
+      if (!composerMayTakeFocus(moment)) return;
+      el.focus({ preventScroll: true });
+      const end = el.value.length;
+      el.setSelectionRange(end, end);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ref, enabled]);
+}

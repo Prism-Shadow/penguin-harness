@@ -14,21 +14,20 @@
  * the padding, not across the frame, and is no slot. One painted card per region: an item inside a grouped card uses `framed={false}`; a table inside one is a bare `Table` (`framed={false}`). Its panel surface takes
  * the shell's wallpaper tint automatically; a card inside a dialog keeps its normal fill.
  */
-import { createContext, useContext } from "react";
+import { useContext } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { ICON_GAP } from "../../../icon-scale";
 import { InfoPopover } from "../../overlays/info-popover/info-popover";
+import { CardPaddingContext } from "./card-context";
+import type { CardPadding } from "./card-context";
 
-export type CardPadding = "none" | "sm" | "md";
+export type { CardPadding };
 
 const PADDING: Record<CardPadding, string> = {
   none: "",
   sm: "p-3",
   md: "p-4",
 };
-
-/** The enclosing card's padding, so a header knows whether it is a title row or a ruled strip. */
-const CardPaddingContext = createContext<CardPadding>("sm");
 
 export interface CardProps extends HTMLAttributes<HTMLElement> {
   /** The element to render: a `section` for a titled panel, an `li` for a card in a list. */
@@ -114,8 +113,11 @@ export function CardHeader({
           <p className="mt-0.5 text-xs text-fg-subtle">{description}</p>
         )}
       </div>
+      {/* The actions keep their width beside the title, but never more than the row: once they
+          drop under the title they wrap inside it (a legend, a row of filters) rather than run
+          past the card. */}
       {actions !== undefined && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
       )}
     </div>
   );

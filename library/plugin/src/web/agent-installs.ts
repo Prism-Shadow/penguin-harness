@@ -14,7 +14,10 @@
  * read again when it can. A write that brings the Agent's lists back is taken as its answer.
  */
 import { useMemo } from "react";
-import type { AgentPluginsInstallResponse, PluginItem } from "@prismshadow/penguin-server/api";
+import type {
+  AgentPluginsInstallResponse,
+  PluginItem,
+} from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   cachedAgentInstalls,

@@ -6,17 +6,20 @@
  * admin. Sessions are rows in auth_sessions (cookie holds the token, the row its sha256), so
  * they outlive a restart and renew in place.
  */
-import type { UserInfo, SessionVia, Auth, AuthSessions, Users } from "./auth.js";
+import type { SessionVia, Auth, AuthSessions } from "./auth.js";
+import { ADMIN_USER_ID, toUserInfo } from "@prismshadow/penguin-library-principal";
+import type { UserInfo, UserRow, Users } from "@prismshadow/penguin-library-principal";
 import { randomBytes } from "node:crypto";
 import { tokensEqual } from "./api-token.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { UserRow } from "./repos/users.js";
 import { sessionTokenHash } from "./repos/auth-sessions.js";
-import type { SessionViaValue, AuthSessionsRepo } from "./repos/auth-sessions.js";
+import type { SessionViaValue } from "./repos/auth-sessions.js";
 import type { AuthRuntimeState } from "./runtime-state.js";
 import { verifyAccountPassword, verifyPassword } from "./password.js";
 import type { PasswordHasher } from "./password.js";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
+
+import type { Clock } from "@prismshadow/penguin-library-sys";
 
 /** The auth session's settings (the server's `Config` capability satisfies it). */
 @Interface()
@@ -29,17 +32,11 @@ export abstract class AuthConfig {
   abstract authSessionRenewMs: number;
 }
 
-/** What the service reads of the clock (the server's `Clock` capability satisfies it). */
-@Interface()
-export abstract class AuthClock {
-  abstract now(): Date;
-}
-
 export const MIN_PASSWORD_LENGTH = 8;
 export const REMOTE_SESSION_TTL_MS = 60 * 60_000;
 
-/** Built-in admin user_id. */
-export const ADMIN_USER_ID = "admin";
+/** Built-in admin user_id (canonical definition lives in `@prismshadow/penguin-library-principal`). */
+export { ADMIN_USER_ID };
 
 /**
  * Login throttling, per userId. After LOGIN_FREE_ATTEMPTS failures each attempt waits an
@@ -66,30 +63,18 @@ export function generateInitialAdminPassword(): string {
   return randomBytes(SEED_PASSWORD_CHARS).toString("base64url").slice(0, SEED_PASSWORD_CHARS);
 }
 
-/**
- * "desktop" and "setup" may set a password without the old one (theirs is random and was never
- * shown); desktop-only routes open to "desktop" alone. "remote" is the one-hour browser session
- * Penguin Remote exchanges the local API token for: it counts as the person wherever a check
- * tells a person from the token (human-only writes, identity claims, who drives a run), opens
- * no desktop-only route, and changes the password only with the old one. "token" is the local
- * API token presented as a Bearer header, and nothing else. Anything else reads as "password".
- */
+// SessionVia semantics: "desktop" and "setup" may set a password without the old one (theirs is
+// random and was never shown); desktop-only routes open to "desktop" alone. "remote" is the
+// one-hour browser session Penguin Remote exchanges the local API token for: it counts as the
+// person wherever a check tells a person from the token (human-only writes, identity claims, who
+// drives a run), opens no desktop-only route, and changes the password only with the old one.
+// "token" is the local API token presented as a Bearer header, and nothing else. Anything else
+// reads as "password".
 
-/** Row -> DTO. The two profile columns are omitted rather than sent as null when unset. */
-export function toUserInfo(row: UserRow): UserInfo {
-  return {
-    userId: row.userId,
-    isAdmin: row.isAdmin,
-    passwordIsInitial: row.passwordIsInitial,
-    ...(row.displayName !== null ? { displayName: row.displayName } : {}),
-    ...(row.avatar !== null ? { avatar: row.avatar } : {}),
-    createdAt: row.createdAt,
-  };
-}
+/** Auth service: admin seeding / login / logout / password change / session validation. */
 
 @Component({
   name: "AuthServiceImpl",
-  key: "@prismshadow/penguin-server#AuthService",
 })
 export class AuthService implements Auth {
   @Use() private readonly users!: Users;
@@ -102,7 +87,7 @@ export class AuthService implements Auth {
   /** Provisions the initial Project at signup — declared at the consumer, below. */
   @Use() private readonly provisioner!: InitialProjectProvisioner;
   @Use() private readonly config!: AuthConfig;
-  @Use() private readonly clock!: AuthClock;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly hasher!: PasswordHasher;
   /** Session lifetime, for the cookie that must expire WITH the session, not before it. */
   get sessionTtlMs(): number {
@@ -265,19 +250,6 @@ export class AuthService implements Auth {
     return this.users.findById(userId)?.isAdmin === true;
   }
 
-  /**
-   * Desktop-mode sign-in: an admin session with no password check — the claim route already
-   * redeemed the shell's one-shot token, which is the credential here. Throws only on a
-   * broken deployment (seeding runs before the route exists).
-   */
-  loginDesktop(): { user: UserInfo; token: string } {
-    const row = this.users.findById(ADMIN_USER_ID);
-    if (!row) {
-      throw new HttpError(500, "internal", "Built-in admin has not been seeded.");
-    }
-    return { user: toUserInfo(row), token: this.issueSession(row.userId, "desktop") };
-  }
-
   issueRemoteSession(): { token: string; expiresAt: string; maxAgeSeconds: number } {
     const row = this.users.findById(ADMIN_USER_ID);
     if (!row) {
@@ -423,7 +395,7 @@ export class AuthService implements Auth {
 }
 
 /** What signing a new user in needs of project administration — declared at the consumer. */
-@Interface("@prismshadow/penguin-server#InitialProjectProvisioner")
+@Interface()
 export abstract class InitialProjectProvisioner {
   abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
 }

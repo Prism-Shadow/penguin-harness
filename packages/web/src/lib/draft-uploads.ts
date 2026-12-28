@@ -1,7 +1,11 @@
-/** Files and pasted images stay in this window. Only the text/options of a parked draft go to disk. */
+import { AttachmentTray } from "./attachment-tray/tray";
+
+/**
+ * Files and pasted images stay in this window: each draft keeps its composer's tray, uploads in
+ * flight included, while the draft is parked. Only the text/options of a parked draft go to disk.
+ */
 export interface DraftUploads {
-  images: string[];
-  files: { name: string; size: number; dataUrl: string }[];
+  tray: AttachmentTray;
 }
 
 const uploads = new Map<string, DraftUploads>();
@@ -12,7 +16,7 @@ export function draftUploads(user: string, project: string, id?: string): DraftU
   const key = uploadKey(user, project, id);
   let value = uploads.get(key);
   if (!value) {
-    value = { images: [], files: [] };
+    value = { tray: new AttachmentTray() };
     uploads.set(key, value);
   }
   return value;
@@ -20,11 +24,13 @@ export function draftUploads(user: string, project: string, id?: string): DraftU
 
 export function hasDraftUploads(user: string, project: string): boolean {
   const value = uploads.get(uploadKey(user, project));
-  return !!value && (value.files.length > 0 || value.images.length > 0);
+  return !!value && !value.tray.isEmpty;
 }
 
 export function forgetDraftUploads(user: string, project: string, id?: string): void {
-  uploads.delete(uploadKey(user, project, id));
+  const key = uploadKey(user, project, id);
+  uploads.get(key)?.tray.dispose();
+  uploads.delete(key);
 }
 
 export function parkDraftUploads(user: string, project: string, id: string): void {
@@ -37,5 +43,6 @@ export function parkDraftUploads(user: string, project: string, id: string): voi
 }
 
 export function clearDraftUploads(): void {
+  for (const value of uploads.values()) value.tray.dispose();
   uploads.clear();
 }

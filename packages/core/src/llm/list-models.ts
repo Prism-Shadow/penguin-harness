@@ -15,7 +15,7 @@
  * surface as the SDK's own errors — callers collapse errors into their outcome shape, nothing is
  * caught here.
  */
-import { userAgent } from "../index.js";
+import { userAgent } from "../internal/version.js";
 import { newAutoLLMClient } from "./model-client.js";
 
 /** One endpoint listing request: which protocol to speak, and the credential/URL to speak it with. */

@@ -1,11 +1,11 @@
 # electron-builder config for the desktop shell installers.
 #
 # The app directory is this package itself: `pnpm build` emits self-contained bundles of
-# the shell, the server and the CLI into dist/ (see tsup.config.ts). The one dependency tree
-# electron-builder collects is the @penguinharness/* plugin packages this package.json
-# declares — data-only directories the bundled server's plugin loader resolves by name from
-# the app's node_modules (never imported, so bundling has nothing to absorb). Everything
-# else inside an installer is described by `files` below.
+# the shell, the server and the CLI into dist/ (see tsup.config.ts). The dependencies
+# electron-builder collects into the packed app's root node_modules are the @penguinharness/*
+# plugin packages and fs-native-extensions (L0 OS file locking), both resolved by name at
+# runtime from the bundled server's location. Everything else inside an installer is described
+# by `files` below.
 #
 # asar is off on purpose: the shell forks the server as a child process, the skill
 # library reads its .md files from disk, and agent commands spawn real shells — plain
@@ -90,10 +90,11 @@ extraMetadata:
   name: penguin-harness-desktop
   homepage: https://github.com/Prism-Shadow/penguin-harness
 asar: false
-# Nothing to rebuild: the only native module is node-pty, staged into dist/node_modules as
+# Nothing to rebuild: node-pty is staged into dist/node_modules as
 # the binaries its npm tarball prebuilds (darwin, win32) or as the binding pnpm's install
 # already compiled on this host (Linux) — which a release build replaces with the portable
-# Linux ones (scripts/stage-linux-pty.mjs, glibc 2.28). All are N-API, so Electron's Node
+# Linux ones (scripts/stage-linux-pty.mjs, glibc 2.28) — and fs-native-extensions ships N-API
+# prebuilds in root node_modules. All are N-API, so Electron's Node
 # loads them as published — scripts/terminal-smoke.mjs is what proves it.
 npmRebuild: false
 nodeGypRebuild: false
@@ -163,9 +164,9 @@ win:
     - from: build/minigit
       to: git
 
-# One hook, two platform steps: on macOS the Agent State Git plugin's own-architecture Git is
-# unpacked so the signing pass below reaches it (build/mac-native-git.cjs); on Windows the
-# uninstaller's list of program files is written (build/windows-program-inventory.cjs).
+# One hook, two steps: sync each platform/arch's PRFC-0027 conditional plugin deps in plugins/
+# before signing (build/plugin-deps.cjs); on Windows write the uninstaller's list of program
+# files (build/windows-program-inventory.cjs).
 afterPack: build/after-pack.cjs
 
 nsis:

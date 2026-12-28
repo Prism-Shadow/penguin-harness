@@ -71,6 +71,7 @@ export function SystemAppPage() {
           src={app.frame}
           title={title}
           projectId={projectId}
+          appKey={systemAppKey(appKey)}
           at={at}
           onLocation={onLocation}
           onNavigate={onNavigate}

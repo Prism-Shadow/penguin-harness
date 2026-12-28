@@ -17,6 +17,7 @@ import {
   S,
   onCommand,
   rememberTerminalMachine,
+  terminalFailureText,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -32,6 +33,7 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import type { TerminalInfo } from "@prismshadow/penguin-web/internal-hub";
 
+import { dockCoveredFor } from "./dock-cover";
 import {
   currentDockScope,
   docksOnScreen,
@@ -39,6 +41,7 @@ import {
   setShownShell,
   shownShell,
   subscribeDock,
+  tabHome,
   toggleDock,
   togglePanelShown,
   type DockPosition,
@@ -116,12 +119,15 @@ export function useDockSessionId(): string | null {
   return useSyncExternalStore(subscribeDockSession, dockSessionId);
 }
 
+/** The machine a conversation's shells live on (null: this server): the scope's, else the page's. */
+export function terminalMachineOf(group?: SessionWorkbenchScope): string | null {
+  return group ? group.machineId : conversation.machineId;
+}
+
 /** The conversation's live shells, on its machine, in creation order — the panel's strip. */
 export function ownTerminals(group?: SessionWorkbenchScope): TerminalInfo[] {
   const sessionId = group?.sessionId ?? dockSessionId();
-  return sessionId === null
-    ? []
-    : terminalsOf(sessionId, group ? group.machineId : conversation.machineId);
+  return sessionId === null ? [] : terminalsOf(sessionId, terminalMachineOf(group));
 }
 
 function terminalSelectionScope(group: SessionWorkbenchScope): string {
@@ -181,7 +187,11 @@ export function dockWorkspace(): { path: string; machineId: string | null } | nu
 
 /** A rejected working directory (gone, replaced by a file, relative) — see resolveCwd server-side. */
 function isBadCwd(err: unknown): boolean {
-  return err instanceof HttpStatusError && err.status === 400 && err.message.includes("cwd_not_");
+  return (
+    err instanceof HttpStatusError &&
+    err.status === 400 &&
+    (err.code?.startsWith("cwd_not_") ?? err.message.includes("cwd_not_"))
+  );
 }
 
 /**
@@ -191,7 +201,10 @@ function isBadCwd(err: unknown): boolean {
  * back to home rather than leaving the user with no terminal at all.
  * Failures surface as a toast — with no shell created there is no surface of its own to
  * carry the error, and a swallowed create looks like nothing happened, which is exactly
- * how a server-side spawn failure used to present. Resolves whether a shell started.
+ * how a server-side spawn failure used to present. The toast says it in words, never the
+ * request or the server's raw answer; and while the conversation's dock stands under the
+ * machine-away cover there is no toast at all, the cover being where that outage is said.
+ * Resolves whether a shell started.
  */
 export async function createShell(
   group?: SessionWorkbenchScope,
@@ -234,17 +247,10 @@ export async function createShell(
     setShownShell(created.id, group ? terminalSelectionScope(group) : sessionId);
     return true;
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // A 404 here is not "this terminal is gone" — the endpoint itself is absent, which
-    // means the server answering is older than the terminal API (the desktop shell also
-    // attaches to an already-running server rather than starting its own).
-    const detail =
-      err instanceof HttpStatusError && err.status === 404 && !message.includes("session_not_found")
-        ? `${message} — ${S.terminal.noTerminalApi}`
-        : message;
-    console.error("[terminal] create failed:", detail);
+    console.error("[terminal] create failed:", err instanceof Error ? err.message : err);
+    if (dockCoveredFor(sessionId)) return false;
     toastApiError(err, {
-      text: `${S.terminal.createFailed}: ${detail}`,
+      text: `${S.terminal.createFailed}: ${terminalFailureText(err)}`,
       what: "a terminal could not be started",
       privatePaths: [workspace ?? HOME_CWD],
     });
@@ -287,6 +293,11 @@ export async function reownTerminals(fromSessionId: string, toSessionId: string)
   );
 }
 
+/** Whether the terminal toggle has something to do: a tab of it to flip, or a Session to open it for. */
+function canToggleTerminal(): boolean {
+  return tabHome(TERMINAL_PANEL) !== null || dockSessionId() !== null;
+}
+
 /**
  * The terminal toggle: hide the terminal panel when it is the shown tab, bring it forward when
  * it is behind another or its dock is hidden, and open it when this conversation has none. False
@@ -306,25 +317,20 @@ export function toggleTerminal(): boolean {
 // in between. The store is page-global anyway; where no Session is on screen (a draft, the
 // login page, /terminal) the toggle declines unless it has tabs to flip. The chord itself is
 // the keymap's: the window dispatcher matches it and calls this handler.
-onCommand("terminal.toggle", () => {
-  if (!toggleTerminal()) return false;
-});
+onCommand("terminal.toggle", toggleTerminal, canToggleTerminal);
 // The other dock commands live here for the same reason: the store (dock-state.ts) stays
 // free of the dispatcher, and this module is evaluated wherever the docks can appear. Each
 // declines on a page without docks (the browser's own key then runs): a toggle there would
 // flip nothing visible. A new terminal also declines without a Session to own it (a draft).
-onCommand("terminal.new", () => {
-  const owner = dockSessionId();
-  if (owner === null) return false;
-  void createShell().then((created) => {
-    if (created && dockSessionId() === owner) openTerminalPanel();
-  });
-});
-onCommand("dock.toggleRight", () => {
-  if (!docksOnScreen()) return false;
-  toggleDock("right");
-});
-onCommand("dock.toggleBottom", () => {
-  if (!docksOnScreen()) return false;
-  toggleDock("bottom");
-});
+onCommand(
+  "terminal.new",
+  () => {
+    const owner = dockSessionId();
+    void createShell().then((created) => {
+      if (created && dockSessionId() === owner) openTerminalPanel();
+    });
+  },
+  () => dockSessionId() !== null,
+);
+onCommand("dock.toggleRight", () => toggleDock("right"), docksOnScreen);
+onCommand("dock.toggleBottom", () => toggleDock("bottom"), docksOnScreen);

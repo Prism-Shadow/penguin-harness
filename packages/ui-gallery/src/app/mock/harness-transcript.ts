@@ -13,8 +13,8 @@
  * 5. a reply the person interrupts, a `/compact` the provider refuses for the account's balance
  *    (`denied`) — the next context opens with the harness's Trace hand-off note instead — then
  *    a request the provider refuses for the same reason;
- * 6. the model switch that follows: its summarize compaction (thinking and result) and the
- *    divider the next context's `session_meta` draws;
+ * 6. the model switch that follows: its summarize compaction (thinking, the record it writes to
+ *    its hand-off folder, and result) and the divider the next context's `session_meta` draws;
  * 7. a goal run on the new model: the round-1 protocol behind the person's objective, a steering
  *    message inside that round, the stop hook's injected round 2 — whose request the provider
  *    refuses as too long for a window smaller than the configured one, so the context is handed
@@ -106,6 +106,8 @@ const AGENT_DIR = `/home/demo/.penguin/data/projects/${IDS.project}/agents/${IDS
 const SCRATCHPAD = `${AGENT_DIR}/scratchpad/${IDS.sessions.harness}`;
 const DRAFT = `${SCRATCHPAD}/release-0.2.13-draft.md`;
 const GOAL_FILE = `${SCRATCHPAD}/GOAL.json`;
+/** The record of the conversation the model switch's compaction writes before its summary. */
+const SWITCH_RECORD = `${SCRATCHPAD}/handoff/${IDS.sessions.harness}-record.md`;
 const SYNC = { id: "proc-5c1e9a0b", cmd: "node scripts/sync-corpus.mjs" };
 const LINKS = { id: "proc-8d24f7b1", cmd: "node scripts/check-links.mjs --all" };
 const GOAL_BUDGET = 200_000;
@@ -545,6 +547,7 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
       attempt: 1,
       error_code: "denied",
       error_message: "402 Insufficient Balance",
+      handoff: { text: handoffNote, trace_path: traceFile(id, startedAt, 1) },
     }),
 
     // ---- Task: the provider refuses the request ----------------------------------------------
@@ -583,6 +586,15 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
         "The next context needs the draft's path, the three broken links and what replaced each upstream, and that the user asked to leave the hooks.md intro alone.",
       ),
     ),
+    // The compaction keeps a record of the conversation in its hand-off folder first: a tool
+    // step of its own, which the row lists beside its thinking.
+    toolCall(b(729), "call_switch_record", "write_file", {
+      file_path: SWITCH_RECORD,
+      content: summary,
+    }),
+    requestEnd(b(729.2)),
+    toolOutput(b(731.7), "call_switch_record", `Created "${SWITCH_RECORD}".`),
+    requestBegin(b(731.9)),
     assistantText(b(741), markerBlock(MARKER_TAGS.summary, summary)),
     tokenUsage(b(741.1), 54_100, 8_900),
     requestEnd(b(741.1)),
@@ -686,6 +698,7 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
       status: "completed",
       error_code: "rejected",
       error_message: TOO_LONG,
+      handoff: { text: refusalNote, trace_path: traceFile(id, b(741.4), 3) },
     }),
     meta(b(868), id, SWITCHED_MODEL, IDS.workspace),
     userText(b(868), refusalNote),

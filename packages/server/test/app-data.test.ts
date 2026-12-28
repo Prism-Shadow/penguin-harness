@@ -34,11 +34,11 @@ import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "../src/ifaces.json" with { type: "json" };
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import type { AppData } from "../src/services/app-data.js";
+import type { AppData } from "@prismshadow/penguin-library-setting/app-data";
 import { createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
-const HOST_KEY = "@prismshadow/penguin-server#AppData";
+const HOST_KEY = "penguin#AppData";
 const PROJECT = "default_project";
 
 /** A plugin module that requires `iface` and hands what it was given to the test. */

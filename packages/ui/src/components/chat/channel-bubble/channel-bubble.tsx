@@ -30,17 +30,18 @@
 import type { ReactNode } from "react";
 import { ICON_GAP } from "../../../icon-scale";
 import { AgentAvatar } from "../../icons/avatars/agent-avatar";
-import { avatarInitial } from "../../icons/avatars/avatar";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import "../../content/prose/prose.css";
 import "./channel-bubble.css";
 
 /** Who speaks a run. */
 export interface ChannelSender {
-  /** An employee (the Agent mascot in its colour) or a person (the initial on the foreground ink). */
+  /** An employee (the Agent mascot in its colour) or a person (the person glyph on the foreground ink). */
   kind: "agent" | "user";
-  /** The stable id: an agent's colour hashes it; a person's initial falls back to it on no name. */
+  /** The stable id: an agent's colour hashes it. */
   id: string;
-  /** The display name: the run's header, and a person's initial. */
+  /** The display name: the run's header. */
   name: string;
 }
 
@@ -49,6 +50,9 @@ export interface ChannelSender {
  * icon scale's, large enough to recognise a face at a glance, as every messenger draws it.
  */
 export const CHANNEL_RUN_AVATAR_PX = 36;
+
+/** The person glyph on a person's tile: the user avatar's share of its box. */
+const PERSON_GLYPH_PX = Math.round(CHANNEL_RUN_AVATAR_PX * 0.6);
 
 /** The run's leading tile. Decorative: the name beside it is what names the sender. */
 function SenderAvatar({ sender }: { sender: ChannelSender }) {
@@ -60,10 +64,12 @@ function SenderAvatar({ sender }: { sender: ChannelSender }) {
   return (
     <span
       aria-hidden
-      // A person's tile, the same size as an employee's face beside it.
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fg text-sm font-bold text-canvas"
+      // A person's tile, the same size as an employee's face beside it: the default person
+      // glyph, never a letter of the name, which the run's header already shows.
+      data-default-avatar="user"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-fg text-canvas"
     >
-      {avatarInitial(sender.name, sender.id)}
+      <GlyphIcon d={ICONS.user} size={PERSON_GLYPH_PX} />
     </span>
   );
 }

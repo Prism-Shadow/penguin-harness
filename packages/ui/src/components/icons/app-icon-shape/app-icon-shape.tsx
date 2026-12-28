@@ -9,7 +9,7 @@
  * so a 20px preview is the same shape as its 56px icon, only smaller. That is what lets a preview
  * grow into its full icon with a transform and arrive on the very same outline.
  *
- * By default the square clips what it holds (an image, a letter tile, four previews). `clip={false}`
+ * By default the square clips what it holds (an image, an app's tile, four previews). `clip={false}`
  * keeps only the outline, for a box whose marks overhang the corner (an install ring, a warning
  * badge) while an outline or a background still follows the shape.
  */

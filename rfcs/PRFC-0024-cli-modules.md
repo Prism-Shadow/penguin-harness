@@ -4,6 +4,7 @@
 
 - Feature Name: `cli-modules`
 - Start Date: 2026-11-02
+- Category: PRFC-0001
 
 ## Summary
 [summary]: #summary

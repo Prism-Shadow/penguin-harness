@@ -4,7 +4,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const preferred = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"];
 
 /** The browser can run an audio worklet: the recording is then 16 kHz PCM WAV (pcm-recording.ts). */
-function recordsPcm(): boolean {
+export function recordsPcm(): boolean {
   return typeof AudioContext !== "undefined" && typeof AudioWorkletNode !== "undefined";
 }
 

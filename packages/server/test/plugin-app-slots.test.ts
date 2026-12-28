@@ -22,7 +22,7 @@ import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { UtilityCompletion } from "@prismshadow/penguin-library-project";
 import type { ContributionsResponse, SemanticIdSuggestResponse } from "../src/api/types.js";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import type { SemanticIdKindSource } from "../src/services/semantic-id-kinds.js";
+import type { SemanticIdKindSource } from "@prismshadow/penguin-library-project/semantic-id-kinds";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

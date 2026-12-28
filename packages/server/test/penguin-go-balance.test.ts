@@ -7,17 +7,13 @@
  *   elsewhere; only the group key is sent and only the balance reading comes back.
  * - Given no group key, nothing is borrowed: not PENGUIN_GO_API_KEY, which Penguin Go no longer
  *   reads, and never a model's own key or a vendor key.
- * - Given the same group and key, reads reuse the answer until a forced refresh or key change.
- *   A different Go origin never reuses another endpoint's reading.
- * - Given an invalid key, malformed answer or unavailable vendor, a typed failure comes back.
  * - Given a member or stranger, only the member may read the balance.
- * - Given zero, negative or large ledger integers, every digit survives the CNY conversion,
- *   regardless of the platform's display currency; missing or malformed units fail.
+ *
+ * The reading's cache and its ledger conversion (the exact CNY digits, the per-origin cache
+ * entries, the typed failures) are the model domain package's suite.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MODEL_CATALOG } from "../src/model-catalog/index.js";
-import { ModelBalances, readBalance } from "@prismshadow/penguin-library-model/model-balance";
-import type { ModelBalanceDeps } from "@prismshadow/penguin-library-model/model-balance";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import type { FetchFake } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
@@ -136,37 +132,6 @@ describe.each([
     expect(fake.calls).toEqual([]);
   });
 
-  it("reuses the reading until a forced refresh or a replacement group key", async () => {
-    await setKey(KEY);
-    const first = await (await read()).json();
-    expect(await (await read()).json()).toEqual(first);
-    expect(fake.calls).toHaveLength(1);
-    await read(true);
-    expect(fake.calls).toHaveLength(2);
-    await setKey("ep_replacement_account");
-    await read();
-    expect(fake.calls).toHaveLength(3);
-    expect(fake.calls[2]!.headers.get("authorization")).toBe("Bearer ep_replacement_account");
-  });
-
-  it("reports invalid credentials without leaking the provider's response", async () => {
-    await setKey(KEY);
-    fake = stubFetch(() => jsonResponse({ error: `Invalid key ${KEY}` }, 401));
-    const text = await (await read()).text();
-    expect(text).not.toContain(KEY);
-    expect(JSON.parse(text)).toMatchObject({ ok: false, error: "upstream_failed", status: 401 });
-  });
-
-  it("reports malformed answers and transport failures instead of a zero balance", async () => {
-    await setKey(KEY);
-    fake = stubFetch(() => jsonResponse({ balance: { amount: 0 } }));
-    expect(await (await read()).json()).toMatchObject({ ok: false, error: "upstream_failed" });
-    fake = stubFetch(() => {
-      throw new TypeError("fetch failed");
-    });
-    expect(await (await read(true)).json()).toMatchObject({ ok: false, error: "upstream_failed" });
-  });
-
   it("lets a project member read the account while a stranger is refused", async () => {
     await setKey(KEY);
     const member = await provisionUser(t.app, "go_member");
@@ -179,60 +144,5 @@ describe.each([
     });
     const stranger = await provisionUser(t.app, "go_stranger");
     expect((await apiClient(t.app, stranger.cookie).get(endpoint)).status).toBe(404);
-  });
-});
-
-describe("Penguin Go ledger readings", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("keeps readings at the primary and secondary origins in separate cache entries", async () => {
-    const fake = stubFetch((call) =>
-      jsonResponse({
-        balance: {
-          units: call.url.includes("token.penguin.ooo") ? "14000000000000" : "7000000000000",
-          currency: "CNY",
-        },
-      }),
-    );
-    const deps: ModelBalanceDeps = { groupKey: async () => KEY };
-    const balances = new ModelBalances(deps);
-    const first = await balances.read("go-cache", "penguin-go");
-    expect(first).toMatchObject({ ok: true, amount: "7.00" });
-    deps.penguinGoOrigin = "https://token.penguin.ooo";
-    expect(await balances.read("go-cache", "penguin-go")).toMatchObject({
-      ok: true,
-      amount: "14.00",
-    });
-    deps.penguinGoOrigin = undefined;
-    expect(await balances.read("go-cache", "penguin-go")).toEqual(first);
-    expect(fake.calls.map((call) => call.url)).toEqual([
-      "https://go.penguin.ooo/api/me/by-key",
-      "https://token.penguin.ooo/api/me/by-key",
-    ]);
-  });
-
-  it.each([
-    ["0", "0.00"],
-    ["-2500000000000", "-2.50"],
-    ["1", "0.000000000001"],
-    ["9007199254740993", "9007.199254740993"],
-    ["110000000000000", "110.00"],
-  ])("converts ledger units %s exactly, ignoring the platform's USD display", (units, amount) => {
-    expect(readBalance("penguin-go", { ...REPLY, balance: { ...REPLY.balance, units } })).toEqual({
-      amount,
-      currency: "CNY",
-    });
-  });
-
-  it.each([
-    null,
-    {},
-    { balance: null },
-    { balance: { units: "1", currency: "USD" } },
-    ...[undefined, 1, "1.5", "1e12", "NaN", ""].map((units) => ({
-      balance: { currency: "CNY", units },
-    })),
-  ])("refuses a missing or malformed ledger balance: %j", (body) => {
-    expect(readBalance("penguin-go", body)).toBeUndefined();
   });
 });

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { cleanTypeWs, extractJsDoc, slugOf } from "../jsdoc.js";
+import { cleanTypeWs, extractFileTopJsDoc, extractJsDoc, slugOf } from "../jsdoc.js";
 import type {
   AreaKind,
   BindField,
@@ -161,6 +161,8 @@ export function extractAll(repoPath: string): ExtractedData {
     fileSfCache.set(rel, sf);
 
     const hostClasses: Array<{ name: string; kind: "module" | "component" }> = [];
+    const fileNodes: Array<ModuleRecord | ComponentRecord> = [];
+    const fileIfaces: IfaceRecord[] = [];
     for (const st of sf.statements) {
       if (ts.isClassDeclaration(st) && st.name) {
         const name = st.name.text;
@@ -290,6 +292,7 @@ export function extractAll(repoPath: string): ExtractedData {
           if (isModule) {
             const rec: ModuleRecord = { ...baseRec, kind: "module", resolvedChildren: [] };
             rawModules.push(rec);
+            fileNodes.push(rec);
             nodeByClassDecl.set(st, rec);
           } else {
             const rec: ComponentRecord = {
@@ -299,12 +302,13 @@ export function extractAll(repoPath: string): ExtractedData {
               href: "",
             };
             rawComponents.push(rec);
+            fileNodes.push(rec);
             nodeByClassDecl.set(st, rec);
           }
         }
 
         if (isIface) {
-          rawIfaces.push({
+          const ifaceRec: IfaceRecord = {
             name,
             slug: "",
             pkg: pr.pkgName,
@@ -315,7 +319,9 @@ export function extractAll(repoPath: string): ExtractedData {
             doc: extractJsDoc(st, sf),
             members: extractMembers(st.members, sf, false),
             rawDecl: extractClassDecl(st, sf, "interface", checker),
-          });
+          };
+          rawIfaces.push(ifaceRec);
+          fileIfaces.push(ifaceRec);
         }
       } else if (ts.isInterfaceDeclaration(st) && st.name.text.endsWith("Slots")) {
         const stem = st.name.text.slice(0, -"Slots".length);
@@ -338,6 +344,20 @@ export function extractAll(repoPath: string): ExtractedData {
             line: lineOf(sf, m.getStart(sf)),
           });
         }
+      }
+    }
+    // Fall back to the file-header JSDoc when a single module/component (or single interface)
+    // owns the file and omits a duplicate class-level doc comment.
+    const topDoc = extractFileTopJsDoc(sf);
+    if (topDoc.summary.trim()) {
+      if (fileNodes.length === 1 && !fileNodes[0]!.doc.summary.trim()) {
+        fileNodes[0]!.doc = topDoc;
+      } else if (
+        fileNodes.length === 0 &&
+        fileIfaces.length === 1 &&
+        !fileIfaces[0]!.doc.summary.trim()
+      ) {
+        fileIfaces[0]!.doc = topDoc;
       }
     }
     fileHostClasses.set(rel, hostClasses);
@@ -430,6 +450,45 @@ export function extractAll(repoPath: string): ExtractedData {
     }
   }
 
+  // Link library @Component classes instantiated by server *Provider @Modules via `new Comp(...)` or `wire(Comp, ...)`.
+  for (const m of rawModules) {
+    const clsDecl = classNodeByKey.get(`${m.file}#${m.name}`);
+    if (!clsDecl) continue;
+    const linked = new Set<ComponentRecord>();
+    const visit = (node: ts.Node): void => {
+      let targetIdent: ts.Identifier | null = null;
+      if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)) {
+        targetIdent = node.expression;
+      } else if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "wire" &&
+        node.arguments.length > 0 &&
+        ts.isIdentifier(node.arguments[0]!)
+      ) {
+        targetIdent = node.arguments[0]!;
+      }
+      if (targetIdent) {
+        const decl = resolveIdentifierDecl(targetIdent, checker);
+        const target = decl ? nodeByClassDecl.get(decl) : undefined;
+        if (target?.kind === "component" && !linked.has(target)) {
+          linked.add(target);
+          if (!target.parents.includes(m)) {
+            target.parents.push(m);
+            m.resolvedChildren.push({
+              kind: "component",
+              name: target.name,
+              target,
+              viaSlot: "provider",
+            });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(clsDecl, visit);
+  }
+
   const cliMod = resolveModuleFor("CliCommandsModule", "cli", "packages/cli/src/cli-commands.ts");
   const shippedCliMod = resolveModuleFor(
     "ShippedCommandsModule",
@@ -454,6 +513,30 @@ export function extractAll(repoPath: string): ExtractedData {
           target: c,
           viaSlot: "ShippedCommandsModule.commands",
         });
+      } else {
+        // Link remaining slot-contributing components (e.g. plugins) to their primary slot's host module,
+        // preferring functional runtime slots over generic PluginLibraryModule.* metadata slots.
+        const slotKeys = Object.keys(c.contributes).sort((a, b) => {
+          const aMeta = a.startsWith("PluginLibraryModule.") ? 1 : 0;
+          const bMeta = b.startsWith("PluginLibraryModule.") ? 1 : 0;
+          return aMeta - bMeta || a.localeCompare(b);
+        });
+        for (const slotKey of slotKeys) {
+          const dot = slotKey.lastIndexOf(".");
+          if (dot <= 0) continue;
+          const hostName = slotKey.slice(0, dot);
+          const hostMod = resolveModuleFor(hostName, c.area, c.file);
+          if (hostMod) {
+            c.parents.push(hostMod);
+            hostMod.resolvedChildren.push({
+              kind: "component",
+              name: c.name,
+              target: c,
+              viaSlot: slotKey,
+            });
+            break;
+          }
+        }
       }
     }
     const primary = c.parents[0] ?? null;
@@ -489,6 +572,17 @@ export function extractAll(repoPath: string): ExtractedData {
 
   const kernel = extractKernelPackage(repo);
   const allNodes: Array<ModuleRecord | ComponentRecord> = [...rawModules, ...rawComponents];
+  // Thin provider/wrapper modules/components with a single @Provide() inherit the provided interface's JSDoc when undocumented.
+  const ifaceDocByName = new Map<string, IfaceRecord>();
+  for (const it of rawIfaces) {
+    if (it.doc.summary.trim() && !ifaceDocByName.has(it.name)) ifaceDocByName.set(it.name, it);
+  }
+  for (const node of allNodes) {
+    if (node.doc.summary.trim() || node.provides.length !== 1) continue;
+    const refName = node.provides[0]!.typeRefs[0] ?? node.provides[0]!.type;
+    const ifaceRec = ifaceDocByName.get(refName);
+    if (ifaceRec) node.doc = ifaceRec.doc;
+  }
   const nodeHref = (n: ModuleRecord | ComponentRecord): string =>
     n.kind === "module" ? `modules/${n.slug}/` : n.href;
 

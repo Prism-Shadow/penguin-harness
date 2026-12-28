@@ -43,7 +43,7 @@ import { attachUpgradeSeam } from "../../src/hmr/upgrade-seam.js";
 import type { UpgradeSurface } from "../../src/hmr/upgrade-seam.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
-import { userChannelKey } from "../../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "../helpers.js";
 import type { TestApp } from "../helpers.js";
 

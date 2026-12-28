@@ -40,7 +40,7 @@ import type {
   CliCommandData,
   CliCommandSummary,
 } from "@prismshadow/penguin-core/cli";
-import type { Messages } from "@prismshadow/penguin-server/cli";
+import type { CliMessages } from "./messages/index.js";
 /**
  * The generated component table: the CLI's own command classes (by relative path) plus the
  * five resource commands contributed by the server package (through its `cli` subpath).
@@ -53,7 +53,7 @@ export interface BuiltinCommand {
   readonly id: string;
   readonly key: string;
   readonly summary: CliCommandSummary;
-  readonly code: CliCommandCode<Messages>;
+  readonly code: CliCommandCode<CliMessages>;
 }
 
 /** The collector's face: the CLI's commands, in contribution order (the order help lists them in). */
@@ -64,7 +64,7 @@ export abstract class CliCommands {
 
 /** The slot `CliCommandsModule` owns: a command's key and summary, and the code half it binds. */
 export interface CliCommandsSlots {
-  commands: Slot<CliCommandData, CliCommandCode<Messages>>;
+  commands: Slot<CliCommandData, CliCommandCode<CliMessages>>;
 }
 
 /** Owns the `commands` slot; its contributors are the command classes of the generated table. */
@@ -78,7 +78,7 @@ export class CliCommandsModule {
       id: c.id,
       key: c.data.key as string,
       summary: c.data.summary as unknown as CliCommandSummary,
-      code: c.code as CliCommandCode<Messages>,
+      code: c.code as CliCommandCode<CliMessages>,
     }));
     this.cliCommands = { list: () => commands };
   }

@@ -7,17 +7,17 @@
  * listening on. The session runtime, the title generator and the sessions route all
  * publish through this, so the audience rule is written once.
  */
-import type { ServerEvent, Members, ProjectEvents, Projects } from "./project.js";
+import type { Members, ProjectEvents, Projects } from "./project.js";
 import type { ProjectChannels } from "./ports.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 
-@Component({ name: "ProjectNotifierImpl", key: "@prismshadow/penguin-server#ProjectNotifier" })
+@Component({ name: "ProjectNotifierImpl" })
 export class ProjectNotifier implements ProjectEvents {
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
   @Use() private readonly channels!: ProjectChannels;
 
-  notifyProjectUsers(projectId: string, event: ServerEvent): void {
+  notifyProjectUsers<E extends { type: string }>(projectId: string, event: E): void {
     const ownerUserId = this.projects.findById(projectId)?.ownerUserId;
     if (ownerUserId === undefined) return;
     const audience = new Set([ownerUserId, ...this.members.list(projectId).map((m) => m.userId)]);

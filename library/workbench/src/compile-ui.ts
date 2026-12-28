@@ -24,6 +24,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
 import { BUILD_DIR, describe, WorkbenchCompileError } from "./compile.js";
 import { UI_DIR, type WorkbenchFolder } from "./store.js";
 import { installUiTypes, type UiRuntime } from "./ui-runtime.js";
@@ -180,6 +181,7 @@ export function compileWorkbenchUi(
       );
     });
 
+  keepDeclarationFiles(ts, host, options);
   const program = ts.createProgram(
     roots.map((root) => path.join(dir, root)),
     options,

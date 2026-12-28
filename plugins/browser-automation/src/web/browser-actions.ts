@@ -2,7 +2,11 @@
  * The agent browser's round trips to the server, each paired with the local change that makes
  * it feel immediate. Components call these; none of them throws.
  */
-import type { BrowserBackend, BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
+import type {
+  BrowserBackend,
+  BrowserLinks,
+  BuiltinBrowserTab,
+} from "@prismshadow/penguin-server/api";
 import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { ApiError, apiErrorText, openPanel, toastApiError } from "@prismshadow/penguin-web-plugin";
@@ -47,9 +51,10 @@ export function openBrowserTab(
   url?: string,
   target: Pick<ReturnType<typeof browserState>, "scope" | "projectId"> = browserState(),
   group?: api.ManagedBrowserGroup,
+  userPage = false,
 ): Promise<BuiltinBrowserTab | null> {
   const scope = target.scope;
-  const request = openInScope(scope, target.projectId, url, group);
+  const request = openInScope(scope, target.projectId, url, group, userPage);
   opening.set(request, scope);
   void request.finally(() => opening.delete(request));
   return request;
@@ -60,6 +65,7 @@ async function openInScope(
   projectId: string | null,
   url?: string,
   group?: api.ManagedBrowserGroup,
+  userPage = false,
 ): Promise<BuiltinBrowserTab | null> {
   dispatchBrowser({ type: "opening", delta: 1, scope });
   try {
@@ -74,6 +80,7 @@ async function openInScope(
             ...(url === undefined ? {} : { url }),
             ...(scope === NO_BROWSER_SCOPE ? {} : { sessionId: scope }),
             ...(machineId === null ? {} : { machineId }),
+            ...(userPage ? { userPage } : {}),
           });
     return tab;
   } catch (err) {
@@ -114,11 +121,29 @@ export async function adoptBrowserSession(fromSessionId: string, sessionId: stri
  * A link from the conversation, opened in the agent browser: the Browser panel comes up in the
  * dock of the conversation on screen, and the link opens in a new tab — the same request as the
  * panel's own new tab, so the page joins this conversation's tabs (in the user's Chrome, its tab
- * comes to the front there).
+ * comes to the front there). It is the user's page (`userPage`): an agent's command that names
+ * no tab never lands in it.
  */
 export function openLinkInBrowser(url: string): void {
   openPanel("builtin-browser");
-  void openBrowserTab(url);
+  void openBrowserTab(url, browserState(), undefined, true);
+}
+
+/**
+ * Where the user's link clicks open: at once here, then stored. A refusal puts the stored choice
+ * back and says why.
+ */
+export async function setBrowserLinks(links: BrowserLinks): Promise<void> {
+  const before = browserState().links;
+  if (links === before) return;
+  dispatchBrowser({ type: "links", links });
+  try {
+    const saved = await api.putBrowserLinks(links);
+    dispatchBrowser({ type: "links", links: saved.links });
+  } catch (err) {
+    dispatchBrowser({ type: "links", links: before });
+    toastApiError(err, { text: S.browserSettings.linksFailed(apiErrorText(err)) });
+  }
 }
 
 /**
@@ -215,4 +240,28 @@ export async function claimGuest(guest: BrowserGuest, tabId: number): Promise<vo
   // Activating is idempotent server-side, and asking here does not depend on whether the
   // request that opened the tab already made it active.
   if (guest.activate) activateBrowserTab(tabId);
+}
+
+/**
+ * Takes control of a tab from the agent whose turn holds it (`user`), or hands it back (`agent`).
+ * The server's lease event moves the shield and the buttons; the answer is applied at once too,
+ * so the click is felt before the event arrives. A refusal (the turn ended meanwhile) is a toast,
+ * followed by a status read that drops the stale lease.
+ */
+export async function switchTabControl(tabId: number, to: "user" | "agent"): Promise<void> {
+  try {
+    const { lease } = await api.controlBuiltinBrowserTab(tabId, to);
+    dispatchBrowser({
+      type: "event",
+      event: {
+        type: "builtin_browser_control",
+        backend: browserState().backend,
+        sessionId: lease.sessionId,
+        lease,
+      },
+    });
+  } catch (err) {
+    toastApiError(err, { text: S.builtinBrowser.controlFailed(apiErrorText(err)) });
+    void refreshBrowserStatus();
+  }
 }

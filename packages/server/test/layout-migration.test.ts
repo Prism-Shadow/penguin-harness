@@ -7,6 +7,12 @@
  * - A Project called `projects` keeps the server from starting, naming the Project and the fix.
  * - A Project whose `system_agent` is an Agent of the user's keeps its Benchmarks in the old
  *   folder.
+ * - A Project this server makes — the seeded `default_project` of a fresh root, one created
+ *   later — gets the link at its old place the migration leaves, so a build from before
+ *   `projects/` writing there reaches its folder rather than making a second one the next start
+ *   stops on (issue #2192); a name already taken at the top level is left alone, an id without
+ *   an underscore (which a server folder may take later) gets none, and deleting the Project
+ *   removes its link.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -15,6 +21,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import {
   legacyBenchmarksDir,
   listProjectDirs,
+  migrateDataRootLayout,
   projectDir,
   resolveBenchmarksDir,
   systemConfigPath,
@@ -116,5 +123,65 @@ describe("Benchmarks in the old Evaluation Center's data folder", () => {
 
     expect(folder).toBe(legacy);
     expect(await fs.readdir(folder)).toEqual(["kept"]);
+  });
+});
+
+describe("a Project this server makes, and a build from before projects/ on the same root", () => {
+  it("links a fresh root's default_project at its old place, so an older build's write reaches it", async () => {
+    t = await createTestApp();
+    const oldPlace = path.join(t.root, "default_project");
+    const config = path.join(projectDir(t.root, "default_project"), ".project_config.toml");
+
+    // What a 0.2.18 build does on a rename: it writes the config at the old place.
+    const renamed = `${await fs.readFile(config, "utf8")}\n# renamed by an older build\n`;
+    await write(path.join(oldPlace, ".project_config.toml"), renamed);
+
+    // The next start's migration finds one folder for the Project, not two.
+    await expect(migrateDataRootLayout(t.root)).resolves.toEqual({ movedProjects: [] });
+    expect((await fs.lstat(oldPlace)).isSymbolicLink()).toBe(true);
+    expect(await fs.readFile(config, "utf8")).toBe(renamed);
+    expect((await listProjectDirs(t.root)).map((p) => p.id)).toEqual(["default_project"]);
+  });
+
+  it("links a created Project at its old place, and removes the link with the Project", async () => {
+    t = await createTestApp();
+    const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    expect(
+      (await admin.post("/api/projects", { projectId: "acme_corp", name: "Acme" })).status,
+    ).toBe(201);
+    const oldPlace = path.join(t.root, "acme_corp");
+    expect((await fs.lstat(oldPlace)).isSymbolicLink()).toBe(true);
+    expect(await fs.realpath(oldPlace)).toBe(await fs.realpath(projectDir(t.root, "acme_corp")));
+
+    expect((await admin.delete("/api/projects/acme_corp")).status).toBe(204);
+
+    await expect(fs.lstat(oldPlace)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("leaves a name already taken at the top level as it is", async () => {
+    t = await createTestApp({
+      beforeSeed: async (root) => write(path.join(root, "my_notes", "readme.txt"), "mine"),
+    });
+    const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    expect(
+      (await admin.post("/api/projects", { projectId: "my_notes", name: "Notes" })).status,
+    ).toBe(201);
+
+    const oldPlace = path.join(t.root, "my_notes");
+    expect((await fs.lstat(oldPlace)).isDirectory()).toBe(true);
+    expect(await fs.readFile(path.join(oldPlace, "readme.txt"), "utf8")).toBe("mine");
+    expect((await listProjectDirs(t.root)).map((p) => p.id)).toContain("my_notes");
+  });
+
+  it("links no Project whose id could be a folder the server makes later", async () => {
+    t = await createTestApp();
+    const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    expect(
+      (await admin.post("/api/projects", { projectId: "reports", name: "Reports" })).status,
+    ).toBe(201);
+
+    await expect(fs.lstat(path.join(t.root, "reports"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
   });
 });

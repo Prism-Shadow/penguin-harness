@@ -5,7 +5,7 @@
  * names and descriptions, category, version, author, licence, repository and the day it was last
  * updated. The build downloads no package, so such a plugin has no README, Skills, hook points or
  * quick start, and no icon (an index row's SVG is not taken from the network, as the server does
- * not take it either); the market document may name a cover, screenshots and a raster icon for it.
+ * not take it either); the market document may name screenshots and a raster icon for it.
  *
  * Its page id follows the market's asset folders: the bare name for a `@penguinharness/` package,
  * `<scope>__<name>` for any other scoped one.
