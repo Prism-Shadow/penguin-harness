@@ -323,7 +323,7 @@ function useChoice(): [string | null, (id: string | null) => void] {
   const chosen = marked ?? (forgets ? null : kept);
   if (chosen !== kept) setKept(chosen);
   const choose = (id: string | null) =>
-    void navigate(markIn(location.search, id), { state: { still: true, unmarked: id === null } });
+    void navigate(markIn(id), { state: { still: true, unmarked: id === null } });
   return [chosen, choose];
 }
 

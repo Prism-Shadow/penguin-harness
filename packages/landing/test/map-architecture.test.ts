@@ -1,6 +1,7 @@
 /** The diagram of the code: where a path belongs, how the libraries stand in rows, what lights up. */
 import { describe, expect, it } from "vitest";
 import type { MapEdge, Tree, TreeEntry } from "../../docs/map/src/types";
+import { readAddress } from "../src/lib/map/address";
 import {
   boxAt,
   linesByBox,
@@ -135,11 +136,14 @@ describe("the chosen component in the address", () => {
       expect(markedIn(search, features), search).toBeNull();
   });
 
-  it("changes nothing else that the address asks for", () => {
-    expect(markIn("?tree=code&mark=chat", "capabilities/browser")).toBe(
-      "/map/?tree=code&mark=browser",
-    );
-    expect(markIn("?tree=code&mark=chat", null)).toBe("/map/?tree=code");
-    expect(markIn("?mark=chat", null)).toBe("/map/");
+  it("shows the picture of the code, lit or not", () => {
+    for (const [feature, mark] of [
+      ["capabilities/browser", "capabilities/browser"],
+      [null, null],
+    ] as const) {
+      const { pathname, search } = new URL(markIn(feature), "https://example.com");
+      expect(readAddress(pathname, search).view).toBe("architecture");
+      expect(markedIn(search, features)).toBe(mark);
+    }
   });
 });

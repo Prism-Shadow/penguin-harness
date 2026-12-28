@@ -8,7 +8,9 @@ const choice = (page, name) =>
 const lit = (page) => part(page).locator('[data-box]:is([data-state="on"], [data-state="home"])');
 const drawer = (page) => page.getByRole("complementary", { name: "Details" });
 
-async function open(page, path = "/map/", { locale = "en", width = 1440, height = 900 } = {}) {
+const VIEW = "/map/?view=architecture";
+
+async function open(page, path = VIEW, { locale = "en", width = 1440, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
@@ -18,11 +20,13 @@ async function open(page, path = "/map/", { locale = "en", width = 1440, height 
 }
 
 for (const locale of ["zh", "en"])
-  test(`the part fits on one screen under the site's bar, ${locale}`, async ({ page }) => {
-    await open(page, "/map/", { locale });
-    const { height } = await part(page).boundingBox();
+  test(`the picture fits on one screen under the site's bar, ${locale}`, async ({ page }) => {
+    await open(page, VIEW, { locale });
+    // From the switch that chose it to its last line.
+    const views = await page.locator("#world").getByRole("tablist").boundingBox();
+    const picture = await part(page).boundingBox();
     const bar = await page.getByRole("banner").boundingBox();
-    expect(height).toBeLessThanOrEqual(900 - bar.height);
+    expect(picture.y + picture.height - views.y).toBeLessThanOrEqual(900 - bar.height);
   });
 
 test("every box is as wide as the others of its column, and its number ends at its edge", async ({
@@ -77,7 +81,7 @@ test("a chosen component lights the boxes of its code, in the address and back",
   await page.reload();
   await expect(choice(page, "Browser")).toHaveAttribute("aria-pressed", "true");
   await choice(page, "Browser").click();
-  await expect(page).toHaveURL(/\/map\/$/);
+  await expect(page).toHaveURL(/\?view=architecture$/);
   await expect(lit(page)).toHaveCount(0);
   await page.goBack();
   await expect(choice(page, "Browser")).toHaveAttribute("aria-pressed", "true");
@@ -91,19 +95,6 @@ test("a box opens its details and the chosen component stays", async ({ page }) 
   await page.keyboard.press("Escape");
   await expect(drawer(page)).toHaveCount(0);
   await expect(choice(page, "Terminal")).toHaveAttribute("aria-pressed", "true");
-});
-
-test("a component marked in a list is chosen here, and choosing here marks it there", async ({
-  page,
-}) => {
-  await open(page, "/map/?tree=code&mark=terminal");
-  await expect(choice(page, "Terminal")).toHaveAttribute("aria-pressed", "true");
-  await choice(page, "Cost").click();
-  await expect(page).toHaveURL(/tree=code&mark=cost$/);
-  await expect(page.locator('#lists [data-entry="libraries/observability"]')).toHaveAttribute(
-    "data-state",
-    "near",
-  );
 });
 
 test("what a box uses is marked under the pointer and under the keyboard, never above it", async ({
@@ -142,14 +133,14 @@ test("what a box uses is marked under the pointer and under the keyboard, never 
 });
 
 test("on a phone a list to choose from stands in for the names", async ({ page }) => {
-  await open(page, "/map/", { width: 390, height: 844 });
+  await open(page, VIEW, { width: 390, height: 844 });
   await expect(choice(page, "Browser")).toHaveCount(0);
   const select = part(page).getByRole("combobox", { name: "Component" });
   await select.selectOption({ label: "Browser" });
   await expect(page).toHaveURL(/\?mark=browser$/);
   await expect(lit(page).first()).toBeVisible();
   await select.selectOption({ index: 0 });
-  await expect(page).toHaveURL(/\/map\/$/);
+  await expect(page).toHaveURL(/\?view=architecture$/);
   await expect(lit(page)).toHaveCount(0);
 });
 

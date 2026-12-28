@@ -28,9 +28,9 @@
 }
 
 /* ---------- Choosing a component ---------- */
-/* Close under the title of the part. */
+/* The name of the row beneath it; the lines of the chosen one once there is one. */
 .ar-lead {
-  margin: -1.125rem 0 0.625rem;
+  margin: -0.5rem 0 0.25rem;
   color: var(--map-muted);
   font-size: 0.875rem;
   line-height: 1.25rem;
@@ -38,14 +38,9 @@
 }
 .ar-choose {
   display: flex;
-  width: fit-content;
-  max-width: 100%;
   flex-wrap: wrap;
   justify-content: center;
-  margin: 0 auto 0.75rem;
-  padding: 0.1875rem;
-  border-radius: 10px;
-  background: var(--map-hover);
+  margin-bottom: 0.75rem;
 }
 .ar-choose > div {
   display: flex;
@@ -67,6 +62,7 @@
   white-space: nowrap;
 }
 .ar-choose button:hover {
+  background: var(--map-hover);
   color: var(--map-ink);
 }
 .ar-choose button[aria-pressed="true"] {
