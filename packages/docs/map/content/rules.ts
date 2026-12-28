@@ -411,9 +411,9 @@ const defaults: MapNodeInput[] = [
       ],
       code: [
         at(
-          "library/agent-api/src/agent-api.ts",
-          "设置与密钥",
-          "Settings and keys",
+          "library/agent-api/src/types.ts",
+          "设置的内容",
+          "What its settings are",
           "AgentApiSettings",
         ),
       ],
