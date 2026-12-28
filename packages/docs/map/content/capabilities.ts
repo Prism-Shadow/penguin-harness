@@ -1222,13 +1222,27 @@ const core: MapNodeInput[] = [
     t("给 AI 的应用商店", "An app store for the AI"),
     {
       more: t(
-        "想让它做幻灯片、分析数据或搜索网页，装上对应的插件就行。自带的默认 Agent 已经装好大部分，自己新建的要另外挑。",
-        "To have it make slides, analyse data or search the web, install the plugin for it. The default Agent comes with most of them. For an Agent you make yourself, choose the ones it needs.",
+        "想让 AI 做幻灯片、分析数据或搜索网页，装上对应的插件就行。自带的默认 Agent 已经装好大部分；你自己新建的 Agent，要另外给它装。\n\n装错了不要紧，在插件详情里点「卸载」就能拿掉，它做出来的东西会留下。",
+        "To have the AI make slides, analyse data or search the web, install the plugin for it. The default Agent already has most of them. An Agent you make yourself needs its own.\n\nA wrong choice is easy to undo: select Uninstall in the plugin's details. What you made with its app stays.",
       ),
       caution: t(
-        "插件会改变 AI 的做法，有些还会在电脑上运行程序；只装信得过的。",
-        "A plugin changes how the AI works, and some run programs on your computer. Install only what you trust.",
+        "有些插件会在电脑上运行程序。从别处导入时，只装信得过的。",
+        "Some plugins run programs on your computer. When you import one from elsewhere, install only what you trust.",
       ),
+      begin: [
+        t(
+          "点左侧的「插件市场」，挑一个，点「安装」。",
+          "Open Plugins on the left, pick one and select Install.",
+        ),
+        t(
+          "看一眼「安装到」后面是哪个 Agent，不对就点「更改」，再点「安装」。",
+          "Check the Agent after Install to, select Change if it is the wrong one, then Install.",
+        ),
+        t(
+          "装好后点「打开」，它会带你到这个应用或一个新对话。",
+          "When it is done, select Open. It takes you to the app or a new chat.",
+        ),
+      ],
       wires: [
         "command:exec",
         "command:agent plugin",
@@ -1309,9 +1323,20 @@ const core: MapNodeInput[] = [
     t("所有应用的桌面", "Home screen for apps"),
     {
       more: t(
-        "应用像手机桌面上的图标，点一下就在窗口里打开。可以同时开几个，换到别的页面，它们也接着干活。\n\n应用由 Agent 托管：有的自带，有的随插件装上，也可以说一句话，让 Agent 替你做一个，用着再改。模型库、插件市场和成本中心也从这里进。",
-        "Apps stand here like the icons on a phone: click one and it opens in a window. You can have several open, and they go on working while you look at another page.\n\nEach app belongs to an Agent. Some come built in, some with a plugin, and you can ask an Agent to make one and change it as you use it. Models, Plugins and the Cost Center are here too.",
+        "和手机桌面一样，点图标就打开。自带的有模型库、插件市场和成本中心，插件带来的有 AI PPT、图像工作室。缺什么，也可以让 AI 现做一个。\n\n应用打开后可以最小化，它会继续运行；再点一次图标就回来。",
+        "It works like the home screen of a phone: select an icon to open the app. Models, Plugins and the Cost Center are built in; plugins bring others, such as AI Slides and Image Studio. If one is missing, have the AI make it.\n\nMinimize an open app and it keeps running. Select its icon to come back to it.",
       ),
+      begin: [
+        t("点左侧的「应用中心」，再点一个图标。", "Select App Center on the left, then an icon."),
+        t(
+          "拖动图标换位置，把一个拖到另一个上，就成了一组。",
+          "Drag an icon to move it, or drop it on another to make a folder of the two.",
+        ),
+        t(
+          "想要新的，点「用 AI 创建」，说说你要什么。",
+          "For a new one, select Create with AI and say what you need.",
+        ),
+      ],
       wires: [
         "file:projects/<project>/agents/<agent>/agent_state.git",
         "file:projects/<project>/agents/<agent>/app",
@@ -1379,13 +1404,20 @@ const core: MapNodeInput[] = [
 
   capability("cost", "core", t("成本中心", "Cost"), t("用量和花费", "Tokens and spending"), {
     more: t(
-      "今天、最近一周和更久的花费都能看，也能只看一个 Agent 或一个模型。\n\n要限制花费，可以用目标模式：定一个用量上限（按 Token 计），用完就停。",
-      "See the spending of today, the last week or longer, for everything or for one Agent or model.\n\nTo limit spending, use Goal mode and give it a budget, counted in Tokens: it stops when that is used up.",
+      "今天、最近 7 天和更久花了多少，一眼就能看到，也能只看某个 Agent 或某个模型。\n\n想少花一点，先看哪个模型花得最多，给小事换个便宜的。",
+      "See at a glance what today, the last 7 days or a longer time cost, for everything or for one Agent or model.\n\nTo spend less, look for the model that costs most and give small jobs a cheaper one.",
     ),
     caution: t(
-      "金额是按标价估算的，以模型公司的账单为准；普通对话没有花费上限。",
-      "Amounts are estimated from list prices; the company's bill is what counts. Ordinary chats have no limit.",
+      "金额是按价格估算的，以模型公司的账单为准。没填价格的模型不会算进去。普通对话没有花费上限。",
+      "Amounts are estimates: the model company's bill is what counts. A model without a price is left out. Ordinary chats have no spending limit.",
     ),
+    begin: [
+      t("打开「应用中心」里的「成本中心」。", "Open Cost Center in the App Center."),
+      t(
+        "在上面选一个 Agent、一个模型或一段时间。",
+        "Choose an Agent, a model or a time range at the top.",
+      ),
+    ],
     wires: ["skill:agent-development/penguin-orchestration"],
     code: [
       at(
@@ -1460,13 +1492,27 @@ const core: MapNodeInput[] = [
     t("任务和磁盘占用", "Tasks and disk usage"),
     {
       more: t(
-        "电脑变慢或空间不够时，来这里看哪些对话还在跑、启动了哪些程序，也可以把它们停掉。存储页会列出可以放心清理的文件。\n\n管理员还能把设置、Agent 和对话存成一个文件，搬到新电脑上。",
-        "When the computer gets slow or full, see here which chats are still at work and which programs they started, and stop them if you like. The Storage page lists what is safe to clean up.\n\nAn admin can also save settings, Agents and chats in one file and move them to a new computer.",
+        "电脑变慢了，或者磁盘快满了，来这里看。「任务管理器」列出正在跑的对话和它们启动的程序，不需要的可以停掉。「存储空间」告诉你什么最占地方，哪些能放心删。\n\n换电脑前，先在「备份与迁移」里存一份。",
+        "Come here when the computer is slow or the disk is filling up. Task Manager lists the chats that are running and the programs they started, and lets you stop one. Storage shows what takes the most space and what is safe to delete.\n\nBefore you change computers, save a copy under Backup & move.",
       ),
       caution: t(
-        "备份里没有密钥、账号，也没有工作文件夹里的文件，这些要另外保存。",
-        "A backup holds no keys, no accounts and no files from your working folders. Keep those yourself.",
+        "删掉的对话找不回来。备份里没有密钥，也没有你工作文件夹里的文件，要自己另存。",
+        "A deleted chat cannot be brought back. A backup holds no keys and none of the files in your own folders: keep those yourself.",
       ),
+      begin: [
+        t(
+          "看谁在跑：打开「应用中心」里的「任务管理器」。",
+          "To see what is running, open Task Manager in the App Center.",
+        ),
+        t(
+          "腾空间：打开「设置」里的「存储空间」，点「清理临时文件」，勾选后再删。",
+          "To free space, open Settings, then Storage, and use Clean up temporary files. You tick what goes.",
+        ),
+        t(
+          "备份：打开「设置」里的「备份与迁移」，下载「全部」。",
+          "To back up, open Settings, then Backup & move, and download All.",
+        ),
+      ],
       code: [
         at(
           "plugins/task-manager/src/server/module.ts",
