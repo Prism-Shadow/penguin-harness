@@ -9,11 +9,15 @@
  *   naming the key and never a value.
  * - An entry that declares OAuth sign-in and sends no Authorization header is skipped as needing
  *   a sign-in; a bearer header filled from the vault connects it.
+ * - An entry says how its tools are reached, and which there are; without `exposure` it is direct.
+ *   Its description and its tool names are meant as written: a `${KEY}` in them needs no vault
+ *   key and shows no value.
  */
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MCP_CONNECT_TIMEOUT_MS,
   mcpSkipMessage,
+  isOnDemand,
   resolveMCPServer,
   resolveMCPServers,
 } from "../src/environment/mcp/config.js";
@@ -84,6 +88,31 @@ describe("resolveMCPServer — transports", () => {
     expect(resolved.maxOutputLength).toBe(50);
   });
 
+  it("reads how a server is reached, what is said about it and which of its tools there are", () => {
+    const resolved = resolveMCPServer({
+      name: "a",
+      config: {
+        command: "x",
+        exposure: "on-demand",
+        description: "  Issues\n and\tcode ",
+        enabledTools: ["one", "two.three"],
+        disabledTools: [],
+      },
+    });
+    expect(isOnDemand(resolved)).toBe(true);
+    // One line, whatever was typed: it becomes a line of a list.
+    expect(resolved.description).toBe("Issues and code");
+    expect(resolved.enabledTools).toEqual(["one", "two.three"]);
+    expect(resolved.disabledTools).toEqual([]);
+  });
+
+  it("takes an entry without exposure, or with the word for it, as direct", () => {
+    expect(isOnDemand(resolveMCPServer({ name: "a", config: { command: "x" } }))).toBe(false);
+    expect(
+      isOnDemand(resolveMCPServer({ name: "a", config: { command: "x", exposure: "direct" } })),
+    ).toBe(false);
+  });
+
   it.each([
     ["bad name", { name: "no spaces", config: { command: "x" } }, /invalid server name/],
     ["empty name", { name: "", config: { command: "x" } }, /invalid server name/],
@@ -125,6 +154,26 @@ describe("resolveMCPServer — transports", () => {
       "non-string permission",
       { name: "a", config: { command: "x", permission: true } },
       /"permission" must be "auto", "r" or "rw"/,
+    ],
+    [
+      "unknown exposure",
+      { name: "a", config: { command: "x", exposure: "deferred" } },
+      /"exposure"/,
+    ],
+    [
+      "description not text",
+      { name: "a", config: { command: "x", description: 1 } },
+      /"description"/,
+    ],
+    [
+      "tools not a list",
+      { name: "a", config: { command: "x", enabledTools: "a" } },
+      /"enabledTools"/,
+    ],
+    [
+      "tools not names",
+      { name: "a", config: { command: "x", disabledTools: [""] } },
+      /"disabledTools"/,
     ],
   ])("rejects %s", (_label, entry, pattern) => {
     expect(() => resolveMCPServer(entry as never)).toThrow(pattern);
@@ -207,6 +256,26 @@ describe("resolveMCPServers — vault references and sign-in", () => {
       { name: "local", transport: "stdio", skip: { reason: "needs_setup", keys: ["API_TOKEN"] } },
     ]);
     expect(mcpSkipMessage(skipped[0]!.skip)).toBe("needs setup: vault key API_TOKEN is not set");
+  });
+
+  it("takes a description and tool names as written, references included", () => {
+    const literal = {
+      exposure: "on-demand",
+      description: "Costs ${API_TOKEN} or ${MISSING}",
+      disabledTools: ["${MISSING}"],
+    };
+    const config = { command: "srv", env: { API_TOKEN: "${API_TOKEN}" }, ...literal };
+    const entry = { name: "a", config };
+    const ready = resolveMCPServers([entry], { API_TOKEN: secret });
+    expect(ready.servers).toMatchObject([
+      { transport: { env: { API_TOKEN: secret } }, ...literal, vaultKeys: ["API_TOKEN"] },
+    ]);
+    const waiting = resolveMCPServers([entry], {});
+    expect(waiting.skipped).toMatchObject([
+      { description: literal.description, skip: { keys: ["API_TOKEN"] } },
+    ]);
+    const { env: _none, ...plain } = config;
+    expect(resolveMCPServers([{ name: "a", config: plain }], {}).servers).toHaveLength(1);
   });
 
   it("never reads a vault value into the server's address: a reference in the host is an invalid entry, however the URL spells it", () => {

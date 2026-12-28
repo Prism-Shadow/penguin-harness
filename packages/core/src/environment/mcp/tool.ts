@@ -4,7 +4,7 @@ import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolPermission } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
-import type { ResolvedMCPServer } from "./config.js";
+import { toolEnabled, type ResolvedMCPServer } from "./config.js";
 import { projectToolResult } from "./result.js";
 import type { McpServerClient } from "./server.js";
 
@@ -39,8 +39,8 @@ export function mcpToolPermission(
 
 /**
  * The tools of a server that join the model's tool list under a name of their own, in the
- * server's order. Those that cannot — a name no LLM accepts, a name listed twice — are left
- * out with a warning.
+ * server's order, without those its entry turns off. Those that cannot — a name no LLM accepts,
+ * a name listed twice — are left out with a warning.
  */
 export function directTools(
   server: McpServerClient,
@@ -49,6 +49,7 @@ export function directTools(
   const out: { listed: Tool; tool: BuiltinTool }[] = [];
   const seen = new Set<string>();
   for (const tool of server.tools) {
+    if (!toolEnabled(server.settings, tool.name)) continue;
     const name = mcpToolName(server.name, tool.name);
     if (!LLM_TOOL_NAME_PATTERN.test(name)) {
       warn(
@@ -90,6 +91,12 @@ export async function* runMcpTool(
   args: Record<string, unknown>,
   ctx: Pick<ToolExecutionContext, "toolCallId" | "signal">,
 ): AsyncGenerator<AmspRecord, ToolResult> {
+  // Asked again here: this is the one way to the server, whatever list the call was made from.
+  if (!toolEnabled(server.settings, toolName)) {
+    throw new Error(
+      `Tool "${toolName}" of MCP server "${server.name}" is turned off for this Agent.`,
+    );
+  }
   const { result, tool, given } = await server.call(toolName, args, ctx.signal);
   const { text, images, failed, note } = projectToolResult(result, tool, given);
   if (text !== "") {
