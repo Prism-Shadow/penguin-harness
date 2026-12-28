@@ -53,7 +53,13 @@ describe("builtin installation", () => {
       path.basename(secondSpec!.slice("file:".length)),
     ]);
 
-    // An operator override (non-builtin spec in package.json) is preserved when overwriteUser is false.
+    const entry = path.join(src, "index.js");
+    await fs.writeFile(entry, "export default 2;");
+    await fs.utimes(entry, 1700000000, 1700000000);
+    await installBuiltinPackage(root, "@acme/demo", src);
+    expect(await fs.readFile(path.join(destDir, "index.js"), "utf8")).toBe("export default 2;");
+
+    // An optional builtin yields to an operator install. A required one must fail before swapping.
     await fs.writeFile(
       path.join(prefix, "package.json"),
       JSON.stringify({
@@ -65,6 +71,9 @@ describe("builtin installation", () => {
     );
     await fs.writeFile(path.join(destDir, "index.js"), "export default { custom: true };\n");
     await installBuiltinPackage(root, "@acme/demo", src);
+    await expect(
+      installBuiltinPackage(root, "@acme/demo", src, { required: true }),
+    ).rejects.toThrow(/conflicts/);
     expect(await isBuiltinStagedInPrefix(prefix, "@acme/demo")).toBe(false);
     expect(await fs.readFile(path.join(destDir, "index.js"), "utf8")).toBe(
       "export default { custom: true };\n",

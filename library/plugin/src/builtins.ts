@@ -19,29 +19,31 @@ export async function installBuiltinPackage(
   root: string,
   name: string,
   sourceDir: string,
-  options: { overwriteUser?: boolean } = {},
+  options: { required?: boolean } = {},
 ): Promise<void> {
   const prefix = pluginsPrefix(root);
   const destDir = installedPackageDir(prefix, name);
-  // A staged release replaces the package directory and manifest even for same-version pushes.
-  // The prefix spec identifies that installation, not a second inventory of its files.
-  const manifest = await fs.stat(path.join(sourceDir, "package.json"), { bigint: true });
-  const folder = await fs.stat(sourceDir, { bigint: true });
-  const slug = name.replaceAll("/", "-");
-  const archive = `builtin-${slug}-${manifest.ctimeNs}-${folder.ctimeNs}.tgz`;
-  const spec = `file:${ARCHIVES_DIR}/${archive}`;
-
   return withPrefixLock(prefix, async () => {
     const existingSpec = (await prefixDependencies(prefix))[name];
     const hasDir = existsSync(destDir);
-    if (
-      hasDir &&
-      existingSpec !== undefined &&
-      !isBuiltinArchiveSpec(existingSpec) &&
-      options.overwriteUser !== true
-    ) {
+    if (existingSpec !== undefined && !isBuiltinArchiveSpec(existingSpec)) {
+      if (options.required) {
+        throw new Error(
+          `Required plugin '${name}' conflicts with an operator installation. Remove the installed package before upgrading.`,
+        );
+      }
       return;
     }
+
+    // A dev build may overwrite the entry without replacing the package directory.
+    const manifest = await fs.stat(path.join(sourceDir, "package.json"), { bigint: true });
+    const folder = await fs.stat(sourceDir, { bigint: true });
+    const entry = packageEntry(sourceDir);
+    const stamp = entry && entryStamp(entry);
+    const table = entryStamp(path.join(sourceDir, "ifaces.json"));
+    const slug = name.replaceAll("/", "-");
+    const archive = `builtin-${slug}-${manifest.ctimeNs}-${folder.ctimeNs}-${stamp}-${table}.tgz`;
+    const spec = `file:${ARCHIVES_DIR}/${archive}`;
     if (hasDir && existingSpec === spec && existsSync(path.join(prefix, ARCHIVES_DIR, archive))) {
       return;
     }
