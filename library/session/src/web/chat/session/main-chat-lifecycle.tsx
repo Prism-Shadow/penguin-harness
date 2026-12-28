@@ -66,6 +66,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setCurrentAgentId,
     reloadAgents,
     agents,
+    agentsRead,
     projectId,
     listRows,
     allConversations,
@@ -175,12 +176,25 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   useEffect(() => {
     if (selectedSessionId && selectedAgentId && selectedAgentKnown)
       setCurrentAgentId(selectedAgentId);
-    else if (selectedSessionId && selectedAgentId)
+    // Not while the list is still being read, nor for an Agent of another machine, which is never in it.
+    else if (
+      selectedSessionId &&
+      selectedAgentId &&
+      agentsRead === undefined &&
+      selectedAgentMachine === null
+    )
       console.warn(
         `[chat] the Agent ${selectedAgentId} of ${selectedSessionId} is not in this server's Agent list; the conversation renders under the Session's own Agent id`,
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSessionId, selectedAgentId, selectedAgentKnown, setCurrentAgentId]);
+  }, [
+    selectedSessionId,
+    selectedAgentId,
+    selectedAgentKnown,
+    selectedAgentMachine,
+    agentsRead === undefined,
+    setCurrentAgentId,
+  ]);
 
   const selectedOrgId = selected?.orgId ?? null;
   const selectedTitle = selected?.title ?? "";
