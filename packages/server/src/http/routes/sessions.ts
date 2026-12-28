@@ -80,6 +80,7 @@ import {
 } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
+import { requireHumanToLoosen } from "@prismshadow/penguin-library-auth/approval-loosening";
 import { audioBase64 } from "../../amsp/audio-input.js";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
@@ -1000,6 +1001,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         "session_not_listed",
         "This Session is in no list (a subagent or company Session), so it cannot be archived or unarchived.",
       );
+    }
+    if (approvalMode !== undefined) {
+      // Against the mode of this moment, with nothing awaited before the write: the user may have
+      // tightened it while this request's body was on its way.
+      const current = deps.sessionsRepo.findById(row.sessionId) ?? row;
+      requireHumanToLoosen(c, current.approvalMode, approvalMode);
     }
     let updated: SessionRow = { ...row };
     if (title !== undefined) {

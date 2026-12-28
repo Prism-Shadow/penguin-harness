@@ -33,7 +33,14 @@ import type {
 import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import type { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
-import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  provisionUser,
+  tokenClient,
+  writeTraceFile,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 type Call = { method: string; args: unknown[] };
@@ -218,7 +225,14 @@ describe("organization routes", () => {
     // parsing, and the rewrite needs a `created_by` to put back into the file.
     expect(calls.at(-1)).toMatchObject({
       method: "patch",
-      args: [ownerProject, "acme", { status: "paused" }, "olivia"],
+      args: [ownerProject, "acme", { status: "paused" }, "olivia", "password"],
+    });
+    // How the caller signed in does too: the service refuses the token a looser approval mode.
+    const byAgent = tokenClient(t.app, t.deps.authService.localApiToken()!);
+    expect((await byAgent.patch(path, { approvalMode: "allow-all" })).status).toBe(200);
+    expect(calls.at(-1)).toMatchObject({
+      method: "patch",
+      args: [ownerProject, "acme", { approvalMode: "allow-all" }, "admin", "token"],
     });
   });
 

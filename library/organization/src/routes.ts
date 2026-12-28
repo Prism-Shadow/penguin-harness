@@ -297,6 +297,7 @@ export function organizationRoutes(deps: OrgRouteDeps): Hono<AppEnv> {
         ...(model !== undefined ? { model } : {}),
       },
       c.var.user.userId,
+      c.var.sessionVia,
     );
     return c.json(settings);
   });

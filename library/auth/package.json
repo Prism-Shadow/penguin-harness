@@ -84,6 +84,10 @@
       "types": "./dist/password.d.ts",
       "import": "./dist/password.js"
     },
+    "./approval-loosening": {
+      "types": "./dist/approval-loosening.d.ts",
+      "import": "./dist/approval-loosening.js"
+    },
     "./require-human": {
       "types": "./dist/require-human.d.ts",
       "import": "./dist/require-human.js"

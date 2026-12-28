@@ -9,7 +9,8 @@
  *   keys, the API tab's Try it, and the admin's `agentApiEnabled` (http/routes/agent-api.ts,
  *   amsp/try-route.ts, http/routes/admin-settings.ts);
  * - the person's own browser — choosing the agent browser's backend, minting a pairing code
- *   (the browser-automation plugin's routes, plugins/browser-automation/src/server/routes.ts).
+ *   (the browser-automation plugin's routes, plugins/browser-automation/src/server/routes.ts);
+ * - loosening the approval mode of a conversation (./approval-loosening.ts).
  *
  * This narrows the credential the harness hands an Agent; it is not a boundary. A process that
  * runs as the data root's OS user outside the sandbox can mint a sign-in of its own
@@ -25,12 +26,9 @@
 import type { SessionVia } from "./auth.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
-export function requireHuman(c: { var: { sessionVia: SessionVia } }): void {
-  if (c.var.sessionVia === "token") {
-    throw new HttpError(
-      403,
-      "human_required",
-      "This takes a person's sign-in; the local API token cannot do it.",
-    );
-  }
+export function requireHuman(
+  c: { var: { sessionVia: SessionVia } },
+  message = "This takes a person's sign-in; the local API token cannot do it.",
+): void {
+  if (c.var.sessionVia === "token") throw new HttpError(403, "human_required", message);
 }

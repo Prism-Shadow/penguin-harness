@@ -1204,6 +1204,27 @@ describe("organization runtime", () => {
       await service.patch(P, ORG, { approvalMode: "allow-all" }, "alice");
       expect(live.map(modeOf)).toEqual(Array(4).fill("allow-all"));
     });
+
+    it("lets the local API token tighten the organization's approval mode and never loosen it", async () => {
+      await createOrg();
+      await service.hire(P, ORG, { newAgent: { agentId: HR }, title: "HR", reportsTo: CEO });
+      const ceoDesk = (await service.desk(P, ORG, CEO, {})).sessionId;
+      const hrDesk = (await service.desk(P, ORG, HR, {})).sessionId;
+      const modeOf = (sessionId: string) => sessions.findById(sessionId)?.approvalMode;
+
+      // Tightened from allow-all: a desk the user had set stricter still keeps its own mode.
+      sessions.updateApprovalMode(hrDesk, "deny-all");
+      await service.patch(P, ORG, { approvalMode: "read-only" }, "alice", "token");
+      expect([ceoDesk, hrDesk].map(modeOf)).toEqual(["read-only", "deny-all"]);
+
+      // Loosened: refused, and the name in the same request is not written either.
+      await expect(
+        service.patch(P, ORG, { approvalMode: "allow-all", name: "Acme 2" }, "alice", "token"),
+      ).rejects.toMatchObject({ status: 403, code: "human_required" });
+      const { settings } = await service.detail(P, ORG, "alice");
+      expect(settings).toMatchObject({ approvalMode: "read-only", name: "Acme" });
+      expect([ceoDesk, hrDesk].map(modeOf)).toEqual(["read-only", "deny-all"]);
+    });
   });
 
   describe("who starts a ticket session", () => {

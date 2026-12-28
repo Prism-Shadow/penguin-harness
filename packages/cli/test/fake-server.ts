@@ -232,6 +232,8 @@ export class FakeServer {
   readonly logins = new Set<string>();
   /** When set, a request that carries no credential at all is a 401, as a server behind its token gate answers it. */
   refuseAnonymous = false;
+  /** When set, a Session's approval mode is a person's to change: the token is refused, a sign-in is not. */
+  looserApprovalNeedsPerson = false;
   readonly sessions = new Map<string, FakeSessionState>();
   /**
    * Each parent Session's direct subagent children, oldest first, as its Trace orders them:
@@ -2406,6 +2408,9 @@ export class FakeServer {
         return new Response(null, { status: 204 });
       }
       if (rest === "" && method === "PATCH") {
+        if (this.looserApprovalNeedsPerson && viaToken && body?.approvalMode !== undefined) {
+          return this.humanRequired();
+        }
         session.patches.push(body ?? {});
         if (typeof body?.thinkingLevel === "string") session.thinkingLevel = body.thinkingLevel;
         if (typeof body?.approvalMode === "string") session.approvalMode = body.approvalMode;

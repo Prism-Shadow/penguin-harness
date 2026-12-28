@@ -55,6 +55,7 @@ import type {
   MachinesCheckoutImage,
 } from "./contract.js";
 import { readServerLock } from "@prismshadow/penguin-library-cli/server-lock";
+import { guardApprovalLoosening } from "./approval-guard.js";
 import { SESSION_COOKIE } from "./contract.js";
 import http from "node:http";
 import {
@@ -4187,10 +4188,13 @@ export function machinesServerProxyRoutes(
       throw new HttpError(403, "admin_required", "Only an admin can reach a machine's API.");
     }
     const revocation = shared.revocation;
-    const answer = await proxy(c.req.raw, {
-      userId: c.var.user.userId,
-      ...(revocation !== undefined ? { revocation: () => revocation(c) } : {}),
-    });
+    const forward = (request: Request) =>
+      proxy(request, {
+        userId: c.var.user.userId,
+        ...(revocation !== undefined ? { revocation: () => revocation(c) } : {}),
+      });
+    const answer =
+      (await guardApprovalLoosening(c, c.req.raw, forward)) ?? (await forward(c.req.raw));
     return answer ?? c.notFound();
   });
   return app;

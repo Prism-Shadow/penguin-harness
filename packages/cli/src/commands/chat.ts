@@ -93,6 +93,7 @@ import {
   pinThinkingLevel,
   projectModels,
   resolveWorkspace,
+  setApprovalMode,
 } from "../server-session.js";
 import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
@@ -219,9 +220,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         }
         let resumed = await getSessionInfo(client, sessionId);
         if (opts.approve !== undefined) {
-          await client.request("PATCH", `/api/sessions/${resumed.sessionId}`, {
-            approvalMode: mode,
-          });
+          await setApprovalMode(client, resumed.sessionId, mode, t);
         }
         // The thinking level is pinned on the Session (PATCH) and core applies it from the
         // next LLM request — the soft-limited parameter: a mid-context change is allowed,

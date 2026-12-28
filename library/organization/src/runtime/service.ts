@@ -52,6 +52,8 @@ import type {
   OrgHandbookFilesResponse,
 } from "../types.js";
 import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
+import { requireHumanToLoosen } from "@prismshadow/penguin-library-auth/approval-loosening";
+import type { SessionVia } from "@prismshadow/penguin-library-auth";
 import { projectDir } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -716,9 +718,14 @@ export class OrganizationService {
     orgId: string,
     req: OrganizationPatchRequest,
     userId: string,
+    /** How the caller signed in: the local API token may not loosen the approval mode. */
+    sessionVia: SessionVia = "password",
   ): Promise<OrganizationSettings> {
     return this.scheduler.withLock(projectId, orgId, async () => {
       const org = await this.requireOrg(projectId, orgId);
+      if (req.approvalMode !== undefined) {
+        requireHumanToLoosen({ var: { sessionVia } }, org.config.approvalMode, req.approvalMode);
+      }
       // A broken config is rewritten whole from the request over the defaults loadOrg filled in.
       const next: OrgConfig = { ...org.config };
       // `created_by` is the one default that does not parse: a config that failed to load
@@ -760,7 +767,7 @@ export class OrganizationService {
       // hand edit of org_config.toml does not pass here.
       if (modeChanged) {
         const { tickets } = await listTickets(this.deps, org);
-        syncApprovalMode(this.deps, org, tickets);
+        syncApprovalMode(this.deps, org, tickets, sessionVia);
       }
       return this.settings(org);
     });

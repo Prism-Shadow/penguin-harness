@@ -16,6 +16,7 @@ export default defineConfig({
     "src/middleware.ts",
     "src/password.ts",
     "src/require-human.ts",
+    "src/approval-loosening.ts",
     "src/reset-admin-password.ts",
     "src/runtime-state.ts",
     "src/service.ts",
