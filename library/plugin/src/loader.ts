@@ -45,7 +45,7 @@ import type {
   Resources,
 } from "@prismshadow/penguin-core/kernel";
 import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
-import { isBuiltinStagedInPrefix, pluginsPrefix } from "./install.js";
+import { installedPluginEntries, isBuiltinStagedInPrefix, pluginsPrefix } from "./install.js";
 import { workspacePrefixManifest } from "./workspace-prefix.js";
 import { readManifest } from "@prismshadow/penguin-hmr/manifest";
 import { pluginPlatformPorts } from "./ports.js";
@@ -121,26 +121,41 @@ export async function readProjectPluginList(
 }
 
 /** Cold boot cannot ask the machine repository until its own plugins have started. */
-async function bootNames(root: string): Promise<string[] | null> {
+export async function readBootPlugins(root: string): Promise<string[]> {
   try {
-    const { plugins } = parseToml(await fs.readFile(path.join(root, "plugins.lock"), "utf8"));
-    if (Array.isArray(plugins) && plugins.every((name) => typeof name === "string")) return plugins;
+    const { version, plugins } = parseToml(
+      await fs.readFile(path.join(root, "plugins.lock"), "utf8"),
+    );
+    if (version === 1 && Array.isArray(plugins)) {
+      const names = new Set<string>();
+      for (const row of plugins) {
+        if (
+          !row ||
+          typeof row !== "object" ||
+          !("name" in row) ||
+          typeof row.name !== "string" ||
+          !row.name ||
+          names.has(row.name)
+        )
+          return readPluginClosure(root, null);
+        names.add(row.name);
+      }
+      return [...names];
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT")
       console.warn("[plugins] Cannot read plugins.lock", error);
   }
-  return null;
+  return readPluginClosure(root, null);
 }
 
-export async function readBootPlugins(root: string): Promise<string[]> {
-  return (await bootNames(root)) ?? readPluginClosure(root, null);
-}
-
-/** Only the successful selection is cached. Package versions and sources belong to npm. */
+/** Only names select plugins. Version and integrity describe the installation when known. */
 export async function rememberBootPlugins(root: string, names: readonly string[]): Promise<void> {
-  const previous = await bootNames(root);
-  if (previous?.length === names.length && previous.every((name, i) => name === names[i])) return;
-  await atomicWriteFile(path.join(root, "plugins.lock"), stringifyToml({ plugins: [...names] }));
+  const file = path.join(root, "plugins.lock");
+  const plugins = await installedPluginEntries(root, names);
+  const next = stringifyToml({ version: 1, plugins });
+  if ((await fs.readFile(file, "utf8").catch(() => null)) !== next)
+    await atomicWriteFile(file, next);
 }
 
 /**

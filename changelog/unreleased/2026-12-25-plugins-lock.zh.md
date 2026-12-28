@@ -7,4 +7,4 @@
 
 [English](2026-12-25-plugins-lock.md)
 
-Penguin 将必选插件和已启用的内置插件与用户安装的包统一放在 `<root>/plugins/`。重启时，Project 服务尚未就绪，Penguin 先从 `plugins.lock` 读取本机选用的可选插件名。包来源和版本沿用 npm 安装记录。
+Penguin 将必选插件和已启用的内置插件与用户安装的包统一放在 `<root>/plugins/`。启动清单 `plugins.lock` 沿用 `version = 1` 和 `[[plugins]]`，列出必选插件和本机启用的可选插件。启动只读取插件名；版本和摘要沿用已有安装记录，不再遍历包目录计算摘要。

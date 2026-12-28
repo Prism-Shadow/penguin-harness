@@ -7,4 +7,4 @@
 
 [中文版](2026-12-25-plugins-lock.zh.md)
 
-Penguin now installs required and enabled built-in plugins alongside user packages in `<root>/plugins/`. On restart, `plugins.lock` supplies the names of optional plugins selected on this machine before the Project services are available. The npm prefix records package sources and versions.
+Penguin installed required plugins and enabled built-ins alongside user packages in `<root>/plugins/`. The version 1 `plugins.lock` recorded required and selected packages in `[[plugins]]` entries. Boot used only the names; the version and integrity fields reused available installation metadata without hashing package trees.

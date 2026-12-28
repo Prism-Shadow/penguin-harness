@@ -467,7 +467,7 @@ async function listProjectPlugins(resources: PlatformResources, tree: ModuleTree
   const desired = (await readPluginClosure(caps.config.root, machineId)).filter(
     (name) => !requiredSet.has(name),
   );
-  return { machineId, desired, root: caps.config.root };
+  return { machineId, desired, root: caps.config.root, names: [...required, ...desired] };
 }
 
 function attemptedOptionalSpecifiers(resources: PlatformResources): string[] {
@@ -1049,7 +1049,7 @@ export const platformImpl = {
           });
           if (result.status === "ok") {
             inner = result.instance;
-            if (selection) await rememberBootPlugins(selection.root, selection.desired);
+            if (selection) await rememberBootPlugins(selection.root, selection.names);
             announceContributions();
             return true;
           }
@@ -1105,7 +1105,7 @@ export const platformImpl = {
         else if (settled.status === "failed") throw settled.error;
         else throw new Error("Plugin selection was not applied");
       }
-      if (selection) await rememberBootPlugins(selection.root, selection.desired);
+      if (selection) await rememberBootPlugins(selection.root, selection.names);
     } finally {
       push = null;
     }

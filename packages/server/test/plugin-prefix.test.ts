@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { readBootPlugins } from "@prismshadow/penguin-library-plugin/loader";
 import path from "node:path";
+import { parse, stringify } from "smol-toml";
 import { afterEach, describe, expect, it } from "vitest";
 import { usePushedPluginLibrary } from "@prismshadow/penguin-core";
 import {
@@ -82,7 +83,23 @@ describe("plugin prefix", () => {
     };
 
     expect(await isLoaded(t)).toBe(true);
-    expect(await readBootPlugins(t.root)).toContain(PERSISTENT_PLUGIN.name);
+    const file = path.join(t.root, "plugins.lock");
+    const lock = parse(await fs.readFile(file, "utf8"));
+    expect(lock.version).toBe(1);
+    expect(lock.plugins).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: SETTING_PKG }),
+        { name: PERSISTENT_PLUGIN.name, version: "1.0.0", integrity: expect.any(String) },
+      ]),
+    );
+    await fs.writeFile(
+      file,
+      stringify({
+        version: 1,
+        plugins: [{ name: PERSISTENT_PLUGIN.name, version: "0.0.1", integrity: "outdated" }],
+      }),
+    );
+    expect(await readBootPlugins(t.root)).toEqual([PERSISTENT_PLUGIN.name]);
     t = await restartTestApp(t);
     expect(await isLoaded(t)).toBe(true);
 
