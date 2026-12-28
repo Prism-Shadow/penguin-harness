@@ -41,6 +41,9 @@ export default defineConfig([
       "src/internal/atomic-write.ts",
       // Zero-import SDK version identity and User-Agent helper.
       "src/internal/version.ts",
+      // Whether a Session's folder can be used: Node's fs alone, so the Workspace plugin's bundle
+      // asks it without carrying the SDK.
+      "src/workspace-access.ts",
     ],
     format: ["esm"],
     target: "node24",
