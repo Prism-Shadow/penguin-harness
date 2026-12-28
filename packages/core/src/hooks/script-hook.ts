@@ -8,7 +8,8 @@
  * stdin:  `{ "hook": "stop", "session_id": "…", "trace_path": "/abs/…_001.jsonl" }` for a
  *         stop hook (`trace_path` absent for a Trace-less Session); a pre_tool_use hook
  *         additionally gets `tool_name`, `tool_call_id` and `arguments` (the raw argument
- *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
+ *         JSON string), those of the tool itself when the model called it through
+ *         `mcp_call`; a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
  *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`), a

@@ -4,11 +4,13 @@
  */
 export {
   DEFAULT_MCP_CONNECT_TIMEOUT_MS,
+  DEFAULT_MCP_EXPOSURE,
   DEFAULT_MCP_PERMISSION,
   MCP_SERVER_NAME_PATTERN,
   PLUGIN_ROOT_REF,
   VAULT_REF_PATTERN,
   collectVaultRefs,
+  isOnDemand,
   mapConfigStrings,
   mcpSkipMessage,
   needsSignIn,
@@ -18,6 +20,7 @@ export {
   substituteVaultRefs,
 } from "./config.js";
 export type {
+  MCPServerExposure,
   MCPServerPermissionMode,
   MCPServerSkip,
   ResolvedMCPServer,
@@ -27,6 +30,8 @@ export type {
 } from "./config.js";
 export { SIGN_IN_REQUIRED } from "./auth.js";
 export type { McpAuthChallenge, McpAuthResolver, McpServerAuth } from "./auth.js";
+export type { McpCatalogStore, McpCatalogTool } from "./catalog.js";
+export { MCP_CALL_NAME, MCP_SEARCH_NAME } from "./gateway.js";
 export { McpToolProvider } from "./provider.js";
 export type { McpToolProviderOptions } from "./provider.js";
 export { renderCallToolResult } from "./result.js";

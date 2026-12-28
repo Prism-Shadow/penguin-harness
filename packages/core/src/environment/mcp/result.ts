@@ -1,7 +1,7 @@
 /** Turns an MCP tool result into what the model reads: text, images and a note. */
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
-import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
-import { describeError, redact, type GivenValue } from "./redaction.js";
+import { redact, type GivenValue } from "./redaction.js";
+import { schemaProblem } from "./schema-check.js";
 
 export interface ProjectedResult {
   text: string;
@@ -86,10 +86,6 @@ export function renderCallToolResult(result: CallToolResult): { text: string; im
   return { text, images };
 }
 
-type Check = (value: unknown) => string | undefined;
-const checks = new WeakMap<object, Check>();
-let validator: AjvJsonSchemaValidator | undefined;
-
 /**
  * How a result breaks the output schema of its tool; undefined when it doesn't, or when there
  * is no schema to go by. Checked here and not by the SDK, which throws the result away: the tool
@@ -99,28 +95,5 @@ function outputMismatch(result: CallToolResult, tool: Tool | undefined): string 
   const schema = tool?.outputSchema;
   if (schema === undefined) return undefined;
   if (result.structuredContent === undefined) return "it has no structured content";
-  let check = checks.get(schema);
-  if (check === undefined) {
-    check = compile(schema);
-    checks.set(schema, check);
-  }
-  return check(result.structuredContent);
-}
-
-function compile(schema: NonNullable<Tool["outputSchema"]>): Check {
-  try {
-    validator ??= new AjvJsonSchemaValidator();
-    const validate = validator.getValidator(schema as Parameters<typeof validator.getValidator>[0]);
-    return (value) => {
-      try {
-        const verdict = validate(value);
-        return verdict.valid ? undefined : verdict.errorMessage;
-      } catch (err) {
-        return describeError(err);
-      }
-    };
-  } catch {
-    // A schema nobody can read says nothing about the result.
-    return () => undefined;
-  }
+  return schemaProblem(schema, result.structuredContent);
 }

@@ -47,6 +47,7 @@ import type {
   ToolConfig,
   ToolDefinition,
   ToolDetachResult,
+  ToolCallFacts,
   ToolCallListing,
   ToolExecutionRequest,
   ToolPermission,
@@ -57,6 +58,7 @@ import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
+import { MCP_CALL_NAME } from "./mcp/gateway.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
@@ -92,7 +94,10 @@ const DETAIL_ARG_KEYS = [
   "query",
 ] as const;
 
-function extractToolCallMeta(args: Record<string, unknown>): {
+function extractToolCallMeta(
+  name: string,
+  args: Record<string, unknown>,
+): {
   detail?: string;
   description?: string;
 } {
@@ -103,6 +108,9 @@ function extractToolCallMeta(args: Record<string, unknown>): {
       detail = val.trim();
       break;
     }
+  }
+  if (name === MCP_CALL_NAME) {
+    detail = [args["server"], args["tool"]].filter((part) => typeof part === "string").join(" / ");
   }
   const rawDesc = args["description"];
   const description =
@@ -203,6 +211,8 @@ export class Environment implements EnvironmentInterface {
   private readonly sessionScratchpadDir: string | null;
   /** The Session's confiner getter (see EnvironmentConfig.confineSpawn), for the stdio MCP servers and the file helper this Environment starts; commands take it through their session manager. */
   private readonly confineSpawn: (() => SpawnConfiner | null) | undefined;
+  /** See EnvironmentConfig.mcpCatalogs. */
+  private readonly mcpCatalogs: EnvironmentConfig["mcpCatalogs"];
   /** The file tools' sandboxed helper (see tools/fs-worker.ts): started at the first confined file operation, kept for the Session, restarted when the confiner's answer changes. */
   private readonly fsHost = new SandboxedFsHost();
 
@@ -230,6 +240,7 @@ export class Environment implements EnvironmentInterface {
     });
     this.sessionScratchpadDir = config.sessionScratchpadDir ?? null;
     this.confineSpawn = config.confineSpawn;
+    this.mcpCatalogs = config.mcpCatalogs;
     this.subagentSessions = new SubagentSessionManager();
     // Background-task liveness fans in from both registries and from the subagent run-state
     // pings: the host's background-state listener hears every change of "what is still
@@ -292,6 +303,7 @@ export class Environment implements EnvironmentInterface {
           ...(this.sessionScratchpadDir !== null
             ? { scratchpadDir: this.sessionScratchpadDir }
             : {}),
+          ...(this.mcpCatalogs !== undefined ? { catalogs: this.mcpCatalogs } : {}),
         })
       : null;
   }
@@ -360,7 +372,7 @@ export class Environment implements EnvironmentInterface {
     this.commandSessions.setVault(config.vault);
   }
 
-  /** Configured MCP servers the next listTools() will contact — those without a live connection (never connected, failed, or changed by `reconfigure`); empty once every configured server is connected. Concrete-class surface for the composition layer's connect events. */
+  /** Configured direct MCP servers the next listTools() will contact — those without a live connection (never connected, failed, or changed by `reconfigure`); empty once every configured server is connected. Concrete-class surface for the composition layer's connect events. */
   pendingMcpServerNames(): string[] {
     return this.mcp?.pendingServerNames() ?? [];
   }
@@ -655,7 +667,7 @@ export class Environment implements EnvironmentInterface {
       toolCallId,
       name: entry.name,
       startedAtMs: entry.startedAtMs,
-      ...extractToolCallMeta(entry.args),
+      ...extractToolCallMeta(entry.name, entry.args),
       ...(entry.pid !== undefined ? { pid: entry.pid } : {}),
       ...(entry.subagentSessionId !== undefined
         ? { subagentSessionId: entry.subagentSessionId }
@@ -675,7 +687,8 @@ export class Environment implements EnvironmentInterface {
    * Only exposes `{name, description, parameters}`, dropping permission/maxOutputLength.
    * MCP Server tools follow the builtin list: the first call connects the configured
    * servers and appends their discovered tools as `mcp__<server>__<tool>` entries
-   * (unreachable servers are skipped with a stderr warning; see environment/mcp/).
+   * (unreachable servers are skipped with a stderr warning; see environment/mcp/). A server
+   * exposed on demand is neither connected nor listed: `mcp_search` and `mcp_call` lead to it.
    */
   async listTools(): Promise<ToolDefinition[]> {
     const builtin = this.toolConfig.customTools
@@ -708,12 +721,25 @@ export class Environment implements EnvironmentInterface {
   }
 
   /** What the Human boundary is told about one call (see EnvironmentInterface.callFacts). */
-  callFacts({ name }: { name: string }): { permission: ToolPermission; target?: ApprovalTarget } {
+  callFacts({
+    name,
+    arguments: args,
+  }: {
+    name: string;
+    arguments: string;
+  }): ToolCallFacts | Promise<ToolCallFacts> {
+    const gatewayCall = this.mcp?.gatewayCallFacts(name, args);
+    if (gatewayCall) return gatewayCall;
     const target = this.mcp?.toolTarget(name);
     return {
       permission: this.toolPermission(name) ?? "rw",
       ...(target !== undefined ? { target } : {}),
     };
+  }
+
+  /** The call as tool hooks judge it (see EnvironmentInterface.judgedCall). */
+  judgedCall(call: { name: string; arguments: string }): { name: string; arguments: string } {
+    return this.mcp?.asDirectCall(call.name, call.arguments) ?? call;
   }
 
   /**
@@ -741,9 +767,9 @@ export class Environment implements EnvironmentInterface {
 
     // Builtin lookup first; an MCP-prefixed name resolves through the provider (which
     // connects on demand — resolution failures fall through to the unknown-tool reply).
-    const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name));
+    const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name, payload.arguments));
     if (!tool) {
-      yield* emitFailure(toolCallId, `Unknown tool: ${name}`);
+      yield* emitFailure(toolCallId, this.mcp?.unknownToolHint(name) ?? `Unknown tool: ${name}`);
       return;
     }
 

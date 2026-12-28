@@ -26,9 +26,10 @@ export interface PreToolUseHookInput {
   sessionId: string;
   /** Absolute path of the Trace file being written (absent for a Trace-less Session). */
   tracePath?: string;
+  /** The tool's name; for a call through `mcp_call`, `mcp__<server>__<tool>` of the tool it runs. */
   toolName: string;
   toolCallId: string;
-  /** The call's raw argument JSON, as the model wrote it. */
+  /** The call's raw argument JSON, as the model wrote it; for a call through `mcp_call`, the arguments of the tool it runs. */
   argumentsJson: string;
   signal?: AbortSignal;
 }

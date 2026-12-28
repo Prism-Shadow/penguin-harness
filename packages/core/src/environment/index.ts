@@ -29,7 +29,10 @@ export type {
 export { SubagentSessionManager, ManagedSubagentSession } from "./tools/subagent/index.js";
 export {
   DEFAULT_MCP_CONNECT_TIMEOUT_MS,
+  DEFAULT_MCP_EXPOSURE,
   DEFAULT_MCP_PERMISSION,
+  MCP_CALL_NAME,
+  MCP_SEARCH_NAME,
   MCP_SERVER_NAME_PATTERN,
   MCP_TOOL_PREFIX,
   McpConnectError,
@@ -38,6 +41,7 @@ export {
   PLUGIN_ROOT_REF,
   VAULT_REF_PATTERN,
   collectVaultRefs,
+  isOnDemand,
   mcpSkipMessage,
   mcpToolName,
   needsSignIn,
@@ -48,10 +52,13 @@ export {
   substituteVaultRefs,
 } from "./mcp/index.js";
 export type {
+  MCPServerExposure,
   MCPServerPermissionMode,
   MCPServerSkip,
   McpAuthChallenge,
   McpAuthResolver,
+  McpCatalogStore,
+  McpCatalogTool,
   McpServerAuth,
   McpToolProviderOptions,
   ResolvedMCPServer,

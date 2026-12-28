@@ -10,6 +10,7 @@
  * A call that was sent is not sent again, since the server may have acted on it. The one
  * exception is a request the server certainly did not run (see `wasNotRun`).
  */
+import { createHash } from "node:crypto";
 import { SdkErrorCode, SdkError, SseError } from "@modelcontextprotocol/client";
 import type { CallToolResult, Client, Tool } from "@modelcontextprotocol/client";
 import type { McpAuthChallenge, McpAuthResolver, McpServerAuth } from "./auth.js";
@@ -34,6 +35,8 @@ export interface McpServerHost {
   /** See {@link McpAuthResolver}; absent = no server can sign in. */
   auth?: McpAuthResolver;
   warn(message: string): void;
+  /** The server's tools were read, at a connect or because it announced others. */
+  onTools?(server: McpServerClient): void;
 }
 
 /** Why a server is not connected, in words that hold none of the values it was given. */
@@ -99,6 +102,16 @@ export class McpServerClient {
    */
   get tools(): readonly Tool[] {
     return this.catalog;
+  }
+
+  /** The identity of the connection as a hash: it holds the values the server is given. */
+  get fingerprint(): string {
+    return createHash("sha256").update(this.identity).digest("hex");
+  }
+
+  /** `text` of the server without the values it was given. */
+  clean(text: string): string {
+    return redact(text, this.given());
   }
 
   /** The server's last refusal of the credential, until a connect or a call goes through. */
@@ -250,6 +263,7 @@ export class McpServerClient {
     this.catalog = connection.tools;
     this.live = connection;
     seen.open = connection;
+    this.host.onTools?.(this);
     if (changedEarly) this.refresh(connection);
     this.follow(connection);
     return connection;
@@ -288,7 +302,9 @@ export class McpServerClient {
           timeout: REFRESH_TIMEOUT_MS,
           signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
         }));
-        if (this.live === connection) this.catalog = tools;
+        if (this.live !== connection) break;
+        this.catalog = tools;
+        this.host.onTools?.(this);
       } while (reading.again && this.live === connection);
     })()
       // A list that can't be read leaves the one we have.
