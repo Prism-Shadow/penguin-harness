@@ -10,7 +10,7 @@
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Access } from "@prismshadow/penguin-library-project";

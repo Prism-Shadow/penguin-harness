@@ -15,28 +15,6 @@ export interface BackgroundSettingsDto {
   position: string;
 }
 
-/** GET /api/admin/users. */
-export interface AdminUsersResponse {
-  users: UserInfo[];
-}
-
-export interface AdminUserCreateRequest {
-  /** Username, i.e. user_id: `^[a-z][a-z0-9_-]{1,31}$`. */
-  userId: string;
-  /** Initial password (at least 8 characters), flagged as an initial password. */
-  password: string;
-}
-
-/** POST /api/admin/users. */
-export interface AdminUserCreateResponse {
-  user: UserInfo;
-}
-
-export interface AdminPasswordResetRequest {
-  /** New initial password (at least 8 characters); resets invalidate all of the user's sessions. */
-  password: string;
-}
-
 /** POST /api/auth/login's body. */
 export interface AuthLoginRequest {
   userId: string;

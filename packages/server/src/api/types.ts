@@ -7,6 +7,7 @@
  */
 import type { BackgroundSettingsDto, PinnedBalance } from "@prismshadow/penguin-library-auth/types";
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/types";
+import type { UserInfo } from "@prismshadow/penguin-library-principal/types";
 import type {
   BrowserBackend,
   BuiltinBrowserServerEvent,
@@ -162,6 +163,28 @@ export interface UiPrefs {
 
 export interface PrefsResponse {
   prefs: UiPrefs;
+}
+
+/** GET /api/admin/users. */
+export interface AdminUsersResponse {
+  users: UserInfo[];
+}
+
+export interface AdminUserCreateRequest {
+  /** Username, i.e. user_id: `^[a-z][a-z0-9_]{1,31}$`. */
+  userId: string;
+  /** Initial password (at least 8 characters), flagged as an initial password. */
+  password: string;
+}
+
+/** POST /api/admin/users. */
+export interface AdminUserCreateResponse {
+  user: UserInfo;
+}
+
+export interface AdminPasswordResetRequest {
+  /** New password (at least 8 characters); flagged as initial except on admin self-reset, and invalidates all of the user's sessions. */
+  password: string;
 }
 
 // Server event stream

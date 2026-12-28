@@ -5,6 +5,9 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { UserInfo } from "./types.js";
 import type { UserRow } from "./repos/users.js";
 
+/** Built-in admin user_id. */
+export const ADMIN_USER_ID = "admin";
+
 /** Users: the durable user directory contract implemented by {@link UsersRepo}. */
 @Interface()
 export abstract class Users {
@@ -18,6 +21,15 @@ export abstract class Users {
     patch: { displayName?: string | null; avatar?: string | null },
   ): void;
   abstract delete(userId: string): void;
+}
+
+/** Admin: the user-management service contract (list, create, password reset, delete). */
+@Interface()
+export abstract class Admin {
+  abstract listUsers(): UserInfo[];
+  abstract createUser(userId: string, password: string): Promise<UserInfo>;
+  abstract resetPassword(userId: string, password: string): Promise<void>;
+  abstract deleteUser(userId: string): Promise<void>;
 }
 
 /** Row -> DTO. The two profile columns are omitted rather than sent as null when unset. */
