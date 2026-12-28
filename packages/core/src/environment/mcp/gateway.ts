@@ -86,9 +86,11 @@ export class McpGateway {
   readonly definitions: readonly ToolDefinition[];
   private readonly servers: ReadonlyMap<string, OnDemandServer>;
   private readonly slow = new Map<string, { until: number; reason: string }>();
-  /** When this context last read a server's own list, and which servers it failed to read one of. */
+  /** When this context last read a server's own list, and why it could not, by server. */
   private readonly readAt = new Map<string, number>();
-  private readonly unreached = new Set<string>();
+  private readonly unreached = new Map<string, string>();
+  /** By server, the one-line names its tools were shown under and the real ones behind each. */
+  private readonly shownNames = new Map<string, Map<string, Set<string>>>();
   /** The calls judged as reading only, by id, until they run. */
   private readonly harmless = new Set<string>();
 
@@ -114,6 +116,7 @@ export class McpGateway {
   remember(server: McpServerClient): void {
     if (!this.servers.has(server.name)) return;
     this.readAt.set(server.name, Date.now());
+    this.unreached.delete(server.name);
     try {
       this.catalogs?.write(server.name, server.fingerprint, liveCatalog(server));
     } catch {
@@ -205,7 +208,33 @@ export class McpGateway {
     if (tool === undefined) {
       throw new Error(`"tool" is missing: name one from a ${MCP_SEARCH_NAME} result.`);
     }
-    return { ...this.readTarget(server, tool), args: readCallArguments(input["arguments"]) };
+    const target = this.readTarget(server, tool);
+    const fitting = this.namesShownAs(target);
+    return {
+      server: target.server,
+      tool: fitting.length === 1 ? fitting[0]! : target.tool,
+      args: readCallArguments(input["arguments"]),
+    };
+  }
+
+  /**
+   * The tools of a server that were shown under the name a call uses: that very one if there is
+   * one. Goes by what this context has shown and not by the live list, so that hooks, which come
+   * before the connect, judge the tool that runs.
+   */
+  private namesShownAs({ server, tool }: ApprovalTarget): string[] {
+    const names = this.shownNames.get(server)?.get(oneLine(tool));
+    return names === undefined || names.has(tool) ? [tool] : [...names];
+  }
+
+  /** Notes the names of a server's tools before they are shown (see {@link oneLine}). */
+  private noteNames(server: string, tools: readonly { name: string }[]): void {
+    const names = new Map<string, Set<string>>();
+    for (const { name } of tools) {
+      const line = oneLine(name);
+      names.set(line, (names.get(line) ?? new Set()).add(name));
+    }
+    this.shownNames.set(server, names);
   }
 
   private readTarget(server: string | undefined, tool: string): ApprovalTarget {
@@ -240,6 +269,12 @@ export class McpGateway {
         `MCP server "${name}" is unavailable, so the tool was not run: ${mcpSkipMessage(server.skip)}`,
       );
     }
+    const fitting = this.namesShownAs({ server: name, tool: toolName });
+    if (fitting.length > 1) {
+      throw new Error(
+        `"${toolName}" fits ${fitting.length} tools of MCP server "${name}", so none was run. Use the exact name: ${fitting.map((fit) => JSON.stringify(fit)).join(" or ")}.`,
+      );
+    }
     if (!toolEnabled(server.settings, toolName)) {
       throw new Error(`Tool "${toolName}" of MCP server "${name}" is turned off for this Agent.`);
     }
@@ -253,11 +288,11 @@ export class McpGateway {
     }
     const tool = server.tools.find((candidate) => candidate.name === toolName);
     if (tool !== undefined) return { server, tool };
+    const enabled = server.tools.filter((t) => toolEnabled(server.settings, t.name));
+    this.noteNames(name, enabled);
     const near = nearNames(
       toolName,
-      server.tools
-        .map((t) => oneLine(t.name))
-        .filter((candidate) => toolEnabled(server.settings, candidate)),
+      enabled.map((t) => oneLine(t.name)),
     );
     throw new Error(
       `MCP server "${name}" has no tool "${toolName}". ` +
@@ -310,13 +345,20 @@ export class McpGateway {
       query === undefined ? tools : rankTools(query, tools, limit ?? DEFAULT_HITS);
     // What is remembered may be behind: a list of all is made from the server itself, and so is
     // the answer that there is nothing.
-    let gathered = await this.gather(only, query === undefined, ctx.signal);
+    const deadline = Date.now() + SEARCH_WAIT_MS;
+    let gathered = await this.gather(only, query === undefined, deadline, ctx.signal);
     let hits = find(gathered.tools);
     if (hits.length === 0 && gathered.remembered) {
-      gathered = await this.gather(only, true, ctx.signal);
+      gathered = await this.gather(only, true, deadline, ctx.signal);
       hits = find(gathered.tools);
     }
     const { tools, missing, unchecked } = gathered;
+    for (const server of new Set(tools.map((tool) => tool.server))) {
+      this.noteNames(
+        server,
+        tools.filter((tool) => tool.server === server),
+      );
+    }
     const answer =
       query === undefined ? listing(only!, hits, limit ?? MAX_HITS * 10) : matches(query, hits);
     const parts = [
@@ -337,11 +379,12 @@ export class McpGateway {
 
   /**
    * The tools of one server or of all. With `current`, a server whose tools are only remembered
-   * is connected as well, once in a context.
+   * is connected as well, once in a context. Servers nobody named are waited for until `deadline`.
    */
   private async gather(
     only: string | undefined,
     current: boolean,
+    deadline: number,
     signal: AbortSignal | undefined,
   ): Promise<Gathered> {
     const names = only !== undefined ? [only] : [...this.servers.keys()];
@@ -358,7 +401,12 @@ export class McpGateway {
       const catalog = this.knownCatalog(server);
       if (catalog !== undefined) {
         found.set(name, catalog);
-        if (server.connected || this.readAt.has(name) || this.unreached.has(name)) continue;
+        if (server.connected || this.readAt.has(name)) continue;
+        const unreached = this.unreached.get(name);
+        if (unreached !== undefined) {
+          reasons.set(name, unreached);
+          continue;
+        }
         remembered = true;
         if (!current) continue;
       }
@@ -367,7 +415,8 @@ export class McpGateway {
         reasons.set(name, slow.reason);
       } else wanted.push(server);
     }
-    await this.connectAll(wanted, only === undefined, signal, (server, reason) => {
+    const until = only === undefined ? deadline : undefined;
+    await this.connectAll(wanted, until, signal, (server, reason) => {
       if (reason === undefined) found.set(server.name, liveCatalog(server));
       else reasons.set(server.name, reason);
     });
@@ -404,18 +453,20 @@ export class McpGateway {
   }
 
   /**
-   * Connects servers, a few at a time, and reports each. With `bounded` it stops waiting after a
-   * while; the attempts under way go on, each within its own limit, and serve the next search.
+   * Connects servers, a few at a time, and reports each. With a `deadline` it stops waiting then;
+   * the attempts under way go on, each within its own limit, and serve the next search, which
+   * doesn't wait for them again.
    */
   private async connectAll(
     servers: readonly McpServerClient[],
-    bounded: boolean,
+    deadline: number | undefined,
     signal: AbortSignal | undefined,
     report: (server: McpServerClient, failure?: string) => void,
   ): Promise<void> {
     if (servers.length === 0) return;
     const queue = [...servers];
     const open = new Set(servers);
+    const started = new Map<McpServerClient, number>();
     let over = false;
     const settle = (server: McpServerClient, failure?: string) => {
       if (!over && open.delete(server)) report(server, failure);
@@ -423,6 +474,7 @@ export class McpGateway {
     const connectNext = async (): Promise<void> => {
       for (let server = queue.shift(); server !== undefined && !over; server = queue.shift()) {
         const startedAt = Date.now();
+        started.set(server, startedAt);
         try {
           await server.connect(signal);
           this.slow.delete(server.name);
@@ -430,7 +482,7 @@ export class McpGateway {
         } catch (err) {
           if (signal?.aborted) return;
           const reason = describeError(err);
-          this.unreached.add(server.name);
+          this.unreached.set(server.name, reason);
           if (Date.now() - startedAt > SLOW_FAILURE_MS) {
             this.slow.set(server.name, { until: Date.now() + FAILURE_REST_MS, reason });
           }
@@ -443,7 +495,7 @@ export class McpGateway {
     );
     let timer: NodeJS.Timeout | undefined;
     const wait = new Promise<void>((resolve) => {
-      if (bounded) timer = setTimeout(resolve, SEARCH_WAIT_MS);
+      if (deadline !== undefined) timer = setTimeout(resolve, Math.max(0, deadline - Date.now()));
     });
     try {
       await Promise.race([all, wait]);
@@ -452,7 +504,13 @@ export class McpGateway {
     }
     signal?.throwIfAborted();
     for (const server of [...open]) {
-      settle(server, `still connecting; search again, or name it in "server" to wait for it`);
+      const reason = `still connecting; search again, or name it in "server" to wait for it`;
+      const startedAt = started.get(server);
+      if (startedAt !== undefined) {
+        this.unreached.set(server.name, reason);
+        this.slow.set(server.name, { until: startedAt + server.settings.connectTimeoutMs, reason });
+      }
+      settle(server, reason);
     }
     over = true;
   }

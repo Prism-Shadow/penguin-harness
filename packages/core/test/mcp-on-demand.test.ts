@@ -15,13 +15,15 @@
  *   its address or a value it is given changes; a changed tool list is remembered; no secret is.
  * - What is remembered may be behind: a list of all, and a search that finds nothing, ask the
  *   server itself, once in a context. An empty list is never gone by. A server that can't be
- *   asked is shown as remembered, and says so.
+ *   asked is shown as remembered, and says so each time. One that hangs costs its wait once.
  * - Nothing a server says about one tool stops the answer about the others, or passes for the
  *   words about another server.
  * - A turned-off tool can be neither found nor called, on demand or directly.
  *
  * Calling
  * - A call runs with its images, its output limit and its timeout, by name or by full name.
+ * - A tool is called by the name it was shown under, though its real one is spelled otherwise;
+ *   where that fits two, neither runs.
  * - An unknown tool is answered with near names, a direct name with the call to make instead, bad
  *   arguments with the schema; none of them reaches the server.
  * - A server that dies in a call gets that call once; the next call connects anew.
@@ -414,6 +416,28 @@ describe("on-demand MCP servers", () => {
       const asked = web.seen.length;
       expect((await search(env, { query: "zebra" })).output).toContain("No tool matches");
       expect(web.seen).toHaveLength(asked);
+      // Every answer from the old list says so, until the server is there again.
+      expect((await search(env, { query: "issues" })).output).toContain("Remembered from earlier");
+      web.answer = () => undefined;
+      await call(env, "github", "create_issue");
+      expect((await search(env, { query: "issues" })).output).not.toContain("Remembered");
+    });
+
+    it("waits once for servers that hang, a remembered one and one nobody knows", async () => {
+      const mcpCatalogs = new Catalogs();
+      const slow = { connectTimeoutMs: 100_000 };
+      const known = onDemand("github", web, slow);
+      await search(session([known], { mcpCatalogs }), { query: "issues" });
+      web.answer = mail.answer = () => () => {};
+      const env = session([known, onDemand("mail", mail, slow)], { mcpCatalogs });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const first = search(env, { query: "zebra" });
+      await vi.waitUntil(() => mail.seen.length > 0, { interval: 1 });
+      await vi.advanceTimersByTimeAsync(30_000);
+      const { output } = await first;
+      expect(output).toMatch(/- mail: still connecting[^]*- github: still connecting/);
+      // No time passes for the next one.
+      expect((await search(env, { query: "zebra" })).output).toBe(output);
     });
 
     it("never goes by an empty list", async () => {
@@ -586,6 +610,37 @@ describe("on-demand MCP servers", () => {
       });
       const sent = web.seen.find((request) => request.method === "tools/call")!;
       expect(sent.params).toMatchObject({ name: "list_issues", arguments: { repo: "a/b" } });
+    });
+
+    it("runs a tool by the one-line name it is shown under, judged and filtered by its real one", async () => {
+      const named = (name: string) => ({ ...ISSUES[1], name, annotations: { readOnlyHint: true } });
+      web.tools = [named("daily  report"), named("week\nly"), named("week\tly"), named("off  now")];
+      const env = session([
+        onDemand("github", web, {
+          enabledTools: ["daily  report", "week\nly", "week\tly"],
+        }),
+      ]);
+      // A name nobody showed yet is answered with the near ones, and good from then on.
+      expect((await call(env, "github", "daily report")).output).toContain("daily report");
+      expect((await search(env, { query: "issue" })).output).toContain("tool: daily report");
+
+      const input = { server: "github", tool: "daily report" };
+      expect(await judge(env, input)).toEqual({
+        permission: "r",
+        target: { server: "github", tool: "daily  report" },
+      });
+      expect(env.judgedCall({ name: "mcp_call", arguments: JSON.stringify(input) }).name).toBe(
+        "mcp__github__daily  report",
+      );
+      expect((await run(env, "mcp_call", input)).status).toBe("completed");
+      expect(web.seen.at(-1)!.params).toMatchObject({ name: "daily  report" });
+
+      expect((await call(env, "github", "week ly")).output).toContain(
+        'fits 2 tools of MCP server "github", so none was run. Use the exact name: "week\\nly" or "week\\tly".',
+      );
+      expect((await call(env, "github", "off now")).output).toContain("turned off");
+      expect(web.count("tools/call")).toBe(1);
+      expect((await call(env, "github", "week\tly")).status).toBe("completed");
     });
 
     it("tells servers apart whose names begin alike", async () => {
