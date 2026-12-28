@@ -25,5 +25,10 @@ export type {
   ResolveMCPServersResult,
   SkippedMCPServer,
 } from "./config.js";
-export { MCP_TOOL_PREFIX, McpToolProvider, mcpToolName, renderCallToolResult } from "./provider.js";
+export { SIGN_IN_REQUIRED } from "./auth.js";
+export type { McpAuthChallenge, McpAuthResolver, McpServerAuth } from "./auth.js";
+export { McpToolProvider } from "./provider.js";
 export type { McpToolProviderOptions } from "./provider.js";
+export { renderCallToolResult } from "./result.js";
+export { McpConnectError, McpServerClient } from "./server.js";
+export { MCP_TOOL_PREFIX, mcpToolName, mcpToolPermission, runMcpTool } from "./tool.js";

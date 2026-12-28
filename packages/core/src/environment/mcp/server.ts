@@ -1,0 +1,415 @@
+/**
+ * McpServerClient — one configured MCP server over the life of a Session: whether it is
+ * connected, the tools it offers now, and calls to them.
+ *
+ * It connects when somebody first needs it. Everybody who asks meanwhile waits for the same
+ * attempt; it is given up only when the last of them is. A server that goes away — its process
+ * ends, its stream breaks, it forgets the session — is connected again by the next call or the
+ * next context, never in the background.
+ *
+ * A call that was sent is not sent again, since the server may have acted on it. The one
+ * exception is a request the server certainly did not run (see `wasNotRun`).
+ */
+import { SdkErrorCode, SdkError, SseError } from "@modelcontextprotocol/client";
+import type { CallToolResult, Client, Tool } from "@modelcontextprotocol/client";
+import type { McpAuthChallenge, McpAuthResolver, McpServerAuth } from "./auth.js";
+import type { ResolvedMCPServer } from "./config.js";
+import { listTools, openConnection, type McpConnection } from "./connection.js";
+import { connectionClosed, explainCallError, wantsSignIn, wasNotRun } from "./errors.js";
+import { describeError, redact, redactError, vaultValues, type GivenValue } from "./redaction.js";
+import { createTransport, type McpSpawnOptions } from "./transport.js";
+
+/**
+ * Largest delay setTimeout can represent (~24.8 days): used as the SDK per-request timeout
+ * so it never fires before Environment's own tool timeout, which is the single authority
+ * (it aborts the shared signal; a larger value would overflow to an immediate fire).
+ */
+const MAX_SDK_TIMEOUT_MS = 2_147_483_647;
+
+/** Budget of reading the tool list again after the server said it changed (ms). */
+const REFRESH_TIMEOUT_MS = 30_000;
+
+export interface McpServerHost {
+  spawn: McpSpawnOptions;
+  /** See {@link McpAuthResolver}; absent = no server can sign in. */
+  auth?: McpAuthResolver;
+  warn(message: string): void;
+}
+
+/** Why a server is not connected, in words that hold none of the values it was given. */
+export class McpConnectError extends Error {
+  override name = "McpConnectError";
+  constructor(
+    message: string,
+    readonly code: "connect_failed" | "mcp_sign_in_required",
+  ) {
+    super(message);
+  }
+}
+
+/** A connect in progress and how many wait for it. */
+interface Attempt {
+  promise: Promise<McpConnection>;
+  abort: AbortController;
+  waiting: number;
+}
+
+export class McpServerClient {
+  private server: ResolvedMCPServer;
+  private auth: McpServerAuth | null = null;
+  private identity: string;
+  private vault: GivenValue[] = [];
+  /** Access tokens this connection was handed, so an answer that repeats one is cleaned of it. */
+  private readonly tokens = new Set<string>();
+  private live: McpConnection | null = null;
+  private attempt: Attempt | null = null;
+  private catalog: readonly Tool[] = [];
+  /** The connection whose tool list is being read again, and whether it changed once more meanwhile. */
+  private refreshing: { connection: McpConnection; again: boolean } | null = null;
+  private refused: McpAuthChallenge | null = null;
+  /** Why the last connection was lost, as it follows the words "closed its connection". */
+  private lossReason = "";
+  private closed = false;
+
+  constructor(
+    server: ResolvedMCPServer,
+    vault: Readonly<Record<string, string>>,
+    private readonly host: McpServerHost,
+  ) {
+    this.server = server;
+    this.identity = this.adopt(server, vault);
+  }
+
+  get name(): string {
+    return this.server.name;
+  }
+
+  /** The entry as the running context configures it. */
+  get settings(): ResolvedMCPServer {
+    return this.server;
+  }
+
+  get connected(): boolean {
+    return this.live !== null;
+  }
+
+  /**
+   * The tools the server offers now, in its order: as of the last connect or the last
+   * `tools/list_changed`. Kept while the server is away; empty before the first connect.
+   */
+  get tools(): readonly Tool[] {
+    return this.catalog;
+  }
+
+  /** The server's last refusal of the credential, until a connect or a call goes through. */
+  get challenge(): McpAuthChallenge | null {
+    return this.refused;
+  }
+
+  /**
+   * Applies the entry of a new context. The connection stays while the server is the same one
+   * — its transport and its credential; a permission, a limit or a timeout is read at the next
+   * use and closes nothing.
+   */
+  configure(server: ResolvedMCPServer, vault: Readonly<Record<string, string>>): void {
+    const identity = this.adopt(server, vault);
+    if (identity === this.identity) return;
+    this.identity = identity;
+    this.catalog = [];
+    this.tokens.clear();
+    this.disconnect();
+  }
+
+  /** Takes over an entry's settings and answers the identity of its connection. */
+  private adopt(server: ResolvedMCPServer, vault: Readonly<Record<string, string>>): string {
+    this.server = server;
+    this.vault = vaultValues(server.vaultKeys ?? [], vault);
+    this.auth = this.resolveAuth(server);
+    return JSON.stringify([server.transport, this.auth?.identity ?? null]);
+  }
+
+  private resolveAuth(server: ResolvedMCPServer): McpServerAuth | null {
+    if (server.transport.kind === "stdio" || sendsAuthorization(server)) return null;
+    const auth = this.host.auth?.({ name: server.name, url: server.transport.url }) ?? null;
+    if (auth === null) return null;
+    return {
+      ...(auth.identity !== undefined ? { identity: auth.identity } : {}),
+      token: async () => {
+        const token = await auth.token();
+        if (token !== undefined) this.tokens.add(token);
+        return token;
+      },
+      onUnauthorized: (challenge) => auth.onUnauthorized(challenge),
+      onInsufficientScope: (challenge) => auth.onInsufficientScope?.(challenge),
+    };
+  }
+
+  /** What the server was given, for cleaning its answers. */
+  private given(): GivenValue[] {
+    const tokens = [...this.tokens].map((value) => ({ value, shown: "[access token]" }));
+    return [...this.vault, ...tokens];
+  }
+
+  /**
+   * Connects unless connected, together with everybody else who is waiting for it. Rejects
+   * with an {@link McpConnectError}, or with the signal's reason when `signal` gives up.
+   */
+  async connect(signal?: AbortSignal): Promise<void> {
+    await this.connection(signal);
+  }
+
+  private connection(signal?: AbortSignal): Promise<McpConnection> {
+    if (this.closed) return Promise.reject(new Error(`MCP server "${this.name}" is closed`));
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    if (this.live) return Promise.resolve(this.live);
+    const attempt = (this.attempt ??= this.begin());
+    attempt.waiting += 1;
+    return new Promise((resolve, reject) => {
+      const giveUp = () => {
+        attempt.waiting -= 1;
+        if (attempt.waiting === 0) this.abandon(attempt);
+        reject(signal!.reason);
+      };
+      signal?.addEventListener("abort", giveUp, { once: true });
+      attempt.promise
+        .finally(() => signal?.removeEventListener("abort", giveUp))
+        .then(resolve, reject);
+    });
+  }
+
+  private begin(): Attempt {
+    const abort = new AbortController();
+    const attempt: Attempt = { promise: this.open(abort.signal), abort, waiting: 0 };
+    const done = () => {
+      if (this.attempt === attempt) this.attempt = null;
+    };
+    attempt.promise.then(done, done);
+    return attempt;
+  }
+
+  private abandon(attempt: Attempt): void {
+    if (this.attempt === attempt) this.attempt = null;
+    attempt.abort.abort();
+  }
+
+  private async open(signal: AbortSignal): Promise<McpConnection> {
+    const { server, auth } = this;
+    // Written by the handlers below, which run while and after the connection opens.
+    const seen: { client?: Client; open?: McpConnection; oversize?: Error } = {};
+    let closedEarly = false;
+    let changedEarly = false;
+    let connection: McpConnection;
+    this.refused = null;
+    try {
+      connection = await openConnection({
+        identity: this.identity,
+        timeoutMs: server.connectTimeoutMs,
+        signal,
+        createTransport: () =>
+          createTransport(server, {
+            ...this.host.spawn,
+            ...(auth !== null ? { auth } : {}),
+            onChallenge: (challenge) => {
+              this.refused = challenge;
+            },
+            onOversize: (error) => {
+              seen.oversize = error;
+              void seen.client?.close().catch(() => {});
+            },
+          }),
+        prepare: (client) => {
+          seen.client = client;
+          closedEarly = false;
+          client.onclose = () => {
+            if (seen.client !== client) return;
+            if (seen.open) this.lost(seen.open, seen.oversize?.message);
+            else closedEarly = true;
+          };
+          client.onerror = (error) => {
+            if (/ReadBuffer exceeded/.test(error.message)) seen.oversize = error;
+            // The stream of the legacy transport is its session: once it breaks, the server
+            // answers to nobody, whatever a reconnected stream says.
+            if (error instanceof SseError && seen.open) void client.close().catch(() => {});
+          };
+          client.setNotificationHandler("notifications/tools/list_changed", () => {
+            if (seen.open) this.refresh(seen.open);
+            else changedEarly = true;
+          });
+        },
+      });
+    } catch (err) {
+      if (signal.aborted) throw err;
+      throw this.connectError(err);
+    }
+    if (signal.aborted || this.closed || closedEarly) {
+      await connection.client.close().catch(() => {});
+      signal.throwIfAborted();
+      throw this.connectError(new Error("the server closed the connection"));
+    }
+    this.refused = null;
+    this.catalog = connection.tools;
+    this.live = connection;
+    seen.open = connection;
+    if (changedEarly) this.refresh(connection);
+    this.follow(connection);
+    return connection;
+  }
+
+  private connectError(err: unknown): McpConnectError {
+    const detail = redact(describeError(err), this.given());
+    // An entry with a credential of its own is refused for that one: a sign-in wouldn't help.
+    if (!wantsSignIn(err) || sendsAuthorization(this.server)) {
+      return new McpConnectError(detail, "connect_failed");
+    }
+    const support = this.host.auth ? "" : ", which this version does not support yet";
+    return new McpConnectError(`requires a sign-in${support}: ${detail}`, "mcp_sign_in_required");
+  }
+
+  /** Asks a server of revision 2026-07-28 to announce changes of its tool list; older ones do unasked. */
+  private follow({ client }: McpConnection): void {
+    if (client.getProtocolEra() !== "modern") return;
+    if (client.getServerCapabilities()?.tools?.listChanged !== true) return;
+    // In the background and at the server's leisure: without it the list is as of the connect.
+    client.listen({ toolsListChanged: true }).catch(() => {});
+  }
+
+  /** Reads the tool list again, one reading at a time: changes that arrive meanwhile share the next one. */
+  private refresh(connection: McpConnection): void {
+    if (this.refreshing?.connection === connection) {
+      this.refreshing.again = true;
+      return;
+    }
+    const reading = { connection, again: false };
+    this.refreshing = reading;
+    void (async () => {
+      do {
+        reading.again = false;
+        const tools = await listTools(connection.client, () => ({
+          timeout: REFRESH_TIMEOUT_MS,
+          signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+        }));
+        if (this.live === connection) this.catalog = tools;
+      } while (reading.again && this.live === connection);
+    })()
+      // A list that can't be read leaves the one we have.
+      .catch(() => {})
+      .finally(() => {
+        if (this.refreshing === reading) this.refreshing = null;
+      });
+  }
+
+  /** The connection ended without us ending it. */
+  private lost(connection: McpConnection, reason: string | undefined): void {
+    if (this.live !== connection) return;
+    this.live = null;
+    this.lossReason = reason !== undefined ? ` (${reason})` : "";
+    this.host.warn(
+      `MCP server "${this.name}" closed its connection${this.lossReason}; it is connected again when it is next used.`,
+    );
+  }
+
+  /**
+   * Calls a tool, connecting first when the server is away. Rejects with the signal's error on
+   * an abort, otherwise with a message for the model that holds none of the given values.
+   */
+  async call(
+    tool: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<{ result: CallToolResult; tool: Tool | undefined; given: GivenValue[] }> {
+    let connection = await this.connectForCall(signal);
+    let sent;
+    try {
+      sent = await this.send(connection, tool, args, signal);
+    } catch (err) {
+      if (signal?.aborted || !wasNotRun(err, connection.transport.sessionId)) {
+        throw this.callError(err, signal);
+      }
+      this.drop(connection);
+      connection = await this.connectForCall(signal);
+      sent = await this.send(connection, tool, args, signal).catch((again: unknown) => {
+        throw this.callError(again, signal);
+      });
+    }
+    this.refused = null;
+    return { ...sent, given: this.given() };
+  }
+
+  private async connectForCall(signal: AbortSignal | undefined): Promise<McpConnection> {
+    try {
+      return await this.connection(signal);
+    } catch (err) {
+      if (!(err instanceof McpConnectError)) throw err;
+      throw new McpConnectError(
+        `MCP server "${this.name}" is unavailable, so the tool was not run: ${err.message}`,
+        err.code,
+      );
+    }
+  }
+
+  private async send(
+    { client }: McpConnection,
+    name: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+  ): Promise<{ result: CallToolResult; tool: Tool | undefined }> {
+    const tool = this.catalog.find((candidate) => candidate.name === name);
+    // Without the output schema the SDK returns every result: it would throw away one that
+    // breaks it (see result.ts, which checks it).
+    let definition: Tool | undefined;
+    if (tool !== undefined) {
+      const { outputSchema: _checkedByUs, ...rest } = tool;
+      definition = rest;
+    }
+    const result = await client.callTool(
+      { name, arguments: args },
+      {
+        timeout: MAX_SDK_TIMEOUT_MS,
+        ...(signal ? { signal } : {}),
+        ...(definition !== undefined ? { toolDefinition: definition } : {}),
+      },
+    );
+    return { result, tool };
+  }
+
+  private callError(err: unknown, signal: AbortSignal | undefined): unknown {
+    if (signal?.aborted) return redactError(err, this.given());
+    if (connectionClosed(err)) {
+      return new SdkError(
+        SdkErrorCode.ConnectionClosed,
+        `MCP server "${this.name}" closed its connection during the call${this.lossReason}. The call was not sent again: it may have taken effect.`,
+      );
+    }
+    if (wantsSignIn(err)) return this.connectError(err);
+    const explained = explainCallError(err);
+    return explained !== undefined ? new Error(explained) : redactError(err, this.given());
+  }
+
+  /** Lets go of a connection that no longer serves. */
+  private drop(connection: McpConnection): void {
+    if (this.live === connection) this.live = null;
+    void connection.client.close().catch(() => {});
+  }
+
+  /** Ends the connection or the attempt at one; the next use connects anew. */
+  disconnect(): void {
+    if (this.attempt) this.abandon(this.attempt);
+    if (this.live) this.drop(this.live);
+  }
+
+  /** Ends everything for good, child process included. Idempotent. */
+  async close(): Promise<void> {
+    this.closed = true;
+    if (this.attempt) this.abandon(this.attempt);
+    const { live } = this;
+    this.live = null;
+    await live?.client.close();
+  }
+}
+
+/** Whether the entry sends an `Authorization` header of its own; then nobody signs in for it. */
+function sendsAuthorization(server: ResolvedMCPServer): boolean {
+  const { transport } = server;
+  if (transport.kind === "stdio") return false;
+  return Object.keys(transport.headers ?? {}).some((key) => key.toLowerCase() === "authorization");
+}
