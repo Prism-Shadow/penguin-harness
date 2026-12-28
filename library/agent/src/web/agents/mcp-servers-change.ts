@@ -15,7 +15,7 @@ export type McpServerChange =
 
 /** Why a change no longer fits the list; nothing is written then. */
 export type McpChangeRefusal =
-  /** The entry was removed elsewhere. */
+  /** The entry to replace was removed elsewhere. */
   | "gone"
   /** The entry was changed elsewhere. */
   | "changed"
@@ -23,21 +23,27 @@ export type McpChangeRefusal =
   | "name_taken";
 
 export type McpChangeResult =
-  { ok: true; servers: MCPServerConfig[] } | { ok: false; refusal: McpChangeRefusal };
+  /** `isDone`: the list held the change already, as after a save whose answer was lost. */
+  | { ok: true; servers: MCPServerConfig[]; isDone?: true }
+  | { ok: false; refusal: McpChangeRefusal };
 
 /** The list with the change made, every other entry as it is and where it is. */
 export function applyMcpChange(
   servers: readonly MCPServerConfig[],
   change: McpServerChange,
 ): McpChangeResult {
-  let at = -1;
-  if (change.kind !== "add") {
-    const was = canonicalJson(change.was);
-    at = servers.findIndex((entry) => canonicalJson(entry) === was);
-    if (at === -1) {
-      const isThere = servers.some((entry) => entry.name === change.was.name);
-      return { ok: false, refusal: isThere ? "changed" : "gone" };
+  const find = (wanted: MCPServerConfig) => {
+    const same = canonicalJson(wanted);
+    return servers.findIndex((entry) => canonicalJson(entry) === same);
+  };
+  const at = change.kind === "add" ? -1 : find(change.was);
+  if (at === -1) {
+    const isThere =
+      change.kind !== "add" && servers.some((entry) => entry.name === change.was.name);
+    if (change.kind === "remove" ? !isThere : find(change.server) !== -1) {
+      return { ok: true, servers: [...servers], isDone: true };
     }
+    if (change.kind !== "add") return { ok: false, refusal: isThere ? "changed" : "gone" };
   }
   if (change.kind === "remove") return { ok: true, servers: servers.filter((_, i) => i !== at) };
   const { server } = change;
@@ -79,6 +85,7 @@ export async function saveMcpChange(
     const servers = await list.read();
     const changed = applyMcpChange(servers, change);
     if (!changed.ok) return { servers, refusal: changed.refusal };
+    if (changed.isDone) return { servers };
     const stored = await list.write(changed.servers, servers);
     if (stored !== null) return { servers: stored };
   }

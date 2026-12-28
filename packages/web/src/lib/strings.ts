@@ -2507,7 +2507,6 @@ export const zh = {
       "未保存：此 Server 期间已在别处修改。请关闭对话框后重新打开，查看它现在的内容。",
     mcpNotSavedRemoved: "未保存：此 Server 期间已在别处删除。",
     mcpNotRemovedChanged: "未删除：此 Server 期间已在别处修改。列表显示的是它现在的内容。",
-    mcpAlreadyRemoved: "此 Server 已在别处删除。",
     mcpKeepsChanging: "未保存：Server 列表一直在变化，请稍后再试。",
     mcpTest: "测试连接",
     /** The MCP table header's button: tests every server in turn (a single one is tested from its edit dialog). */

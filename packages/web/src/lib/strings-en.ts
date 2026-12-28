@@ -2394,7 +2394,6 @@ export const en: Strings = {
     mcpNotSavedRemoved: "Not saved: this server was removed elsewhere in the meantime.",
     mcpNotRemovedChanged:
       "Not removed: the server was changed elsewhere in the meantime. The list shows how it is now.",
-    mcpAlreadyRemoved: "The server was already removed elsewhere.",
     mcpKeepsChanging: "Not saved: the list of servers keeps changing. Try again in a moment.",
     mcpTest: "Test connection",
     mcpTestAll: "Test all",

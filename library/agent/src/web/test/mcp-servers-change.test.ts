@@ -4,6 +4,8 @@
  * - Adding, replacing and removing touch their own entry; every other one stays as and where it is.
  * - An entry is found by what it was, whatever the order of its keys. One that is not that any more
  *   is not overwritten or removed, and a taken name is not taken twice.
+ * - A list that holds the change already is done: the answer to an earlier save was lost, or somebody
+ *   else did the same.
  * - A list that changed between the read and the write is read again and the change made to it, a
  *   few times and not for ever; a refusal then is one too.
  */
@@ -51,7 +53,6 @@ describe("applyMcpChange", () => {
     ["remove one that was changed", { kind: "remove", was: entry("a", "v0") }, "changed"],
     ["remove one a plugin took over", { kind: "remove", was: { ...a, plugin: "p" } }, "changed"],
     ["replace one that is gone", { kind: "replace", was: c, server: c }, "gone"],
-    ["remove one that is gone", { kind: "remove", was: c }, "gone"],
     ["add a name twice", { kind: "add", server: entry("a", "v2") }, "name_taken"],
     ["rename to a taken name", { kind: "replace", was: a, server: entry("b", "v2") }, "name_taken"],
   ])("does not %s", (_name, change, refusal) => {
@@ -60,6 +61,30 @@ describe("applyMcpChange", () => {
 });
 
 describe("saveMcpChange", () => {
+  it.each<[string, McpServerChange, MCPServerConfig[]]>([
+    ["add", { kind: "add", server: b }, [a, b]],
+    ["replace", { kind: "replace", was: a, server: entry("a", "v2") }, [entry("a", "v2")]],
+    ["rename", { kind: "replace", was: a, server: b }, [b]],
+    ["remove", { kind: "remove", was: a }, []],
+  ])(
+    "a save repeated because the answer to it was lost is done: %s",
+    async (_name, change, now) => {
+      let stored = [a];
+      let writes = 0;
+      const io = {
+        read: async () => stored,
+        write: async (servers: MCPServerConfig[]): Promise<MCPServerConfig[]> => {
+          stored = servers;
+          writes += 1;
+          throw new Error("the connection broke");
+        },
+      };
+      await expect(saveMcpChange(io, change)).rejects.toThrow("the connection broke");
+      expect(await saveMcpChange(io, change)).toEqual({ servers: now });
+      expect([stored, writes]).toEqual([now, 1]);
+    },
+  );
+
   /** A list that somebody else changes before each of the first writes. */
   function list(start: MCPServerConfig[], others: MCPServerConfig[][]) {
     const kept = { servers: start, writes: 0 };

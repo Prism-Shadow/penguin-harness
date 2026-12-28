@@ -86,9 +86,7 @@ function targetOf(entry: MCPServerConfig): string {
 /** Why nothing was saved or removed: somebody else was faster. */
 function refusalText(refusal: McpChangeRefusal, change: McpServerChange): string {
   if (refusal === "name_taken") return S.agent.mcpNameTakenMeanwhile;
-  if (change.kind === "remove") {
-    return refusal === "gone" ? S.agent.mcpAlreadyRemoved : S.agent.mcpNotRemovedChanged;
-  }
+  if (change.kind === "remove") return S.agent.mcpNotRemovedChanged;
   return refusal === "gone" ? S.agent.mcpNotSavedRemoved : S.agent.mcpNotSavedChanged;
 }
 

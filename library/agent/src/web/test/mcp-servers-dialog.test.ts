@@ -292,10 +292,10 @@ describe("the same page in two windows", () => {
       name,
     );
 
-  async function add(id: string, name: string) {
+  async function add(id: string, name: string, path = "mcp") {
     await click(buttonIn(windowOf(id), en.agent.mcpAdd));
     await type(inDialog(en.agent.mcpName), name);
-    await type(inDialog(en.agent.mcpUrl), `https://${name}.example/mcp`);
+    await type(inDialog(en.agent.mcpUrl), `https://${name}.example/${path}`);
     await click(dialogSave());
   }
   async function openEdit(id: string, name: string, url: string) {
@@ -335,44 +335,48 @@ describe("the same page in two windows", () => {
     ]);
   });
 
-  it.each([
-    [
-      "changed",
-      async () => {
-        await openEdit("a", "search", "https://search.example/v2");
-        await click(dialogSave());
-      },
-      en.agent.mcpNotSavedChanged,
-      en.agent.mcpNotRemovedChanged,
-    ],
-    [
-      "removed",
-      () => remove("a", "search"),
-      en.agent.mcpNotSavedRemoved,
-      en.agent.mcpAlreadyRemoved,
-    ],
-  ])("neither edits nor removes an entry that was %s", async (_, act, notSaved, notRemoved) => {
+  it("neither edits nor removes an entry that was changed", async () => {
     const server = await openTwo([STORED]);
-    await act();
+    await openEdit("a", "search", "https://search.example/v2");
+    await click(dialogSave());
     await closed();
     const now = saved(server);
     const writes = server.writes("/config").length;
     await openEdit("b", "search", "https://search.example/v3");
     await click(dialogSave());
-    await said(notSaved);
-    expect(dialogs()).toHaveLength(1);
+    await said(en.agent.mcpNotSavedChanged);
     expect(inDialog(en.agent.mcpUrl).value).toBe("https://search.example/v3");
     // The dialog still edits what was opened: saving again overwrites nothing either.
     await click(dialogSave());
     expect(server.writes("/config")).toHaveLength(writes);
+    expect(saved(server)).toEqual(now);
     await unmountAll();
 
     const again = await openTwo([STORED]);
-    await act();
+    await openEdit("a", "search", "https://search.example/v2");
+    await click(dialogSave());
     await closed();
     await remove("b", "search");
-    await said(notRemoved);
+    await said(en.agent.mcpNotRemovedChanged);
     expect(saved(again)).toEqual(now);
+    expect(names("b")).toEqual(names("a"));
+  });
+
+  it("doesn't bring back an entry that was removed, and is done where it should go too", async () => {
+    const server = await openTwo([STORED, OTHER]);
+    await openEdit("b", "search", "https://search.example/v3");
+    await remove("a", "search");
+    await click(dialogSave());
+    await said(en.agent.mcpNotSavedRemoved);
+    expect(saved(server)).toEqual([OTHER]);
+    await unmountAll();
+
+    const again = await openTwo([STORED, OTHER]);
+    await remove("a", "search");
+    await closed();
+    await remove("b", "search");
+    await closed();
+    expect(saved(again)).toEqual([OTHER]);
     expect(names("b")).toEqual(names("a"));
   });
 
@@ -380,7 +384,7 @@ describe("the same page in two windows", () => {
     const server = await openTwo([]);
     await add("a", "files");
     await closed();
-    await add("b", "files");
+    await add("b", "files", "v2");
     await said(en.agent.mcpNameTakenMeanwhile);
     expect(saved(server)).toHaveLength(1);
     await type(inDialog(en.agent.mcpName), "files2");
