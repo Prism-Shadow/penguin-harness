@@ -19,7 +19,7 @@ An Agent as a thing on disk: its Agent State, settings, memory, vault, MCP serve
 
 State
 - An Agent exists while its `system_config.yaml` does. The database row is an index; a folder without a row is listed, a row without the file is not.
-- Read Agent State when a model context opens and never inside one. A saved change reaches new Sessions at once and a running one after its next compaction. Only the approval mode and the compaction fields apply at once.
+- Read Agent State when a model context opens and never inside one. A saved change reaches new Sessions at once and a running one after its next compaction. Of these settings only the compaction fields apply at once.
 - Edit `system_config.yaml` as a YAML document, only the keys asked for: comments and unknown keys are the user's.
 - Settings that expose an Agent or loosen its approval live in the server's database, never in Agent State: the Agent can write its own State.
 - A confining sandbox leaves Agent State read-only. Do not add a write path that goes around it.

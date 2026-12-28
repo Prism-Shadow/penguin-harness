@@ -47,7 +47,7 @@ penguin agent export <id> --schedules --traces last:20         # with schedules 
 penguin agent import ./<id>.zip --agent-id <new id> --json     # refused when the id is taken
 ```
 
-Leave parts out with `--no-skills`, `--no-hooks`, `--no-memory`, `--no-workbenches`, `--no-workbench-data`. The vault never travels: tell the user which keys to fill in. From another tool (Claude Code, Codex and others) use the `agent-porting` Skill.
+Leave parts out with `--no-skills`, `--no-hooks`, `--no-memory`, `--no-workbenches`, `--no-workbench-data`. The vault never travels: tell the user which keys to fill in. From another tool (Claude Code, Codex and others) use the `agent-porting` Skill (plugin `skill-porting`).
 
 `--overwrite` replaces an existing Agent (a backup is made first): only when the user said so for that id.
 

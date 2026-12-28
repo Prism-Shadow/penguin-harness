@@ -17,7 +17,7 @@ That is the only Project command. Do not work in another Project unless the user
 | Stop dangerous commands | Project settings > Security policy (安全策略) > Enable policy (启用策略) |
 | Defaults of new chats | Project settings > Defaults (默认值) |
 
-Only the owner can change these; a member sees them read-only.
+Anyone can create a Project; all the rest only the owner can change.
 
 ## When a command of yours is refused by policy
 

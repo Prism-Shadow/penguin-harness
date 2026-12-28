@@ -20,5 +20,5 @@ A chat the user starts without a folder gets `…/workspaces/tmp-<8 hex>` under 
 
 - `Permission denied`, `Read-only file system` or no network only inside your tools often means the sandbox: writing is limited to this folder, your scratchpad and the temporary directory. Write there instead.
 - "no sandbox backend": the server asks for a sandbox it cannot provide. Nothing you do helps; tell the user.
-- Do not work around the sandbox. If the task needs more, tell the user to change it for this chat: the permission button beside the message box (权限). Someone who is not an administrator cannot go past the server's setting: Settings > Agent Sandbox (设置 > Agent 运行沙箱).
+- Do not work around the sandbox. If the task needs more, tell the user to change it for this chat: the shield beside the message box (权限). Someone who is not an administrator cannot go past the server's setting: Settings > Agent Sandbox (设置 > Agent 运行沙箱).
 - While the sandbox is off (the default) you can write anywhere the account can. Stay in this folder unless the user named another place.

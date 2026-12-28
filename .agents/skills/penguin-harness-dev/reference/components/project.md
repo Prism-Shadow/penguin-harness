@@ -26,7 +26,7 @@ Access
 The config file
 - The file is the only truth. The built-in catalog seeds it once and is never read when a request is built.
 - Name a model by the pair `(provider, model_id)`, in two fields. Never join them, guess the provider or look it up by model id: a key would go to another vendor.
-- Write through `project-config-service.ts` only (`writeRaw` drops the cache). Treat the table a read returns as immutable, and keep fields you do not know.
+- On the server write through `project-config-service.ts` only (`writeRaw` drops the cache); `penguin config` writes the file itself through core, so expect it to change under you. Treat the table a read returns as immutable, and keep fields you do not know.
 - Mask keys in every answer and never log them.
 - Change the shape with a migration that runs once, in the server's read path, and keeps the user's values.
 
