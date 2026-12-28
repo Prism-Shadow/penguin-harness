@@ -6,7 +6,7 @@
 
 [English](2026-12-22-backward-compatibility.md)
 
-[子 Agent 的审批模式](2026-12-22-subagent-approval-mode.zh.md)的兼容处理集中记录在这里。
+[子 Agent 的审批模式](2026-12-22-subagent-approval-mode.zh.md)和[只在一周中某几天运行的定时任务](2026-12-25-schedules-in-words.zh.md)的兼容处理集中记录在这里。
 
 ## 没有记录父 Session 的子 Agent Session
 
@@ -15,6 +15,10 @@
 如果没有 Session 记录这次派生（例如父 Session 已随其 Agent 删除），父 Session 存为空值，该 Session 在每次工具调用前询问。为它设定模式后，就按该模式运行。
 
 旧版本打开同一个 `web.db` 时会忽略这一列，照旧读取已存的 `allow-all`。
+
+## 只在一周中某几天运行的定时任务
+
+退回 0.2.23 或更早版本后，带有 `days` 的任务（例如只在工作日运行的）会每天运行：这些版本会忽略这个键。退回之前请先关闭这类任务。任务文件保持原样，换回当前版本后仍按 `days` 运行。
 
 ## 范围
 

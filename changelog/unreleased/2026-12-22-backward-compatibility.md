@@ -6,7 +6,7 @@
 
 [中文版](2026-12-22-backward-compatibility.zh.md)
 
-The compatibility of [the subagent approval mode](2026-12-22-subagent-approval-mode.md) is recorded here once.
+The compatibility of [the subagent approval mode](2026-12-22-subagent-approval-mode.md) and of [scheduled tasks kept to days of the week](2026-12-25-schedules-in-words.md) is recorded here once.
 
 ## Subagent Sessions stored without their parent
 
@@ -15,6 +15,10 @@ Up to 0.2.23, `web.db` stored a subagent's Session as `allow-all` and did not sa
 If no Session records the spawn, for example because the parent was deleted with its Agent, the stored parent is empty and the Session asks before every tool call. Setting a mode on it makes it go by that mode.
 
 An earlier version opening the same `web.db` ignores the column and reads the stored `allow-all`, as it did before.
+
+## Scheduled tasks kept to days of the week
+
+After going back to 0.2.23 or earlier, a task with `days`, "on weekdays" for example, runs every day: these versions ignore the key. Turn such tasks off before going back. The files stay as they are, and the current version goes by `days` again.
 
 ## Scope
 
