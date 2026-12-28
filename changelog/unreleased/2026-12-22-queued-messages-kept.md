@@ -18,6 +18,7 @@ A message to a conversation is on disk before the server says it has it. When th
 - A message whose run fails before recording it, for example because its picture could not be saved, comes back in the same way and leaves the conversation.
 - The composer reads a returned message first (`GET /api/sessions/:id/steer/:steerId`) and has it deleted once its draft holds it. A page that closes in between used to lose it. A request that did not get through is repeated. With the conversation open on several devices or in several windows, only one message box gets the message.
 - Attachments that came back are in the composer only: a reload before sending drops them, as it drops any attachment.
+- Known limit: with the same conversation open in two windows of one browser, only one box shows a returned message, and both windows store one draft. If you type in the other window, its text replaces the stored draft. The message is then only in the box that shows it, and is lost if that window closes or reloads before you send it.
 - On a full disk a message is refused, and stays in the composer. It used to be taken and to live in memory only.
 - If the answer to a message is lost and the server stops as well, the words can stand in the composer twice: they never left it, and they come back.
 - The desktop app's question before it quits says that waiting messages will be back in their message boxes. It counts a person's messages only.
