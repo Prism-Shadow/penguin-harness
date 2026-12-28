@@ -226,8 +226,7 @@ export const en: Strings = {
     showLess: "Show less",
     recorded:
       "A replay of a real run. Waits are shortened and tool calls left out; every word and score is as it was.",
-    safer:
-      "Improving is safer, too: a lesson that makes another task worse is not kept, and RSI Loop does not change permissions.",
+    undo: "A lesson is kept only if it clearly helps on another task. There is a snapshot before every upgrade, and you can undo it.",
     acceptance: (passed, total) =>
       `The delivered bot passed ${passed} of ${total} check conversations. The agent never saw them.`,
     pause: "Pause",
@@ -396,6 +395,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     casesLink: "Watch the recorded runs",
     docsLink: "How each step works",
     foot: [
+      "It suits data analysis, comparing options and writing programs. If the first try is already good, the agent says so.",
       "It starts only when you turn it on and send a task. Much slower than a normal answer, at many times the cost.",
       "RSI stands for recursive self-improvement.",
     ],
@@ -413,11 +413,11 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       },
       explore: {
         name: "Exploration mode",
-        desc: "A background agent looks back over the conversation, notes your habits and searches the web for the task at hand. It may also suggest changes to hooks, which take effect only after you agree.",
+        desc: "A background agent looks back over the conversation, notes your habits and searches the web for the task at hand.",
       },
       evolve: {
         name: "Self-evolution mode",
-        desc: "Runs an RSI Loop, the platform's core ability, on a real task you send. The agent upgrades only if the new result does better.",
+        desc: "Runs an RSI Loop, the platform's core ability, on a real task you send. It suits data analysis, comparing options and writing programs. The agent upgrades only if the new result does better.",
       },
     },
     foot: "Modes use extra tokens. Self-evolution mode puts many subagents to work and costs many times as much as a normal answer.",

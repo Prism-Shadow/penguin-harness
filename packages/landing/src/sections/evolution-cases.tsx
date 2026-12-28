@@ -195,7 +195,7 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
 
       <div className="space-y-2 text-sm leading-6 text-pretty text-gray-600 dark:text-gray-400">
         <p>{T.recorded}</p>
-        <p>{T.safer}</p>
+        <p>{T.undo}</p>
       </div>
     </div>
   );
