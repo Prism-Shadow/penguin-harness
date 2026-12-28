@@ -280,7 +280,7 @@ penguin session subagents 402a2e24           # another session's, by fragment
 
 ## penguin agent
 
-`agent ls` lists the Project's agents with their id, name, session count and description. `agent create` creates an agent. `agent export` and `agent import` move an agent as a zip of its directory; see [penguin agent export and import](#penguin-agent-export-and-import). `agent plugin` installs and uninstalls library plugins on an agent; see [penguin agent plugin](#penguin-agent-plugin). `agent api` manages an agent's API; see [penguin agent api](#penguin-agent-api).
+`agent ls` lists the Project's agents with their id, name, session count and description. `agent create` creates an agent. `agent export` and `agent import` move an agent as a zip of its directory; see [penguin agent export and import](#penguin-agent-export-and-import). `agent plugin` installs and uninstalls library plugins on an agent; see [penguin agent plugin](#penguin-agent-plugin). `agent mcp` signs an agent in to MCP servers; see [penguin agent mcp](#penguin-agent-mcp). `agent api` manages an agent's API; see [penguin agent api](#penguin-agent-api).
 
 ```bash
 penguin agent ls [--project-id <id>] [--json] [--server <url>]
@@ -334,6 +334,23 @@ penguin plugin install ./acme-penguin-notes-1.2.0.tgz
 penguin agent plugin add @acme/penguin-notes --agent-id helper
 penguin agent plugin rm penguin-notes --agent-id helper
 ```
+
+### penguin agent mcp
+
+Signs an agent in to the MCP servers that require OAuth, as its [MCP Servers list](/agents#sign-in-to-an-mcp-server) does. `<server>` is the entry's name.
+
+```bash
+penguin agent mcp ls --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+penguin agent mcp login <server> --agent-id <id> [--paste] [--project-id <id>] [--json] [--server <url>]
+penguin agent mcp logout <server> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+```
+
+- `ls` lists the agent's `http` and `sse` servers with their sign-in state, the host that approved and who signed in. It asks the servers nothing is known about, so it can take a few seconds. Any member may run it.
+- `login` prints the host that asks for the approval and the address to open, then waits until you have approved. Everyone who uses the agent then acts on the server with that account. Check the host first: the MCP server chose it.
+- If the browser can't come back to the server, paste the address it ended on into the terminal. With `--paste` the command reads that address from standard input and nothing else.
+- `logout` deletes the agent's sign-in to the server.
+
+`login` and `logout` are the Project owner's and need a person's sign-in, like the changes of [penguin agent api](#penguin-agent-api): run `penguin auth login` first. The address goes to standard error, the result to standard output; a sign-in that fails exits 1 with the reason.
 
 ### penguin agent api
 

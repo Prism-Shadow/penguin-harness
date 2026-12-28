@@ -446,9 +446,31 @@ tools:
 - Server 可能复述它收到的内容：写在工具结果里，在拒绝请求时引用请求行或请求头，或打印到 stderr。在模型读到的所有工具结果、警告以及 Trace 的连接结果里，条目引用的 Vault 值都会换回对应的引用。不足六个字符的值保持原样：它们算不上机密，替换反而会打乱文本。
 - `${PLUGIN_ROOT}` 不是 Vault 键。安装插件的 Server 时，它会替换为插件包所在的目录。
 - Vault 补不全引用的 Server 不会被连接，而是按「待设置」跳过；它的警告和连接结果会列出缺少的键名，从不包含值。这些键写进 Vault 后，该 Server 在 Agent 的下一个模型上下文连接。
-- 带 `config.oauth` 的条目表示该 Server 用 OAuth 登录；替换之后仍没有 `Authorization` 请求头时，它按「需登录」跳过：本版本还不能登录。同时接受 token 的 Server，可以写成 `Authorization: Bearer ${KEY}`。
+- 带 `config.oauth` 的条目表示该 Server 用 OAuth 登录；替换之后仍没有 `Authorization` 请求头、Agent 也没有登录时，它按「需登录」跳过，见 [MCP 登录](#mcp-登录)。同时接受 token 的 Server，可以写成 `Authorization: Bearer ${KEY}`。
 
 已有条目的某个值里若写着字面的 `${…}`，同样会被当作引用读取；在 Vault 有这个键之前，该 Server 按「待设置」跳过。
+
+### MCP 登录
+
+`http` 或 `sse` Server 可以要求 OAuth。Project owner 在 Agent 的 [MCP Server 列表](/agents#登录-mcp-server)里，或用 [`penguin agent mcp login`](/cli#penguin-agent-mcp) 让 Agent 登录。条目里什么都不必写：返回 401 的 Server 会指明它的登录服务。可选的 `oauth` 块用于这还不够的情况：
+
+| 字段 | 含义 |
+| --- | --- |
+| `scopes` | 要申请的权限，取代 Server 指明的权限 |
+| `client_id` | 登录服务不接受自动注册时，在那里手动注册的应用 |
+| `client_secret` | 该应用的密钥，写成 `${KEY}` 引用 |
+| `issuer` | Server 指明多个登录服务时使用哪一个；其他的一律拒绝 |
+
+- 登录属于 Agent，不属于某个人：这个 Agent 的所有 Session 都使用它，无论由谁发起。
+- 凭据绑定到条目的名称和 URL。修改 URL 后 Agent 需要重新登录；旧凭据会被删除，不会发往新地址。
+- 条目自带 `Authorization` 请求头时以它为准，不使用登录。
+- 过期的 access token 会自动续期。登录服务拒绝续期时，该 Server 按「需登录」跳过，直到 owner 重新登录。登录服务没有响应时，登录会保留，稍后再试。
+- 登录缺少某项权限时，Server 可能拒绝调用。这次调用会失败，并在消息中指明缺少的权限；owner 可以在列表中授予。
+- Server 为登录指明的地址必须使用 `https`，并且不能指向内网，除非 Server 自己的 URL 就在那个网络里。
+- 凭据保存在服务器的数据库中，不在 Vault、Agent 目录或导出文件里。导入或复制到另一台服务器的 Agent 需要在那里重新登录。API 响应、Trace 和工具结果都不包含凭据。
+
+> [!WARNING]
+> 命令不在沙箱中运行的 Agent，能读取服务器用户能读的一切，包括这个数据库。`read_file` 会拒绝读取它，shell 不会。见[安全](/security#磁盘上存了什么)。
 
 ### 连接与工具发现
 

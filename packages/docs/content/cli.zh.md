@@ -280,7 +280,7 @@ penguin session subagents 402a2e24           # 按片段查看另一个会话的
 
 ## penguin agent
 
-`agent ls` 列出 Project 的 Agent，包括 id、名称、会话数和描述。`agent create` 创建 Agent。`agent export` 与 `agent import` 以 Agent 目录的 zip 搬运 Agent，见 [penguin agent export 与 import](#penguin-agent-export-与-import)。`agent plugin` 在 Agent 上安装和卸载插件库中的插件，见 [penguin agent plugin](#penguin-agent-plugin)。`agent api` 管理 Agent 的 API，见 [penguin agent api](#penguin-agent-api)。
+`agent ls` 列出 Project 的 Agent，包括 id、名称、会话数和描述。`agent create` 创建 Agent。`agent export` 与 `agent import` 以 Agent 目录的 zip 搬运 Agent，见 [penguin agent export 与 import](#penguin-agent-export-与-import)。`agent plugin` 在 Agent 上安装和卸载插件库中的插件，见 [penguin agent plugin](#penguin-agent-plugin)。`agent mcp` 让 Agent 登录 MCP Server，见 [penguin agent mcp](#penguin-agent-mcp)。`agent api` 管理 Agent 的 API，见 [penguin agent api](#penguin-agent-api)。
 
 ```bash
 penguin agent ls [--project-id <id>] [--json] [--server <url>]
@@ -334,6 +334,23 @@ penguin plugin install ./acme-penguin-notes-1.2.0.tgz
 penguin agent plugin add @acme/penguin-notes --agent-id helper
 penguin agent plugin rm penguin-notes --agent-id helper
 ```
+
+### penguin agent mcp
+
+让 Agent 登录需要 OAuth 的 MCP Server，与它的 [MCP Server 列表](/agents#登录-mcp-server)相同。`<server>` 是条目的名称。
+
+```bash
+penguin agent mcp ls --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+penguin agent mcp login <server> --agent-id <id> [--paste] [--project-id <id>] [--json] [--server <url>]
+penguin agent mcp logout <server> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+```
+
+- `ls` 列出 Agent 的 `http` 与 `sse` Server，以及登录状态、授权的主机和登录人。它会询问状态未知的 Server，可能需要几秒钟。任何成员都可以运行。
+- `login` 打印要求授权的主机和要打开的地址，然后等待你授权。之后所有使用这个 Agent 的人都以该账户访问这个 Server。请先核对主机：它由 MCP Server 指定。
+- 浏览器跳不回服务器时，把它最后停留的地址粘贴到终端。带 `--paste` 时，命令只从标准输入读取这个地址。
+- `logout` 删除 Agent 对该 Server 的登录。
+
+`login` 和 `logout` 仅限 Project owner，并且需要人的登录，与 [penguin agent api](#penguin-agent-api) 的修改相同：先运行 `penguin auth login`。地址写到标准错误，结果写到标准输出；登录失败时给出原因并以退出码 1 退出。
 
 ### penguin agent api
 

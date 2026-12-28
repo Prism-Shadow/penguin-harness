@@ -281,7 +281,25 @@ Installing a plugin that carries MCP servers adds them to this list too; see [In
 A row may also show an icon for a server that cannot connect yet. A conversation skips that server, and its MCP connect row says why:
 
 - A key icon: the server needs setup, because the vault lacks keys its entry references. Point at it for their names. The Project owner adds them on the **Vault** tab, or with **Set up** in the plugin's install flow, on its agents step.
-- A sign-in icon: the server signs in with OAuth, which this version does not support yet.
+- **Needs sign-in**: the server requires a sign-in; see [Sign in to an MCP server](#sign-in-to-an-mcp-server).
+
+### Sign in to an MCP server
+
+Some `http` and `sse` servers ask for a sign-in with OAuth instead of a token. The list asks such servers when it opens and shows **Sign in** on their rows. Only the Project owner signs in and out; other members see where each server stands.
+
+> [!WARNING]
+> The sign-in belongs to the agent. Everyone who uses the agent acts on the server with the account that is signed in, so sign in with an account whose access you want to share with them.
+
+1. Save the server's entry, then select **Sign in** on its row.
+2. Check the host under **Approve on**. The MCP server chose that address. Cancel if you don't know it.
+3. Select **Open sign-in page** and approve in the browser. The dialog reports when the sign-in is finished.
+4. If the browser ends on an error page, select **The browser didn't come back? Paste its address** and paste the whole address from its address bar. For an agent on another machine, and when you open PenguinHarness over plain `http` from another computer, the dialog asks for the address right away.
+
+New conversations can use the server at once; a running one can after its context is next compacted.
+
+Select **Signed in** to see which host approved, who signed in and what access was granted, and to sign out. **Grant access** appears after the server refused a call because the sign-in lacks a permission. **Sign in again** appears when the sign-in has ended and could not be renewed.
+
+Changing the server's URL signs the agent out of it, and so does removing the server. If the sign-in service doesn't accept new apps by itself, register one there and set `oauth.client_id` in the entry; see [MCP sign-in](/tools#mcp-sign-in).
 
 ### Test MCP servers
 

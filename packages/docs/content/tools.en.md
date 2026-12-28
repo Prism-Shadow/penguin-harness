@@ -446,9 +446,31 @@ Any string value in an entry's `config` (a header, an `env` value, an argument, 
 - A Server may repeat what it was sent: in a tool result, in a refusal that quotes the request line or a header, or on stderr. In every tool result the model reads, in warnings and in the connect results of the Trace, the Vault values that the entry references are replaced with their references. A value shorter than six characters is left as it is: it is no secret, and replacing it would garble the text.
 - `${PLUGIN_ROOT}` is not a Vault key. Installing a plugin's Server replaces it with the plugin package's directory.
 - A Server whose references the Vault cannot fill is not contacted. It is skipped as **needs setup**, and its warning and connect result name the missing keys, never a value. Once the keys are in the Vault, the Server connects at the agent's next model context.
-- An entry with `config.oauth`, a Server that signs in with OAuth, is skipped as **sign-in required** when it has no `Authorization` header after substitution: this version cannot sign in yet. A Server that also accepts a token can take one as `Authorization: Bearer ${KEY}`.
+- An entry with `config.oauth`, a Server that signs in with OAuth, is skipped as **sign-in required** when it has no `Authorization` header after substitution and the agent is not signed in to it; see [MCP sign-in](#mcp-sign-in). A Server that also accepts a token can take one as `Authorization: Bearer ${KEY}`.
 
 An existing entry that holds a literal `${…}` in a value reads it as a reference too, and is skipped as needs setup until the Vault has that key.
+
+### MCP sign-in
+
+An `http` or `sse` Server can require OAuth. The Project owner signs the agent in from its [MCP Servers list](/agents#sign-in-to-an-mcp-server) or with [`penguin agent mcp login`](/cli#penguin-agent-mcp). Nothing has to be written into the entry: a Server that answers 401 names its sign-in service. The optional `oauth` block is for the cases where that is not enough:
+
+| Field | Meaning |
+| --- | --- |
+| `scopes` | The access to ask for, in place of what the Server names |
+| `client_id` | The app registered by hand at a sign-in service that takes no automatic registration |
+| `client_secret` | That app's secret, as a `${KEY}` reference |
+| `issuer` | The sign-in service to use when the Server names several; any other is refused |
+
+- The sign-in is the agent's, not a person's: every Session of the agent uses it, whoever started it.
+- The credential is bound to the entry's name and URL. After a change of the URL the agent has to sign in again; the old credential is deleted, not sent to the new address.
+- An `Authorization` header in the entry wins; the sign-in is then not used.
+- An access token that runs out is renewed on its own. When the sign-in service refuses to renew it, the Server is skipped as sign-in required until the owner signs in again. When the service doesn't answer, the sign-in is kept and tried again later.
+- A Server can refuse a call because the sign-in lacks a permission. The call fails with a message that names it, and the owner can grant it from the list.
+- The addresses a Server names for its sign-in must use `https` and must not lead into a private network, unless the Server's own URL is on that network.
+- The credential is kept in the server's database, not in the vault, the agent's folder or an export. An agent imported or copied to another server has to sign in there. No API answer, Trace or tool result contains it.
+
+> [!WARNING]
+> An agent whose commands run without a sandbox can read what the server's user can read, the database included. `read_file` refuses it, a shell does not. See [Security](/security#what-is-on-disk).
 
 ### Connection and discovery
 

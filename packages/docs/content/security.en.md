@@ -188,7 +188,7 @@ Cookies are HttpOnly and SameSite=Lax. They are also Secure when the request rea
 
 | File | Contains | Kept |
 | --- | --- | --- |
-| `web.db` | Password **hashes**, session **hashes**, application data | Permanently |
+| `web.db` | Password **hashes**, session **hashes**, application data; the agents' sign-ins to MCP servers (tokens and client secrets, in plain text) | Permanently; an MCP sign-in until sign-out, or until its server entry, agent or Project is deleted |
 | `<project>/.project_config.toml` | Model API keys, inline, mode 0600 | Until edited |
 | `cli-session.json` | One live session token, mode 0600 | Until sign-out or expiry |
 | `api-token` | The local API token, mode 0600: admin authority for any request that sends it as a Bearer header | Until the next server start |
@@ -197,7 +197,7 @@ Never on disk in usable form: session tokens (only their sha256) and passwords. 
 
 The local API token is on disk on purpose. Reading it proves access to the data root, which is admin authority already, and each server start replaces it.
 
-Model API keys are the one secret that cannot be reduced further: they must reach the providers verbatim, so they cannot be hashed. They are confined to the Project config, masked in every API response and in the UI, and read in plaintext only at the moment a request is made.
+Model API keys and MCP sign-ins cannot be reduced further: they must reach the providers and servers verbatim, so they cannot be hashed. No API answer contains an MCP token, and `read_file` refuses `web.db`; an agent whose shell runs without a sandbox can still read it, because it has the rights of the server's user. The model keys are confined to the Project config, masked in every API response and in the UI, and read in plaintext only at the moment a request is made.
 
 ### Network surface
 
