@@ -1,0 +1,102 @@
+/** Plugins: the plugin stands outside, its pieces inside, each in a place of the product. */
+.dg-pl {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-columns: 7.5rem 3rem minmax(0, 1fr);
+}
+/* As high as the kernel, which stands under the name of the harness. */
+.dg-pl > .dg-box {
+  align-self: center;
+  margin-top: 1.5rem;
+  padding-block: 1.25rem;
+}
+.dg-pl .dg-side > svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+/* Through the dashed line, up to the kernel. */
+.dg-pl-in {
+  align-self: center;
+  margin: 1.5rem -1rem 0 0;
+}
+.dg-arrow.dg-pl-down {
+  display: none;
+}
+.dg-pl-inside {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 7rem 5rem minmax(0, 1fr);
+}
+.dg-pl-inside > .dg-box {
+  align-self: center;
+  padding-block: 1.25rem;
+}
+.dg-pl-fan {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+.dg-pl-fan path {
+  fill: none;
+  stroke: var(--dg-accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.dg-pl ul {
+  display: grid;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+}
+.dg-pl li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  padding-block: 0.25rem;
+}
+.dg-pl li > .dg-box {
+  flex: 1;
+  padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+}
+.dg-pl li > .dg-box > span {
+  width: 4rem;
+  flex-shrink: 0;
+}
+.dg-pl li .dg-box .dg-box {
+  flex: 1;
+  padding-block: 0.375rem;
+}
+.dg-pl-command b {
+  font-family: var(--map-mono);
+}
+@media (max-width: 767px) {
+  .dg-pl,
+  .dg-pl-inside {
+    align-content: center;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .dg-pl-in,
+  .dg-pl-fan {
+    display: none;
+  }
+  .dg-arrow.dg-pl-down {
+    display: block;
+    min-height: 1.75rem;
+  }
+  .dg-pl > .dg-box {
+    margin: 0;
+  }
+  .dg-pl > .dg-harness,
+  .dg-pl ul {
+    width: 100%;
+  }
+  .dg-pl ul {
+    grid-template-rows: none;
+  }
+  .dg-pl .dg-side {
+    flex-direction: row;
+    padding: 0.5rem 1rem;
+    text-align: left;
+  }
+}
