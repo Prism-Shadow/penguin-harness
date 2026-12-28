@@ -133,6 +133,9 @@
   .dg-gates-gate {
     padding-inline: 0;
   }
+  .dg-gates-refused {
+    margin: 0 0 0 0.5rem;
+  }
   .dg-gates-between > p {
     width: auto;
   }

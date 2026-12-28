@@ -304,7 +304,7 @@
 .rp-panel {
   display: grid;
   min-height: 18rem;
-  margin-top: 0.75rem;
+  margin-top: 1.5rem;
 }
 .rp-details {
   min-width: 0;
