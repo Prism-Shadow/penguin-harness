@@ -11,7 +11,7 @@ When the folder a chat works in no longer exists, a line over the message box na
 ## Details
 
 - The line is there when the chat opens, before anything is sent, and, when the folder goes while the chat is open, as soon as somebody comes back to the window or a message is refused. It goes by itself when the folder is back.
-- A folder that may not be read, or is on a drive that isn't connected, is not called gone: the line says which of the two it is. The chat goes on without the files of a folder that may not be read, as before.
+- A folder that may not be read, or is on a drive that isn't connected, is not called gone: the line says which of the two it is, also where a link leads to that drive. The chat goes on without the files of a folder that may not be read, as before.
 - In an organization's desk the line has no button: its folder is set in the organization's chart.
 - Files that waited in New chat without any words become a draft of their own when a chat hands its box over.
 - A chat keeps its folder for good, so the way on is a new chat. The old one stays readable.

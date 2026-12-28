@@ -13,6 +13,9 @@
  *   trouble in the middle of it, one that went silent, a stream that broke off or ended empty),
  *   then it is told apart from a connection that never came about, and words nobody knows claim
  *   no cause.
+ * - Given a 401 that speaks of the account or the model, then the key isn't blamed,
+ *   unless the sentence calls the key itself invalid, missing, expired, revoked or disabled.
+ * - Given the provider's sentence repeats a key or a password, then the line shows it without.
  * - Given another model was chosen since, then what helps is to retry, whatever the cause; given
  *   the same model again, then nothing has changed.
  * - Given somebody who may not open the settings that would help, a member of the Project or no
@@ -35,6 +38,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   failureHelp,
+  failureKind,
   type FailedRequest,
   type FailureFix,
 } from "@prismshadow/penguin-library-session/web/chat/failure-help";
@@ -344,6 +348,93 @@ describe("a failed request", () => {
     expect(failureHelp(failed("auth", "401 Invalid key")).words).toBeNull();
     const switchedTo = { provider: "anthropic", modelId: "claude-haiku" };
     expect(failureHelp({ ...failed("denied", refusal), switchedTo }).words).toBeNull();
+  });
+
+  it("takes keys and passwords out of the provider’s sentence, and nothing else", () => {
+    const words = (message: string) =>
+      failureHelp(failed("denied", `403 ${JSON.stringify({ error: { message } })}`)).words;
+    expect(words("Token sk-proj-AbCdEfGh1234567890abcdefXYZ is disabled for this group")).toBe(
+      "Token [redacted] is disabled for this group",
+    );
+    const address = words(
+      "Forbidden: https://user:hunter2@gw.corp/v1?api_key=AIzaSyA1234567890abcdefghijklmnop",
+    );
+    expect(address).toBe("Forbidden: https://[redacted]@gw.corp/v1?api_key=[redacted]");
+    const plain = "The model `gpt-5.4-mini-2026-03-17` isn’t enabled: see https://a.example/x?y=1.";
+    expect(words(plain)).toBe(plain);
+  });
+
+  it.each<[string, string, FailureFix]>([
+    [
+      '401 {"type":"error","error":{"type":"CreditsError","message":"Insufficient balance. Manage your billing here: https://opencode.ai/workspace/x/billing"}}',
+      "The account at DeepSeek is out of credit",
+      "account",
+    ],
+    [
+      '401 {"error":{"message":"该令牌额度已用尽 [sk-abc***xyz]","type":"new_api_error"}}',
+      "The account at DeepSeek has used up its quota",
+      "account",
+    ],
+    ["401 Model foo is not supported", "DeepSeek has no model called deepseek-chat", "model"],
+    ["401 Invalid token", "DeepSeek doesn’t accept this API key", "key"],
+    [
+      "401 Invalid token. The model gpt-5 was not found for this token",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    [
+      "401 Missing API key for model gpt-5 not supported here",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    [
+      "401 Invalid API key. Check your plan and billing details.",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    [
+      "401 The API key you provided has been revoked. Model gpt-5 not found.",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    [
+      "401 Token sk-proj-AbCdEfGh1234567890abcdefXYZ is disabled for this group, model gpt-5 not found",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    ["401 无效的令牌，模型不存在", "DeepSeek doesn’t accept this API key", "key"],
+    ["401 令牌已过期，余额不足", "DeepSeek doesn’t accept this API key", "key"],
+    [
+      "401 Your token quota has expired: insufficient balance",
+      "The account at DeepSeek is out of credit",
+      "account",
+    ],
+    [
+      "401 Model gpt-5 not found for this token",
+      "DeepSeek has no model called deepseek-chat",
+      "model",
+    ],
+    ["401 This model is not supported by your key", "DeepSeek doesn’t accept this API key", "key"],
+  ])("reads what a 401 is about: %s", (message, what, fix) => {
+    setActiveStrings(en);
+    expect(failureHelp(failed("auth", message))).toMatchObject({ what, fix });
+  });
+
+  it.each<[string, "key" | "credit" | "model"]>([
+    ["The API key that you provided is invalid. Insufficient balance", "key"],
+    ["Your API key is no longer valid. Model gpt-5 not found", "key"],
+    ["Your key has been permanently revoked. Model gpt-5 not found", "key"],
+    ["No API key provided. Model gpt-5 not found", "key"],
+    ["令牌 [sk-abc***xyz] 已过期，余额不足", "key"],
+    ["密钥是无效的，模型不存在", "key"],
+    ["The quota of your API key has expired. Insufficient balance", "credit"],
+    ["Missing token balance: insufficient balance", "credit"],
+    ["API key is not expired, but has insufficient balance", "credit"],
+    ["Invalid token group vip: model gpt-5 not found", "model"],
+    ["无效的令牌分组，模型不存在", "model"],
+    ["令牌额度已过期，余额不足", "credit"],
+  ])("tells a fault of the key from one of its quota or model: %s", (message, kind) => {
+    expect(failureKind(failed("auth", `401 ${JSON.stringify({ error: { message } })}`))).toBe(kind);
   });
 
   // As the clients of the providers put it, from what each of them makes of the same answer.

@@ -5,6 +5,8 @@
  * - Given a provider that refuses a request (busy, or in trouble), when the model is asked once,
  *   then the provider hears of it once, by each family of client, also after the key changed;
  *   given nobody asks again above the model (a title), then its SDK does.
+ * - Given a refusal that the SDK would have sent again (a 409, or any answer with
+ *   `x-should-retry: true`), then the engine's ladder does; given a 409 with `false`, nobody does.
  * - Given the refusal says when to come back (seconds, a date, Google's body), then the outcome
  *   carries that wait and its message names it; given it says nothing, then neither.
  * - Given a wait longer than the ladder's own, then the engine waits that long and announces it;
@@ -98,6 +100,34 @@ describe("a provider that refuses a request", () => {
         retryAfterMs: 12_000,
       });
       expect(requests).toBe(1);
+    },
+  );
+
+  it.each([
+    ["claude-sonnet-4-6", "anthropic-official"],
+    ["gpt-5.4", "openai-official"],
+    ["some-model", "openai-chat"],
+  ])(
+    "is asked again for what its SDK asked again for (%s over %s)",
+    async (modelId, clientType) => {
+      const outcomeOf = async (status: number, again?: string) => {
+        refusal = {
+          status,
+          headers: { "retry-after": "2", ...(again && { "x-should-retry": again }) },
+        };
+        const { status: ended, errorCode, retryAfterMs } = await ask(modelOf(modelId, clientType));
+        return [ended, errorCode, retryAfterMs];
+      };
+      expect(await outcomeOf(409)).toEqual(["retryable", "network", 2_000]);
+      expect(await outcomeOf(400, "true")).toEqual(["retryable", "network", 2_000]);
+      expect(await outcomeOf(401, "true")).toEqual(["retryable", "auth", 2_000]);
+      expect(await outcomeOf(409, "false")).toEqual(["fatal", "denied", undefined]);
+      expect(await outcomeOf(400)).toEqual(["fatal", "rejected", undefined]);
+      expect(await outcomeOf(401)).toEqual(["fatal", "auth", undefined]);
+      // The engine outlasts these whatever the header says, as it did beside the SDKs.
+      expect(await outcomeOf(429, "false")).toEqual(["retryable", "rate_limited", 2_000]);
+      expect(await outcomeOf(503, "false")).toEqual(["retryable", "network", 2_000]);
+      expect(requests).toBe(8);
     },
   );
 

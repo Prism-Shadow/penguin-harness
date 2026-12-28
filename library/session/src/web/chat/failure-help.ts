@@ -14,6 +14,7 @@ import {
   askedWaitOf,
   breakdownOf,
   complaintOf,
+  faultsKey,
   httpStatusOf,
   isWebPage,
   lacksPermission,
@@ -80,6 +81,15 @@ function complaintIn(message: string | undefined): FailureKind | null {
   return mayBeMissing(message) ? "refused" : "permission";
 }
 
+/** What a 401 may complain of instead of the key; "permission" and "refused" are a model's. */
+const NOT_THE_KEY: ReadonlySet<FailureKind> = new Set([
+  "credit",
+  "quota",
+  "model",
+  "permission",
+  "refused",
+]);
+
 export function failureKind(failed: FailedRequest): FailureKind {
   const status = httpStatusOf(failed.message);
   const complaint = complaintIn(failed.message);
@@ -94,7 +104,10 @@ export function failureKind(failed: FailedRequest): FailureKind {
   if (refusal && code !== "rate_limited" && namesSender(failed.message)) return "refused";
   switch (code) {
     case "auth":
-      return "key";
+      // Gateways answer an empty account and a model they don't have with a 401 too.
+      return complaint !== null && NOT_THE_KEY.has(complaint) && !faultsKey(failed.message)
+        ? complaint
+        : "key";
     case "rate_limited":
       return (complaint === "credit" || complaint === "quota") && !limitPasses(failed.message)
         ? complaint

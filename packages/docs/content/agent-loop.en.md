@@ -266,7 +266,7 @@ Only a `retryable` LLM failure triggers an in-run reconnect; a `fatal` one ends 
 The `retryable` class is deliberately wide. It covers:
 
 - transport drops and idle timeouts;
-- `408`, `429` and `5xx` responses;
+- `408`, `409`, `429` and `5xx` responses, and any response with `x-should-retry: true` (a `409` with `x-should-retry: false` is not retried);
 - malformed or truncated responses, such as a response JSON parse failure or a cleanly truncated stream;
 - every error the classifier cannot place.
 
@@ -275,7 +275,7 @@ The fatal detector is a deterministic allowlist. A gateway that phrases a transi
 A `fatal` failure stops the run at once, without retrying. It covers:
 
 - the provider refusing the request as sent, HTTP `400`, `413`, `415` or `422` (`rejected`), for instance invalid parameters or a prompt longer than the model takes; on a context that has already completed a turn this one hands off instead (see [A refused request hands off](#a-refused-request-hands-off));
-- any other definitive provider `4xx`, such as `402` (balance), `403` (permission) or `404` (no such model) (`denied`): the provider will not serve this account or model. `401` is `auth`, and `408` and `429` are retried;
+- any other definitive provider `4xx`, such as `402` (balance), `403` (permission) or `404` (no such model) (`denied`): the provider will not serve this account or model. `401` is `auth`, and `408`, `409` and `429` are retried;
 - a credential failure (`auth`);
 - a deterministic client-side rejection, such as fast mode on a model without a fast tier (`unsupported`);
 - input that cannot be assembled into a request (`invalid_input`).

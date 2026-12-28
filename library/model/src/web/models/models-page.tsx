@@ -178,6 +178,7 @@ import {
   userProviderInfo,
   commitModelGroupOrder,
   loadModelGroupOrder,
+  redactSecrets,
   saveModelGroupOrder,
   useUpdateBadges,
   dismissTodo,
@@ -2471,12 +2472,13 @@ function AddGroupDialog({
       // Each way the listing comes to nothing opens the model-ID box, and its words point there.
       if (!listed.ok || !listed.models) {
         setManualOpen(true);
+        const said = listed.message === undefined ? null : redactSecrets(listed.message);
         setError(
           listed.unsupported
             ? S.models.groupImportUnsupported
-            : toldNode(S.models.groupImportFailed(listed.message ?? null), {
+            : toldNode(S.models.groupImportFailed(said), {
                 what: "an endpoint's model list could not be read",
-                detail: listed.message ?? null,
+                detail: said,
               }),
         );
         return;
@@ -2598,7 +2600,7 @@ function AddGroupDialog({
         ...(key ? { apiKey: key } : {}),
       });
       if (res.ok) toast.success(S.models.groupManualTestOk(modelId, res.latencyMs ?? 0));
-      else failed(res.message ?? "");
+      else failed(redactSecrets(res.message ?? ""));
     } catch (e) {
       failed(apiErrorText(e), e);
     } finally {
@@ -3228,7 +3230,7 @@ function ModelDialog({
       body.fastMode = form.fastMode;
       const res = await api.testModel(projectId, body);
       if (res.ok) toast.success(S.models.testOk(res.latencyMs ?? 0));
-      else reportTestFailure(res.message ?? "");
+      else reportTestFailure(redactSecrets(res.message ?? ""));
     } catch (e) {
       reportTestFailure(apiErrorText(e), e);
     } finally {

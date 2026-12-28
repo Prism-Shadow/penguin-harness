@@ -13,6 +13,7 @@
  *
  * Null when the message does not say (the sentence: the message as it came): nothing is guessed.
  */
+import { redactSecrets } from "@prismshadow/penguin-web/internal";
 
 const LEADING_STATUS = /^\s*(?:HTTP\s*)?([1-5]\d\d)(?!\d)\b/i;
 const NAMED_STATUS =
@@ -94,7 +95,7 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   // No credit left, or a limit that the account set for itself: the providers word both alike.
   [
     "quota",
-    /insufficient[ _-]?quota|exceeded your current quota|billing (?:details|hard limit)|spend(?:ing)? (?:cap|limit)/i,
+    /insufficient[ _-]?quota|exceeded your current quota|billing (?:details|hard limit)|spend(?:ing)? (?:cap|limit)|额度已(?:用尽|用完|耗尽)/i,
   ],
   [
     "tooLong",
@@ -102,7 +103,7 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   ],
   [
     "model",
-    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b\S*(?:\s+\S+){0,4}?\s+(?:does not exist|not found|is not available(?! (?:in|on|for|to|with|under)\b))|模型不存在/i,
+    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b\S*(?:\s+\S+){0,4}?\s+(?:does not exist|not found|is not available(?! (?:in|on|for|to|with|under)\b))|\bmodel (?!is\b)\S+ (?:is )?not supported(?! (?:in|on|for|to|with|under|by|when|via)\b)|模型不存在/i,
   ],
   [
     "key",
@@ -145,11 +146,11 @@ const ADDED_CODE =
   / \([a-z]+(?:_[a-z]+)*_(?:error|exceeded|found|quota|denied|parameter|value|request|api_key|unsupported|failed|disabled|expired|reached|verification)\)$/;
 
 /**
- * The provider's sentence as a notice can show it, once and without a status, a code, a page or a
- * body; null for none. Only what came in a body or after an HTTP status is the provider's: any
- * other message is what an SDK or Node says of an answer it could not use.
+ * The provider's sentence, once and without a status, a code, a page or a body; null for none.
+ * Only what came in a body or after an HTTP status is the provider's: any other message is what an
+ * SDK or Node says of an answer it could not use.
  */
-export function providerSentenceOf(message: string | undefined): string | null {
+function sentenceIn(message: string | undefined): string | null {
   const whole = (message ?? "").replace(ASKED_WAIT, "").trim();
   const said = providerWordsOf(whole);
   if (said === whole && !LEADING_STATUS.test(whole)) return null;
@@ -162,6 +163,49 @@ export function providerSentenceOf(message: string | undefined): string | null {
   return words === "" || SDK_WORDS.test(words) || isWebPage(words) || /^[[{]/.test(words)
     ? null
     : words;
+}
+
+/** The provider's sentence as a notice can show it: without a key or password that it repeats. */
+export function providerSentenceOf(message: string | undefined): string | null {
+  const words = sentenceIn(message);
+  return words === null ? null : redactSecrets(words);
+}
+
+/** What has a quota or a group of its own is the key; what is wrong with those is not. */
+const NOT_ITS_QUOTA =
+  "(?! (?:quota|balance|credits?|budget|plan|group|limit|count|usage|alias|permissions?)\\b)";
+const NOT_ITS_QUOTA_ZH = "(?! ?的?(?:额度|余额|配额|分组|次数|权限))";
+const NOT_THE_QUOTA_OF =
+  "(?<!\\b(?:quota|balance|credits?|budget|plan|limit|model|model \\S+) (?:of|for|on) (?:\\w+ ){0,3})";
+/** The key as the sentence repeats it. */
+const REPEATED = String.raw`(?: (?=\S*[\d*…"'\`[])\S+)?`;
+
+const KEY_FAULTS: readonly RegExp[] = [
+  // "Invalid token", "Missing API key", "invalid x-api-key".
+  new RegExp(
+    String.raw`\b(?:invalid|incorrect|wrong|missing|expired|revoked|disabled)[ _-]["'\`]?(?:(?:x|api|access|auth|authentication|authorization|bearer|secret)[ _-]?)*(?:key|token)\b${NOT_ITS_QUOTA}`,
+    "i",
+  ),
+  // "No API key provided", "You didn't provide an API key".
+  /\bno (?:\w+[ _-]){0,2}(?:key|token) (?:was |is )?(?:provided|supplied|set)\b|\b(?:did|do)(?: not|n['’]t) provide (?:an?|any|your) (?:\w+[ _-]){0,2}(?:key|token)\b/i,
+  // "API key not valid", "Token sk-… is disabled", "the key you provided has been revoked". Only the
+  // key itself may stand between: a token's quota that has expired is no fault of the key.
+  new RegExp(
+    String.raw`${NOT_THE_QUOTA_OF}\b(?:key|token)\b["'\`:]*(?: (?:(?:that )?you )?provided)?${REPEATED} (?:(?:(?:is|was|has|been|already|\w+ly) ){0,3}(?:not valid|invalid|incorrect|wrong|missing|expired|revoked|disabled|deactivated)|is(?: no longer|n['’]t) valid)\b`,
+    "i",
+  ),
+  new RegExp(
+    `(?:无效|错误|过期|失效|禁用|缺少|未提供)的? ?(?:api ?)?(?:令牌|密钥|key|token)${NOT_ITS_QUOTA_ZH}`,
+    "i",
+  ),
+  // "令牌已过期", and with the key between: "令牌 [sk-…] 已过期".
+  /(?:令牌|密钥|key|token)(?: ?\[[^\]\n]*\]+| (?=\S*[\d*…])[\w*….-]+)? ?(?:是|已经?)?被?(?:无效|不正确|错误(?!次数)|过期|失效|禁用|停用|吊销|撤销)/i,
+];
+
+/** Whether the provider's sentence finds fault with the key itself, whatever else it speaks of. */
+export function faultsKey(message: string | undefined): boolean {
+  const words = providerSentenceOf(message) ?? message ?? "";
+  return KEY_FAULTS.some((said) => said.test(words));
 }
 
 /** Whether a refusal says that the key lacks the right to what was asked for: in the sentence, for the body's own word for a 403 is "permission" whatever the cause. */
@@ -189,7 +233,7 @@ export function namesRate(message: string | undefined): boolean {
  * through ("this model is only supported in v1/responses").
  */
 export function missesModel(message: string | undefined): boolean {
-  const words = providerSentenceOf(message) ?? "";
+  const words = sentenceIn(message) ?? "";
   return /^model: \S+$/i.test(words) || (/\bmodels?\b|模型/i.test(words) && mayBeMissing(message));
 }
 
