@@ -381,7 +381,7 @@ const manage: MapNodeInput[] = [
         ),
         t(
           "选一台已有的主机，或在「手动填写」里填地址和登录方式，再点「添加」。它会自动安装并连上。",
-          "Pick a host, or choose Fill in by hand and enter its address and how to sign in. Then select Add. It installs and connects by itself.",
+          "Pick a host, or select Fill in by hand and enter its address and sign-in, then Add. It installs and connects by itself.",
         ),
         t(
           "新建对话，选文件夹时先选那台机器，再选上面的文件夹。",
@@ -481,7 +481,7 @@ const manage: MapNodeInput[] = [
         "Select the Project name at the top left, then New Project.",
       ),
       t(
-        "在同一个菜单里打开「Project 设置」，到「成员」里点「添加成员」。对方要先有这台服务器的账号。",
+        "在同一个菜单里打开「Project 设置」，到「成员」里点「添加成员」。对方要先有账号。",
         "In the same menu open Project settings, then Members, and select Add member. They need an account on this server first.",
       ),
     ],
@@ -764,8 +764,8 @@ const manage: MapNodeInput[] = [
         "Before a chat begins, choose a folder. The AI reads and writes there, and the results stay there. Choose none and it uses a temporary one.\n\nThe folder is fixed once the chat has started. To use another, start a new chat.",
       ),
       caution: t(
-        "没有打开沙箱时（默认不开），AI 也能读写其他地方的文件。打开后，它只能往这个文件夹里写，但仍能读别处。",
-        "Until the sandbox is on (it is off by default), the AI can also change files elsewhere. With it on, it writes only here but can still read elsewhere.",
+        "沙箱默认不开，AI 也能改别处的文件。打开后只能写这里，仍能读别处。",
+        "The sandbox is off by default, so the AI can change files elsewhere. With it on, it writes only here but reads anywhere.",
       ),
       begin: [
         t(
@@ -1409,7 +1409,7 @@ const core: MapNodeInput[] = [
     ),
     caution: t(
       "金额是按价格估算的，以模型公司的账单为准。没填价格的模型不会算进去。普通对话没有花费上限。",
-      "Amounts are estimates: the model company's bill is what counts. A model without a price is left out. Ordinary chats have no spending limit.",
+      "Amounts are estimates; the model company's bill counts. Models without a price are left out. Chats have no limit.",
     ),
     begin: [
       t("打开「应用中心」里的「成本中心」。", "Open Cost Center in the App Center."),
@@ -1497,7 +1497,7 @@ const core: MapNodeInput[] = [
       ),
       caution: t(
         "删掉的对话找不回来。备份里没有密钥，也没有你工作文件夹里的文件，要自己另存。",
-        "A deleted chat cannot be brought back. A backup holds no keys and none of the files in your own folders: keep those yourself.",
+        "A deleted chat cannot be brought back. A backup holds no keys and no files of your own folders: keep those yourself.",
       ),
       begin: [
         t(
@@ -1811,8 +1811,8 @@ const sidebar: MapNodeInput[] = [
         'Tell it "write an industry brief at eight every morning" and it starts on time, with the result in the chat. You can also set something for one date only.',
       ),
       caution: t(
-        "到点时电脑没开，或 PenguinHarness 没在运行，这一次就跳过，不会补做。每次运行都会花模型费用。",
-        "If the computer is off or PenguinHarness is not running at that time, that run is skipped and not made up. Each run costs what the model costs.",
+        "到点时电脑没开或程序没运行，这次就跳过，不会补做。每次运行都要花模型费用。",
+        "If the computer or PenguinHarness is off at that time, the run is skipped and not made up. Each run costs model use.",
       ),
       begin: [
         t(
@@ -2189,16 +2189,22 @@ const tools: MapNodeInput[] = [
     t("联网搜索，答案附来源", "Answers with sources"),
     {
       more: t(
-        "让 Agent 上网查资料，或者读一个网页。搜索由你选的一个模型来做，聊天用的模型自己不必会联网。",
-        "Have an Agent look something up or read a web page. A model of your choice does the searching, so the one you chat with need not go online itself.",
+        "新闻、价格、软件的最新版本，AI 自己记不住，它会先上网查，再告诉你，并附上看过的网页。\n\n问题大一些，就说「深入研究一下」：它会查很多网页，写成一份带出处的报告。",
+        "The AI does not know today's news, prices or software versions by heart. It looks them up first, then answers and shows the pages it read.\n\nFor a bigger question, ask it to research in depth: it reads many pages and writes a report with its sources.",
       ),
-      caution: t("每次搜索都单独计费。", "Each search is billed on its own."),
+      caution: t(
+        "每次搜索单独计费，深入研究会搜很多次。要紧的事，点开出处看一眼。",
+        "Every search is billed on its own, and a report takes many. For anything important, open the sources yourself.",
+      ),
       begin: [
         t(
-          "打开「模型库」的「默认模型设置」，给搜索选一个模型。",
-          "Open Models, then Default model settings, and pick a model for search.",
+          "打开「模型库」的「默认模型设置」，在「工具」下选好网页搜索和读取网页的模型。",
+          "Open Models, then Default model settings, and choose a model for web search and one for reading a web page.",
         ),
-        t("在对话里说「搜一下今天的新闻」。", "Ask in a chat: Search today's news."),
+        t(
+          "在对话里说：搜一下这周末上海有什么展览。",
+          "Ask in a chat: search for exhibitions in London this weekend.",
+        ),
       ],
       wires: ["command:tools search", "command:tools fetch"],
       code: [
@@ -2230,25 +2236,29 @@ const tools: MapNodeInput[] = [
     t("看图、画图、视频和语音", "Images, video, speech"),
     {
       more: t(
-        "聊天用的模型不一定会看图或画图。这组工具让它把这样的事交给擅长的模型：看图、画图、做视频、朗读和转写录音，每件事可以单独选一个。\n\n生成的文件随对话保存，也可以在「图像工作室」里直接画。",
-        "The model you chat with may not see or draw. These tools let it hand such a job to one that can: reading images, drawing, video, speech and transcripts, with a model of your choice for each.\n\nWhat they make is kept with the conversation. You can also draw directly in Image Studio.",
+        "聊天用的模型不一定会看图或画图。它可以把这样的事交给擅长的模型：看图、画图、做视频、朗读、把录音变成文字，每件事用哪个模型由你选。\n\n想专门画图，打开「图像工作室」。",
+        "The model you chat with may not see or draw. It can hand such a job to one that does: reading a picture, drawing, making a video, reading aloud, or turning a recording into text. You choose the model for each.\n\nTo work on pictures alone, open Image Studio.",
       ),
       caution: t(
-        "每次使用都单独计费，图片和视频通常比文字贵得多。",
-        "Each use is billed on its own, and images and video usually cost far more than text.",
+        "每次使用单独计费，图片和视频通常比文字贵得多。",
+        "Each use is billed on its own. Pictures and video usually cost far more than text.",
       ),
       begin: [
         t(
-          "打开「模型库」的「默认模型设置」，给要用的工具各选一个模型。",
-          "Open Models, then Default model settings, and pick a model for each tool you want.",
+          "打开「模型库」的「默认模型设置」，在「多模态」下给要用的各选一个模型。",
+          "Open Models, then Default model settings, and choose a model for each job you want.",
         ),
         t(
-          "在对话里直接说，比如「画一只企鹅」。",
-          "Just ask in a chat, for example: Draw a penguin.",
+          "在对话里直接说：画一只在台灯下看书的企鹅。",
+          "Then just ask in a chat: draw a penguin reading under a desk lamp.",
+        ),
+        t(
+          "想用说的，点输入框旁的话筒。",
+          "To speak instead of typing, select the microphone beside the message box.",
         ),
       ],
       wires: [
-        "file:multimodal-results",
+        "file:projects/<project>/.multimodal-tools",
         ...["i2t", "t2i", "t2v", "t2s", "s2t", "t2t", "list", "status", "cancel"].map(
           (name) => `command:tools ${name}`,
         ),

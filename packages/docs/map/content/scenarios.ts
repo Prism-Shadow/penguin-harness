@@ -66,6 +66,11 @@ export const nodes: MapNodeInput[] = [
         step("app-center", t("不用等，再开一个", "Open another meanwhile")),
         step("resources", t("看谁在运行", "See what is running")),
         step("cost", t("看各花了多少钱", "See what each cost")),
+        step(
+          "cost",
+          t("给花费设上限", "Set a spending limit"),
+          t("普通对话还没有上限", "chats have no limit yet"),
+        ),
       ],
       test: "packages/web/e2e/journey-many-apps.spec.mjs",
     },
@@ -93,6 +98,11 @@ export const nodes: MapNodeInput[] = [
         step("session", t("它自己出题并打分", "It writes and scores")),
         step("agent", t("改进，再考一遍", "Improve and test again")),
         step("cost", t("看花了多少钱", "See what it cost")),
+        step(
+          "session",
+          t("判断题目出得好不好", "Judge the test itself"),
+          t("要懂业务的人来看", "a person who knows the work"),
+        ),
       ],
       test: "packages/web/e2e/journey-rsi.spec.mjs",
     },
@@ -121,7 +131,7 @@ export const nodes: MapNodeInput[] = [
         step("chat", t("写一句需求", "Write one sentence")),
         step("app-center", t("打开做好的应用", "Open the new app")),
         step("chat", t("说哪里要改", "Say what to change")),
-        step("app-center", t("页面当场换新", "The page updates in place")),
+        step("app-center", t("页面当场换新", "It updates in place")),
         step(
           "plugins",
           t("发布给别人用", "Publish it"),
