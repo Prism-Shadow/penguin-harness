@@ -96,9 +96,9 @@
   },
   "plugins/agent-development": {
     "box": 2,
-    "color": 29,
-    "excused-box": 4,
-    "fixed-color": 31,
+    "color": 30,
+    "excused-box": 5,
+    "fixed-color": 32,
     "svg": 3
   },
   "plugins/browser-automation": {
