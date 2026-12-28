@@ -113,9 +113,9 @@ Evolution Freeze 将生产治理收敛为清晰的四步工作流：
 
 1. **主持久记录 —— 项目级冻结登记表（`<projectDir>/evolution_freeze_registry.json`，权限 `0600`）**：
    - 位于 `<agentDir>/` 之外的项目级目录，且独立于存放模型凭据的 `.project_config.toml`（避免日常模型/供应商配置写入与冻结状态竞争，也保证删除 `<agentDir>/` 内文件无法抹去冻结承诺）。
-   - 通过临时文件 + `fsync` + `rename`（`followSymlinks: false`）原子写入，为每个冻结中的 Agent 持久记录：
-     `{ schema_version: 1, project_id, agents: { "<agent_id>": { frozen: true, surface_root_digest, frozen_at, frozen_by, reason } } }`。
-   - 登记表同时绑定 `surface_root_digest`，可一并拦截“篡改 `agent_state/` 后再伪造新 `evolution_freeze.json`”的替换攻击（摘要与登记表不符时直接抛出 `EvolutionFreezeInvalidSealError`）。
+   - 通过临时文件 + `fsync` + `rename`（`followSymlinks: false`）原子写入，为每个冻结中的 Agent 同时持久记录文件清单摘要 **`surface_root_digest`** 以及管理员批准的冻结策略 **`policy`** 及其规范化摘要 **`policy_digest`**（对 `{ allow_vault_updates, hooks_policy, memory_mode, require_sandbox }` 按键名排序规范化序列化后计算的 SHA-256）：
+     `{ schema_version: 1, project_id, agents: { "<agent_id>": { frozen: true, surface_root_digest, policy, policy_digest, frozen_at, frozen_by, reason } } }`。
+   - 登记表同时绑定 `surface_root_digest` 与 `policy` / `policy_digest`，可同时拦截“篡改文件后伪造封签”与**“文件不变、仅篡改策略字段”**两类攻击：即便 `agent_state/` 内文件一字节未变（`surface_root_digest` 仍匹配），只要 `evolution_freeze.json` 中的 `memory_mode`、`hooks_policy`、`require_sandbox` 或 `allow_vault_updates` 与 `<projectDir>/evolution_freeze_registry.json` 中管理员批准的策略或 `policy_digest` 不一致（或登记表缺少/损坏策略字段），重启或打开上下文时一律默认拒绝并抛出 `EvolutionFreezeInvalidSealError`。
 2. **纵深协同记录 —— 审计日志终态（`<agentDir>/evolution_freeze_audit.jsonl`）**：
    - 校验时同时检查 `evolution_freeze_audit.jsonl` 中最近一条生命周期转换事件（`freeze` 与 `unfreeze`）。只要最近一次转换是尚未关闭的 `freeze`（后续没有 `unfreeze`），即使登记表出现异常缺失，运行时仍判定该 Agent 必须处于冻结态；若登记表或审计日志本身为符号链接或 JSON 损坏，一律默认拒绝抛出 `EvolutionFreezeInvalidSealError`。
 3. **可选环境级覆盖 —— 宿主/部署强制策略（`require_frozen`）**：
@@ -126,7 +126,7 @@ Evolution Freeze 将生产治理收敛为清晰的四步工作流：
 - **写入“必须冻结”（`freeze`）**：
   1. 原子写入 `<agentDir>/evolution_freeze.json`；
   2. 向 `<agentDir>/evolution_freeze_audit.jsonl` 追加 `freeze` 记录；
-  3. 在 `<projectDir>/evolution_freeze_registry.json` 中原子写入该 Agent 的 `{ frozen: true, surface_root_digest, ... }` 承诺。
+  3. 在 `<projectDir>/evolution_freeze_registry.json` 中原子写入该 Agent 的 `{ frozen: true, surface_root_digest, policy, policy_digest, ... }` 承诺。
   - 若在步骤 1、2 或 3 之后崩溃，重启后 Agent 均已处于受保护冻结态；若在步骤 1 之前崩溃，则仍为干净的 `Mutable`。
 - **解除“必须冻结”（`unfreeze` —— 唯一合法解除路径）**：
   - 持久冻结承诺**只能**由已认证的人类管理员携带非空变更原因执行 `unfreeze` 来解除（本地 `api-token` 或任何非人类调用一律返回 `403 human_required`）。
@@ -144,10 +144,10 @@ Evolution Freeze 将生产治理收敛为清晰的四步工作流：
 | 持久冻结承诺（项目登记表 / 未关闭 `freeze` 审计） | 宿主 `require_frozen` 策略 | `<agentDir>/evolution_freeze.json` | 重启后判定状态 | 强制运行时行为 |
 | --- | --- | --- | --- | --- |
 | 无（从未冻结，或已由授权 `unfreeze` 解除） | `false` | 不存在 | **`Mutable`（可变态）** | 正常可变执行；保持 PenguinHarness 现有全部行为不变。 |
-| 存在（或为无但存在合法封签） | 任意 | 存在、格式合法、摘要与登记表一致（若有）且匹配 `agent_state/` | **`Frozen (Verified)`（已冻结且验签通过）** | 在四层冻结隔离下运行；拒绝一切 `agent_state/` 写入。 |
+| 存在（或为无但存在合法封签） | 任意 | 存在、格式合法、`surface_root_digest` 与 `policy`/`policy_digest` 均与登记表一致（若有）且匹配 `agent_state/` | **`Frozen (Verified)`（已冻结且验签通过）** | 按已核验策略在四层冻结隔离下运行；拒绝一切 `agent_state/` 写入。 |
 | 存在 | `false` 或 `true` | **缺失 / 不可读** | **`Frozen (Compromised / Unverified)`** | **默认拒绝**：抛出 `EvolutionFreezeMissingSealError`，写入 `verify_failed` 审计，拒绝打开上下文。 |
 | 无 | `true` | **缺失 / 不可读** | **`Frozen (Compromised / Unverified)`** | **默认拒绝**：抛出 `EvolutionFreezeMissingSealError`，写入 `verify_failed` 审计，拒绝打开上下文。 |
-| 任意 | 任意 | 存在，但损坏、为软链、身份不符、摘要与登记表不符或 `agent_state/` 漂移 | **`Frozen (Compromised / Unverified)`** | **默认拒绝**：抛出 `EvolutionFreezeInvalidSealError` 或 `EvolutionFreezeTamperedError`，写入 `verify_failed` 审计，拒绝打开上下文。 |
+| 任意 | 任意 | 存在，但损坏、为软链、身份不符、`surface_root_digest` 或 `policy`/`policy_digest` 与登记表不符，或 `agent_state/` 漂移 | **`Frozen (Compromised / Unverified)`** | **默认拒绝**：抛出 `EvolutionFreezeInvalidSealError` 或 `EvolutionFreezeTamperedError`，写入 `verify_failed` 审计，拒绝打开上下文。 |
 
 #### 重启判定三类示例
 
@@ -163,6 +163,10 @@ Evolution Freeze 将生产治理收敛为清晰的四步工作流：
    - **重启后预期行为**：项目登记表中已无 `prod-support` 的冻结承诺，`evolution_freeze_audit.jsonl` 最近一条生命周期事件为 `unfreeze`（历史冻结与解冻审计轨迹完整保留），且无 `evolution_freeze.json`。
      - 若宿主策略 `require_frozen` 为 `false`，`prod-support` 恢复为 **`Mutable`**，运维可进行受控修改并重新封签；
      - 若生产宿主机启用了环境级 `require_frozen = true`，即使单 Agent 已解冻，在重新封签前仍会被 `EvolutionFreezeMissingSealError` 拦截执行，实现单 Agent 承诺与环境级策略的清晰解耦。
+4. **示例四：文件不变、策略不一致时拒绝执行（`prod-support` 策略篡改验收用例）**
+   - 管理员以 `policy: { memory_mode: "disabled", hooks_policy: "disabled", require_sandbox: true, allow_vault_updates: false }` 冻结 `prod-support`，`<projectDir>/evolution_freeze_registry.json` 同步持久记录 `surface_root_digest` 与 `policy` / `policy_digest`。
+   - 重启前，`agent_state/` 内所有文件保持逐字节不变（`surface_root_digest` 仍与目录一致），但 `<agentDir>/evolution_freeze.json` 被改写为 `memory_mode: "read_only"` 或 `hooks_policy: "read_only_verified"`。
+   - **重启后验收预期**：校验器重新计算规范化 `policy_digest` 并将 `seal.policy` 与 `<projectDir>/evolution_freeze_registry.json` 比对，在文件清单未变的情况下仍识别出策略不一致，直接**默认拒绝**抛出 `EvolutionFreezeInvalidSealError`，向 `evolution_freeze_audit.jsonl` 追加 `verify_failed`，并拒绝打开模型上下文及启动/恢复任何 Session。
 
 ### 规范化冻结封签格式
 
@@ -200,7 +204,7 @@ v1 封签字段包括：
 | 错误类型 | 触发条件 | 强制行为 |
 | --- | --- | --- |
 | `EvolutionFreezeMissingSealError` | 持久冻结承诺（`evolution_freeze_registry.json` 或未关闭 `freeze` 审计记录）或宿主/调用方 `require_frozen` 策略要求该 Agent 冻结，但 `evolution_freeze.json` 缺失或不可读。 | 拒绝打开上下文；记录 `verify_failed` 审计事件。 |
-| `EvolutionFreezeInvalidSealError` | `evolution_freeze.json`（或 `evolution_freeze_registry.json` / `evolution_freeze_audit.jsonl`）为软链或 JSON 非法、`schema_version` 不受支持、`project_id`/`agent_id` 不匹配、`surface_root_digest` 自检或与登记表比对失败或分离签名无效。 | 拒绝打开上下文；绝不视为未冻结。 |
+| `EvolutionFreezeInvalidSealError` | `evolution_freeze.json`（或 `evolution_freeze_registry.json` / `evolution_freeze_audit.jsonl`）为软链或 JSON 非法、`schema_version` 不受支持、`project_id`/`agent_id` 不匹配、`surface_root_digest` 自检或与登记表比对失败、`policy`/`policy_digest` 缺失或与登记表不一致（即便 `agent_state/` 文件未变），或分离签名无效。 | 拒绝打开上下文；绝不视为未冻结。 |
 | `EvolutionFreezeTamperedError` | `agent_state/` 下存在相对封签清单的新增、删除、修改文件或新增符号链接。 | 拒绝打开上下文；汇报精确的相对路径差异（`added`、`removed`、`modified`、`symlinks`），不泄露文件内容。 |
 | `EvolutionFreezeUnconfinedSessionError` | 调用方尝试以 `danger-full-access`、关闭沙箱开关、缺少可用操作系统沙箱后端，或在无法保证控制凭据（`<root>/api-token`、`<root>/web.db`、鉴权存储、`PENGUIN_API_TOKEN`）对冻结进程不可读或具备等效隔离（如不支持 `mask-paths` 的 `sandbox-dsh`）的环境下启动或恢复冻结态 Agent 的 Session。 | 拒绝启动与恢复 Session；记录 `unconfined_refused` 审计事件；绝不静默降级为仅只读或无隔离运行。 |
 | `EvolutionFreezeWriteDeniedError` | 文件工具、钩子、RSI 工具链或 Agent 级写操作试图创建、编辑或删除解析后落入 `agent_state/`、`evolution_freeze.json`、`evolution_freeze_audit.jsonl` 或 `<projectDir>/evolution_freeze_registry.json` 的路径。 | 在任何文件系统 I/O 前拒绝；将拦截路径记入审计日志。 |

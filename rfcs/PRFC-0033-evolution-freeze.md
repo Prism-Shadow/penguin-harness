@@ -113,9 +113,9 @@ To guarantee fail-closed enforcement across server restarts even when no global 
 
 1. **Primary durable commitment — Project Freeze Registry (`<projectDir>/evolution_freeze_registry.json`, mode `0600`)**:
    - Lives at Project scope outside `<agentDir>/` and separate from `.project_config.toml` (so routine model/provider config updates never race with or touch freeze commitments, and deleting files inside `<agentDir>/` cannot erase the commitment).
-   - Written atomically via temp-file + `fsync` + `rename` with `followSymlinks: false`, recording per frozen Agent:
-     `{ schema_version: 1, project_id, agents: { "<agent_id>": { frozen: true, surface_root_digest, frozen_at, frozen_by, reason } } }`.
-   - Binding `surface_root_digest` in the Project registry also defeats seal-substitution attacks: replacing `evolution_freeze.json` with a newly crafted seal over tampered `agent_state/` fails closed with `EvolutionFreezeInvalidSealError`.
+   - Written atomically via temp-file + `fsync` + `rename` with `followSymlinks: false`, recording per frozen Agent both the file-manifest digest **and** the administrator-approved freeze `policy` plus its canonical `policy_digest` (SHA-256 over the sorted-key canonical serialization of `{ allow_vault_updates, hooks_policy, memory_mode, require_sandbox }`):
+     `{ schema_version: 1, project_id, agents: { "<agent_id>": { frozen: true, surface_root_digest, policy, policy_digest, frozen_at, frozen_by, reason } } }`.
+   - Binding **both** `surface_root_digest` and `policy` / `policy_digest` in the Project registry defeats both file-manifest seal substitution and **policy-only tampering**: if `agent_state/` files remain untouched (`surface_root_digest` still matches) while any policy field in `evolution_freeze.json` (such as `memory_mode`, `hooks_policy`, `require_sandbox`, or `allow_vault_updates`) is altered relative to the administrator-approved entry in `evolution_freeze_registry.json` (or if `policy`/`policy_digest` is missing/corrupted), verification on restart or context open fails closed with `EvolutionFreezeInvalidSealError`.
 2. **Defense-in-depth corroboration — Audit Log terminal transition (`<agentDir>/evolution_freeze_audit.jsonl`)**:
    - Verification also inspects the latest lifecycle transition (`freeze` vs. `unfreeze`) in `evolution_freeze_audit.jsonl`. An unclosed `freeze` transition (no subsequent `unfreeze`) independently marks the Agent as expected-to-be-frozen, and a malformed or symlinked registry/audit file fails closed with `EvolutionFreezeInvalidSealError`.
 3. **Optional environment-wide policy — Host / deployment policy (`require_frozen`)**:
@@ -126,7 +126,7 @@ To guarantee fail-closed enforcement across server restarts even when no global 
 - **Setting "must-be-frozen" (`freeze`)**:
   1. Write `<agentDir>/evolution_freeze.json` atomically.
   2. Append a `freeze` transition to `<agentDir>/evolution_freeze_audit.jsonl`.
-  3. Atomically record the Agent's `{ frozen: true, surface_root_digest, ... }` entry in `<projectDir>/evolution_freeze_registry.json`.
+  3. Atomically record the Agent's `{ frozen: true, surface_root_digest, policy, policy_digest, ... }` entry in `<projectDir>/evolution_freeze_registry.json`.
   - A crash after step 1, 2, or 3 already leaves the Agent safely frozen on restart; a crash before step 1 leaves it cleanly `Mutable`.
 - **Clearing "must-be-frozen" (`unfreeze` — the sole authorized exit)**:
   - The durable commitment can **only** be cleared by an authenticated human administrator executing `unfreeze` with a mandatory non-empty audit reason (`403 human_required` for local `api-token` or any non-human actor).
@@ -144,10 +144,10 @@ An Agent is declared **expected-to-be-frozen** whenever **any** of the following
 | Durable commitment (registry / unclosed `freeze` audit) | Host `require_frozen` policy | `<agentDir>/evolution_freeze.json` | State after restart | Required runtime behavior |
 | --- | --- | --- | --- | --- |
 | Absent (never frozen, or cleared by authorized `unfreeze`) | `false` | Absent | **`Mutable`** | Normal mutable execution; all existing PenguinHarness behaviors unchanged. |
-| Present (or `false` with valid seal present) | Any | Present, valid, digest matches registry (if present), matches `agent_state/` | **`Frozen (Verified)`** | Runs under four-layer frozen confinement; all `agent_state/` mutations denied. |
+| Present (or `false` with valid seal present) | Any | Present, valid, both `surface_root_digest` and `policy`/`policy_digest` match registry (if present), and manifest matches `agent_state/` | **`Frozen (Verified)`** | Runs under four-layer frozen confinement using the verified policy; all `agent_state/` mutations denied. |
 | Present | `false` or `true` | **Absent / unreadable** | **`Frozen (Compromised / Unverified)`** | **Fail closed**: throw `EvolutionFreezeMissingSealError`, log `verify_failed`, refuse context open. |
 | Absent | `true` | **Absent / unreadable** | **`Frozen (Compromised / Unverified)`** | **Fail closed**: throw `EvolutionFreezeMissingSealError`, log `verify_failed`, refuse context open. |
-| Any | Any | Present, but malformed, symlink, wrong identity, registry digest mismatch, or `agent_state/` drift | **`Frozen (Compromised / Unverified)`** | **Fail closed**: throw `EvolutionFreezeInvalidSealError` or `EvolutionFreezeTamperedError`, log `verify_failed`, refuse context open. |
+| Any | Any | Present, but malformed, symlink, wrong identity, `surface_root_digest` or `policy`/`policy_digest` mismatch vs. registry, or `agent_state/` drift | **`Frozen (Compromised / Unverified)`** | **Fail closed**: throw `EvolutionFreezeInvalidSealError` or `EvolutionFreezeTamperedError`, log `verify_failed`, refuse context open. |
 
 #### Worked restart examples
 
@@ -163,6 +163,10 @@ An Agent is declared **expected-to-be-frozen** whenever **any** of the following
    - **After restart**: `evolution_freeze_registry.json` has no active entry for `prod-support`, the latest lifecycle transition in `evolution_freeze_audit.jsonl` is `unfreeze` (preserving full audit history), and `evolution_freeze.json` is absent.
      - When host policy `require_frozen` is `false`, `prod-support` cleanly starts in **`Mutable`** state so operators can apply audited changes and re-freeze.
      - When host/deployment policy `require_frozen` is `true` (e.g. a production-only host), execution remains blocked with `EvolutionFreezeMissingSealError` until the administrator re-freezes the Agent with a new valid seal.
+4. **Files unchanged, seal policy tampered across restart (`prod-support` policy drift — acceptance case)**:
+   - An administrator freezes `prod-support` with `policy: { memory_mode: "disabled", hooks_policy: "disabled", require_sandbox: true, allow_vault_updates: false }`. Both `surface_root_digest` and `policy` / `policy_digest` are persisted in `<projectDir>/evolution_freeze_registry.json`.
+   - Before restart, every file inside `agent_state/` remains byte-for-byte unchanged (so `surface_root_digest` still verifies against `agent_state/`), but `<agentDir>/evolution_freeze.json` is modified to relax `memory_mode` to `"read_only"` or `hooks_policy` to `"read_only_verified"`.
+   - **After restart (acceptance expectation)**: verification recomputes the canonical `policy_digest` and compares `seal.policy` against `<projectDir>/evolution_freeze_registry.json`, detects the policy mismatch despite unchanged files, **fails closed** with `EvolutionFreezeInvalidSealError`, appends `verify_failed` to `evolution_freeze_audit.jsonl`, and refuses to open the model context or start/resume any Session.
 
 ### Canonical Freeze Seal format
 
@@ -200,7 +204,7 @@ Following [PRFC-0023](./PRFC-0023-harness-meta.md), every freeze failure is a di
 | Error | Trigger | Required Behavior |
 | --- | --- | --- |
 | `EvolutionFreezeMissingSealError` | Durable commitment (`evolution_freeze_registry.json` or unclosed `freeze` audit transition) or host/caller `require_frozen` policy marks the Agent frozen, but `evolution_freeze.json` is absent or unreadable. | Refuse context open; record `verify_failed` audit event. |
-| `EvolutionFreezeInvalidSealError` | `evolution_freeze.json` (or `evolution_freeze_registry.json` / `evolution_freeze_audit.jsonl`) is a symlink or malformed JSON, has unsupported `schema_version`, mismatched `project_id`/`agent_id`, broken or registry-mismatched `surface_root_digest`, or invalid detached signature. | Refuse context open; never treat as unfrozen. |
+| `EvolutionFreezeInvalidSealError` | `evolution_freeze.json` (or `evolution_freeze_registry.json` / `evolution_freeze_audit.jsonl`) is a symlink or malformed JSON, has unsupported `schema_version`, mismatched `project_id`/`agent_id`, broken or registry-mismatched `surface_root_digest`, registry-mismatched or missing `policy`/`policy_digest` (even when `agent_state/` files are unchanged), or invalid detached signature. | Refuse context open; never treat as unfrozen. |
 | `EvolutionFreezeTamperedError` | One or more files under `agent_state/` were added, removed, modified, or replaced with a symlink relative to the sealed manifest. | Refuse context open; report exact relative paths (`added`, `removed`, `modified`, `symlinks`) without leaking file content. |
 | `EvolutionFreezeUnconfinedSessionError` | Caller attempts to start or resume a Session on a frozen Agent with `danger-full-access`, sandbox disabled, no enforceable OS sandbox backend, or a host/backend that cannot guarantee control credentials (`<root>/api-token`, `<root>/web.db`, auth stores, `PENGUIN_API_TOKEN`) are unreadable to frozen processes or equivalently isolated (e.g., `sandbox-dsh` lacking `mask-paths`). | Refuse Session start and resume; record `unconfined_refused` audit event; never silently downgrade to read-only-only or unconfined execution. |
 | `EvolutionFreezeWriteDeniedError` | A file tool, hook, RSI toolkit, or Agent-scoped operation attempts to create, edit, or delete a path resolving into `agent_state/`, `evolution_freeze.json`, `evolution_freeze_audit.jsonl`, or `<projectDir>/evolution_freeze_registry.json`. | Refuse before any filesystem I/O; record denied write path in audit log. |
