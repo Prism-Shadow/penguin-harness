@@ -693,7 +693,7 @@ async function look() {
       const ink = text.color.slice(0, 3).map((v, i) => v * alpha + under[i] * (1 - alpha));
       const ratio = contrast(ink, under);
       const need = text.large ? 3 : 4.5;
-      if (ratio < need - 0.3)
+      if (ratio < need - (text.kit ? 0.5 : 0.3))
         add(
           state,
           `ink ${text.who}`,

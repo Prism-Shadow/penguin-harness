@@ -170,6 +170,19 @@ export function firstView() {
       `is what people do with the text above it, and stands out of sight at ${W} × ${H}, under the last line. Put it over the text, beside its title, or on a line that stays at the lower edge.`,
     );
 
+  // The place where something is put in, and the record that matters now, are work themselves.
+  for (const el of areas)
+    if (
+      all.some(
+        (e) =>
+          el.contains(e) &&
+          (e.matches("button, input") || e.closest("label")) &&
+          !e.closest("[data-slot=app-title-row]"),
+      ) ||
+      el.querySelector("input[type=file]") ||
+      el.closest("label, [role=button]")
+    )
+      tops.push(box(el).top);
   const start = tops.length ? Math.round(Math.min(...tops)) : null;
   const late = Math.round(H * (phone ? 0.5 : 0.42));
   if (start !== null && start > late)
