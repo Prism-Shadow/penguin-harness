@@ -18,9 +18,10 @@ import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
 import type { AtlasIndex } from "../../../../docs/map/src/types";
 import { ArchitectureDiagram } from "../../components/map/architecture/architecture";
 import { CopyButton } from "../../components/map/copy-button";
-import { Designs } from "../../components/map/designs/designs";
+import { Components } from "../../components/map/components/components";
 import { Drawer } from "../../components/map/drawer";
 import { Features } from "../../components/map/features/features";
+import { Goals } from "../../components/map/goals/goals";
 import { Lists } from "../../components/map/lists/lists";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
 import { Repositories } from "../../components/map/repositories/repositories";
@@ -48,7 +49,7 @@ interface PlaceResult extends SiteSearchResult {
 const textUrl = (locale: "zh" | "en") =>
   new URL(siteHref(locale === "zh" ? "/harness-map.zh.md" : "/harness-map.md"), location.href).href;
 
-type PartName = "features" | "architecture" | "designs" | "repositories" | "lists";
+type PartName = "features" | "architecture" | "components" | "goals" | "repositories" | "lists";
 
 function Part({ name, children }: { name: PartName; children: ReactNode }) {
   return (
@@ -208,8 +209,11 @@ export function MapPage() {
         <Part name="architecture">
           <ArchitectureDiagram />
         </Part>
-        <Part name="designs">
-          <Designs />
+        <Part name="components">
+          <Components />
+        </Part>
+        <Part name="goals">
+          <Goals />
         </Part>
         <Part name="repositories">
           <Repositories

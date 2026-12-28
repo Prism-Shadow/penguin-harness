@@ -15,7 +15,7 @@ export const wiring = new Wiring(branches, world.wires);
 export const openFirst = openAtFirst(branches);
 
 /** The tabs that show a tree wired to the features, and the tree each shows. */
-export type TreeTab = Exclude<TreeName, "features">;
+export type TreeTab = TreeName;
 export const TREE_OF: Readonly<Record<TreeTab, TreeId>> = {
   code: "repo",
   cli: "cli",

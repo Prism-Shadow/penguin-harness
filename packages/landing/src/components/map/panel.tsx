@@ -18,7 +18,7 @@ import type {
   RegionId,
   Text,
 } from "../../../../docs/map/src/types";
-import { siteHref, writeAddress } from "../../lib/map/address";
+import { COMPONENTS, siteHref, writeAddress } from "../../lib/map/address";
 import { loadRegion } from "../../lib/map/data";
 import type { NodeIndex } from "../../lib/map/data";
 import { wiring } from "../../lib/map/drawn";
@@ -571,7 +571,7 @@ export function DetailPanel({
             </details>
           ) : (
             <p className="map-developers">
-              <Link to={writeAddress({ tree: "features", mark: feature })}>
+              <Link to={writeAddress({ tree: COMPONENTS, mark: feature })}>
                 {S.map.panel.consists}
                 <MapIcon name="chevronRight" />
               </Link>

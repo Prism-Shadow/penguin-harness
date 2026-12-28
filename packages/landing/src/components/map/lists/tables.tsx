@@ -9,7 +9,6 @@ import type { Fact, Text } from "../../../../../docs/map/src/types";
 import { MAP_ITEMS } from "../../../lib/map/items";
 import { BY_HAND, RELEASE_RUNS } from "../../../lib/map/release";
 import {
-  DOC_KINDS,
   RULE_WORDS,
   VERSION_RULE,
   VERSIONS,
@@ -17,7 +16,7 @@ import {
   valueBeside,
 } from "../../../lib/map/tables";
 import { S } from "../../../lib/strings";
-import { Arrow } from "../designs/parts";
+import { Arrow } from "../figure";
 import { MapIcon } from "../map-icon";
 import { useDetails } from "../panel";
 import { SourceLink, sourceUrl } from "../source-link";
@@ -210,37 +209,5 @@ export function Versions() {
         </tbody>
       </Table>
     </>
-  );
-}
-
-export function Docs() {
-  const { locale } = useSiteLocale();
-  const { nodes } = useMapState();
-  const details = useDetails(["rules"]);
-  const { docs, contents, place } = RULE_WORDS;
-  return (
-    <Table heads={[docs, contents, place]}>
-      <tbody>
-        {DOC_KINDS.map((id) => (
-          <TableRow
-            key={id}
-            id={id}
-            cells={[
-              [contents, nodes.get(id)?.line[locale]],
-              [
-                place,
-                <ul key="places" className="know-values">
-                  {details.get(id)?.code?.map(({ path }) => (
-                    <li key={path}>
-                      <SourceLink path={path} />
-                    </li>
-                  ))}
-                </ul>,
-              ],
-            ]}
-          />
-        ))}
-      </tbody>
-    </Table>
   );
 }

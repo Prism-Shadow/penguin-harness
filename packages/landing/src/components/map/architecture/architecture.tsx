@@ -23,9 +23,9 @@ import { loadIndex, world } from "../../../lib/map/data";
 import { features, groups } from "../../../lib/map/drawn";
 import { grouped } from "../../../lib/map/wiring";
 import { S } from "../../../lib/strings";
-import { Arrow } from "../designs/parts";
+import { Arrow } from "../figure";
 import { useMapState } from "../state";
-import "../designs/designs.css";
+import "../figure.css";
 import "./architecture.css";
 
 const code = readArchitecture(world.trees);

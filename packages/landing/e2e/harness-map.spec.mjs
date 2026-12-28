@@ -73,7 +73,7 @@ test("the first screen holds the whole diagram, and nothing is wider than its bo
 }) => {
   for (const locale of ["zh", "en"]) {
     await open(page, "/map/", { locale });
-    await expect(features(page).locator(".ft-tile")).toHaveCount(25);
+    await expect(features(page).locator(".ft-tile")).toHaveCount(19);
     const diagram = await page.locator(".ft").boundingBox();
     expect(diagram.y + diagram.height, locale).toBeLessThanOrEqual(900);
     for (const width of [1440, 1024]) {
@@ -116,7 +116,7 @@ test("a feature opens its details in plain words, and leads a developer to its r
   await expect(page).toHaveURL(/\/map\/\?tree=features&mark=chat$/);
   await expect(drawer(page)).toHaveCount(0);
   await expect(
-    page.locator("#lists").getByRole("button", { name: "Chat", exact: true }),
+    page.locator("#components").getByRole("button", { name: "Chat", exact: true }),
   ).toBeInViewport();
 
   await page.goBack();
@@ -277,33 +277,19 @@ test("arrows say how each group meets the loop, at any width", async ({ page }) 
 });
 
 for (const locale of ["zh", "en"])
-  test(`every key design has its claim, its figure and its details, ${locale}`, async ({
+  test(`quality, cost and speed stand in one low strip, and a practice opens, ${locale}`, async ({
     page,
   }) => {
     await open(page, "/map/", { locale });
-    const designs = page.locator("#designs article");
-    await expect(designs).toHaveCount(10);
-    for (const design of await designs.all()) {
-      const claim = await design.getByRole("heading").innerText();
-      const figure = await design.locator(".dg-figure").boundingBox();
-      expect(figure.height, claim).toBeGreaterThan(150);
-    }
-    const first = designs.first();
-    await first.getByRole("button").click();
-    await expect(page).toHaveURL(/\/map\/engine\/designs\/output-to-disk\/$/);
-    await expect(title(page).or(page.locator("aside h2")).first()).toBeVisible();
+    const goals = page.locator("#goals section");
+    await expect(goals).toHaveCount(3);
+    expect((await page.locator(".gl").boundingBox()).height).toBeLessThanOrEqual(320);
+    const practice = goals.first().getByRole("button").first();
+    const claim = await practice.innerText();
+    await practice.click();
+    await expect(page).toHaveURL(/\/map\/engine\/designs\/evolve\/$/);
+    await expect(page.locator("aside h2")).toContainText(claim);
   });
-
-test("the multimodal tools stand each in a box, and open like a feature", async ({ page }) => {
-  await open(page);
-  const block = features(page).locator("[data-parts]");
-  await expect(block.locator(".ft-tile")).toHaveCount(8);
-  await block.getByRole("button", { name: /^Search/ }).click();
-  await expect(page).toHaveURL(/\/map\/capabilities\/multimodal\/search\/$/);
-  await expect(title(page)).toContainText("Search");
-  await block.getByRole("button", { name: "Multimodal tools" }).click();
-  await expect(title(page)).toContainText("Multimodal tools");
-});
 
 test("each table of what to know is tidy; a default opens its reasons", async ({ page }) => {
   await open(page);

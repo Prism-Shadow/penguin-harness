@@ -18,10 +18,16 @@ const place = (id: string, kind: NodeKind, rest: Partial<MapNode> = {}): MapNode
   ...rest,
 });
 
+const DEV = ".agents/skills/penguin-harness-dev/reference/components";
+const USE = "plugins/agent-development/skills/penguin-orchestration/reference";
+const told = { more: text("More."), begin: [text("Open it.")] };
+
 describe("what a capability consists of", () => {
   let repo: string;
   beforeEach(() => {
     repo = fs.mkdtempSync(path.join(os.tmpdir(), "harness-map-"));
+    for (const id of ["chat", "files"])
+      for (const folder of [DEV, USE]) write(`${folder}/${id}.md`, "# How\n");
   });
   afterEach(() => fs.rmSync(repo, { recursive: true, force: true }));
 
@@ -31,7 +37,8 @@ describe("what a capability consists of", () => {
   };
   const nothing = { person: [], agent: [], developer: [] };
   const usage = { person: text("Side panel"), agent: null };
-  type Written = Pick<WrittenNode, "owns" | "usage" | "documents">;
+  type Written = Pick<WrittenNode, "owns" | "usage" | "guides" | "documents">;
+  const guidesOf = (id: string) => ({ developer: `${DEV}/${id}.md`, agent: `${USE}/${id}.md` });
 
   /** The footprints of `chat` and `files`, with these files of code, trees and wires. */
   function build(
@@ -39,11 +46,14 @@ describe("what a capability consists of", () => {
     {
       sources = {},
       nodes = [],
+      chat: about = told,
       trees = {},
       wires = [],
     }: {
       sources?: Record<string, number>;
       nodes?: MapNode[];
+      /** What the place of `chat` tells a person. */
+      chat?: Partial<MapNode>;
       trees?: Partial<Record<Tree["id"], TreeEntry[]>>;
       wires?: [feature: string, entry: string][];
     } = {},
@@ -53,9 +63,12 @@ describe("what a capability consists of", () => {
     const { footprints, lines } = buildFootprints(
       repo,
       new Map(
-        ["chat", "files"].map((id) => [id, { usage, documents: nothing, ...written[id] }] as const),
+        ["chat", "files"].map(
+          (id) =>
+            [id, { usage, guides: guidesOf(id), documents: nothing, ...written[id] }] as const,
+        ),
       ),
-      [place("chat", "capability"), place("files", "capability"), ...nodes],
+      [place("chat", "capability", about), place("files", "capability", told), ...nodes],
       [{ sources: new Map(Object.entries(sources)) } as Workspace],
       {
         trees: Object.entries(trees).map(([id, entries]) => ({ id, entries }) as unknown as Tree),
@@ -225,7 +238,7 @@ describe("what a capability consists of", () => {
         usage: { person: { zh: "右".repeat(21), en: "Side panel" }, agent: text("") },
         documents: { person: ["chat#gone", "lost"], agent: ["library/x/README.md"], developer: [] },
       },
-      files: { usage: undefined, documents: undefined },
+      files: { usage: undefined, guides: undefined, documents: undefined },
     });
     expect(errors).toEqual([
       "chat: how a person uses it takes 42 columns in zh, not 1 to 40",
@@ -235,7 +248,44 @@ describe("what a capability consists of", () => {
       "chat: there is no page lost in both languages",
       "chat: there is no file library/x/README.md",
       "files: `usage` is missing",
+      "files: `guides` is missing",
       "files: `documents` is missing",
+    ]);
+  });
+
+  it("gives each reader one document to begin with, and says how long it is", () => {
+    const { chat, errors } = build(
+      {},
+      { chat: { more: { zh: "你说，它做。", en: "You ask, it does." }, begin: [text("Go.")] } },
+    );
+    expect(errors).toEqual([]);
+    // For a person the place itself: characters without spaces in zh, words in en.
+    expect(chat.guides.person).toEqual({
+      href: text("/map/chat/"),
+      size: {
+        zh: "chat你说，它做。Go.".length,
+        en: "chat You ask, it does. Go.".split(" ").length,
+      },
+    });
+    expect(chat.guides.developer).toMatchObject({ path: `${DEV}/chat.md`, size: { zh: 5, en: 5 } });
+    expect(chat.guides.agent).toMatchObject({ path: `${USE}/chat.md` });
+  });
+
+  it("refuses a document that is too long to be read each time, or is not the component's own", () => {
+    write(`${DEV}/chat.md`, "x".repeat(6001));
+    write(`${USE}/chat.md`, "x".repeat(4001));
+    const { errors } = build(
+      { files: { guides: { developer: `${DEV}/chat.md`, agent: `${USE}/gone.md` } } },
+      { chat: { more: { zh: "长".repeat(400), en: "Short." } } },
+    );
+    expect(errors).toEqual([
+      "chat: `begin` is missing",
+      "chat: a person reads 404 characters in zh, the limit is 350",
+      `chat: ${USE}/chat.md has 4001 characters, the limit is 4000`,
+      `chat: ${DEV}/chat.md has 6001 characters, the limit is 6000`,
+      `files: there is no file ${USE}/gone.md`,
+      `files: what a coding agent reads about it is ${DEV}/files.md, not ${DEV}/chat.md`,
+      `files: ${DEV}/chat.md has 6001 characters, the limit is 6000`,
     ]);
   });
 });
