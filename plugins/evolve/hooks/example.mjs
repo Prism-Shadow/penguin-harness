@@ -32,9 +32,9 @@ export function canBeKept(files) {
   );
 }
 
-/** The tests that go with the example: `passed` are those the first result got right. */
-function testsOf(trials, passed) {
-  const wrong = (t) => !passed.includes(t.id);
+/** The tests that go with the example: `lost` are those the first result is known to have failed. */
+function testsOf(trials, lost) {
+  const wrong = (t) => lost.includes(t.id);
   return KINDS.flatMap((kind) =>
     valued(trials)
       .filter((t) => (t.hard ?? "plain") === kind)
@@ -51,7 +51,7 @@ function testsOf(trials, passed) {
 }
 
 /** The example as files `[{ path, text }]`: the request, the confirmed result, some of its tests. */
-export function exampleOf({ task, work, trials, passed }) {
+export function exampleOf({ task, work, trials, lost }) {
   const files = path.join(work, "files");
   return [
     {
@@ -65,7 +65,7 @@ export function exampleOf({ task, work, trials, passed }) {
     })),
     {
       path: "example/tests.json",
-      text: `${JSON.stringify(testsOf(trials, passed), null, 1)}\n`,
+      text: `${JSON.stringify(testsOf(trials, lost), null, 1)}\n`,
     },
   ];
 }

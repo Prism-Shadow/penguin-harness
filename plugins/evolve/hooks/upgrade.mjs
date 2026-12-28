@@ -9,10 +9,19 @@ import { lessonBrief, readerBrief, workBrief } from "./briefs.mjs";
 import { isMeasured, openSets, openTrials, textOf, thawTrials } from "./cases.mjs";
 import { canBeKept, cleaned, exampleOf, pageOf } from "./example.mjs";
 import { keepBrief, keptReaderBrief } from "./example-briefs.mjs";
-import { lengthOf, readText, sha256, visiblePath, writeJson, writeText } from "./files.mjs";
+import {
+  lengthOf,
+  readJson,
+  readText,
+  sha256,
+  visiblePath,
+  writeJson,
+  writeText,
+} from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
 import { LONGEST_PAGE, skillFile } from "./lesson.mjs";
 import { answerOf, judge } from "./judges.mjs";
+import { lostByFirst } from "./open.mjs";
 import { hasProgram } from "./lines.mjs";
 import { workOf } from "./mend.mjs";
 import { helpful } from "./score.mjs";
@@ -25,6 +34,7 @@ import {
   need,
   pending,
   resultOf,
+  runDir,
   want,
   wantTask,
 } from "./steps.mjs";
@@ -57,12 +67,18 @@ export function keptOf(run, lesson) {
   const files = skillFiles(run, lesson).map((f) => [f.path, sha256(f.text)]);
   return { files: Object.fromEntries(files), private: privateFor(run, lesson) };
 }
-const exampleFiles = (run, c, step) =>
+/** Laid down once: a trial can still be ruled on while the Skill is tried, and what is kept is what was tried. */
+function exampleFiles(run, c, step) {
+  const file = path.join(runDir(run), "example", `${step}.json`);
+  if (!fs.existsSync(file)) writeJson(file, { files: laidDown(run, c, step) });
+  return readJson(file).files;
+}
+const laidDown = (run, c, step) =>
   exampleOf({
     task: c.task,
     work: frozenWork(run, step),
     trials: openTrials(run, c),
-    passed: resultOf(run, `${c.at}pick-1`)?.passed?.[c.base] ?? [],
+    lost: lostByFirst(runDir(run), activeJob(run, (c.gain ?? c.best).step), c.ruled),
   });
 /** Private whatever anybody says: where the user's Workspace lies; and what was named in an earlier text. */
 const knownPrivate = (run) => [

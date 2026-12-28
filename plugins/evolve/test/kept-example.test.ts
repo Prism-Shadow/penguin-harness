@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { SLOW, TASK, onStage, prop, sends, stage } from "./play";
 import { tryExample } from "../hooks/example.mjs";
-import { evolve, json, program, standard, trial, RUNS } from "./program";
+import { authors, evolve, json, program, standard, trial, RUNS } from "./program";
 import { examplePage, type Script } from "./stage";
 
 vi.setConfig(SLOW);
@@ -49,6 +49,18 @@ describe("a program whose gain was confirmed", () => {
       name: "small-calculators",
       summary: "Start from the calculator that is there.",
     });
+  });
+
+  it("marks of its tests those the first result got wrong, and no other", () => {
+    // Every input of one kind lies below ten, where the first result is right.
+    const kind = (n: number) => (n < 10 ? "several" : Math.floor(n / 6) % 2 ? "later" : "limit");
+    kept({
+      trials: authors().map((set) => set.map((t) => ({ ...t, hard: kind(Number(t.stdin[0])) }))),
+    });
+    const tests = JSON.parse(stage.read(`${SKILL}/example/tests.json`)!);
+    const wrong = tests.map((t: { stdin: string[] }) => Number(t.stdin[0]) >= 10);
+    expect(tests.map((t: object) => "the_first_attempt_got_it_wrong" in t)).toEqual(wrong);
+    expect(new Set(wrong).size).toBe(2);
   });
 
   it("goes whole to whoever tries it on the other task, and not at all to the others", () => {
