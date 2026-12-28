@@ -439,6 +439,25 @@ describe("penguin plugin install and try <file.tgz>", () => {
     }
   };
 
+  it("configures a package-local MCP server from the trial prefix without starting it", async () => {
+    const file = await packed({
+      "package/package.json": JSON.stringify({ name: "@ported/mail", version: "0.1.9" }),
+      "package/ifaces.json": table("@ported/mail", {
+        "PluginLibraryModule.mcpServers": [
+          {
+            id: "mail.mcp.mail-local",
+            name: "mail-local",
+            config: { command: "node", args: ["${PLUGIN_ROOT}/server.mjs", "--stdio"] },
+          },
+        ],
+      }),
+      "package/server.mjs": "export {};\n",
+    });
+    expect(await trial(file), stderr.join("")).toBe(0);
+    expect(out()).toContain("MCP mail-local (configured, not started)");
+    expect(server.requests).toHaveLength(0);
+  }, 30_000);
+
   it("tries a packed skill without contacting the server or checking unused exports", async () => {
     const file = await packed({
       ...NOTES,

@@ -1,11 +1,15 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { inspectLibraryPackage, packageEntry, parsePackageJson } from "@prismshadow/penguin-core";
+import {
+  inspectLibraryPackage,
+  packageEntry,
+  parsePackageJson,
+  useInstalledPluginPrefix,
+} from "@prismshadow/penguin-core";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import {
   listInstalledHooks,
-  listInstalledMcpServers,
   listInstalledSkills,
   listInstalledWorkbenches,
   loadAgentState,
@@ -55,23 +59,26 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
   if (!admitted.ok) throw new Error(`${entry}: ${admitted.reason}${diagnostics}`);
   const entries: string[] = [];
   if (library) {
-    const { projectId, agentId } = await loadAgentState({
+    // The trial child resolves ${PLUGIN_ROOT} from its own installation, just as at server boot.
+    useInstalledPluginPrefix(pluginsPrefix(root));
+    const { projectId, agentId, systemConfig } = await loadAgentState({
       root,
       projectId: "trial",
       agentId: "reader",
       init: { preset: { plugins: [library.plugin] } },
     });
     // Report the fresh Agent's copies, not just what the archive declared.
-    const [skills, hooks, servers, installed] = await Promise.all([
+    const [skills, hooks, installed] = await Promise.all([
       listInstalledSkills(root, projectId, agentId),
       listInstalledHooks(root, projectId, agentId),
-      listInstalledMcpServers(root, projectId, agentId),
       listInstalledWorkbenches(root, projectId, agentId),
     ]);
     for (const skill of skills) entries.push(`skills/${skill.name} (installed)`);
     for (const hook of hooks) entries.push(`hooks/${hook.name} (installed, not run)`);
-    for (const server of servers)
-      entries.push(`MCP ${server.entry.name} (configured, not started)`);
+    for (const server of systemConfig.tools?.mcpServers ?? []) {
+      if (server.plugin === library.plugin.name)
+        entries.push(`MCP ${server.name} (configured, not started)`);
+    }
     for (const desk of library.contributions.workbenches) {
       // Only one preset in this fresh Agent. Update ownership can point to a successor.
       const receipt = installed.find((w) => w.name === desk.name);
