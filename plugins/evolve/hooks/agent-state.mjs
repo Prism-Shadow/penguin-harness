@@ -1,6 +1,6 @@
 // The Agent this run belongs to: who holds it, which version it is, and the only code that writes
 // into it — an accepted lesson goes in, an undone one comes out. Everything here is limited to
-// Skills this mode wrote and to a paragraph at the end of AGENTS.md.
+// Skills this mode wrote.
 //
 // A finished run leaves `<agent>/snapshots/evolve-<run>.json`: its outcome and report, and for an
 // accepted one the changed files before and after. That record is also the write-ahead log: it is
@@ -106,7 +106,6 @@ export const holdsAgent = (agentDir, run) => readJson(path.join(agentDir, LOCK_F
 
 // ---------------------------------------------------------------- records of finished runs
 
-export const readRecord = (agentDir, run) => readJson(recordFile(agentDir, run)) ?? null;
 export const writeRecord = (agentDir, record) =>
   writeJson(recordFile(agentDir, record.run), record);
 
@@ -121,12 +120,6 @@ export function records(agentDir) {
 
 const accepted = (agentDir) => records(agentDir).filter((r) => r.state === "applied");
 
-/** The latest accepted run that wrote the Skill `name`: a run that changes it again must still pass its exam. */
-export const lastRunOfSkill = (agentDir, name) =>
-  accepted(agentDir).findLast((r) => r.lesson?.kind === "skill" && r.lesson.name === name) ?? null;
-
-export const isOwnSkill = (agentDir, name) => lastRunOfSkill(agentDir, name) !== null;
-
 const skillDir = (agentDir, name) => path.join(stateDir(agentDir), "skills", name);
 /** One hash for a Skill as it lies there, null when there is none; that of its page where that is all. */
 export function skillHash(agentDir, name) {
@@ -135,31 +128,6 @@ export function skillHash(agentDir, name) {
   const files = listFiles(dir);
   if (files.length === 0) return null;
   return page !== null && files.length === 1 ? sha256(page) : hashTree(dir);
-}
-
-// ---------------------------------------------------------------- edits nobody tested
-
-/** A hash per file of the Skills and AGENTS.md: what a version is made of, as far as this mode goes. */
-export function contentHashes(agentDir) {
-  const state = stateDir(agentDir);
-  const files = ["AGENTS.md", ...listFiles(path.join(state, "skills")).map((f) => `skills/${f}`)];
-  const hashes = {};
-  for (const rel of files) {
-    const full = path.join(state, rel);
-    if (/\.penguin-tmp/.test(rel) || !fs.existsSync(full) || !fs.lstatSync(full).isFile()) continue;
-    hashes[rel] = sha256(fs.readFileSync(full));
-  }
-  return hashes;
-}
-
-/** How many files changed since the current version was accepted; null when that version was not accepted by a run. */
-export function untestedEdits(agentDir) {
-  const version = versionOf(agentDir);
-  const record = accepted(agentDir).findLast((r) => r.agent?.to === version);
-  if (!record?.content) return null;
-  const now = contentHashes(agentDir);
-  const names = new Set([...Object.keys(now), ...Object.keys(record.content)]);
-  return [...names].filter((name) => now[name] !== record.content[name]).length;
 }
 
 // ---------------------------------------------------------------- snapshot
@@ -239,21 +207,15 @@ export function snapshot(agentDir, version, now = new Date()) {
 
 // ---------------------------------------------------------------- accept, undo, recover
 
-/** The paragraph an AGENTS.md lesson becomes; the marks around it let undo find it again. */
-const agentsBlock = (run, text) =>
-  `\n<!-- self-evolution ${run} -->\n${text.trim()}\n<!-- /self-evolution ${run} -->\n`;
-
 const put = (file, content) => {
   if (content === null) fs.rmSync(file, { force: true });
   else writeText(file, content);
 };
 
 /**
- * Makes the candidate the Agent's next version. `run.lesson` is `{ kind: "skill", name, files, base }`
- * (`base` = the hash of the Skill it was derived from, null for a new one; what its earlier example
- * had and the new one has not goes) or
- * `{ kind: "agents_md", text }`. Returns `{ from, to, snapshot }`, or `{ conflict }` and leaves
- * everything as it was when someone else changed the same place meanwhile.
+ * Makes a lesson, `{ name, files }`, a Skill of the Agent's next version. Returns `{ from, to,
+ * snapshot }`, or `{ conflict }` and leaves everything as it was when someone else changed the same
+ * place meanwhile.
  */
 export function accept(agentDir, { run, version, lesson, record }) {
   const state = stateDir(agentDir);
@@ -261,23 +223,14 @@ export function accept(agentDir, { run, version, lesson, record }) {
   if (current !== version)
     return { conflict: `version ${version} became ${current} during the run` };
   const at = (rel) => readText(path.join(state, rel));
-  let changed;
-  if (lesson.kind === "skill") {
-    const rel = `skills/${lesson.name}`;
-    if (skillHash(agentDir, lesson.name) !== (lesson.base ?? null))
-      return { conflict: `${rel} was changed during the run` };
-    const fresh = lesson.files.map((f) => ({ path: `${rel}/${f.path}`, after: f.text }));
-    const gone = listFiles(path.join(state, rel, "example"))
-      .map((file) => `${rel}/example/${file}`)
-      .filter((file) => !fresh.some((f) => f.path === file))
-      .map((file) => ({ path: file, after: null }));
-    changed = [...fresh, ...gone].map((f) => ({ ...f, before: at(f.path) }));
-  } else {
-    const before = at("AGENTS.md");
-    changed = [
-      { path: "AGENTS.md", before, after: (before ?? "") + agentsBlock(run, lesson.text) },
-    ];
-  }
+  const rel = `skills/${lesson.name}`;
+  if (skillHash(agentDir, lesson.name) !== null)
+    return { conflict: `${rel} appeared during the run` };
+  const changed = lesson.files.map((f) => ({
+    path: `${rel}/${f.path}`,
+    before: at(`${rel}/${f.path}`),
+    after: f.text,
+  }));
   const config = readText(configFile(agentDir));
   const archive = snapshot(agentDir, version);
   const files = [
@@ -301,7 +254,7 @@ export function accept(agentDir, { run, version, lesson, record }) {
     fs.rmSync(recordFile(agentDir, run), { force: true });
     throw err;
   }
-  writeRecord(agentDir, { ...applying, state: "applied", content: contentHashes(agentDir) });
+  writeRecord(agentDir, { ...applying, state: "applied" });
   return { from: version, to: version + 1, snapshot: archive };
 }
 
@@ -323,14 +276,7 @@ function restore(agentDir, record) {
       if (versionOf(agentDir) === record.agent.to) put(file, withVersion(now, record.agent.from));
       continue;
     }
-    // AGENTS.md may have grown around the paragraph this run added: take out exactly that.
-    const added = f.path === "AGENTS.md" ? f.after.slice((f.before ?? "").length) : "";
-    if (added && now !== null && now.split(added).length === 2)
-      put(
-        file,
-        now.replace(added, () => ""),
-      );
-    else kept.push(f.path);
+    kept.push(f.path);
   }
   return kept;
 }

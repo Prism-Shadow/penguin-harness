@@ -3,12 +3,12 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
 
 /**
  * Self-Evolution Mode: a switch of the composer (`composerMode`), shown as a button under the text
- * box (`composerButton`). A task sent with it on is done by background subagents, reviewed, turned
- * into a lesson and done again with that lesson; the Agent's version goes up only when blind judges
- * score the new one higher. `hooks/start.mjs` opens a run, `hooks/stop.mjs` keeps it going,
- * `hooks/message.mjs` hears what the user says of a run with the mode on or off, and
- * `hooks/evolve.mjs` holds every decision. Data only: the class has no body and the package no
- * entry point; `build` writes this literal into `ifaces.json`.
+ * box (`composerButton`). A task sent with it on is answered as always; then a worker in the
+ * background tries to beat that answer, and an exam he cannot see decides. The Agent's version goes
+ * up only when what he learned helps on another task. `hooks/start.mjs` offers a run,
+ * `hooks/stop.mjs` keeps it going, `hooks/message.mjs` hears what the user says of a run with the
+ * mode on or off, and `hooks/run.mjs` holds every decision. Data only: the class has no body and
+ * the package no entry point; `build` writes this literal into `ifaces.json`.
  */
 @Component({
   contributes: {
@@ -19,7 +19,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Self-Evolution Mode",
         titleZh: "自进化模式",
         descriptionZh:
-          "交给智能体一件真实的工作：先打分，再改进，再重考。后台子智能体完成任务、复核、把失分原因写成经验，再带着经验从头重做；两名不知情的评委都判新版更高，智能体才升级版本，否则保持原样。",
+          "交给智能体一件真实的工作：它照常完成，后台再做一个更好的版本，由它看不到的检查题决定哪个更好。学到的经验在另一道任务上确实有帮助，智能体才升级版本，否则保持原样。",
         shortDescription:
           "Scores the task, learns from it, does it again, and upgrades only for a higher score. Takes several times as long and costs several times as much as a normal answer.",
         shortDescriptionZh: "先打分，再改进，再重考，考得更好才升级。耗时和花费是普通回答的数倍。",
@@ -40,7 +40,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.hooks": [
       {
         id: "evolve.hooks",
-        version: "2026.12.29.1",
+        version: "2026.12.29.2",
         path: "hooks",
         user_prompt: [
           { command: "start.mjs", timeout: 30, trigger: "host" },

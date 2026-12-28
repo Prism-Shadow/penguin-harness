@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/evolve",
   "version": "0.2.23",
-  "description": "Self-Evolution Mode: background subagents score the result of a task and improve it until fresh judges confirm the gain. What worked becomes a lesson, and the Agent goes up one version.",
+  "description": "Self-Evolution Mode: after the answer, a worker in the background makes a better version, and an exam he cannot see decides. The Agent goes up one version when what he learned helps on another task.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",

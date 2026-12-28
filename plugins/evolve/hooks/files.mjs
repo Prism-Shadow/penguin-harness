@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { parseLoose } from "./json.mjs";
+export { parseLoose };
 
 /** Reads a file as text; null when it is not there. Any other failure is thrown. */
 export function readText(file) {

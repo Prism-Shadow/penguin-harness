@@ -1,120 +1,135 @@
 #!/usr/bin/env node
-// The command of Self-Evolution Mode. The start hook hands the main Agent a launcher with the
-// Session's folder baked in. The Agent begins a run with it and leaves the rest to the stop hook.
+// The one command of Self-Evolution Mode.
 //
-//   evolve.mjs run <scratchpad> begin <run>
-//   evolve.mjs run <scratchpad> more      has a run that ended without a gain go on
-//   evolve.mjs run <scratchpad> status|stop
-//   evolve.mjs run <scratchpad> undo <run>
-//   evolve.mjs check <job folder>        a subagent's last step
-//   evolve.mjs undo <agent folder> <run> takes back the upgrade that run made
+//   evolve.mjs run <scratchpad> begin|take|status|stop|undo <run>   for the main Agent
+//   evolve.mjs job <scratchpad> <job> exam|status                   for a subagent
 import fs from "node:fs";
 import path from "node:path";
 import { undo, upgradeInUse } from "./agent-state.mjs";
-import { atWork } from "./crew.mjs";
-import { readJson } from "./files.mjs";
-import { checkJob } from "./jobs.mjs";
+import { statusFor } from "./briefs.mjs";
+import { readChecks, readMarks, sheetText, writeForm } from "./exam.mjs";
+import { parseLoose, readJson, readText, writeJson, writeText } from "./files.mjs";
 import { enter } from "./lock.mjs";
-import { phaseOf, stoppedByUser } from "./report.mjs";
-import { beginRun, goOn, loadOffer, loadRun, RunError, saveRun, stopRun, tick } from "./run.mjs";
-import { messageTurn, overText } from "./turns.mjs";
+import { takeNews, undoneText } from "./report.mjs";
+import {
+  begin,
+  carryOut,
+  endRun,
+  jobDir,
+  loadRun,
+  passOf,
+  placesOf,
+  RunError,
+  saveRun,
+  used,
+} from "./run.mjs";
+import { layOut } from "./work.mjs";
 
-function undoText(agentDir, run) {
-  if (!run) {
-    const last = upgradeInUse(agentDir);
-    return last
-      ? `Nothing was undone: it was not said which upgrade is meant. The one in use took the Agent from version ${last.agent.from} to ${last.agent.to}, for the task “${last.request.slice(0, 80)}”. Ask the user whether to take that one back; only on a yes, run this command again with ${last.run} at its end.`
-      : "Nothing was undone: this Agent is not on a version that RSI Loop made. Tell the user so in one sentence.";
-  }
-  const done = undo(agentDir, run);
-  if (done.refused) return `Nothing was undone: ${done.refused}. Tell the user so in one sentence.`;
-  const what =
-    done.lesson?.kind === "skill"
-      ? `the Skill \`${done.lesson.name}\` is as it was before`
-      : "AGENTS.md is as it was before";
-  return `Undone: the Agent is back at version ${done.to} (it was ${done.from}), and ${what}.${
-    done.kept.length > 0
-      ? ` These files were edited since and were left as they are: ${done.kept.join(", ")}.`
-      : ""
-  } Tell the user this in one or two sentences.`;
-}
+const OK = { text: "OK", code: 0 };
+const again = (why) => ({ text: `Not yet: ${why}.`, code: 1 });
 
-/**
- * Tells the main Agent how a run ended; the stop hook then need not. What the user gets after a stop
- * is a message of its own, for the subagents have to be stopped first: here the main Agent only
- * answers him. Asked to write nothing, a model writes that it writes nothing.
- */
-function explain(run) {
-  if (run.status === "done" || stoppedByUser(run))
-    return "RSI Loop: it is over, as the user wished. Tell him in one short sentence that you have stopped, and end your turn; call nothing. What he has got from it comes with the next message, which you are asked for right away.";
-  run.explained = true;
-  saveRun(run);
-  return overText(run);
-}
-
-function runCommand(scratchpad, command, id) {
-  if (command === "undo") return undoText(path.dirname(path.dirname(scratchpad)), id);
-  const run = command === "begin" ? loadOffer(scratchpad, id) : loadRun(scratchpad);
-  if (!run)
-    throw new RunError(
-      "no run was prepared here; the user starts one by sending a message with RSI Loop on.",
-    );
+function forMain(scratchpad, command, id) {
+  enter(scratchpad);
   if (command === "begin") {
-    beginRun(run, readJson(path.join(scratchpad, "evolve", run.run, "setup.json")));
-    tick(run);
-    if (run.status !== "running") return explain(run);
-    const { text } = messageTurn(run);
-    saveRun(run);
-    return text;
+    begin(scratchpad);
+    return "Begun. Now do the task and answer the user as you always do.";
   }
-  if (command === "more") {
-    goOn(run);
-    tick(run);
-    const { text } = messageTurn(run, true);
-    saveRun(run);
-    return text;
+  if (command === "undo") {
+    const agentDir = path.dirname(path.dirname(scratchpad));
+    const run = id ?? upgradeInUse(agentDir)?.run;
+    return undoneText(run ? undo(agentDir, run) : { refused: "there is no upgrade in use" });
   }
+  const run = loadRun(scratchpad);
+  if (!run) throw new RunError("there is no run in this conversation");
   if (command === "status") {
-    if (run.status === "running")
-      return `${phaseOf(run)} ${atWork(run).length} subagent(s) at work.`;
-    return run.status === "done" ? `The last run is over: ${run.outcome}.` : overText(run);
+    const { minutes, tokens } = used(run);
+    return `${run.status}; ${minutes} of ${run.limit.minutes} minutes, ${tokens} of ${run.limit.tokens} new Tokens.`;
   }
   if (command === "stop") {
-    if (run.reported)
-      return "Nothing is running any more, and the user has the report. Answer him.";
-    if (run.status === "running") stopRun(run, "the user asked for it");
-    return explain(run);
+    if (run.status !== "running") return "Nothing is running any more.";
+    endRun(run, "stopped", "user");
+    run.tell = [];
+    delete run.pending;
+    saveRun(run);
+    return "Stopped. Say so to the user in one sentence: what he has stays as it is, and the Agent keeps its version.";
   }
-  if (run.status === "running")
-    return "Nothing is due now. You are called when there is something to do.";
-  throw new RunError(`unknown command "${command}"`);
+  if (command !== "take") throw new RunError(`unknown command "${command}"`);
+  if (run.pending) carryOut(run);
+  const text = takeNews(run);
+  saveRun(run);
+  return text || "There is nothing to tell.";
 }
 
-async function main([mode, target, command, id]) {
-  if (mode === "check" && target) {
-    const errors = await checkJob(target);
-    return errors
-      ? { text: `NOT DONE YET:\n- ${errors.join("\n- ")}`, code: 1 }
-      : { text: "OK", code: 0 };
+/** Tries, freezes or looks over what a subagent has, whichever his job is. */
+function exam(run, job) {
+  const dir = jobDir(run, job);
+  const work = path.join(dir, "work");
+  const file = (name) => path.join(work, name);
+  const at = placesOf(run, passOf(run));
+  const kind = job.step.replace(/-\d+$/, "");
+  if (kind === "work") {
+    const { checks } = readJson(at.open);
+    // On a copy: what a program writes while it is tried is no part of the version.
+    const tried = path.join(dir, `tried-${Date.now()}`);
+    fs.cpSync(file("result"), tried, { recursive: true });
+    const text = sheetText(
+      checks.filter((c) => c.run),
+      { yours: tried },
+    );
+    fs.rmSync(tried, { recursive: true, force: true });
+    const read = checks.filter((c) => !c.run).map((c) => `${c.n}. ${c.tried}\nRight: ${c.right}`);
+    return {
+      text: [
+        text,
+        read.length ? `Read your version and settle these yourself:\n${read.join("\n")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      code: 0,
+    };
   }
-  if (mode === "undo" && target && fs.existsSync(target))
-    return { text: undoText(target, command), code: 0 };
-  if (mode === "run" && target) {
-    enter(target);
-    return { text: runCommand(target, command ?? "status", id), code: 0 };
+  if ((kind === "sibling" || kind === "harder") && !readText(file("task.md"))?.trim())
+    return again("task.md is empty");
+  if (kind === "harder") return OK;
+  if (kind === "grade" || kind === "judge") {
+    const checks = parseLoose(readText(file("checks-frozen.json")));
+    const labels = kind === "grade" ? ["X", "Y"] : Object.keys(job.labels);
+    const { error } = readMarks(file("marks.json"), checks, labels);
+    return error ? again(error) : OK;
   }
-  return {
-    text: "usage: evolve.mjs run <scratchpad> begin <run>|more|status|stop|undo <run>",
-    code: 2,
-  };
+  const { checks, error } = readChecks(file("checks.json"));
+  if (error) return again(error);
+  if (kind !== "open") return OK;
+  const frozen = path.join(dir, "frozen.json");
+  if (!readText(frozen)) {
+    writeJson(frozen, { checks });
+    const seen = path.join(dir, "seen");
+    layOut(seen, at.first, at.origin);
+    writeForm(file("marks.json"), checks, ["result"]);
+    writeText(file("sheet.md"), sheetText(checks, { result: seen }));
+    return {
+      text: `The checks are frozen. The result is in ${seen}, its message to the user in ${path.join(at.first, "answer.md")}, and what it gives for each check in sheet.md. Now fill in marks.json.`,
+      code: 0,
+    };
+  }
+  const { error: missing } = readMarks(file("marks.json"), readJson(frozen).checks, ["result"]);
+  return missing ? again(missing) : OK;
+}
+
+function main([mode, scratchpad, ...rest]) {
+  if (mode === "run") return { text: forMain(scratchpad, rest[0] ?? "status", rest[1]), code: 0 };
+  const run = mode === "job" && loadRun(scratchpad);
+  const job = run && run.jobs.find((j) => j.id === rest[0]);
+  if (!job) return { text: "usage: evolve begin|status|stop|undo, or exam|status", code: 2 };
+  return rest[1] === "exam" ? exam(run, job) : { text: statusFor(run, job), code: 0 };
 }
 
 let result;
 try {
-  result = await main(process.argv.slice(2));
+  result = main(process.argv.slice(2));
 } catch (err) {
   if (!(err instanceof RunError)) throw err;
-  result = { text: `Not accepted: ${err.message}`, code: 1 };
+  result = { text: `Not done: ${err.message}.`, code: 1 };
 }
 process.stdout.write(`${result.text}\n`);
 process.exitCode = result.code;
