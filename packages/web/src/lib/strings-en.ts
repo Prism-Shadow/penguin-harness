@@ -4116,7 +4116,7 @@ export const en: Strings = {
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
     mcpSetUpWhere: "set it in the Vault tab",
     mcpSetUpByOwner: "the Project owner sets it",
-    mcpSignIn: "Needs a sign-in: the Project owner signs in on the agent's Tools tab",
+    mcpSignIn: "Needs a sign-in: the Project owner signs in on the Tools tab of the agent",
     mcpRunsCommand: (command: string): string =>
       `Runs ${command} on this server when an agent session starts`,
     installStdioTitle: (plugin: string, agent: string): string => `Install ${plugin} on ${agent}?`,

@@ -58,7 +58,7 @@ function startError(cause: unknown): ReactNode {
 /** One fact of the sign-in: its name, and the value as it is. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm">
+    <div className="flex flex-wrap gap-x-3 text-sm">
       <dt className="w-28 shrink-0 text-fg-muted">{label}</dt>
       <dd className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">{children}</dd>
     </div>
