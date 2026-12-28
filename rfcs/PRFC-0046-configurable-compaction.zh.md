@@ -119,7 +119,7 @@ penguin config compaction reset --agent-id reviewer
 
 - **触发器与熔断控制**：
   - `mode`：`"summarize"`（默认）或 `"discard"`（在 Task 边界干净清空历史）。
-  - `max_context_length`：可选整数或 `"auto"`，在 [PRFC-0045](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 基础上支持双层继承（省略 = 继承上层配置并最终默认为自动推导；`"auto"` = 显式采用按模型上下文窗口自动推导以覆盖 Project 手动数值；正整数 = 受窗口减预留上限约束的手动 Token 阈值；`-1` 或盘上历史遗留 `<= 0` = 上下文大小绝不会自行引发压缩，无论在检查点还是在发送大体积输入之前）。
+  - `max_context_length`：可选整数或 `"auto"`，在 [PRFC-0045](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 基础上支持双层继承（省略 = 继承上层配置并最终默认为自动推导；`"auto"` = 显式采用按模型上下文窗口自动推导以覆盖 Project 手动数值；正整数 = 受窗口减预留上限约束的手动 Token 阈值；`-1` 或盘上历史遗留 `<= 0` = 上下文大小绝不会自行引发压缩，无论在检查点还是在发送大体积输入之前；`max_session_turns`、钩子与 `/compact` 仍会触发压缩）。
   - `post_turn_ratio`：取值 `[0.5, 1.0)` 的可选浮点数。当 Task 自然结束且无待执行工具调用、转向消息或后台通知时，上下文达到阈值的这一比例即触发压缩。
   - `max_session_turns`：可选正整数（`-1` 或省略表示不限轮数）。
   - `max_consecutive_failures`：正整数，在自动压缩摘要连续失败达到上限后触发熔断，跳过重复失败的模型调用并直接走确定性兜底，避免在每一轮反复重试损坏的摘要模型。
@@ -231,7 +231,7 @@ Token 估算只会让压缩提前。若某条输入看起来超出窗口剩余�
 
 1. **排队中的按需压缩（`reason: "manual"`）**：运行中 Task 期间通过 `penguin session compact` 排入的待执行请求最先触发，并携带其 `focus`。
 2. **硬性上下文阈值（`reason: "context"`）**：开启按长度压缩且 `lastRequestTotal >= compaction_threshold`。
-3. **回合后软阈值（`reason: "context"`）**：**仅在**自然 Task 边界（当轮发出零个 `tool_call`、转向队列为空且待投递后台通知数为零）评估；配置了 `post_turn_ratio`、开启按长度压缩且 `lastRequestTotal >= max(1, floor(compaction_threshold * post_turn_ratio))` 时触发。轮换期间到达的转向消息或后台通知会在新分片开启时立即排空并继续执行该 Task。
+3. **回合后软阈值（`reason: "context"`）**：**仅在**自然 Task 边界（当轮发出零个 `tool_call`、转向队列为空且待投递后台通知数为零）评估；配置了 `post_turn_ratio`、开启按长度压缩，且上下文达到阈值的这一比例时触发。轮换期间到达的转向消息或后台通知会在新分片开启时立即排空并继续执行该 Task。
 4. **轮数阈值（`reason: "turns"`）**：`max_session_turns > 0` 且 `sessionTurns >= max_session_turns`。
 5. **自定义 `compaction` 触发钩子（`reason: "hook"`）**：仅当前述 1–4 均未触发、`hooks.enabled` 不为 `false` 且当前并非子 Agent 会话（同时满足 `subagentDepth === 0` 且 `session_meta.source !== "subagent"`，确保恢复后的子会话同样排除）时调用：
    - `agent_state/hooks/<pkg>/hooks.json` 中已安装的 `compaction` 脚本条目经由 `runHookScript` 在当前 Session 生效的[沙箱](./PRFC-0009-sandbox.zh.md#reference-level-explanation) `SpawnConfiner` 与清单 `timeout`（SDK 嵌入方亦可通过 `SessionConfig.hooks.compaction` 注册宿主回调）下以子进程运行，`stdin` 告知当前处于哪类检查点（轮次结束或 Task 结束）、Trace 与暂存区的位置，以及上下文相对阈值与窗口的占用。
@@ -255,7 +255,7 @@ Token 估算只会让压缩提前。若某条输入看起来超出窗口剩余�
 2. **第二阶段——摘要生成（`summarize_model`）与模型切换契约保持**：
    - **模型切换**：会话内模型切换（`Session.switchModel`）以一次普通的 `manual` 压缩关闭当前上下文，且始终在原模型的热前缀上生成摘要——即便 Agent 策略为 `mode: "discard"`——并忽略 `summarize_model`、第一阶段零 LLM 跳过与 `retain_tokens`：全部历史都被摘要，因此不会有任何原样轮次跨到另一个模型。用户中止则保留原模型。当原模型已不可达（不再配置，或无法构造其客户端——此时不向其发送任何请求）、未配置压缩，或摘要未能产出时，切换以确定性的 `[model_switch_from]` 交接打开目标上下文，其中写明本 Session 与所离开的 Trace 文件。`restore_state` 与开篇按**经校验的目标模型**阈值与可用窗口上限配平；若必选待发载荷无法放入该上限，切换在发送或记录任何内容之前即被拒绝。先前压缩原样保留、并在零完成轮次时由切换带给目标的轮次，按目标实际接收的形式保存，异源 `fidelity` 与推理载荷已剥离。
    - **同模型摘要**：省略 `summarize_model` 时，摘要在活跃客户端上带内运行且不改动已提交历史前缀（待发工具输出折叠在压缩提示词之前）。显式配置 `summarize_model` 时，引擎在 `.project_config.toml` `[[models]]` 中查找 `{ provider, model_id }`，将 `[prior_opening_if_any, ...pruned_evicted_prefix]`（保留前序分片开篇摘要中的既有结论以跨多次轮换传递）投影（剥离异源 `fidelity` 与推理载荷、规范化 `tool_call_id`、对纯文本模型将图片折叠为文字说明）至隔离客户端执行单轮摘要（`max_rounds: 0`，`request_begin` 标注 `{ provider, model_id, isolated: true }` 以准确归属计费且不发出 `session_update`）；若所配 `summarize_model` 在 `[[models]]` 中缺失、无凭据或调用失败，引擎回退至 Session 活跃模型（仍失败则走交接说明），并由 `compaction_end` 写明该模型与原因，在聊天与 CLI 中展示。
-   - **独立于对话的请求**：`summarize_model` 请求与溢出重试各有自己的系统提示词、工具列表与开头，因此即便发给产出这些轮次的同一模型，也不携带与供应商绑定的推理载荷与 `fidelity`：供应商可能将推理与其之前的全部内容严格绑定。
+   - **独立于对话的请求**：`summarize_model` 请求与溢出重试各有自己的系统提示词、工具列表与开头，其中携带的轮次遵循“开头已变时的推理载荷”规则（见第四阶段）。
    - **溢出恢复与分析草稿剥离**：仅当摘要尝试因供应商明确指示提示词/上下文超长而失败（如 HTTP `413` 或完成标准图片替换重试后的上下文长度拒绝，绝不对参数或 Schema 错误重试）时，引擎才在隔离客户端（`isolated: true`）上从 `evicted_prefix` 头部按完整轮次有界裁剪重试，仍失败则回退至交接说明。提取摘要前自动剥离 `[summary]…[/summary]` 外部的顶层 `<analysis>…</analysis>` 与 `[analysis]…[/analysis]` 块。
 
 3. **第三阶段——经授权且受限的工作状态恢复（`restore_state`）**：
@@ -265,7 +265,8 @@ Token 估算只会让压缩提前。若某条输入看起来超出窗口剩余�
 
 4. **第四阶段——目标容量封顶与持久化 Trace 格式独立性**：
    - 下一段上下文的预计首个请求须低于触发线，并低于窗口减去[压缩预留](./PRFC-0045-model-compaction-threshold.zh.md#reference-level-explanation)，超出时优先裁剪可选 `restore_state` 章节、最后裁剪摘要或交接正文（若闭合后至第 `1` 轮发出前新增输入迫使裁剪已选定的结转轮次，则在 `[context_summary]` 内替换为有界轮次摘录）。若无法裁剪的部分（基础提示词、最小开篇与用户输入）本身已超过触发线，轮换仍会完成，并启用防空转门控（no-reclaim guard），在完成一次新请求前抑制立即重复触发。该预计只是估算，在此不会拒绝任何内容：请求照常发出。只有模型切换会据此被拒绝，因为 Session 可以留在承载当前对话的模型上。
-   - **未答输入**：作答的轮次会把所答消息一并记录，无论其间有过多少次失败的尝试。压缩时，未答输入会交给每个被要求撰写摘要的模型（`summarize_model`、活跃模型与溢出重试均如此），随后由摘要代表它。若未写出摘要、两者之间隔着原样保留的轮次，或该输入即将发送，则它按原文在开篇之后重新发送，并由开篇写明，使任意时刻的重启都能找到它。
+   - **未答输入**：作答的轮次会把所答消息一并记录，无论其间有过多少次失败的尝试。压缩时，未答输入会交给每个被要求撰写摘要的模型（`summarize_model`、活跃模型与溢出重试均如此），随后由摘要代表它。若未写出摘要、两者之间隔着原样保留的轮次，或该输入即将发送，则它按原文在开篇之后重新发送，并由开篇写明，使任意时刻的重启都能找到它。图片与音频同样如此：开篇按其记录原样写明，即引用其文件。模型不接受的附件，或曾使请求被拒的附件，由一句说明代替。模型切换只带文本，而该文本写明附件的文件。
+   - **开头已变时的推理载荷**：部分供应商将一轮的推理与其之前的系统提示词、工具和消息绑定，其前内容一变便拒绝接收。`LLMInterface` 会说明其模型是否如此。对这类模型，凡写成之后开头已变的轮次，都去除推理块，保留文本与工具调用；仅含推理的消息以一行文本保留其位置。以下情形会改变开头：轮次被带到新开篇或已裁剪输出之后、被拒后重新发送、独立于对话生成摘要、在模型切换时保留，或以不同的系统提示词或工具集重放。此后写成的推理予以保留，因为这类供应商接受略去最旧推理的历史，未闭合的工具轮次中亦然。其他模型均原样收回自己的推理，因为其中一些要求如此。这条规则由同一个函数执行，实时与重放皆然。
    - **持久化闭合提交、模型来源安全与 Trace 格式独立性**：
      - `_001.jsonl` 上此前已写入的记录绝不改写；在 `[compaction_begin .. compaction_end]` 跨度内，任何 `isolated: true` 压缩尝试（含其提示词与回复）仅贡献 `token_usage` 与诊断信息，若跨度在闭合前中止绝不并入主对话历史或待发输入；且在 `compaction_end(status: "completed")` 提交前，组装完成的 `sender: "harness"` `[context_summary]`（或 `[model_switch_from]`）开篇以及已选定的结转 `model_msg` 轮次（含物化后的裁剪占位符）均记录在 `_001.jsonl` 的闭合压缩跨度内，因此即便在新分片仍处于延迟创建（`pendingTraceRotation`）阶段发生重启或配置修改，恢复逻辑也能精确还原开篇与结转轮次而绝不丢失摘要有意跳过的保留轮次。
      - 当 `_002.jsonl` 在首次写入时通过临时文件写入加原子重命名落盘时，仅记录标准 [AMSP](./PRFC-0018-amsp.zh.md#reference-level-explanation) 记录：`session_meta`、打开器事件、`[context_summary]` / `[model_switch_from]` 开篇、任何结转的 `model_msg` 轮次（被裁剪的 `tool_call_output` 占位符已物化为普通文本，紧随开篇之后且位于 `_002.jsonl` 首个实时 `task_begin` 或新轮次输入之前），以及随后的实时轮次。结转轮次按该分片模型实际接收的形式记录——要么由该模型产出，要么在切换带入时已剥离异源 `fidelity` 与推理载荷——因此即便从单个分片独立恢复，也按最后一次发送的内容重放；结转轮次不计入 `_002.jsonl` 的 `sessionTurns`（完成首个实时请求前保持为 `0`），但完整参与后续 `_002 -> _003` 的再次压缩。
@@ -333,7 +334,7 @@ Token 估算只会让压缩提前。若某条输入看起来超出窗口剩余�
 
 ### 未答输入在每次压缩与重启后都得以保留
 
-> 无论上下文因何关闭、摘要结果如何，用户写下而尚无完成回复作答的一切内容都会送达模型一次：或在摘要请求之内，或按原文发送；在本进程内如此，在任意时刻重启之后亦如此。
+> 无论上下文因何关闭、摘要结果如何，用户写下而尚无完成回复作答的一切内容都会送达模型一次：或在摘要请求之内，或按原文发送；在本进程内如此，在任意时刻重启之后亦如此。无法随行的附件是唯一的例外，且模型会得知：文本写明其文件，或由一句说明代替。
 
 被停止或失败的请求，其消息只存在于下一次请求将要发送的内容中；已答轮次的记录、摘要请求、下一段开篇与重放均取自同一个[未答输入](./PRFC-0046-configurable-compaction.zh.md#guide-level-explanation)定义。
 
@@ -393,7 +394,7 @@ Token 估算只会让压缩提前。若某条输入看起来超出窗口剩余�
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- **原样带入轮次的推理载荷**：部分供应商将一轮的推理与其之前的全部内容严格绑定，开篇更换或输出被裁剪后便拒绝接收；另一些供应商则要求未闭合的工具调用带回其中一部分。带入的轮次是一律去除推理，还是按模型供应商的要求处理，须在本 RFC 稳定之前确定。
+- 无。
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
