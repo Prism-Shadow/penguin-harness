@@ -249,7 +249,7 @@ describe("a change to how the Agent works", () => {
     asked(manifest, hook("theirs", "hooks.json"), "/elsewhere/file");
     write(manifest, JSON.stringify({ description: "Tells the date" }));
     look(1, "done");
-    expect(told()).toEqual({ look: 1, hooks_changed: "say-date (Tells the date)" });
+    expect(told()).toEqual({ look: 1, hooks_changed: "Tells the date" });
     expect(told()).toBeUndefined();
   });
 
@@ -277,7 +277,7 @@ describe("a change to how the Agent works", () => {
     compacted("look back after every message");
     expect(look(1, "every", "1").ok).toBe(true);
     look(1, "done");
-    expect(told().hooks_changed).toContain("0 → 1");
+    expect(told()).toEqual({ look: 1, every_rounds: 1, every_rounds_before: 0 });
     task(2, "more");
     expect(stop(2).subagent).toBeDefined();
   });

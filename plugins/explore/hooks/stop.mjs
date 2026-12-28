@@ -13,8 +13,8 @@
 // stdout: nothing, or one JSON object with
 //         "subagent": the background agent, "max_seconds", "max_tokens" and "only" its limits;
 //         "wake_after_s": when to ask again;
-//         "output": { "notice", "hooks_changed" }: a line for the user on what a look found, and
-//         one on what it changed in the Agent's hooks, each once.
+//         "output": { "notice", "hooks_changed", "every_rounds", "every_rounds_before" }: for a line
+//         to the user on what a look found, and one on what it changed (changesOf), each once.
 import fs from "node:fs";
 import path from "node:path";
 import { brief } from "./brief.mjs";
@@ -65,13 +65,9 @@ if (state.shown < state.looks && !underWay(home, state.looks)) {
   state.shown = state.looks;
   const notice = resultOf(home, state.looks)?.headline;
   const look = readJson(path.join(lookDir(home, state.looks), "look.json"));
-  const changed = look === null ? "" : changesOf(look, agentDir, spawnedFor(state.looks));
-  if (notice || changed) {
-    answer.output = {
-      look: state.looks,
-      ...(notice ? { notice } : {}),
-      ...(changed ? { hooks_changed: changed } : {}),
-    };
+  const changed = look === null ? {} : changesOf(look, agentDir, spawnedFor(state.looks));
+  if (notice || Object.keys(changed).length > 0) {
+    answer.output = { look: state.looks, ...(notice ? { notice } : {}), ...changed };
   }
 }
 if (underWay(home, state.looks)) answer.wake_after_s = LOOK_AGAIN_S;

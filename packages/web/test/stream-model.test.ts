@@ -193,7 +193,12 @@ describe("what a stop hook found after the round", () => {
       hookEvent({
         hook: "stop",
         name: "explore",
-        output: { notice: "26 is the LTS now", hooks_changed: "say-date" },
+        output: {
+          notice: "26 is the LTS now",
+          hooks_changed: "Writes dates as 2026-12-27.\nsay-date",
+          every_rounds: 5,
+          every_rounds_before: 1,
+        },
       }),
     ];
     const live = createStreamModel();
@@ -212,8 +217,13 @@ describe("what a stop hook found after the round", () => {
         "hook_note",
       ]);
       expect(items(model).slice(-2)).toMatchObject([
-        { about: "notice", text: "26 is the LTS now" },
-        { about: "hooks", text: "say-date" },
+        { said: "26 is the LTS now" },
+        {
+          said: {
+            hooks: ["Writes dates as 2026-12-27", "say-date"],
+            every: { now: 5, before: 1 },
+          },
+        },
       ]);
     }
   });

@@ -599,24 +599,41 @@ export function MessageItem({
         </div>
       );
     }
-    case "hook_note":
+    case "hook_note": {
+      const { said } = item;
+      const row = "anim-msg my-2";
+      if (typeof said === "string")
+        return (
+          <TranscriptNote
+            mark={ICONS.fishHook}
+            label={S.chat.hookNote}
+            subject={said}
+            className={row}
+          />
+        );
+      const { hooks, every } = said;
+      const what = S.chat.changesJoined([
+        ...hooks,
+        ...(every ? [S.chat.lookBackEvery(every.now, every.before)] : []),
+      ]);
       return (
         <TranscriptNote
           mark={ICONS.fishHook}
-          label={item.about === "hooks" ? S.chat.hooksChanged : S.chat.hookNote}
-          subject={item.text}
-          {...(item.about === "hooks" && ctx.onOpenHooks
+          label={hooks.length > 0 ? S.chat.hooksChanged : S.chat.lookBackChanged}
+          subject={what}
+          {...(hooks.length > 0 && ctx.onOpenHooks
             ? {
                 action: {
                   onClick: ctx.onOpenHooks,
                   hint: S.chat.hooksChangedOpen,
-                  name: S.chat.hooksChangedName(item.text),
+                  name: S.chat.hooksChangedName(what),
                 },
               }
             : {})}
-          className="anim-msg my-2"
+          className={row}
         />
       );
+    }
     case "mcp_connect":
       return <McpConnectBanner item={item} />;
     case "task_stats":

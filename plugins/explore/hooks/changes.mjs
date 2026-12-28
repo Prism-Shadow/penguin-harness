@@ -57,16 +57,22 @@ function writtenBy(agentDir, sessionId) {
   return new Set(names.map((file) => file.split(path.sep)[0]));
 }
 
-/** One line on what changed since `look` (look.json) began, or "" when nothing did. */
+/**
+ * What changed since `look` (look.json) began, as the harness hands it to the page, which words it
+ * in the user's language: `hooks_changed`, what each changed hook does, one a line, and
+ * `every_rounds` with the number it was before. Empty when nothing changed.
+ */
 export function changesOf(look, agentDir, sessionId) {
   const now = hooksNow(look.agentState);
-  const changed = [...writtenBy(agentDir, sessionId)]
+  const hooks = [...writtenBy(agentDir, sessionId)]
     .filter((name) => now[name] !== look.hooks[name])
     .map((name) => {
       const says = readJson(path.join(hooksDir(look.agentState), name, "hooks.json"))?.description;
-      return says ? `${name} (${String(says).replace(/\s+/g, " ").trim().slice(0, 100)})` : name;
+      return typeof says === "string" && says.trim() ? says.replace(/\s+/g, " ").trim() : name;
     });
   const every = everyRounds(look.agentState);
-  if (every !== look.every) changed.push(`explore: every_rounds ${look.every} → ${every}`);
-  return changed.join("; ");
+  return {
+    ...(hooks.length > 0 ? { hooks_changed: hooks.join("\n") } : {}),
+    ...(every !== look.every ? { every_rounds: every, every_rounds_before: look.every } : {}),
+  };
 }

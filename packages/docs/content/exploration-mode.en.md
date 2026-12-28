@@ -68,7 +68,7 @@ There is no separate consent for this. A change to a hook is a tool call like an
 Good to know:
 
 - When the background agent has to ask, its request stands below the last message of the conversation, with **Allow** and **Deny**.
-- After a look that changed a hook, one line in the conversation says which one. Select it to open the agent's hooks, where you can read each file, turn all hooks off or uninstall one.
+- After a look that changed a hook, one line in the conversation says what the hook does. Select it to open the agent's hooks, where you can read each file, turn all hooks off or uninstall one. A line also says when it changed how often it looks back.
 - A changed hook runs from the next context of a conversation on: after its next compaction, or in a new conversation.
 - A hook runs without asking again, and it can use files, programs and the network of your machine. It can also approve tool calls for you. Read one before you allow it.
 - A command you allow can do more than its description says. With the access to the app that every agent has, it can also switch the conversation to **Approve everything**. Read a command before you allow it.

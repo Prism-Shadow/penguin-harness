@@ -111,6 +111,7 @@ import {
 } from "./memory-changes";
 import { compactionDegraded } from "./compaction-summary";
 import { contextOpeningOf, type ContextOpening } from "./context-opening";
+import { hookChangeOf, type HookChange } from "./hook-change";
 
 // ---------------------------------------------------------------------------
 // View model types
@@ -342,13 +343,12 @@ export interface SubagentItem {
 
 /**
  * One line a stop hook has for the user: what a background agent found (`output.notice`), or
- * what it changed in the Agent's hooks (`output.hooks_changed`, `about: "hooks"`).
+ * what it changed in the way the Agent works (hook-change.ts).
  */
 export interface HookNoteItem {
   kind: "hook_note";
   id: number;
-  about: "notice" | "hooks";
-  text: string;
+  said: string | HookChange;
 }
 
 export interface AbortItem {
@@ -2072,12 +2072,10 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
         model.unasked = [];
       }
       if (p.hook === "stop") {
-        for (const [about, said] of [
-          ["notice", p.output?.notice],
-          ["hooks", p.output?.hooks_changed],
-        ] as const) {
-          if (typeof said !== "string" || said.trim() === "") continue;
-          model.items.push({ kind: "hook_note", id: nextId(model), about, text: said.trim() });
+        const notice = p.output?.notice;
+        const found = typeof notice === "string" ? notice.trim() : "";
+        for (const said of [found, hookChangeOf(p.output)]) {
+          if (said) model.items.push({ kind: "hook_note", id: nextId(model), said });
         }
       }
       return;

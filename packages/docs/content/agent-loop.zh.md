@@ -166,7 +166,7 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 - `subagent` 回答让 Session 派生一个游离的后台子 Session（同一 Agent，或 `agent_id` 指定的 Agent），以该 prompt 为第一条 user 消息。它继承本次运行的审批回调，输出流被丢弃（它自己的 Trace 才是记录），其 Session id 以 `output.session_id` 记在事件上。
 - `max_seconds` 与 `max_tokens` 限制 `subagent` 回答启动的子 Agent：超过任一项，子 Agent 即被停止。Token 按未命中缓存的输入加输出计算。
 - `subagent.only` 是含 `command`、`read_dirs`、`write_dirs` 和可选 `sealed_dirs` 的对象，把这个子 Agent 限制在一条命令和若干目录内。Harness 在审批之前先判断它的每次工具调用：`exec_command` 只能带普通参数调用一次该命令，`read_file` 只能读 `read_dirs` 之内，`edit_file` 与 `write_file` 只能写 `write_dirs` 之内且不在 `sealed_dirs` 之内，其他工具一律拒绝。通过的调用照常遵循对话的审批模式。命令自身做什么不受此限制。对象不完整时，子 Agent 不启动。限制只对钩子启动的这次运行有效，用户之后在该 Session 里发起的运行不受限制。
-- `output.notice` 是给用户看的一行文字，Web App 在对话中该回答的位置显示它。`output.hooks_changed` 说明后台 Agent 改动了哪些钩子，点它可打开该 Agent 的钩子。
+- `output.notice` 是给用户看的一行文字，Web App 在对话中该回答的位置显示它。`output.hooks_changed` 说明后台 Agent 改动的每个钩子做什么，每个一行；应用把它显示为一行，点它可打开该 Agent 的钩子。
 - `calls_only` 供只需启动什么、没有话要说的一轮使用。下一个 Task 在第一次回复调用的工具执行完后即结束，不再请求模型，工具输出随下一次请求交给模型。其间到达的 steering 照常得到回答；第一次回复没有调用工具时，Task 照常结束。`hook` 事件带有 `output.calls_only`，宿主因此事先知道：只启动子智能体的这种 Task，Web App 不显示任何一行。
 - `hold_notices` 供同时运行多个后台任务、要等其中几个结束才能继续的流程使用。id 即完成通知里的 `subagent_id` 或 `process_id`。每一项自成一组：Session 留住其中 `notices` 列出的通知，等它的 `until` 中的任务全部结束后在同一轮里一并送达；其他任务的通知照常送达。留住的状态保持到下一个 Task 结束、钩子再次运行为止；不再有会回报的后台任务时提前解除。用户手动停止其中一个子 Agent 时，这一组立即送达，并附上该子 Agent 的 `status: stopped` 通知。只含这两项的回答不记录事件。
 - 被留住的通知单独开启一个 Task，既不混入正在运行的 Task，也不与其他任务的通知同批。留住它们的钩子先于模型被询问，stdin 带 `"notices": true`，此时通知已写入 Trace。`continue` 的 `input` 接在通知后面，在同一次请求里交给模型；回答 `stop` 时不请求模型，通知随下一次请求交给它；没有回答时，模型照常收到这些通知。重启之后不再有留住的通知，恢复的通知直接交给模型。

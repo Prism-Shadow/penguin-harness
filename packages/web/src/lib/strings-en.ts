@@ -5574,6 +5574,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     hooksChangedOpen: "Open this agent's hooks",
     hooksChangedName: (what: string): string =>
       `Hook changed in the background: ${what}. Open this agent's hooks.`,
+    /** The same line when only how often the background agent looks at the conversation changed. */
+    lookBackChanged: "Changed in the background",
+    /** What changed, as one line: what each hook does, then how often the background agent looks. */
+    changesJoined: (parts: string[]): string => parts.join("; "),
+    lookBackEvery: (now: number, before: number): string => {
+      const every = (n: number): string =>
+        n === 0 ? "only after a compaction" : n === 1 ? "every message" : `every ${n} messages`;
+      return `now checks ${every(now)} (was ${every(before)})`;
+    },
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "Goal",
     goalProgress: (rounds: number, tokens: string): string => `round ${rounds} · tokens ${tokens}`,

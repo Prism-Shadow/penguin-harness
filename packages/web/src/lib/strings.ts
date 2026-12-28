@@ -5874,6 +5874,15 @@ export const zh = {
     backgroundApproval: "后台智能体请求批准",
     hooksChangedOpen: "打开此 Agent 的钩子",
     hooksChangedName: (what: string): string => `后台改动了钩子：${what}。打开此 Agent 的钩子。`,
+    /** The same line when only how often the background agent looks at the conversation changed. */
+    lookBackChanged: "后台改动了设置",
+    /** What changed, as one line: what each hook does, then how often the background agent looks. */
+    changesJoined: (parts: string[]): string => parts.join("；"),
+    lookBackEvery: (now: number, before: number): string => {
+      const every = (n: number): string =>
+        n === 0 ? "只在压缩后" : n === 1 ? "每轮" : `每 ${n} 轮`;
+      return `改为${every(now)}查一次（原来${every(before)}）`;
+    },
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "目标",
     goalProgress: (rounds: number, tokens: string): string => `第 ${rounds} 轮 · tokens ${tokens}`,
