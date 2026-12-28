@@ -724,11 +724,13 @@ export class Environment implements EnvironmentInterface {
   callFacts({
     name,
     arguments: args,
+    tool_call_id: toolCallId,
   }: {
     name: string;
     arguments: string;
+    tool_call_id?: string;
   }): ToolCallFacts | Promise<ToolCallFacts> {
-    const gatewayCall = this.mcp?.gatewayCallFacts(name, args);
+    const gatewayCall = this.mcp?.gatewayCallFacts(name, args, toolCallId);
     if (gatewayCall) return gatewayCall;
     const target = this.mcp?.toolTarget(name);
     return {

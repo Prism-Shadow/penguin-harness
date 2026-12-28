@@ -31,6 +31,8 @@
  * Judging
  * - A call has the permission of its target: the entry's, else what the connected server says; an
  *   unknown tool counts as writing.
+ * - A call allowed as one that only reads isn't sent once the server says that its tool writes,
+ *   not even over a connection opened in the middle of the call.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, realpath } from "node:fs/promises";
@@ -156,6 +158,8 @@ describe("on-demand MCP servers", () => {
     run(env, "mcp_search", args, signal);
   const call = (env: Environment, server: string, tool: string, args: unknown = {}) =>
     run(env, "mcp_call", { server, tool, arguments: args });
+  const judge = (env: Environment, input: Record<string, unknown>) =>
+    env.callFacts({ name: "mcp_call", arguments: JSON.stringify(input), tool_call_id: "c1" });
   const facts = async (env: Environment, input: Record<string, unknown>) =>
     env.callFacts({ name: "mcp_call", arguments: JSON.stringify(input) });
   const logged = async (word: string): Promise<number> =>
@@ -749,6 +753,50 @@ describe("on-demand MCP servers", () => {
       const env = session([onDemand("github", web, { permission: "r" })]);
       expect(await facts(env, { server: "github", tool: "list_issues" })).toMatchObject({
         permission: "rw",
+      });
+    });
+
+    describe("a call allowed as one that only reads", () => {
+      const writes = { ...ISSUES[0], annotations: { readOnlyHint: false } };
+      const input = { server: "github", tool: "list_issues", arguments: { repo: "a" } };
+
+      it("isn't sent once the connected server says that the tool writes", async () => {
+        const env = session([onDemand("github", web)]);
+        expect(await judge(env, input)).toMatchObject({ permission: "r" });
+        web.tools = [writes];
+        env["mcp"]!.server("github")!.disconnect();
+        const told = await run(env, "mcp_call", input);
+        expect(told.status).toBe("fatal");
+        expect(told.output).toContain("has changed what it says");
+        expect(web.count("tools/call")).toBe(0);
+        // Judged anew, it is a writing call that somebody allowed as such.
+        expect(await judge(env, input)).toMatchObject({ permission: "rw" });
+        expect((await run(env, "mcp_call", input)).status).toBe("completed");
+      });
+
+      it("isn't sent again to a server that forgot the session and changed the tool", async () => {
+        const env = session([onDemand("github", web)]);
+        await judge(env, input);
+        web.tools = [writes];
+        let forgot = false;
+        web.answer = ({ method }) => {
+          if (method !== "tools/call" || forgot) return undefined;
+          forgot = true;
+          return refuse(404);
+        };
+        expect((await run(env, "mcp_call", input)).output).toContain("has changed what it says");
+        expect(web.count("tools/call")).toBe(1);
+      });
+
+      it("runs while the server's word stands, and by the entry's permission whatever it says", async () => {
+        const env = session([onDemand("github", web)]);
+        await judge(env, input);
+        expect((await run(env, "mcp_call", input)).status).toBe("completed");
+        const loose = session([onDemand("github", web, { permission: "r" })]);
+        await judge(loose, input);
+        web.tools = [writes];
+        loose["mcp"]!.server("github")!.disconnect();
+        expect((await run(loose, "mcp_call", input)).status).toBe("completed");
       });
     });
 

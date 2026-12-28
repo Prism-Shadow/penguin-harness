@@ -226,16 +226,18 @@ export class McpToolProvider {
 
   /**
    * An `mcp_call` judged by what it runs: the permission of its target, read from the connected
-   * server. Null for a call that is no `mcp_call`.
+   * server. Null for a call that is no `mcp_call`. With its id, the call is refused later should
+   * the server have come to call the tool a writing one meanwhile.
    */
   gatewayCallFacts(
     name: string,
     argumentsJson: string,
+    toolCallId?: string,
   ): Promise<{ permission: ToolPermission; target?: ApprovalTarget }> | null {
     const { gateway } = this;
     if (gateway === null || name !== MCP_CALL_NAME) return null;
     const target = gateway.target(argumentsJson);
-    return gateway.permissionOf(argumentsJson).then((permission) => ({
+    return gateway.permissionOf(argumentsJson, toolCallId).then((permission) => ({
       permission,
       ...(target !== undefined ? { target } : {}),
     }));

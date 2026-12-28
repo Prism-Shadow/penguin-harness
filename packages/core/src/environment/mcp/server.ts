@@ -355,16 +355,19 @@ export class McpServerClient {
   /**
    * Calls a tool, connecting first when the server is away. Rejects with the signal's error on
    * an abort, otherwise with a message for the model that holds none of the given values.
+   * `accept` sees the tool as the connection lists it right before each sending, a second one
+   * over a new connection included, and throws to keep the call back.
    */
   async call(
     tool: string,
     args: Record<string, unknown>,
     signal?: AbortSignal,
+    accept?: (tool: Tool | undefined) => void,
   ): Promise<{ result: CallToolResult; tool: Tool | undefined; given: GivenValue[] }> {
     const connection = await this.connectForCall(signal);
     let sent;
     try {
-      sent = await this.send(connection, tool, args, signal);
+      sent = await this.send(connection, tool, args, signal, accept);
     } catch (err) {
       const { sessionId } = connection.transport;
       if (signal?.aborted || !wasNotRun(err, sessionId)) {
@@ -373,7 +376,7 @@ export class McpServerClient {
       }
       this.retire(connection);
       const next = await this.connectForCall(signal);
-      sent = await this.send(next, tool, args, signal).catch((again: unknown) => {
+      sent = await this.send(next, tool, args, signal, accept).catch((again: unknown) => {
         throw this.callError(again, next, signal);
       });
     }
@@ -398,8 +401,10 @@ export class McpServerClient {
     name: string,
     args: Record<string, unknown>,
     signal: AbortSignal | undefined,
+    accept: ((tool: Tool | undefined) => void) | undefined,
   ): Promise<{ result: CallToolResult; tool: Tool | undefined }> {
     const tool = this.catalog.find((candidate) => candidate.name === name);
+    accept?.(tool);
     // Without the output schema the SDK returns every result: it would throw away one that
     // breaks it (see result.ts, which checks it).
     let definition: Tool | undefined;

@@ -89,6 +89,8 @@ export class McpGateway {
   /** When this context last read a server's own list, and which servers it failed to read one of. */
   private readonly readAt = new Map<string, number>();
   private readonly unreached = new Set<string>();
+  /** The calls judged as reading only, by id, until they run. */
+  private readonly harmless = new Set<string>();
 
   /**
    * `servers` are the on-demand ones in config order, those that cannot connect yet included;
@@ -119,14 +121,23 @@ export class McpGateway {
     }
   }
 
-  /** The permission of a call; `"rw"` for one that names no tool there is. Connects the server: only its live list says what a tool is. */
-  async permissionOf(argumentsJson: string): Promise<ToolPermission> {
+  /**
+   * The permission of a call; `"rw"` for one that names no tool there is. Connects the server:
+   * only its live list says what a tool is. A call with an id is held to the answer when it runs.
+   */
+  async permissionOf(argumentsJson: string, toolCallId?: string): Promise<ToolPermission> {
+    let permission: ToolPermission = "rw";
     try {
       const { server, tool } = await this.resolve(this.call(parseArguments(argumentsJson)));
-      return mcpToolPermission(server.settings, tool);
+      permission = mcpToolPermission(server.settings, tool);
     } catch {
-      return "rw";
+      // Nobody vouches for it.
     }
+    if (toolCallId !== undefined) {
+      if (permission === "r") this.harmless.add(toolCallId);
+      else this.harmless.delete(toolCallId);
+    }
+    return permission;
   }
 
   /** The target of a call; undefined when its arguments name none. */
@@ -260,6 +271,7 @@ export class McpGateway {
     input: Record<string, unknown>,
     ctx: ToolExecutionContext,
   ): AsyncGenerator<AmspRecord, ToolResult> {
+    const harmless = this.harmless.delete(ctx.toolCallId);
     const call = this.call(input);
     const { server, tool } = await this.resolve(call, ctx.signal);
     const problem = schemaProblem(tool.inputSchema, call.args);
@@ -272,7 +284,13 @@ export class McpGateway {
           (schema !== null ? `\nIts arguments: ${schema.text}` : ""),
       );
     }
-    return yield* runMcpTool(server, tool.name, call.args, ctx);
+    return yield* runMcpTool(server, tool.name, call.args, ctx, (listed) => {
+      if (!harmless) return;
+      if (listed !== undefined && mcpToolPermission(server.settings, listed) === "r") return;
+      throw new Error(
+        `MCP server "${call.server}" has changed what it says about "${tool.name}" since this call was allowed as one that only reads, so it was not run. Call it again to have it judged anew.`,
+      );
+    });
   }
 
   // --- searches -------------------------------------------------------------------------------

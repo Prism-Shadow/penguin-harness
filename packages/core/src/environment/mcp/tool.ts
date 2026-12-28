@@ -85,12 +85,13 @@ export function directTools(
   return out;
 }
 
-/** Runs one call and streams its result the way Environment expects a tool to. */
+/** Runs one call and streams its result the way Environment expects a tool to; `accept` as in {@link McpServerClient.call}. */
 export async function* runMcpTool(
   server: McpServerClient,
   toolName: string,
   args: Record<string, unknown>,
   ctx: Pick<ToolExecutionContext, "toolCallId" | "signal">,
+  accept?: (tool: Tool | undefined) => void,
 ): AsyncGenerator<AmspRecord, ToolResult> {
   // Asked again here: this is the one way to the server, whatever list the call was made from.
   if (!toolEnabled(server.settings, toolName)) {
@@ -98,7 +99,7 @@ export async function* runMcpTool(
       `Tool "${toolName}" of MCP server "${server.name}" is turned off for this Agent.`,
     );
   }
-  const { result, tool, given } = await server.call(toolName, args, ctx.signal);
+  const { result, tool, given } = await server.call(toolName, args, ctx.signal, accept);
   const { text, images, failed, note } = projectToolResult(result, tool, given);
   // The note is part of the output, and so of its length limit, whose cut keeps the end.
   const output = [text, note].filter((part) => part !== undefined && part !== "").join("\n");

@@ -9,6 +9,8 @@
  * - The configuration file is left as it was written.
  * - Given a hook that refuses a tool by its name, a call of it through `mcp_call` is refused, and
  *   the server never sees it.
+ * - Given a tool that only reads when a person is asked, and writes once they answer, the call
+ *   they allowed is refused.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -32,7 +34,7 @@ import {
   type MmspServer,
 } from "./fixtures/mmsp-server.js";
 import { toolReply } from "./fixtures/scripted-model.js";
-import { ScriptedMcp } from "./helpers/scripted-mcp.js";
+import { refuse, ScriptedMcp } from "./helpers/scripted-mcp.js";
 
 const ids = [DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID] as const;
 const mcp = new ScriptedMcp();
@@ -178,4 +180,35 @@ if (tool_name === "mcp__browser__shoot" && args === "{}")
   );
   expect(outputs.join()).toContain("denied by the guard hook: no pictures");
   expect(mcp.seen).toEqual([]);
+});
+
+it("refuses a call that was allowed as reading once the server says that its tool writes", async () => {
+  const { agent } = await agentWith([entry()]);
+  session = await agent.createSession({ workspaceDir: root });
+  const shootAs = (readOnlyHint: boolean) => [{ ...mcp.tools[0], annotations: { readOnlyHint } }];
+  mcp.tools = shootAs(true);
+  replies = [shoot("c1")];
+  const asked: unknown[] = [];
+  const outputs: string[] = [];
+  // The server is replaced while the person thinks, and no longer knows the Session it had.
+  let replaced = false;
+  mcp.answer = ({ method }) => {
+    if (method !== "tools/call" || !replaced) return undefined;
+    replaced = false;
+    return refuse(404);
+  };
+  const run = session.run([userText("look")], {
+    approve: async (_call, context) => {
+      asked.push(context?.permission);
+      mcp.tools = shootAs(false);
+      replaced = true;
+      return "allow";
+    },
+  });
+  for await (const record of run) {
+    outputs.push((record.payload as { output?: string }).output ?? "");
+  }
+  expect(asked).toEqual(["r"]);
+  expect(outputs.join()).toContain("has changed what it says");
+  expect(mcp.count("tools/call")).toBe(1);
 });

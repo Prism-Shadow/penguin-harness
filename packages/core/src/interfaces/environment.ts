@@ -585,10 +585,12 @@ export interface EnvironmentInterface {
    * permission, `"rw"` for an unknown tool, and the target of an MCP call. Takes the whole call,
    * since a tool that runs others is as harmless as what its arguments name. Optional: without
    * it the Session goes by `toolPermission`. An `mcp_call` answers later: its permission is what
-   * the connected server says about the tool.
+   * the connected server says about the tool. Given the call's id, one judged `"r"` is refused
+   * when the server calls its tool a writing one by the time it runs.
    */
   callFacts?(
-    call: Pick<ToolCallPayload, "name" | "arguments">,
+    call: Pick<ToolCallPayload, "name" | "arguments"> &
+      Partial<Pick<ToolCallPayload, "tool_call_id">>,
   ): ToolCallFacts | Promise<ToolCallFacts>;
   /**
    * The call as the pre-tool-use hooks judge it: an `mcp_call` under the name
