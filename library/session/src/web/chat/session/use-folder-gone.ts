@@ -8,6 +8,7 @@
  * deleted it), when the window comes back to the front, which is where somebody who moved the
  * folder or put it back comes from, and when the server is back; and every few seconds while it is
  * gone.
+ * One look at a time: a drive that doesn't answer may take minutes to say so.
  * An answer that never came (the server or its machine out of reach) says nothing about the folder.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -57,16 +58,30 @@ export function useFolderGone(
     });
   }, []);
 
-  const look = useCallback(async () => {
-    const of = current.current;
-    if (of === null) return;
-    try {
-      const { workspaceTrouble: trouble } = await api.statSessionFiles(of, []);
-      settle(of, (now) => (trouble === undefined ? THERE : { ...now, trouble }));
-    } catch {
-      // Not an answer: what was known stands.
-    }
-  }, [settle]);
+  /** The look under way, and whether something happened since that it may have missed. */
+  const underWay = useRef<{ of: string; again: boolean } | null>(null);
+  const look = useCallback(
+    async (again = true) => {
+      const of = current.current;
+      if (of === null) return;
+      if (underWay.current?.of === of) {
+        underWay.current.again ||= again;
+        return;
+      }
+      const mine = { of, again: false };
+      underWay.current = mine;
+      try {
+        const { workspaceTrouble: trouble } = await api.statSessionFiles(of, []);
+        settle(of, (now) => (trouble === undefined ? THERE : { ...now, trouble }));
+      } catch {
+        // Not an answer: what was known stands.
+      }
+      if (underWay.current !== mine) return;
+      underWay.current = null;
+      if (mine.again) void look();
+    },
+    [settle],
+  );
 
   const here = useServerReach() === "here";
   useEffect(() => {
@@ -86,7 +101,7 @@ export function useFolderGone(
   useEffect(() => {
     if (!gone) return;
     const id = setInterval(() => {
-      if (document.visibilityState === "visible") void look();
+      if (document.visibilityState === "visible") void look(false);
     }, LOOK_AGAIN_MS);
     return () => clearInterval(id);
   }, [gone, look]);
