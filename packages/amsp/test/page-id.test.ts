@@ -14,16 +14,20 @@ import { isPageSource, PAGE_ID_PREFIX } from "../src/records/page-id.js";
 
 const TODAY = new Date(2026, 10, 23, 9, 5, 7);
 
-/** A page id shaped as core mints one (core's own `formatPageId` has the same shape). */
-function pageIdOf(date: Date, hex = "abcdef12"): string {
+/** A PRFC-0029 server-assigned page id (`page-YYYY-MM-DD-<14-char Base58>`). */
+const SERVER_PAGE_ID = "page-2026-11-23-11111111111112";
+
+/** A legacy 0.2.x page id (`page-YYYY-MM-DD-HH-mm-ss-<8 hex>`). */
+function legacyPageIdOf(date: Date, hex = "abcdef12"): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   return `${PAGE_ID_PREFIX}${day}-${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}-${hex}`;
 }
 
 describe("isPageSource", () => {
-  it("accepts the id the server mints, in the alphabet a Session id already uses", () => {
-    expect(isPageSource(pageIdOf(TODAY))).toBe(true);
+  it("accepts both PRFC-0029 server page ids and legacy page ids", () => {
+    expect(isPageSource(SERVER_PAGE_ID)).toBe(true);
+    expect(isPageSource(legacyPageIdOf(TODAY))).toBe(true);
     expect(isPageSource("page-a")).toBe(true);
     expect(isPageSource("page-with_underscores-1")).toBe(true);
   });
@@ -42,9 +46,10 @@ describe("isPageSource", () => {
 });
 
 describe("normalizeSessionSource", () => {
-  it("keeps a page id as written, so a page's Sessions stay that page's", () => {
-    const pageId = pageIdOf(TODAY);
-    expect(normalizeSessionSource(pageId)).toBe(pageId);
+  it("keeps both PRFC-0029 and legacy page ids as written, so a page's Sessions stay that page's", () => {
+    expect(normalizeSessionSource(SERVER_PAGE_ID)).toBe(SERVER_PAGE_ID);
+    const legacy = legacyPageIdOf(TODAY);
+    expect(normalizeSessionSource(legacy)).toBe(legacy);
   });
 
   it("still reads the kinds, a missing source, the retired benchmark and junk as before", () => {
