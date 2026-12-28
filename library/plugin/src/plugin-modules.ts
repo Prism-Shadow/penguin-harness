@@ -59,12 +59,7 @@ import type {
 } from "./types.js";
 import type { Log } from "@prismshadow/penguin-library-log";
 import type { Clock } from "@prismshadow/penguin-library-sys";
-import type {
-  PluginChannels,
-  PluginHmr,
-  PluginProcessConfig,
-  ReassemblyChange,
-} from "./ports.js";
+import type { PluginChannels, PluginHmr, PluginProcessConfig, ReassemblyChange } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ModuleActor, PluginModules } from "./mechanisms.js";
 import { pluginHostFrom } from "./host.js";
