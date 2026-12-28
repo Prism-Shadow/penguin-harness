@@ -21,7 +21,8 @@
  * default export, whose manifests the package's generated `ifaces.json` carries.
  */
 import fs from "node:fs/promises";
-import { parse as parseToml } from "smol-toml";
+import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
+import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import {
   effectivePluginTable,
   IFACES_FILE,
@@ -45,7 +46,13 @@ import type {
   Resources,
 } from "@prismshadow/penguin-core/kernel";
 import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
-import { isBuiltinArchiveSpec, pluginsPrefix } from "./install.js";
+import {
+  installedPluginEntries,
+  isBuiltinArchiveSpec,
+  isBuiltinStagedInPrefix,
+  pluginsPrefix,
+  prefixDependencies,
+} from "./install.js";
 import { workspacePrefixManifest } from "./workspace-prefix.js";
 import { readManifest } from "@prismshadow/penguin-hmr/manifest";
 import { pluginPlatformPorts } from "./ports.js";
@@ -56,20 +63,13 @@ import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
 import { isInsideRoot, resolveConfinedPackageEntry } from "./vet.js";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
 
-function builtinArchiveSpecInManifest(manifestFile: string, name: string): string | null {
-  try {
-    const raw = JSON.parse(readFileSync(manifestFile, "utf8")) as {
-      dependencies?: Record<string, unknown>;
-    };
-    const spec = raw.dependencies?.[name];
-    return typeof spec === "string" && isBuiltinArchiveSpec(spec) ? spec : null;
-  } catch {
-    return null;
-  }
+export function rootPluginBase(root: string): PluginBase {
+  return { file: path.join(pluginsPrefix(root), "package.json"), builtin: false };
 }
 
-function isBuiltinStagedInManifest(manifestFile: string, name: string): boolean {
-  return builtinArchiveSpecInManifest(manifestFile, name) !== null;
+async function builtinArchiveSpecInManifest(file: string, name: string): Promise<string | null> {
+  const spec = (await prefixDependencies(path.dirname(file)))[name];
+  return spec !== undefined && isBuiltinArchiveSpec(spec) ? spec : null;
 }
 
 /**
@@ -131,6 +131,44 @@ export async function readProjectPluginList(
   }
   const tables = parsePluginTables((parsed as { plugins?: unknown }).plugins);
   return tables === undefined ? [] : Object.keys(effectivePluginTable(tables, machineId));
+}
+
+/** Cold boot cannot ask the machine repository until its own plugins have started. */
+export async function readBootPlugins(root: string): Promise<string[]> {
+  try {
+    const { version, plugins } = parseToml(
+      await fs.readFile(path.join(root, "plugins.lock"), "utf8"),
+    );
+    if (version === 1 && Array.isArray(plugins)) {
+      const names = new Set<string>();
+      for (const row of plugins) {
+        if (
+          !row ||
+          typeof row !== "object" ||
+          !("name" in row) ||
+          typeof row.name !== "string" ||
+          !row.name ||
+          names.has(row.name)
+        )
+          return readPluginClosure(root, null);
+        names.add(row.name);
+      }
+      return [...names];
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      console.warn("[plugins] Cannot read plugins.lock", error);
+  }
+  return readPluginClosure(root, null);
+}
+
+/** Only names select plugins. Version and integrity describe the installation when known. */
+export async function rememberBootPlugins(root: string, names: readonly string[]): Promise<void> {
+  const file = path.join(root, "plugins.lock");
+  const plugins = await installedPluginEntries(root, names);
+  const next = stringifyToml({ version: 1, plugins });
+  if ((await fs.readFile(file, "utf8").catch(() => null)) !== next)
+    await atomicWriteFile(file, next);
 }
 
 /**
@@ -197,7 +235,7 @@ export function specifierFault(specifier: string): string | null {
 export function pluginBases(root: string | undefined, assetsDir: string | null): PluginBase[] {
   const bases: PluginBase[] = [];
   if (root !== undefined && root !== "") {
-    bases.push({ file: path.join(pluginsPrefix(root), "package.json"), builtin: false });
+    bases.push(rootPluginBase(root));
   }
   if (assetsDir !== null) {
     // A push carries the prefix as archives; they are unpacked before anything resolves.
@@ -368,7 +406,7 @@ export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Prom
  * package updated in place keeps its path, and Node's module cache would keep serving the
  * code it loaded first. Null when the file cannot be stat'ed (the import then says why).
  */
-function entryStamp(file: string): number | null {
+export function entryStamp(file: string): number | null {
   try {
     return statSync(file).mtimeMs;
   } catch {
@@ -461,7 +499,7 @@ async function importPlugin(
     const builtinSpec =
       resolved.base.flat === true || resolved.base.program === true
         ? null
-        : builtinArchiveSpecInManifest(resolved.base.file, specifier);
+        : await builtinArchiveSpecInManifest(resolved.base.file, specifier);
     if (builtinSpec !== null) {
       const cached = builtinModuleCache.get(specifier);
       if (
@@ -558,7 +596,9 @@ export async function readPluginDeclaration(
   return {
     modules: [...read.plugin.modules],
     replaces: [...read.plugin.replaces],
-    builtin: resolved.base.builtin || isBuiltinStagedInManifest(resolved.base.file, specifier),
+    builtin:
+      resolved.base.builtin ||
+      (await isBuiltinStagedInPrefix(path.dirname(resolved.base.file), specifier)),
   };
 }
 
@@ -720,7 +760,7 @@ export async function loadPluginSpecifiers(
       "file" in resolved &&
       resolved.base.flat !== true &&
       resolved.base.program !== true
-        ? builtinArchiveSpecInManifest(resolved.base.file, specifier)
+        ? await builtinArchiveSpecInManifest(resolved.base.file, specifier)
         : null;
     if (
       held !== undefined &&
@@ -884,10 +924,7 @@ export async function loadRootPluginHost(
 ): Promise<PluginHost> {
   const reuse = reuseMapFrom(resources);
   const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
-  const rootBase: PluginBase = {
-    file: path.join(pluginsPrefix(root), "package.json"),
-    builtin: false,
-  };
+  const rootBase = rootPluginBase(root);
   const host = new PluginHost();
   const required = options.required ?? [];
   if (required.length > 0) {

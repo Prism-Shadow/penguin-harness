@@ -94,22 +94,15 @@ import {
   loadRootPluginHost,
   pluginBases,
   readPluginClosure,
+  readBootPlugins,
+  rememberBootPlugins,
   resolvePluginPackage,
   type PluginBase,
 } from "@prismshadow/penguin-library-plugin/loader";
 import {
-  withPluginBoot,
-  PLUGINS_LOCK_FILE,
-  PLUGINS_LOCK_VERSION,
   installActiveBuiltins,
   installBuiltinPackage,
-  readPluginsLock,
-  refreshStagedBuiltins,
-  resolvePluginsLockEntries,
-  samePluginsLock,
-  writePluginsLock,
-  type PluginsLock,
-} from "@prismshadow/penguin-library-plugin/plugins-lock";
+} from "@prismshadow/penguin-library-plugin/builtins";
 import {
   UnsatisfiedPluginsError,
   bootWithoutUnsatisfied,
@@ -439,32 +432,7 @@ function sameSpecifiers(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((name, i) => name === b[i]);
 }
 
-async function writeLockIfChanged(
-  root: string,
-  specifiers: readonly string[],
-): Promise<readonly string[]> {
-  const resolvedEntries = await resolvePluginsLockEntries(root, specifiers);
-  const nextLock: PluginsLock = { version: PLUGINS_LOCK_VERSION, plugins: resolvedEntries };
-  const current = await readPluginsLock(root);
-  if (!samePluginsLock(current, nextLock)) {
-    await writePluginsLock(root, nextLock).catch((err) => {
-      console.warn(
-        `[plugins] could not write ${PLUGINS_LOCK_FILE}: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    });
-  }
-  return resolvedEntries.map((p) => p.name);
-}
-
-/**
- * Reconciles preinstalled/system-app listings and `<root>/plugins.lock` once a module tree is
- * live (so `web.db` is never touched before `bootModules`). Returns the desired optional plugin
- * specifiers (excluding required app plugins), or null for a bare kernel.
- */
-async function reconcilePluginsLock(
-  resources: PlatformResources,
-  tree: ModuleTree | null,
-): Promise<readonly string[] | null> {
+async function listProjectPlugins(resources: PlatformResources, tree: ModuleTree | null) {
   const claim = claimHmrCapabilities(resources);
   if (claim.kind !== "claimed") return null;
   const { caps } = claim;
@@ -473,7 +441,6 @@ async function reconcilePluginsLock(
   const machineId = new MachinesRepo(caps.db).ownId();
   const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
   if (tree !== null) {
-    await refreshStagedBuiltins(caps.config.root, bases);
     const ledger = tree.api<PluginModuleRequests>(
       "PluginModuleRequestsRepo",
       "PluginModuleRequests",
@@ -498,9 +465,7 @@ async function reconcilePluginsLock(
   const desired = (await readPluginClosure(caps.config.root, machineId)).filter(
     (name) => !requiredSet.has(name),
   );
-  await installActiveBuiltins(caps.config.root, desired, bases);
-  const written = await writeLockIfChanged(caps.config.root, [...required, ...desired]);
-  return written.filter((name) => !requiredSet.has(name));
+  return { machineId, desired, root: caps.config.root, names: [...required, ...desired] };
 }
 
 function attemptedOptionalSpecifiers(resources: PlatformResources): string[] {
@@ -524,7 +489,8 @@ async function createInner(
   context: PlatformCtx,
   reassemble: (change?: ReassemblyChange) => Promise<boolean>,
   /** The slip of the push this boot belongs to (push-plugins.ts); null for every other boot. */
-  push: PushSlip | null = null,
+  push: PushSlip | null,
+  machineId: string | null,
 ): Promise<PlatformApi> {
   // The claim comes FIRST, before a single registry read is acted on, and "refused" is a
   // throw — what each outcome means and why lives on HmrClaim (capabilities.ts).
@@ -633,7 +599,7 @@ async function createInner(
   }
 
   let requiredAppPlugins: readonly string[] = [];
-  let requestedSpecifiers: string[] = [];
+
   if (caps !== null) {
     const { required, installedDir } = requiredAppPluginNames(ctx.resources);
     requiredAppPlugins = required;
@@ -663,28 +629,28 @@ async function createInner(
     const installResults = await Promise.allSettled(
       resolvedAppSources.map(({ name, dir }) =>
         installBuiltinPackage(caps.config.root, name, dir, {
-          overwriteUser: true,
+          required: true,
         }),
       ),
     );
     const failedInstall = installResults.find((r) => r.status === "rejected");
     if (failedInstall !== undefined) throw failedInstall.reason;
+  }
 
-    // Boot-time optional plugin resolution mechanically reads `<root>/plugins.lock` (TOML)
-    // without querying `web.db`, installs only active built-ins into `<root>/plugins/`, and
-    // loads both required and optional plugins strictly from `<root>/plugins/node_modules/`.
-    const lock = await readPluginsLock(caps.config.root, (line) => console.warn(line));
-    const requiredSet = new Set(requiredAppPlugins);
-    requestedSpecifiers =
-      lock !== null
-        ? lock.plugins.map((p) => p.name).filter((name) => !requiredSet.has(name))
-        : (await readPluginClosure(caps.config.root, null)).filter(
-            (name) => !requiredSet.has(name),
-          );
+  // Only cold boot needs the last selection. Live edits and restores use the Project tables.
+  const requiredSet = new Set(requiredAppPlugins);
+  const requestedSpecifiers =
+    caps === null
+      ? []
+      : (machineId === null
+          ? await readBootPlugins(caps.config.root)
+          : await readPluginClosure(caps.config.root, machineId)
+        ).filter((name) => !requiredSet.has(name));
+  if (caps !== null) {
     await installActiveBuiltins(
       caps.config.root,
       requestedSpecifiers,
-      pluginBases(caps.config.root, assetsDir),
+      pluginBases(caps.config.root, caps.hmr.assetsDir()),
     );
   }
   const plugins =
@@ -1019,19 +985,13 @@ export const platformImpl = {
     onReady?: (reload: (change?: ReassemblyChange) => Promise<boolean>) => void,
   ): Promise<PlatformApi> {
     ensurePluginPlatformPorts();
-    // Taken HERE, once: this create() is what a push boots, and only its initial boot (plus a
-    // single plugin-lock reconciliation pass if the lockfile was missing or a build added a
-    // preinstalled/system-app module) belongs to the push. Later re-assemblies have no push slip.
+    // The DB supplies the machine ID after the first tree starts.
+    let machineId: string | null = null;
     let push = takePushSlip(ctx.resources);
-    const claim = claimHmrCapabilities(ctx.resources);
-    const root = claim.kind === "claimed" ? claim.caps.config.root : null;
-    let initial = true;
+
     const innerImpl: Impl<PlatformApi, PlatformCtx> = {
-      create: (innerCtx, innerContext) => {
-        const start = () => createInner(innerCtx, innerContext, reassemble, push);
-        // Initial boot and its reconciliation share one transaction. Later swaps stand alone.
-        return initial || root === null ? start() : withPluginBoot(root, start);
-      },
+      create: (innerCtx, innerContext) =>
+        createInner(innerCtx, innerContext, reassemble, push, machineId),
     };
     let inner!: Instance<PlatformApi>;
     let op: Promise<unknown> = Promise.resolve();
@@ -1055,7 +1015,7 @@ export const platformImpl = {
         // The change is written HERE, in the queue: two edits of one Project's file never
         // interleave, and each re-assembly reads exactly what was written for it.
         await change?.write();
-        await reconcilePluginsLock(ctx.resources, inner.api.business());
+        const selection = await listProjectPlugins(ctx.resources, inner.api.business());
         swapping = true;
         try {
           const result = await upgrade({
@@ -1066,8 +1026,7 @@ export const platformImpl = {
           });
           if (result.status === "ok") {
             inner = result.instance;
-            // Refresh lock metadata if `upgrade()` staged updated required app-plugin bytes.
-            await reconcilePluginsLock(ctx.resources, null);
+            if (selection) await rememberBootPlugins(selection.root, selection.names);
             announceContributions();
             return true;
           }
@@ -1079,7 +1038,6 @@ export const platformImpl = {
             const reason =
               result.error instanceof Error ? result.error.message : String(result.error);
             await change?.undo();
-            await reconcilePluginsLock(ctx.resources, null);
             inner = await boot(innerImpl, PlatformIface, result.doc, ctx.resources);
             console.warn(
               `[platform] the App failed to boot after a plugin change; the change was undone and the previous App restored: ${reason}`,
@@ -1111,10 +1069,11 @@ export const platformImpl = {
         ctx.resources,
       );
       inner = bootInner;
-      const desired = await reconcilePluginsLock(ctx.resources, inner.api.business());
+      const selection = await listProjectPlugins(ctx.resources, inner.api.business());
+      machineId = selection?.machineId ?? null;
       if (
-        desired !== null &&
-        !sameSpecifiers(attemptedOptionalSpecifiers(ctx.resources), desired)
+        selection !== null &&
+        !sameSpecifiers(attemptedOptionalSpecifiers(ctx.resources), selection.desired)
       ) {
         const settled = await upgrade({
           current: inner,
@@ -1128,18 +1087,17 @@ export const platformImpl = {
         } else if (settled.status === "failed") {
           bootInner = null;
           throw settled.error;
-        }
+        } else throw new Error("Plugin selection was not applied");
       }
+      if (selection) await rememberBootPlugins(selection.root, selection.names);
     };
     try {
-      if (root === null) await start();
-      else await withPluginBoot(root, start);
+      await start();
     } catch (err) {
       disposeBoot();
       throw err;
     } finally {
       push = null;
-      initial = false;
     }
 
     /** The API sockets this shell serves; each call on them resolves the inner App of the moment. */
