@@ -3,14 +3,57 @@
  * implements it. The workspace-files-service module's WorkspaceFilesService implements it.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type {
-  WorkspaceFileContent,
-  WorkspaceFileReadOptions,
-  WorkspaceFileStat,
-  WorkspaceFileStream,
-  WorkspaceFilesResponse,
-  WorkspaceSearchResponse,
-} from "./types.js";
+import type { WorkspaceFilesResponse, WorkspaceSearchResponse } from "./types.js";
+
+export interface WorkspaceFileContent {
+  data: Buffer;
+  fileName: string;
+  contentType: string;
+  /**
+   * Which kind of scriptable document this is, or false. Both kinds would execute scripts if
+   * a browser rendered them as a same-origin document, but they need different inline
+   * handling: `"html"` falls back to plain text, while `"svg"` keeps its real type so an
+   * `<img>` can render it (an image never runs the SVG's scripts) and is served with a
+   * sandbox CSP so a direct navigation to it stays inert. See the file-content routes.
+   */
+  scriptable: "html" | "svg" | false;
+  /** True when a bounded preview returned only the beginning of the file. */
+  truncated?: boolean;
+  /** The file's version at the moment it was read — the service module's `fileVersion` computes it. */
+  version: string;
+}
+
+/**
+ * A file opened for a streamed download: what a read reports, minus the bytes, plus the size —
+ * all taken from one open handle, so the length a response promises and the bytes it streams
+ * describe the same file even when an Agent rewrites the path meanwhile.
+ */
+export interface WorkspaceFileStream {
+  fileName: string;
+  contentType: string;
+  /** The file's version at the moment it was opened (see WorkspaceFileContent). */
+  version: string;
+  size: number;
+  /**
+   * Streams bytes `start` to `end`, both inclusive, and closes the handle when the stream ends,
+   * fails or is cancelled. Called at most once.
+   */
+  stream(start: number, end: number): ReadableStream<Uint8Array>;
+  /** Closes the handle without streaming (a refused range). Safe to call after `stream`. */
+  close(): Promise<void>;
+}
+
+export interface WorkspaceFileReadOptions {
+  /** Return at most this many bytes. Used for bounded text previews. */
+  maxBytes?: number;
+}
+
+/** One existing file from a batch existence check, with the time it was last written. */
+export interface WorkspaceFileStat {
+  /** The path as it was asked for, not its canonical form. */
+  rel: string;
+  mtimeMs: number;
+}
 
 /** WorkspaceFiles: the mechanism WorkspaceFilesService implements. */
 @Interface()

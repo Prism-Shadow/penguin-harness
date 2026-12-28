@@ -13,18 +13,9 @@ import { createHash } from "node:crypto";
 import { ICON_CONTENT_TYPES } from "@prismshadow/penguin-core";
 import type { IconImage } from "@prismshadow/penguin-core";
 import { HttpError } from "./errors.js";
+import type { IconRef } from "./types.js";
 
-/**
- * An icon, as a listing sends one: where the server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on the server that carries the image's content
- * revision (`?rev=`). Draw it with `<img>`, or — when `tint` is set — as a CSS mask filled with
- * the text colour.
- */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
-}
+export type { IconRef };
 
 /** The headers every icon is answered with, beside its content type. */
 export const ICON_HEADERS: Readonly<Record<string, string>> = {

@@ -92,10 +92,11 @@ const machines: MachinesResponse = {
   jobs: [],
 };
 
-/** A request a test refuses: the answer's status and error code. */
+/** A request a test refuses: the answer's status, error code, and optional details. */
 interface Refusal {
   status: number;
   code: string;
+  details?: Record<string, string>;
 }
 
 export interface DraftWorld {
@@ -195,7 +196,13 @@ export function draftWorld(
   const refused = (what: "create" | "task" | "install") => {
     const refusal = refusals[what];
     refusals[what] = null;
-    return refusal === null ? null : apiError(refusal.status, refusal.code);
+    if (refusal === null) return null;
+    return refusal.details
+      ? json(
+          { error: { code: refusal.code, message: refusal.code, details: refusal.details } },
+          refusal.status,
+        )
+      : apiError(refusal.status, refusal.code);
   };
 
   const answer = async (request: FetchRequest): Promise<Response> => {

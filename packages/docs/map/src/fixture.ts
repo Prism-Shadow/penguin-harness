@@ -494,11 +494,6 @@ export const fixtureAtlas: Atlas = {
   wires: [],
   footprints: fixtureFootprints,
   lines: fixtureLines,
-  slots: [
-    { slot: "HttpModule.routes", own: 43, plugins: { storage: 1, "multimodal-tools": 1 } },
-    { slot: "PluginLibraryModule.hooks", own: 0, plugins: { goal: 1 } },
-    { slot: "WebAppModule.pages", own: 11, plugins: {} },
-  ],
   guide: [],
   budgets: [
     { key: "libraries", limit: 24, value: 24, reason: "example" },

@@ -2,13 +2,13 @@
  * Ending the streams a revoked session left open — the third layer: the SSE heartbeat that
  * puts the registry and the session check together, the catch-all for anything that drops
  * session rows without telling the registry. It runs over this server's own SSE endpoint
- * plumbing (http/sse.ts over the runtime channel), which is server-owned; the first two
- * layers, the registry and the non-renewing session check, are covered by the auth domain
- * library's own live-streams.test.ts.
+ * plumbing (http/sse.ts over the runtime channel), which is server-owned; the registry
+ * unit tests live in `library/trace/test/live-streams.test.ts` and the non-renewing session
+ * check lives in `library/auth/test/session-is-live.test.ts`.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import { LiveStreamRegistry } from "@prismshadow/penguin-library-auth/live-streams";
+import { LiveStreamRegistry } from "@prismshadow/penguin-library-trace/history-stream";
 import { Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import { sseEndpoint } from "../src/http/sse.js";
 
