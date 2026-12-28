@@ -2339,6 +2339,7 @@ export class SessionApiRoutes {
             } satisfies SessionServiceEvent),
           ),
         sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
+        inputWaiting: (sessionId) => manager.inputWaiting(sessionId),
         subagentsBelow: (row) => subagentsBelow(deletion, row),
         deletionUnderWay,
         notifyProjectUsers: (projectId, event) =>

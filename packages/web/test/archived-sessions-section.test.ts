@@ -12,7 +12,8 @@
  *   rows on screen stay as they are and both steps are off, then the next page's rows replace
  *   them, and stepping back shows the first page again.
  * - Given a row shown running, its own Delete says that the run is stopped and sends the time of
- *   its list; a chat that stayed is said in a toast, and its row stands.
+ *   its list; a chat that stayed is said in a toast, and its row stands. The same for a row with
+ *   a process left running; a delete of ticked rows asks once and names how many run something.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Fragment, createElement as h, type ReactElement } from "react";
@@ -284,5 +285,39 @@ describe("a row's own Delete", () => {
       evenInUse: true,
     });
     expect(listed(page)).toHaveLength(1);
+  });
+
+  it("says that what still runs in the background is stopped, for one row and for ticked ones", async () => {
+    const backgroundTasks = { processes: 1, subagents: 0 };
+    const rows = [
+      { ...row("l-1", "Dev server", "user"), backgroundTasks },
+      row("l-2", "Quarterly report", "user"),
+    ];
+    const sent: unknown[] = [];
+    await open(() => {
+      const serveList = serveOneGroup(rows);
+      const list = globalThis.fetch;
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).endsWith("/api/me/archived-sessions/delete")) return list(input, init);
+        sent.push(JSON.parse(String(init?.body)));
+        return json({ done: 1, missing: [] });
+      });
+      return serveList;
+    });
+    const until = "2026-10-15T10:00:00.000Z";
+    const says = (words: string) => document.body.textContent!.includes(words.trim());
+    await click(button(`${S.common.delete} · Quarterly report`));
+    expect(says(S.archivedSessions.deleteStopsBackground(1))).toBe(false);
+    await click(button(S.common.cancel));
+    await click(button(`${S.common.delete} · Dev server`));
+    expect(says(S.archivedSessions.deleteStopsBackground(1))).toBe(true);
+    await click(button(S.common.delete));
+    await waitFor(() => sent.length === 1);
+    expect(sent[0]).toEqual({ sessionIds: ["l-1"], until, stopRunning: true });
+
+    await settle();
+    for (const box of document.querySelectorAll<HTMLElement>("li input")) await click(box);
+    await click(button(S.common.delete));
+    expect(says(S.archivedSessions.deleteStopsSome(1, 2))).toBe(true);
   });
 });

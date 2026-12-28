@@ -42,7 +42,6 @@ import type {
   ArchivedSessionsQuery,
   ServerEvent,
   SessionInfo,
-  SessionStatus,
 } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
 import { isPageSource } from "@prismshadow/amsp/records";
@@ -51,6 +50,7 @@ import {
   apiErrorText,
   activityKeyOf,
   failureOf,
+  sessionBackgroundTasks,
   showDeletionLeftovers,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -113,12 +113,22 @@ const NO_ROWS: GroupRows = {
 
 /**
  * What an action acts on: some rows by id (a row's own buttons, with the machine of the group
- * they are in and, for a delete, the row's time and whether it is shown running, which the delete
- * then stops), or the selection (the bar's).
+ * they are in and, for a delete, the row's time and whether it is shown running, or with something
+ * running in the background, which the delete then stops), or the selection (the bar's).
  */
 export type ArchiveTarget =
-  | { kind: "ids"; ids: string[]; machineId?: string; until?: string; evenInUse?: true }
+  | ({ kind: "ids"; ids: string[]; machineId?: string; until?: string } & Stops)
   | { kind: "selection" };
+
+/** What a delete stops instead of keeping the Session (ArchivedSessionsBatch). */
+interface Stops {
+  evenInUse?: true;
+  stopRunning?: true;
+}
+
+/** Whether a row shows something running: a run, or what one left in the background. */
+const runsSomething = (row: SessionInfo): boolean =>
+  row.status !== "idle" || sessionBackgroundTasks(row) > 0;
 
 /** What a row on screen is known up to: used, archived or unarchived after it, a delete keeps it. */
 export function rowTime(rows: GroupRows, row: SessionInfo): string | undefined {
@@ -151,6 +161,8 @@ export interface PickedRow {
   /** When it was read, by the clock of the server it is on. */
   until: string;
   lastActiveAt: string;
+  /** Whether something ran in it then: a delete says so and stops it. */
+  runs: boolean;
 }
 
 /** What is chosen: rows one by one (by id), and groups whole (by groupKey). */
@@ -218,6 +230,17 @@ export function selectedCount(state: ArchiveState): number {
     n += Math.max(0, whole.count - whole.excluded.size);
   }
   return n;
+}
+
+/** The rows picked with something running in them that still runs: what a delete stops. */
+export function runningPicks(state: ArchiveState): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const { sessions } of state.rows.values()) {
+    for (const s of sessions) {
+      if (state.selection.picked.get(s.sessionId)?.runs && runsSomething(s)) out.add(s.sessionId);
+    }
+  }
+  return out;
 }
 
 /** Whether a row of the group `key` is chosen: picked, or in a whole group and not unticked. */
@@ -340,15 +363,18 @@ export function createArchiveStore(
       set({ rows: next });
     };
 
-    /** A loaded row's run state, redrawn where the row stands (its place is not re-sorted). */
-    const patchStatus = (sessionId: string, status: SessionStatus) => {
+    /** What runs in a loaded row, redrawn where the row stands (its place is not re-sorted). */
+    const patchRow = (
+      sessionId: string,
+      patch: Partial<Pick<SessionInfo, "status" | "backgroundTasks">>,
+    ) => {
       let next: Map<string, GroupRows> | null = null;
       for (const [key, rows] of get().rows) {
         const i = rows.sessions.findIndex((s) => s.sessionId === sessionId);
-        if (i === -1 || rows.sessions[i]!.status === status) continue;
+        if (i === -1 || rows.sessions[i]!.status === patch.status) continue;
         next ??= new Map(get().rows);
         const sessions = rows.sessions.slice();
-        sessions[i] = { ...sessions[i]!, status };
+        sessions[i] = { ...sessions[i]!, ...patch };
         next.set(key, { ...rows, sessions });
       }
       if (next !== null) set({ rows: next });
@@ -537,7 +563,7 @@ export function createArchiveStore(
     ): ArchivedSessionsBatch[] => {
       const together = new Map<
         string,
-        { ids: string[]; machineId?: string; until?: string; evenInUse?: true }
+        { ids: string[]; machineId?: string; until?: string } & Stops
       >();
       if (target.kind === "ids") {
         const { ids, machineId } = target;
@@ -548,13 +574,16 @@ export function createArchiveStore(
         );
       } else {
         const held = machinesOfHeld();
+        const running = action === "delete" ? runningPicks(get()) : undefined;
         for (const [id, row] of get().selection.picked) {
           const machineId = held.get(id);
           const until = action === "delete" ? row.until : undefined;
-          const key = `${machineId ?? ""} ${until ?? ""}`;
+          const stopRunning = running?.has(id);
+          const key = `${machineId ?? ""} ${until ?? ""} ${stopRunning ? "stop" : ""}`;
           const batch = together.get(key) ?? {
             ids: [],
             ...(until !== undefined ? { until } : {}),
+            ...(stopRunning ? { stopRunning } : {}),
             ...(machineId !== undefined ? { machineId } : {}),
           };
           batch.ids.push(id);
@@ -562,12 +591,13 @@ export function createArchiveStore(
         }
       }
       const out: ArchivedSessionsBatch[] = [];
-      for (const { ids, until, evenInUse, machineId } of together.values()) {
+      for (const { ids, until, evenInUse, stopRunning, machineId } of together.values()) {
         for (let i = 0; i < ids.length; i += BATCH_MAX) {
           out.push({
             sessionIds: ids.slice(i, i + BATCH_MAX),
             ...(until !== undefined ? { until } : {}),
             ...(evenInUse === true ? { evenInUse } : {}),
+            ...(stopRunning === true ? { stopRunning } : {}),
             ...(machineId !== undefined ? { machineId } : {}),
           });
         }
@@ -734,7 +764,11 @@ export function createArchiveStore(
           const row = rows.sessions.find((s) => s.sessionId === sessionId);
           const until = row && rowTime(rows, row);
           if (until === undefined) return;
-          next.set(sessionId, { until, lastActiveAt: row!.lastActiveAt });
+          next.set(sessionId, {
+            until,
+            lastActiveAt: row!.lastActiveAt,
+            runs: runsSomething(row!),
+          });
         }
         set({ selection: { picked: next, wholes } });
       },
@@ -785,7 +819,12 @@ export function createArchiveStore(
         // A machine's own run state arrives wrapped, and redraws its row the same way.
         const said = ev.type === "machine_event" ? ev.event : ev;
         if (said.type === "session_state") {
-          patchStatus(said.sessionId, said.state);
+          patchRow(said.sessionId, { status: said.state });
+          return;
+        }
+        if (said.type === "session_background") {
+          const { sessionId, processes, subagents } = said;
+          patchRow(sessionId, { backgroundTasks: { processes, subagents } });
           return;
         }
         if (!touchesArchive(ev) || refreshTimer !== null) return;

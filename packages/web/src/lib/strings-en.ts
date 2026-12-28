@@ -621,6 +621,14 @@ export const en: Strings = {
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
     deleteStopsRun: " It is running and will be stopped first.",
+    deleteStopsBackground: (n: number): string =>
+      n === 1
+        ? " Its background task is still running and will be stopped first."
+        : ` Its ${n} background tasks are still running and will be stopped first.`,
+    deleteStopsSome: (n: number, count: number): string =>
+      count === 1
+        ? " Something in it is still running and will be stopped first."
+        : ` Something is still running in ${n} of them and will be stopped first.`,
     deleteUnanswered: (reason: string): string =>
       `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
     kept: (n: number): string =>

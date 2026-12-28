@@ -30,6 +30,8 @@
  *   it goes out with the time its row was read, a read that shows it changed unticks it, and what
  *   the server kept is reported and stays on the page. A delete without an answer is reported as
  *   one that may still go on; one the server refused is not.
+ * - Given rows picked while something ran in them, a delete says to stop what still runs in those,
+ *   and in no other: one where something started after the pick was used since.
  * - Given a row unticked after Select all, the rest stay chosen and the action leaves that row
  *   out; Deselect all shows once every Session of the group is chosen, picked one by one or not.
  * - Given a row's own button acting on a row of a group chosen whole, the selection counts that
@@ -60,6 +62,7 @@ import {
   createArchiveStore,
   groupKey,
   rowTime,
+  runningPicks,
   isChosen,
   selectedCount,
   shownGroups,
@@ -660,6 +663,33 @@ describe("the archive page", () => {
       fetch.requests.length = 0;
       await store.getState().remove({ kind: "selection" });
       expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
+    });
+
+    it("is stopped only if something ran in it when it was picked and still does", async () => {
+      rows = run("a", "/a", 5).map((s, i) =>
+        i < 3 ? { ...s, backgroundTasks: { processes: 1, subagents: 0 } } : s,
+      );
+      rows[2] = { ...rows[2]!, backgroundTasks: undefined, status: "running" } as SessionInfo;
+      const store = createArchiveStore();
+      await store.getState().load(ALL);
+      const [server, ended, running, quiet, started] = rows.map((s) => s.sessionId);
+      for (const s of rows) {
+        store.getState().toggle(groupKey({ projectId: "p", workspace: "/a" }), s.sessionId);
+      }
+      const background = (sessionId: string, processes: number) =>
+        store
+          .getState()
+          .noteEvent({ type: "session_background", sessionId, processes, subagents: 0 });
+      background(ended!, 0);
+      background(started!, 1);
+      expect([...runningPicks(store.getState())]).toEqual([server, running]);
+      const until = asOf;
+      fetch.requests.length = 0;
+      await store.getState().remove({ kind: "selection" });
+      expect(fetch.requests.slice(0, 2).map((r) => r.body)).toEqual([
+        { sessionIds: [server, running], until, stopRunning: true },
+        { sessionIds: [ended, quiet, started], until },
+      ]);
     });
 
     it("stays when its row's own Delete was pressed on the row as it was", async () => {

@@ -1237,6 +1237,19 @@ export class SessionManager {
   }
 
   /**
+   * Whether input waits for a Session: a message being taken (its lock is held), or something
+   * queued behind a run. A run itself stamps the row as it starts, so a caller that has the time a
+   * row was read at sees it there; input that waits is seen here alone.
+   */
+  inputWaiting(sessionId: string): boolean {
+    const entry = this.entries.get(sessionId);
+    return (
+      this.locks.has(sessionId) ||
+      (entry !== undefined && (entry.queuedModel !== undefined || entry.followUps.length > 0))
+    );
+  }
+
+  /**
    * Whether any Session of the Agent is in use ({@link sessionInUse}) — one of its own, or a
    * subagent child of another Agent's Session that runs as this Agent — or the Agent is being
    * deleted. What the Agent's shared folders (its tool environments) wait on.
