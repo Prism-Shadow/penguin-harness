@@ -150,8 +150,8 @@ export class OrganizationModule {
         }
       },
       companyModeEnabled: () => this.settings.getCompanyMode(),
-      now: () => this.clock.now().getTime(),
-      log: (line: string) => this.log.line(line),
+      clock: this.clock,
+      log: (line: string) => this.log.info(line),
     };
     const orgScheduler = new OrganizationScheduler(deps);
     this.orgScheduler = orgScheduler;

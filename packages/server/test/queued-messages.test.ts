@@ -49,7 +49,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { Session, userText } from "@prismshadow/penguin-core";
+import { userText } from "@prismshadow/penguin-core";
+import type { Session } from "@prismshadow/penguin-core";
 import type {
   MessagesResponse,
   SentMessageResponse,
@@ -522,8 +523,10 @@ describe("messages no run has recorded, across the end of the server", () => {
   });
 
   it("a message keeps its row while the disk refuses the Trace that would hold it", async () => {
+    // The live Session itself: its class is the Session plugin's own copy of core's.
+    const { entries } = t.deps.manager as unknown as { entries: Map<string, { session: Session }> };
     const refused = vi
-      .spyOn(Session.prototype, "unsavedTrace")
+      .spyOn(entries.get(sid)!.session, "unsavedTrace")
       .mockReturnValue({ reason: "disk_full", since: new Date().toISOString(), records: 2 });
     await send("the next one", { queueIfBusy: true });
     answer[0]!();

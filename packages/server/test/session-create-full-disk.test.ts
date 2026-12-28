@@ -6,7 +6,7 @@
  * - Given any other error, the answer stays a 400 `session_create_failed` in core's words.
  */
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { Agent } from "@prismshadow/penguin-core";
+import type { AgentOpener } from "@prismshadow/penguin-library-session/agent";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -33,8 +33,16 @@ afterEach(() => {
 });
 
 const create = () => owner.post(`/api/projects/${PROJECT}/agents/default_agent/sessions`, MODEL);
-const refusedWith = (err: Error) =>
-  vi.spyOn(Agent.prototype, "createSession").mockRejectedValueOnce(err);
+/** The next chat's Agent, opened as ever by the Session plugin, refuses to create it. */
+const refusedWith = (err: Error) => {
+  const opener = t.deps.tree.api<AgentOpener>("AgentOpenerModule", "AgentOpener");
+  const open = opener.openExisting.bind(opener);
+  vi.spyOn(opener, "openExisting").mockImplementationOnce(async (...args) => {
+    const agent = await open(...args);
+    vi.spyOn(agent, "createSession").mockRejectedValueOnce(err);
+    return agent;
+  });
+};
 
 it("says that the disk is full, and creates the chat once there is room", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);

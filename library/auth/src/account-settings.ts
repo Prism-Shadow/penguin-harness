@@ -9,34 +9,22 @@
  */
 import { badRequest } from "@prismshadow/penguin-library-http/errors";
 import { fontName } from "./font-facts.js";
+import type {
+  BackgroundSettingsDto,
+  OwnFontDto,
+  OwnFontsDto,
+  OwnThemeColorsDto,
+  OwnThemeDto,
+} from "./types.js";
 
-/** The custom background's display settings, as the Web App stores them. */
-export interface BackgroundSettingsDto {
-  /** 0–100: how much of the page colour shows through the image. */
-  transparency: number;
-  mode: string;
-  position: string;
-  /** Which picture shows: "own" (also when absent), "none", or one of the app's by name. */
-  picture?: string;
-}
-
-/** A font of the user's own for one kind of text: a file the account keeps, or an installed one. */
-export interface OwnFontDto {
-  /** What the font is called; an installed one is found by it. */
-  name: string;
-  /** The file's id; absent for an installed font. */
-  file?: string;
-  /** The bold cut: another file's id, or the installed cut's full name. */
-  bold?: string;
-  /** One file with every weight. */
-  variable?: boolean;
-  /** 88–114: per cent of its drawn size, so its letters stand as high as the theme's. */
-  scale: number;
-}
+export type { BackgroundSettingsDto, OwnFontDto, OwnFontsDto, OwnThemeColorsDto, OwnThemeDto };
 
 /** The kinds of text a font is chosen for. */
-export const OWN_FONT_KINDS = ["latin", "cjk", "mono"] as const;
-export type OwnFontsDto = Partial<Record<(typeof OWN_FONT_KINDS)[number], OwnFontDto>>;
+export const OWN_FONT_KINDS = [
+  "latin",
+  "cjk",
+  "mono",
+] as const satisfies readonly (keyof OwnFontsDto)[];
 
 /** Preferences whose value is one token of the Web App's vocabulary. */
 const TOKEN_FIELDS = [
@@ -105,21 +93,12 @@ function parseOwnFonts(raw: unknown): OwnFontsDto {
   return fonts;
 }
 
-/** A theme of the user's own: a base theme and the few values that differ from it. No style sheet. */
-export interface OwnThemeDto {
-  id: string;
-  name: string;
-  /** The theme everything not said here comes from. */
-  base: string;
-  light: OwnThemeColorsDto;
-  dark: OwnThemeColorsDto;
-  /** 0-20 px: a card's corner, by which the others go. */
-  radius?: number;
-  spacing?: "compact" | "roomy";
-  fonts?: OwnFontsDto;
-}
-export const OWN_THEME_COLORS = ["accent", "main", "sidebar", "text"] as const;
-export type OwnThemeColorsDto = Partial<Record<(typeof OWN_THEME_COLORS)[number], string>>;
+export const OWN_THEME_COLORS = [
+  "accent",
+  "main",
+  "sidebar",
+  "text",
+] as const satisfies readonly (keyof OwnThemeColorsDto)[];
 export const OWN_THEMES_MAX = 20;
 
 const THEME_ID = /^[a-z0-9]{8}$/;

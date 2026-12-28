@@ -70,7 +70,7 @@ describe("an account's fonts", () => {
   let ben: Client;
   beforeEach(async () => {
     t = await createAuthTestApp();
-    [ann, ben] = (await Promise.all(["ann", "ben"].map((id) => provisionUser(t.app, id)))).map(
+    [ann, ben] = (await Promise.all(["ann", "ben"].map((id) => provisionUser(t, id)))).map(
       ({ cookie }) => {
         const api = apiClient(t.app, cookie);
         cookies.set(api, cookie);

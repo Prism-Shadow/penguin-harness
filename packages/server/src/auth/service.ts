@@ -7,7 +7,8 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { AuthState, Clock, Config } from "../hmr/capabilities.js";
-import type { Auth, AuthSessions, Users } from "@prismshadow/penguin-library-auth";
+import type { Auth, AuthSessions } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { AuthService, InitialProjectProvisioner } from "@prismshadow/penguin-library-auth/service";
 

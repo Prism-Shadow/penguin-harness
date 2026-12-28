@@ -9,6 +9,9 @@
  * Docs: /docs/configuration § "Schedules".
  */
 import { parse as parseToml } from "smol-toml";
+import type { ScheduleDay } from "./contract.js";
+
+export type { ScheduleDay };
 
 /** `period` lower bound: below 5 minutes is treated as an invalid file (guards against runaway high-frequency tasks). */
 export const MIN_PERIOD_MS = 5 * 60_000;
@@ -16,8 +19,15 @@ export const MIN_PERIOD_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
 
 /** The days a daily task may be kept to, as `days` writes them, from Sunday (as Date counts them). */
-export const SCHEDULE_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
-export type ScheduleDay = (typeof SCHEDULE_DAYS)[number];
+export const SCHEDULE_DAYS = [
+  "sun",
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
+] as const satisfies readonly ScheduleDay[];
 
 /** A parsed schedule definition (the filename minus `.toml` is its identity). */
 export interface ScheduleDefinition {

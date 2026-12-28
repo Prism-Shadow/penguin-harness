@@ -82,6 +82,7 @@ import type {
   PluginLibraryResponse,
   PluginReadmeResponse,
 } from "../types.js";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ModuleActor, PluginModules } from "../mechanisms.js";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -513,6 +514,7 @@ export interface PluginRoutesOptions {
   fetchImpl?: typeof fetch;
   /** The plugin library, which names the packages it lists: a shipped one it does not list is named here. */
   library?: Pick<PluginLibrary, "current">;
+  clock?: Clock;
   /** The published index as the previous App last fetched it (see PluginRegistryRoutes.park). */
   seed?: IndexSnapshot | null;
   /** Receives the published index's cache and the URL it reads, so its document can be parked with its source. */
@@ -931,6 +933,7 @@ function resolveRegistries(
       }),
       {
         mirrorsKey,
+        ...(options.clock !== undefined ? { clock: options.clock } : {}),
         // Only a snapshot the same URL and mirror policy fetched seeds this registry: a parked
         // document without its URL (v1 park) or from a changed mirror policy seeds nothing.
         seed: useSeed

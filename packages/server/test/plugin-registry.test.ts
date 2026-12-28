@@ -766,7 +766,10 @@ describe("cachedRegistry", () => {
   it("fetches once per TTL, one fetch for concurrent callers, and again after it lapses", async () => {
     const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
     let clock = 1_000;
-    const cached = cachedRegistry(registry, { ttlMs: 60_000, now: () => clock });
+    const cached = cachedRegistry(registry, {
+      ttlMs: 60_000,
+      clock: { now: () => new Date(clock) },
+    });
     // Four tabs opening the page at once must be one request, not four.
     await Promise.all([cached.index(), cached.index(), cached.index(), cached.index()]);
     clock += 59_999;
@@ -781,7 +784,11 @@ describe("cachedRegistry", () => {
     const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
     state.fail = "network down";
     let clock = 0;
-    const cached = cachedRegistry(registry, { ttlMs: 10, retryMs: 50, now: () => clock });
+    const cached = cachedRegistry(registry, {
+      ttlMs: 10,
+      retryMs: 50,
+      clock: { now: () => new Date(clock) },
+    });
     await expect(cached.index()).rejects.toThrow(/network down/);
     // The failed attempt is not cached as a good one.
     state.fail = null;
@@ -813,7 +820,7 @@ describe("cachedRegistry", () => {
     };
     const cached = cachedRegistry(slow, {
       ttlMs: 10,
-      now: () => 100,
+      clock: { now: () => new Date(100) },
       seed: { at: 0, entries: [VALID_ENTRY] },
     });
     // The refresh has not answered, and the read does not wait for it.
@@ -828,7 +835,10 @@ describe("cachedRegistry", () => {
     const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
     state.fail = "network down";
     let clock = 0;
-    const cached = cachedRegistry(registry, { retryMs: 60_000, now: () => clock });
+    const cached = cachedRegistry(registry, {
+      retryMs: 60_000,
+      clock: { now: () => new Date(clock) },
+    });
     await expect(cached.index()).rejects.toThrow(/network down/);
     state.fail = null;
     clock += 59_999;
@@ -842,7 +852,7 @@ describe("cachedRegistry", () => {
   it("fetches again at once after a person asked to", async () => {
     const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
     state.fail = "network down";
-    const cached = cachedRegistry(registry, { retryMs: 60_000, now: () => 0 });
+    const cached = cachedRegistry(registry, { retryMs: 60_000, clock: { now: () => new Date(0) } });
     await expect(cached.index()).rejects.toThrow(/network down/);
     state.fail = null;
     cached.askAgain?.();
@@ -855,7 +865,11 @@ describe("cachedRegistry", () => {
     state.fail = "network down";
     const seed = { at: 0, entries: [VALID_ENTRY] };
     let clock = 5;
-    const cached = cachedRegistry(registry, { ttlMs: 10, now: () => clock, seed });
+    const cached = cachedRegistry(registry, {
+      ttlMs: 10,
+      clock: { now: () => new Date(clock) },
+      seed,
+    });
     // Within the TTL the seed is served without a fetch; past it a failed refresh falls back to it.
     expect(await cached.index()).toEqual([VALID_ENTRY]);
     expect(state.calls).toBe(0);

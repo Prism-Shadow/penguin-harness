@@ -629,6 +629,21 @@ describe("Writer", () => {
       expect(await letters(second.currentPath())).toBe("abcdefghijk");
     });
 
+    it("another copy of this package in the process settles it and waits for it too", async () => {
+      // The Session plugin bundles core, and the host that deletes or loads a Session has its own.
+      vi.resetModules();
+      const host = await import("../src/trace/index.js");
+      expect(host.settleTrace).not.toBe(settleTrace);
+      const writer = newWriter();
+      await writer.write(assistantText("a"));
+      const disk = await refusingDisk("ENOSPC", 1000);
+      await writer.write(assistantText(`b${"x".repeat(2000)}`));
+      expect(await host.settleTrace(tracesDir, SESSION_ID)).toBe(false);
+      disk.free();
+      expect(await host.settleTrace(tracesDir, SESSION_ID)).toBe(true);
+      expect(await letters(writer.currentPath())).toBe("ab");
+    });
+
     it("whatever the disk takes is there from then on, in order, through refusals of every kind", async () => {
       const proto = await fileHandleProto(tracesDir);
       const real = { write: proto.write, truncate: proto.truncate };

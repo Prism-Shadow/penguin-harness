@@ -55,6 +55,7 @@ export type {
   RunStart,
   RuntimeEntry,
   RuntimeSession,
+  RuntimeSubagentResolution,
   SessionBackgroundTasks,
   SessionUnsaved,
   SwitchModelOpts,

@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type {
   GitCommitInput,
   GitEngine,
@@ -147,7 +148,7 @@ const writing = new Map<string, Promise<unknown>>();
 
 export class AgentStateRepo {
   private readonly gitdir: string;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly log: (line: string) => void;
   private readonly limit: number;
   private readonly walk: number;
@@ -159,14 +160,14 @@ export class AgentStateRepo {
 
   constructor(opts: {
     gitdir: string;
-    now: () => Date;
+    clock?: Clock;
     log: (line: string) => void;
     caps?: { versions?: number; commits?: number };
     engine: GitEngine;
     identity?: IdentitySources;
   }) {
     this.gitdir = path.resolve(opts.gitdir);
-    this.now = opts.now;
+    this.clock = opts.clock ?? systemClock;
     this.log = opts.log;
     this.limit = opts.caps?.versions ?? HISTORY_LIMIT;
     this.walk = opts.caps?.commits ?? HISTORY_WALK;
@@ -217,7 +218,7 @@ export class AgentStateRepo {
                 rel,
                 kept.map((f) => ({ rel: f.rel, source: { kind: "bytes" as const, body: f.body } })),
                 subject,
-                opts.at ?? this.now(),
+                opts.at ?? this.clock.now(),
                 opts.by,
               ),
             );
@@ -245,7 +246,7 @@ export class AgentStateRepo {
           const listed = await repo.listTree(head.commit, rel);
           if (listed === null) return;
           try {
-            await repo.commit(this.commitOf(head, rel, null, subject, this.now(), opts.by));
+            await repo.commit(this.commitOf(head, rel, null, subject, this.clock.now(), opts.by));
             return;
           } catch (err) {
             if ((err as { code?: unknown })?.code === "CAS_CONFLICT" && attempt < 7) continue;
@@ -403,7 +404,7 @@ export class AgentStateRepo {
    */
   private async create(): Promise<void> {
     const staging = `${path.basename(this.gitdir)}.penguin-tmp`;
-    await removeLeftovers(path.dirname(this.gitdir), staging, this.now().getTime());
+    await removeLeftovers(path.dirname(this.gitdir), staging, this.clock.now().getTime());
     const made = await fs.promises.mkdtemp(path.join(path.dirname(this.gitdir), staging));
     await fs.promises.mkdir(path.join(made, "objects", "info"), { recursive: true });
     await fs.promises.mkdir(path.join(made, "objects", "pack"), { recursive: true });

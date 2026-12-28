@@ -41,6 +41,10 @@
       "types": "./dist/trace.d.ts",
       "import": "./dist/trace.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
@@ -144,12 +148,14 @@
     "build": "tsup"
   },
   "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
-    "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
+    "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "hono": "^4.13.24",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

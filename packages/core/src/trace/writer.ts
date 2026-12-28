@@ -75,11 +75,22 @@ interface Tail {
   torn: boolean;
 }
 
-/** Each Session's last file operation, by folder and Session: bringing a record in replaces the file, which no other append may cross. */
-const chains = new Map<string, Promise<void>>();
+interface WriterState {
+  /** Each Session's last file operation, by folder and Session: bringing a record in replaces the file, which no other append may cross. */
+  chains: Map<string, Promise<void>>;
+  /** Writers whose files lack records, by folder and Session (see `settleTrace` and `forgetTraces`). */
+  lacking: Map<string, Pick<Writer, "saveUnsaved" | "forget">>;
+}
 
-/** Writers whose files lack records, by folder and Session (see `settleTrace` and `forgetTraces`). */
-const lacking = new Map<string, Writer>();
+const WRITER_STATE = Symbol.for("@prismshadow/penguin-core/trace:writers");
+
+/**
+ * One for the process, not one for each copy of this package in it: a Session's Writer lives in the
+ * copy that the Session plugin bundles, and the host settles and forgets Traces from its own.
+ */
+const { chains, lacking } = ((globalThis as Record<symbol, WriterState | undefined>)[
+  WRITER_STATE
+] ??= { chains: new Map(), lacking: new Map() });
 
 /**
  * Brings in what an earlier writer of this Session still holds in memory. False when the disk goes

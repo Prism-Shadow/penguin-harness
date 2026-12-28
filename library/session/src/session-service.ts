@@ -21,19 +21,16 @@ import type { SessionSource } from "@prismshadow/amsp";
 import fs from "node:fs/promises";
 import {
   agentsDir,
+  createSessionErrorModelId,
+  isInvalidAgentConfigError,
+  isNoDefaultModelError,
+  isProjectConfigReadError,
   isSessionMeta,
   listProjectDirs,
   isSystemAgent,
   normalizeSessionSource,
 } from "@prismshadow/penguin-core";
-import type {
-  AgentAssembly,
-  ControlEnvContext,
-  ProxyEnvPolicy,
-  SpawnConfiner,
-  ThinkingLevelName,
-  createAgent,
-} from "@prismshadow/penguin-core";
+import type { ProjectConfig, ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { SandboxDimension, SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import {
   HttpError,
@@ -77,6 +74,18 @@ import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/wo
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
 import { stricterApproval, stricterSandbox } from "./starting-permission.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
+import { isAgentNotFoundError, type SessionCreator } from "./agent.js";
+
+/** Actionable host error for a damaged Agent `agent_state/system_config.yaml`, without internal paths. */
+export function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
+  return new HttpError(
+    409,
+    "invalid_agent_config",
+    `Agent config is invalid or corrupted for ${projectId}/${agentId}. Repair agent_state/system_config.yaml and try again.`,
+    undefined,
+    { projectId, agentId },
+  );
+}
 
 /** A stored policy's network level as the composer names it. */
 function networkOf(policy: SandboxSettings): SessionSandbox["network"] {
@@ -235,36 +244,23 @@ export interface SessionServiceDeps {
   root: string;
   sessions: SessionIndex;
   /**
-   * The host's Agent factory, injected by the assembly: the host's core instance owns the
-   * plugin library a hot-pushed platform configures — a library-bundled core would initialize
-   * a default Agent without one from its own unconfigured defaults.
+   * Opens an existing Agent via the host-bound `AgentOpener` plugin capability. `onConfig` is told
+   * the Project config that core's one read of it brings, before the Session is there.
    */
-  createAgent: typeof createAgent;
+  openAgent: (
+    projectId: string,
+    agentId: string,
+    onConfig?: (config: Pick<ProjectConfig, "default_chat">) => void,
+  ) => Promise<SessionCreator>;
   manager: SessionRuntimes;
-  projectConfig: SessionDefaultModel & SessionChatDefaults;
+  /** What a Project pins for its new chats. The default model is core's to resolve, on its one read of the config. */
+  projectConfig: SessionChatDefaults & Partial<SessionDefaultModel>;
   /** In-process origin registry derived from session_meta (the DB stores no source column). */
   sources: SessionOrigins;
   /** Trace-file index: discovery / adoption / stats serve from it (mtime-gated reconciler; no per-request walks). */
   traceIndex: TraceIndex;
   /** The index rows themselves (files and sessions), for the reads the service does directly. */
   traceStore: TraceIndexStore;
-  /**
-   * Admin proxy-settings threading (same getter the session loader passes, see
-   * createCoreSessionLoader): the runtime created here is adopted by the manager and
-   * runs the Session's first Task, so it needs the command-subprocess proxy policy too.
-   */
-  proxyEnv?: () => ProxyEnvPolicy | null;
-  /**
-   * Harness-control env threading (same policy the session loader passes): the server's
-   * API URL/token plus the Session coordinates, injected into command subprocesses so
-   * agents can drive the harness back through the CLI/API.
-   */
-  controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
-  /**
-   * PATH threading (same getter the session loader passes): the shim directory holding
-   * this harness's own `penguin`, put in front of every command an Agent runs.
-   */
-  pathPrepend?: () => string[];
   /**
    * Tells every user of a Project that a Session now exists. The list only ever learns
    * about rows it did not create itself from this: a Session started by the CLI, by
@@ -292,12 +288,8 @@ export interface SessionServiceDeps {
    */
   orgIdOfSession?: (sessionId: string) => string | undefined;
   orgIdsOfProject?: (projectId: string) => ReadonlyMap<string, string>;
-  /** Spawn-confinement getter (the sandbox module's), forwarded into core beside proxyEnv. */
-  confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   /** The server's Sandbox settings: what a new Session's policy is snapshotted from. */
   sandboxDefaults?: () => SandboxSettings;
-  /** Host-owned model-request hooks, forwarded to core for every Session LLM. */
-  assembly?: AgentAssembly;
   /** The dimensions the mounted sandbox backends implement between them (none when absent). */
   sandboxDimensions?: () => readonly SandboxDimension[];
   /** The enabled sandbox backends that failed to load or failed their check, with why. */
@@ -373,14 +365,15 @@ export class SessionService {
    * is there to answer an ask a pin or a preset might bring. The other unattended creators — a
    * scheduled run, a workbench — pass `allow-all` themselves (scheduler.ts, workbenches/service.ts).
    */
-  private async startApproval(args: {
-    projectId: string;
-    approvalMode?: ApprovalMode;
-    client?: string;
-  }): Promise<ApprovalMode> {
+  private async startApproval(
+    args: { projectId: string; approvalMode?: ApprovalMode; client?: string },
+    config?: Pick<ProjectConfig, "default_chat">,
+  ): Promise<ApprovalMode> {
     if (args.approvalMode !== undefined) return args.approvalMode;
     if (args.client === "org") return "allow-all";
-    const pinned = (await this.deps.projectConfig.getChatDefaults(args.projectId)).approvalMode;
+    const pinned = config
+      ? config.default_chat?.approval_mode
+      : (await this.deps.projectConfig.getChatDefaults(args.projectId)).approvalMode;
     return pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
   }
 
@@ -926,55 +919,60 @@ export class SessionService {
       args.projectId,
       args.agentId,
     );
-    // Checked before anything is created: a refused pick, or a pin that cannot be read, must not
-    // leave a Session behind.
+    // Checked before anything is created: a refused pick must not leave a Session behind.
     const sandbox = this.snapshotSandbox(args);
-    const approvalMode = stricterApproval(
-      await this.startApproval(args),
-      args.noLooserThan?.approvalMode,
-    );
-    let modelId: string;
-    let provider: string;
-    if (args.modelId !== undefined && args.provider !== undefined) {
-      modelId = args.modelId;
-      provider = args.provider;
-    } else {
-      // The guard above leaves only "both omitted" here: fall back to the Project default.
-      const def = await this.deps.projectConfig.getDefaultModelRef(args.projectId);
-      if (def === undefined) {
-        throw new HttpError(400, "no_default_model", NO_DEFAULT_MODEL_MESSAGE);
+    const explicitModel =
+      args.modelId !== undefined && args.provider !== undefined
+        ? { modelId: args.modelId, provider: args.provider }
+        : {};
+    // Opening the Agent never initializes a missing Agent as a side effect, and
+    // `agent.createSession` reads ProjectConfig once to resolve the default model (when omitted),
+    // validate the entry, record model-config changes, and build runtime policy.
+    // The pinned approval mode comes from that same read, and a config that cannot be read creates
+    // no Session.
+    let config: Pick<ProjectConfig, "default_chat"> | undefined;
+    let agent;
+    try {
+      agent = await this.deps.openAgent(args.projectId, args.agentId, (read) => {
+        config = read;
+      });
+    } catch (err) {
+      if (isAgentNotFoundError(err)) {
+        throw new HttpError(
+          404,
+          "agent_not_found",
+          `Agent does not exist: ${args.projectId}/${args.agentId}.`,
+        );
       }
-      modelId = def.model_id;
-      provider = def.provider;
+      if (isInvalidAgentConfigError(err)) {
+        throw invalidAgentConfigError(args.projectId, args.agentId);
+      }
+      throw err;
     }
-    // The runtime adopted below is built on the config as of this look, so a later edit is
-    // told apart from it (see noticeModelConfigEdit).
-    await this.deps.manager.noticeModelConfigEdit(args.projectId);
-    const agent = await this.deps.createAgent({
-      root: this.deps.root,
-      projectId: args.projectId,
-      agentId: args.agentId,
-      ...(this.deps.proxyEnv ? { proxyEnv: this.deps.proxyEnv } : {}),
-      ...(this.deps.controlEnv ? { controlEnv: this.deps.controlEnv } : {}),
-      ...(this.deps.pathPrepend ? { pathPrepend: this.deps.pathPrepend } : {}),
-      ...(this.deps.confineSpawn ? { confineSpawn: this.deps.confineSpawn } : {}),
-      ...(this.deps.assembly ? { assembly: this.deps.assembly } : {}),
-    });
     let session;
     try {
       session = await agent.createSession({
-        modelId,
-        provider,
+        ...explicitModel,
         ...(args.workspace !== undefined ? { workspaceDir: args.workspace } : {}),
         ...(args.thinkingLevel !== undefined ? { thinkingLevel: args.thinkingLevel } : {}),
         // The source is recorded in core session_meta (Trace); the index row stores none.
         ...(args.source !== undefined ? { source: args.source } : {}),
       });
     } catch (err) {
+      // Preserve actual ProjectConfig read failures; map domain errors to their HTTP codes.
+      if (isProjectConfigReadError(err)) throw err;
+      if (isInvalidAgentConfigError(err)) {
+        throw invalidAgentConfigError(args.projectId, args.agentId);
+      }
+      if (isNoDefaultModelError(err)) {
+        throw new HttpError(400, "no_default_model", NO_DEFAULT_MODEL_MESSAGE);
+      }
       // A missing credential is its own category (the frontend shows localized text
       // by code); other core errors (the pair naming no configured entry, Workspace
       // not existing, etc.) are collapsed to 400 — the guard already blocks most cases.
-      if (isMissingCredential(err)) throw modelCredentialMissing(modelId);
+      if (isMissingCredential(err)) {
+        throw modelCredentialMissing(args.modelId ?? createSessionErrorModelId(err) ?? "");
+      }
       // Nothing is wrong with the request: `handleError` says what is.
       if (isDiskFull(err)) throw err;
       throw new HttpError(
@@ -983,6 +981,10 @@ export class SessionService {
         err instanceof Error ? err.message : String(err),
       );
     }
+    const approvalMode = stricterApproval(
+      await this.startApproval(args, config),
+      args.noLooserThan?.approvalMode,
+    );
     // The source is read from the just-created core Session's session_meta (the single
     // source of truth) rather than echoing args.source back: what the registry serves is
     // exactly what the Trace will record.

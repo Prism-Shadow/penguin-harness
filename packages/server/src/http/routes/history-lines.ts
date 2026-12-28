@@ -53,7 +53,7 @@ export class HistoryLinesRoutes {
       manager: this.manager,
       channels: this.channels,
       workspaceFiles: this.workspaceFiles,
-      log: (line) => this.log.line(line),
+      log: (line) => this.log.info(line),
     });
   }
 }

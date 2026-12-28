@@ -122,7 +122,7 @@ describe("ModelBalances", () => {
         calls += 1;
         return json(200, TOKENDANCE_REPLY);
       },
-      now: () => now,
+      clock: { now: () => new Date(now) },
     });
     await balances.read("p1", "tokendance");
     now += BALANCE_CACHE_MS - 1;
@@ -172,7 +172,7 @@ describe("ModelBalances", () => {
         asked.push(groupKey);
         return json(200, TOKENDANCE_REPLY);
       },
-      now: () => now,
+      clock: { now: () => new Date(now) },
     });
     const first = await balances.read("p1", "tokendance");
     const second = await balances.read("p1", "tokendance");

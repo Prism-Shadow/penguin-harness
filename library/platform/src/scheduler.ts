@@ -53,7 +53,8 @@ import type {
 import { Component, Interface, Opaque, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
-import type { Channels, Clock, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type {
   Schedules,
   Scheduling,

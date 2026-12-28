@@ -698,33 +698,49 @@ export function keyStatusNote(row: RowState, group?: ProviderConnectionDto): str
   return undefined;
 }
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/** Earliest UTC instant after `nowMs` when any fixed-offset zone in `offsets` crosses an hour. */
+function nextScheduleHourMs(offsets: readonly number[], nowMs: number): number {
+  return Math.min(
+    ...offsets.map(
+      (m) => (Math.floor((nowMs + m * MINUTE_MS) / HOUR_MS) + 1) * HOUR_MS - m * MINUTE_MS,
+    ),
+  );
+}
+
 /**
- * A counter that advances on every clock hour, for prices that change with the time of day.
- *
- * DeepSeek's off-peak rate starts and ends on the hour, and every window a catalog schedule can
- * express is hour-aligned, so waking once an hour is enough to keep a card honest — a page left
- * open at 08:59 would otherwise still be promising half price at 09:05. It re-aims at the next
- * hour each time rather than running on a fixed interval, so it neither drifts nor fires 60
- * times to catch one transition.
+ * Shared epoch-ms reading advancing on each active schedule's fixed-offset hour (`OffPeakDiscount`)
+ * and on visible tab return, so card prices, discount badges, and price sorting share one instant.
+ * Attaches no timer or listeners when no loaded row carries a schedule.
  */
-function useHourTick(): number {
-  const [tick, setTick] = useState(0);
+function useHourTick(scheduleOffsetsKey: string): number {
+  const [at, setAt] = useState(() => Date.now());
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const schedule = (): void => {
-      const now = new Date();
-      const next = new Date(now);
-      next.setMinutes(0, 0, 0);
-      next.setHours(next.getHours() + 1);
-      timer = setTimeout(() => {
-        setTick((n) => n + 1);
-        schedule();
-      }, next.getTime() - now.getTime());
+    if (!scheduleOffsetsKey) return;
+    const offsets = scheduleOffsetsKey.split(",").map(Number);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = (): void => {
+      clearTimeout(timer);
+      const nowMs = Date.now();
+      const next = nextScheduleHourMs(offsets, nowMs);
+      setAt((prev) => (nextScheduleHourMs(offsets, prev) === next ? prev : nowMs));
+      timer = setTimeout(arm, Math.max(1, next - nowMs));
     };
-    schedule();
-    return () => clearTimeout(timer);
-  }, []);
-  return tick;
+    const onReturn = (): void => {
+      if (document.visibilityState === "visible") arm();
+    };
+    arm();
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
+  }, [scheduleOffsetsKey]);
+  return at;
 }
 
 /**
@@ -1113,7 +1129,16 @@ export function ModelsPage() {
    */
   /** Undefined until the totals are read, and where they can't be: a model without a figure then isn't one that never ran. */
   const [usedTokens, setUsedTokens] = useState<Map<string, number>>();
-  const hourTick = useHourTick();
+  const scheduleOffsetsKey = useMemo(() => {
+    if (rows === null) return "";
+    const offsets = new Set<number>();
+    for (const row of rows) {
+      const schedule = row.offPeak ?? catalogEntryFor(row.provider, row.modelId)?.offPeakDiscount;
+      if (schedule !== undefined) offsets.add(schedule.utcOffsetMinutes);
+    }
+    return [...offsets].sort((a, b) => a - b).join(",");
+  }, [rows]);
+  const hourTick = useHourTick(scheduleOffsetsKey);
 
   /** Takes in a table the server answered with: the rows, the groups' connections, the two refs. */
   /** While this page says that the table changed, so that it doesn't read it again itself. */
@@ -1285,7 +1310,7 @@ export function ModelsPage() {
               (id) => id === "custom" || (isOwner && isModelGroupPinned(id, groupPins)),
             ),
             groupSorts,
-            new Date(),
+            new Date(hourTick),
             locale,
           )
         : [],

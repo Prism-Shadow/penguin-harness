@@ -10,7 +10,7 @@
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -19,7 +19,7 @@ import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { historyRoutes } from "@prismshadow/penguin-library-trace/routes";
-import type { Channels } from "../../hmr/capabilities.js";
+import type { Channels, Clock } from "../../hmr/capabilities.js";
 import { streamRevocation } from "../sse.js";
 
 @Component({
@@ -43,6 +43,7 @@ export class HistoryRoutes {
   @Use() private readonly manager!: ManagerIface;
   @Use() private readonly channels!: Channels;
   @Use() private readonly workspaceFiles!: WorkspaceFiles;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly auth!: Auth;
   @Bind("HistoryRoutes.routes") routes!: Hono<AppEnv>;
@@ -54,6 +55,7 @@ export class HistoryRoutes {
       manager: this.manager,
       channels: this.channels,
       workspaceFiles: this.workspaceFiles,
+      clock: this.clock,
       revocation:
         this.liveStreams !== undefined && this.auth !== undefined
           ? (c, user) =>

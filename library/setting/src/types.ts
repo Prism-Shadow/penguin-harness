@@ -1,18 +1,8 @@
 /**
- * The API vocabulary of the setting domain: the theme-pack picker's DTOs, the account's
- * keyboard-shortcut overrides, and the desktop shell relay's wire shapes (the updater
- * snapshot and commands, the tray, the folder-access handshake, the host commands).
- *
- * The server's `api/types.ts` re-exports these so the Web App keeps reading them from the
- * server's own `/api` surface.
+ * Browser-safe wire DTOs and shared constants for `@prismshadow/penguin-library-setting`.
  */
-
-/**
- * The Web App's files this server serves: the built-in theme packs travel inside them.
- * The shape lives on the server's UI-runtime holder (workbenches/ui-runtime.ts) — declared
- * here structurally so the theme store needs no import from the server.
- */
-export type WebFiles = { kind: "mem"; files: Map<string, Buffer> } | { kind: "dir"; dir: string };
+import type { HarnessHistory, VersionReport } from "@prismshadow/penguin-core";
+import type { IfacesDiff } from "@prismshadow/penguin-hmr";
 
 // ---------------------------------------------------------------------------
 // Theme packs (per server: an admin imports, every account picks; PRFC-0026)
@@ -622,3 +612,158 @@ export interface ProxyProbeDto extends ProxyProbeTargetDto {
 export interface ProxyProbeResponse {
   probe: ProxyProbeDto;
 }
+
+// ---------------------------------------------------------------------------
+// Install identity, languages, start-page contributions, and version/update
+// ---------------------------------------------------------------------------
+
+/** GET /api/install — opaque per-data-root id (null when unreadable/unwritable). */
+export interface InstallResponse {
+  installId: string | null;
+}
+
+/** One language a plugin contributes, as the listing reports it. */
+export interface LanguageSummary {
+  /** Canonical id: the fence info string, and the id both endpoints address. */
+  id: string;
+  displayName: string;
+  /** Alternative fence info strings, needed BEFORE the grammar loads. */
+  aliases?: string[];
+  /** File extensions without the dot, for the Workspace file viewer. */
+  extensions?: string[];
+}
+
+/** GET /api/languages: every language this App's plugins contributed, by id. */
+export interface LanguageIndexResponse {
+  languages: LanguageSummary[];
+}
+
+/** One contribution to a web slot: its id, the contributing module, and the slot's data. */
+export interface WebContribution {
+  id: string;
+  from: string;
+  [key: string]: unknown;
+}
+
+/** The data of one `StartPageModule.metrics` contribution. */
+export type StartMetricData = {
+  key: string;
+  title: string;
+  titleZh?: string;
+  icon?: string;
+  order: number;
+  value: number;
+  app?: string;
+};
+
+/** A start-page count as GET /api/contributions answers it. */
+export type StartMetricContribution = WebContribution & StartMetricData;
+
+/** How the web app draws a contributed surface: in an iframe of a document the contributing module serves. */
+export type RendererRef = { iframe: { src: string; namespace: string } };
+
+/** The data of one `WebModule.pages` contribution. */
+export type WebPageData = {
+  key: string;
+  path: string;
+  nav: "main" | "org" | "none";
+  admin: boolean;
+  renderer: RendererRef;
+  parent?: string;
+  title?: string;
+  titleZh?: string;
+  icon?: string;
+  app?: { order: number };
+};
+
+/** A page contribution as GET /api/contributions answers it. */
+export type WebPageContribution = WebContribution & WebPageData;
+
+/** The data of one `WebModule.pageRemovals` contribution. */
+export type WebPageRemovalData = {
+  key: string;
+};
+
+/** A page removal as GET /api/contributions answers it. */
+export type WebPageRemovalContribution = WebContribution & WebPageRemovalData;
+
+/** GET /api/contributions: the contributions this generation of the App runs, by slot. */
+export interface ContributionsResponse {
+  pages: WebPageContribution[];
+  pageRemovals: WebPageRemovalContribution[];
+  agentTabs: WebContribution[];
+  sessionTabs: WebContribution[];
+  /** The server modules plugins provide that this generation runs, by name. */
+  modules?: string[];
+  /** The start page's contributed counts; this server always sends the list, an older one none. */
+  startMetrics?: StartMetricContribution[];
+}
+
+/** GET /api/version: the running build's identity plus this root's pushed harness. */
+export type VersionResponse = VersionReport;
+
+/** GET /api/version/history: the harness versions this data root has committed, newest first. */
+export type VersionHistoryResponse = HarnessHistory;
+
+/** POST /api/version/history/rollback `{ id }`: the push back has started; the swap follows. */
+export interface VersionRollbackResponse {
+  started: true;
+  id: string;
+}
+
+/** GET /api/version/history/diff?from=&to=: what changed between two stored interface tables. */
+export type VersionHistoryDiffResponse = IfacesDiff;
+
+/** GET /api/version/update-check: newest published release vs the running version. */
+export interface UpdateCheckResponse {
+  currentVersion: string;
+  buildDate: string | null;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string | null;
+  publishedAt: string | null;
+  checkedAt: string;
+  disabled?: true;
+  error?: "network" | "rate_limited" | "bad_response";
+}
+
+/** The outcome of one self-update run (`penguin update --yes` on the server host). */
+export interface UpdateRunResponse {
+  status: "updated" | "failed" | "unsupported";
+  reason?: "not_launched_via_cli";
+  output: string;
+  needsRestart: boolean;
+}
+
+/** Where a running self-update is. */
+export type UpdateJobPhase = "resolving" | "downloading" | "installing";
+
+/** GET / POST /api/version/update (admin only): the self-update job. */
+export interface UpdateJobStatus {
+  state: "idle" | "running" | "done";
+  targetVersion: string | null;
+  phase?: UpdateJobPhase;
+  percent?: number | null;
+  output: string;
+  result?: UpdateRunResponse;
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+/** POST /api/version/restart (admin only). */
+export interface RestartResponse {
+  restarting: boolean;
+  reason?: "no_supervisor";
+}
+
+/**
+ * English fragments of the CLI's `penguin update` refusals (packages/cli/src/i18n.ts
+ * `update.*`), one per refusal reason: a clean exit whose output carries one is "unsupported".
+ */
+export const UPDATE_REFUSAL_MARKERS: readonly string[] = [
+  "runs from a source checkout", // sourceCheckout
+  "Cannot tell how this penguin was installed", // unknownInstall
+  "could not be identified", // npmUnknownManager
+  "does not run on Windows", // windowsUnsupported
+  "cannot run your package manager for you", // windowsGlobalInstall
+];

@@ -20,6 +20,7 @@
  * event hub directly; the rows and the listing writes use the sessions library's own shapes
  * (type-only imports through the tsconfig source mapping, no runtime dependency).
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { SessionIndex, SessionServiceEvent } from "@prismshadow/penguin-library-session";
 import type {
   SessionsArchiveCount,
@@ -42,7 +43,7 @@ export interface WorkspaceRowsDeps {
   /** One Agent's active rows, classified as the Session list classifies them for `view`. */
   activeRows(projectId: string, agentId: string, view: ListingView): Promise<SessionRow[]>;
   /** The clock the count's time and the archive mark are read from (tests pin it). */
-  now?: () => string;
+  clock?: Clock;
 }
 
 /** What counting one reaches besides. */
@@ -57,7 +58,7 @@ export interface WorkspaceArchiveDeps extends WorkspaceRowsDeps {
   notifyProjectUsers(projectId: string, event: SessionServiceEvent): void;
 }
 
-const nowOf = (deps: WorkspaceRowsDeps): string => deps.now?.() ?? new Date().toISOString();
+const nowOf = (deps: WorkspaceRowsDeps): string => (deps.clock ?? systemClock).now().toISOString();
 
 /** The active rows of one Workspace group, of every Agent of the Project. */
 async function groupRows(

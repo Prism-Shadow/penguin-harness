@@ -88,7 +88,7 @@ export class AdminPluginRoutes {
           manager.invalidateAgentRuntimes(projectId, agentId);
           changed(projectId, agentId);
         },
-        log: (line) => log.line(line),
+        log: (line) => log.info(line),
       }),
     );
   }

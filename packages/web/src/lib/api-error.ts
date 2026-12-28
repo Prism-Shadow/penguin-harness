@@ -34,6 +34,11 @@ export function apiErrorText(err: unknown, ctx?: { modelId?: string }): string {
   if (err.code === "model_credential_missing") {
     return ctx?.modelId ? S.errors.modelCredentialMissing(ctx.modelId) : err.message;
   }
+  if (err.code === "invalid_agent_config") {
+    return err.details?.agentId
+      ? S.errors.invalidAgentConfig(err.details.agentId)
+      : S.errors.byCode.invalid_agent_config;
+  }
   if (err.code === "no_default_model") return S.errors.noDefaultModel;
   if (err.code === "project_config_unreadable" && err.details !== undefined) {
     return S.errors.projectConfigUnreadable(err.details.file ?? "", err.details.line ?? "");

@@ -10,8 +10,8 @@
  * has one price. One billed by the character or byte, the hour of audio or the picture says so after it.
  */
 import type { ReactNode } from "react";
-import { S } from "@prismshadow/penguin-web/internal";
 import {
+  S,
   cardPriceSlot,
   discountedPrice,
   isFreeModel,
@@ -62,8 +62,12 @@ export interface RowPrice {
   note?: string | undefined;
 }
 
-/** A row's price, "free", or undefined where none is stored. */
-export function rowPrice(row: RowState, currency: Currency): RowPrice | "free" | undefined {
+/** A row's price at `now`, "free", or undefined where none is stored. */
+export function rowPrice(
+  row: RowState,
+  currency: Currency,
+  now: Date = new Date(),
+): RowPrice | "free" | undefined {
   if (isFreeModel(row)) return "free";
   if (!row.cacheRead && !row.cacheWrite && !row.output) return undefined;
   const byHeading = PRICED_BY[modelKind(row)];
@@ -87,7 +91,7 @@ export function rowPrice(row: RowState, currency: Currency): RowPrice | "free" |
     output: Number(row.output || "0"),
     ...row.modalityPrices,
   };
-  const discount = discountedPrice(row);
+  const discount = discountedPrice(row, now);
   const billed = discount?.billed ?? list;
   const modalities = row.modalityPrices === undefined ? undefined : cardPriceNote(billed, currency);
   const tag = modelTags({ isDefault: false, vision: false, free: false, discount })[0];

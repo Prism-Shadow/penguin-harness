@@ -44,6 +44,7 @@
  * error, and one being brought onto this hub's build is waited for.
  */
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { BodySource } from "@prismshadow/penguin-core/interfaces";
 import type {
   HistoryFileKey,
@@ -114,14 +115,13 @@ const ASSEMBLY_ATTEMPTS = 3;
 const WINDOW_TEXT_MAX = 16 * 1024 * 1024;
 
 /** The timers the job runs on; a test hands in its own clock. */
-export interface SyncClock {
-  now(): number;
+export interface SyncClock extends Clock {
   setTimeout(fn: () => void, ms: number): unknown;
   clearTimeout(handle: unknown): void;
 }
 
 const realClock: SyncClock = {
-  now: () => Date.now(),
+  now: () => systemClock.now(),
   setTimeout: (fn, ms) => {
     const timer = setTimeout(fn, ms);
     timer.unref?.();
@@ -928,7 +928,7 @@ class HistoryJob {
       reason,
       attempt: this.#attempt,
       maxAttempts: most,
-      nextAt: this.#clock.now() + delay,
+      nextAt: this.#clock.now().getTime() + delay,
     };
     for (const op of this.#queue) op.track.wait(waiting);
     for (const waiter of this.#fillWaiters) waiter.track.wait(waiting);
@@ -988,14 +988,14 @@ class HistoryJob {
       let watchdog: unknown = null;
       // Any bytes on the socket count as life, not only whole events: a large frame crossing a
       // slow link arrives as bytes long before it arrives as an event.
-      let heard = this.#clock.now();
+      let heard = this.#clock.now().getTime();
       const unheard = socket.onTraffic(() => {
-        heard = this.#clock.now();
+        heard = this.#clock.now().getTime();
       });
       // Beats keep a stream alive, but a stream that carries nothing else is stuck over there:
       // its readers are told so (not cut), and told no more once anything else arrives.
       const stallMs = this.deps.stallMs ?? MACHINE_STREAM_STALL_MS;
-      let moved = this.#clock.now();
+      let moved = this.#clock.now().getTime();
       let slowSaid = false;
       // Frames taken from the socket and not yet handled (written down, acknowledged): while
       // any wait, the slow side is this server — the machine beats because it waits on the acks.
@@ -1019,7 +1019,8 @@ class HistoryJob {
         watchdog = this.#clock.setTimeout(() => {
           // The link's last byte, whichever connection carried it, or this stream's own.
           const quiet =
-            this.#clock.now() - Math.max(heard, this.deps.heardAt?.(this.machineId) ?? heard);
+            this.#clock.now().getTime() -
+            Math.max(heard, this.deps.heardAt?.(this.machineId) ?? heard);
           if (quiet < watchdogMs) {
             arm(watchdogMs - quiet);
             return;
@@ -1037,12 +1038,12 @@ class HistoryJob {
       });
       const sink: Sink = {
         onStart: () => {
-          heard = this.#clock.now();
+          heard = this.#clock.now().getTime();
           arm();
         },
         onEvent: (frame) => {
           if (finished) return;
-          heard = this.#clock.now();
+          heard = this.#clock.now().getTime();
           arm();
           if (frame.event !== "ping") {
             moved = heard;
@@ -1061,7 +1062,7 @@ class HistoryJob {
               socket.ack(id, handled);
               // The machine may send again from here: its minute counts from this ack too.
               unacked -= 1;
-              moved = this.#clock.now();
+              moved = this.#clock.now().getTime();
             })
             .catch((err: unknown) => {
               this.deps.log(
@@ -1605,7 +1606,10 @@ export class HistorySync {
     const key = `${machineId}\0${sessionId}`;
     const known = this.#facts.get(key);
     if (known === undefined) return null;
-    if (this.#clock.now() - known.at >= (this.deps.confirmTtlMs ?? SESSION_CONFIRM_TTL_MS)) {
+    if (
+      this.#clock.now().getTime() - known.at >=
+      (this.deps.confirmTtlMs ?? SESSION_CONFIRM_TTL_MS)
+    ) {
       this.#facts.delete(key);
       return null;
     }
@@ -1629,7 +1633,7 @@ export class HistorySync {
   /** Keeps a machine's word for the TTL, the least recently told first to go past FACTS_KEPT. */
   #remember(key: string, fact: SessionFact): void {
     this.#facts.delete(key);
-    this.#facts.set(key, { at: this.#clock.now(), fact });
+    this.#facts.set(key, { at: this.#clock.now().getTime(), fact });
     if (this.#facts.size > (this.deps.factsKept ?? FACTS_KEPT)) {
       this.#facts.delete(this.#facts.keys().next().value!);
     }

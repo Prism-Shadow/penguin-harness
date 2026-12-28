@@ -43,7 +43,7 @@ export class ThemeRoutes {
     const store = new ThemeStore({
       root: this.paths.root,
       webFiles: () => this.hmr.resolveWebSource() ?? { kind: "dir", dir: this.config.webDist },
-      now: () => this.clock.now(),
+      clock: this.clock,
       // The table the built-in packs are held to: an import may break none of it either.
       cleanliness: { hits: packRuleHits, says: PACK_RULES },
     });

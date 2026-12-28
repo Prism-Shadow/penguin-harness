@@ -160,6 +160,10 @@
       "types": "./dist/socket-stream-answer.d.ts",
       "import": "./dist/socket-stream-answer.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./typescript": {
       "types": "./dist/typescript.d.ts",
       "import": "./dist/typescript.js"
@@ -187,6 +191,8 @@
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "hono": "4.13.24",
     "fflate": "^0.8.3"
   },

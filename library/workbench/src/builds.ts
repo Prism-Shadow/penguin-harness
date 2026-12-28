@@ -352,7 +352,7 @@ export class WorkbenchBuilds {
     } catch {
       // Said below.
     }
-    this.host.log(`[workbenches] ${file} is damaged: the workbench is compiled`);
+    this.host.log(`${file} is damaged: the workbench is compiled`);
     return null;
   }
 
@@ -403,7 +403,7 @@ export class WorkbenchBuilds {
     } catch (err) {
       // The next compile writes them.
       const why = err instanceof Error ? err.message : String(err);
-      this.host.log(`[workbenches] ${dir}: no declarations for its pages: ${why}`);
+      this.host.log(`${dir}: no declarations for its pages: ${why}`);
     }
   }
 
@@ -514,7 +514,7 @@ export class WorkbenchBuilds {
       } catch (err) {
         if (!(err instanceof ThreadUnavailable)) throw err;
         this.here = true;
-        this.host.log(`[workbenches] compiling on the server's own thread: ${err.message}`);
+        this.host.log(`compiling on the server's own thread: ${err.message}`);
       }
     }
     const ts = await loadTypeScript(this.host.assets());
@@ -610,7 +610,7 @@ export class WorkbenchBuilds {
         } catch (err) {
           // Not kept (a full disk): the next start compiles again, this load stands.
           const why = err instanceof Error ? err.message : String(err);
-          this.host.log(`[workbenches] ${folder.id}@${folder.revision}: build not kept: ${why}`);
+          this.host.log(`${folder.id}@${folder.revision}: build not kept: ${why}`);
         }
       },
       discard: () => {

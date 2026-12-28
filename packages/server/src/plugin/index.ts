@@ -26,7 +26,7 @@
  * that slot. A plugin published to npm states the oldest platform it needs.
  */
 export type { Channels, Clock, Config, Db, Desktop, Log, Paths } from "../hmr/capabilities.js";
-export type { Users } from "@prismshadow/penguin-library-auth";
+export type { Users } from "@prismshadow/penguin-library-principal";
 export type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
 export type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 export type { Access, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";

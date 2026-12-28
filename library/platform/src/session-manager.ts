@@ -65,6 +65,7 @@ import type {
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
+import { unreadableConfig } from "@prismshadow/penguin-library-project/config-fault";
 import type {
   UsageContext,
   Errors,
@@ -73,21 +74,28 @@ import type {
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
+  agentDir,
+  assertValidId,
   assertWorkspace,
-  createAgent,
+  ensureDataRootLayout,
   findLatestTraceFile,
-  getModel,
   isHookContinue,
   isHookInput,
+  isInvalidAgentConfigError,
+  isModelNotConfiguredError,
+  isProjectConfigReadError,
   isSessionMeta,
   isUserAudioRecord,
+  loadProjectConfig,
   ModelSwitchRefusedError,
   normalizeSessionSource,
+  ProjectConfigSyntaxError,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  projectConfigFromTable,
   serverShutdownAbortReason,
   settleTrace,
-  tracesDir,
+  tracesDirFrom,
   updatedModel,
   userText,
 } from "@prismshadow/penguin-core";
@@ -102,6 +110,7 @@ import type {
   ControlEnvContext,
   AgentAssembly,
   AmspRecord,
+  ProjectConfig,
   ProxyEnvPolicy,
   SpawnConfiner,
   SessionMetaPayload,
@@ -179,7 +188,13 @@ import {
 } from "@prismshadow/penguin-library-sandbox/policy";
 import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
 import {
+  AgentOpener,
+  isAgentNotFoundError,
+  type AgentSessions,
+} from "@prismshadow/penguin-library-session/agent";
+import {
   SessionService,
+  invalidAgentConfigError,
   type ArchivedRow,
   type SessionListOrder,
   type SessionListPaging,
@@ -195,11 +210,11 @@ import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
 import type {
   Channels,
-  Clock,
   Config,
-  Log,
   StreamControlEvent,
 } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type {
   SessionCategory,
   SessionCategoryCounts,
@@ -339,44 +354,45 @@ export interface SessionLoader {
   load(row: SessionRow, opts?: { switchTo?: ModelRefDto }): Promise<RuntimeSession>;
 }
 
+/** Optional host resolver shared between Agent opening and cold-restore Trace lookup. */
+export interface CoreSessionLoaderOptions {
+  resolveAgentDir?: (projectId: string, agentId: string) => string;
+}
+
 /**
- * Production loader: the core SDK's resumeSession / createSession. `sources` (when given)
- * lets the no-Trace self-heal rebuild re-record a known origin into the fresh session_meta;
- * with no registry entry (e.g. the process restarted and no Trace was ever written) the
- * rebuilt Session is unsourced — session_meta is the single source of truth, and none survived.
- * `opts.proxyEnv` threads the admin proxy settings into core (a live getter returning the
- * agent-command-subprocess policy: strip the proxy variables, inject the explicit proxy
- * address, or null = pass the environment through). `opts.controlEnv` threads the
- * harness-control injection the same way (the server's API URL/token plus the Session's
- * coordinates; core evaluates it per Session — see CreateAgentOptions.controlEnv), and
- * `opts.pathPrepend` the directories every command of a resumed Session finds at the front
- * of its PATH (the harness's own CLI shim — see CreateAgentOptions.pathPrepend).
+ * Production loader: resumes or rebuilds a Session via `openAgent` (bound to the injected
+ * `AgentOpener` capability). `sources` (when given) lets the no-Trace self-heal
+ * rebuild re-record a known origin into the fresh `session_meta`.
  */
 export function createCoreSessionLoader(
   root: string,
+  openAgent: (projectId: string, agentId: string) => Promise<AgentSessions>,
   sources?: SessionOrigins,
-  opts: {
-    proxyEnv?: () => ProxyEnvPolicy | null;
-    controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
-    pathPrepend?: () => string[];
-    confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
-    assembly?: AgentAssembly;
-  } = {},
+  opts?: CoreSessionLoaderOptions,
 ): SessionLoader {
+  const resolveAgentDir =
+    opts?.resolveAgentDir ??
+    ((projectId: string, agentId: string): string => agentDir(root, projectId, agentId));
   return {
     async load(row: SessionRow, loadOpts = {}): Promise<RuntimeSession> {
       const { switchTo } = loadOpts;
-      const agent = await createAgent({
-        root,
-        projectId: row.projectId,
-        agentId: row.agentId,
-        ...(opts.proxyEnv ? { proxyEnv: opts.proxyEnv } : {}),
-        ...(opts.controlEnv ? { controlEnv: opts.controlEnv } : {}),
-        ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend } : {}),
-        ...(opts.confineSpawn ? { confineSpawn: opts.confineSpawn } : {}),
-        ...(opts.assembly ? { assembly: opts.assembly } : {}),
-      });
-      const traces = tracesDir(root, row.projectId, row.agentId);
+      let agent: AgentSessions;
+      try {
+        agent = await openAgent(row.projectId, row.agentId);
+      } catch (err) {
+        if (isAgentNotFoundError(err)) {
+          throw new HttpError(
+            404,
+            "agent_not_found",
+            `Agent does not exist: ${row.projectId}/${row.agentId}.`,
+          );
+        }
+        if (isInvalidAgentConfigError(err)) {
+          throw invalidAgentConfigError(row.projectId, row.agentId);
+        }
+        throw err;
+      }
+      const traces = tracesDirFrom(resolveAgentDir(row.projectId, row.agentId));
       // The disk may have refused the very record that says whether there is a Trace, and it may
       // still be in memory. While it goes on refusing, resumeSession says so.
       const settled = await settleTrace(traces, row.sessionId);
@@ -396,6 +412,10 @@ export function createCoreSessionLoader(
           if (row.thinkingLevel) session.thinkingLevel = row.thinkingLevel;
           return session;
         } catch (err) {
+          if (isProjectConfigReadError(err)) throw err;
+          if (isInvalidAgentConfigError(err)) {
+            throw invalidAgentConfigError(row.projectId, row.agentId);
+          }
           // The credential key was deleted after the Session was created: only caught
           // here at recovery time; give the same actionable message.
           if (isMissingCredential(err)) throw modelCredentialMissing(row.modelId);
@@ -423,18 +443,6 @@ export function createCoreSessionLoader(
       // A switch rebuilds it on the target: the model the row names could not be loaded, and a
       // Session that never ran has no context on it to close.
       const model = switchTo ?? { provider: row.provider, modelId: row.modelId };
-      if (
-        switchTo &&
-        !getModel(agent.projectConfig, { provider: switchTo.provider, model_id: switchTo.modelId })
-      ) {
-        throw switchRefusal(
-          new ModelSwitchRefusedError(
-            "model_not_configured",
-            `Model is not in the Project config: ${switchTo.provider}/${switchTo.modelId}.`,
-          ),
-          switchTo,
-        );
-      }
       try {
         return await agent.createSession({
           sessionId: row.sessionId,
@@ -447,6 +455,19 @@ export function createCoreSessionLoader(
           ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
         });
       } catch (err) {
+        if (isProjectConfigReadError(err)) throw err;
+        if (isInvalidAgentConfigError(err)) {
+          throw invalidAgentConfigError(row.projectId, row.agentId);
+        }
+        if (switchTo && isModelNotConfiguredError(err)) {
+          throw switchRefusal(
+            new ModelSwitchRefusedError(
+              "model_not_configured",
+              `Model is not in the Project config: ${switchTo.provider}/${switchTo.modelId}.`,
+            ),
+            switchTo,
+          );
+        }
         if (switchTo && isMissingCredential(err)) {
           throw switchRefusal(
             new ModelSwitchRefusedError("model_unavailable", String(err)),
@@ -458,6 +479,16 @@ export function createCoreSessionLoader(
       }
     },
   };
+}
+
+/** Canonical model-config fingerprint shared by snapshot and raw-table edit detection. */
+function modelConfigFingerprint(cfg: ProjectConfig): string {
+  return JSON.stringify([
+    cfg.models,
+    cfg.providers ?? null,
+    cfg.default_model ?? null,
+    cfg.vision_model ?? null,
+  ]);
 }
 
 /** A plain Error thrown by core recovery/self-heal rebuild → 409 (preserving the original, actionable message). */
@@ -526,7 +557,7 @@ export interface SessionManagerDeps {
    * stubbed clock moves this and `usage_records.ts` together — the pairing the legacy
    * backfill assumes when it reads MAX(ts) as a session's last activity.
    */
-  now?: () => Date;
+  clock?: Clock;
   /**
    * Called when a Task starts (or is queued) from a PERSON's input — a message typed in the
    * Web App, the CLI or a bound messaging bot, as opposed to one the harness injected
@@ -906,8 +937,8 @@ export class SessionManager {
     { parentId: string; write: () => void; after?: () => void }
   >();
   private refusedRowsTimer: NodeJS.Timeout | undefined;
-  /** Clock for persisted timestamps (see SessionManagerDeps.now); wall clock unless injected. */
-  private readonly now: () => Date;
+  /** Clock for persisted timestamps (see SessionManagerDeps.clock); wall clock unless injected. */
+  private readonly clock: Clock;
 
   constructor(private readonly deps: SessionManagerDeps) {
     const state: AgentStateStore = deps.state ?? new AgentStateStore();
@@ -927,9 +958,13 @@ export class SessionManager {
     this.owedRows = state.owedRows;
     this.liveTail = state.liveTail;
     this.log = deps.log ?? ((line) => console.error(line));
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock ?? systemClock;
     this.sweepTimer = setInterval(() => this.sweepIdle(), ENTRY_SWEEP_INTERVAL_MS);
     this.sweepTimer.unref?.();
+  }
+
+  private now(): Date {
+    return this.clock.now();
   }
 
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
@@ -1214,29 +1249,30 @@ export class SessionManager {
    *
    * One sent again after a server that stopped replaces what that server left of it.
    *
-   * `takenAt` is for a message that starts a run at once: the row says so from the beginning. A
+   * `taken` is for a message that starts a run at once: the row says so from the beginning. A
    * second write would copy the whole row again, and with it every picture the message carries.
    */
   private keepQueued(
     entry: RuntimeEntry,
     message: { id: string; input: readonly AmspRecord[]; recall: RecallStore },
     sender: string | undefined,
-    takenAt: string | null = null,
+    taken: "now" | typeof WAITS_AS_STEERING | null = null,
   ): void {
     const { id, input, recall } = message;
     if (this.deps.queuedMessages === undefined || !isHumanInput(input)) return;
     const own = input.find(isPlainText("user")) ?? input[0];
     entry.returnedSteering = entry.returnedSteering.filter((p) => p.info.id !== id);
     this.writeOwed();
+    const now = this.now().toISOString();
     this.deps.queuedMessages.add({
       id,
       sessionId: entry.sessionId,
       sender: sender ?? null,
       recall,
-      sentAt: own?.timestamp ?? new Date().toISOString(),
-      takenAt,
+      sentAt: own?.timestamp ?? now,
+      takenAt: taken === "now" ? now : taken,
     });
-    if (takenAt !== null && takenAt !== WAITS_AS_STEERING) entry.takenMessages.push(id);
+    if (taken === "now") entry.takenMessages.push(id);
     this.settled.add(id);
     // The row is new: what was still to be done to one of the same message is not for it.
     this.owedRows.delete(id);
@@ -2064,14 +2100,27 @@ export class SessionManager {
     const table = await this.deps.projectConfig?.readRaw(projectId).catch(() => undefined);
     const seen = this.modelConfigSeen.get(projectId);
     if (table === undefined || table === seen?.table) return;
-    const models = JSON.stringify([
-      table.models,
-      table.providers,
-      table.default_model,
-      table.vision_model,
-    ]);
+    let cfg: ProjectConfig;
+    try {
+      cfg = projectConfigFromTable(projectId, table);
+    } catch {
+      return;
+    }
+    const models = modelConfigFingerprint(cfg);
     this.modelConfigSeen.set(projectId, { table, models });
     if (seen !== undefined && seen.models !== models) this.invalidateProjectRuntimes(projectId);
+  }
+
+  /**
+   * Records a Project config snapshot already read during Session create/restore and invalidates
+   * live runtimes if model settings changed, without performing a second disk read.
+   */
+  noticeModelConfigSnapshot(projectId: string, cfg: ProjectConfig): void {
+    const models = modelConfigFingerprint(cfg);
+    const seen = this.modelConfigSeen.get(projectId);
+    if (seen !== undefined && seen.models === models) return;
+    this.modelConfigSeen.set(projectId, { table: undefined, models });
+    if (seen !== undefined) this.invalidateProjectRuntimes(projectId);
   }
 
   // —— Task / compaction drive ——
@@ -2288,7 +2337,7 @@ export class SessionManager {
       );
       // A run can take its time until its first request (an MCP server that is slow to connect).
       // Until it has recorded the message, the row is all that a server that dies leaves of it.
-      this.keepQueued(entry, message, sender, new Date().toISOString());
+      this.keepQueued(entry, message, sender, "now");
       this.launchTask(entry, withHooks, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
     });
@@ -2408,7 +2457,7 @@ export class SessionManager {
         input: args.messages,
         recall: { ...recallStoreOf(args.messages), text: args.objective },
       };
-      this.keepQueued(entry, message, args.sender, new Date().toISOString());
+      this.keepQueued(entry, message, args.sender, "now");
       const ac = new AbortController();
       // A goal drives itself round after round: it runs for nobody (RuntimeEntry.runDriver).
       entry.runDriver = null;
@@ -2658,7 +2707,7 @@ export class SessionManager {
         }
         const next = entry.followUps.shift();
         if (next) {
-          this.giveToRun(entry, next.id, new Date().toISOString());
+          this.giveToRun(entry, next.id, this.now().toISOString());
           this.launchTask(entry, next.input, next.driver ?? null);
         } else void this.state.current?.startBackgroundNoticeTask(sessionId);
       });
@@ -3895,7 +3944,14 @@ export class SessionManager {
     try {
       session = await this.deps.loader.load(row);
     } catch (err) {
-      if (switchTo === undefined || !(err instanceof HttpError)) throw err;
+      if (
+        switchTo === undefined ||
+        !(err instanceof HttpError) ||
+        err.code === "agent_not_found" ||
+        err.code === "invalid_agent_config"
+      ) {
+        throw err;
+      }
       session = await this.deps.loader.load(row, { switchTo });
       refusal = err;
     }
@@ -5590,6 +5646,7 @@ export class SessionsModule {
   @Use() private readonly channels!: Channels;
   @Use() private readonly authState!: AuthState;
   @Use() private readonly clock!: Clock;
+  @Use() private readonly agentOpener!: AgentOpener;
   @Use() private readonly sessionLoaders!: SessionLoaders;
   @Use() private readonly titleGenerators!: TitleGenerators;
   @Use() private readonly log!: Log;
@@ -5619,7 +5676,7 @@ export class SessionsModule {
   @Provide() activity!: SessionActivity;
   setup() {
     const { config, settings, authState } = this;
-    const log = (line: string) => this.log.line(line);
+    const log = (line: string) => this.log.info(line);
     const channels = this.channels as ChannelHub;
     const sessionsRepo = this.sessionsRepo;
     const sources = this.sources;
@@ -5716,6 +5773,37 @@ export class SessionsModule {
       log,
       notifyProjectUsers,
     });
+    const resolveAgentDir = (projectId: string, agentId: string): string => {
+      assertValidId("project_id", projectId);
+      assertValidId("agent_id", agentId);
+      return agentDir(config.root, projectId, agentId);
+    };
+    const openAgent = async (
+      projectId: string,
+      agentId: string,
+      onConfig?: (config: ProjectConfig) => void,
+    ): Promise<AgentSessions> => {
+      const dir = resolveAgentDir(projectId, agentId);
+      await ensureDataRootLayout(config.root);
+      return this.agentOpener.openExisting(dir, {
+        projectConfig: async () => {
+          const cfg = await loadProjectConfig(config.root, projectId).catch((err: unknown) => {
+            throw err instanceof ProjectConfigSyntaxError ? unreadableConfig(err) : err;
+          });
+          manager.noticeModelConfigSnapshot(projectId, cfg);
+          onConfig?.(cfg);
+          return cfg;
+        },
+        // COMPAT (remove `root` at 0.3.0): kept only for core Agent's residual legacy helpers
+        // (Windows relocation on resume, `{{PROJECT_DIR}}`, and cross-agent subagents).
+        identity: { projectId, agentId, root: config.root },
+        proxyEnv: env.proxyEnv,
+        controlEnv: env.controlEnv,
+        pathPrepend: env.pathPrepend,
+        confineSpawn: env.confineSpawn,
+        assembly,
+      });
+    };
     const manager = new SessionManager({
       state: this.state as AgentStateStore,
       sessions: sessionsRepo,
@@ -5734,12 +5822,8 @@ export class SessionsModule {
       },
       channels,
       root: config.root,
-      loader: this.sessionLoaders.create(config.root, sources, {
-        proxyEnv: env.proxyEnv,
-        controlEnv: env.controlEnv,
-        pathPrepend: env.pathPrepend,
-        confineSpawn: env.confineSpawn,
-        assembly,
+      loader: this.sessionLoaders.create(config.root, openAgent, sources, {
+        resolveAgentDir,
       }),
       sources,
       recorder,
@@ -5754,19 +5838,17 @@ export class SessionsModule {
       onHumanInput: (sessionId) => {
         if (orgCache.ownerOfSession(sessionId) !== null) orgCache.setTriggerHop(sessionId, 0);
       },
-      now: () => this.clock.now(),
+      clock: this.clock,
     });
     const sessionService = new SessionService({
       root: config.root,
-      createAgent,
+      openAgent,
       sessions: sessionsRepo,
       manager,
       projectConfig,
       sources,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
-      proxyEnv: env.proxyEnv,
-      controlEnv: env.controlEnv,
       notifyProjectUsers,
       messagingChannel: (sessionId) => enabledMessagingChannel(this.messagingRepo, sessionId),
       // Company mode: which organization owns a Session, so development mode's list can hide
@@ -5776,9 +5858,6 @@ export class SessionsModule {
       // wrong organization.
       orgIdOfSession: (sessionId) => orgCache.ownerOfSession(sessionId)?.orgId,
       orgIdsOfProject: (projectId) => orgCache.orgIdsOfProject(projectId),
-      pathPrepend: env.pathPrepend,
-      confineSpawn: env.confineSpawn,
-      assembly,
       sandboxDefaults: () => sandbox.currentSettings(),
       sandboxDimensions: () => [...new Set(sandbox.backends().flatMap((b) => b.dimensions))],
       sandboxUnavailable: () => sandbox.failures(),
@@ -5826,18 +5905,20 @@ export class SessionsModule {
 export abstract class SessionLoaders {
   abstract create(
     root: string,
+    openAgent: (projectId: string, agentId: string) => Promise<AgentSessions>,
     sources: Opaque<"SessionOrigins", SessionOrigins>,
-    env: Opaque<"SessionLoaderEnv", Parameters<typeof createCoreSessionLoader>[2]>,
+    opts?: CoreSessionLoaderOptions,
   ): Opaque<"SessionLoader", SessionLoader>;
 }
 @Component()
 export class CoreSessionLoaders implements SessionLoaders {
   create(
     root: string,
+    openAgent: (projectId: string, agentId: string) => Promise<AgentSessions>,
     sources: SessionOrigins,
-    env: Parameters<typeof createCoreSessionLoader>[2],
+    opts?: CoreSessionLoaderOptions,
   ): SessionLoader {
-    return createCoreSessionLoader(root, sources, env);
+    return createCoreSessionLoader(root, openAgent, sources, opts);
   }
 }
 

@@ -8394,6 +8394,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     modelCredentialMissing: (modelId: string) =>
       `Model ${modelId} has no API key yet — configure it on the Models page first`,
+    invalidAgentConfig: (agentId: string) =>
+      `Agent ${agentId} has an invalid or corrupted config (agent_state/system_config.yaml). Repair that file and try again.`,
     noDefaultModel:
       "This project has no default model yet — set one under Default model settings on the Models page",
     enterModelKey: { text: (modelId) => `Model ${modelId} has no API key yet`, label: "Enter key" },
@@ -8452,6 +8454,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       disk_full:
         "The disk is full on the computer PenguinHarness runs on. Free some space and try again.",
       agent_not_found: "This agent no longer exists.",
+      invalid_agent_config:
+        "This agent's configuration (agent_state/system_config.yaml) is invalid or corrupted. Repair that file and try again.",
       job_running: "A job is running on that machine; wait for it to finish.",
       password_refused:
         "That machine refused the saved password. Enter it again in its SSH settings; saving it retries.",

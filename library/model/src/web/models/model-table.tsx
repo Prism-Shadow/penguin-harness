@@ -107,7 +107,7 @@ export function ModelTable({
   parts: readonly ModelTablePart[];
   factsOf: (row: RowState) => ModelRowFacts;
   currency: Currency;
-  /** Bumped on the hour: the cue to read a time-of-day price again. */
+  /** The page's one reading of the time (epoch ms), so prices, discounts and the sort go by the same hour. */
   hourTick: number;
   onOpen: (row: RowState) => void;
   /** Opens the dialog with the row already moved to Custom; absent for a member. */
@@ -227,7 +227,10 @@ function ModelTableRow({
       (inheritedConnection(row.provider, row.modelId, group).clientType ?? ""),
   );
   const key = rowKey(row, group);
-  const price = useMemo(() => rowPrice(row, currency), [row, currency, hourTick]);
+  const price = useMemo(
+    () => rowPrice(row, currency, new Date(hourTick)),
+    [row, currency, hourTick],
+  );
   const reads = modelReads(row).filter((kind) => kind !== "text");
 
   // Words with a hover note lie over the row's button, or the pointer never reaches them. A press on

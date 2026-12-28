@@ -165,7 +165,6 @@ describe("the engine that records versions", () => {
       const repo = new AgentStateRepo({
         gitdir: path.join(dir, "agent_state.git"),
         engine: choice.current(),
-        now: () => new Date(),
         log: () => {},
       });
       const source = [{ rel: "index.tsx", body: Buffer.from("export default 1;\n") }];

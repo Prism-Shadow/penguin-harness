@@ -36,6 +36,10 @@
       "types": "./dist/project.d.ts",
       "import": "./dist/project.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
@@ -75,6 +79,10 @@
     "./suggest-id": {
       "types": "./dist/suggest-id.d.ts",
       "import": "./dist/suggest-id.js"
+    },
+    "./config-fault": {
+      "types": "./dist/config-fault.d.ts",
+      "import": "./dist/config-fault.js"
     },
     "./access": {
       "types": "./dist/access.d.ts",
@@ -163,10 +171,13 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "commander": "^13.0.0",
