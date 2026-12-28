@@ -21,3 +21,5 @@ import { CopyButton } from "@prismshadow/penguin-kit"
 The icon turns into a check once the text is on the clipboard. If the browser refuses, nothing changes and `onCopyError` runs. Screen readers hear “Copied”.
 
 By default it is an icon button named “Copy”. Wrap it in a `Tooltip` that says “Copy”, as the demo does.
+
+For a button with words, give it the words alone: it brings its own icon.

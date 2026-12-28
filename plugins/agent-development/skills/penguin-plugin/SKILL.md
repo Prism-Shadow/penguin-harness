@@ -1,14 +1,14 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.26.4
+version: 2026.12.28.1
 ---
 
 # Penguin Plugins
 
-An app inside PenguinHarness is a *plugin package with a workbench*: a page and the handler behind it, in TypeScript. Installed on an Agent, it is a tab beside the chat and a tile on the App Center. The server compiles it on every change; a version that doesn't compile is refused with its errors, and the one before keeps running.
+An app inside PenguinHarness is a _plugin package with a workbench_: a page and the handler behind it, in TypeScript. Installed on an Agent, it is a tab beside the chat and a tile on the App Center. The server compiles it on every change; a version that doesn't compile is refused with its errors, and the one before keeps running.
 
-This page is all you need before you write the first file. Everything else stands behind a line of *You meet this, read that*: read a file when you meet its case, not before.
+This page and [design.md](reference/design.md) are all you need before you write the first file. Everything else stands behind a line of _You meet this, read that_: read a file when you meet its case, not before.
 
 ## Before you start
 
@@ -21,23 +21,39 @@ This page is all you need before you write the first file. Everything else stand
 
 `<skill>` is this Skill's directory. `<name>` holds letters, digits, `-` and `_`, and isn't the name of a plugin that is there already. The app already runs inside PenguinHarness: it needs no `penguin-sdk`, and the user isn't asked about an SDK, an API or keys.
 
-1. **Make it from a start**, a finished app that loads as it is, and take the nearest one: `list`, `dashboard`, `detail`, `document`, `board`, `chat` or `settings`. What each is for stands under **A whole page** below.
+1. **Make it from a start**, a small app that loads as it is, and take the nearest one: `list`, `dashboard`, `detail`, `document`, `board`, `chat` or `settings`. What each is for stands under **A whole page** below.
    ```bash
    node "<skill>/scripts/new.mjs" "<Workspace>/<name>" <start> "<title>" "<标题>"
    ```
-2. **Read the page and the handler it made**, then change them to the task: `workbenches/<name>/ui/app.tsx` and `workbenches/<name>/index.ts`. Set the app's `icon` in `workbenches/<name>/package.json`, a [Lucide](https://lucide.dev/icons) name that shows what the app does (`receipt`, `calendar-days`), and the two short descriptions in `src/index.ts`. Edit the package, never the copy on the Agent.
-3. **Install and check it**, now and after every edit:
+2. **Design it.** Read [design.md](reference/design.md), open the eight pictures it names before you decide anything, and write the note it asks for, `<Workspace>/<name>/DESIGN.md`: the person, what the page does for them, what it is like, where its face sits, the first view drawn with characters.
+3. **Read the page and the handler it made**, `workbenches/<name>/ui/app.tsx` and `workbenches/<name>/index.ts`. Keep how the start loads, saves, fails and speaks two languages. Its looks are a bare frame, not a model: lay the page out anew from your note. Set the app's `icon` in `workbenches/<name>/package.json`, a [Lucide](https://lucide.dev/icons) name that shows what the app does (`receipt`, `calendar-days`), and the two short descriptions in `src/index.ts`. Edit the package, never the copy on the Agent.
+4. **Install and check it**:
    ```bash
    node "<skill>/scripts/check.mjs" --sync "<Workspace>/<name>" <agent_id>
    ```
    It succeeds with exit 0: `error: null`, your tab and no hints. An error names file, line and reason.
-4. **Try it through its handler** with a real request, wrong input and nothing in it. A question to an Agent counts when its answer has arrived. Use the injected URL with `curl --noproxy '*'` and keep the token in the header; print no tokens.
-5. **Look at it drawn, twice**, before you say it is done:
+5. **Try it through its handler**, all in one command: a real request, wrong input, nothing in it. A question to an Agent counts when its answer has arrived. The script knows the address and the sign-in; a path is what the page writes after `../api/`.
    ```bash
-   node "<skill>/scripts/look.mjs" <agent_id> <name> --do <fill.js> --dialog <open.js> --pictures <folder>
+   node "<skill>/scripts/call.mjs" <agent_id> <name> GET records POST records '{"name":"…"}' POST records '{}'
    ```
-   It draws the page wide, narrow, low, light and dark, uses it, names each fault with its repair and saves four small pictures. Both scripts are yours and run in the page: `<fill.js>` adds records, one with a very long name; `<open.js>` opens the main form without saving. Open the four pictures in one message, make all repairs together, check, and run it once more; after that repair only what is broken or hidden. Write no browser scripts of your own. Then take your trial records out again; an example that belongs to the app stays.
-6. **Hand it over**: its title, that it is on the App Center (**Apps** in the sidebar), its full page `/app/<project>/<agent_id>/<name>`, and that the package is in `<Workspace>/<name>/`.
+6. **Look at it drawn**, before you say it is done. From now on one command installs, checks and looks. It takes up to two minutes: give it `yield_time_ms: 110000`.
+   ```bash
+   node "<skill>/scripts/look.mjs" <agent_id> <name> --sync "<Workspace>/<name>" --do <fill.js> --dialog <open.js> --pictures <folder>
+   ```
+   It draws the page wide, narrow, low, light and dark, uses it, measures where the work begins in the first view, names each fault with its repair and saves five small pictures. Both scripts are yours and run in the page, with `await`. `<fill.js>` runs first and adds records, one with a very long name; `<open.js>` runs last and presses what opens the main form, or a record, a step, the view for the work:
+   ```js
+   // fill.js; as its last line, since the page asks for its records when it loads
+   for (const name of ["…", "…"]) await fetch("../api/records", { method: "POST", body: JSON.stringify({ name }) });
+   location.reload();
+   ```
+   ```js
+   // open.js
+   [...document.querySelectorAll("button")].find((b) => /Add|新建/.test(b.textContent)).click();
+   ```
+    What it opened is `dialog.png`, and `dialog-phone.png` on a phone. **What people do is tried once, in one script**: in the last round of this step `<open.js>` presses its way through all of it, add, change, mark, and writes `throw new Error("…")` where the page doesn't show what it should; the run prints that. Don't give each button a run of its own, and use no other browser.
+   **A round is three messages**: all repairs together, that command, the pictures together. Each message sends the whole conversation again, so ten small ones cost more than the app itself. A finding names its place and its repair. If the picture shows nothing wrong there, leave it; never read the scripts. Two rounds for the faults, two for the second pass, then hand over and name what is left.
+7. **Go over it a second time, as the person who asked.** Fill the app with what that person would have in it after a month: some of it over or late, one as long as a real one gets (a letter has fifteen lines), and take the pictures anew with the main thing opened. Open them all. Write down the three weakest things of the page in that person's words ("I can't tell these two apart"), each with the place in the picture; the five questions at the end of design.md help to find them. Repair those three, also if the page has to be laid out anew for it. Take new pictures, open them, and check the three. The last run takes your trial records out again: its `<fill.js>` reads them and sends the deletes. An example that belongs to the app stays.
+8. **Hand it over** right after that run. If it named no fault, the app is installed, loads and is on the App Center: list no files, plugins or records to see it again. Say its title, that it is under **Apps** in the sidebar, its full page `/app/<project>/<agent_id>/<name>`, and that the package is in `<Workspace>/<name>/`.
 
 A server the check can't link to, no package at all, or every field of the manifest: [package.md](reference/package.md).
 
@@ -45,19 +61,18 @@ A server the check can't link to, no package at all, or every field of the manif
 
 A new page is TSX with `@prismshadow/penguin-kit`, the components the app itself is made of. There is no other way for a new page: no plain JS, no `@prismshadow/penguin-ui`, nothing copied from an app that is installed already. An app that exists keeps the way it is built ([old-pages.md](reference/old-pages.md)).
 
-1. **Look for a composition first, then for parts.** For anything the start lacks, find its line below. A **composition** is that piece of a page, written. Copy the file, don't type it again:
+1. **Controls come from the kit, the page's face from you.** Every button, field, choice, menu, dialog, table and chart is a kit part, used as it is: its look comes from `variant` and `size`. Write no `<button>`, `<input>`, `<select>`, `<dialog>` or `<table>` of your own, and reach into no part (`[&_svg]:…`, `!`). Everything else is yours to shape with classes and SVG: the order of the page, areas and fills, large type, a block with a figure or a day in it, drawings, a view for the minute of work.
+2. **For a piece of the page the start lacks, look for a composition first**: find its line below, copy the file with `cp`, change it as its top says and delete its `Example`.
    ```bash
    cp "<skill>/compositions/<composition>.tsx" "<Workspace>/<name>/workbenches/<name>/ui/"
    ```
-   Change the copy as its top says, and delete its `Example`. Where a line has none, or for what you change, read `kit/<part>.md`: its props and a whole example. For how a delete, a form or a wait behaves, read `kit/flows/<flow>.md`.
-2. **Use each part as it is.** Its look comes from `variant` and `size`. Write no `<button>`, `<input>`, `<select>`, `<dialog>` or `<table>` of your own, no box with a border and round corners, and reach into no part (`[&_svg]:…`, `!`). A missing part is put together from smaller ones.
-3. **Lay out with classes, without a stylesheet**: `flex gap-4`, `grid md:grid-cols-3`, `text-sm text-muted-foreground`. Write each class out whole; one put together while the page runs does nothing.
-4. **Color on the things, never on the ground.** Page, cards and borders stay as they are. Where people tell kinds apart (a category, a source, a type), give the Badge, IconTile, ItemMedia, EntityCardMedia, Progress or chart series a `color`: `kindColorsOf(ids)` picks one for each, the same everywhere, or write `"blue"`, `"teal"`, `"violet"`, `"pink"`. Three or four in one view. How something went is the part's `variant` (`success`, `warning`, `destructive`), never a `color`. Words in classes take `text-foreground`, `text-muted-foreground`, `text-destructive`; one measure in a chart takes `var(--chart-1)`.
-5. **Every word in both languages**, in `TEXT` at the top of the page, as in the starts. Sums and days go through `useText()` too.
-6. **The title and the main button go into `AppTitleRow`**, as in the starts: the app shows them on its window's top row. No second title on the page.
-7. **One answer first.** Say the one thing the page is opened for, large; the rest is quiet. One filled button a page, for what people come to do. No box around everything, no fact twice, no text that explains a button.
-8. **What gives the page its character gets the room and the weight**: the document, the chart, the board. Forms and choices stand at its side.
-9. **It opens at work, not as an empty form.** An app that needs products, prices or categories brings a few, marked as an example and gone with one press, never invented customers, reviews or results that could pass for real: [any-page.md](reference/any-page.md).
+   Where a line has none, or for what you change, read `kit/<part>.md`: its props and a whole example. For how a delete, a form or a wait behaves, read `kit/flows/<flow>.md`.
+3. **Lay out with classes, without a stylesheet**: `flex gap-4`, `grid md:grid-cols-3`, `text-4xl`, `bg-[#1c3a4a]`. Write each class out whole; one put together while the page runs does nothing.
+4. **One place that is seen first, and people work in it.** design.md has five kinds of page for it; a filled box across the page with a list under it is only everybody's habit. The rest of the ground stays as it is. Where people tell kinds apart (a category, a source, a type), give the Badge, IconTile, ItemMedia, EntityCardMedia, Progress or chart series a `color`: `kindColorsOf(ids)` picks one for each, the same everywhere. How something went is the part's `variant` (`success`, `warning`, `destructive`), never a `color`.
+5. **Every word in both languages**, in `TEXT` at the top of the page, as in the starts. Sums and days go through `useText()` too. A field for a sum is a `NumberInput` with `format={{ style: "currency", currency: "CNY" }}`, not with a sign put before it.
+6. **The app's name goes into `AppTitleRow`, and with it a button that opens something new**, as in the starts: the app shows them on its window's top row. The button that sends fields standing on the page stays with them, right under the last one. The page doesn't repeat the name; its own large words are the thing that is open or the answer.
+7. **One answer first**, large; the rest is quiet. One filled button a page, for what people come to do. No fact twice, no badge that every row has, no text that explains a button.
+8. **It opens at work, not as an empty form.** An app that needs products, prices or categories brings a few, marked by one line under the list, without the word "example" at any name, and gone with one press; never invented customers, reviews or results that could pass for real: [any-page.md](reference/any-page.md).
 
 The server sets up stylesheet, fonts, theme, language, tooltips and the place for `toast.add({ title })`. A page imports `react`, `react-dom/client`, `@prismshadow/penguin-kit`, `lucide-react`, `recharts` and your own files under `ui/` (`./rows.js` for `rows.tsx`). Any other import fails the load.
 
@@ -94,6 +109,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 
 - a list people add to, change, search: **start `list`**; page-header, item, search-input, empty; flow `search-and-filter`
 - figures at a glance, a report: **start `dashboard`**; stat, section, chart, table
+- the one answer that matters now, large, with a drawing: **composition `lead`**; stat
 - many things, one of them in full: **start `detail`**; sidebar, description-list, section
 - a sheet put together from a list, written in place, printed or saved as PDF: **start `document`**; card, table, field
 - work in stages: cards that move from column to column: **start `board`**; board

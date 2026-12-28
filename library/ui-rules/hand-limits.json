@@ -94,6 +94,13 @@
     "excused-raw-control": 1,
     "excused-size": 1
   },
+  "plugins/agent-development": {
+    "box": 2,
+    "color": 30,
+    "excused-box": 5,
+    "fixed-color": 32,
+    "svg": 4
+  },
   "plugins/browser-automation": {
     "excused-box": 1,
     "excused-svg": 1

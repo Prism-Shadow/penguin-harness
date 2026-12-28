@@ -215,7 +215,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       `<div style="position:relative;height:60px;width:140px"><div style="position:absolute;inset:4px 0 auto;height:28px;overflow:hidden;background:#cde">Meeting with the harbour master about the pier</div></div>`,
       `<div class="scroll"><table><tr>${wide}<tr>${wide}<tr>${wide}</table></div>`,
       order("Chair with a headrest", "$1,608.70"),
-      `<div class="scroll" style="display:flex;gap:12px">${`<section class="card" style="flex:none"><h2>Open</h2><p>12 items</p></section>`.repeat(6)}</div>`,
+      `<div class="scroll" style="display:flex;gap:12px">${["Tea", "Rope", "Oil", "Nails", "Salt", "Wax"].map((name, i) => `<section class="card" style="flex:none"><h2>${name}</h2><p>${i + 7} items</p></section>`).join("")}</div>`,
       `<pre class="card scroll">const value = "a line of code that is a good deal longer than its box";</pre>`,
       `<div style="width:300px;max-width:100%;height:20px;background:#ddd"><div style="width:60px;height:20px;background:#cde;white-space:nowrap">Harbour master, 12 h</div></div>`,
       `<div style="position:relative;width:120px"><button>Letters</button><span style="position:absolute;left:62px;top:-9px;padding:0 5px;border-radius:9px;background:#a00;color:#fff;font-size:12px">3</span></div>`,
@@ -227,6 +227,156 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     ];
     const seen = await look(["--url", page(`<h1>Stock</h1>${sound.join("")}`, CARDS)]);
     expect(seen.out).toContain("Nothing found in the states it was seen in.");
+  });
+
+  it("takes a place to drop files for work, and a drawing past the edge for no edge", async () => {
+    const drop = (inside: string) =>
+      page(
+        `<h1>Receipts</h1><section class="area">${inside}</section>
+         <ul>${["Harbour", "Station", "Old mill"].map((name) => `<li>${name}<br>Friday at ten</li>`).join("")}</ul>`,
+        `ul{list-style:none;padding:0} li{padding:12px 0} .area{background:#174a43;color:#fff;height:340px;padding:20px}`,
+      );
+    const open = await look(["--url", drop(`<label>Drop photos here<input type="file"></label>`)]);
+    expect(open.out).not.toContain("[work-starts-low]");
+    const idle = await look(["--url", drop("<p>Every receipt in its place</p>")]);
+    expect(idle.out).toContain("[work-starts-low]");
+
+    const under = (left: number) =>
+      page(
+        `<header><h1>Receipts</h1></header><main><p style="margin-left:${left}px">Ten this month</p></main>`,
+        `body{margin:0} header{padding:8px 13px} p{white-space:nowrap}`,
+      );
+    expect((await look(["--url", under(45)])).out).toContain("[title-off-its-edge]");
+    expect((await look(["--url", under(-20)])).out).not.toContain("[title-off-its-edge]");
+  });
+
+  it("names what pushes the work out of the first view, and leaves a page that opens at it", async () => {
+    const row = (name: string) => `<li><b>${name}</b><br>Friday at ten</li>`;
+    const css = `ul{list-style:none;padding:0} li{padding:12px 0} header{padding:0}
+      .area{background:#174a43;color:#fff;height:300px;padding:20px;border-radius:12px} .area b{font-size:32px}
+      .two{display:grid;grid-template-columns:1fr 2fr;gap:24px} canvas{width:600px;height:300px}`;
+    const banner = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><section class="area"><b>Harbour</b><p>Friday at ten</p></section>
+         <ul>${["Harbour", "Station", "Old mill"].map(row).join("")}</ul>`,
+        css,
+      ),
+    ]);
+    expect(banner.out).toMatch(
+      /<section\.area> .*is 340 px high at 1280 × 800.*\[area-over-work\]/,
+    );
+    expect(banner.out).toMatch(/<section\.area> .*says “Harbour”.*\[said-twice\]/);
+    expect(banner.out).toMatch(/A question, no fault: <section\.area>.*across the page/);
+    const beside = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><div class="two"><section class="area"><b>Harbour</b><p>Friday at ten</p><button>Done</button></section>
+         <ul>${["Station", "Old mill", "Tower"].map(row).join("")}</ul></div>`,
+        css,
+      ),
+    ]);
+    expect(beside.out).not.toContain("A question, no fault");
+    expect(banner.out).toMatch(
+      /first row, chart, field or text at 4\d\d px of 800.*\[work-starts-low\]/,
+    );
+    const cut = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><div class="two"><form><label>Place <input></label></form>
+         <div><p>Six rounds</p><canvas></canvas><canvas></canvas><canvas></canvas></div></div>`,
+        css,
+      ),
+    ]);
+    expect(cut.out).toMatch(/<canvas> .*is cut off by the lower edge at 1280 × 800.*\[chart-cut\]/);
+    expect(cut.out).toMatch(/<form> .*runs on below the edge.*\[half-empty\]/);
+    const far = await look([
+      "--url",
+      page(
+        `<header><h1>Rounds</h1><button>Save</button></header><section><label>Place <input></label>
+         <label>Day <input></label></section>`,
+        `header{display:flex;justify-content:space-between} section{margin-top:300px}`,
+      ),
+    ]);
+    expect(far.out).toMatch(/<section> .*has fields and no button near them.*\[send-far-away\]/);
+    const tall = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><ul>${["Harbour", "Station", "Old mill"].map((name) => `<li><b>${name}</b><br>Open<br>Friday<br>Ten</li>`).join("")}</ul>`,
+        `ul{list-style:none;padding:0} li{padding:50px 0}`,
+      ),
+    ]);
+    const form = await look([
+      "--url",
+      page(
+        `<main><form><label>Place <input></label><label>Day <input></label><button>Save</button></form>
+         <span class="tile">12<br>Sat</span><ul>${["Harbour", "Station", "Old mill"].map((name) => `<li><span class="day">28<br>Dec</span><b>${name}</b></li>`).join("")}</ul></main>`,
+        `form{background:#dde4ea;height:640px;width:320px} label{display:block;height:60px}
+         ul{list-style:none;padding:0} li{display:flex;gap:12px;padding:8px 0} .day{width:56px;height:56px;background:#eee}
+         .tile{display:block;width:40px;height:24px;background:#ddd}`,
+      ),
+    ]);
+    expect(form.out).toMatch(/“28 Dec” .*says the same on 3 rows.*\[same-mark\]/);
+    expect(form.out).toMatch(/“12 Sat” .*is too small for its words.*\[words-past-the-edge\]/);
+    expect(form.out).toMatch(/<form> .*its words begin right at its edge.*\[words-on-the-edge\]/);
+    // A tick at the side of its card, and a page that begins right under the app's top row.
+    const card = (pad: string) =>
+      `<section style="margin:0 24px 24px;border:1px solid #888;border-radius:12px;padding:12px ${pad}"><label style="display:flex;gap:12px"><input type="checkbox">Harbour, Friday</label><p>Ten letters to go</p></section>`;
+    const top = (gap: string) =>
+      `<div data-slot="app-title-row" style="height:50px">Rounds</div><div style="padding-top:${gap}">`;
+    const bare = "body{margin:0} input{margin:0}";
+    const close = await look([
+      "--url",
+      page(`${top("0")}<h1 style="margin:0">Today</h1>${card("4px")}</div>`, bare),
+    ]);
+    expect(close.out).toMatch(
+      /<input> .*stands right at the side of the <section>.*\[stuck-to-the-side\]/,
+    );
+    expect(close.out).toMatch(/<h1> .*begins right under the app's top row.*\[stuck-to-the-top\]/);
+    const roomy = await look([
+      "--url",
+      page(`${top("20px")}<h1 style="margin:0">Today</h1>${card("16px")}</div>`, bare),
+    ]);
+    expect(roomy.out).not.toMatch(/stuck-to-the/);
+    // A title that is the text again, what is done with it under its last line, and a row without a picture.
+    const letter =
+      "The parcel came on Friday and one of the four cups in it was broken at the rim.";
+    const text = `${letter} ${"I would like a new one, and I can send the old one back. ".repeat(5)}`;
+    const reply = (over: string, under: string) =>
+      page(
+        `<main><h1>${over ? "Order 218" : "The parcel came on Friday and…"}</h1><article>${over}<p class="long">${text}</p>${under}</article></main>`,
+        ".long{height:900px}",
+      );
+    const under = await look(["--url", reply("", "<button>Copy</button>")]);
+    expect(under.out).toMatch(/<h1> .*says in large type what .*\[title-is-the-text\]/);
+    expect(under.out).toMatch(/“Copy” .*under the last line.*\[under-the-text\]/);
+    const over = await look(["--url", reply("<button>Copy</button>", "")]);
+    expect(over.out).not.toMatch(/title-is-the-text|under-the-text/);
+    const rows = (tile: (i: number) => string) =>
+      page(
+        `<h1>Papers</h1><ul>${["Harbour", "Station", "Old mill", "Bridge"].map((name, i) => `<li>${tile(i)}<span>${name}</span></li>`).join("")}</ul>`,
+        "ul{list-style:none;padding:0} li{display:flex;gap:12px;padding:10px 0;min-height:44px} i{width:44px;height:44px;background:#ddd}",
+      );
+    const crooked = await look(["--url", rows((i) => (i === 2 ? "" : "<i></i>"))]);
+    expect(crooked.out).toMatch(
+      /“Old mill” .*begins 56 px beside the names.*\[names-out-of-line\]/,
+    );
+    const straight = await look(["--url", rows(() => "<i></i>")]);
+    expect(straight.out).not.toMatch(/names-out-of-line/);
+    expect(tall.out).toMatch(
+      /<li> .*a window of 1280 × 800 holds 4\.\d rows: 5 at least.*\[few-rows\]/,
+    );
+    const sound = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><p>Three to go</p><ul>${["Harbour", "Station", "Old mill"].map(row).join("")}</ul>`,
+        css,
+      ),
+    ]);
+    expect(sound.out).toMatch(
+      /First view at 1280 × 800: the work begins at 1\d\d px; whole rows seen: 3 of 3\./,
+    );
+    expect(sound.out).not.toMatch(/area-over-work|said-twice|work-starts-low|chart-cut|half-empty/);
   });
 
   it("doesn't take a faint watermark for a text over another one", async () => {
@@ -253,6 +403,29 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     }
   });
 
+  it("goes on with the page that its script loads again", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "look-"));
+    const server = createServer((req, res) => {
+      if (req.method === "POST") filled = true;
+      res.setHeader("content-type", "text/html");
+      res.end(`<!doctype html><h1>Stock</h1><p>${filled ? "Twelve items" : "Nothing yet"}</p>`);
+    });
+    let filled = false;
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    const fill = path.join(dir, "fill.js");
+    for (const end of ["location.reload();", "setTimeout(() => location.reload(), 50);"]) {
+      filled = false;
+      await writeFile(fill, `await fetch(location.href, { method: "POST" }); ${end}`);
+      const seen = await look(["--url", url, "--do", fill]);
+      expect(seen.err).toBe("");
+      expect(seen.out).toContain("Nothing found in the states it was seen in.");
+      expect(filled).toBe(true);
+    }
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it("takes the kit's dialog for one, and leaves the dimmed page behind it alone", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
     try {
@@ -261,14 +434,14 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       const opens = path.join(dir, "open.js");
       await writeFile(opens, `box.hidden = false; behind.style.color = "#ccc";`);
       const { out } = await look(["--url", form, "--dialog", opens]);
-      expect(out).not.toContain("it is no real dialog");
+      expect(out).not.toContain("it is no dialog");
       expect(out).not.toContain("<p#behind>");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   });
 
-  it("saves its four pictures in one run, and says which one it could not take", async () => {
+  it("saves its pictures in one run, and says which one it could not take", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
     try {
       const form = page(
@@ -282,6 +455,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       const all = await look(["--url", form, "--dialog", opens, "--pictures", `${dir}/all`]);
       expect((await readdir(`${dir}/all`)).sort()).toEqual([
         "dark.png",
+        "dialog-phone.png",
         "dialog.png",
         "phone.png",
         "wide.png",
@@ -292,6 +466,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       const width = async (name: string) =>
         (await readFile(path.join(dir, "all", name))).readUInt32BE(16);
       expect([await width("wide.png"), await width("phone.png")]).toEqual([1080, 390]);
+      expect([await width("dialog.png"), await width("dialog-phone.png")]).toEqual([1080, 390]);
       const some = await look(["--url", form, "--dialog", fails, "--pictures", `${dir}/some`]);
       expect((await readdir(`${dir}/some`)).sort()).toEqual(["dark.png", "phone.png", "wide.png"]);
       expect(some.out).toMatch(/The dialog was not looked at: .*fail\.js opened none/);

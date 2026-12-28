@@ -9,6 +9,7 @@ copy `../compositions/<composition>.tsx` for a piece of a page that is written a
 
 - a list people add to, change, search: **start `list`**; page-header, item, search-input, empty; flow `search-and-filter`
 - figures at a glance, a report: **start `dashboard`**; stat, section, chart, table
+- the one answer that matters now, large, with a drawing: **composition `lead`**; stat
 - many things, one of them in full: **start `detail`**; sidebar, description-list, section
 - a sheet put together from a list, written in place, printed or saved as PDF: **start `document`**; card, table, field
 - work in stages: cards that move from column to column: **start `board`**; board

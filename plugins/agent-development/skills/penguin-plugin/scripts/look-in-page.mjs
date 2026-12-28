@@ -529,6 +529,8 @@ export function inPage() {
           return;
         out.push({
           who: name(el),
+          // The kit's own quiet ink on its own chosen row is the kit's matter.
+          kit: el.matches("[data-slot=item-description]"),
           seen,
           color,
           opacity: opacity(el),
@@ -754,11 +756,15 @@ export function inPage() {
         }
       if (state === "wide" || state === "narrow") {
         // The page's title and what stands under it share a left edge.
-        const title = [...document.querySelectorAll("h1, header h2, header strong")].find(shown);
+        // The app's own title row belongs to its window, not to the page's container.
+        const title = [...document.querySelectorAll("h1, header h2, header strong")].find(
+          (el) => shown(el) && !el.closest("[data-slot=app-title-row]"),
+        );
         const head = title?.closest("header") ?? title?.parentElement;
         if (title && head && !box && !/center|right|end/.test(style(title).textAlign)) {
           const own = Math.min(...edges(head));
-          const below = under(head);
+          // What begins outside the window is a drawing that runs over its edge.
+          const below = under(head).filter((e) => e >= 0);
           const content = Math.min(...below);
           const gap = Math.abs(own - content);
           // In line with a card's side or with the text inside it: both are an edge. A few pixels

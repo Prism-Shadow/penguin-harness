@@ -7,6 +7,7 @@ import { Example as DetailHead } from "./detail-head.js";
 import { Example as EditDialog } from "./edit-dialog.js";
 import { Example as FiguresChart } from "./figures-chart.js";
 import { Example as FilterList } from "./filter-list.js";
+import { Example as Lead } from "./lead.js";
 import { Example as ListAndDetail } from "./list-and-detail.js";
 import { Example as SettingsGroups } from "./settings-groups.js";
 import { Example as SetupChecklist } from "./setup-checklist.js";
@@ -47,16 +48,30 @@ const STATES: Record<string, Record<string, ReactNode>> = {
   },
   "list-and-detail": {
     data: <ListAndDetail />,
-    empty: <ListAndDetail recipes={[]} />,
-    loading: <ListAndDetail recipes={null} />,
-    failed: <ListAndDetail recipes={null} failed />,
+    empty: <ListAndDetail albums={[]} />,
+    loading: <ListAndDetail albums={null} />,
+    failed: <ListAndDetail albums={null} failed />,
     long: (
       <ListAndDetail
-        recipes={[
-          { id: "1", name: LONG, kind: "dessert", minutes: 1200, needs: [LONG, "A"], text: LONG },
+        albums={[
+          {
+            id: "1",
+            name: LONG,
+            by: LONG,
+            year: 2026,
+            colors: ["#ffffff", "#000000", "#777777"],
+            tracks: [{ name: LONG, seconds: 36_000 }],
+          },
         ]}
       />
     ),
+  },
+  lead: {
+    data: <Lead />,
+    empty: <Lead reading={undefined} />,
+    loading: <Lead reading={null} />,
+    failed: <Lead reading={null} failed />,
+    long: <Lead reading={{ now: 1234.5, most: 0, made: 12345.6, used: 98765.4, hour: 23 }} />,
   },
   "setup-checklist": {
     data: <SetupChecklist />,
@@ -66,9 +81,14 @@ const STATES: Record<string, Record<string, ReactNode>> = {
   },
   steps: {
     data: <Steps />,
-    long: <Steps start={{ name: LONG, place: LONG, day: "2027-01-31", seats: 9999 }} />,
+    long: (
+      <Steps start={{ name: LONG, width: 300, height: 1, wood: "walnut", day: "2027-01-31" }} />
+    ),
     failed: (
-      <Steps start={{ name: "Clay", place: "", day: "2027-01-31", seats: 8 }} create={fails} />
+      <Steps
+        start={{ name: "Clay", width: null, height: 30, wood: "ash", day: "" }}
+        create={fails}
+      />
     ),
   },
   "upload-files": {
@@ -101,10 +121,10 @@ const STATES: Record<string, Record<string, ReactNode>> = {
   },
   "figures-chart": {
     data: <FiguresChart />,
-    empty: <FiguresChart sales={[]} />,
-    loading: <FiguresChart sales={null} />,
-    failed: <FiguresChart sales={null} failed />,
-    long: <FiguresChart sales={[{ day: "2020-01-01", kind: "shop", amount: 1 }]} />,
+    empty: <FiguresChart readings={[]} />,
+    loading: <FiguresChart readings={null} />,
+    failed: <FiguresChart readings={null} failed />,
+    long: <FiguresChart readings={[{ day: "2020-01-01", kind: "bath", amount: 1 }]} />,
   },
   "settings-groups": {
     data: <SettingsGroups />,
@@ -118,24 +138,15 @@ const STATES: Record<string, Record<string, ReactNode>> = {
   },
   "filter-list": {
     data: <FilterList />,
-    empty: <FilterList expenses={[]} />,
-    loading: <FilterList expenses={null} />,
-    failed: <FilterList expenses={null} failed />,
+    empty: <FilterList loans={[]} />,
+    loading: <FilterList loans={null} />,
+    failed: <FilterList loans={null} failed />,
     long: (
       <FilterList
-        expenses={[
-          {
-            id: "1",
-            name: LONG,
-            kind: "office",
-            day: "2027-01-31",
-            amount: 1234567.89,
-            paid: true,
-          },
-        ]}
+        loans={[{ id: "1", name: LONG, to: LONG, since: "2020-01-31", due: "2020-02-01" }]}
       />
     ),
-    refused: <FilterList pay={fails} remove={fails} />,
+    refused: <FilterList take={fails} remove={fails} />,
   },
 };
 

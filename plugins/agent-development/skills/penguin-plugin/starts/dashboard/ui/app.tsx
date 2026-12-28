@@ -15,7 +15,9 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  kindColorsOf,
   PageFrame,
+  Progress,
   Section,
   SectionContent,
   SectionHeader,
@@ -23,70 +25,54 @@ import {
   Segmented,
   SegmentedItem,
   Skeleton,
-  Stat,
-  StatDescription,
-  StatLabel,
-  StatValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   useKitLocale,
   type ChartConfig,
   type KitLocale,
 } from "@prismshadow/penguin-kit";
 
-type Sale = { day: string; product: string; amount: number };
+type Visit = { day: string; door: string; amount: number };
 
 const en = {
-  sales: "Sales",
+  visitors: "Visitors",
   period: "Period",
   days: (count: number) => `${count} days`,
-  range: (from: string, to: string) => `${from} to ${to}`,
+  people: (count: string) => `${count} people`,
+  came: (from: string, to: string) => `came in from ${from} to ${to}`,
   more: (share: string, count: number) => `${share} more than the ${count} days before`,
   less: (share: string, count: number) => `${share} less than the ${count} days before`,
-  same: (count: number) => `As much as the ${count} days before`,
-  nothingBefore: (count: number) => `Nothing in the ${count} days before`,
-  orders: (count: number) => (count === 1 ? "1 order" : `${count} orders`),
-  average: (sum: string) => `${sum} each on average`,
-  best: (name: string) => `${name} sold best`,
-  perDay: "Sales per day",
-  perProduct: "Sales per product",
-  product: "Product",
-  share: "Share",
-  nothingNow: (from: string, to: string) => `No sales from ${from} to ${to}`,
-  lastOne: (day: string) => `The last one was on ${day}.`,
-  empty: "No sales yet",
-  emptyHint: "They show here as soon as the first one is recorded.",
-  loadFailed: "The sales couldn't be loaded",
+  same: (count: number) => `As many as the ${count} days before`,
+  nothingBefore: (count: number) => `Nobody in the ${count} days before`,
+  busiest: (day: string, count: string) => `Busiest on ${day}, with ${count}`,
+  perDay: "Per day",
+  perDoor: "Through which door",
+  nothingNow: (from: string, to: string) => `Nobody from ${from} to ${to}`,
+  lastOne: (day: string) => `The last count is from ${day}.`,
+  empty: "Nobody counted yet",
+  emptyHint: "The figures show here as soon as the first day is counted.",
+  loadFailed: "The visitors couldn't be loaded",
   again: "Try again",
 };
 /** Every word of the page, in both languages: one that is missing in either is an error. */
 const TEXT: Record<KitLocale, typeof en> = {
   en,
   zh: {
-    sales: "销售额",
+    visitors: "到馆人数",
     period: "时间范围",
     days: (count) => `${count} 天`,
-    range: (from, to) => `${from}至${to}`,
+    people: (count) => `${count} 人`,
+    came: (from, to) => `${from}至${to}到馆`,
     more: (share, count) => `比之前 ${count} 天多 ${share}`,
     less: (share, count) => `比之前 ${count} 天少 ${share}`,
     same: (count) => `和之前 ${count} 天持平`,
-    nothingBefore: (count) => `之前 ${count} 天没有销售`,
-    orders: (count) => `${count} 个订单`,
-    average: (sum) => `平均每单 ${sum}`,
-    best: (name) => `${name}卖得最好`,
-    perDay: "每日销售额",
-    perProduct: "各商品销售额",
-    product: "商品",
-    share: "占比",
-    nothingNow: (from, to) => `${from}至${to}没有销售`,
-    lastOne: (day) => `最近一次是 ${day}。`,
-    empty: "还没有销售",
-    emptyHint: "记录第一笔销售后，这里会显示数据。",
-    loadFailed: "销售数据加载失败",
+    nothingBefore: (count) => `之前 ${count} 天没有人来`,
+    busiest: (day, count) => `${day}最忙，来了 ${count} 人`,
+    perDay: "每天",
+    perDoor: "从哪个门进来",
+    nothingNow: (from, to) => `${from}至${to}没有人来`,
+    lastOne: (day) => `最近一次记录是 ${day}。`,
+    empty: "还没有记录人数",
+    emptyHint: "记录第一天的人数后，这里会显示数据。",
+    loadFailed: "人数加载失败",
     again: "重试",
   },
 };
@@ -100,7 +86,7 @@ function useText() {
   };
   return {
     t: TEXT[locale],
-    money: number({ style: "currency", currency: "USD", currencyDisplay: "narrowSymbol" }),
+    whole: number({}),
     percent: number({ style: "percent" }),
     short: number({ notation: "compact" }),
     day: (day: string) =>
@@ -108,7 +94,7 @@ function useText() {
   };
 }
 
-const total = (sales: Sale[]) => sales.reduce((sum, sale) => sum + sale.amount, 0);
+const total = (visits: Visit[]) => visits.reduce((sum, visit) => sum + visit.amount, 0);
 /** The last `count` days as YYYY-MM-DD, the oldest first, `back` days ago. */
 const lastDays = (count: number, back = 0) =>
   Array.from({ length: count }, (_, i) => {
@@ -116,31 +102,31 @@ const lastDays = (count: number, back = 0) =>
     day.setDate(day.getDate() - back - (count - 1 - i));
     return day.toLocaleDateString("sv");
   });
-/** Adds up the sales that share a key, the largest first. */
-function sums(sales: Sale[], key: (sale: Sale) => string) {
+/** Adds up the visits that share a key, the largest first. */
+function sums(visits: Visit[], key: (visit: Visit) => string) {
   const by = new Map<string, number>();
-  for (const sale of sales) by.set(key(sale), (by.get(key(sale)) ?? 0) + sale.amount);
+  for (const visit of visits) by.set(key(visit), (by.get(key(visit)) ?? 0) + visit.amount);
   return [...by].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
 }
 
 function App() {
-  const { t, money, percent, short, day: dayName } = useText();
-  const [sales, setSales] = useState<Sale[] | null>(null);
+  const { t, whole, percent, short, day: dayName } = useText();
+  const [visits, setVisits] = useState<Visit[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [period, setPeriod] = useState("7");
 
   const load = () =>
-    fetch("../api/sales")
+    fetch("../api/visits")
       .then((answer) => (answer.ok ? answer.json() : Promise.reject(answer.status)))
       .then(
-        (said: { sales: Sale[] }) => (setSales(said.sales), setFailed(false)),
+        (said: { visits: Visit[] }) => (setVisits(said.visits), setFailed(false)),
         () => setFailed(true),
       );
   useEffect(() => void load(), []);
 
   if (failed)
     return (
-      <Page title={t.sales}>
+      <Page title={t.visitors}>
         <Empty>
           <EmptyHeader>
             <EmptyTitle>{t.loadFailed}</EmptyTitle>
@@ -151,10 +137,10 @@ function App() {
         </Empty>
       </Page>
     );
-  if (sales === null) return <Waiting />;
-  if (sales.length === 0)
+  if (visits === null) return <Waiting />;
+  if (visits.length === 0)
     return (
-      <Page title={t.sales}>
+      <Page title={t.visitors}>
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -170,21 +156,22 @@ function App() {
   const count = Number(period);
   const days = lastDays(count);
   const before = new Set(lastDays(count, count));
-  const now = sales.filter((sale) => days.includes(sale.day));
-  const earlier = total(sales.filter((sale) => before.has(sale.day)));
+  const now = visits.filter((visit) => days.includes(visit.day));
+  const earlier = total(visits.filter((visit) => before.has(visit.day)));
   const change = earlier ? total(now) / earlier - 1 : null;
   const daily = days.map((day) => ({
     day,
-    amount: total(now.filter((sale) => sale.day === day)),
+    amount: total(now.filter((visit) => visit.day === day)),
   }));
-  const products = sums(now, (sale) => sale.product);
-  const best = products[0];
+  const doors = sums(now, (visit) => visit.door);
+  const busiest = daily.reduce((most, one) => (one.amount > most.amount ? one : most));
+  const colors = kindColorsOf([...new Set(visits.map((visit) => visit.door))].sort());
   const chart = {
-    amount: { label: t.sales, color: "var(--chart-1)" },
+    amount: { label: t.visitors, color: "var(--chart-1)" },
   } satisfies ChartConfig;
 
   return (
-    <Page title={t.sales}>
+    <Page title={t.visitors}>
       <PageFrame>
         <Segmented value={period} onValueChange={setPeriod} aria-label={t.period}>
           <SegmentedItem value="7">{t.days(7)}</SegmentedItem>
@@ -197,8 +184,8 @@ function App() {
               <EmptyDescription>
                 {t.lastOne(
                   dayName(
-                    sales
-                      .map((sale) => sale.day)
+                    visits
+                      .map((visit) => visit.day)
                       .sort()
                       .at(-1)!,
                   ),
@@ -208,30 +195,32 @@ function App() {
           </Empty>
         ) : (
           <div className="flex flex-col gap-8">
-            {/* The one figure the page is opened for, in words against before; the rest is a quiet line. */}
-            <Stat>
-              <StatLabel>{t.range(dayName(days[0]!), dayName(days.at(-1)!))}</StatLabel>
-              <StatValue>{money(total(now))}</StatValue>
-              <StatDescription className="text-foreground">
-                {change === null
-                  ? t.nothingBefore(count)
-                  : Math.round(change * 100) === 0
-                    ? t.same(count)
-                    : (change < 0 ? t.less : t.more)(percent(Math.abs(change)), count)}
-              </StatDescription>
-              <StatDescription className="flex flex-wrap gap-x-4 gap-y-1">
-                <span>{t.orders(now.length)}</span>
-                <span>{t.average(money(total(now) / now.length))}</span>
-                {best ? <span>{t.best(best.name)}</span> : null}
-              </StatDescription>
-            </Stat>
+            {/* The one answer the page is opened for, large. How yours looks comes from its design note. */}
+            <section className="flex flex-wrap items-end gap-x-12 gap-y-2">
+              <div>
+                <h2 className="text-4xl leading-tight font-semibold tabular-nums">
+                  {t.people(whole(total(now)))}
+                </h2>
+                <p className="text-base">{t.came(dayName(days[0]!), dayName(days.at(-1)!))}</p>
+              </div>
+              <div className="text-base">
+                <p>
+                  {change === null
+                    ? t.nothingBefore(count)
+                    : Math.round(change * 100) === 0
+                      ? t.same(count)
+                      : (change < 0 ? t.less : t.more)(percent(Math.abs(change)), count)}
+                </p>
+                <p>{t.busiest(dayName(busiest.day), whole(busiest.amount))}</p>
+              </div>
+            </section>
 
             <Section>
               <SectionHeader>
                 <SectionTitle>{t.perDay}</SectionTitle>
               </SectionHeader>
               <SectionContent>
-                <ChartContainer config={chart} className="aspect-auto h-64 w-full">
+                <ChartContainer config={chart} className="aspect-auto h-56 w-full">
                   {/* Room on the right for half of the last date, also in large text. */}
                   <BarChart data={daily} margin={{ right: 20 }}>
                     <CartesianGrid vertical={false} />
@@ -252,7 +241,7 @@ function App() {
                       content={
                         <ChartTooltipContent
                           labelFormatter={(day) => dayName(String(day))}
-                          valueFormatter={(amount) => money(Number(amount))}
+                          valueFormatter={(amount) => whole(Number(amount))}
                         />
                       }
                     />
@@ -269,31 +258,29 @@ function App() {
 
             <Section>
               <SectionHeader>
-                <SectionTitle>{t.perProduct}</SectionTitle>
+                <SectionTitle>{t.perDoor}</SectionTitle>
               </SectionHeader>
               <SectionContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t.product}</TableHead>
-                      <TableHead className="text-right">{t.sales}</TableHead>
-                      <TableHead className="text-right">{t.share}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {products.map((product) => (
-                      <TableRow key={product.name}>
-                        <TableCell wrap>{product.name}</TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {money(product.amount)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {percent(product.amount / total(now))}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <ul className="grid gap-x-12 gap-y-5 pt-2 sm:grid-cols-2">
+                  {doors.map((door) => (
+                    <li key={door.name} className="flex flex-col gap-1.5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-base font-medium">{door.name}</span>
+                        <span className="tabular-nums">
+                          {t.people(whole(door.amount))}{" "}
+                          <span className="text-muted-foreground">
+                            {percent(door.amount / Math.max(total(now), 1))}
+                          </span>
+                        </span>
+                      </div>
+                      <Progress
+                        value={(100 * door.amount) / Math.max(total(now), 1)}
+                        color={colors.get(door.name)}
+                        aria-label={door.name}
+                      />
+                    </li>
+                  ))}
+                </ul>
               </SectionContent>
             </Section>
           </div>
@@ -320,7 +307,7 @@ function Page({ children, ...row }: ComponentProps<typeof AppTitleRow> & { child
 function Waiting() {
   const { t } = useText();
   return (
-    <Page title={t.sales}>
+    <Page title={t.visitors}>
       <PageFrame>
         <div
           aria-busy="true"

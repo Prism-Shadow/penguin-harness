@@ -34,6 +34,12 @@ export const names = readdirSync(COMPOSITIONS)
   .filter((file) => file.endsWith(".tsx"))
   .map((file) => file.slice(0, -4))
   .sort();
+/** The finished pages to look at, by name: `<name>/app.tsx` of the folder. */
+export const EXAMPLES = path.join(COMPOSITIONS, "../examples");
+export const examples = readdirSync(EXAMPLES, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
 const typescript = createRequire(path.join(repo, "library/workbench/package.json"))(
   "typescript",
 ) as typeof import("typescript");
@@ -69,6 +75,10 @@ export async function compile(root: string) {
       const file = `${name}.tsx`;
       return [`ui/${file}`, readFileSync(path.join(COMPOSITIONS, file))] as const;
     }),
+    ...examples.map(
+      (name) =>
+        [`ui/example-${name}.tsx`, readFileSync(path.join(EXAMPLES, name, "app.tsx"))] as const,
+    ),
   ]);
   const folder = {
     id: "show",

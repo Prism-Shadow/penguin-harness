@@ -1,0 +1,261 @@
+// What the electricity meter says: the month against the last one, day by day, what draws it, and the day's reading to enter.
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import { ArrowDownRightIcon, ArrowUpRightIcon } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, XAxis, YAxis } from "recharts";
+import {
+  AppTitleRow,
+  Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  NumberInput,
+  PageFrame,
+  Progress,
+  Segmented,
+  SegmentedItem,
+  useKitLocale,
+  type KindColor,
+  type KitLocale,
+} from "@prismshadow/penguin-kit";
+
+const en = {
+  name: "Meter",
+  month: "December so far",
+  less: (p: number) => `${p}% less than in November`,
+  cost: "costs",
+  left: "at this pace",
+  by: "Day by day",
+  days: { "14": "2 weeks", "28": "4 weeks" },
+  mean: "average",
+  what: "What draws it",
+  read: "Today’s reading",
+  was: (n: string) => `Yesterday ${n}`,
+  save: "Save",
+  used: (n: number) => `${n} kWh since yesterday`,
+  unit: "kWh",
+  last: "Last readings",
+  most: "most",
+  sat: "Saturday, the oven was on",
+};
+const TEXT: Record<KitLocale, typeof en> = {
+  en,
+  zh: {
+    name: "电表",
+    month: "12 月到今天",
+    less: (p) => `比 11 月同期少 ${p}%`,
+    cost: "电费",
+    left: "照这样到月底",
+    by: "每天用了多少",
+    days: { "14": "两周", "28": "四周" },
+    mean: "平均",
+    what: "用在哪里",
+    read: "今天的读数",
+    was: (n) => `昨天 ${n}`,
+    save: "记下",
+    used: (n) => `比昨天多 ${n} 度`,
+    unit: "度",
+    last: "最近读数",
+    most: "最多",
+    sat: "周六，烤箱开了一下午",
+  },
+};
+
+const USED = [
+  6.1, 5.8, 7.4, 8.9, 6.2, 5.5, 5.9, 6.4, 6.0, 7.1, 9.6, 8.2, 5.7, 6.3, 6.6, 5.9, 7.7, 10.2, 7.9,
+  6.1, 5.6, 6.8, 6.2, 7.3, 9.1, 12.4, 8.3, 6.5,
+];
+const DAYS = USED.map((used, i) => ({ day: new Date(2026, 11, i + 1), used }));
+const DRAWS: { name: Record<KitLocale, string>; used: number; was: number; color: KindColor }[] = [
+  { name: { en: "Heating", zh: "取暖" }, used: 84, was: 96, color: "orange" },
+  { name: { en: "Hot water", zh: "热水" }, used: 46, was: 51, color: "blue" },
+  { name: { en: "Kitchen", zh: "厨房" }, used: 38, was: 33, color: "teal" },
+  { name: { en: "Everything else", zh: "其他" }, used: 31, was: 38, color: "violet" },
+];
+
+function App() {
+  const locale = useKitLocale();
+  const t = TEXT[locale];
+  const [span, setSpan] = useState<"14" | "28">("28");
+  const [now, setNow] = useState<number | null>(48216.5);
+  const shown = DAYS.slice(-Number(span));
+  const mean = shown.reduce((sum, d) => sum + d.used, 0) / shown.length;
+  const top = Math.max(...shown.map((d) => d.used));
+  const day = (d: Date) => d.toLocaleDateString(locale, { month: "numeric", day: "numeric" });
+  const long = (d: Date) =>
+    d.toLocaleDateString(locale, { month: "short", day: "numeric", weekday: "short" });
+  let total = 48210;
+  const last = [...DAYS]
+    .reverse()
+    .slice(1, 6)
+    .map((d) => {
+      const at = total;
+      total -= d.used;
+      return { ...d, at };
+    });
+
+  return (
+    <>
+      <AppTitleRow title={t.name} status={long(DAYS.at(-1)!.day)} />
+      <PageFrame>
+        <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
+          <Card flush className="gap-0">
+            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 p-5">
+              <div>
+                <p className="text-sm text-muted-foreground">{t.month}</p>
+                <p className="text-4xl font-semibold tabular-nums">
+                  199
+                  <span className="ms-1.5 text-lg font-normal text-muted-foreground">{t.unit}</span>
+                </p>
+                <p className="mt-1 flex items-center gap-1 text-sm font-medium text-[#0f7a55] dark:text-[#5bd0a3]">
+                  <ArrowDownRightIcon className="size-4" />
+                  {t.less(9)}
+                </p>
+              </div>
+              <dl className="flex gap-8 text-end tabular-nums">
+                <div>
+                  <dt className="text-sm text-muted-foreground">{t.cost}</dt>
+                  <dd className="text-lg font-medium">¥111.40</dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-muted-foreground">{t.left}</dt>
+                  <dd className="text-lg font-medium">¥123.30</dd>
+                </div>
+              </dl>
+            </div>
+            <div className="border-t p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="font-medium">{t.by}</h2>
+                <Segmented
+                  size="sm"
+                  value={span}
+                  onValueChange={(v) => setSpan(v as typeof span)}
+                  aria-label={t.by}
+                >
+                  <SegmentedItem value="14">{t.days[14]}</SegmentedItem>
+                  <SegmentedItem value="28">{t.days[28]}</SegmentedItem>
+                </Segmented>
+              </div>
+              <ChartContainer
+                config={{ used: { label: t.unit, color: "#e8a33d" } }}
+                className="h-52 w-full"
+              >
+                <BarChart data={shown} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis
+                    dataKey="day"
+                    tickFormatter={day}
+                    tickLine={false}
+                    axisLine={false}
+                    minTickGap={28}
+                  />
+                  <YAxis width={28} tickLine={false} axisLine={false} tickCount={4} />
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent labelFormatter={(_, p) => long(p[0]!.payload.day)} />
+                    }
+                  />
+                  <Bar dataKey="used" radius={4} isAnimationActive={false}>
+                    {shown.map((d) => (
+                      <Cell key={+d.day} fill={d.used === top ? "#d9632b" : "#f0bd6a"} />
+                    ))}
+                  </Bar>
+                  <ReferenceLine y={mean} stroke="var(--foreground)" strokeDasharray="3 4" />
+                </BarChart>
+              </ChartContainer>
+              <p className="mt-2 flex flex-wrap gap-x-5 text-sm text-muted-foreground">
+                <span>
+                  - - {t.mean} {mean.toFixed(1)} {t.unit}
+                </span>
+                <span>
+                  <span className="font-medium text-[#b84a18] dark:text-[#f08a58]">
+                    {t.most} {top}
+                  </span>{" "}
+                  · {t.sat}
+                </span>
+              </p>
+            </div>
+            <div className="border-t p-5">
+              <h2 className="mb-3 font-medium">{t.what}</h2>
+              <ul className="flex flex-col gap-3">
+                {DRAWS.map((d) => (
+                  <li
+                    key={d.name.en}
+                    className="grid grid-cols-[5rem_1fr_4rem_3.5rem] items-center gap-3 tabular-nums"
+                  >
+                    <span className="truncate">{d.name[locale]}</span>
+                    <Progress
+                      value={d.used}
+                      max={100}
+                      color={d.color}
+                      aria-label={d.name[locale]}
+                    />
+                    <span className="text-end font-medium">
+                      {d.used} {t.unit}
+                    </span>
+                    <span className="flex items-center justify-end gap-0.5 text-sm text-muted-foreground">
+                      {d.used > d.was ? (
+                        <ArrowUpRightIcon className="size-3.5" />
+                      ) : (
+                        <ArrowDownRightIcon className="size-3.5" />
+                      )}
+                      {Math.abs(d.used - d.was)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </Card>
+          <div className="flex flex-col gap-5 max-lg:-order-1">
+            <Card>
+              <CardHeader>
+                <CardTitle>{t.read}</CardTitle>
+                <CardAction className="text-sm text-muted-foreground tabular-nums">
+                  {t.was("48,210")}
+                </CardAction>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <NumberInput
+                  value={now}
+                  onValueChange={setNow}
+                  min={48210}
+                  step={0.1}
+                  aria-label={t.read}
+                />
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted-foreground">
+                    {now ? t.used(Math.round((now - 48210) * 10) / 10) : ""}
+                  </span>
+                  <Button>{t.save}</Button>
+                </div>
+              </CardContent>
+            </Card>
+            <Card flush className="gap-0 max-lg:hidden">
+              <h2 className="border-b px-4 py-2.5 text-sm font-medium">{t.last}</h2>
+              <ul className="divide-y">
+                {last.map((d) => (
+                  <li
+                    key={+d.day}
+                    className="flex items-baseline justify-between px-4 py-2.5 tabular-nums"
+                  >
+                    <span>{long(d.day)}</span>
+                    <span>
+                      <span className="me-3 text-sm text-muted-foreground">+{d.used}</span>
+                      {d.at.toFixed(1)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </div>
+        </div>
+      </PageFrame>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

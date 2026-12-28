@@ -54,12 +54,11 @@ describe("the hints about a page", () => {
     expect(told(`<Card>${body}</Card>`)[0]).toMatch(new RegExp(`has: \`${part}\`[ ,]`));
   });
 
-  it("name a control with a look of its own once, and a box beside it", () => {
+  it("name a control with a look of its own once, and leave the page its boxes", () => {
     const look = 'className="rounded-md border px-3"';
     const hints = told(`<Card>\n<button ${look}>Save</button>\n<div ${look}>Tea</div>\n</Card>`);
-    expect(hints).toHaveLength(3);
+    expect(hints).toHaveLength(2);
     expect(hints[0]).toMatch(/^1\. ui\/app\.tsx:4: <button> made by hand\./);
-    expect(hints[1]).toMatch(/^2\. ui\/app\.tsx:5: <div> .*\[hand-box\]$/);
   });
 
   it("name the part of a role once, in marks", () => {
@@ -71,13 +70,10 @@ describe("the hints about a page", () => {
   });
 
   it("are ten at most, controls first", () => {
-    const roles = ["option", "combobox", "menu", "dialog", "tab", "switch", "checkbox", "radio"];
+    const roles = "option combobox menu dialog tab switch checkbox radio progressbar".split(" ");
     const many = roles.map((role) => `<div role="${role}" />`).join("\n");
-    const hints = told(
-      `<Card>\n<div className="rounded-lg border" />\n${many}\n<button />\n<input />\n<select />\n</Card>`,
-    );
+    const hints = told(`<Card>\n${many}\n<button />\n<input />\n<select />\n</Card>`);
     expect(hints).toHaveLength(11);
-    expect(hints.join("\n")).not.toContain("hand-box");
     expect(hints.at(-1)).toMatch(/^2 more kinds are left out\. /);
   });
 
@@ -97,6 +93,10 @@ describe("the hints about a page", () => {
     [
       "what names no part",
       told('<Card><svg viewBox="0 0 24 24" /><div className="w-[13px]" /></Card>'),
+    ],
+    [
+      "an area with a color of its own",
+      told('<Card><section className="dark rounded-2xl bg-[#1c3a4a] p-6">12</section></Card>'),
     ],
   ])("say nothing of %s", (_, hints) => {
     expect(hints).toEqual([]);

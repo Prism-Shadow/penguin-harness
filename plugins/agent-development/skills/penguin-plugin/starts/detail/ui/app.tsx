@@ -1,4 +1,4 @@
-// Things on the left, the chosen one in full on the right: tickets, patients, recipes, notes.
+// Things on the left, the chosen one in full on the right: tickets, patients, contracts, notes.
 import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowLeftIcon, InboxIcon } from "lucide-react";
@@ -18,6 +18,10 @@ import {
   Field,
   FieldError,
   FieldLabel,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
   PageFrame,
   PageHeader,
   PageHeaderActions,
@@ -27,9 +31,6 @@ import {
   SectionContent,
   SectionHeader,
   SectionTitle,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
   Skeleton,
   Textarea,
   toast,
@@ -50,7 +51,8 @@ type Ticket = {
 const en = {
   tickets: "Tickets",
   all: "All tickets",
-  choose: "Choose a ticket",
+  waiting: (count: number) => (count === 1 ? "1 is waiting" : `${count} are waiting`),
+  notesOf: (count: number) => (count === 1 ? "1 note" : `${count} notes`),
   done: "Done",
   markDone: "Mark as done",
   openAgain: "Open again",
@@ -75,7 +77,8 @@ const TEXT: Record<KitLocale, typeof en> = {
   zh: {
     tickets: "工单",
     all: "全部工单",
-    choose: "选择一个工单",
+    waiting: (count) => `${count} 个待处理`,
+    notesOf: (count) => `${count} 条备注`,
     done: "已完成",
     markDone: "标为已完成",
     openAgain: "重新打开",
@@ -163,52 +166,60 @@ function App() {
     );
 
   const open = tickets.find((ticket) => ticket.id === chosen);
-  // Wide: both beside each other. Narrow: the list, or the one thing with a way back.
+  // Wide: both beside each other, with the first that waits open. Narrow: the list, or the one
+  // thing with a way back.
+  const shown = open ?? tickets.find((ticket) => !ticket.done) ?? tickets[0]!;
   return (
     <Page title={t.tickets}>
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] md:grid-cols-[18rem_1fr]">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] md:grid-cols-[20rem_1fr]">
         <nav
           aria-label={t.tickets}
           className={`overflow-y-auto p-3 md:block md:border-r ${open ? "hidden" : ""}`}
         >
-          <SidebarMenu>
+          <p className="px-2.5 pb-2 text-sm text-muted-foreground">
+            {t.waiting(tickets.filter((ticket) => !ticket.done).length)}
+          </p>
+          <ul className="flex flex-col gap-1">
             {tickets.map((ticket) => (
-              <SidebarMenuItem key={ticket.id}>
-                <SidebarMenuButton
-                  size="lg"
-                  isActive={ticket.id === chosen}
-                  aria-current={ticket.id === chosen}
-                  onClick={() => setChosen(ticket.id)}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{ticket.title}</span>
-                    <span
-                      className={`block truncate text-xs ${ticket.id === chosen ? "" : "text-muted-foreground"}`}
-                    >
-                      {ticket.done ? `${t.done} · ${ticket.from}` : ticket.from}
-                    </span>
-                  </span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              <Item key={ticket.id} render={<li />} size="sm" selected={ticket === shown}>
+                <ItemContent>
+                  <ItemTitle
+                    lines={2}
+                    className="text-base"
+                    render={
+                      <button
+                        type="button"
+                        aria-current={ticket === shown || undefined}
+                        onClick={() => setChosen(ticket.id)}
+                      />
+                    }
+                  >
+                    {ticket.title}
+                  </ItemTitle>
+                  <ItemDescription>
+                    {[
+                      ticket.done && t.done,
+                      ticket.from || t.unknown,
+                      t.notesOf(ticket.entries.length),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </ItemDescription>
+                </ItemContent>
+              </Item>
             ))}
-          </SidebarMenu>
+          </ul>
         </nav>
-        {open ? (
+        <div className={open ? "contents" : "hidden md:contents"}>
           <Detail
-            key={open.id}
-            ticket={open}
-            note={notes[open.id] ?? ""}
-            setNote={(text) => setNotes((now) => ({ ...now, [open.id]: text }))}
+            key={shown.id}
+            ticket={shown}
+            note={notes[shown.id] ?? ""}
+            setNote={(text) => setNotes((now) => ({ ...now, [shown.id]: text }))}
             load={load}
             back={() => setChosen(null)}
           />
-        ) : (
-          <Empty className="hidden md:flex">
-            <EmptyHeader>
-              <EmptyTitle>{t.choose}</EmptyTitle>
-            </EmptyHeader>
-          </Empty>
-        )}
+        </div>
       </div>
     </Page>
   );
@@ -297,7 +308,7 @@ function Detail(props: {
                   <time dateTime={entry.at} className="text-xs text-muted-foreground">
                     {when(entry.at)}
                   </time>
-                  <p className="text-sm whitespace-pre-wrap wrap-anywhere">{entry.text}</p>
+                  <p className="text-base whitespace-pre-wrap wrap-anywhere">{entry.text}</p>
                 </li>
               ))}
             </ul>
