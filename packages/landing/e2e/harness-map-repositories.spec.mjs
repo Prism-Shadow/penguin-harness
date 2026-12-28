@@ -142,6 +142,7 @@ test("a Skill to develop with says what it is easily taken for", async ({ page }
 test("a search from the picture of the repositories opens beside it", async ({ page }) => {
   await open(page, "/map/repositories/");
   await page.keyboard.press("Control+k");
+  await expect(page.getByRole("combobox", { name: "Find a place on the map" })).toBeFocused();
   await page.keyboard.type("Terminal");
   await expect(page.getByRole("option").first()).toContainText("Terminal");
   await page.keyboard.press("Enter");
