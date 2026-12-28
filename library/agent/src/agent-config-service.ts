@@ -68,8 +68,8 @@ import type {
   VaultEntryInfo,
   VaultResponse,
   VaultUpdateRequest,
-  AgentConfigView,
 } from "./types.js";
+import type { AgentConfig, AgentConfigView } from "./contract.js";
 export type { AgentConfigView };
 import { HttpError } from "@prismshadow/penguin-library-http";
 import {
@@ -82,7 +82,6 @@ import {
 
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AgentPaths } from "./ports.js";
-import type { AgentConfig } from "./contract.js";
 import { refuseSystemAgentChange } from "./system-agent.js";
 
 const COMPACTION_MODES = ["summarize", "discard"] as const;
