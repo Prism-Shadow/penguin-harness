@@ -17,6 +17,7 @@ import {
 import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
 import type { AtlasIndex } from "../../../../docs/map/src/types";
 import { CopyButton } from "../../components/map/copy-button";
+import { Designs } from "../../components/map/designs/designs";
 import { Drawer } from "../../components/map/drawer";
 import { Features } from "../../components/map/features/features";
 import { Know } from "../../components/map/know";
@@ -52,7 +53,7 @@ const textUrl = (locale: "zh" | "en") =>
   new URL(siteHref(locale === "zh" ? "/harness-map.zh.md" : "/harness-map.md"), location.href).href;
 
 type PartName =
-  "features" | "runs" | "modules" | "structure" | "repositories" | "takePart" | "know";
+  "features" | "designs" | "runs" | "modules" | "structure" | "repositories" | "takePart" | "know";
 
 function Part({ name, children }: { name: PartName; children: ReactNode }) {
   return (
@@ -211,6 +212,9 @@ export function MapPage() {
         </header>
         <Part name="features">
           <Features />
+        </Part>
+        <Part name="designs">
+          <Designs />
         </Part>
         <Part name="runs">
           <Runs nodes={nodes} selected={selected} onSelect={choose} />

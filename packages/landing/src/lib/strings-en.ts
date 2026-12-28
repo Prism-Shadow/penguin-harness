@@ -838,6 +838,16 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         skills: "Skills",
       },
     },
+    designs: {
+      title: "Key designs",
+      chapters: {
+        context: "Long tasks keep going",
+        trust: "Safe to leave to it",
+        grow: "It learns to do more",
+      },
+      more: "How it works",
+      about: (title: string) => `${title}: how it works`,
+    },
     runs: {
       title: "How it runs",
       routes: "Pick a case",

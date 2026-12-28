@@ -849,6 +849,13 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         skills: "个 Skill",
       },
     },
+    /** Part 2: one idea to a figure. Claims and sentences are the places' own. */
+    designs: {
+      title: "关键设计",
+      chapters: { context: "长任务也跑得动", trust: "放心交给它", grow: "会的越来越多" },
+      more: "怎么做到的",
+      about: (title: string) => `${title}：怎么做到的`,
+    },
     /** Part 2: the drawing of how it runs. Its routes and steps are in lib/map/runs.ts. */
     runs: {
       title: "怎么运行",
