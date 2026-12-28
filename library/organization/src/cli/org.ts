@@ -80,7 +80,7 @@ import {
 } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { formatUsd, renderTable } from "@prismshadow/penguin-library-cli/table";
-import type { UserInfo } from "@prismshadow/penguin-library-auth";
+import type { UserInfo } from "@prismshadow/penguin-library-principal";
 import { dim, getSessionInfo } from "@prismshadow/penguin-library-session/cli";
 import type { OrgMessages } from "./org.messages.js";
 
@@ -249,7 +249,7 @@ async function callerPrincipal(client: ServerClient): Promise<string> {
     return `agent:${(await getSessionInfo(client, sessionId)).agentId}`;
   }
   // `/api/me`'s shape is the auth domain's contract; only the user id is read here, so the
-  // payload is typed locally (UserInfo is the auth package's view of the signed-in person).
+  // payload is typed locally (UserInfo is the principal package's view of the signed-in person).
   const me = await client.request<{ user: UserInfo }>("GET", "/api/me");
   return `user:${me.user.userId}`;
 }

@@ -22,6 +22,7 @@
  */
 import { createHash } from "node:crypto";
 import { userAgent } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { MarketPopularity, PluginArt, PluginMarketResponse } from "./types.js";
 import builtinMarket from "./builtin-market.json" with { type: "json" };
 import { firstDocument } from "./mirror-fetch.js";
@@ -329,7 +330,7 @@ export interface MarketSourceOptions {
   /** The deployment's mirror rules, read per fetch: each address is tried after the URL itself. */
   proxy?: () => readonly PluginProxyRule[];
   fetchImpl?: typeof fetch;
-  now?: () => number;
+  clock?: Clock;
   /** The published document a previous App fetched: served while fresh, and standing in when a refresh fails. */
   seed?: MarketSnapshot | null;
   /** Hears why a published document was refused or could not be fetched. */
@@ -351,7 +352,7 @@ export function marketSource({
   url,
   proxy = () => [],
   fetchImpl = fetch,
-  now = Date.now,
+  clock = systemClock,
   seed = null,
   onFailure = () => undefined,
   ttlMs = MARKET_CACHE_TTL_MS,
@@ -389,12 +390,12 @@ export function marketSource({
     (inFlight ??= fetchDocument(from)
       .then(
         (document) => {
-          good = { at: now(), document };
+          good = { at: clock.now().getTime(), document };
           failedAt = null;
           return document;
         },
         (err: unknown) => {
-          failedAt = now();
+          failedAt = clock.now().getTime();
           onFailure(err instanceof Error ? err.message : String(err));
           throw err;
         },
@@ -413,7 +414,7 @@ export function marketSource({
     snapshot: () => good,
     read: async () => {
       if (url === null) return embeddedRead();
-      const at = now();
+      const at = clock.now().getTime();
       const resting = failedAt !== null && at - failedAt < retryMs;
       if (good !== null) {
         if (at - good.at >= ttlMs && !resting) refresh(url).catch(() => undefined);
