@@ -22,6 +22,8 @@
       "@prismshadow/penguin-library-log": ["${configDir}/../../library/log/src/index.ts"],
       "@prismshadow/penguin-library-machine": ["${configDir}/../../library/machine/src/index.ts"],
       "@prismshadow/penguin-library-machine/*": ["${configDir}/../../library/machine/src/*"],
+      "@prismshadow/penguin-library-mcp": ["${configDir}/../../library/mcp/src/index.ts"],
+      "@prismshadow/penguin-library-mcp/*": ["${configDir}/../../library/mcp/src/*"],
       "@prismshadow/penguin-library-messaging": [
         "${configDir}/../../library/messaging/src/index.ts"
       ],

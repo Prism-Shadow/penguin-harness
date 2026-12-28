@@ -1,0 +1,72 @@
+{
+  "name": "@prismshadow/penguin-library-mcp",
+  "version": "0.2.23",
+  "description": "The MCP sign-in domain: the McpCredentials and McpSignIn mechanisms, their repo, the OAuth protocol checks and guarded fetch behind them, and the sign-in HTTP surface. A library package - the server imports it; nothing here imports the server.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/mcp"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
+    "./credentials-service": {
+      "types": "./dist/credentials-service.d.ts",
+      "import": "./dist/credentials-service.js"
+    },
+    "./sign-in-service": {
+      "types": "./dist/sign-in-service.d.ts",
+      "import": "./dist/sign-in-service.js"
+    },
+    "./routes": {
+      "types": "./dist/routes.d.ts",
+      "import": "./dist/routes.js"
+    },
+    "./repos/mcp-credentials": {
+      "types": "./dist/repos/mcp-credentials.d.ts",
+      "import": "./dist/repos/mcp-credentials.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.3.1",
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
+    "hono": "4.13.24",
+    "undici": "^7.29.1"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

@@ -1,0 +1,48 @@
+/**
+ * What every generation of the platform in this process must share: which refresh is under way,
+ * the secrets a refresh or a sign-out replaced, and what a server last answered without a sign-in.
+ *
+ * A hot update leaves Sessions alive that still call into the generation before it, so a map of
+ * either generation's own would let the two spend one refresh token twice. The registry symbol is
+ * the same in every copy of this module; its version changes with the shape below.
+ */
+export interface Observation {
+  /** What the server answered without a credential. */
+  answer: "asks" | "open" | "silent";
+  at: number;
+  scope?: string;
+  resourceMetadataUrl?: string;
+}
+
+export interface SharedState {
+  refreshing: Map<string, Promise<void>>;
+  /** When a credential was last renewed: a token refused right after that ends the sign-in. */
+  renewedAt: Map<string, number>;
+  /** When a renewal last failed for a reason that may pass. */
+  failedAt: Map<string, number>;
+  /** Secrets that were replaced or dropped; a result may still repeat them. */
+  spent: Map<string, string[]>;
+  observed: Map<string, Observation>;
+}
+
+const STATE = Symbol.for("penguin.mcp-oauth.state.v1");
+
+export function sharedState(): SharedState {
+  const holder = globalThis as { [STATE]?: SharedState };
+  return (holder[STATE] ??= {
+    refreshing: new Map(),
+    renewedAt: new Map(),
+    failedAt: new Map(),
+    spent: new Map(),
+    observed: new Map(),
+  });
+}
+
+const MAX_SPENT = 16;
+
+export function rememberSpent(id: string, secrets: readonly (string | null | undefined)[]): void {
+  const { spent } = sharedState();
+  const kept = new Set(spent.get(id) ?? []);
+  for (const secret of secrets) if (secret) kept.add(secret);
+  if (kept.size > 0) spent.set(id, [...kept].slice(-MAX_SPENT));
+}
