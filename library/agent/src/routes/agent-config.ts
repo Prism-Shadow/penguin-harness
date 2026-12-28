@@ -35,6 +35,7 @@ import {
   readJson,
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
+import { canonicalJson } from "../canonical-json.js";
 import type { AgentRoutesSessions } from "../ports.js";
 import type { AgentConfig } from "../contract.js";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -44,8 +45,10 @@ export interface AgentConfigRouteDeps {
   agentConfigService: AgentConfig;
   manager: Pick<AgentRoutesSessions, "activeCountForAgent" | "invalidateAgentRuntimes">;
   access: Access;
-  /** Signs out of MCP servers that an edit removed or moved. */
-  mcpSignIn: { entriesEdited(projectId: string, agentId: string): Promise<void> };
+  /** Signs out of those of the named MCP servers that an edit removed or moved. */
+  mcpSignIn: {
+    entriesEdited(projectId: string, agentId: string, names: readonly string[]): Promise<void>;
+  };
   /** The credentials a Session would use, so that a test answers what a Session would meet. */
   mcpAuth: NonNullable<AgentAssembly["mcpAuth"]>;
   /** The data root, for the Agent's vault the mcp-test probe fills an entry's references from. */
@@ -65,19 +68,6 @@ const MCP_TEST_TIMEOUT_CAP_MS = 30_000;
 /** The mcp-test answer to an entry that reads the vault and is not saved as it is. */
 const MCP_TEST_SAVE_FIRST =
   "Save this entry first, then test it: an entry that reads values from the agent's vault is tested only as it is saved.";
-
-/** A JSON value as one string, object keys sorted: two values print alike exactly when they are the same data. */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
 
 export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -108,8 +98,19 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
       }
       req.config = body.config as AgentConfigUpdateRequest["config"];
     }
+    if (body.expected !== undefined) {
+      const expected = body.expected as AgentConfigUpdateRequest["expected"] | null;
+      if (!Array.isArray(expected?.mcpServers)) {
+        throw badRequest("expected.mcpServers must be an array.");
+      }
+      req.expected = { mcpServers: expected.mcpServers };
+    }
     // Fine-grained validation (numeric ranges / enums) is done inside agent-config-service.
-    await deps.agentConfigService.updateConfig(projectId, agentId, req);
+    const { mcpServersEdited } = await deps.agentConfigService.updateConfig(
+      projectId,
+      agentId,
+      req,
+    );
     // Agent State normally needs no invalidation — core re-reads it into the next model
     // context itself, the hook switch included. The switch is still the exception: its
     // saved feedback promises the next turn, and a conversation that is running would
@@ -117,8 +118,8 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     if (req.config?.hooks !== undefined) {
       deps.manager.invalidateAgentRuntimes(projectId, agentId);
     }
-    if (req.config?.mcpServers !== undefined) {
-      await deps.mcpSignIn.entriesEdited(projectId, agentId);
+    if (mcpServersEdited.length > 0) {
+      await deps.mcpSignIn.entriesEdited(projectId, agentId, mcpServersEdited);
     }
     const view = await deps.agentConfigService.getConfig(projectId, agentId);
     return c.json({
@@ -249,8 +250,13 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     const agentId = requireValidId(c, "agentId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const { config } = await deps.agentConfigService.getConfig(projectId, agentId);
     await deps.agentConfigService.resetConfig(projectId, agentId);
-    await deps.mcpSignIn.entriesEdited(projectId, agentId);
+    await deps.mcpSignIn.entriesEdited(
+      projectId,
+      agentId,
+      config.mcpServers.map((server) => server.name),
+    );
     // The defaults carry no `hooks` section, so a reset can switch hooks back on; cached
     // runtimes are rebuilt for the same reason a switch write rebuilds them (see the PUT
     // above).

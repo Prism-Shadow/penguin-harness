@@ -69,7 +69,8 @@ import type {
   VaultResponse,
   VaultUpdateRequest,
 } from "./types.js";
-import type { AgentConfig, AgentConfigView } from "./contract.js";
+import { canonicalJson } from "./canonical-json.js";
+import type { AgentConfig, AgentConfigView, AgentConfigWritten } from "./contract.js";
 export type { AgentConfigView };
 import { HttpError } from "@prismshadow/penguin-library-http";
 import {
@@ -120,6 +121,32 @@ function setAuthor(doc: Document, author: AgentAuthor): void {
 export function maskApiKey(key: string): string {
   if (key.length <= 12) return "***";
   return `${key.slice(0, 4)}…${key.slice(-4)}`;
+}
+
+/** The config writes under way, by file: each reads what the one before it wrote. */
+const writing = new Map<string, Promise<unknown>>();
+
+function inTurn<T>(file: string, write: () => Promise<T>): Promise<T> {
+  const turn = (writing.get(file) ?? Promise.resolve()).then(write, write);
+  writing.set(file, turn);
+  const done = () => {
+    if (writing.get(file) === turn) writing.delete(file);
+  };
+  turn.then(done, done);
+  return turn;
+}
+
+function mcpServersOf(parsed: unknown): MCPServerConfig[] {
+  const list = asRecord(asRecord(parsed).tools).mcpServers;
+  return Array.isArray(list) ? (list as MCPServerConfig[]) : [];
+}
+
+/** The names whose entry is not the same in both lists; a file edited by hand may hold an empty one. */
+function editedServers(before: MCPServerConfig[], after: MCPServerConfig[]): string[] {
+  const named = (list: MCPServerConfig[], name: string) =>
+    canonicalJson(list.filter((entry) => entry?.name === name));
+  const names = new Set([...before, ...after].flatMap((entry) => entry?.name ?? []));
+  return [...names].filter((name) => named(before, name) !== named(after, name));
 }
 
 @Component()
@@ -334,13 +361,14 @@ export class AgentConfigService implements AgentConfig {
    * PUT accepts any subset: only the provided keys are updated (parseDocument
    * preserves comments and untouched content); agentsMd is overwritten in full.
    * Numeric validation: >0 or -1; thinkingLevel / mode are validated as enums. The system
-   * Agent's name, description and author are refused (409 `builtin_agent_locked`).
+   * Agent's name, description and author are refused (409 `builtin_agent_locked`), and so is a
+   * change made from another list of MCP servers than the file has (409 `mcp_servers_changed`).
    */
   async updateConfig(
     projectId: string,
     agentId: string,
     req: AgentConfigUpdateRequest,
-  ): Promise<void> {
+  ): Promise<AgentConfigWritten> {
     await this.requireExists(projectId, agentId);
     // The system Agent's identity is the platform's, not the Project's to rename.
     const identity = req.config ?? {};
@@ -353,14 +381,21 @@ export class AgentConfigService implements AgentConfig {
     }
     // Finish all config validation and document changes before writing to disk
     // (if validation fails, AGENTS.md is not written either, avoiding a partial update).
+    const written: AgentConfigWritten = { mcpServersEdited: [] };
     if (req.config !== undefined) {
-      await this.applyConfigUpdate(projectId, agentId, req.config);
+      written.mcpServersEdited = await this.applyConfigUpdate(
+        projectId,
+        agentId,
+        req.config,
+        req.expected,
+      );
     }
     if (req.agentsMd !== undefined) {
       await atomicWriteFile(agentsMdPath(this.root, projectId, agentId), req.agentsMd, {
         followSymlinks: true,
       });
     }
+    return written;
   }
 
   /**
@@ -414,15 +449,28 @@ export class AgentConfigService implements AgentConfig {
     return applyKernelUpdate(this.root, projectId, agentId);
   }
 
-  private async applyConfigUpdate(
+  /** Writes the config and answers the MCP servers it edited. */
+  private applyConfigUpdate(
     projectId: string,
     agentId: string,
     config: NonNullable<AgentConfigUpdateRequest["config"]>,
-  ): Promise<void> {
+    expected: AgentConfigUpdateRequest["expected"],
+  ): Promise<string[]> {
     const yamlPath = systemConfigPath(this.root, projectId, agentId);
-    const doc = parseDocument(await fs.readFile(yamlPath, "utf8"));
-    AgentConfigService.applyConfigFields(doc, config);
-    await atomicWriteFile(yamlPath, doc.toString(), { followSymlinks: true });
+    return inTurn(yamlPath, async () => {
+      const doc = parseDocument(await fs.readFile(yamlPath, "utf8"));
+      const before = mcpServersOf(doc.toJS());
+      if (expected !== undefined && canonicalJson(expected.mcpServers) !== canonicalJson(before)) {
+        throw new HttpError(
+          409,
+          "mcp_servers_changed",
+          "The Agent's MCP servers were changed in the meantime. Read them again and repeat the change.",
+        );
+      }
+      AgentConfigService.applyConfigFields(doc, config);
+      await atomicWriteFile(yamlPath, doc.toString(), { followSymlinks: true });
+      return config.mcpServers !== undefined ? editedServers(before, config.mcpServers) : [];
+    });
   }
 
   /** A config write's checks and edits on `doc`: each provided key is checked (400) and set. */

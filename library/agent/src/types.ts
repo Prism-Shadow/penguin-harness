@@ -199,6 +199,11 @@ export interface AgentConfigUpdateRequest {
     toolsBuiltin?: ToolDefinitionConfig[];
     mcpServers?: MCPServerConfig[];
   };
+  /**
+   * What the caller's change was made from. Where the file says something else by now, nothing is
+   * written and the answer is 409 `mcp_servers_changed`.
+   */
+  expected?: { mcpServers: MCPServerConfig[] };
 }
 
 /** One Memory scope directory: `agent_state/memory/user/` or `agent_state/memory/<workspaceKey>/`. */

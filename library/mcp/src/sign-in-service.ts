@@ -531,8 +531,10 @@ export class McpSignInService implements McpSignIn {
       .map((row) => row.server);
   }
 
-  async entriesEdited(projectId: string, agentId: string): Promise<void> {
-    const rows = this.deps.repo.listByAgent(projectId, agentId);
+  async entriesEdited(projectId: string, agentId: string, names: readonly string[]): Promise<void> {
+    const rows = this.deps.repo
+      .listByAgent(projectId, agentId)
+      .filter((row) => names.includes(row.server));
     if (rows.length === 0) return;
     const entries = await this.deps.entries(projectId, agentId);
     for (const row of rows) {

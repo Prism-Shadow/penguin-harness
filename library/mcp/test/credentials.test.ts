@@ -25,7 +25,8 @@
  *   end of the issuer makes no other one.
  * - Given a 403 for a scope, nothing is lost, and the next sign-in asks for both.
  * - Given a sign-out during a refresh, the refreshed tokens are not kept.
- * - Deleting the Agent or the Project, or moving the entry, drops the credential.
+ * - Deleting the Agent or the Project, or an edit that removes or moves the entry, drops the
+ *   credential; an edit of another entry doesn't.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
@@ -487,7 +488,7 @@ describe("whom a credential is for", () => {
     await world.signInTo(as);
     expect(world.forgotten).toEqual([]);
     await act();
-    await world.signIn.entriesEdited("p1", "a1");
+    await world.signIn.entriesEdited("p1", "a1", ["mail"]);
     expect(world.forgotten).toContain("mail");
     expect(world.repo.listByAgent("p1", "a1")).toEqual([]);
   });
@@ -534,10 +535,14 @@ describe("whom a credential is for", () => {
     const rows = () => world.db.prepare("SELECT * FROM mcp_credentials").all().length;
     await world.signInTo(as);
     const saved = world.entries;
-    await world.signIn.entriesEdited("p1", "a1");
+    await world.signIn.entriesEdited("p1", "a1", ["mail"]);
+    expect(rows()).toBe(1);
+    // Gone, but not by this edit: somebody else's list, or a file saved half-way.
+    world.entries = [];
+    await world.signIn.entriesEdited("p1", "a1", ["files"]);
     expect(rows()).toBe(1);
     world.entries = [{ name: "mail", config: { url: "https://elsewhere.example/" } }];
-    await world.signIn.entriesEdited("p1", "a1");
+    await world.signIn.entriesEdited("p1", "a1", ["mail"]);
     expect(rows()).toBe(0);
     world.entries = saved;
     await world.signInTo(as);

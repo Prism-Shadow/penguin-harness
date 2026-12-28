@@ -188,7 +188,7 @@ Cookie 设置为 HttpOnly 和 SameSite=Lax。请求确实是 https，或者**受
 
 | 文件 | 内容 | 保留多久 |
 | --- | --- | --- |
-| `web.db` | 密码**哈希**、会话**哈希**、应用数据；Agent 对 MCP Server 的登录（token 与客户端密钥，明文） | 永久；MCP 登录保留到退出登录，或其 Server 条目、Agent、Project 被删除 |
+| `web.db` | 密码**哈希**、会话**哈希**、应用数据；Agent 对 MCP Server 的登录（token 与客户端密钥，明文） | 永久；MCP 登录保留到退出登录，或在 PenguinHarness 中移除其 Server 条目、修改其 URL，或 Agent、Project 被删除；手动从文件中删掉条目时，登录仍会保留 |
 | `<project>/.project_config.toml` | 模型 API key，直接内联存放，权限 0600 | 直到下次编辑 |
 | `cli-session.json` | 一个有效的会话令牌，权限 0600 | 直到登出或过期 |
 | `api-token` | 本地 API token，权限 0600：任何请求只要在 Bearer 头里带上它，就拥有管理员权限 | 直到下次服务器启动 |

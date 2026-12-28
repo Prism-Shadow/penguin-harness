@@ -233,6 +233,8 @@ export class AgentWorld {
   confineSpawn: AgentConfigRouteDeps["confineSpawn"] = () => null;
   /** The remembered MCP servers a test of an entry forgot, by name. */
   readonly forgottenMcp: string[] = [];
+  /** The MCP servers each edit named for the sign-out. */
+  readonly editedMcp: string[][] = [];
   private readonly app: Hono<AppEnv>;
 
   constructor(root: string, opts: AgentWorldOpts = {}) {
@@ -402,7 +404,9 @@ export class AgentWorld {
     };
     const configDeps: AgentConfigRouteDeps = {
       agentConfigService: this.agentConfig,
-      mcpSignIn: { entriesEdited: async () => {} },
+      mcpSignIn: {
+        entriesEdited: async (_projectId, _agentId, names) => void this.editedMcp.push([...names]),
+      },
       mcpAuth: () => null,
       manager,
       access: this.access,
