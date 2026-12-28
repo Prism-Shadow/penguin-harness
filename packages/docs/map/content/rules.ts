@@ -1,3 +1,4 @@
+import { principles } from "./principles";
 import type { CodeRef, FactRef, MapLink, MapNodeInput, Text } from "../src/types";
 
 /** Rules: what holds everywhere — defaults to know, versions, releases, and the kinds of docs. */
@@ -1245,4 +1246,5 @@ export const nodes: MapNodeInput[] = [
   ...versions,
   ...release,
   ...docs,
+  ...principles,
 ];
