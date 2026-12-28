@@ -1,22 +1,33 @@
 // Conversations written down: what was said, who said it, and the passages worth quoting, each ready to copy.
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookmarkIcon, ClockIcon, MapPinIcon, PlayIcon, UsersIcon } from "lucide-react";
+import {
+  BookmarkIcon,
+  ChevronLeftIcon,
+  ClockIcon,
+  MapPinIcon,
+  PlayIcon,
+  UsersIcon,
+} from "lucide-react";
 import {
   AppTitleRow,
   Button,
   CopyButton,
   IconText,
+  Item,
+  ItemContent,
+  ItemTitle,
+  type KitLocale,
   SearchInput,
   Segmented,
   SegmentedItem,
   Toggle,
   useKitLocale,
-  type KitLocale,
 } from "@prismshadow/penguin-kit";
 
 const en = {
   name: "Interviews",
+  list: "All interviews",
   add: "New recording",
   search: "Search what was said",
   all: "Everything",
@@ -33,6 +44,7 @@ const TEXT: Record<KitLocale, typeof en> = {
   en,
   zh: {
     name: "访谈",
+    list: "全部访谈",
     add: "加一段录音",
     search: "搜说过的话",
     all: "全文",
@@ -169,30 +181,45 @@ function App() {
           <SearchInput aria-label={t.search} placeholder={t.search} />
           <div className="flex flex-col gap-1 overflow-y-auto">
             {talks.map((x) => (
-              <Button
-                key={x.id}
-                variant="ghost"
-                aria-current={x === talk}
-                onClick={() => {
-                  setId(x.id);
-                  setOpen(true);
-                }}
-                className={`h-auto w-full flex-col items-stretch gap-0.5 px-3 py-2.5 text-start font-normal whitespace-normal ${x === talk ? "bg-background shadow-xs" : ""}`}
-              >
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-medium">{x.who}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{x.day}</span>
-                </span>
-                <span className="line-clamp-1 text-sm">{x.first}</span>
-                <span className="text-xs text-muted-foreground">
-                  {x.minutes} {t.min} · {t.kepts(count(x))}
-                </span>
-              </Button>
+              <Item key={x.id} size="sm" selected={x === talk}>
+                <ItemContent>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <ItemTitle
+                      render={
+                        <button
+                          type="button"
+                          aria-current={x === talk || undefined}
+                          onClick={() => {
+                            setId(x.id);
+                            setOpen(true);
+                          }}
+                        />
+                      }
+                    >
+                      {x.who}
+                    </ItemTitle>
+                    <span className="shrink-0 text-xs text-muted-foreground">{x.day}</span>
+                  </span>
+                  <span className="line-clamp-1 text-sm">{x.first}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {x.minutes} {t.min} · {t.kepts(count(x))}
+                  </span>
+                </ItemContent>
+              </Item>
             ))}
           </div>
         </nav>
         <main className="flex min-h-0 min-w-0 flex-col">
           <header className="flex flex-col gap-3 border-b px-4 py-4 md:px-8">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ms-2 self-start md:hidden"
+              onClick={() => setOpen(false)}
+            >
+              <ChevronLeftIcon />
+              {t.list}
+            </Button>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
               <h1 className="text-2xl font-semibold">{talk.who}</h1>
               <p className="text-muted-foreground">{talk.role}</p>

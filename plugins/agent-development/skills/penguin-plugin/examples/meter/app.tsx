@@ -7,6 +7,10 @@ import {
   AppTitleRow,
   Button,
   Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
@@ -208,26 +212,28 @@ function App() {
             </div>
           </Card>
           <div className="flex flex-col gap-5 max-lg:-order-1">
-            <Card flush className="gap-3 p-5">
-              <h2 className="flex items-baseline justify-between font-medium">
-                {t.read}
-                <span className="text-sm font-normal text-muted-foreground tabular-nums">
+            <Card>
+              <CardHeader>
+                <CardTitle>{t.read}</CardTitle>
+                <CardAction className="text-sm text-muted-foreground tabular-nums">
                   {t.was("48,210")}
-                </span>
-              </h2>
-              <NumberInput
-                value={now}
-                onValueChange={setNow}
-                min={48210}
-                step={0.1}
-                aria-label={t.read}
-              />
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground">
-                  {now ? t.used(Math.round((now - 48210) * 10) / 10) : ""}
-                </span>
-                <Button>{t.save}</Button>
-              </div>
+                </CardAction>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <NumberInput
+                  value={now}
+                  onValueChange={setNow}
+                  min={48210}
+                  step={0.1}
+                  aria-label={t.read}
+                />
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted-foreground">
+                    {now ? t.used(Math.round((now - 48210) * 10) / 10) : ""}
+                  </span>
+                  <Button>{t.save}</Button>
+                </div>
+              </CardContent>
             </Card>
             <Card flush className="gap-0 max-lg:hidden">
               <h2 className="border-b px-4 py-2.5 text-sm font-medium">{t.last}</h2>

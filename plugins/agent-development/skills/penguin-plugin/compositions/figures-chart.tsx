@@ -149,7 +149,7 @@ export function WaterFigures({ readings, failed, again }: Props) {
   });
 
   return (
-    <div className="grid gap-x-12 gap-y-8 md:grid-cols-[17rem_1fr]">
+    <div className="grid gap-x-12 gap-y-8 md:grid-cols-[20rem_1fr]">
       <div className="flex flex-col gap-6">
         <div>
           <h2 className="text-base text-muted-foreground">{t.most}</h2>
@@ -159,23 +159,19 @@ export function WaterFigures({ readings, failed, again }: Props) {
             {against ? ` · ${against}` : ""}
           </p>
         </div>
-        <ul className="flex flex-col gap-4">
+        <ul className="flex flex-col gap-3 tabular-nums">
           {parts.map(({ kind, amount }) => (
-            <li key={kind} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-base font-medium">{t.kinds[kind]}</span>
-                <span className="tabular-nums">
-                  {litres(amount)}{" "}
-                  <span className="text-muted-foreground">
-                    {share(amount / Math.max(total(now), 1))}
-                  </span>
-                </span>
-              </div>
+            <li key={kind} className="grid grid-cols-[4.5rem_1fr_auto_2.5rem] items-center gap-3">
+              <span className="truncate font-medium">{t.kinds[kind]}</span>
               <Progress
                 value={(100 * amount) / Math.max(total(now), 1)}
                 color={colors.get(kind)}
                 aria-label={t.kinds[kind]}
               />
+              <span className="font-medium">{litres(amount)}</span>
+              <span className="text-end text-sm text-muted-foreground">
+                {share(amount / Math.max(total(now), 1))}
+              </span>
             </li>
           ))}
         </ul>

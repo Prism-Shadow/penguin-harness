@@ -1,16 +1,20 @@
 // Pieces to practise: the list at the left, one of them open at the right with what helps while the hands are busy.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CheckIcon, PauseIcon, PlayIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, PauseIcon, PlayIcon } from "lucide-react";
 import {
   AppTitleRow,
   Button,
   Card,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  type KindColor,
+  type KitLocale,
   NumberInput,
   Progress,
   useKitLocale,
-  type KindColor,
-  type KitLocale,
 } from "@prismshadow/penguin-kit";
 
 type Part = { bars: string; name: string; tempo: number; note?: string };
@@ -29,6 +33,7 @@ type Piece = {
 
 const en = {
   name: "Practice",
+  list: "All pieces",
   add: "New piece",
   concert: (n: number) => `Concert in ${n} days`,
   goal: "goal",
@@ -49,6 +54,7 @@ const TEXT: Record<KitLocale, typeof en> = {
   en,
   zh: {
     name: "练琴",
+    list: "全部曲目",
     add: "加一首",
     concert: (n) => `离演出还有 ${n} 天`,
     goal: "目标",
@@ -193,17 +199,7 @@ function App() {
       <div className="grid min-h-0 flex-1 md:grid-cols-[17rem_1fr]">
         <nav className={`overflow-y-auto border-e bg-surface p-2 ${open ? "max-md:hidden" : ""}`}>
           {pieces.map((p) => (
-            <Button
-              key={p.id}
-              variant="ghost"
-              onClick={() => {
-                setId(p.id);
-                setAt(0);
-                setOpen(true);
-              }}
-              aria-current={p === piece}
-              className={`h-auto w-full justify-start gap-3 px-2 py-2 text-start font-normal ${p === piece ? "bg-background shadow-xs" : ""}`}
-            >
+            <Item key={p.id} size="sm" selected={p === piece}>
               {/* ui-allow hand-box: the key of the piece on its own color, as on the spine of the music */}
               <span
                 className="grid size-10 shrink-0 place-items-center rounded-lg font-serif text-lg text-white"
@@ -211,18 +207,41 @@ function App() {
               >
                 {p.key}
               </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">{p.name}</span>
-                <span className="truncate text-sm text-muted-foreground">{p.by}</span>
-              </span>
+              <ItemContent>
+                <ItemTitle
+                  render={
+                    <button
+                      type="button"
+                      aria-current={p === piece || undefined}
+                      onClick={() => {
+                        setId(p.id);
+                        setAt(0);
+                        setOpen(true);
+                      }}
+                    />
+                  }
+                >
+                  {p.name}
+                </ItemTitle>
+                <ItemDescription>{p.by}</ItemDescription>
+              </ItemContent>
               <span className="text-sm text-muted-foreground tabular-nums">
                 {safe(p)}/{p.parts.length}
               </span>
-            </Button>
+            </Item>
           ))}
         </nav>
         <main className="min-h-0 overflow-y-auto">
           <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-4 md:px-6">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ms-2 self-start md:hidden"
+              onClick={() => setOpen(false)}
+            >
+              <ChevronLeftIcon />
+              {t.list}
+            </Button>
             <header className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-sm text-muted-foreground">
@@ -231,12 +250,12 @@ function App() {
                 <h1 className="text-2xl font-semibold md:text-3xl">{piece.name}</h1>
               </div>
               <div className="flex items-end gap-1.5 max-sm:hidden" aria-label={t.last}>
-                {/* ui-allow hand-box: seven bars of a week, too small for a chart */}
                 {WEEK.map((m, i) => (
                   <span
                     key={i}
                     className="flex flex-col items-center gap-1 text-xs text-muted-foreground"
                   >
+                    {/* ui-allow hand-box: a bar of the week, too small for a chart */}
                     <span
                       className="w-4 rounded-sm"
                       style={{
@@ -261,6 +280,7 @@ function App() {
               </div>
               <div className="flex gap-1.5">
                 {[0, 1, 2].map((b) => (
+                  // ui-allow hand-box: the beat, lit in time
                   <span
                     key={b}
                     className={`size-3 rounded-full ${b === beat ? "bg-white" : "bg-white/35"}`}
