@@ -45,6 +45,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
+  type CSSProperties,
 } from "react";
 import {
   Maximize2Icon,
@@ -104,8 +106,9 @@ import {
   useProjectIfAny,
   WorkMark,
   sessionWorkLabel,
+  type OpenPage,
+  type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
-import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { announceDockLayout } from "./dock-listeners";
 import { dockLanding, overLanding, type DockLanding } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
@@ -126,8 +129,6 @@ import {
   useDockAreaWidth,
   type PanelBodyProps,
 } from "./dock-panel-bodies";
-import type { ComponentProps, CSSProperties } from "react";
-import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 import { createPortal, flushSync } from "react-dom";
 import {
   bottomDockHeight,

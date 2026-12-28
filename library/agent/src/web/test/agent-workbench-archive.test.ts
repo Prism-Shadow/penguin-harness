@@ -12,7 +12,7 @@
  * - Export downloads the workbench's archive from the machine the Agent lives on, under the name
  *   the server gives it; one the server refuses is listed in the downloads with the reason.
  */
-import { rowOf } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
+import { rowOf, toasts } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
@@ -25,8 +25,8 @@ import {
   buttonIn,
   mountAgentApp,
   topDialog,
+  type FakeMachine,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import type { FakeMachine } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
   button,
   click,
@@ -36,7 +36,6 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-import { toasts } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 
 const info = (id: string, name: string): WorkbenchInfo => ({
   id,

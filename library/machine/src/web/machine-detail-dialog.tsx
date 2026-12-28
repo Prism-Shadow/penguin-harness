@@ -37,7 +37,6 @@ import type {
   MachineJob,
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
-import type { ToldFailure } from "@prismshadow/penguin-web/internal";
 import {
   Alert,
   AlertAction,
@@ -93,6 +92,7 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  type ToldFailure,
   api,
   dismissNotice,
   envOnlyNoticeId,

@@ -1,5 +1,4 @@
-import type { useAuth, useProject } from "@prismshadow/penguin-web/internal";
-import type { usePageWorkspace } from "@prismshadow/penguin-web/internal";
+import type { useAuth, useProject, usePageWorkspace } from "@prismshadow/penguin-web/internal";
 import type { NavigateFunction } from "react-router";
 
 import { DRAFT_SESSION_ID, hasUnsentDraft, prepareNewChatDraft } from "../chat";

@@ -37,8 +37,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
-import { toast } from "@prismshadow/penguin-kit";
-import { hasUnsaved } from "@prismshadow/penguin-kit";
+import { toast, hasUnsaved } from "@prismshadow/penguin-kit";
 import type {
   OrgCalendarItem,
   OrgEmployeeItem,

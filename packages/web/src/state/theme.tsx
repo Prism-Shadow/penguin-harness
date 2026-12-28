@@ -41,8 +41,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
-import type { ReactNode } from "react";
 import type { ThemePackDto } from "@prismshadow/penguin-server/api";
 import { INITIAL_THEME_ID, type ThemeId } from "@prismshadow/penguin-kit/themes";
 import {
@@ -51,8 +51,11 @@ import {
   OWN_FONT_KINDS,
   readOwnFonts,
   THEME_STORAGE_KEYS,
+  type AccentChoice,
+  type FontMono,
+  type OwnFonts,
+  type ThemePaint,
 } from "@prismshadow/penguin-kit/boot";
-import type { AccentChoice, FontMono, OwnFonts, ThemePaint } from "@prismshadow/penguin-kit/boot";
 import {
   ACTIVITY_DISPLAY_MODE_KEY,
   type ActivityDisplayMode,
@@ -65,6 +68,9 @@ import {
   readAccent,
   readThemeId,
   readThemePrefs,
+  type FontCjk,
+  type FontLatin,
+  type TextSize,
 } from "./theme-prefs";
 import { DEFAULT_SIDEBAR_CLARITY, setSidebarClarity } from "./sidebar-clarity";
 import { shownTheme, type ThemeEntry } from "./theme-entries";
@@ -76,7 +82,6 @@ import { syncThemeColorAfterPaint } from "../lib/theme-color";
 import { crossFadeTheme } from "../lib/theme-cross-fade";
 import { createThemeSwitcher, type ThemeTarget } from "../lib/theme-pack-links";
 import { windowBridge } from "../lib/window-bridge";
-import type { FontCjk, FontLatin, TextSize } from "./theme-prefs";
 import { onCommand } from "../lib/shortcuts/dispatcher";
 import { readOwnThemes, type BaseLook, type ModeName, type OwnTheme } from "../lib/own-theme";
 import { readablePaint, readBaseLook } from "../lib/own-theme-paint";

@@ -191,6 +191,12 @@ import {
   type CodePlace,
   type KeptPlace,
   type ReadingPlace,
+  type FilesScope,
+  type DragSignal,
+  type ComposerReference,
+  type EditorState,
+  type Listings,
+  type TreeRow,
 } from "@prismshadow/penguin-web/internal";
 import {
   QUIET_MS,
@@ -204,14 +210,6 @@ import { isPanelOpen } from "@prismshadow/penguin-library-session/web/dock/dock-
 import { useDockArea } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
 import { useOptionalDockPanel } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import { dockBodyWidthFor } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
-import type {
-  FilesScope,
-  DragSignal,
-  ComposerReference,
-  EditorState,
-  Listings,
-  TreeRow,
-} from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
 import { FormDialog } from "./files/form-dialog";

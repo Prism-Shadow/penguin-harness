@@ -19,6 +19,7 @@ import {
   type OpenPage,
   type StreamHandlers,
   type StreamOptions,
+  createSessionsStore,
 } from "@prismshadow/penguin-web/internal";
 import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -33,7 +34,6 @@ import {
   deleteConversation,
   type ActPlace,
 } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
-import { createSessionsStore } from "@prismshadow/penguin-web/internal";
 import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace/page-area";
 
 interface LiveCall {

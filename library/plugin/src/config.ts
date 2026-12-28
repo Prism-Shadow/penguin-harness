@@ -32,8 +32,14 @@
  * the sandbox service) is created before the page, and a sandbox backend reading its own
  * group is created after the provider: one node for both would close that circle.
  */
-import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { ClassCtx, Slot } from "@prismshadow/penguin-core/kernel";
+import {
+  Interface,
+  Module,
+  Provide,
+  Use,
+  type ClassCtx,
+  type Slot,
+} from "@prismshadow/penguin-core/kernel";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -51,8 +57,8 @@ import {
   pluginPackageDisplayOf,
   pluginPackageOf,
   type PluginCardText,
+  type PluginPackageDisplay,
 } from "./host.js";
-import type { PluginPackageDisplay } from "./host.js";
 import { iconRef } from "@prismshadow/penguin-library-http/icon-response";
 
 export type { PluginConfigField, PluginConfigNotice, PluginConfiguration } from "./types.js";

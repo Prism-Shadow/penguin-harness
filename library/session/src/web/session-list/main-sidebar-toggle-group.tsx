@@ -1,12 +1,12 @@
-import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import {
+  type LaidOutSession,
   cutAtWatermark,
   groupSessionsByTime,
   matchesSessionQuery,
   saveGroupSet,
   storeSessionSortMode,
+  type SessionSortMode,
 } from "@prismshadow/penguin-web/internal";
-import type { SessionSortMode } from "@prismshadow/penguin-web/internal";
 
 import type { useMainSidebarWorkspaceGroupCounts } from "./main-sidebar-workspace-group-counts";
 

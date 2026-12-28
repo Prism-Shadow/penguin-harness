@@ -58,8 +58,8 @@ import {
   copyAndSay,
   type RowActionItem,
   deleteEntry,
+  type Tone,
 } from "@prismshadow/penguin-web/internal";
-import type { Tone } from "@prismshadow/penguin-web/internal";
 import {
   canSyncConfig,
   canUse,
