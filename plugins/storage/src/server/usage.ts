@@ -128,7 +128,7 @@ export class StorageUsageService {
       } catch (err) {
         if (this.deps.signal.aborted) return;
         unit.error = message(err);
-        this.deps.log(`[storage] measuring failed: ${unit.error}`);
+        this.deps.log(`measuring failed: ${unit.error}`);
       } finally {
         unit.running = null;
       }
