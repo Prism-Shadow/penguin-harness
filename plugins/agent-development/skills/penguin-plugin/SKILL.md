@@ -90,7 +90,6 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 **The page.** Each name is a file: `kit/<part>.md`, `kit/flows/<flow>.md`, `starts/<start>/`.
 
 <!-- generated:kit-index -->
-
 **A whole page**
 
 - a list people add to, change, search: **start `list`**; page-header, item, search-input, empty; flow `search-and-filter`
@@ -205,5 +204,4 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - other Agents at work for it: subagent-chip, subagent-tree; flow `subagents`
 - the model, its cost: model-selector, usage-bar; flow `cost-and-usage`
 - how full its memory is: context, compaction; flow `context-window`
-
 <!-- /generated:kit-index -->
