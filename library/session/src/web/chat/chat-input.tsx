@@ -523,6 +523,7 @@ function trayStatus(
       const reason = item.error?.reason;
       if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
       if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
+      if (reason === "lost") return { state: "error", label: S.chat.attachmentLost };
       if (reason === "too_large") {
         return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
       }

@@ -1,0 +1,268 @@
+/**
+ * The attachments of unsent messages, kept in this browser so that they come back with the text
+ * after a reload or a restart.
+ *
+ * Every staged item is one row under its draft (a conversation's composer, the new conversation,
+ * a parked draft): its name from the moment it is picked, its bytes as soon as they are ready to
+ * send, and where they were uploaded. The tray that holds the draft writes the rows
+ * (AttachmentTray.keepIn) and drops one when its item is removed or sent; a discarded draft and a
+ * deleted conversation are dropped by name (`forget`).
+ *
+ * The bytes stay here rather than being fetched back from the server's upload staging, which keeps
+ * an unsent upload for a day and only for the server the conversation runs on: a draft's text
+ * waits for as long as nobody sends it.
+ *
+ * Bytes are kept for KEPT_MAX_AGE_MS and up to KEPT_MAX_BYTES in all, the oldest giving way
+ * first. A row outlives its bytes: a file that can't come back is still named in the composer, to
+ * be attached again. Rows of another data root behind the same address are dropped, as the
+ * install-scoped keys of localStorage are (install-scope.ts).
+ */
+import { INSTALL_ID_KEY } from "../install-scope";
+import { idbKeptStore } from "./kept-files-idb";
+import { UPLOAD_KEPT_MS, type AttachmentTray, type KeptClip, type TrayItem } from "./tray";
+import type { UploadKind } from "./stage-upload";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The bytes kept across every draft of this browser. */
+export const KEPT_MAX_BYTES = 512 * 1024 * 1024;
+/** How long a file's bytes are kept. */
+export const KEPT_MAX_AGE_MS = 30 * DAY_MS;
+/** How long its name is. */
+const NAME_MAX_AGE_MS = 180 * DAY_MS;
+
+/** One kept attachment. */
+export interface KeptFile {
+  /** The tray item's id. */
+  id: string;
+  draft: string;
+  /** The data root the draft belongs to (INSTALL_ID_KEY). */
+  install: string | null;
+  keptAt: number;
+  /** Its place among the draft's attachments. */
+  order: number;
+  kind: UploadKind | "audio";
+  name: string;
+  size: number;
+  type: string;
+  /** The server it uploads to. */
+  server: string | null;
+  /** What is sent: the bytes, or the URL a recalled message came back with. Both null: only the name is left. */
+  blob: Blob | null;
+  url: string | null;
+  upload: TrayItem["upload"];
+}
+
+/** Where the rows are (kept-files-idb.ts); a fake in tests. */
+export interface KeptStore {
+  all(): Promise<KeptFile[]>;
+  ofDraft(draft: string): Promise<KeptFile[]>;
+  put(row: KeptFile): Promise<void>;
+  /** Changes rows that are still there, in one step. */
+  change(ids: readonly string[], patch: Partial<KeptFile>): Promise<void>;
+  remove(ids: readonly string[]): Promise<void>;
+}
+
+/** What a tray reports to while its draft is kept. */
+export interface TrayKeep {
+  readonly draft: string;
+  /** The draft's attachments as they now stand. */
+  changed(items: readonly (TrayItem | KeptClip)[]): void;
+}
+
+/** What was last written of an item, to write only what is new. */
+interface Written {
+  keptAt: number;
+  blob: Blob | null;
+  url: string | null;
+  uploadId: string | null;
+}
+
+function installId(): string | null {
+  try {
+    return localStorage.getItem(INSTALL_ID_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export class KeptFiles {
+  /** Drafts whose rows are still being read back. */
+  readonly #reading = new WeakSet<TrayKeep>();
+  #last: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly store: KeptStore) {}
+
+  /**
+   * One thing at a time, in the order asked for: filing a draft's rows elsewhere reads them first,
+   * and whoever asked for that draft meanwhile would still find them there.
+   */
+  #inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const done = this.#last.then(work);
+    this.#last = done.catch(() => {});
+    return done;
+  }
+
+  /**
+   * Keeps what `tray` holds under `draft` from now on. An empty tray new to this gets what the
+   * draft had; a tray that was kept under another draft (one that was parked, or became a
+   * conversation) takes its files along.
+   */
+  attach(tray: AttachmentTray, draft: string): void {
+    const before = tray.keep;
+    if (before?.draft === draft) return;
+    const written = new Map<string, Written>();
+    const keep: TrayKeep = { draft, changed: (items) => this.#write(draft, items, written) };
+    const read = before === null ? tray.isEmpty : this.#reading.has(before);
+    if (read) this.#reading.add(keep);
+    tray.keepIn(keep);
+    if (read) void this.#bringBack(tray, keep, written, before?.draft ?? null);
+  }
+
+  async #bringBack(
+    tray: AttachmentTray,
+    keep: TrayKeep,
+    written: Map<string, Written>,
+    movedFrom: string | null,
+  ): Promise<void> {
+    try {
+      if (movedFrom !== null) await this.move(movedFrom, keep.draft);
+      const rows = (await this.#inTurn(() => this.store.ofDraft(keep.draft)))
+        .filter((row) => row.install === installId())
+        .sort((a, b) => a.keptAt - b.keptAt || a.order - b.order);
+      if (rows.length === 0 || tray.keep !== keep) return;
+      const kept = rows
+        .filter((row) => !written.has(row.id))
+        .map((row) => ({
+          ...row,
+          upload: row.upload && Date.now() - row.upload.at < UPLOAD_KEPT_MS ? row.upload : null,
+        }));
+      for (const { id, keptAt, blob, url, upload } of kept) {
+        written.set(id, { keptAt, blob, url, uploadId: upload?.uploadId ?? null });
+      }
+      tray.bringBack(kept);
+    } catch {
+      // Site data is blocked, or the database can't be read: the message starts without them.
+    } finally {
+      this.#reading.delete(keep);
+    }
+  }
+
+  #write(
+    draft: string,
+    items: readonly (TrayItem | KeptClip)[],
+    written: Map<string, Written>,
+  ): void {
+    const gone = new Set(written.keys());
+    items.forEach((item, order) => {
+      // An image nothing here can read is no attachment: its tile only says so.
+      if (item.error?.reason === "unreadable" || item.error?.reason === "heic") return;
+      gone.delete(item.id);
+      const before = written.get(item.id);
+      const { blob, url, upload } = item;
+      const uploadId = upload?.uploadId ?? null;
+      if (before && before.blob === blob && before.url === url && before.uploadId === uploadId) {
+        return;
+      }
+      const keptAt = before?.keptAt ?? Date.now();
+      written.set(item.id, { keptAt, blob, url, uploadId });
+      if (before && before.blob === blob && before.url === url) {
+        void this.#inTurn(() => this.store.change([item.id], { upload })).catch(() => {});
+        return;
+      }
+      const size = item.kind === "image" ? (blob?.size ?? 0) : item.size;
+      const row: KeptFile = {
+        id: item.id,
+        draft,
+        install: installId(),
+        keptAt,
+        order,
+        kind: item.kind,
+        name: item.name,
+        size,
+        type: item.kind === "image" ? (blob?.type ?? "") : item.type,
+        server: item.server,
+        blob: size > KEPT_MAX_BYTES ? null : blob,
+        url,
+        upload,
+      };
+      void this.#put(row);
+    });
+    if (gone.size > 0) {
+      for (const id of gone) written.delete(id);
+      void this.#inTurn(() => this.store.remove([...gone])).catch(() => {});
+    }
+  }
+
+  async #put(row: KeptFile): Promise<void> {
+    try {
+      await this.#inTurn(() => this.store.put(row));
+      if (row.blob !== null) await this.sweep();
+    } catch {
+      // No room for the bytes: the name at least.
+      if (row.blob !== null || row.url !== null) {
+        await this.#inTurn(() => this.store.put({ ...row, blob: null, url: null })).catch(() => {});
+      }
+    }
+  }
+
+  /** Files what `from` holds under `to`: a draft parked while no composer has it open. */
+  move(from: string, to: string): Promise<void> {
+    return this.#inTurn(async () => {
+      const rows = await this.store.ofDraft(from);
+      await this.store.change(
+        rows.map((row) => row.id),
+        { draft: to },
+      );
+    });
+  }
+
+  /** Drops the drafts that were discarded, whose conversation was deleted, or, at sign-out, all. */
+  forget(gone: (draft: string) => boolean): Promise<void> {
+    return this.#inTurn(async () => {
+      const rows = (await this.store.all()).filter((row) => gone(row.draft));
+      if (rows.length > 0) await this.store.remove(rows.map((row) => row.id));
+    });
+  }
+
+  /** Keeps within the limits on age and size. */
+  sweep(): Promise<void> {
+    return this.#inTurn(async () => {
+      const now = Date.now();
+      const install = installId();
+      const gone: string[] = [];
+      const nameOnly: string[] = [];
+      let bytes = 0;
+      for (const row of (await this.store.all()).sort((a, b) => b.keptAt - a.keptAt)) {
+        const age = now - row.keptAt;
+        if (row.install !== install || age > NAME_MAX_AGE_MS) {
+          gone.push(row.id);
+          continue;
+        }
+        if (row.blob === null && row.url === null) continue;
+        bytes += row.blob?.size ?? row.url?.length ?? 0;
+        if (age > KEPT_MAX_AGE_MS || bytes > KEPT_MAX_BYTES) nameOnly.push(row.id);
+      }
+      if (nameOnly.length > 0) await this.store.change(nameOnly, { blob: null, url: null });
+      if (gone.length > 0) await this.store.remove(gone);
+    });
+  }
+}
+
+const browserFiles = new KeptFiles(idbKeptStore());
+const ignored = () => {};
+
+/** Keeps `tray`'s attachments under `draft` in this browser, and brings back what it had. */
+export function keepFiles(tray: AttachmentTray, draft: string): void {
+  browserFiles.attach(tray, draft);
+}
+export function moveKeptFiles(from: string, to: string): void {
+  browserFiles.move(from, to).catch(ignored);
+}
+export function forgetKeptFiles(gone: (draft: string) => boolean): void {
+  browserFiles.forget(gone).catch(ignored);
+}
+/** Once per page: the limits, also for drafts nobody opens. */
+export function sweepKeptFiles(): void {
+  browserFiles.sweep().catch(ignored);
+}

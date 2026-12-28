@@ -76,8 +76,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onSkillsChange: onDraftSkillsChange,
     discard: discardSessionDraft,
   } = useSessionDraft(scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? null));
-  // What is attached to that text waits with it, in this window. A page whose text is its own has
-  // files of its own.
+  // What is attached to that text waits with it. A page whose text is its own has files of its own.
   const page = useContext(PageIdentity);
   const ownPage = scope.scopedHost?.isolatedDraft ? page?.id : undefined;
   const userId = scope.user?.userId;
