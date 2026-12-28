@@ -227,11 +227,11 @@ describe("the MCP Server dialog", () => {
     server.answerMcpTest(() => ({ ok: true, tools: ["a"], latencyMs: 3, definitionBytes: 8000 }));
     await click(button(en.agent.mcpTestAll));
     await click(button(en.agent.mcpTestAllStart));
-    await waitFor(() => document.body.textContent.includes(en.agent.mcpTestTokensIfDirect("2k")));
+    await waitFor(() => document.body.textContent.includes(en.agent.mcpTestTokensIfDirect));
     const rows = [...document.querySelectorAll("tbody tr")].map((row) => row.textContent);
-    expect(rows[0]).not.toContain(en.agent.mcpTestTokensIfDirect("2k"));
     expect(rows[0]).toContain(en.agent.mcpTestTokens("2k"));
-    expect(rows[1]).toContain(en.agent.mcpTestTokensIfDirect("2k"));
+    expect(rows[0]).not.toContain(en.agent.mcpTestTokensIfDirect);
+    expect(rows[1]).toContain(en.agent.mcpTestTokens("2k") + en.agent.mcpTestTokensIfDirect);
   });
 
   it("holds Save on an edit typed back to the stored entry, and closes without asking", async () => {

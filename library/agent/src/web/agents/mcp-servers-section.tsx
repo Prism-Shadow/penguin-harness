@@ -102,10 +102,12 @@ function TestBadge({
         <span className={`block text-xs font-medium whitespace-nowrap ${toneInk.success}`}>
           {S.agent.mcpTestBadge(result.tools?.length ?? 0, result.latencyMs)}
         </span>
-        {result.definitionBytes !== undefined && (
+        {result.definitionBytes !== undefined && result.tools?.length !== 0 && (
           <span className="block text-xs whitespace-nowrap text-fg-subtle">
-            {(exposure === "direct" ? S.agent.mcpTestTokens : S.agent.mcpTestTokensIfDirect)(
-              definitionTokens(result.definitionBytes),
+            {S.agent.mcpTestTokens(definitionTokens(result.definitionBytes))}
+            {/* On a line of its own: the column is as wide as its longest line. */}
+            {exposure === "on-demand" && (
+              <span className="block">{S.agent.mcpTestTokensIfDirect}</span>
             )}
           </span>
         )}
