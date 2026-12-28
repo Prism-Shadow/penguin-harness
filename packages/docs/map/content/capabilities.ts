@@ -2102,9 +2102,12 @@ const tools: MapNodeInput[] = [
           "Just ask in a chat, for example: Draw a penguin.",
         ),
       ],
-      wires: ["i2t", "t2i", "t2v", "t2s", "s2t", "t2t", "list", "status", "cancel"].map(
-        (name) => `command:tools ${name}`,
-      ),
+      wires: [
+        "file:multimodal-results",
+        ...["i2t", "t2i", "t2v", "t2s", "s2t", "t2t", "list", "status", "cancel"].map(
+          (name) => `command:tools ${name}`,
+        ),
+      ],
       code: [
         at("plugins/multimodal-tools/src/tools.ts", "执行每个工具", "Runs each tool"),
         at("plugins/multimodal-tools/src/runs.ts", "保存每次运行和结果", "Keeps each run"),
