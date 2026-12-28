@@ -1,4 +1,5 @@
 import {
+  decodePrintableKey,
   matchesKey,
   stripTerminalSequences,
   truncateToWidth,
@@ -26,8 +27,8 @@ const DEFAULT_VIEWPORT_SIZE: TerminalViewportSize = { columns: 80, rows: 24 };
 const MAX_APPROVAL_PANEL_ROWS = 22;
 
 /** Covers a key pressed just before the panel appeared and the first repeat of a held one; reading the call takes longer. */
-const DEFAULT_APPROVAL_GUARD_MS = 500;
-/** Upper limit while keys keep coming, so that a stuck key can't block the answer for ever. */
+export const DEFAULT_APPROVAL_GUARD_MS = 500;
+/** Upper limit for repeats of one key, so that a stuck key can't block the answer for ever. */
 const APPROVAL_GUARD_MAX_MS = 5000;
 
 // Additional invisible/bidi formatting marks stripped from untrusted single-line metadata/prose.
@@ -35,6 +36,11 @@ const EXTRA_INVISIBLES = /[\u061c\u200b\u200e\u200f\u2060\ufeff]/g;
 
 function sanitizeMetadata(text: string): string {
   return sanitizeSingleLine(text.replace(EXTRA_INVISIBLES, ""));
+}
+
+/** Whether input that the panel has no use for is text: typed, from an input method, or pasted. */
+function isMessageText(data: string): boolean {
+  return data.startsWith("\x1b[200~") || /^[^\p{Cc}]/u.test(decodePrintableKey(data) ?? data);
 }
 
 function resolveApprovalMaxHeight(terminalRows: number): number {
@@ -76,7 +82,8 @@ interface ApprovalLayout {
  * renders a single row of decision hints, and handles `Esc` / `Ctrl+C` as explicit deny.
  *
  * Keys typed for the draft can still be under way when the panel appears. For a short time every
- * key that chooses or confirms is dropped, and each dropped key starts that time again.
+ * key that chooses or confirms is dropped, and each dropped key starts that time again. Text that
+ * means nothing here starts it too: somebody is writing a message.
  * `Esc` / `Ctrl+C` deny at once: a denial that wasn't meant runs nothing. Paging works at once too.
  */
 export class ApprovalPanel implements Component, Focusable {
@@ -95,6 +102,7 @@ export class ApprovalPanel implements Component, Focusable {
   private readonly guardMs: number;
   private guardUntil = 0;
   private guardLimit = 0;
+  private guardKey: string | null = null;
   private answered = false;
 
   constructor(
@@ -138,18 +146,20 @@ export class ApprovalPanel implements Component, Focusable {
     this.startGuard();
   }
 
-  /** Starts the time in which answers are dropped: the panel has just come into view. */
-  startGuard(): void {
+  /** Starts the time in which answers are dropped; `key` is the one that caused it, if any. */
+  startGuard(key: string | null = null): void {
     const now = performance.now();
     this.guardUntil = now + this.guardMs;
     this.guardLimit = now + APPROVAL_GUARD_MAX_MS;
+    this.guardKey = key;
   }
 
   /** Whether a key arrives too early to be an answer; such a key starts the wait again. */
-  private dropsEarlyKey(): boolean {
+  private dropsEarlyKey(data: string): boolean {
     const now = performance.now();
     if (now >= this.guardUntil) return false;
-    this.guardUntil = Math.min(now + this.guardMs, this.guardLimit);
+    if (data === this.guardKey) this.guardUntil = Math.min(now + this.guardMs, this.guardLimit);
+    else this.startGuard(data);
     return true;
   }
 
@@ -225,7 +235,7 @@ export class ApprovalPanel implements Component, Focusable {
       return;
     }
 
-    if (this.dropsEarlyKey()) return;
+    if (this.dropsEarlyKey(data)) return;
 
     if (matchesKey(data, "up") || matchesKey(data, "left") || data === "k") {
       this.selectedIndex = (this.selectedIndex - 1 + this.options.length) % this.options.length;
@@ -284,8 +294,11 @@ export class ApprovalPanel implements Component, Focusable {
       }
       if (data === "[") {
         this.pageBy(-1);
+        return;
       }
     }
+
+    if (isMessageText(data)) this.startGuard(data);
   }
 
   render(width: number): readonly string[] {

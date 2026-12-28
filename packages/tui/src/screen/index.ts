@@ -8,7 +8,7 @@ import {
   type OverlayOptions,
   type Terminal,
 } from "@earendil-works/pi-tui";
-import { ApprovalPanel } from "./approval.js";
+import { ApprovalPanel, DEFAULT_APPROVAL_GUARD_MS } from "./approval.js";
 import { PenguinAutocompleteProvider } from "./autocomplete.js";
 import { ActivityBar, PenguinEditor, QueueBar } from "./composer.js";
 import { getScreenCopy, type ScreenCopy } from "./copy.js";
@@ -194,6 +194,9 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   let activeOverlay: ActiveOverlay | null = null;
   let pendingApprovalResolver: ((result: ApprovalResult) => void) | null = null;
   let keepAnsweredApproval: (() => boolean) | null = null;
+  const approvalGuardMs = options.approvalGuardMs ?? DEFAULT_APPROVAL_GUARD_MS;
+  /** Until then Enter doesn't send the draft: it was meant for the approval that has just closed. */
+  let composerEnterFrom = 0;
   let pendingPromptResolver: ((value: string | null) => void) | null = null;
   let layoutMode: InlineLayoutMode | null = null;
   let inBracketedPaste = false;
@@ -278,6 +281,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       approvalPanel.markAnswered();
     } else {
       approvalPanel.setRequest(null);
+      composerEnterFrom = performance.now() + approvalGuardMs;
       syncLayout();
       syncFooter();
       syncFocus();
@@ -312,7 +316,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       resolveActiveApproval(result, true);
     },
     () => ({ columns: terminal.columns, rows: terminal.rows }),
-    options.approvalGuardMs,
+    approvalGuardMs,
   );
 
   const clearPendingPrompt = (): void => {
@@ -958,6 +962,11 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     }
 
     if (isKeyRelease(data)) return undefined;
+
+    if (matchesKey(data, "enter") && performance.now() < composerEnterFrom) {
+      composerEnterFrom = performance.now() + approvalGuardMs;
+      return { consume: true };
+    }
 
     // 4. Focused editor modal search and paste input take precedence over global shortcuts.
     if (tui.getFocusedComponent() === editor) {
