@@ -27,6 +27,7 @@
 import { createHash } from "node:crypto";
 import { userAgent } from "@prismshadow/penguin-core";
 import { groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { providerInfo } from "./model-catalog/catalog.js";
 import type { ModelProviderBalance } from "./model-catalog/catalog.js";
 import type {
@@ -178,7 +179,7 @@ export interface ModelBalanceDeps {
   penguinGoOrigin?: string;
   /** Replaced in tests; defaults to the global fetch at call time, which carries the proxy settings. */
   fetchImpl?: typeof fetch;
-  now?: () => number;
+  clock?: Clock;
 }
 
 /** Reads group balances for the models routes; one instance per route group holds the cache. */
@@ -310,6 +311,6 @@ export class ModelBalances {
   }
 
   private now(): number {
-    return this.deps.now?.() ?? Date.now();
+    return (this.deps.clock ?? systemClock).now().getTime();
   }
 }
