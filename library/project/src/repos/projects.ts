@@ -30,25 +30,12 @@ interface ProjectsFs extends ScopeFs {
 const PROJECTS = "projects";
 const projectsDirectory = new Directory();
 
-const ACCESSIBLE_SELECT = `SELECT p.project_id, p.owner_user_id, p.created_at,
-          CASE WHEN p.owner_user_id = :uid THEN 'owner' ELSE 'member' END AS role
-   FROM projects p`;
-const ACCESSIBLE_FILTER = `(p.owner_user_id = :uid
-      OR EXISTS (SELECT 1 FROM project_members m
-                 WHERE m.project_id = p.project_id AND m.user_id = :uid))
-     AND NOT EXISTS (SELECT 1 FROM temp.project_reservations r
-                     WHERE r.project_id = p.project_id)`;
-
 function mapRow(r: Record<string, unknown>): ProjectRow {
   return {
     projectId: r.project_id as string,
     ownerUserId: r.owner_user_id as string,
     createdAt: r.created_at as string,
   };
-}
-
-function mapAccessibleRow(r: Record<string, unknown>): AccessibleProjectRow {
-  return { ...mapRow(r), role: r.role as ProjectRole };
 }
 
 @Component()
@@ -67,10 +54,6 @@ export class ProjectsRepo implements Projects {
    * Removal owner: L1 and Scope.
    */
   setup(): void {
-    // A new repo on the same connection must see in-flight creates during reassembly.
-    this.db.exec(
-      "CREATE TEMP TABLE IF NOT EXISTS project_reservations (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL UNIQUE)",
-    );
     const directory = this.#fs();
     const projectsId = directory.id;
     // A detached /projects ends legacy backfill, even if the directory was later recreated.
@@ -80,7 +63,6 @@ export class ProjectsRepo implements Projects {
         directory.walk([row.projectId]) === null &&
         this.scopeNodes.tombstonedIds(projectsId, row.projectId).length === 0
       ) {
-        if (this.isReserved(row.projectId)) continue;
         directory.create(row.projectId);
       }
     }
@@ -88,47 +70,11 @@ export class ProjectsRepo implements Projects {
 
   insert(row: ProjectRow): void {
     withSavepoint(this.db, () => {
-      if (this.isReserved(row.projectId)) throw new Error("Project creation in progress");
-      this.insertRow(row);
+      this.db
+        .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
+        .run(row.projectId, row.ownerUserId, row.createdAt);
       this.#fs().create(row.projectId);
     });
-  }
-
-  private insertRow(row: ProjectRow): void {
-    this.db
-      .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
-      .run(row.projectId, row.ownerUserId, row.createdAt);
-  }
-
-  private isReserved(projectId: string): boolean {
-    return !!this.db
-      .prepare("SELECT 1 FROM temp.project_reservations WHERE project_id = ?")
-      .get(projectId);
-  }
-
-  reserve(row: ProjectRow): { publish(): void; release(): void } {
-    const { projectId } = row;
-    const id = withSavepoint(this.db, () => {
-      this.insertRow(row);
-      return this.db
-        .prepare("INSERT INTO temp.project_reservations (project_id) VALUES (?)")
-        .run(projectId).lastInsertRowid;
-    });
-    const clear = () =>
-      this.db.prepare("DELETE FROM temp.project_reservations WHERE id = ?").run(id).changes;
-    return {
-      publish: () => {
-        withSavepoint(this.db, () => {
-          if (!clear() || !this.findById(projectId)) throw new Error("Project reservation lost");
-          this.#fs().create(projectId);
-        });
-      },
-      release: () => {
-        withSavepoint(this.db, () => {
-          if (clear()) this.db.prepare("DELETE FROM projects WHERE project_id = ?").run(projectId);
-        });
-      },
-    };
   }
 
   findById(projectId: string): ProjectRow | null {
@@ -144,22 +90,23 @@ export class ProjectsRepo implements Projects {
     return rows.map((r) => mapRow(r as Record<string, unknown>));
   }
 
-  /** One published Project owned by or shared with the user (with their role), or null. */
-  findAccessible(userId: string, projectId: string): AccessibleProjectRow | null {
-    const r = this.db
-      .prepare(`${ACCESSIBLE_SELECT} WHERE p.project_id = :pid AND ${ACCESSIBLE_FILTER}`)
-      .get({ uid: userId, pid: projectId });
-    return r ? mapAccessibleRow(r) : null;
-  }
-
-  /** Published Projects owned by or shared with the current user (including their role), ascending by creation time. */
+  /** Projects owned by or shared with the current user (including their role), ascending by creation time. */
   listAccessible(userId: string): AccessibleProjectRow[] {
     const rows = this.db
       .prepare(
-        `${ACCESSIBLE_SELECT} WHERE ${ACCESSIBLE_FILTER} ORDER BY p.created_at ASC, p.project_id ASC`,
+        `SELECT p.project_id, p.owner_user_id, p.created_at,
+                CASE WHEN p.owner_user_id = :uid THEN 'owner' ELSE 'member' END AS role
+         FROM projects p
+         WHERE p.owner_user_id = :uid
+            OR EXISTS (SELECT 1 FROM project_members m
+                       WHERE m.project_id = p.project_id AND m.user_id = :uid)
+         ORDER BY p.created_at ASC, p.project_id ASC`,
       )
       .all({ uid: userId });
-    return rows.map(mapAccessibleRow);
+    return rows.map((r) => ({
+      ...mapRow(r),
+      role: r.role as ProjectRole,
+    }));
   }
 
   /** All Projects owned by a given user (used for cascading cleanup when an admin deletes a user). */

@@ -1120,8 +1120,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * written with mode 0600, and replaced atomically so a crash mid-write cannot
    * truncate it — matching core's saveProjectConfig behavior.
    */
-  async writeRaw(projectId: string, data: RawTable): Promise<void> {
-    const file = this.filePath(projectId);
+  async writeRaw(projectId: string, data: RawTable, root = this.root): Promise<void> {
+    const file = projectConfigPath(root, projectId);
     await fs.mkdir(path.dirname(file), { recursive: true });
     // Rendering goes through core's single writer: paired references become inline
     // tables, models is placed last — matching the CLI's output format exactly
@@ -1146,16 +1146,17 @@ export class ProjectConfigService implements ProjectConfigStore {
    * first-party vendor group, which names no base URL, MMSP's client reads the vendor's
    * environment variable).
    */
-  async writeInitialConfig(projectId: string, name: string): Promise<void> {
+  async writeInitialConfig(projectId: string, name: string, root: string): Promise<void> {
     const preset = presetProjectConfig();
-    await this.writeRaw(projectId, {
+    const initial = {
       name,
       // The factory command-policy rules are seeded exactly like the model presets:
       // copied in at creation, owned by the project from then on — with the policy off.
       ...(preset.command_policy !== undefined ? { command_policy: preset.command_policy } : {}),
       ...(preset.providers !== undefined ? { providers: preset.providers } : {}),
       models: preset.models,
-    });
+    };
+    await this.writeRaw(projectId, initial, root);
   }
 
   /**
@@ -1189,7 +1190,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * presets bill. The rows reference the Project's `projects` row (foreign keys are enforced),
    * so this runs once that row exists.
    */
-  async seedPresetPromotions(projectId: string): Promise<void> {
+  seedPresetPromotions(projectId: string): void {
     this.promotions?.replaceAll(projectId, presetPromotions());
   }
 

@@ -154,7 +154,6 @@ describe("organization runtime", () => {
       createdAt: "2026-08-01T00:00:00Z",
     });
     const projects = wire(ProjectsRepo, { db, scopeNodes });
-    projects.setup();
     projects.insert({ projectId: P, ownerUserId: "alice", createdAt: "2026-08-01T00:00:00Z" });
     sessions = wire(SessionsRepo, { db });
     cache = wire(OrgCacheRepo, { db });

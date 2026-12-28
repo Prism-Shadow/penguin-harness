@@ -22,6 +22,8 @@ import type {
 } from "./project.js";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { UserRow, Users } from "@prismshadow/penguin-library-principal";
+import { renameSync, existsSync } from "node:fs";
+import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
@@ -72,6 +74,7 @@ async function dirExists(path: string): Promise<boolean> {
 
 @Component({ name: "ProjectServiceImpl" })
 export class ProjectService implements ProjectLifecycle {
+  @Use() private readonly db!: Db;
   @Use() private readonly paths!: ProjectPaths;
   private get root(): string {
     return this.paths.root;
@@ -178,53 +181,45 @@ export class ProjectService implements ProjectLifecycle {
         );
       }
     }
-    if (
-      this.projects.findById(projectId) !== null ||
-      (await dirExists(projectDir(this.root, projectId)))
-    ) {
-      throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
-    }
+    const taken = new HttpError(
+      409,
+      "project_exists",
+      `Project id is already taken: ${projectId}.`,
+    );
+    const target = projectDir(this.root, projectId);
+    if (this.projects.findById(projectId) || (await dirExists(target))) throw taken;
     const displayName = name ?? projectId;
     const createdAt = new Date().toISOString();
-    // Insert the DB row first: the primary key is the final arbiter for concurrent
-    // creation with the same id (the duplicate check above has an await gap), and a
-    // conflict is mapped to 409 with **no cleanup** — the directory belongs to the
-    // winner, and cleaning up here would wrongly delete the other side's data.
-    let reservation;
+    // A private working root lets the normal writers use the real id. Concurrent creates
+    // share the same path across reassembly; a new process never adopts an interrupted write.
+    const work = projectDir(this.root, `.creating-${performance.timeOrigin}-${projectId}`);
+    await fs.mkdir(projectsDir(this.root), { recursive: true });
     try {
-      reservation = this.projects.reserve({ projectId, ownerUserId: owner.userId, createdAt });
+      await fs.mkdir(work, { mode: 0o700 });
     } catch (err) {
-      if (err instanceof Error && err.message.includes("UNIQUE")) {
-        throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+        throw taken;
       }
       throw err;
     }
-    // If file initialization fails, roll back the DB row and clean up the
-    // directory: an orphaned directory would make retries with this id 409 forever
-    // (a typical scenario: signup failure rolled back the user row, but the
-    // <username>-default_project directory was left behind).
     try {
-      await fs.mkdir(projectDir(this.root, projectId), { recursive: true });
-      await this.linkOldPlace(projectId);
-      await this.projectConfig.writeInitialConfig(projectId, displayName);
-      // The presets' promotions live in web.db, keyed to the row inserted above (and removed
-      // with it by the rollback below).
-      await this.projectConfig.seedPresetPromotions(projectId);
-      await this.provisionProjectDefaults(projectId);
-      reservation.publish();
-    } catch (err) {
-      // Keep the id reserved until cleanup cannot interfere with a retry.
-      await fs
-        .rm(projectDir(this.root, projectId), { recursive: true, force: true })
-        .catch(() => {});
-      await unlinkProjectOldPlace(this.root, projectId).catch(() => {});
-      try {
-        this.agents.deleteByProject(projectId);
-      } finally {
-        reservation.release();
-      }
-      throw err;
+      await this.projectConfig.writeInitialConfig(projectId, displayName, work);
+      const ids = await this.provisionAgents({ root: work, projectId });
+      // Only promotions require the Project FK. Publish all indexes and Scope together;
+      // a failed rename rolls back the inserts without unlinking anything into trash.
+      withSavepoint(this.db, () => {
+        if (existsSync(target) || this.projects.findById(projectId)) {
+          throw taken;
+        }
+        this.projects.insert({ projectId, ownerUserId: owner.userId, createdAt });
+        this.projectConfig.seedPresetPromotions(projectId);
+        this.indexAgents(projectId, ids);
+        renameSync(projectDir(work, projectId), target);
+      });
+    } finally {
+      await fs.rm(work, { recursive: true, force: true }).catch(() => {});
     }
+    await this.linkOldPlace(projectId);
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
     // never acts on it, so a removal of the workbench stands.
     this.dataMigrations.recordMigrated(projectId, createdAt);
@@ -273,7 +268,7 @@ export class ProjectService implements ProjectLifecycle {
     const adopted = await dirExists(projectDir(this.root, projectId));
     // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
     // ensures the directory exists.
-    await this.provisionProjectDefaults(projectId);
+    this.indexAgents(projectId, await this.provisionAgents({ root: this.root, projectId }));
     await this.linkOldPlace(projectId);
     // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
     // older, and the startup migration looks at it.
@@ -290,7 +285,7 @@ export class ProjectService implements ProjectLifecycle {
     });
     // Presets written just now bring their promotions, once the row they reference exists; a
     // Project that kept its own models keeps its own pricing.
-    if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
+    if (seeded) this.projectConfig.seedPresetPromotions(projectId);
     // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
     // the system apps' seeds of the built-in packages its table lists, where their names are free.
     await this.pluginModules.preinstall(projectId);
@@ -452,15 +447,8 @@ export class ProjectService implements ProjectLifecycle {
     await linkProjectOldPlace(this.root, projectId).catch(() => false);
   }
 
-  /**
-   * The Project's built-in Agent; existing directories are adopted, never overwritten. The
-   * built-in Agent (the sole one, default_agent) is initialized if its directory is empty,
-   * otherwise loaded, and indexed: createdAt increments by 1ms in preset order, so built-in
-   * Agents stably sort first; other Agents backfilled by directory scanning are sorted by
-   * their own createdAt and are outside the scope of this guarantee.
-   */
-  private async provisionProjectDefaults(projectId: string): Promise<void> {
-    const agentIds = await this.provisionAgents({ root: this.root, projectId });
+  /** Index built-ins first, in preset order. */
+  private indexAgents(projectId: string, agentIds: string[]): void {
     const base = Date.now();
     agentIds.forEach((agentId, i) => {
       this.agents.insertOrIgnore({

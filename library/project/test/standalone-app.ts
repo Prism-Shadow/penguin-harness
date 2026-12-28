@@ -112,7 +112,6 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
 
   const users = wire(UsersRepo, { db });
   const projects = wire(ProjectsRepo, { db, scopeNodes });
-  projects.setup();
   const members = wire(MembersRepo, { db });
   const agents = wire(AgentsRepo, { db });
   const sessions = wire(SessionsRepo, { db });
@@ -128,6 +127,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
   });
   const access = wire(ProjectAccess, { projects, members, projectConfig: projectConfigService });
   const projectService = wire(ProjectService, {
+    db,
     paths: { root },
     access,
     users,

@@ -94,12 +94,14 @@ describe("semantic ids", () => {
       ((await (await admin.get("/api/projects")).json()) as ProjectsResponse).projects.map(
         (p) => p.projectId,
       );
+    let duringRow = true;
     let duringIds: string[] = [];
     let duringDeleteStatus = 0;
     let duringMembersStatus = 0;
     let duringDuplicateStatus = 0;
     t.projectConfigService.writeInitialConfig = async () => {
-      t.projects.setup(); // Simulate a reload while the reservation is still pending.
+      duringRow = t.projects.findById("flaky") !== null;
+      t.projects.setup(); // Simulate a reload during creation.
       duringIds = await listIds();
       duringMembersStatus = (await admin.get("/api/projects/flaky/members")).status;
       duringDeleteStatus = (await admin.delete("/api/projects/flaky")).status;
@@ -114,6 +116,7 @@ describe("semantic ids", () => {
     } finally {
       t.projectConfigService.writeInitialConfig = original;
     }
+    expect(duringRow).toBe(false);
     expect(duringIds).not.toContain("flaky");
     expect(duringMembersStatus).toBe(404);
     expect(duringDeleteStatus).toBe(404);
@@ -136,19 +139,19 @@ describe("semantic ids", () => {
   it("rolls back a Project creation whose built-in Agents cannot be written, so the same id can be retried", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const config = t.projectConfigService;
-    const original = config.seedPresetPromotions;
+    const original = config.writeInitialConfig;
     // The step right before the built-in Agents are written leaves a file where the folder that
     // holds them (the Project's agents/) goes.
-    config.seedPresetPromotions = async (projectId: string) => {
-      await original.call(config, projectId);
-      await fs.writeFile(agentsDir(t.root, projectId), "");
+    config.writeInitialConfig = async (projectId, name, root) => {
+      await original.call(config, projectId, name, root);
+      await fs.writeFile(agentsDir(root, projectId), "");
     };
     try {
       expect(
         (await admin.post("/api/projects", { projectId: "flaky_agents", name: "x" })).status,
       ).toBe(500);
     } finally {
-      config.seedPresetPromotions = original;
+      config.writeInitialConfig = original;
     }
     await expect(fs.access(path.join(t.root, "projects", "flaky_agents"))).rejects.toThrow();
     expect(
