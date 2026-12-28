@@ -233,7 +233,11 @@ function Plugins() {
           <Arrow to="left" />
           <button type="button" aria-pressed={selected === id} onClick={() => toggle(id)}>
             {words.plugs[band]}
-            <span>{words.into(words.bands[band])}</span>
+            {/* An arrow says it where there is room for one. */}
+            <span className="ar-into" aria-hidden="true">
+              {words.into(words.bands[band])}
+            </span>
+            <span className="sr-only">{words.into(words.bands[band])}</span>
           </button>
         </div>
       ))}
@@ -319,7 +323,7 @@ function useChoice(): [string | null, (id: string | null) => void] {
   const chosen = marked ?? (forgets ? null : kept);
   if (chosen !== kept) setKept(chosen);
   const choose = (id: string | null) =>
-    void navigate(markIn(location.search, id), { state: { still: true, unmarked: id === null } });
+    void navigate(markIn(id), { state: { still: true, unmarked: id === null } });
   return [chosen, choose];
 }
 

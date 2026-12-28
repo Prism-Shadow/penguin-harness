@@ -5,6 +5,7 @@
  * in is written here.
  */
 import type { MapEdge, Text, Tree, TreeEntry } from "../../../../docs/map/src/types";
+import { writeAddress } from "./address";
 
 export interface Box {
   /** Its place on the map. */
@@ -159,12 +160,8 @@ export function markedIn(search: string, features: ReadonlySet<string>): string 
   return features.has(id) ? id : null;
 }
 
-/** The address that marks a feature, or none. A list that is asked for stays. */
-export function markIn(search: string, feature: string | null): string {
-  const tree = new URLSearchParams(search).get("tree");
-  const query = new URLSearchParams();
-  if (tree !== null) query.set("tree", tree);
-  if (feature !== null) query.set("mark", feature.slice(FEATURES.length));
-  const written = query.toString();
-  return written === "" ? "/map/" : `/map/?${written}`;
-}
+/** The address of the picture with a feature lit, or none (lib/map/address.ts). */
+export const markIn = (feature: string | null): string =>
+  feature === null
+    ? writeAddress({ view: "architecture" })
+    : `/map/?mark=${encodeURIComponent(feature.slice(FEATURES.length))}`;
