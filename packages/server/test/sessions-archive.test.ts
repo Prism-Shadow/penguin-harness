@@ -23,6 +23,8 @@
  * - Given `temp`, the conversations of temporary Workspaces are archived and no named one.
  * - Given a count of A (GET), it names how many an archive would take and when; given that time as the archive's `until`, a conversation created or unarchived since
  *   stays, is named in `kept` and is announced to nobody.
+ * - Given a server whose clock is a day ahead, the count's time is read from that clock, as the marks
+ *   it is compared with are.
  * - Given an archived Workspace, a delete chosen from a list read before that deletes none of it. One
  *   chosen from a list read since deletes what was archived, and neither what was used meanwhile nor
  *   what had come in after the count; only the deleted are announced as deleted.
@@ -387,5 +389,24 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
     });
     expect(all.map((id) => t.deps.sessionsRepo.findById(id) !== null)).toEqual([false, true, true]);
     expect(deleted).toEqual([there]);
+  });
+});
+
+describe("GET /api/projects/:projectId/sessions/archive", () => {
+  it("reads the count's time from the server's own clock", async () => {
+    const ahead = () => new Date(Date.now() + 24 * 60 * 60_000);
+    const t = await createTestApp({ now: ahead });
+    try {
+      const { cookie } = await provisionUser(t.app, "wsarch_ahead");
+      const before = ahead().getTime();
+      const res = await apiClient(t.app, cookie).get(
+        "/api/projects/wsarch_ahead-default_project/sessions/archive?workspaceGroup=temp",
+      );
+      expect(res.status).toBe(200);
+      const { asOf } = (await res.json()) as SessionsArchiveCount;
+      expect(Date.parse(asOf)).toBeGreaterThanOrEqual(before);
+    } finally {
+      await t.cleanup();
+    }
   });
 });

@@ -1,82 +1,17 @@
 /**
- * Ending the streams a revoked session left open — the first two layers, in the order the
- * fix works: the registry that knows which streams belong to which user, and the
- * non-renewing session check a long-lived connection re-asks with.
- *
- * Mounted standalone (standalone-app.ts): the registry is pure, and the session check runs
- * against a wired AuthService over a real SQLite database. The third layer, the SSE
- * heartbeat that puts the two together, stays with the server suite's live-streams.test.ts —
- * it exercises the server's own SSE endpoint plumbing. Migrated from
- * packages/server/test/live-streams.test.ts unchanged in its assertions.
+ * Non-renewing session liveness check (`AuthService.sessionIsLive`): the query a long-lived
+ * SSE stream re-asks on its heartbeat so checking whether a session is still live does not
+ * slide its expiry. The live-stream registry tests live in `@prismshadow/penguin-library-trace`
+ * (`library/trace/test/live-streams.test.ts`) and the SSE heartbeat plumbing stays in
+ * `packages/server/test/live-streams.test.ts`.
  */
 import { describe, expect, it } from "vitest";
-import { LiveStreamRegistry } from "../src/live-streams.js";
 import { SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
 import { sessionTokenHash } from "../src/repos/auth-sessions.js";
 import { loginAdmin } from "./helpers.js";
 import { createAuthTestApp } from "./standalone-app.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-describe("live stream registry", () => {
-  it("holds a user's streams and ends them all at once", () => {
-    const registry = new LiveStreamRegistry();
-    const ended: string[] = [];
-    registry.add("alice", () => ended.push("alice-1"));
-    registry.add("alice", () => ended.push("alice-2"));
-
-    expect(registry.countFor("alice")).toBe(2);
-    expect(registry.endForUser("alice")).toBe(2);
-    expect(ended).toEqual(["alice-1", "alice-2"]);
-  });
-
-  it("leaves another user's streams alone", () => {
-    const registry = new LiveStreamRegistry();
-    let bobEnded = false;
-    registry.add("alice", () => undefined);
-    registry.add("bob", () => {
-      bobEnded = true;
-    });
-
-    registry.endForUser("alice");
-    expect(bobEnded).toBe(false);
-    expect(registry.countFor("bob")).toBe(1);
-  });
-
-  it("a released stream is no longer ended, and releasing twice is harmless", () => {
-    const registry = new LiveStreamRegistry();
-    let ended = 0;
-    const release = registry.add("alice", () => {
-      ended += 1;
-    });
-
-    release();
-    release();
-    expect(registry.countFor("alice")).toBe(0);
-    expect(registry.endForUser("alice")).toBe(0);
-    expect(ended).toBe(0);
-  });
-
-  it("a stream that releases itself while the registry is ending it is still counted once", () => {
-    const registry = new LiveStreamRegistry();
-    let ended = 0;
-    // What the SSE endpoint does: the call that ends the connection leads to the release.
-    const release: () => void = registry.add("alice", () => {
-      ended += 1;
-      release();
-    });
-
-    expect(registry.endForUser("alice")).toBe(1);
-    expect(ended).toBe(1);
-    expect(registry.countFor("alice")).toBe(0);
-  });
-
-  it("a user nobody is streaming for is a no-op", () => {
-    const registry = new LiveStreamRegistry();
-    expect(registry.endForUser("nobody")).toBe(0);
-    expect(registry.countFor("nobody")).toBe(0);
-  });
-});
 
 describe("sessionIsLive", () => {
   it("answers for the row behind the token without sliding its expiry", async () => {

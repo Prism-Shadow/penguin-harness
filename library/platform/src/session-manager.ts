@@ -194,8 +194,9 @@ import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
-import type { Channels, Clock, Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Log } from "@prismshadow/penguin-library-log";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type {
   SessionCategory,
   SessionCategoryCounts,
@@ -532,7 +533,7 @@ export interface SessionManagerDeps {
    * stubbed clock moves this and `usage_records.ts` together — the pairing the legacy
    * backfill assumes when it reads MAX(ts) as a session's last activity.
    */
-  now?: () => Date;
+  clock?: Clock;
   /**
    * Called when a Task starts (or is queued) from a PERSON's input — a message typed in the
    * Web App, the CLI or a bound messaging bot, as opposed to one the harness injected
@@ -808,8 +809,8 @@ export class SessionManager {
    */
   private readonly idleQuiescent = new WeakMap<RuntimeEntry, boolean>();
   private readonly sweepTimer: NodeJS.Timeout;
-  /** Clock for persisted timestamps (see SessionManagerDeps.now); wall clock unless injected. */
-  private readonly now: () => Date;
+  /** Clock for persisted timestamps (see SessionManagerDeps.clock); wall clock unless injected. */
+  private readonly clock: Clock;
 
   constructor(private readonly deps: SessionManagerDeps) {
     const state: AgentStateStore = deps.state ?? new AgentStateStore();
@@ -828,9 +829,13 @@ export class SessionManager {
     this.agentGenerations = state.agentGenerations;
     this.liveTail = state.liveTail;
     this.log = deps.log ?? ((line) => console.error(line));
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock ?? systemClock;
     this.sweepTimer = setInterval(() => this.sweepIdle(), ENTRY_SWEEP_INTERVAL_MS);
     this.sweepTimer.unref?.();
+  }
+
+  private now(): Date {
+    return this.clock.now();
   }
 
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
@@ -5009,7 +5014,7 @@ export class SessionsModule {
       onHumanInput: (sessionId) => {
         if (orgCache.ownerOfSession(sessionId) !== null) orgCache.setTriggerHop(sessionId, 0);
       },
-      now: () => this.clock.now(),
+      clock: this.clock,
     });
     const sessionService = new SessionService({
       root: config.root,
