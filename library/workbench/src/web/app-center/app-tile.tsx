@@ -188,11 +188,23 @@ function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
  */
 type TileTone = "waiting" | "updates" | undefined;
 
-/** The words beside a card's icon (the kit's `DestinationCardNote`), fading in and out. */
-function TileWords({ words, tone }: { words: string | null; tone: TileTone }) {
+/**
+ * The words beside a card's icon (the kit's `DestinationCardNote`), fading in and out. A count whose
+ * word has no room there (a phone at a large text size, a folder's panel) stands alone; the card's
+ * name says it all.
+ */
+function TileWords({
+  words,
+  count,
+  tone,
+}: {
+  words: string | null;
+  count: number | null;
+  tone: TileTone;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
-  const last = useRef({ words, tone });
-  if (words !== null) last.current = { words, tone };
+  const last = useRef({ words, count, tone });
+  if (words !== null) last.current = { words, count, tone };
   const mounted = usePresence(ref, words !== null);
   useSwapFade(ref, last.current.words);
   if (!mounted) return null;
@@ -205,7 +217,14 @@ function TileWords({ words, tone }: { words: string | null; tone: TileTone }) {
           color={last.current.tone === "updates" ? "blue" : undefined}
           variant={last.current.tone === "updates" ? undefined : "warning"}
         >
-          {last.current.words}
+          {last.current.count === null ? (
+            last.current.words
+          ) : (
+            <>
+              <span className="@max-xs/apps:hidden">{last.current.words}</span>
+              <span className="hidden tabular-nums @max-xs/apps:inline">{last.current.count}</span>
+            </>
+          )}
         </Badge>
       )}
     </DestinationCardNote>
@@ -216,10 +235,13 @@ function TileWords({ words, tone }: { words: string | null; tone: TileTone }) {
 function TileMarks({
   kind = null,
   words,
+  count,
   tone,
 }: {
   kind?: TileBadgeKind | null;
   words: string | null;
+  /** The number in the words; null where they hold none. */
+  count: number | null;
   tone?: TileTone;
 }) {
   const [marked, setMarked] = useState(kind !== null);
@@ -229,7 +251,7 @@ function TileMarks({
   return (
     <>
       {marked && <TileBadge kind={kind} />}
-      {said && <TileWords words={words} tone={tone} />}
+      {said && <TileWords words={words} count={count} tone={tone} />}
     </>
   );
 }
@@ -253,6 +275,7 @@ export const AppTile = memo(function AppTile({
   running,
   note,
   waiting,
+  count,
   tone,
   copy = false,
   onOpen,
@@ -271,6 +294,8 @@ export const AppTile = memo(function AppTile({
   note: string | null;
   /** The same in a word or two, for the card, and what they are about. */
   waiting: string | null;
+  /** How many that is. */
+  count: number | null;
   tone?: TileTone;
   /**
    * A second tile of an app the grid also shows (recently used, a search result): it carries no
@@ -315,6 +340,8 @@ export const AppTile = memo(function AppTile({
   );
   return (
     <DestinationItem
+      // The cards of a folder's panel are narrow at every width of the page (see TileWords).
+      className={folder === undefined ? undefined : "@container/apps"}
       data-app={copy ? undefined : app.id}
       data-app-copy={copy ? app.id : undefined}
       data-build={shortcut.build}
@@ -344,6 +371,7 @@ export const AppTile = memo(function AppTile({
         <TileMarks
           kind={failed ? "failed" : building ? "building" : null}
           words={running ? S.appCenter.running : waiting}
+          count={running ? null : count}
           tone={running ? undefined : tone}
         />
       </DestinationCard>
@@ -518,6 +546,7 @@ export const FolderTile = memo(function FolderTile({
   running,
   note,
   waiting,
+  count,
   tone,
   expanded,
   onExpandedChange,
@@ -530,6 +559,8 @@ export const FolderTile = memo(function FolderTile({
   /** What is waiting on the pages of the apps inside, as a sentence and in a word; null for none. */
   note: string | null;
   waiting: string | null;
+  /** How many that is. */
+  count: number | null;
   tone?: TileTone;
   expanded: boolean;
   onExpandedChange: (id: string, open: boolean) => void;
@@ -545,7 +576,7 @@ export const FolderTile = memo(function FolderTile({
       icons={folder.apps.slice(0, waiting === null ? 4 : 2).map((app) => (
         <TileIcon key={app.id} shortcut={app.shortcut} size={MINI_PX} owner={ownerOf(app)} />
       ))}
-      marks={<TileMarks words={waiting} tone={tone} />}
+      marks={<TileMarks words={waiting} count={count} tone={tone} />}
       expanded={expanded}
       onExpandedChange={onExpandedChange}
       panel={panel}

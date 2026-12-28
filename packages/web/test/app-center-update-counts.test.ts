@@ -11,7 +11,8 @@
  * - the App Center's entry says "2 waiting" at its end and its name says both trails; the Cost
  *   Center tile and the folder each carry their own trail's sentence and mark, the Plugins tile
  *   inside the folder its own, and the Models tile, with nothing waiting, neither — a tile's hint
- *   is that sentence alone, never its title again;
+ *   is that sentence alone, never its title again; where a mark's words have no room, it says
+ *   their number;
  * - when the errors are marked read on the Cost Center, the entry says "1 update" and names only
  *   the plugin's trail, and back in the App Center the Cost Center tile has no mark while the
  *   folder keeps its own.
@@ -109,6 +110,9 @@ const tile = (key: string) =>
 const folder = () => document.querySelector<HTMLButtonElement>('li[data-folder="tools"] > button')!;
 /** Whether a card says that something waits behind it. */
 const marked = (el: Element) => el.querySelector("[data-tile-words]") !== null;
+/** What a card's mark says where its words have room, and where they have none. */
+const markSays = (el: Element) =>
+  [...el.querySelectorAll("[data-tile-words] [class*='@max-xs/apps']")].map((e) => e.textContent);
 /** The count and its word at the open entry's end. */
 const words = () => appCenterEntry().querySelector("[data-nav-count]")?.textContent ?? null;
 /** What the sidebar's entry names: its label, then what waits behind its count. */
@@ -154,6 +158,7 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   expect(await hint(tile(USAGE))).toBe(error);
   expect(tile(USAGE).getAttribute("aria-label")).toBe(en.todo.joined([costCenter, error]));
   expect(marked(tile(USAGE))).toBe(true);
+  expect(markSays(tile(USAGE))).toEqual([en.todo.countWaiting(1), "1"]);
   expect(await hint(folder())).toBe(plugin);
   expect(marked(folder())).toBe(true);
   expect(await hint(tile(MODELS))).toBeNull();
