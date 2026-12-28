@@ -165,7 +165,13 @@ export interface WrittenNode extends NodeBase {
   owns?: string[];
   /** A capability: how each of the two uses it, a phrase each. `null`: an Agent cannot. */
   usage?: { person: Text; agent: Text | null };
-  /** A capability: what is written about it, by who reads it. An empty list is shown as missing. */
+  /**
+   * A capability: the one document each kind of Agent begins with. `developer` is its reference in
+   * the Skill `penguin-harness-dev`, `agent` the text it reads to do a task with it. The document
+   * of a person is the place itself: `line`, `more`, `caution` and `begin`.
+   */
+  guides?: Record<Exclude<Reader, "person">, DocumentRef>;
+  /** A capability: what else is written about it, by who reads it. */
   documents?: Record<Reader, DocumentRef[]>;
 }
 
@@ -190,6 +196,15 @@ export interface MapDocument {
   size: number;
 }
 
+/** The document a reader begins with. A person's is a place of the map and has no `path`. */
+export interface Guide {
+  href: Text;
+  /** Characters; in English a person's is counted in words. */
+  size: Record<keyof Text, number>;
+  /** Its file in the repository, without a section. */
+  path?: string;
+}
+
 /** What a capability consists of, counted in the code. */
 export interface Footprint {
   /** Lines of source as in `MapNode.size`: the sum of `code`. */
@@ -205,13 +220,12 @@ export interface Footprint {
   /** Entries of the data folder's tree, by id. */
   data: string[];
   usage: { person: Text; agent: Text | null };
+  guides: Record<Reader, Guide>;
   documents: Record<Reader, MapDocument[]>;
 }
 
-/** A footprint in the page's own chunk: how many documents each reader has, not yet which. */
-export interface FootprintSummary extends Omit<Footprint, "documents"> {
-  documents: Record<Reader, number>;
-}
+/** A footprint in the page's own chunk: what else is written comes later. */
+export type FootprintSummary = Omit<Footprint, "documents">;
 
 /** In characters, as they go into the model's context; without the line numbers of `read_file`. */
 export interface SkillSize {

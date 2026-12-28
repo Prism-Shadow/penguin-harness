@@ -25,6 +25,7 @@ describe("the map as text for an Agent", () => {
     expect(own).toContain("`library/session/src/web/chat`");
     expect(own).toContain("`penguin chat`");
     expect(own).toContain("Sidebar → New chat");
+    expect(own).toContain("Read before changing it: `.agents/skills/penguin-harness-dev/");
   });
 
   it("marks what does not exist yet", () => {
