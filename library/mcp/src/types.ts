@@ -71,6 +71,8 @@ export type McpSignInErrorCode =
   | "issuer_mismatch"
   /** The authorization server registers no clients: the entry needs `oauth.client_id`. */
   | "client_id_needed"
+  /** The entry has an `oauth.client_secret` and doesn't say in `oauth.issuer` who may get it. */
+  | "issuer_needed"
   /** The authorization server refused to register this installation. */
   | "registration_refused"
   /** An address in the flow is not one this server may contact. */

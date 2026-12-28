@@ -35,6 +35,7 @@ const REFUSALS: ReadonlySet<McpSignInErrorCode> = new Set([
   "denied",
   "entry_changed",
   "client_id_needed",
+  "issuer_needed",
   "not_supported",
   "no_pkce",
 ]);
@@ -51,6 +52,17 @@ function errorNode(code: McpSignInErrorCode): ReactNode {
 
 function startError(cause: unknown): ReactNode {
   const code = cause instanceof ApiError ? cause.code.replace(/^mcp_oauth_/, "") : "";
+  const issuer = cause instanceof ApiError ? cause.details?.["issuer"] : undefined;
+  if (code === "issuer_needed" && issuer !== undefined) {
+    return (
+      <>
+        {errorNode(code)}
+        <code className="mt-1.5 block font-mono text-fg select-all [overflow-wrap:anywhere]">
+          issuer: {issuer}
+        </code>
+      </>
+    );
+  }
   if (isErrorCode(code)) return errorNode(code);
   return failureNode(cause, { what: "a sign-in to an MCP server could not start" });
 }
@@ -138,7 +150,10 @@ function SignedIn({
         <dl className="space-y-1.5">
           <Fact label={S.mcpAuth.approvedAt}>{account?.issuerHost}</Fact>
           {account?.signedInBy !== undefined && (
-            <Fact label={S.mcpAuth.signedInBy}>{account.signedInBy}</Fact>
+            <Fact label={S.mcpAuth.signedInBy}>
+              {S.mcpAuth.penguinUser(account.signedInBy)}
+              <span className="block text-xs text-fg-muted">{S.mcpAuth.accountUnknown}</span>
+            </Fact>
           )}
           {account !== undefined && (
             <Fact label={S.mcpAuth.signedInAt}>{formatDateTime(account.signedInAt)}</Fact>
@@ -318,7 +333,10 @@ function SignInFlow({
         {phase === "done" ? (
           <p className="text-sm">{S.mcpAuth.done(server.name)}</p>
         ) : (
-          <p className="text-sm text-fg-muted">{S.mcpAuth.sharedIdentity}</p>
+          <>
+            {server.state === "sign_in_again" && <p className="text-sm">{S.mcpAuth.accessEnded}</p>}
+            <p className="text-sm text-fg-muted">{S.mcpAuth.sharedIdentity}</p>
+          </>
         )}
         {phase === "starting" && (
           <p className="flex items-center gap-1.5 text-xs text-fg-muted">
@@ -330,6 +348,9 @@ function SignInFlow({
           <dl className="space-y-1.5">
             <Fact label={S.mcpAuth.approveAt}>
               <span className="font-medium">{flow.authorizationHost}</span>
+              {flow.authorizationHost !== flow.serverHost && (
+                <span className="block text-xs text-fg-muted">{S.mcpAuth.chosenByServer}</span>
+              )}
             </Fact>
             <Fact label={S.mcpAuth.forServer}>{flow.serverHost}</Fact>
             {flow.scopes.length > 0 && (
@@ -369,7 +390,7 @@ function SignInFlow({
           </>
         )}
         {error !== null && phase === "failed" && (
-          <p className="text-xs text-red-600 dark:text-red-400">{error}</p>
+          <div className="text-xs text-red-600 dark:text-red-400">{error}</div>
         )}
       </div>
     </Modal>

@@ -3,15 +3,16 @@
  * An Agent's sign-in to a remote MCP server, from the servers table (web/agents/mcp-sign-in-*).
  *
  * - The owner of a Project sees Sign in on a server that wants one; the dialog names the host that
- *   asks for the approval before any page opens, opens it on the click, and reports the outcome
- *   the server answers.
+ *   asks for the approval before any page opens, says so when the server chose another one than its
+ *   own, opens the page on the click, and reports the outcome the server answers.
  * - Where no browser can come back, and wherever the owner says it didn't, the pasted address
  *   finishes the sign-in; an address that isn't this sign-in's is said and can be corrected.
  * - An Agent on a connected machine asks that machine's server for a pasted sign-in.
  * - Signed in: the button opens who signed in and at which host, with Sign out; permissions that
  *   calls lacked are named and offered.
  * - A member sees the state and gets no button.
- * - A sign-in that can't start says why, and can be tried again.
+ * - A sign-in that can't start says why, and can be tried again; a client secret without its issuer
+ *   names the line that is missing. A sign-in that is needed again says why.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, useState } from "react";
@@ -105,6 +106,7 @@ describe("signing in", () => {
     await click(button(t.signIn));
     await waitFor(() => dialogText().includes("login.example"));
     expect(dialogText()).toContain("mcp.example");
+    expect(dialogText()).toContain(t.chosenByServer);
     expect(dialogText()).toContain("mail.read");
     expect(opened).toEqual([]);
     state = { name: "mail", state: "connected" };
@@ -154,6 +156,42 @@ describe("signing in", () => {
     });
   });
 
+  it("a server that approves on its own host has chosen nobody else", async () => {
+    answer = (r) =>
+      r.path.endsWith("/start") ? json({ ...STARTED, serverHost: "login.example" }) : undefined;
+    await show();
+    await click(button(t.signIn));
+    await waitFor(() => dialogText().includes("login.example"));
+    expect(dialogText()).not.toContain(t.chosenByServer);
+  });
+
+  it("a client secret without its issuer names the line to add", async () => {
+    answer = (r) =>
+      r.path.endsWith("/start")
+        ? json(
+            {
+              error: {
+                code: "mcp_oauth_issuer_needed",
+                message: "…",
+                details: { issuer: "https://login.example" },
+              },
+            },
+            422,
+          )
+        : undefined;
+    await show();
+    await click(button(t.signIn));
+    await waitFor(() => dialogText().includes(t.errors.issuer_needed));
+    expect(dialogText()).toContain("issuer: https://login.example");
+  });
+
+  it("says why a new sign-in is needed", async () => {
+    state = { name: "mail", state: "sign_in_again" };
+    await show();
+    await click(button(t.signInAgain));
+    expect(dialogText()).toContain(t.accessEnded);
+  });
+
   it("says why it can't start, and starts again", async () => {
     answer = (r) => (r.path.endsWith("/start") ? apiError(422, "mcp_oauth_no_pkce") : undefined);
     await show();
@@ -177,7 +215,8 @@ describe("a signed-in server", () => {
     state = { name: "mail", state: "connected", account };
     await show();
     await click(button(t.signedIn));
-    expect(dialogText()).toContain("ada");
+    expect(dialogText()).toContain(t.penguinUser("ada"));
+    expect(dialogText()).toContain(t.accountUnknown);
     expect(dialogText()).toContain("login.example");
     await click(button(t.signOut));
     await waitFor(() => dialogs().length === 0);

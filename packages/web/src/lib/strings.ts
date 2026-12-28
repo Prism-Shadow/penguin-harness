@@ -2165,12 +2165,17 @@ export const zh = {
     grantMoreTitle: (server: string): string => cjk`为 ${server} 授予更多权限`,
     accountTitle: (server: string): string => cjk`${server} 的登录`,
     sharedIdentity: "所有使用该 Agent 的人，都以登录的这个账户访问此 Server。",
+    accessEnded: "登录服务不再接受此前的登录。",
     approveAt: "授权页所在",
+    /** Under the approval page's host, when it is not the server's own. */
+    chosenByServer: "这个地址由 MCP Server 指定，不认识就取消。",
     approvedAt: "授权于",
     forServer: "用于 Server",
     access: "权限",
     accessMissing: "还需要",
     signedInBy: "登录人",
+    penguinUser: (user: string): string => cjk`${user}（PenguinHarness 用户）`,
+    accountUnknown: "PenguinHarness 不知道在该服务上用的是哪个账户。",
     signedInAt: "登录时间",
     starting: "正在向 Server 查询登录方式…",
     openPage: "打开登录页",
@@ -2198,6 +2203,8 @@ export const zh = {
       resource_mismatch: "Server 给出的登录信息属于另一个 Server。",
       client_id_needed:
         "登录服务不接受自动注册。请在那里注册一个应用，并在此 Server 的条目中设置 oauth.client_id。",
+      issuer_needed:
+        "条目中有客户端密钥，但没有写明它属于哪个登录服务。Server 指明的是下面这个。如果应用就是在那里注册的，请把这一行加到条目的 oauth 块中：",
       registration_refused: "登录服务拒绝注册 PenguinHarness。",
       unsafe_address: "登录会转到 PenguinHarness 不打开的地址。",
       entry_changed: "登录期间此 Server 的条目被修改，请重新开始。",

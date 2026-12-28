@@ -2051,12 +2051,16 @@ export const en: Strings = {
     accountTitle: (server: string): string => `Sign-in to ${server}`,
     sharedIdentity:
       "Everyone who uses this agent acts on the server with the account that is signed in.",
+    accessEnded: "The sign-in service no longer accepts the earlier sign-in.",
     approveAt: "Approve on",
+    chosenByServer: "The MCP server chose this address. Cancel if you don't know it.",
     approvedAt: "Approved on",
     forServer: "For the server",
     access: "Access",
     accessMissing: "Also needed",
     signedInBy: "Signed in by",
+    penguinUser: (user: string): string => `${user} (PenguinHarness user)`,
+    accountUnknown: "PenguinHarness doesn't know which account was used at the service.",
     signedInAt: "Signed in at",
     starting: "Asking the server how to sign in…",
     openPage: "Open sign-in page",
@@ -2086,6 +2090,8 @@ export const en: Strings = {
       resource_mismatch: "The server's sign-in information belongs to another server.",
       client_id_needed:
         "The sign-in service doesn't accept new apps by itself. Register one there and set oauth.client_id in this server's entry.",
+      issuer_needed:
+        "The entry has a client secret but doesn't say which sign-in service it is for. The server names the one below. If the app is registered there, add this line to the entry's oauth block:",
       registration_refused: "The sign-in service refused to register PenguinHarness.",
       unsafe_address: "The sign-in leads to an address that PenguinHarness doesn't open.",
       entry_changed: "The server's entry was changed during the sign-in. Start again.",
