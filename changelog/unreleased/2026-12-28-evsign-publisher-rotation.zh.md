@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** fix
 - **Scope:** `desktop`, `.github/workflows`
+- **PR:** [#2569](https://github.com/Prism-Shadow/penguin-harness/pull/2569)
 
 [English](2026-12-28-evsign-publisher-rotation.md)
 
