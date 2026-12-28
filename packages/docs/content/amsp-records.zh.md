@@ -245,7 +245,7 @@ type ErrorCode =
   | "auth"                    // the provider rejected the credentials
   | "rejected"                // the provider refused this request as sent: HTTP 400, 413, 415 or 422
   | "denied"                  // the provider will not serve this account or model: any other
-                              // definitive 4xx (402, 403, 404, …; 401 is auth; 408/429 retried)
+                              // definitive 4xx (402, 403, 404, …; 401 is auth; 408/409/429 retried)
   | "image_rejected"          // a rejected request whose input held images, retried with them replaced
   | "unsupported"             // a deterministic client-side rejection (fast mode without a fast tier)
   | "invalid_input"           // the input failed to assemble into a request
@@ -468,7 +468,7 @@ type ToolStatus = "completed" | "aborted" | "fatal";                // tool_call
 | --- | --- | --- |
 | `completed` | 正常完成，该轮已提交 | 继续 |
 | `aborted` | 用户中断或取消 | 停止，产出 `abort` 事件，交还用户 |
-| `retryable` | 值得重试的失败：传输中断、空闲超时、408/429/5xx、解析失败的响应、完整送达却停在输出上限的响应（`error_code` 为 `output_truncated`），以及一切无法归类的错误 | 同一次运行内按退避阶梯自动重连；停在输出上限的尝试不提交。重试用尽时，最后一条不带 `retry_in_ms` 的 `request_end` 即终局记录 |
+| `retryable` | 值得重试的失败：传输中断、空闲超时、408/409/429/5xx、解析失败的响应、完整送达却停在输出上限的响应（`error_code` 为 `output_truncated`），以及一切无法归类的错误 | 同一次运行内按退避阶梯自动重连；停在输出上限的尝试不提交。重试用尽时，最后一条不带 `retry_in_ms` 的 `request_end` 即终局记录 |
 | `fatal` | 重试也无法修复的失败：供应商拒绝按原样发出的请求（`rejected`：400、413、415、422）或不为该账号或模型提供服务（`denied`：其余确定性的 4xx）、凭据被拒，或确定性的客户端拒绝 | 停止本次运行，交还用户；不产出 `abort` 事件，`request_end` 即终局记录。上下文已有完成轮次时，`rejected` 的请求改记为 `retryable`，并以交接应对 |
 
 工具结果的 `status` 说明结果是什么：
