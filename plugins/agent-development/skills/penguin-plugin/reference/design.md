@@ -11,11 +11,11 @@ node "<skill>/scripts/examples.mjs" <folder>
 ```
 
 - **repairs**, rows of work: the one that is due today is a ticket with its stub, in the color of varnish, with its own buttons, and the list begins with the next; each row carries five facts and its next step in 72 px, and people find it by its number.
-- **practice**, one thing of several, used with the hands full: the control for this minute is the one filled area; the list beside it says how far each piece is.
+- **practice**, one thing of several, used with the hands full: the metronome is a column as high as the window, with the arm that swings in it, and on a phone a bar under the thumb; the list on the other side says how far each piece is.
 - **meter**, figures: one figure, what it means in words, the chart, what it is made of, and the field for today's figure, all in the first view.
 - **interviews**, text that is read: it has the size of a text, what is done with it stands over it and beside each passage, and it stays there however long the text is.
 
-What they share: many facts in quiet small type and one thing in large type; frames and thin lines instead of wide gaps; nearly everything of a day in the first view; color on two or three things. Their code is `<skill>/examples/<name>/app.tsx`: read the one nearest to yours for how it is laid out. **Don't make yours look like one of them**: another subject has another order, other facts and other colors. Take their density and their care.
+**Each has another form**, because each is about something else: a ticket, a column, a figure on the plain page, a sheet of text. What they share: many facts in quiet small type and one thing in large type; frames and thin lines instead of wide gaps; nearly everything of a day in the first view; color on two or three things. Their code is `<skill>/examples/<name>/app.tsx`: read the one nearest to yours for how it is laid out. **Don't make yours look like one of them**: another subject has another order, other facts and other colors. Take their density and their care.
 
 ## The note, written before the first line of code
 
@@ -38,15 +38,15 @@ Write `<Workspace>/<name>/DESIGN.md`, about thirty lines, in this order. Decide,
 
 Every good page has one place that is seen first. It has a ground, a size or a color that nothing else on the page has, **and people do there what they came for**. Take the first of these that fits your app:
 
-1. **One record matters now**: the next one due, the one that is running, the one for today. It stands over the list on a filled ground of its own, deep or clear: its name in `text-3xl`, how long until then or since when, its facts in one line, its own buttons. The list under it begins with the one after; it isn't said again there. It holds what is still to come: what is over or called off stands behind its filter. On a phone it is the large one too.
-2. **Something is put in**: a file, a text, the figures of today. The place that takes it is the area, as wide as the page, on a ground in the color of the thing, with a drawing of it, what it takes and how much. What came in stands under it. Once something is open, that is what people came for: the place to put in becomes one line, or the button in the title row.
+1. **One record matters now**: the next one due, the one that is running, the one for today. It stands before the list, over it or beside it, on a ground of its own: its name in `text-3xl`, how long until then or since when, its facts in one line, its own buttons. The list under it begins with the one after; it isn't said again there. It holds what is still to come: what is over or called off stands behind its filter. On a phone it is the large one too.
+2. **Something is put in**: a file, a text, the figures of today. The place that takes it is the area, over what came in or beside it, on a ground in the color of the thing, with a drawing of it, what it takes and how much. Once something is open, that is what people came for: the place to put in becomes one line, or the button in the title row.
 3. **There is one answer**: a figure or a sentence, very large on the plain page. What it is made of stands beside it, each part in the color it has in the chart and in the rows. In the chart, parts that are compared stand side by side for each day or week; they are piled up only where their sum is the question.
 4. **The things can be seen**: their pictures are the face, large where one is open, each on a strong ground of its own.
 5. **There is a tool**: the chart, the calendar, the plan of the room or the sheet that is written on is the page, as wide as the window.
 
 A second place may speak too, more quietly: the mark of each record, or the column at the side. More than two, and nothing is seen first.
 
-**Which ground.** A dark bar across the top is everybody's first idea; ten apps with it look like one app. Take the color the thing has in daylight, clear and not grey: straw, brick, mint, sky, the yellow of a school bus. Dark is for a thing that is dark itself: a stage, a night, cast iron. **And take the thing's shape**: a ticket with its stub, a tray, a label with a hole, a column down the side as high as the window, a sheet that lies on the page. If the area would fit any other app with another color, it has no shape yet.
+**Which form, then which color.** A dark bar across the top is everybody's first idea; ten apps with it look like one app. The form comes from the thing, not from the examples: a ticket with its stub, a sheet, a tray, a label with a hole, a column down the side as high as the window, a wall of pictures, one large figure on the plain page with no ground at all, the working surface itself. If the area would fit any other app in another color, it has no form yet. Then the color the thing has in daylight, clear and not grey: straw, brick, mint, sky, the yellow of a school bus. **Light is the normal case**; dark is for a thing that is dark itself, a stage, a night, cast iron.
 
 **It works, or it isn't there.** A filled area with a name, two facts and a picture and nothing to do in it is a banner; it pushes down what people came for. A second tinted box beside the first, round a form, a sum or a text, takes the first one's strength: the rest stands on the plain page or in the white frame of a `Card`.
 
