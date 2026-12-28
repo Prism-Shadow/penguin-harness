@@ -2372,7 +2372,7 @@ export const zh = {
     callDescriptionHint: "模型为每次工具调用写一句说明，在运行时显示。仅支持带说明参数的工具。",
     mcpServers: "MCP Server",
     mcpDesc:
-      "连接外部 MCP Server：其工具以 mcp__<name>__<tool> 并入本 Agent 的工具列表。此区块的改动即时保存。",
+      "连接外部 MCP Server：其工具以 mcp__<name>__<tool> 并入本 Agent 的工具列表；设为按需的 Server 则由模型在用到时搜索。此区块的改动即时保存。",
     mcpEmpty: "尚未配置 MCP Server",
     mcpAdd: "添加 MCP Server",
     mcpEditTitle: "编辑 MCP Server",
@@ -2407,6 +2407,22 @@ export const zh = {
       "该 Server 的全部工具一律视为读写，无论其自身声明。审批模式为「只读」时需人工确认。",
     mcpPermissionHint:
       "只有 read-only 审批模式会读这个等级，allow-all / deny-all / always-ask 一律不看。它不限制 Server 本身能做什么——把并非只读的 Server 标为只读，只是撤掉了 read-only 模式本会索要的那次确认。",
+    mcpExposure: "工具提供方式",
+    mcpExposureDirect: "直接提供",
+    mcpExposureDirectDescription: "全部工具的定义随每次请求发给模型，模型可直接调用。",
+    mcpExposureOnDemand: "按需",
+    mcpExposureOnDemandDescription:
+      "模型只看到 Server 的名称和说明，需要时再搜索并调用其中的工具。适合工具很多的 Server。",
+    mcpExposureHint: "测试连接后，这里会显示它的工具定义在每次请求中占多少。",
+    mcpExposureMeasured: (tools: number, tokens: string, size: string): string =>
+      `直接提供时，这 ${tools} 个工具的定义在每次请求中约占 ${tokens} Token（${size}）。`,
+    mcpDescription: "说明",
+    mcpDescriptionHint: "写给模型看：这个 Server 能做什么、何时该用。模型据此决定是否搜索它。",
+    mcpDescriptionPlaceholder: "GitHub 的 issue、pull request 和代码搜索",
+    mcpEnabledTools: "只启用这些工具",
+    mcpEnabledToolsHint: "每行一个工具名，不带 mcp__ 前缀；留空则全部启用",
+    mcpDisabledTools: "停用这些工具",
+    mcpDisabledToolsHint: "每行一个；两边都写了的工具会停用",
     mcpConnectTimeout: "连接超时（毫秒）",
     mcpBudgetsHint:
       "留空使用默认值：connectTimeoutMs 是连接与工具发现预算（默认 10000）；timeoutMs / maxOutputLength 作用于该 Server 的全部工具。",
@@ -2435,6 +2451,8 @@ export const zh = {
     mcpTestPending: "测试中…",
     mcpTestBadge: (toolCount: number, latencyMs?: number): string =>
       `${toolCount} 个工具${latencyMs !== undefined ? ` · ${(latencyMs / 1000).toFixed(1)}s` : ""}`,
+    /** Under it: what the definitions of these tools take in a request. */
+    mcpTestTokens: (tokens: string): string => `约 ${tokens} Token`,
     mcpTestBadgeFail: "连接失败",
     mcpDeleteTitle: "删除 MCP Server",
     mcpDeleteConfirm: (name: string): string =>
@@ -4243,13 +4261,13 @@ export const zh = {
     mcpSetUpWhere: "在「密钥保险柜」中填写",
     mcpSetUpByOwner: "由 Project owner 填写",
     mcpSignIn: "需要 OAuth 登录——当前版本尚不支持",
-    mcpRunsCommand: (command: string): string => cjk`Agent 会话开始时在本服务器上运行 ${command}`,
+    mcpRunsCommand: (command: string): string => cjk`Agent 的会话会在本服务器上运行 ${command}`,
     /** The confirm before installing a plugin with a stdio server (any member): the command the server will run. */
     installStdioTitle: (plugin: string, agent: string): string =>
       cjk`将 ${plugin} 安装到 ${agent}？`,
     /** `machine`: the machine the Agent lives on, where the command runs; omitted, this server. */
     installStdioBody: (server: string, command: string, machine?: string): string =>
-      cjk`它的 MCP 服务器 ${server} 会在该 Agent 每次开始会话时，在${machine === undefined ? "本服务器" : cjk` ${machine} `}上运行 ${command}。`,
+      cjk`它的 MCP 服务器 ${server} 会在该 Agent 的会话中，在${machine === undefined ? "本服务器" : cjk` ${machine} `}上运行 ${command}。`,
     /** The Set up form (Project owner): the vault values a plugin's MCP servers wait for. */
     setUp: "设置",
     setUpTitle: (plugin: string, agent: string): string => cjk`为 ${agent} 设置 ${plugin}`,
@@ -5613,6 +5631,8 @@ export const zh = {
       input_command: "跟进命令",
       run_subagent: "子智能体",
       input_subagent: "交流",
+      mcp_search: "查找工具",
+      mcp_call: "MCP 工具",
     } as Record<string, string>,
     workRunning: "运行中",
     workDone: "运行完毕",

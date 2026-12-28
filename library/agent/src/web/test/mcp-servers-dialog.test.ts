@@ -15,6 +15,8 @@
  * - The connection test sends an untouched saved entry as it is saved; an edited entry that reads
  *   the vault is told to save first, said beside the button rather than as a failure, until the
  *   next edit.
+ * - A test says how much the server's tools add to every request, where direct or on demand is
+ *   chosen; choosing on demand asks for a description, and choosing back is no change.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -35,6 +37,7 @@ import {
   click,
   dialogs,
   hasButton,
+  menuItem,
   pressEscape,
   pressScrim,
   type,
@@ -165,6 +168,39 @@ describe("the MCP Server dialog", () => {
     expect(topDialog().textContent).toContain(en.agent.mcpTestSaveFirst);
     await type(inDialog(en.agent.mcpUrl), "https://search.example/v3");
     expect(topDialog().textContent).not.toContain(en.agent.mcpTestSaveFirst);
+  });
+
+  it("measures what the tools take, and asks for a description of an on-demand server", async () => {
+    const server = await openSection([STORED]);
+    server.answerMcpTest(() => ({
+      ok: true,
+      tools: ["a", "b"],
+      latencyMs: 3,
+      definitionBytes: 48_000,
+    }));
+    await click(button(en.common.edit));
+    await click(buttonIn(topDialog(), en.agent.mcpTest));
+    expect(topDialog().textContent).toContain(en.agent.mcpExposureMeasured(2, "12k", "46.9KB"));
+
+    const choose = async (from: string, to: string) => {
+      await click(buttonIn(topDialog(), from));
+      await click(menuItem(to));
+    };
+    expect(topDialog().textContent).not.toContain(en.agent.mcpDescription);
+    await choose(en.agent.mcpExposureDirect, en.agent.mcpExposureOnDemand);
+    await type(inDialog(en.agent.mcpDescription), "Web search");
+    await choose(en.agent.mcpExposureOnDemand, en.agent.mcpExposureDirect);
+    expect(topDialog().textContent).not.toContain(en.agent.mcpDescription);
+    await choose(en.agent.mcpExposureDirect, en.agent.mcpExposureOnDemand);
+    await click(dialogSave());
+    await waitFor(() => dialogs().length === 0);
+    expect(server.config().config.mcpServers).toEqual([
+      {
+        name: "search",
+        config: { ...STORED.config, exposure: "on-demand", description: "Web search" },
+      },
+    ]);
+    expect(document.body.textContent).toContain(en.agent.mcpExposureOnDemand);
   });
 
   it("holds Save on an edit typed back to the stored entry, and closes without asking", async () => {

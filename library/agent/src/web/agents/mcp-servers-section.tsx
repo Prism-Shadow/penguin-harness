@@ -60,7 +60,7 @@ import {
   failureOf,
 } from "@prismshadow/penguin-web/internal";
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
-import { permissionOf, transportOf } from "./mcp-servers-form";
+import { definitionTokens, exposureOf, permissionOf, transportOf } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
 import type { Failure } from "@prismshadow/penguin-ui";
 
@@ -86,9 +86,16 @@ function TestBadge({ result }: { result: RowTestResult | undefined }) {
   }
   if (result.ok) {
     return (
-      <span className={`text-xs font-medium whitespace-nowrap ${toneInk.success}`}>
-        {S.agent.mcpTestBadge(result.tools?.length ?? 0, result.latencyMs)}
-      </span>
+      <>
+        <span className={`block text-xs font-medium whitespace-nowrap ${toneInk.success}`}>
+          {S.agent.mcpTestBadge(result.tools?.length ?? 0, result.latencyMs)}
+        </span>
+        {result.definitionBytes !== undefined && (
+          <span className="block text-xs whitespace-nowrap text-fg-subtle">
+            {S.agent.mcpTestTokens(definitionTokens(result.definitionBytes))}
+          </span>
+        )}
+      </>
     );
   }
   // The row changed on disk since the list was read: nothing was tested, nothing failed.
@@ -306,6 +313,15 @@ export function McpServersSection({
                       </span>
                     )}
                   </span>
+                  {exposureOf(entry) === "on-demand" && (
+                    <span
+                      data-tooltip={S.agent.mcpExposureOnDemandDescription}
+                      data-tooltip-content="text"
+                      className="block w-fit font-sans text-fg-subtle"
+                    >
+                      {S.agent.mcpExposureOnDemand}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="font-mono text-xs text-gray-500 dark:text-gray-400">
                   {transportOf(entry)}

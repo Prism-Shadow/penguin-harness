@@ -1,11 +1,13 @@
 /**
  * The add / edit dialog of one MCP Server entry (mcp-servers-section.tsx lists them). Its fields
- * follow the chosen transport; the permission menu and the three budgets sit beside them. A
+ * follow the chosen transport; the permission menu, the way the model gets at the tools, the
+ * filters and the three budgets sit beside them. A
  * standalone "test connection" button probes the entry as typed (nothing saved; the result is a
  * toast, the models dialog idiom). The server fills vault values only into an entry saved as it
  * is: while the form still says what the saved entry says, the test sends the saved entry itself
  * (mcp-servers-form.ts `entryToTest`), and a new or changed entry that reads the vault is
- * answered "save first", a muted note beside the button rather than a failure. An entry a plugin
+ * answered "save first", a muted note beside the button rather than a failure. A test also measures
+ * what the server's tools take in every request, which is said where direct or on demand is chosen. An entry a plugin
  * installed says so at the top: reinstalling the plugin replaces it.
  *
  * A record dialog under the settings commit model: the dialog is one form, Save is live only
@@ -42,6 +44,7 @@ import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
   apiErrorText,
+  formatBytes,
   toneInk,
   useAgentLocation,
   toastApiError,
@@ -49,10 +52,12 @@ import {
   toldFailure,
 } from "@prismshadow/penguin-web/internal";
 import {
+  definitionTokens,
   emptyMcpForm,
   entryToTest,
   formToServer,
   serverToForm,
+  type McpExposure,
   type McpFormError,
   type McpFormField,
   type McpPermissionMode,
@@ -143,6 +148,8 @@ export function McpServerDialog({
   // The probe's "save first" answer (an unsaved entry that reads the vault), shown beside the
   // test button until the form changes.
   const [saveFirst, setSaveFirst] = useState(false);
+  /** What the tools take in every request when they are direct, as the last test measured it. */
+  const [measured, setMeasured] = useState<{ tools: number; bytes: number } | null>(null);
   /** A test was asked for an entry that cannot be built: every error shows, untouched or not. */
   const [revealAll, setRevealAll] = useState(false);
 
@@ -179,7 +186,23 @@ export function McpServerDialog({
     },
   ];
 
+  const exposureOptions: ReadonlyArray<OptionMenuChoice<McpExposure>> = [
+    {
+      value: "direct",
+      triggerLabel: S.agent.mcpExposureDirect,
+      label: S.agent.mcpExposureDirect,
+      description: S.agent.mcpExposureDirectDescription,
+    },
+    {
+      value: "on-demand",
+      triggerLabel: S.agent.mcpExposureOnDemand,
+      label: S.agent.mcpExposureOnDemand,
+      description: S.agent.mcpExposureOnDemandDescription,
+    },
+  ];
+
   const draft = form.draft;
+  const exposure = draft.exposure ?? "direct";
   const built = formToServer(draft);
   const errors: Partial<Record<McpFormField, McpFormError>> = built.ok ? {} : { ...built.errors };
   // Same-name collision against the other rows (the edited row may keep its own name),
@@ -217,8 +240,11 @@ export function McpServerDialog({
     setSaveFirst(false);
     try {
       const res = await api.testAgentMcpServer(projectId, agentId, tested.server, machineId);
-      if (res.ok) toastSuccess(S.agent.mcpTestOk(res.tools?.length ?? 0, res.latencyMs));
-      else if (res.saveFirst === true) setSaveFirst(true);
+      if (res.ok) {
+        const tools = res.tools?.length ?? 0;
+        if (res.definitionBytes !== undefined) setMeasured({ tools, bytes: res.definitionBytes });
+        toastSuccess(S.agent.mcpTestOk(tools, res.latencyMs));
+      } else if (res.saveFirst === true) setSaveFirst(true);
       // The report carries the server's words masked: a stdio child can print its command
       // line, a URL or an environment value.
       else
@@ -408,6 +434,61 @@ export function McpServerDialog({
             onChange={(v) => patch({ permission: v })}
           />
           <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpPermissionHint}</p>
+        </div>
+        <div className="space-y-1">
+          <OptionMenu
+            size="sm"
+            fullWidth
+            label={S.agent.mcpExposure}
+            options={exposureOptions}
+            value={exposure}
+            // Back at what an entry that doesn't say it means: that is no change of the entry.
+            onChange={(v) =>
+              patch({
+                exposure: v === "direct" && form.baseline.exposure === undefined ? undefined : v,
+              })
+            }
+          />
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            {measured === null
+              ? S.agent.mcpExposureHint
+              : S.agent.mcpExposureMeasured(
+                  measured.tools,
+                  definitionTokens(measured.bytes),
+                  formatBytes(measured.bytes),
+                )}
+          </p>
+        </div>
+        {exposure === "on-demand" && (
+          <Input
+            size="sm"
+            label={S.agent.mcpDescription}
+            hint={S.agent.mcpDescriptionHint}
+            value={draft.description}
+            onChange={(e) => patch({ description: e.target.value })}
+            placeholder={S.agent.mcpDescriptionPlaceholder}
+            autoComplete="off"
+          />
+        )}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Textarea
+            size="sm"
+            mono
+            label={S.agent.mcpEnabledTools}
+            hint={S.agent.mcpEnabledToolsHint}
+            rows={2}
+            value={draft.enabledToolsText}
+            onChange={(e) => patch({ enabledToolsText: e.target.value })}
+          />
+          <Textarea
+            size="sm"
+            mono
+            label={S.agent.mcpDisabledTools}
+            hint={S.agent.mcpDisabledToolsHint}
+            rows={2}
+            value={draft.disabledToolsText}
+            onChange={(e) => patch({ disabledToolsText: e.target.value })}
+          />
         </div>
         <div className="grid grid-cols-3 gap-2">
           <Input

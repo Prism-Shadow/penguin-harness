@@ -11,6 +11,7 @@
  * localized messages.
  */
 import type { MCPServerConfig, ToolPermission } from "@prismshadow/penguin-core/interfaces";
+import { humanizeTokens } from "@prismshadow/penguin-web/internal";
 
 export type McpTransportKind = "stdio" | "http" | "sse";
 
@@ -22,6 +23,12 @@ export type McpPermissionMode = "auto" | ToolPermission;
 
 /** Permission mode of an entry that does not set one (core's DEFAULT_MCP_PERMISSION). */
 export const MCP_PERMISSION_DEFAULT: McpPermissionMode = "auto";
+
+/**
+ * How the model gets at one server's tools: `"direct"` puts each into its tool list, `"on-demand"`
+ * has it search for them when the task calls for one.
+ */
+export type McpExposure = "direct" | "on-demand";
 
 /** Editable string state backing the Add/Edit modal (multiline fields stay raw text). */
 export interface McpServerFormState {
@@ -40,6 +47,14 @@ export interface McpServerFormState {
   timeoutMs: string;
   maxOutputLength: string;
   permission: McpPermissionMode;
+  /** Undefined for an entry that doesn't say, which is direct; saving it writes nothing either. */
+  exposure: McpExposure | undefined;
+  /** What the server is for, in the model's words; the model reads it for an on-demand server only. */
+  description: string;
+  /** One tool name per line: the only ones there are for the Agent (empty: all). */
+  enabledToolsText: string;
+  /** One tool name per line: those there are not. */
+  disabledToolsText: string;
   /** Unrecognized config keys of the entry being edited; merged back verbatim on save. */
   extras: Record<string, unknown>;
   /** The plugin that installed the entry being edited (absent for the user's own); written back on save. */
@@ -105,7 +120,15 @@ const KNOWN_CONFIG_KEYS = new Set([
   "timeoutMs",
   "maxOutputLength",
   "permission",
+  "exposure",
+  "description",
 ]);
+
+/** The two lists of tool names, by the text they are edited as. */
+const TOOL_LISTS = {
+  enabledTools: "enabledToolsText",
+  disabledTools: "disabledToolsText",
+} as const;
 
 export function emptyMcpForm(): McpServerFormState {
   return {
@@ -123,6 +146,10 @@ export function emptyMcpForm(): McpServerFormState {
     timeoutMs: String(MCP_BUDGET_DEFAULTS.timeoutMs),
     maxOutputLength: String(MCP_BUDGET_DEFAULTS.maxOutputLength),
     permission: MCP_PERMISSION_DEFAULT,
+    exposure: undefined,
+    description: "",
+    enabledToolsText: "",
+    disabledToolsText: "",
     extras: {},
   };
 }
@@ -150,13 +177,35 @@ export function permissionOf(entry: MCPServerConfig): McpPermissionMode {
   return p === "r" || p === "rw" || p === "auto" ? p : MCP_PERMISSION_DEFAULT;
 }
 
+/** Effective exposure of a stored entry. */
+export function exposureOf(entry: MCPServerConfig): McpExposure {
+  return entry.config["exposure"] === "on-demand" ? "on-demand" : "direct";
+}
+
+/**
+ * A list of tool names as lines. An empty list has no text to stand for it and means something
+ * else than none (no tool at all is enabled), so it stays with the extras, as does anything that
+ * isn't a list of names.
+ */
+function toolLines(value: unknown): string | null {
+  return Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string")
+    ? value.join("\n")
+    : null;
+}
+
+/** About how many tokens a server's tool definitions take: four bytes of JSON to one. */
+export function definitionTokens(bytes: number): string {
+  return humanizeTokens(Math.round(bytes / 4));
+}
+
 /** Loads a stored entry into form state (tolerates loosely-shaped configs). */
 export function serverToForm(entry: MCPServerConfig): McpServerFormState {
   const c = entry.config;
   const transport = transportOf(entry);
   const extras: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(c)) {
-    if (!KNOWN_CONFIG_KEYS.has(k)) extras[k] = v;
+    if (KNOWN_CONFIG_KEYS.has(k) || (k in TOOL_LISTS && toolLines(v) !== null)) continue;
+    extras[k] = v;
   }
   return {
     name: entry.name,
@@ -183,6 +232,10 @@ export function serverToForm(entry: MCPServerConfig): McpServerFormState {
         : MCP_BUDGET_DEFAULTS.maxOutputLength,
     ),
     permission: permissionOf(entry),
+    exposure: c["exposure"] === undefined ? undefined : exposureOf(entry),
+    description: typeof c["description"] === "string" ? c["description"] : "",
+    enabledToolsText: toolLines(c["enabledTools"]) ?? "",
+    disabledToolsText: toolLines(c["disabledTools"]) ?? "",
     extras,
     ...(entry.plugin !== undefined ? { plugin: entry.plugin } : {}),
   };
@@ -271,6 +324,14 @@ export function formToServer(form: McpServerFormState): McpFormResult {
   // Same normalization as the budgets: the default is not written, so the entry keeps
   // following the default rather than pinning today's value.
   if (form.permission !== MCP_PERMISSION_DEFAULT) config["permission"] = form.permission;
+
+  if (form.exposure !== undefined) config["exposure"] = form.exposure;
+  const description = form.description.trim();
+  if (description !== "") config["description"] = description;
+  for (const [field, text] of Object.entries(TOOL_LISTS)) {
+    const names = form[text].split(/[\n,]/).flatMap((name) => name.trim() || []);
+    if (names.length > 0) config[field] = [...new Set(names)];
+  }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
