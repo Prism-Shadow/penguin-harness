@@ -292,10 +292,11 @@ describe("messaging binding routes and bridge", () => {
     enter(own, apiClient(own.app, (await provisionUser(own.app, "birder")).cookie));
   };
 
+  // The shards deal this file first to a worker, so its App is the one that loads the App's plugins.
   beforeAll(async () => {
     shared = await createTestApp({ feishuSdk: forwardingTo(() => fake) });
     sharedApi = apiClient(shared.app, (await provisionUser(shared.app, "birder")).cookie);
-  });
+  }, 60_000);
   afterAll(async () => {
     await shared.cleanup();
   });
