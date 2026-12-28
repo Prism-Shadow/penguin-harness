@@ -6,9 +6,9 @@
  * an edit.
  *
  * MiSans's licence asks software that uses the face to credit it, and this is where the app
- * does: the face is listed with its licence for every account and every backend, inside the App
- * info dialog's credits section, which the account menu offers to everyone, the desktop shell's
- * window included. The lists and nothing else; the section around them already names them.
+ * does: the face is listed with its licence for every account and every backend, in the Credits
+ * section of Settings › General & updates, the desktop shell's window included. The lists and
+ * nothing else; the section around them already names them.
  *
  * Each credit is an `Item` (its name, then a `DescriptionList` of its themes, licence and source),
  * and its licence text sits behind a kit `Fold`, in a `CodeBlock` that scrolls inside a capped
@@ -88,7 +88,7 @@ function CreditRow({ font }: { font: Credit }) {
           </DescriptionListItem>
           <DescriptionListItem>
             <DescriptionListTerm>{S.appInfo.creditsSource}</DescriptionListTerm>
-            <DescriptionListDetails className="break-all">
+            <DescriptionListDetails>
               <Link href={font.source} external>
                 {font.source}
               </Link>
