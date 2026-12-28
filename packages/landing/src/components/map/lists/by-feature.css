@@ -18,8 +18,8 @@
 }
 .sf {
   /* The numbers of a column end this far from its left edge: there the bars begin. */
-  --sf-code: 4.25rem;
-  --sf-cli: 4.5rem;
+  --sf-code: 4rem;
+  --sf-cli: 4rem;
   --sf-skills: 4.5rem;
   --sf-data: 3rem;
   width: 100%;
@@ -297,14 +297,14 @@
 /* ---------- Less wide ---------- */
 @media (max-width: 1199px) {
   .sf-col-title {
-    width: 12.75rem;
+    width: 12.5rem;
   }
   .sf-col-code,
   .sf-col-skills {
-    width: 15%;
+    width: 14.5%;
   }
   .sf-col-cli {
-    width: 11.5%;
+    width: 12.5%;
   }
   .sf-col-reader {
     width: 4.5rem;

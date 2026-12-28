@@ -51,6 +51,7 @@
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+  text-align: left;
 }
 
 /**
