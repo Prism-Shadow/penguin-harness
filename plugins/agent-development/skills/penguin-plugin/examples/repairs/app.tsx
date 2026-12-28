@@ -1,7 +1,7 @@
 // A repair shop's bench: what lies here, how far it is, what is due. Rows of facts with the next step on each.
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarClockIcon, CheckIcon, PhoneIcon, UserRoundIcon } from "lucide-react";
+import { BanknoteIcon, CalendarClockIcon, CheckIcon, PhoneIcon, UserRoundIcon } from "lucide-react";
 import {
   AppTitleRow,
   Badge,
@@ -184,41 +184,30 @@ function App() {
         buttons={[{ id: "add", label: t.add, primary: true, onPress: () => {} }]}
       />
       <PageFrame>
-        <div className="flex flex-col gap-5">
+        <div className={now ? "grid items-start gap-5 md:grid-cols-[18rem_1fr] md:gap-7" : ""}>
           {now ? (
-            // ui-allow hand-box: the repair that is due now, a ticket with its stub in the color of varnish
-            <section className="grid overflow-hidden rounded-2xl bg-[#f6cf94] md:grid-cols-[1fr_16rem] dark:bg-[#5a3a16]">
-              <div className="flex flex-col gap-3.5 p-5">
-                <div className="flex flex-col gap-1">
-                  <p className="text-sm font-medium">
-                    {t.today} · {now.due.split(" ")[1]}
-                  </p>
-                  <h1 className="text-3xl font-semibold">
-                    {now.what}
-                    <span className="ms-2 font-normal tabular-nums opacity-70">{now.no}</span>
-                  </h1>
-                  <p>{now.fault}</p>
-                </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                  <IconText icon={<UserRoundIcon />}>{now.who}</IconText>
-                  <IconText icon={<PhoneIcon />}>{now.phone}</IconText>
-                  <span className="font-medium text-foreground tabular-nums">
-                    {money(now.price!)}
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <Button onClick={() => step(now)}>
-                    <CheckIcon />
-                    {t.next.bench}
-                  </Button>
-                  <Button variant="outline">
-                    <PhoneIcon />
-                    {t.call}
-                  </Button>
-                </div>
+            // ui-allow hand-box: the repair that is due now, as the tag that hangs from it, in the color of varnish
+            <aside className="flex flex-col gap-4 rounded-b-2xl bg-[#f6cf94] px-5 pt-4 pb-5 max-md:rounded-t-2xl md:[clip-path:polygon(2.75rem_0,calc(100%-2.75rem)_0,100%_2.75rem,100%_100%,0_100%,0_2.75rem)] md:sticky md:top-5 md:gap-6 md:px-6 md:pb-6 dark:bg-[#5a3a16]">
+              {/* ui-allow hand-box: the hole the tag hangs by */}
+              <span className="size-5 self-center rounded-full bg-background max-md:hidden" />
+              <div>
+                <p className="font-medium">
+                  {t.today} · {now.due.split(" ")[1]}
+                </p>
+                <h1 className="text-4xl md:mt-1">{now.what}</h1>
+                <p className="mt-1 text-lg tabular-nums">
+                  {now.no} · {now.fault}
+                </p>
               </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2.5 border-t-2 border-dashed border-background px-5 py-4 md:flex-col md:border-s-2 md:border-t-0 md:py-5">
-                <h2 className="w-full text-sm font-medium">{t.parts}</h2>
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5 md:flex-col">
+                <IconText icon={<UserRoundIcon />}>{now.who}</IconText>
+                <span className="max-md:hidden">
+                  <IconText icon={<PhoneIcon />}>{now.phone}</IconText>
+                </span>
+                <IconText icon={<BanknoteIcon />}>{money(now.price!)}</IconText>
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-2.5 border-t-2 border-dashed border-background pt-4 md:flex-col">
+                <h2 className="w-full text-sm font-medium max-md:hidden">{t.parts}</h2>
                 {t.steps.map((s) => (
                   <label key={s} className="flex items-center gap-2.5">
                     <Checkbox
@@ -231,96 +220,109 @@ function App() {
                   </label>
                 ))}
               </div>
-            </section>
+              <div className="flex gap-2 md:mt-2">
+                <Button size="lg" className="flex-1" onClick={() => step(now)}>
+                  <CheckIcon />
+                  {t.next.bench}
+                </Button>
+                <Button size="lg" variant="outline">
+                  <PhoneIcon />
+                  {t.call}
+                </Button>
+              </div>
+            </aside>
           ) : null}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Segmented
-              value={show}
-              onValueChange={(v) => setShow(v as typeof show)}
-              aria-label={t.name}
-            >
-              <SegmentedItem value="all">
-                {t.all}
-                <Count of={all.length} />
-              </SegmentedItem>
-              {(["ready", "bench", "quote"] as const).map((s) => (
-                <SegmentedItem key={s} value={s}>
-                  {t.stages[s]}
-                  <Count of={all.filter((r) => r.stage === s).length} />
+          <div className="flex min-w-0 flex-col gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Segmented
+                value={show}
+                onValueChange={(v) => setShow(v as typeof show)}
+                aria-label={t.name}
+              >
+                <SegmentedItem value="all">
+                  {t.all}
+                  <Count of={all.length} />
                 </SegmentedItem>
-              ))}
-            </Segmented>
-            <SearchInput
-              aria-label={t.search}
-              placeholder={t.search}
-              value={query}
-              onValueChange={setQuery}
-              className="w-full sm:w-60"
-            />
-          </div>
-          {(["ready", "bench", "quote"] as const)
-            .filter((s) => show === "all" || show === s)
-            .map((s) => {
-              const rows = all.filter((r) => r.stage === s && fits(r));
-              return rows.length === 0 ? null : (
-                <Card key={s} flush className="gap-0">
-                  <h2 className="flex items-center gap-2 border-b px-4 py-2.5 text-sm font-medium">
-                    <Badge color={TONE[s]}>{t.stages[s]}</Badge>
-                    {s === "ready" ? (
-                      <span className="ms-auto font-normal text-muted-foreground tabular-nums">
-                        {t.open} <span className="font-medium text-foreground">{money(owed)}</span>
-                      </span>
-                    ) : null}
-                  </h2>
-                  <ul className="divide-y">
-                    {rows.map((r) => (
-                      <li key={r.id} className="flex items-center gap-4 px-4 py-3">
-                        <span className="w-10 shrink-0 text-lg font-semibold tabular-nums">
-                          {r.no}
+                {(["ready", "bench", "quote"] as const).map((s) => (
+                  <SegmentedItem key={s} value={s}>
+                    {t.stages[s]}
+                    <Count of={all.filter((r) => r.stage === s).length} />
+                  </SegmentedItem>
+                ))}
+              </Segmented>
+              <SearchInput
+                aria-label={t.search}
+                placeholder={t.search}
+                value={query}
+                onValueChange={setQuery}
+                className="w-full lg:w-44"
+              />
+            </div>
+            {(["ready", "bench", "quote"] as const)
+              .filter((s) => show === "all" || show === s)
+              .map((s) => {
+                const rows = all.filter((r) => r.stage === s && fits(r));
+                return rows.length === 0 ? null : (
+                  <Card key={s} flush className="gap-0">
+                    <h2 className="flex items-center gap-2 border-b px-4 py-2.5 text-sm font-medium">
+                      <Badge color={TONE[s]}>{t.stages[s]}</Badge>
+                      {s === "ready" ? (
+                        <span className="ms-auto font-normal text-muted-foreground tabular-nums">
+                          {t.open}{" "}
+                          <span className="font-medium text-foreground">{money(owed)}</span>
                         </span>
-                        <div className="flex min-w-0 flex-1 flex-col gap-1">
-                          <p className="truncate">
-                            <span className="font-medium">{r.what}</span>
-                            <span className="ms-2 text-muted-foreground max-sm:hidden">
-                              {r.fault}
-                            </span>
-                          </p>
-                          <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
-                            <IconText icon={<UserRoundIcon />}>{r.who}</IconText>
-                            <IconText
-                              icon={<CalendarClockIcon />}
-                              className={r.days < 0 ? "text-[#b4530a] dark:text-[#f5a35c]" : ""}
-                            >
-                              {t.left(r.days)}
-                            </IconText>
-                            <span className="max-sm:hidden">
-                              <IconText icon={<PhoneIcon />}>{r.phone}</IconText>
-                            </span>
+                      ) : null}
+                    </h2>
+                    <ul className="divide-y">
+                      {rows.map((r) => (
+                        <li key={r.id} className="flex items-center gap-4 px-4 py-3">
+                          <span className="w-10 shrink-0 text-lg font-semibold tabular-nums">
+                            {r.no}
+                          </span>
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <p className="truncate">
+                              <span className="font-medium">{r.what}</span>
+                              <span className="ms-2 text-muted-foreground max-sm:hidden">
+                                {r.fault}
+                              </span>
+                            </p>
+                            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+                              <IconText icon={<UserRoundIcon />}>{r.who}</IconText>
+                              <IconText
+                                icon={<CalendarClockIcon />}
+                                className={r.days < 0 ? "text-[#b4530a] dark:text-[#f5a35c]" : ""}
+                              >
+                                {t.left(r.days)}
+                              </IconText>
+                              <span className="max-lg:hidden">
+                                <IconText icon={<PhoneIcon />}>{r.phone}</IconText>
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                        <span className="w-20 text-end font-medium tabular-nums max-sm:hidden">
-                          {r.price === null ? (
-                            <span className="text-sm font-normal text-muted-foreground">
-                              {t.free}
-                            </span>
-                          ) : (
-                            money(r.price)
-                          )}
-                        </span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="shrink-0 sm:w-24"
-                          onClick={() => step(r)}
-                        >
-                          {t.next[s]}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                </Card>
-              );
-            })}
+                          <span className="w-20 text-end font-medium tabular-nums max-sm:hidden">
+                            {r.price === null ? (
+                              <span className="text-sm font-normal text-muted-foreground">
+                                {t.free}
+                              </span>
+                            ) : (
+                              money(r.price)
+                            )}
+                          </span>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="shrink-0 sm:w-24"
+                            onClick={() => step(r)}
+                          >
+                            {t.next[s]}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                );
+              })}
+          </div>
         </div>
       </PageFrame>
     </>
