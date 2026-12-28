@@ -136,15 +136,6 @@ export abstract class McpSignIn {
   abstract signOut(projectId: string, agentId: string, server: string): boolean;
   /** The names of the servers the Agent has a working credential for, as far as this server knows. */
   abstract signedIn(projectId: string, agentId: string): string[];
-  /**
-   * After an edit of the named servers: signs out of those that are gone or moved to another
-   * address. What the edit didn't touch keeps its sign-in, whatever the entries say by now.
-   */
-  abstract entriesEdited(
-    projectId: string,
-    agentId: string,
-    names: readonly string[],
-  ): Promise<void>;
   /** This installation's client document, served at `origin`. */
   abstract clientDocument(origin: string): McpClientDocument;
 }

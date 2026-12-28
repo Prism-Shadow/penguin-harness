@@ -6,12 +6,22 @@
  *   signs in; the way back is open to a browser without a session, and stores nothing by itself.
  * - The administrator's proxy settings carry the requests.
  * - The Agent's server list marks an entry with an `oauth` block as waiting only until then.
- * - Removing the server, moving the entry to another address, deleting the Agent and deleting the Project each drop the
- *   credential.
+ * - Removing the server, moving the entry to another address, a reset, an import over the Agent, taking its plugin off
+ *   the server, deleting the Agent and deleting the Project each drop the credential. An update of its plugin and an
+ *   edit of another server don't.
+ * - An entry removed in the file by hand and added again, by whomever, starts signed out.
+ * - A server added in the settings while another is uninstalled: both happen, or the settings are told.
  * - The token an Agent's commands hold signs nobody in or out.
  */
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import fs from "node:fs/promises";
+import {
+  inSystemConfigTurn,
+  systemConfigPath,
+  uninstallPluginMcpServers,
+} from "@prismshadow/penguin-core";
+import { parseDocument } from "yaml";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FakeAuthorizationServer, FakeMcpServer } from "../../../library/mcp/test/fakes.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";
@@ -21,6 +31,7 @@ let t: TestApp;
 let as: FakeAuthorizationServer;
 let mcp: FakeMcpServer;
 let owner: ReturnType<typeof apiClient>;
+let ownerCookie: string;
 let projectId: string;
 let made = 0;
 
@@ -29,7 +40,8 @@ beforeAll(async () => {
   as.iss = as.origin;
   mcp = await new FakeMcpServer(as).listen();
   t = await createTestApp();
-  owner = apiClient(t.app, (await provisionUser(t.app, "owner_o")).cookie);
+  ownerCookie = (await provisionUser(t.app, "owner_o")).cookie;
+  owner = apiClient(t.app, ownerCookie);
 }, 60_000);
 afterAll(async () => {
   await t.cleanup();
@@ -95,6 +107,103 @@ describe("an Agent's MCP sign-in on the assembled server", () => {
     expect(await waits()).toBe(false);
     expect((await owner.delete(`${agent()}/mcp-servers/mail`)).status).toBe(204);
     expect(rows()).toBe(0);
+  });
+
+  const mail = () => ({ name: "mail", config: { url: mcp.url } });
+  const other = (name = "other") => ({ name, config: { url: `https://${name}.example/mcp` } });
+  const put = (mcpServers: unknown[], expected?: unknown[], who = owner) =>
+    who.put(`${agent()}/config`, {
+      config: { mcpServers },
+      ...(expected && { expected: { mcpServers: expected } }),
+    });
+  /** Another list of servers in the file, as an editor saves it. */
+  const byHand = async (mcpServers: unknown[]) => {
+    const file = systemConfigPath(t.root, projectId, "worker");
+    const doc = parseDocument(await fs.readFile(file, "utf8"));
+    doc.setIn(["tools", "mcpServers"], mcpServers);
+    await fs.writeFile(file, doc.toString());
+  };
+
+  it("isn't taken over by whoever adds a server again that was removed by hand", async () => {
+    const userId = `member_${made}`;
+    const member = apiClient(t.app, (await provisionUser(t.app, userId)).cookie);
+    const joined = await owner.post(`/api/projects/${projectId}/members`, { userId });
+    expect(joined.status).toBeLessThan(300);
+    expect(await signIn()).toBe("done");
+    await byHand([]);
+    expect((await put([other()], [])).status).toBe(200);
+    expect(rows()).toBe(1);
+    expect((await put([other(), mail()], [other()], member)).status).toBe(200);
+    expect(rows()).toBe(0);
+    const tested = await member.post(`${agent()}/config/mcp-test`, mail());
+    expect(await tested.json()).not.toMatchObject({ ok: true });
+  });
+
+  it("goes with a reset, also of a file with an empty entry", async () => {
+    expect(await signIn()).toBe("done");
+    await byHand([null, mail()]);
+    expect((await owner.post(`${agent()}/config/reset`, {})).status).toBe(200);
+    expect(rows()).toBe(0);
+  });
+
+  it("goes when an import over the Agent doesn't bring the server", async () => {
+    const exported = async () => {
+      const res = await owner.get(`${agent()}/archive`);
+      expect(res.status).toBe(200);
+      return res.arrayBuffer();
+    };
+    const importOver = async (body: ArrayBuffer) => {
+      const query = "agentId=worker&overwrite=1";
+      const res = await t.app.request(`/api/projects/${projectId}/agents/import?${query}`, {
+        method: "POST",
+        headers: { cookie: ownerCookie, "content-type": "application/gzip" },
+        body,
+      });
+      expect(res.status, await res.clone().text()).toBe(201);
+    };
+    await put([other()]);
+    const without = await exported();
+    await put([mail()]);
+    const having = await exported();
+    expect(await signIn()).toBe("done");
+    await importOver(having);
+    expect(rows()).toBe(1);
+    await importOver(without);
+    expect(rows()).toBe(0);
+  });
+
+  it("stays through an update of its plugin, and goes when the plugin is uninstalled", async () => {
+    const entry = { ...mail(), plugin: "mailer" };
+    await put([entry]);
+    expect(await signIn()).toBe("done");
+    // As the plugin's writer does it: the entry written anew.
+    await inSystemConfigTurn(t.root, projectId, "worker", async (config) => {
+      const doc = parseDocument(await config.read());
+      doc.setIn(["tools", "mcpServers"], [{ ...entry, config: { ...entry.config, timeoutMs: 9 } }]);
+      await config.write(doc.toString());
+    });
+    expect(rows()).toBe(1);
+    expect(await uninstallPluginMcpServers(t.root, projectId, "worker", "mailer")).toEqual([
+      "mail",
+    ]);
+    expect(rows()).toBe(0);
+  });
+
+  it("the settings and an uninstall at the same moment lose nothing of each other", async () => {
+    const was = [other("a"), other("b")];
+    for (let round = 0; round < 10; round++) {
+      await put(was);
+      const [saved, removed] = await Promise.all([
+        put([...was, other("c")], was),
+        owner.delete(`${agent()}/mcp-servers/a`),
+      ]);
+      expect(removed.status).toBe(204);
+      const res = await owner.get(`${agent()}/config`);
+      const { config } = (await res.json()) as { config: { mcpServers: { name: string }[] } };
+      expect([saved.status, config.mcpServers.map((server) => server.name).join()]).toEqual(
+        saved.status === 200 ? [200, "b,c"] : [409, "b"],
+      );
+    }
   });
 
   it("goes with the Agent, and with the Project", async () => {

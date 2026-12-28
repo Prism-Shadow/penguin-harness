@@ -3,8 +3,8 @@
  * (@prismshadow/penguin-library-mcp); this file binds them to the database, the Agents' saved
  * configs and vaults, and a connection that goes by the administrator's proxy settings.
  */
-import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import { loadAgentVault } from "@prismshadow/penguin-core";
+import { Module, Provide, Use, type ClassCtx } from "@prismshadow/penguin-core/kernel";
+import { loadAgentVault, watchMcpServers } from "@prismshadow/penguin-core";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import {
   GuardedFetch,
@@ -34,7 +34,7 @@ export class McpOAuthProvider {
   @Provide() credentials!: McpCredentials;
   @Provide() signIn!: McpSignIn;
 
-  setup() {
+  setup(ctx: ClassCtx) {
     const { clock } = this;
     const { root } = this.paths;
     const repo = new McpCredentialsRepo(this.db);
@@ -67,7 +67,7 @@ export class McpOAuthProvider {
       clock,
     });
     this.credentials = credentials;
-    this.signIn = new McpSignInService({
+    const signIn = new McpSignInService({
       repo,
       credentials,
       fetch,
@@ -75,5 +75,12 @@ export class McpOAuthProvider {
       localOrigin: () => `http://127.0.0.1:${this.config.port}`,
       entries,
     });
+    this.signIn = signIn;
+    ctx.effect(
+      watchMcpServers(root, {
+        adding: (projectId, agentId, names) => signIn.entriesAdding(projectId, agentId, names),
+        edited: (projectId, agentId, names) => signIn.entriesEdited(projectId, agentId, names),
+      }),
+    );
   }
 }

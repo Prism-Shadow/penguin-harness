@@ -531,6 +531,18 @@ export class McpSignInService implements McpSignIn {
       .map((row) => row.server);
   }
 
+  /**
+   * Before the named servers join the Agent's entries: each starts signed out. One that was
+   * deleted in the file by hand left its sign-in here, and that isn't for whoever adds the name again.
+   */
+  entriesAdding(projectId: string, agentId: string, names: readonly string[]): void {
+    for (const name of names) this.signOut(projectId, agentId, name);
+  }
+
+  /**
+   * After an edit of the named servers: signs out of those that are gone or moved to another
+   * address. What the edit didn't touch keeps its sign-in, whatever the entries say by now.
+   */
   async entriesEdited(projectId: string, agentId: string, names: readonly string[]): Promise<void> {
     const rows = this.deps.repo
       .listByAgent(projectId, agentId)

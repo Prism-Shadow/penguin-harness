@@ -39,11 +39,10 @@ import {
   SEED_THINKING_LEVEL,
   THINKING_LEVEL_NAMES,
   agentsDir,
-  atomicWriteFile,
   entryThinkingLevel,
   getModel,
   isSystemAgentConfig,
-  systemConfigPath,
+  inSystemConfigTurn,
 } from "@prismshadow/penguin-core";
 import type { ModelRef, ProjectConfig, ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
@@ -98,23 +97,20 @@ async function migrateAgents(
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
     const agentId = entry.name;
-    const file = systemConfigPath(root, projectId, agentId);
-    let text: string;
-    try {
-      text = await fs.readFile(file, "utf8");
-    } catch {
-      continue;
-    }
-    const doc = parseDocument(text);
-    if (isSystemAgentConfig(agentId, doc.toJS())) continue;
-    const stored: unknown = doc.getIn(["model", "thinking_level"]);
-    if (stored === undefined || stored === null) {
-      doc.setIn(["model", "thinking_level"], inherited);
-      await atomicWriteFile(file, doc.toString(), { followSymlinks: true });
-      levels.set(agentId, inherited);
-    } else {
-      levels.set(agentId, isLevel(stored) ? stored : inherited);
-    }
+    await inSystemConfigTurn(root, projectId, agentId, async (config) => {
+      const text = await config.read().catch(() => null);
+      if (text === null) return;
+      const doc = parseDocument(text);
+      if (isSystemAgentConfig(agentId, doc.toJS())) return;
+      const stored: unknown = doc.getIn(["model", "thinking_level"]);
+      if (stored === undefined || stored === null) {
+        doc.setIn(["model", "thinking_level"], inherited);
+        await config.write(doc.toString());
+        levels.set(agentId, inherited);
+      } else {
+        levels.set(agentId, isLevel(stored) ? stored : inherited);
+      }
+    });
   }
   return levels;
 }

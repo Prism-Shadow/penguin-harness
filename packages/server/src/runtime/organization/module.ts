@@ -100,9 +100,8 @@ export class OrganizationModule {
         },
         displayName: async (projectId, agentId) =>
           (await agentConfig.readCardMeta(projectId, agentId)).name ?? agentId,
-        writeAgentsMd: async (projectId, agentId, content) => {
-          await agentConfig.updateConfig(projectId, agentId, { agentsMd: content });
-        },
+        writeAgentsMd: (projectId, agentId, content) =>
+          agentConfig.updateConfig(projectId, agentId, { agentsMd: content }),
         pluginVersion: (projectId, agentId, plugin) =>
           agentService.pluginVersion(projectId, agentId, plugin),
         updatePlugin: async (projectId, agentId, plugin) => {

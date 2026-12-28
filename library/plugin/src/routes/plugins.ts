@@ -154,8 +154,6 @@ export interface PluginsRouteDeps {
   mcpSignIn?: {
     /** The servers it is signed in to, by name. */
     signedIn(projectId: string, agentId: string): string[];
-    /** Signs out of the named servers, which an uninstall removed. */
-    entriesEdited(projectId: string, agentId: string, names: readonly string[]): Promise<void>;
   };
 }
 
@@ -474,7 +472,6 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         `The agent has no part of plugin ${name} to uninstall.`,
       );
     }
-    await deps.mcpSignIn?.entriesEdited(projectId, agentId, result.removed.mcpServers);
     // Once, for every part: a conversation that is running is rebuilt on its next idle access
     // without the plugin's hooks, servers and Skills.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
@@ -509,7 +506,6 @@ export function agentMcpServersRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     if (!(await uninstallMcpServer(deps.config.root, projectId, agentId, name))) {
       throw new HttpError(404, "unknown_mcp_server", `The agent has no MCP server ${name}.`);
     }
-    await deps.mcpSignIn?.entriesEdited(projectId, agentId, [name]);
     // Like an install: a conversation that is running is rebuilt on its next idle access.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     void deps.docsSync?.sync().catch(() => {});

@@ -92,12 +92,6 @@ export interface AgentCreation {
   actor?: ModuleActor | null;
 }
 
-/** What a config write changed, for whoever acts on it. */
-export interface AgentConfigWritten {
-  /** The MCP servers, by name, that this write added, changed or removed. */
-  mcpServersEdited: string[];
-}
-
 /** AgentConfig: the mechanism AgentConfigService implements. */
 @Interface()
 export abstract class AgentConfig {
@@ -126,7 +120,7 @@ export abstract class AgentConfig {
     projectId: string,
     agentId: string,
     req: AgentConfigUpdateRequest,
-  ): Promise<AgentConfigWritten>;
+  ): Promise<void>;
   /** Writes `author` only into a config that has none; false when it had one or there is no config. */
   abstract stampMissingAuthor(
     projectId: string,

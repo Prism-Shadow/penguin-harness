@@ -188,7 +188,7 @@ Cookies are HttpOnly and SameSite=Lax. They are also Secure when the request rea
 
 | File | Contains | Kept |
 | --- | --- | --- |
-| `web.db` | Password **hashes**, session **hashes**, application data; the agents' sign-ins to MCP servers (tokens and client secrets, in plain text) | Permanently; an MCP sign-in until sign-out, or until its server entry is removed or moved in PenguinHarness, or its agent or Project is deleted. An entry deleted in the file by hand keeps it |
+| `web.db` | Password **hashes**, session **hashes**, application data; the agents' sign-ins to MCP servers (tokens and client secrets, in plain text) | Permanently; an MCP sign-in until sign-out, or until its server entry is removed or moved in PenguinHarness, or its agent or Project is deleted. An entry deleted in the file by hand leaves it stored; a server added under that name in PenguinHarness starts signed out |
 | `<project>/.project_config.toml` | Model API keys, inline, mode 0600 | Until edited |
 | `cli-session.json` | One live session token, mode 0600 | Until sign-out or expiry |
 | `api-token` | The local API token, mode 0600: admin authority for any request that sends it as a Bearer header | Until the next server start |

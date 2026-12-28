@@ -15,6 +15,7 @@ export * from "./reserved-names.js";
 export * from "./default-config.js";
 export * from "./kernel-history.js";
 export * from "./kernel-update.js";
+export * from "./system-config-turn.js";
 export * from "./builtin-agents.js";
 export * from "./system-agent.js";
 // A row's effective connection and credential: the Project config's rules, no catalog data.

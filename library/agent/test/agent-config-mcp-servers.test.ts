@@ -4,8 +4,8 @@
  * - A PUT round-trips valid stdio and http entries into system_config.yaml, a plugin's
  *   provenance (`plugin`) and `${KEY}` vault references included, as written.
  * - A PUT that says which list it was made from writes only over that one, also when two arrive at
- *   once; else it is a 409 and the file stays.
- * - Only the servers that a write itself added, changed or removed are looked at for a sign-out.
+ *   once; else it is a 409 and the file stays. The list as it was read is that one, however a person
+ *   wrote the file, and a refused write keeps none after it from its turn.
  * - An invalid entry is refused with a precise 400 from core's transport resolver (the runtime's
  *   own), so a broken server config cannot be saved and silently skipped at the next Session.
  * - POST /config/mcp-test lists a reachable server's prefixed tools, reports an unreachable one
@@ -107,17 +107,38 @@ describe("agent config: mcpServers", () => {
     it("loses to the one that arrived with it", async () => {
       await put([]);
       const answers = await Promise.all([put([entry("a")], []), put([entry("b")], [])]);
-      expect(answers.map((res) => res.status)).toEqual([200, 409]);
-      expect(await saved()).toEqual([entry("a")]);
+      const [a, b] = answers.map((res) => res.status);
+      expect([a, b].toSorted()).toEqual([200, 409]);
+      expect(await saved()).toEqual([entry(a === 200 ? "a" : "b")]);
     });
 
-    it("names for the sign-out what it edited itself", async () => {
-      await put([entry("a"), entry("b"), entry("c")]);
-      world.editedMcp.length = 0;
-      await put([entry("a"), entry("b", "v2"), entry("d")]);
-      await put([entry("a"), entry("b", "v2"), entry("d")]);
-      await owner.put(configPath, { config: { maxTurns: 5 } });
-      expect(world.editedMcp).toEqual([["b", "c", "d"]]);
+    it("counts as current whatever a hand-written file holds", async () => {
+      const list = `
+    - &one
+      name: a
+      config: { url: "https://a.example", n: 1.0, day: 2026-01-01, inf: .inf, nan: .nan, no: }
+    - { name: b, config: { url: "https://b.example", 1: one, big: 12345678901234567890 } }
+    - *one
+    -
+`;
+      await fs.writeFile(
+        systemConfigPath(world.root, projectId, "default_agent"),
+        `name: n\ntools:\n  mcpServers:${list}`,
+      );
+      const was = await saved();
+      expect(was).toHaveLength(4);
+      expect((await put([entry("a")], was)).status).toBe(200);
+    });
+
+    it("keeps nobody after it waiting", async () => {
+      await put([]);
+      const answers = await Promise.all([
+        put([{ name: "" }]),
+        put([entry("x")], [entry("no")]),
+        put([entry("y")]),
+      ]);
+      expect(answers.map((res) => res.status)).toEqual([400, 409, 200]);
+      expect(await saved()).toEqual([entry("y")]);
     });
   });
 

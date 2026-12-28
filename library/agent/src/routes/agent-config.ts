@@ -45,10 +45,6 @@ export interface AgentConfigRouteDeps {
   agentConfigService: AgentConfig;
   manager: Pick<AgentRoutesSessions, "activeCountForAgent" | "invalidateAgentRuntimes">;
   access: Access;
-  /** Signs out of those of the named MCP servers that an edit removed or moved. */
-  mcpSignIn: {
-    entriesEdited(projectId: string, agentId: string, names: readonly string[]): Promise<void>;
-  };
   /** The credentials a Session would use, so that a test answers what a Session would meet. */
   mcpAuth: NonNullable<AgentAssembly["mcpAuth"]>;
   /** The data root, for the Agent's vault the mcp-test probe fills an entry's references from. */
@@ -106,20 +102,13 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
       req.expected = { mcpServers: expected.mcpServers };
     }
     // Fine-grained validation (numeric ranges / enums) is done inside agent-config-service.
-    const { mcpServersEdited } = await deps.agentConfigService.updateConfig(
-      projectId,
-      agentId,
-      req,
-    );
+    await deps.agentConfigService.updateConfig(projectId, agentId, req);
     // Agent State normally needs no invalidation — core re-reads it into the next model
     // context itself, the hook switch included. The switch is still the exception: its
     // saved feedback promises the next turn, and a conversation that is running would
     // otherwise keep its hooks until its next compaction.
     if (req.config?.hooks !== undefined) {
       deps.manager.invalidateAgentRuntimes(projectId, agentId);
-    }
-    if (mcpServersEdited.length > 0) {
-      await deps.mcpSignIn.entriesEdited(projectId, agentId, mcpServersEdited);
     }
     const view = await deps.agentConfigService.getConfig(projectId, agentId);
     return c.json({
@@ -250,13 +239,7 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     const agentId = requireValidId(c, "agentId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    const { config } = await deps.agentConfigService.getConfig(projectId, agentId);
     await deps.agentConfigService.resetConfig(projectId, agentId);
-    await deps.mcpSignIn.entriesEdited(
-      projectId,
-      agentId,
-      config.mcpServers.map((server) => server.name),
-    );
     // The defaults carry no `hooks` section, so a reset can switch hooks back on; cached
     // runtimes are rebuilt for the same reason a switch write rebuilds them (see the PUT
     // above).

@@ -26,7 +26,7 @@
  * - Given a 403 for a scope, nothing is lost, and the next sign-in asks for both.
  * - Given a sign-out during a refresh, the refreshed tokens are not kept.
  * - Deleting the Agent or the Project, or an edit that removes or moves the entry, drops the
- *   credential; an edit of another entry doesn't.
+ *   credential; an edit of another entry doesn't. An entry that is added starts without one.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
@@ -541,6 +541,11 @@ describe("whom a credential is for", () => {
     world.entries = [];
     await world.signIn.entriesEdited("p1", "a1", ["files"]);
     expect(rows()).toBe(1);
+    // Whoever adds the name again, with the same address too, doesn't get the old sign-in.
+    world.signIn.entriesAdding("p1", "a1", ["files", "mail"]);
+    expect(rows()).toBe(0);
+    world.entries = saved;
+    await world.signInTo(as);
     world.entries = [{ name: "mail", config: { url: "https://elsewhere.example/" } }];
     await world.signIn.entriesEdited("p1", "a1", ["mail"]);
     expect(rows()).toBe(0);
