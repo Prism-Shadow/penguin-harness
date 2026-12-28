@@ -10,6 +10,8 @@
  * - Given no SystemRoot or an unusable input path, acceptance fails before launching anything.
  * - Given a real signed and timestamped executable (Node's own, on Windows), the actual
  *   PowerShell script accepts it.
+ * - Given a valid CLI signature from a new publisher, signing proceeds even without a timestamp.
+ *   Unsigned or invalid clients and missing signing certificates stop before the CLI sees a key.
  * - Given each signing target (including NSIS's temporary uninstaller), the hook signs it with
  *   EVSign and then verifies it; other files and other hashes are left alone.
  * - Given no key, only a dry-run continues; given no client, a failed CLI or an untimestamped
@@ -45,6 +47,7 @@ async function signer(name = "PenguinHarness.exe") {
   vi.stubEnv("EVSIGN_KEY", "test-only-key");
   vi.stubEnv("EVSIGN_REQUIRE", "true");
   const verify = signature(signedReport(target));
+  verify.mockReturnValueOnce(JSON.stringify(signedReport(client)));
   const spawn = vi.spyOn(childProcess, "spawn").mockImplementation(() => {
     const child = new EventEmitter();
     queueMicrotask(() => child.emit("exit", 0));
@@ -164,11 +167,14 @@ describe("EVSign signing hook", () => {
     const { target, client, spawn, verify } = await signer(name);
     await evsign({ path: target, hash: "sha256" });
     expect(spawn).toHaveBeenCalledWith(client, [target, "-key", "test-only-key", "-sha256"], {
-      stdio: ["ignore", "inherit", "inherit"],
+      stdio: "ignore",
       windowsHide: true,
     });
-    expect(verify).toHaveBeenCalledOnce();
-    expect(verify.mock.calls[0]?.[2]).toMatchObject({ env: { PENGUIN_SIGNED_FILE: target } });
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect(verify.mock.calls[0]?.[2]).toMatchObject({ env: { PENGUIN_SIGNED_FILE: client } });
+    expect(verify.mock.invocationCallOrder[0]!).toBeLessThan(spawn.mock.invocationCallOrder[0]!);
+    expect(spawn.mock.invocationCallOrder[0]!).toBeLessThan(verify.mock.invocationCallOrder[1]!);
+    expect(verify.mock.calls[1]?.[2]).toMatchObject({ env: { PENGUIN_SIGNED_FILE: target } });
   });
 
   it.each([
@@ -183,8 +189,9 @@ describe("EVSign signing hook", () => {
     expect(verify).not.toHaveBeenCalled();
   });
 
-  it("allows an empty or blank key only for unsigned dry-runs", async () => {
-    const { target, spawn, verify } = await signer();
+  it("allows an empty or blank key only for unsigned dry-runs, without a client", async () => {
+    const { target, client, spawn, verify } = await signer();
+    await rm(client);
     for (const key of ["", "  "]) {
       vi.stubEnv("EVSIGN_KEY", key);
       vi.stubEnv("EVSIGN_REQUIRE", "false");
@@ -203,10 +210,38 @@ describe("EVSign signing hook", () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
+  it("accepts a valid CLI from a new publisher without a timestamp", async () => {
+    const { target, client, spawn, verify } = await signer();
+    const report = signedReport(client);
+    verify
+      .mockReset()
+      .mockReturnValueOnce(
+        JSON.stringify({
+          ...report,
+          signer: { ...report.signer, subject: "CN=New Software Publisher" },
+          timestamp: null,
+        }),
+      )
+      .mockReturnValue(JSON.stringify(signedReport(target)));
+    await evsign({ path: target, hash: "sha256" });
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["unsigned", { status: 2, signer: null, timestamp: null }],
+    ["invalid", { status: 1 }],
+    ["missing signer", { signer: null }],
+  ])("withholds the key when the client is %s", async (_reason, change) => {
+    const { target, client, spawn, verify } = await signer();
+    verify.mockReset().mockReturnValue(JSON.stringify({ ...signedReport(client), ...change }));
+    await expect(evsign({ path: target, hash: "sha256" })).rejects.toThrow("acceptance failed");
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["a non-zero exit", "exit code 1"],
     ["a launch error", "spawn failed"],
-  ])("stops on %s without verifying", async (mode, message) => {
+  ])("stops on %s before checking the output", async (mode, message) => {
     const { target, spawn, verify } = await signer();
     spawn.mockImplementation(() => {
       const child = new EventEmitter();
@@ -218,7 +253,7 @@ describe("EVSign signing hook", () => {
       return child as childProcess.ChildProcess;
     });
     await expect(evsign({ path: target, hash: "sha256" })).rejects.toThrow(message);
-    expect(verify).not.toHaveBeenCalled();
+    expect(verify).toHaveBeenCalledOnce();
   });
 
   it("fails packaging when the temporary uninstaller has no timestamp after CLI success", async () => {

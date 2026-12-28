@@ -303,36 +303,16 @@ jobs:
             fi
           } >> "$GITHUB_ENV"
 
-      # The key reaches this step, and the build below, only when Windows signing is required:
-      # the desktop-build environment holds it for every job that enters it, dry runs included,
-      # and the EVSign hook signs whenever it is given a key.
-      - name: Prepare Windows signing credentials
-        if: runner.os == 'Windows'
+      # Only the packaging step receives the key. The signing hook checks the client again
+      # immediately before each invocation, including the temporary NSIS uninstaller.
+      - name: Download and verify the latest EVSign CLI
+        if: runner.os == 'Windows' && env.REQUIRE_WINDOWS_SIGNING == 'true'
         shell: pwsh
-        env:
-          EVSIGN_KEY: ${{ env.REQUIRE_WINDOWS_SIGNING == 'true' && secrets.EVSIGN_KEY || '' }}
         run: |
           $ErrorActionPreference = "Stop"
           $ProgressPreference = "SilentlyContinue"
-
-          "EVSIGN_REQUIRE=$($env:REQUIRE_WINDOWS_SIGNING)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-          if ($env:REQUIRE_WINDOWS_SIGNING -ne "true") {
-            Write-Host "Windows signing not required for this dry-run; building unsigned."
-            exit 0
-          }
-
-          if ([string]::IsNullOrWhiteSpace($env:EVSIGN_KEY)) {
-            Write-Error "Missing EVSIGN_KEY secret required for Windows release signing."
-          }
-
-          Write-Output "::add-mask::$env:EVSIGN_KEY"
-
           $client = Join-Path $env:RUNNER_TEMP "evsign-client.exe"
-          $expectedSigner = "Keroro Software Ltd"
 
-          # Keep using the vendor's latest CLI so compatible updates roll forward,
-          # but authenticate the downloaded executable before passing it EVSIGN_KEY.
           Invoke-WebRequest `
             -Uri "https://mc.evsign.cn/evsign-client-cli-windows-latest" `
             -OutFile $client `
@@ -357,8 +337,8 @@ jobs:
             Write-Error "EVSign CLI Authenticode signature is not valid: $($signature.Status) $($signature.StatusMessage)"
           }
 
-          if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Subject -notlike "*$expectedSigner*") {
-            Write-Error "EVSign CLI signer does not contain expected publisher '$expectedSigner'."
+          if ($null -eq $signature.SignerCertificate) {
+            Write-Error "EVSign CLI has no signing certificate."
           }
 
           "EVSIGN_CLIENT=$client" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append

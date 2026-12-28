@@ -24,7 +24,8 @@ function shouldSign(file) {
 function runEvsign(client, file, key) {
   return new Promise((resolve, reject) => {
     const child = childProcess.spawn(client, [file, "-key", key, "-sha256"], {
-      stdio: ["ignore", "inherit", "inherit"],
+      // The vendor CLI can echo its arguments. Report only its exit code.
+      stdio: "ignore",
       windowsHide: true,
     });
 
@@ -69,6 +70,7 @@ async function evsign(configuration) {
     throw new Error(`EVSign client was not found at ${client}.`);
   }
 
+  verifyWindowsSignature(client, { requireTimestamp: false });
   console.log(`[evsign] signing ${path.basename(file)}`);
   await runEvsign(client, file, key);
   // Every signed file is verified here, including NSIS's temporary uninstaller: it does not
