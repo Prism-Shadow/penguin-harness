@@ -17,9 +17,9 @@
  *   - once for each Project created before that, at the first boot of a build that ships the
  *     package (services/preinstall-once.ts), unless the card limits provisioning to newly created Projects.
  */
-import { libraryContributions, readPluginTable } from "@prismshadow/penguin-core";
-import { isBuiltin } from "./builtin.js";
-import { discoverBuiltinPlugins, resolvePluginPackage, type PluginBase } from "./loader.js";
+import { libraryContributions, type PluginTable } from "@prismshadow/penguin-core";
+import { builtinDeclaration } from "./builtin.js";
+import { discoverBuiltinPlugins, inspectPlugin, type PluginBase } from "./loader.js";
 
 export interface PreinstalledModule {
   /** The npm package name, as a plugin table lists it. */
@@ -47,19 +47,32 @@ export async function isPreinstalled(
   bases: readonly PluginBase[],
   existingProject = false,
 ): Promise<boolean> {
-  if (!(await isBuiltin(pkg, bases))) return false;
-  const found = resolvePluginPackage(pkg, bases);
-  if (found === null) return false;
+  return (await inspectPreinstall(pkg, bases, existingProject)).table !== null;
+}
+
+/** Only an explicitly preinstalled built-in can provide a locked system app. */
+export async function inspectPreinstall(
+  pkg: string,
+  bases: readonly PluginBase[],
+  existingProject = false,
+): Promise<{ onServer: boolean; builtin: boolean; table: PluginTable | null }> {
+  const result = await inspectPlugin(pkg, bases);
+  if ("error" in result) return { onServer: false, builtin: false, table: null };
+  if (!builtinDeclaration(result.declaration))
+    return { onServer: true, builtin: false, table: null };
   try {
-    const table = readPluginTable(found.dir);
+    const table = result.packageTable();
     const card = table && libraryContributions(table, []).card;
-    return (
-      card?.preinstall === true && (!existingProject || card.preinstallExistingProjects !== false)
-    );
+    if (
+      card?.preinstall === true &&
+      (!existingProject || card.preinstallExistingProjects !== false)
+    ) {
+      return { onServer: true, builtin: true, table };
+    }
   } catch {
     // A table that will not read declares nothing; the loader says why when it loads it.
-    return false;
   }
+  return { onServer: true, builtin: true, table: null };
 }
 
 /** The plugin's name a package carries: its npm name without the scope. */

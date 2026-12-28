@@ -42,6 +42,7 @@ import { routePattern } from "../lib/route-pattern";
 import { NavigationGuard } from "../lib/unsaved/navigation-guard";
 import { useAuth } from "../state/auth";
 import { useRuntimeLanguages } from "../lib/use-runtime-languages";
+import { StartupProbeGate } from "../lib/startup-probes";
 import { ProjectProvider } from "../state/project";
 import { MachinesProvider } from "../state/machines";
 import { SessionsProvider } from "../state/sessions";
@@ -111,15 +112,16 @@ function LoginRoute() {
  */
 function RootFrame() {
   const { user } = useAuth();
+  const { pathname } = useLocation();
   const settled = user !== undefined;
   useLayoutEffect(() => {
     if (settled) releaseBootWallpaper(document.documentElement);
   }, [settled]);
   return (
-    <>
+    <StartupProbeGate pathname={pathname} signedIn={!!user}>
       <NavigationGuard />
       <Outlet />
-    </>
+    </StartupProbeGate>
   );
 }
 

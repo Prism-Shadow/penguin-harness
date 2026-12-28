@@ -6,6 +6,7 @@
  * and the `./iface-check` export keep one place.
  */
 export {
+  checkIfaceBatch,
   checkIfaces,
   ifaceQuestions,
   packageOf,

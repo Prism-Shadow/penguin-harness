@@ -9,11 +9,17 @@
  *   refusal that reads like consent to any substring match.
  * - Omitting `Vary: Accept-Encoding` lets a shared cache hand one client's gzip to another.
  * - Recompressing an already-compressed asset spends CPU to send more bytes.
+ * - Concurrent requests for the same file in different formats must each get the right bytes.
+ * - Direct local clients skip compression unless they refuse identity. Proxies and remote
+ *   clients keep negotiated compression.
+ * - Different files sharing a size and timestamp must never share the wrong compressed bytes.
+ * - The desktop log shows only the final status of the asset served after a platform decline.
+ * - Cached scripts and SPA routes keep their cache and security headers on a 304.
  */
 import zlib from "node:zlib";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestApp, makeTempRoot } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -23,8 +29,10 @@ const BIG_JS = `console.log("${"x".repeat(4000)}");\n`;
 describe("static compression", () => {
   let t: TestApp;
   let webDist: string;
+  let lines: string[];
 
-  beforeEach(async () => {
+  // The fixture's index and bundle never change. Each cold-cache scenario uses its own file.
+  beforeAll(async () => {
     webDist = path.join(await makeTempRoot(), "web");
     await fs.mkdir(path.join(webDist, "assets"), { recursive: true });
     await fs.writeFile(path.join(webDist, "index.html"), `<html>${"y".repeat(4000)}</html>`);
@@ -32,9 +40,10 @@ describe("static compression", () => {
     // Already compressed, and small: neither should be re-encoded.
     await fs.writeFile(path.join(webDist, "assets", "logo-abc123.png"), Buffer.alloc(4000, 7));
     await fs.writeFile(path.join(webDist, "assets", "tiny-abc123.js"), "let a=1;\n");
-    t = await createTestApp({ config: { webDist } });
+    lines = [];
+    t = await createTestApp({ config: { webDist }, log: (line) => lines.push(line) });
   });
-  afterEach(async () => {
+  afterAll(async () => {
     await t.cleanup();
   });
 
@@ -70,6 +79,73 @@ describe("static compression", () => {
     const res = await get("/assets/index-abc123.js", "gzip;q=0");
     expect(res.headers.get("content-encoding")).toBeNull();
     expect(await res.text()).toBe(BIG_JS);
+  });
+
+  it("keeps response policy on disk revalidation for bundles and SPA routes", async () => {
+    for (const file of ["/assets/index-abc123.js", "/chat/new"]) {
+      const first = await get(file);
+      const tag = first.headers.get("etag")!;
+      const cached = await t.app.request(file, {
+        headers: { "if-none-match": `"other", ${tag}`, "accept-encoding": "br" },
+      });
+      expect(cached.status).toBe(304);
+      expect(cached.body).toBeNull();
+      for (const name of ["etag", "vary", "cache-control", "content-security-policy"]) {
+        expect(cached.headers.get(name)).toBe(first.headers.get(name));
+      }
+    }
+  });
+
+  it("avoids compression only for a direct loopback client that accepts identity", async () => {
+    const read = (remoteAddress: string, headers: Record<string, string> = {}) =>
+      t.app.request(
+        "/assets/index-abc123.js",
+        { headers: { "accept-encoding": "br, gzip", ...headers } },
+        { incoming: { socket: { remoteAddress } } },
+      );
+    const before = lines.length;
+    const direct = await read("127.0.0.1");
+    expect(direct.headers.get("content-encoding")).toBeNull();
+    expect(direct.headers.get("vary")).toBe("Accept-Encoding");
+    expect(await direct.text()).toBe(BIG_JS);
+    expect(
+      lines.slice(before).filter((line) => line.startsWith("GET /assets/index-abc123.js ")),
+    ).toEqual([expect.stringMatching(/ 200 \d+ms$/)]);
+    const strict = await read("::1", { "accept-encoding": "gzip, identity;q=0.00" });
+    expect(strict.headers.get("content-encoding")).toBe("gzip");
+    const proxy = await read("::ffff:127.0.0.1", { "x-forwarded-for": "192.0.2.1" });
+    expect(proxy.headers.get("content-encoding")).toBe("br");
+    const remote = await read("192.0.2.1");
+    expect(remote.headers.get("content-encoding")).toBe("br");
+    const domain = await read("127.0.0.1", { host: "app.example.invalid" });
+    expect(domain.headers.get("content-encoding")).toBe("br");
+  });
+
+  it("isolates compressed assets that share a size and modification time", async () => {
+    const time = new Date("2026-01-01T00:00:00Z");
+    for (const name of ["a", "b"]) {
+      const file = path.join(webDist, "assets", name + ".js");
+      const text = name.repeat(4096);
+      await fs.writeFile(file, text);
+      await fs.utimes(file, time, time);
+      const res = await get("/assets/" + name + ".js", "br");
+      expect(zlib.brotliDecompressSync(Buffer.from(await res.arrayBuffer())).toString()).toBe(text);
+    }
+  });
+
+  it("keeps parallel cold reads of the same asset independent across encodings", async () => {
+    const file = "concurrent.js";
+    const script = BIG_JS + "console.log(42);";
+    await fs.writeFile(path.join(webDist, "assets", file), script);
+    const reads = ["br", "gzip", "br", "gzip"].map(async (encoding) => {
+      const res = await get(`/assets/${file}`, encoding);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-encoding")).toBe(encoding);
+      const content = Buffer.from(await res.arrayBuffer());
+      const decode = encoding === "br" ? zlib.brotliDecompressSync : zlib.gunzipSync;
+      expect(decode(content).toString()).toBe(script);
+    });
+    await Promise.all(reads);
   });
 
   it("leaves already-compressed and tiny files alone", async () => {

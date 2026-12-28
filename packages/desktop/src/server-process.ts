@@ -12,6 +12,7 @@
  * reaches any server on its data root — a session minted into the root, and the desktop link.
  */
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { app, utilityProcess } from "electron";
 import type { UtilityProcess } from "electron";
@@ -118,7 +119,7 @@ export async function startEmbeddedServer(opts: {
   /** The start step the server reports it is on, each time it moves to another. */
   onStep?: (step: StartStep) => void;
 }): Promise<EmbeddedServer> {
-  fs.rmSync(opts.portFile, { force: true });
+  await fsp.rm(opts.portFile, { force: true });
   const requestedPort = await choosePort(readPreferredPort(opts.preferredPortFile));
   const child = utilityProcess.fork(serverEntryPath(), [], {
     serviceName: "penguin-server",
@@ -165,9 +166,9 @@ export async function startEmbeddedServer(opts: {
 }
 
 /** A file's text, or null when it cannot be read (not written yet). */
-function readText(file: string): string | null {
+async function readText(file: string): Promise<string | null> {
   try {
-    return fs.readFileSync(file, "utf8");
+    return await fsp.readFile(file, "utf8");
   } catch {
     return null;
   }

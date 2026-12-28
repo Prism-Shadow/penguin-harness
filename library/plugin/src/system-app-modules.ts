@@ -18,15 +18,10 @@
  * Read from the package's `ifaces.json` alone: nothing is imported, so the rule holds for a module
  * that is not loaded, yet or any more.
  */
-import {
-  isValidId,
-  readPluginTable,
-  slotEntries,
-  type PluginTable,
-} from "@prismshadow/penguin-core";
+import { isValidId, slotEntries, type PluginTable } from "@prismshadow/penguin-core";
 import { Interface, Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { resolvePluginPackage, type PluginBase } from "./loader.js";
-import { isPreinstalled, preinstalledModules, type PreinstalledModule } from "./preinstall.js";
+import { discoverBuiltinPlugins, type PluginBase } from "./loader.js";
+import { inspectPreinstall, pluginNameOf, type PreinstalledModule } from "./preinstall.js";
 
 /** One system app a server module provides. */
 export interface SystemAppData {
@@ -76,16 +71,20 @@ export async function isSystemAppModule(
   pkg: string,
   bases: readonly PluginBase[],
 ): Promise<boolean> {
-  if (!(await isPreinstalled(pkg, bases))) return false;
-  const found = resolvePluginPackage(pkg, bases);
-  if (found === null) return false;
+  return (await moduleFlags(pkg, bases)).systemApp;
+}
+
+/** Derive all four ledger flags from a single inspection of this package. */
+export async function moduleFlags(pkg: string, bases: readonly PluginBase[]) {
+  const { builtin, onServer, table } = await inspectPreinstall(pkg, bases);
+  const preinstalled = table !== null;
+  let systemApp = false;
   try {
-    const table = readPluginTable(found.dir);
-    return table !== null && declaredSystemApps(table).length > 0;
+    systemApp = table !== null && declaredSystemApps(table).length > 0;
   } catch {
     // A table that will not read declares nothing; the loader says why when it loads it.
-    return false;
   }
+  return { builtin, preinstalled, systemApp, onServer };
 }
 
 /** Every module behind a system app this server's build ships. */
@@ -93,8 +92,8 @@ export async function systemAppModules(
   bases: readonly PluginBase[],
 ): Promise<PreinstalledModule[]> {
   const out: PreinstalledModule[] = [];
-  for (const module of await preinstalledModules(bases)) {
-    if (await isSystemAppModule(module.package, bases)) out.push(module);
+  for (const pkg of await discoverBuiltinPlugins(bases)) {
+    if (await isSystemAppModule(pkg, bases)) out.push({ package: pkg, plugin: pluginNameOf(pkg) });
   }
   return out;
 }

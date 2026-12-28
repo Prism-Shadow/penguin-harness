@@ -7,6 +7,7 @@
  * - Given nested protected groups, one valid Bearer authenticates the request once.
  * - Given a Remote cookie already authenticated by an outer user group, a nested token-only
  *   group still requires the actual Bearer credential.
+ * - HTTP leaves request logging to the host, but a socket user gets one request log.
  */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
@@ -45,12 +46,16 @@ function group({ only, ...g }: Group): Contributed {
 
 function assemble(groups: Group[]): {
   fetch(path: string, token?: string, cookie?: string): Promise<Response>;
+  fetchAs(path: string): Promise<Response>;
+  lines: string[];
   authentications(): number;
 } {
   let authentications = 0;
+  const lines: string[] = [];
   const http = wire(HttpModule, {
     config: { trustProxy: false },
-    log: { line: () => {} },
+    log: { line: (line: string) => lines.push(line) },
+    users: { findById: () => USER },
     auth: {
       sessionTtlMs: 1000,
       authenticateApiToken: (token: string) => {
@@ -72,6 +77,8 @@ function assemble(groups: Group[]): {
   });
   http.setup({ contributions: { routes: groups.map(group) } } as unknown as ClassCtx);
   return {
+    lines,
+    fetchAs: (path) => http.http.fetchAs(USER.userId, new Request(`http://localhost${path}`)),
     fetch: (path, token, cookie) =>
       http.http.fetch(
         new Request(`http://localhost${path}`, {
@@ -86,6 +93,15 @@ function assemble(groups: Group[]): {
 }
 
 describe("a route group's auth flag", () => {
+  it("logs socket requests once and leaves HTTP responses and declines to the host", async () => {
+    const app = assemble([{ id: "members", prefix: "/api/members", auth: "user", order: 10 }]);
+    expect((await app.fetch("/api/members", TOKEN)).status).toBe(200);
+    expect((await app.fetch("/assets/app.js")).status).toBe(404);
+    expect(app.lines).toEqual([]);
+    expect((await app.fetchAs("/api/members")).status).toBe(200);
+    expect(app.lines).toEqual([expect.stringMatching(/^GET \/api\/members 200 \d+ms$/)]);
+  });
+
   it("leaves a public /api group public when it is ordered after a protected one", async () => {
     const app = assemble([
       { id: "members", prefix: "/api/members", auth: "user", order: 10 },

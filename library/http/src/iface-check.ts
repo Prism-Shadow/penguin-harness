@@ -306,11 +306,26 @@ export function checkIfaces(
   consumer: IfaceTable,
   questions: readonly IfaceQuestion[],
 ): IfaceCheckResult {
+  return checkIfaceBatch(ts, platform, [{ consumer, questions }])[0]!;
+}
+
+interface Comparison {
+  consumer: IfaceTable;
+  questions: readonly IfaceQuestion[];
+}
+
+const label = (q: IfaceQuestion) => `${q.module}: ${q.direction}.${q.alias} '${q.key}'`;
+
+/** Render one pair in its own external modules. No declaration is shared across plugins. */
+function prepareComparison(
+  platform: IfaceTable,
+  { consumer, questions }: Comparison,
+  files: Map<string, string>,
+  base: string,
+  suffix: string,
+): IfaceCheckResult & { unit?: { file: string; asked: IfaceQuestion[]; firstLine: number } } {
   const problems: string[] = [];
   const uncompared: string[] = [];
-  const label = (q: IfaceQuestion) => `${q.module}: ${q.direction}.${q.alias} '${q.key}'`;
-  const base = path.join(os.tmpdir(), "penguin-iface-check");
-  const files = new Map<string, string>();
   const asked = questions.filter((q) => {
     // Either side missing its copy means there is nothing to compare — and it is recorded,
     // never answered from the other side's entry. Both are counted, so the log's tally is
@@ -343,11 +358,11 @@ export function checkIfaces(
     for (const q of asked) uncompared.push(`${label(q)} (${why})`);
     return { problems, uncompared };
   }
-  files.set(path.join(base, "platform.d.ts"), ours.text);
-  files.set(path.join(base, "consumer.d.ts"), theirs.text);
+  files.set(path.join(base, `platform${suffix}.d.ts`), ours.text);
+  files.set(path.join(base, `consumer${suffix}.d.ts`), theirs.text);
   const lines = [
-    `import type * as P from "./platform.js";`,
-    `import type * as C from "./consumer.js";`,
+    `import type * as P from "./platform${suffix}.js";`,
+    `import type * as C from "./consumer${suffix}.js";`,
     // One question per line: the diagnostic's line number names the question.
     ...asked.map((q, n) => {
       const [from, to] =
@@ -358,9 +373,33 @@ export function checkIfaces(
     }),
   ];
 
-  const checkFile = path.join(base, "check.ts");
+  const checkFile = path.join(base, `check${suffix}.ts`);
   files.set(checkFile, lines.join("\n") + "\n");
-  const firstQuestionLine = lines.length - asked.length;
+  return {
+    problems,
+    uncompared,
+    unit: { file: checkFile, asked, firstLine: lines.length - asked.length },
+  };
+}
+
+/**
+ * Check a loader pass with one compiler program, paying for library diagnostics once.
+ * On any diagnostic, retry the checks separately so errors (including those outside a
+ * check file) retain their original text and cannot implicate a neighbouring plugin.
+ */
+export function checkIfaceBatch(
+  ts: TypeScript,
+  platform: IfaceTable,
+  comparisons: readonly Comparison[],
+): IfaceCheckResult[] {
+  const base = path.join(os.tmpdir(), "penguin-iface-check");
+  const files = new Map<string, string>();
+  const checks = comparisons.map((item, i) =>
+    prepareComparison(platform, item, files, base, comparisons.length === 1 ? "" : String(i)),
+  );
+  const results = checks.map(({ problems, uncompared }) => ({ problems, uncompared }));
+  const roots = checks.flatMap((check) => (check.unit ? [check.unit.file] : []));
+  if (roots.length === 0) return results;
   const options: import("typescript").CompilerOptions = {
     strict: true,
     noEmit: true,
@@ -389,16 +428,24 @@ export function checkIfaces(
       : ts.createSourceFile(file, text, languageVersion, true);
   };
   keepDeclarationFiles(ts, host, options);
-  const program = ts.createProgram([checkFile], options, host);
-  for (const d of ts.getPreEmitDiagnostics(program)) {
+  const program = ts.createProgram(roots, options, host);
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  if (diagnostics.length === 0) return results;
+  if (comparisons.length > 1) {
+    return comparisons.map(({ consumer, questions }) =>
+      checkIfaces(ts, platform, consumer, questions),
+    );
+  }
+  const { problems, unit } = checks[0]!;
+  for (const d of diagnostics) {
     const text = ts
       .flattenDiagnosticMessageText(d.messageText, "\n    ")
       .replace(/import\("[^"]*"(?:, \{[^}]*\{[^}]*\} \})?\)\./g, "");
     const line =
       d.file && d.start !== undefined ? d.file.getLineAndCharacterOfPosition(d.start).line : -1;
     const q =
-      d.file && path.resolve(d.file.fileName) === checkFile
-        ? asked[line - firstQuestionLine]
+      unit && d.file && path.resolve(d.file.fileName) === unit.file
+        ? unit.asked[line - unit.firstLine]
         : undefined;
     if (q === undefined) {
       problems.push(`interface check: TS${d.code} ${text}`);
@@ -412,5 +459,5 @@ export function checkIfaces(
       }\n    TS${d.code} ${text}`,
     );
   }
-  return { problems, uncompared };
+  return results;
 }

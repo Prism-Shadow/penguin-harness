@@ -79,7 +79,7 @@ import {
 import { moduleStep } from "./module-rule.js";
 import { isBuiltin } from "./builtin.js";
 import { isPreinstalled, preinstalledModules } from "./preinstall.js";
-import { isSystemAppModule } from "./system-app-modules.js";
+import { isSystemAppModule, moduleFlags } from "./system-app-modules.js";
 import { pluginTableEdits, withOwnListing, type PluginTableEdits } from "./plugin-tables.js";
 
 /** What the process's plugin host holds, claimed per call: the host belongs to the process. */
@@ -301,22 +301,23 @@ export class PluginModulesService implements PluginModules {
 
   async requests(): Promise<PluginModuleRequestsResponse> {
     const rows = this.ledger.list();
+    if (rows.length === 0) return { requests: [], pending: 0 };
     const running = this.running();
     const closure = await readPluginClosure(this.config.root, this.machineId);
     const bases = this.bases();
     const requests: PluginModuleRequest[] = [];
+    const names = new Map<string, string>();
     for (const row of rows) {
       const project = row.projectId === null ? null : this.projects.findById(row.projectId);
-      const projectName =
-        project === null
-          ? null
-          : ((await this.projectConfig.getName(project.projectId).catch(() => undefined)) ??
-            project.projectId);
+      if (project !== null && !names.has(project.projectId)) {
+        const name = await this.projectConfig.getName(project.projectId).catch(() => undefined);
+        names.set(project.projectId, name ?? project.projectId);
+      }
       requests.push({
         package: row.package,
         plugin: row.plugin,
         projectId: project === null ? null : project.projectId,
-        projectName,
+        projectName: project === null ? null : names.get(project.projectId)!,
         agentId: row.agentId,
         requestedBy: row.requestedBy,
         requestedByName:
@@ -328,11 +329,8 @@ export class PluginModulesService implements PluginModules {
         decidedBy: row.decidedBy,
         decidedAt: row.decidedAt,
         via: row.via,
-        builtin: await isBuiltin(row.package, bases),
-        preinstalled: await isPreinstalled(row.package, bases),
-        systemApp: await isSystemAppModule(row.package, bases),
+        ...(await moduleFlags(row.package, bases)),
         state: stateOf(row.package, running, closure).state,
-        onServer: !("error" in (await readPluginDeclaration(row.package, bases))),
       });
     }
     return { requests, pending: rows.filter((r) => r.decision === null).length };

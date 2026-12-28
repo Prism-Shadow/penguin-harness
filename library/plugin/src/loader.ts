@@ -31,10 +31,11 @@ import {
   projectConfigPath,
   readPluginTable,
 } from "@prismshadow/penguin-core/plugin-host";
-import type { PluginDeclaration } from "@prismshadow/penguin-core/plugin-host";
+import type { PluginDeclaration, PluginTable } from "@prismshadow/penguin-core/plugin-host";
 import { findPackageJSON } from "node:module";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import { setImmediate as yieldToIO } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import type {
   IfaceTable,
@@ -51,8 +52,8 @@ import { pluginPlatformPorts } from "./ports.js";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import type { LoadedPlugin } from "./host.js";
 import { PluginHost, pluginHostFrom } from "./host.js";
-import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
-import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
+import { checkIfaceBatch, ifaceQuestions, packageOf, type IfaceQuestion } from "./iface-check.js";
+import { loadTypeScript, TypeScriptUnavailable } from "./typescript.js";
 
 /**
  * Where a Project's list lives, for a surface that has to name the file. The data root's
@@ -125,13 +126,13 @@ export async function readPluginClosure(
   root: string,
   machineId: string | null = null,
 ): Promise<string[]> {
-  const out: string[] = [];
+  const out = new Set<string>();
   for (const projectId of await listProjectIds(root)) {
     for (const specifier of await readProjectPluginList(root, projectId, machineId)) {
-      if (!out.includes(specifier)) out.push(specifier);
+      out.add(specifier);
     }
   }
-  return out;
+  return [...out];
 }
 
 /**
@@ -296,7 +297,7 @@ export function resolvePluginPackage(
 function resolvePlugin(
   specifier: string,
   bases: readonly PluginBase[],
-): { file: string; base: PluginBase } | null {
+): { file: string; base: PluginBase; packageDir?: string } | null {
   // A path IS the entry: what the operator named is the file to import, whatever the
   // package above it declares (the dev-checkout path).
   if (path.isAbsolute(specifier)) {
@@ -321,9 +322,9 @@ function resolvePlugin(
       return null;
     }
     if (!isInsideDir(found.dir, realEntry)) return null;
-    return { file: realEntry, base: found.base };
+    return { file: realEntry, base: found.base, packageDir: found.dir };
   }
-  return { file, base: found.base };
+  return { file, base: found.base, packageDir: found.dir };
 }
 
 /**
@@ -414,6 +415,17 @@ export async function readPluginDeclaration(
   specifier: string,
   bases: readonly PluginBase[],
 ): Promise<PluginDeclarationRead | { error: string }> {
+  const result = await inspectPlugin(specifier, bases);
+  return "error" in result ? result : result.declaration;
+}
+
+/** One lookup for a package's entry and its card, valid for this inspection only. */
+export async function inspectPlugin(
+  specifier: string,
+  bases: readonly PluginBase[],
+): Promise<
+  { declaration: PluginDeclarationRead; packageTable: () => PluginTable | null } | { error: string }
+> {
   const fault = specifierFault(specifier);
   if (fault !== null) return { error: fault };
   const resolved = resolvePlugin(specifier, bases);
@@ -432,10 +444,18 @@ export async function readPluginDeclaration(
     return { error: err instanceof Error ? err.message : String(err) };
   }
   if (read === null) return { error: `no package.json above ${resolved.file}` };
+  const { packageDir } = resolved;
+  const { table, where } = read;
   return {
-    modules: [...read.plugin.modules],
-    replaces: [...read.plugin.replaces],
-    builtin: resolved.base.builtin,
+    declaration: {
+      modules: [...read.plugin.modules],
+      replaces: [...read.plugin.replaces],
+      builtin: resolved.base.builtin,
+    },
+    // A nested package.json can own the entry's interface table. A preinstall card
+    // still belongs to the package root, never to that nested package.
+    packageTable: () =>
+      packageDir && path.dirname(where) !== packageDir ? readPluginTable(packageDir) : table,
   };
 }
 
@@ -448,6 +468,7 @@ export async function readPluginDeclaration(
  */
 async function readPackageTable(file: string | null): Promise<{
   where: string;
+  table: PluginTable | null;
   ifaces: IfaceTable;
   manifests: ManifestTable;
   /** What the default export names, as the generator read it: the modules added and the nodes stood in for. */
@@ -461,11 +482,12 @@ async function readPackageTable(file: string | null): Promise<{
       return table === null
         ? {
             where,
+            table,
             ifaces: { ifaces: {}, types: {} },
             manifests: {},
             plugin: { modules: [], replaces: [] },
           }
-        : { where, ifaces: table.ifaces, manifests: table.manifests, plugin: table.plugin };
+        : { where, table, ifaces: table.ifaces, manifests: table.manifests, plugin: table.plugin };
     }
     const parent = path.dirname(dir);
     if (parent === dir) return null;
@@ -488,35 +510,49 @@ async function readPackageTable(file: string | null): Promise<{
  * fails the load. An interface the package declares itself is not a host interface and is not
  * asked about.
  */
+interface PluginCheck {
+  specifier: string;
+  consumer: IfaceTable;
+  questions: IfaceQuestion[];
+}
+
+// Share one compiler program across a few plugins, but never hold the generated
+// declarations for an entire installation or retry the whole installation on one error.
+const CHECK_BATCH_SIZE = 4;
 let compilerMissingLogged = false;
-async function interfaceMisfits(
-  specifier: string,
-  own: IfaceTable,
-  defs: readonly ModuleDef[],
+
+async function checkPluginInterfaces(
+  checks: PluginCheck[],
   assets: string | null,
-  /** The package's own name: an interface it declares itself is no host interface to compare. */
-  ownPackage: string | null,
-): Promise<string[]> {
-  const questions = ifaceQuestions(defs.map((d) => d.manifest)).filter(
-    (q) => ownPackage === null || packageOf(q.key) !== ownPackage,
-  );
-  if (questions.length === 0) return [];
-  let ts: TypeScript;
+  failed: Map<string, string>,
+): Promise<void> {
+  if (checks.length === 0) return;
   try {
-    ts = await loadTypeScript(assets);
+    const ts = await loadTypeScript(assets);
+    const results = checkIfaceBatch(ts, pluginPlatformPorts().platformIfaceTable, checks);
+    for (const [i, { problems, uncompared }] of results.entries()) {
+      const { specifier } = checks[i]!;
+      if (uncompared.length > 0) {
+        console.log(
+          `[plugins] ${specifier}: ${uncompared.length} interface(s) not compared — its table carries no copy of them`,
+        );
+      }
+      if (problems.length > 0) failed.set(specifier, problems.join("\n"));
+    }
   } catch (err) {
-    if (!(err instanceof TypeScriptUnavailable)) throw err;
-    if (!compilerMissingLogged) console.log(`[plugins] interfaces not compared: ${err.message}`);
-    compilerMissingLogged = true;
-    return [];
+    if (err instanceof TypeScriptUnavailable) {
+      if (!compilerMissingLogged) console.log(`[plugins] interfaces not compared: ${err.message}`);
+      compilerMissingLogged = true;
+    } else if (checks.length === 1) {
+      failed.set(checks[0]!.specifier, err instanceof Error ? err.message : String(err));
+    } else {
+      // A compiler exception, like an ordinary diagnostic, must stay local to its package.
+      for (const check of checks) {
+        await yieldToIO();
+        await checkPluginInterfaces([check], assets, failed);
+      }
+    }
   }
-  const fit = checkIfaces(ts, pluginPlatformPorts().platformIfaceTable, own, questions);
-  if (fit.uncompared.length > 0) {
-    console.log(
-      `[plugins] ${specifier}: ${fit.uncompared.length} interface(s) not compared — its table carries no copy of them`,
-    );
-  }
-  return fit.problems;
 }
 
 /** The `name` in a package.json, or null when it has none or cannot be read. */
@@ -576,6 +612,7 @@ export async function loadPluginSpecifiers(
   const reuse = options.reuse ?? new Map<string, LoadedPlugin>();
   const strict = options.strict === true;
   const loaded: LoadedPlugin[] = [];
+  const checks: PluginCheck[] = [];
   for (const specifier of specifiers) {
     // Reused only when the SAME FILE is behind the name. A push writes the builtin plugins to
     // a new assets directory, so keeping an entry by specifier alone would run the previous
@@ -632,20 +669,29 @@ export async function loadPluginSpecifiers(
         });
       const modules = pair(plugin.modules);
       const replaces = pair(plugin.replaces);
-      const misfits = await interfaceMisfits(
-        specifier,
-        read.ifaces,
-        [...modules, ...replaces],
-        pushedAssets,
-        packageNameOf(read.where),
+      const ownPackage = packageNameOf(read.where);
+      const questions = ifaceQuestions([...modules, ...replaces].map((d) => d.manifest)).filter(
+        (q) => ownPackage === null || packageOf(q.key) !== ownPackage,
       );
-      if (misfits.length > 0) throw new Error(misfits.join("\n"));
+      if (questions.length > 0) checks.push({ specifier, consumer: read.ifaces, questions });
       loaded.push({ specifier, file, stamp, modules, replaces, ifaces: read.ifaces });
     } catch (err) {
       failed.set(specifier, err instanceof Error ? err.message : String(err));
     }
   }
-  return { loaded, failed };
+  for (let i = 0; i < checks.length; i += CHECK_BATCH_SIZE) {
+    if (i > 0) await yieldToIO();
+    await checkPluginInterfaces(checks.slice(i, i + CHECK_BATCH_SIZE), pushedAssets, failed);
+  }
+  if (failed.size === 0) return { loaded, failed };
+  // Preserve the configured order even when a later import failed before the
+  // compiler reported an earlier package's interface mismatch.
+  const ordered = new Map<string, string>();
+  for (const specifier of specifiers) {
+    const reason = failed.get(specifier);
+    if (reason !== undefined) ordered.set(specifier, reason);
+  }
+  return { loaded: loaded.filter((entry) => !failed.has(entry.specifier)), failed: ordered };
 }
 
 export async function loadPlugins(

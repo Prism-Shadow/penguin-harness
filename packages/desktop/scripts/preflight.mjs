@@ -33,7 +33,8 @@ const expectedRipgrepTargets =
 const problems = [];
 
 for (const [what, rel] of [
-  ["the desktop shell build", "dist/main.js"],
+  ["the desktop bootstrap", "dist/main.js"],
+  ["the desktop shell build", "dist/desktop-shell.js"],
   // The main window's window-controls bridge: without it Windows and Linux windows have no
   // minimize, maximize or close button at all.
   ["the main window's preload", "dist/preload.cjs"],

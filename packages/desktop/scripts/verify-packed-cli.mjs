@@ -181,6 +181,8 @@ for (const app of dirs) {
   for (const rel of [
     "bin/penguin",
     "bin/penguin.cmd",
+    "dist/main.js",
+    "dist/desktop-shell.js",
     "dist/penguin.js",
     // `penguin plugin build`'s generator, beside the CLI that runs it (tsup.config.ts): without
     // it the app builds no plugin package, and nothing else fails.

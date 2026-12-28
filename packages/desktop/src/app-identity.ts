@@ -21,13 +21,12 @@
  * app's identity. Both profiles register their AUMID under HKCU on startup (see
  * win-aumid.ts) in addition to what electron-builder stamps on installed shortcuts.
  *
- * Tripwire for whoever edits main.ts's imports: Electron resolves the userData path
+ * Tripwire for whoever edits bootstrap.ts's imports: Electron resolves the userData path
  * once, on the first read, and caches it — so `app.setName()` only relocates anything
- * while nothing has read it yet. ESM evaluates every import before main.ts's first
+ * while nothing has read it yet. ESM evaluates every import before bootstrap.ts's first
  * statement, which means a module-scope `app.getPath(…)` anywhere in the import graph
- * would silently pin userData to the package name and undo this whole split. Verified
- * safe today, including updater.ts's eager `electron-updater` construction; keep any
- * new `app.getPath` call inside a function.
+ * would silently pin userData to the package name and undo this whole split. The bootstrap
+ * loads the application shell and its updater only after choosing the profile and taking the lock.
  */
 import path from "node:path";
 

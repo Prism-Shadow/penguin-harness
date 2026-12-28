@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig } from "tsup";
 // Inlines this checkout's git identity into the artifact — see the helper's module doc:
 // the app bundles the server and the CLI whole, and a shipped bundle has no path back to the checkout it came from.
@@ -7,7 +8,7 @@ import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
 import { ESM_CJS_BANNER } from "../../scripts/esm-cjs-banner.mjs";
 
 /**
- * Six self-contained bundles, no shared chunks: the shell itself, the server it forks as a
+ * Seven bundles, no shared chunks: the instance-lock entry, the shell, the server it forks as a
  * utilityProcess, the CLI its bin/ launchers start on the app's Electron runtime, core's
  * penguin-kit that the CLI's `plugin build` runs, and the two modules scripts/build-assets.mjs
  * imports (plain node, no Electron) to produce the rest of the build — launcher.ts writes the
@@ -33,7 +34,8 @@ import { ESM_CJS_BANNER } from "../../scripts/esm-cjs-banner.mjs";
 export default defineConfig([
   {
     entry: {
-      main: "src/main.ts",
+      main: "src/bootstrap.ts",
+      "desktop-shell": "src/main.ts",
       launcher: "src/launcher.ts",
       "pty-payload": "src/pty-payload.ts",
       server: "../server/dist/index.js",
@@ -68,6 +70,20 @@ export default defineConfig([
     // this package's `dependencies` — the data-only plugin packages and fs-native-extensions,
     // both resolved from root node_modules at runtime.
     external: ["electron"],
+    // Pulling in the core barrel here would evaluate the full Agent SDK before the lock.
+    // Use the same standalone resolver that the barrel re-exports, for this entry only.
+    esbuildPlugins: [
+      {
+        name: "desktop-bootstrap",
+        setup(build) {
+          build.onResolve({ filter: /^@prismshadow\/penguin-core$/ }, ({ importer }) => {
+            if (importer === path.resolve("src/bootstrap.ts")) {
+              return { path: path.resolve("../core/src/state/windows-data-location.ts") };
+            }
+          });
+        },
+      },
+    ],
     define: buildGitDefine(),
   },
   {

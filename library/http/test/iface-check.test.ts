@@ -2,16 +2,18 @@
  * The interface comparison plugins and workbenches share: a package's OWN table against this
  * platform's, decided by the TypeScript compiler, both for what it requires and for what
  * it provides.
+ * - Compatible packages share a compiler pass without losing missing-interface reports.
+ * - A diagnostic belongs to the incompatible package alone, with the same text as a solo check.
  *
  * The cases here carry their own interface tables. The cases against the platform's generated
  * table (`packages/server/src/ifaces.json`) — the whole-table renderability guarantees — stay
  * with the server suite (packages/server/test/iface-check.test.ts), which builds that file.
  */
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import { checkIfaces, ifaceQuestions, renderDts } from "../src/iface-check.js";
+import { checkIfaceBatch, checkIfaces, ifaceQuestions, renderDts } from "../src/iface-check.js";
 
 const LOG = "@prismshadow/penguin-server#Log";
 const MAIN = "@prismshadow/penguin-server#WorkbenchMain";
@@ -23,6 +25,36 @@ const manifest = parseManifest({
 });
 
 describe("interface check", () => {
+  it("checks multiple packages in one program, preserving diagnostics and missing entries", () => {
+    const platform: IfaceTable = {
+      ifaces: {
+        [LOG]: {
+          name: "Log",
+          slots: {},
+          methods: { line: { params: [], returns: { data: "string" } } },
+        },
+      },
+      types: {},
+    };
+    const questions = ifaceQuestions([manifest]);
+    const compiler = { ...ts };
+    const createProgram = vi.spyOn(compiler, "createProgram");
+    const compatible = { consumer: platform, questions };
+    const expected = checkIfaces(ts, platform, platform, questions);
+    expect(checkIfaceBatch(compiler, platform, [compatible, compatible])).toEqual([
+      expected,
+      expected,
+    ]);
+    expect(createProgram).toHaveBeenCalledTimes(1);
+    const changed = structuredClone(platform);
+    changed.ifaces[LOG]!.methods.line!.returns = { data: "number" };
+    const invalid = { consumer: changed, questions };
+    const mixed = checkIfaceBatch(compiler, platform, [compatible, invalid, compatible]);
+    expect(mixed).toEqual([expected, checkIfaces(ts, platform, changed, questions), expected]);
+    expect(mixed[1]!.problems[0]).toContain("TS2322");
+    expect(mixed[0]!.uncompared).toHaveLength(1);
+  });
+
   it("compares declarations whose names collide with the renderer's library types", () => {
     const key = "@example/contracts#Service";
     const names = [

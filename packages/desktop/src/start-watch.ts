@@ -56,7 +56,10 @@ export class StartOutput {
     this.lastHeardAt = this.now();
     if (stream === "stderr") this.stderrText = (this.stderrText + chunk).slice(-8192);
     const parts = `${this.held[stream]}${chunk}`.split(/\r?\n/);
-    this.held[stream] = parts.pop() ?? "";
+    // A child can write arbitrarily many chunks without a newline. Keep only
+    // the displayable prefix; stderr's separate suffix still carries the reason.
+    const rest = parts.pop() ?? "";
+    this.held[stream] = rest.length > TAIL_LINE_CHARS ? `${rest.slice(0, TAIL_LINE_CHARS)}…` : rest;
     for (const line of parts) this.line(line);
   }
 
@@ -106,7 +109,7 @@ export interface StartingChild {
 
 export interface SuperviseStart {
   /** The port file's text, or null while there is none. */
-  readPortFile: () => string | null;
+  readPortFile: () => Promise<string | null> | string | null;
   /** True once HTTP answers on `port`; false when `exited` turns true or the probe runs out. */
   probeHttp: (port: number, exited: () => boolean) => Promise<boolean>;
   /** One chunk of the server's output, as it arrived on `stream`. */
@@ -128,10 +131,12 @@ export interface SuperviseStart {
  */
 export async function superviseStart(child: StartingChild, opts: SuperviseStart): Promise<number> {
   const output = new StartOutput(opts.now, opts.onStep);
+  let watching: StartOutput | undefined = output;
   for (const stream of ["stdout", "stderr"] as const) {
     child[stream]?.on("data", (chunk) => {
-      opts.log(String(chunk), stream);
-      output.add(stream, String(chunk));
+      const text = String(chunk);
+      opts.log(text, stream);
+      watching?.add(stream, text);
     });
   }
   let exited = false;
@@ -151,10 +156,13 @@ export async function superviseStart(child: StartingChild, opts: SuperviseStart)
       sleep: opts.sleep,
       ...(opts.stallMs !== undefined ? { stallMs: opts.stallMs } : {}),
     });
-    if (await opts.probeHttp(port, () => exited)) return port;
+    if ((await opts.probeHttp(port, () => exited)) && !exited) return port;
     failure = output.failure(exited ? "exited" : "unanswered");
   } catch (err) {
     failure = err;
+  } finally {
+    // Keep forwarding output to the log, but release the startup parser and its tail.
+    watching = undefined;
   }
   if (!exited) {
     child.kill();
@@ -166,7 +174,7 @@ export async function superviseStart(child: StartingChild, opts: SuperviseStart)
 export interface AnnouncementWait {
   output: StartOutput;
   /** The port file's text, or null while there is none. */
-  readPortFile: () => string | null;
+  readPortFile: SuperviseStart["readPortFile"];
   exited: () => boolean;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
@@ -185,7 +193,8 @@ export async function waitForAnnouncement(wait: AnnouncementWait): Promise<numbe
       await wait.sleep(200);
       throw wait.output.failure("exited");
     }
-    const text = wait.readPortFile();
+    const text = await wait.readPortFile();
+    if (wait.exited()) continue;
     const port = text === null ? null : parsePortFile(text);
     if (port !== null) return port;
     const silent = wait.now() - wait.output.lastHeardAt;

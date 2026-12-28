@@ -1,6 +1,7 @@
 /**
  * The start window's views (src/start-window-page.ts): what a start in progress shows, what a
  * failed start tells, and which navigations of the page are commands.
+ * A slow module import after taking the lock must not look like a lock wait.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -13,6 +14,16 @@ import {
 const appName = "PenguinHarness";
 
 describe("the start window while the server starts", () => {
+  it("distinguishes module loading from waiting for the data folder", () => {
+    for (const locale of ["en", "zh"] as const) {
+      const view = startingView({ locale, appName, step: "load-server", startedAt: 0 });
+      expect(view.step).toBeTruthy();
+      expect(view.step).not.toBe(
+        startingView({ locale, appName, step: "check-lock", startedAt: 0 }).step,
+      );
+    }
+  });
+
   it("shows the step the server is on, in the app's language", () => {
     const en = startingView({ locale: "en", appName, step: "build-platform", startedAt: 0 });
     const zh = startingView({ locale: "zh", appName, step: "build-platform", startedAt: 0 });

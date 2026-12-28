@@ -140,21 +140,29 @@ export class HttpModule {
     // gated on that user — assembled lazily, since most users never open a socket, and kept,
     // since the one who did opens it on every page load. Hono copies a group's routes into
     // each parent it is mounted on, so mounting the groups twice shares handlers, not state.
-    const cookieGated = this.assemble(routes, authMiddleware(this.auth, this.config.trustProxy));
+    const cookieGated = this.assemble(
+      routes,
+      authMiddleware(this.auth, this.config.trustProxy),
+      "http",
+    );
     const asUser = new Map<string, Hono<AppEnv>>();
     const enteredAs = (userId: string): Hono<AppEnv> => {
       let app = asUser.get(userId);
       if (app === undefined) {
-        app = this.assemble(routes, async (c, next) => {
-          const user = this.users.findById(userId);
-          if (user === null) throw new HttpError(401, "unauthorized", "Unknown user.");
-          c.set("user", user);
-          // The handshake does not say how the cookie behind it was minted, so the most
-          // demanding kind is assumed; the routes whose answer turns on the kind never reach
-          // here, the socket declines them for HTTP (api/types.ts sessionKindPath).
-          c.set("sessionVia", "password");
-          await next();
-        });
+        app = this.assemble(
+          routes,
+          async (c, next) => {
+            const user = this.users.findById(userId);
+            if (user === null) throw new HttpError(401, "unauthorized", "Unknown user.");
+            c.set("user", user);
+            // The handshake does not say how the cookie behind it was minted, so the most
+            // demanding kind is assumed; the routes whose answer turns on the kind never reach
+            // here, the socket declines them for HTTP (api/types.ts sessionKindPath).
+            c.set("sessionVia", "password");
+            await next();
+          },
+          "socket",
+        );
         asUser.set(userId, app);
       }
       return app;
@@ -183,6 +191,7 @@ export class HttpModule {
       app: Hono<AppEnv>;
     }[],
     gate: MiddlewareHandler<AppEnv>,
+    transport: "http" | "socket",
   ): Hono<AppEnv> {
     const errors = this.errors;
     const access = this.access;
@@ -197,13 +206,18 @@ export class HttpModule {
       return handleError(err, c);
     });
     app.notFound(() => declined());
-    app.use("*", async (c, next) => {
-      const start = performance.now();
-      await next();
-      this.log.line(
-        `${c.req.method} ${c.req.path} ${c.res.status} ${Math.round(performance.now() - start)}ms`,
-      );
-    });
+    // The host (app.ts) logs the final HTTP response, including static assets. Logging
+    // here too records the platform's internal decline as a spurious 404 before every
+    // successful asset read. Socket calls bypass the host and need their own log.
+    if (transport === "socket") {
+      app.use("*", async (c, next) => {
+        const start = performance.now();
+        await next();
+        this.log.line(
+          `${c.req.method} ${c.req.path} ${c.res.status} ${Math.round(performance.now() - start)}ms`,
+        );
+      });
+    }
     // Every JSON answer under the API — this server's own and those it relays from a machine —
     // carries a validator and answers a caller who holds it with a 304 (json-validators.ts), and
     // is compressed for a caller that asks (json-compression.ts). Inside the request line, so it

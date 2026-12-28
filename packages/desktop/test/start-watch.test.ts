@@ -2,6 +2,9 @@
  * Waiting for the server the shell started (src/start-watch.ts): no fixed deadline while the
  * server keeps reporting progress, a failure only on a real stall or an exit, and a failed start
  * never leaves its process behind to hold the data root (#2194).
+ * - An exit during a port read or HTTP probe beats a late successful result.
+ * - An unfinished output line stays bounded. Once ready, output is logged but no longer
+ *   interpreted as startup progress.
  *
  * Most cases drive a fake child on a virtual clock, so a start of minutes takes no time; the last
  * two run a real Node process, so the kill and the exit are the operating system's.
@@ -119,6 +122,54 @@ async function failureOf(promise: Promise<unknown>): Promise<ServerStartFailure>
 }
 
 describe("waiting for the embedded server to start", () => {
+  it("keeps forwarding output after startup without interpreting it as progress", async () => {
+    const h = harness();
+    h.announce(41873);
+    await expect(h.start()).resolves.toBe(41873);
+    h.child.progress("seed-admin");
+    expect(h.steps).toEqual([]);
+    expect(h.logged.join("")).toContain("[server] starting: seed-admin");
+  });
+
+  it("keeps the failure tail bounded when a child never sends a newline", async () => {
+    const h = harness();
+    h.clock.at(0, () => {
+      h.child.say("stdout", "prefix");
+      for (let i = 0; i < 10; i++) h.child.say("stdout", "x".repeat(1024));
+      h.child.exit(1);
+    });
+    const failure = await failureOf(h.start());
+    expect(failure.detail.tail).toHaveLength(1);
+    expect(failure.detail.tail[0]).toMatch(/^prefixx+…$/);
+    expect(failure.detail.tail[0]!.length).toBeLessThan(1024);
+  });
+
+  it.each(["read", "probe"])(
+    "rejects a late port when the child exits during %s",
+    async (stage) => {
+      const child = new FakeChild();
+      const clock = virtualClock();
+      const failure = await failureOf(
+        superviseStart(child, {
+          readPortFile: async () => {
+            if (stage === "read") child.exit(1);
+            return "41873\n";
+          },
+          probeHttp: async () => {
+            if (stage !== "probe") throw new Error("probed a stale port");
+            child.exit(1);
+            return true;
+          },
+          log: () => {},
+          sleep: clock.sleep,
+          now: clock.now,
+        }),
+      );
+      expect(failure.kind).toBe("exited");
+      expect(child.kills).toBe(0);
+    },
+  );
+
   it("keeps waiting past the old 30 s limit for a server that is making progress", async () => {
     const h = harness();
     heartbeat(h, "check-lock", 0, 200);
