@@ -1,8 +1,8 @@
 [
   {
     "key": "libraries",
-    "limit": 24,
-    "reason": "What exists on 2026-12-22, when the limits began."
+    "limit": 27,
+    "reason": "24 when the limits began on 2026-12-22. 27 since 2026-12-28: log, principal and sys were split out of server, auth and the libraries that each kept their own clock."
   },
   {
     "key": "packages",

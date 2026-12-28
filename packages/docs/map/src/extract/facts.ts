@@ -17,6 +17,7 @@ const KIND_COUNTS: Record<string, NodeKind> = {
   capabilities: "capability",
   defaults: "default",
   standards: "standard",
+  principles: "principle",
   stages: "stage",
   docs: "doc",
   repositories: "repository",

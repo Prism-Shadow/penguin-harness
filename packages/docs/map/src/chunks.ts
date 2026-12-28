@@ -35,13 +35,7 @@ function summary(node: MapNode): NodeSummary {
   return rest;
 }
 
-function counted({ documents, ...rest }: Footprint): FootprintSummary {
-  const { person, agent, developer } = documents;
-  return {
-    ...rest,
-    documents: { person: person.length, agent: agent.length, developer: developer.length },
-  };
-}
+const inWorld = ({ documents: _, ...rest }: Footprint): FootprintSummary => rest;
 
 /** On the world level: a region, or a node of weight 1 whose whole chain of parents is on it. */
 export function worldNodes(nodes: readonly MapNode[]): MapNode[] {
@@ -58,7 +52,7 @@ export function splitAtlas(atlas: Atlas): AtlasChunks {
   const each = <T>(of: (footprint: Footprint) => T): Record<string, T> =>
     Object.fromEntries(Object.entries(footprints).map(([id, footprint]) => [id, of(footprint)]));
   return {
-    world: { ...world, footprints: each(counted), nodes: worldNodes(nodes).map(summary) },
+    world: { ...world, footprints: each(inWorld), nodes: worldNodes(nodes).map(summary) },
     index: {
       edges,
       guide,

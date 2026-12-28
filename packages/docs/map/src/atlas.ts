@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import { extractAll } from "../../references/src/extract/index";
 import type { ExtractedData } from "../../references/src/types";
 import { regionOf } from "./chunks";
+import { checkDecisions } from "./decisions";
 import { FactResolver, MapReferenceError } from "./extract/facts";
 import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
@@ -228,7 +229,15 @@ export function buildAtlas(
 
   const nodes = drafts.map(({ input, place }): MapNode => {
     const { stat, facts = [], code = [], links = [], source, ...rest } = input;
-    const { wires: _wires, owns: _owns, usage: _usage, documents: _documents, ...written } = rest;
+    const {
+      wires: _wires,
+      owns: _owns,
+      usage: _usage,
+      goal: _goal,
+      guides: _guides,
+      documents: _documents,
+      ...written
+    } = rest;
     const codePlaces = [
       ...resolve(input.id, code, (ref) => resolver.code(ref)),
       ...(place?.code ?? []).filter((own) => !code.some((ref) => ref.path === own.path)),
@@ -288,7 +297,9 @@ export function buildAtlas(
     budgets,
   );
   errors.push(...troubles.errors);
-  const described = content.nodes.filter((node) => node.owns ?? node.usage ?? node.documents);
+  const described = content.nodes.filter(
+    (node) => node.owns ?? node.usage ?? node.guides ?? node.documents,
+  );
   const { footprints, lines } = buildFootprints(
     repo,
     new Map(described.map((node) => [node.id, node])),
@@ -298,6 +309,7 @@ export function buildAtlas(
     errors,
   );
 
+  checkDecisions(repo, nodes, footprints, errors);
   const guide = readGuide(content.guide, nodes, errors, omissions);
   const named = [
     ...(content.repositories?.groups.flatMap((group) => group.repositories) ?? []),
