@@ -10,6 +10,8 @@
  *   gone, and turns to what is true when that changes.
  * - Given a run deleted it, the line is there when the run ends.
  * - Given it comes back, the line goes by itself.
+ * - Given an answer that takes long, no second question is asked beside it; what happened
+ *   meanwhile is asked about after it.
  * - Given a message was refused for the folder, no toast says it a second time: the focus moves
  *   to the button, also when the line came with that refusal. Any other refusal is not the line's to say.
  * - Given another conversation, what was known of the first is not said of it.
@@ -51,11 +53,16 @@ import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-h
 /** What is wrong with a conversation's folder, by the conversation; `null`: no answer at all. */
 let wrong: Record<string, WorkspaceTrouble> | null;
 let refuse: (err: unknown) => boolean;
+/** The questions asked, and what holds their answers back. */
+let looks: number;
+let held: Promise<void> | null;
 
 beforeEach(() => {
   vi.useFakeTimers();
   stubLocalStorage(memoryStorage({ "penguin.lang": "en" }));
   wrong = {};
+  looks = 0;
+  held = null;
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -70,15 +77,19 @@ beforeEach(() => {
       close() {}
     },
   );
-  stubFetch(({ path }) => {
+  stubFetch(async ({ path }) => {
     if (wrong === null) throw new TypeError("fetch failed");
     if (path === "/api/me") return json(ADMIN_ME);
     if (path === "/api/me/prefs") return json({ prefs: {} });
     if (path === "/api/projects")
       return json({ projects: [{ projectId: "p", role: "owner", ownerUserId: "admin" }] });
     if (!path.endsWith("/files/stat")) return apiError(404, "not_found");
+    looks += 1;
+    const slow = held;
+    const known = wrong;
+    if (slow !== null) await slow;
     const id = /\/sessions\/([^/]+)\/files\/stat$/.exec(path)?.[1] ?? "";
-    return json({ existing: [], ...(wrong[id] ? { workspaceTrouble: wrong[id] } : {}) });
+    return json({ existing: [], ...(known[id] ? { workspaceTrouble: known[id] } : {}) });
   });
 });
 
@@ -176,6 +187,28 @@ describe("the line over the message box", () => {
     await view.rerender(chat("s-1", false));
     await wait(100);
     expect(line()).not.toBeNull();
+  });
+
+  it("asks one question at a time, and once more for what happened meanwhile", async () => {
+    wrong = { "s-1": "missing" };
+    const view = await mount(chat("s-1", true));
+    await wait(100);
+    expect(looks).toBe(1);
+    let answer = () => {};
+    held = new Promise((resolve) => (answer = resolve));
+    await wait(60_000);
+    expect(looks).toBe(2);
+    // The run ends and the window comes to the front while that answer, of before, is on its way.
+    wrong = {};
+    await view.rerender(chat("s-1", false));
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await wait(100);
+    expect(looks).toBe(2);
+    held = null;
+    await act(async () => answer());
+    await wait(100);
+    expect(looks).toBe(3);
+    expect(line()).toBeNull();
   });
 
   it("points at the way on when a message is refused for the folder, and for nothing else", async () => {
