@@ -177,7 +177,7 @@ describe("keys under way when an approval opens", () => {
     vi.advanceTimersByTime(PAST_GUARD_MS);
     answer();
     for (let i = 0; i < 20; i += 1) {
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(600);
       term.send("\r");
     }
     expect(submitted).toEqual([]);

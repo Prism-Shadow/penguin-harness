@@ -8,6 +8,7 @@ import {
   type OverlayOptions,
   type Terminal,
 } from "@earendil-works/pi-tui";
+import { ENTER_AFTER_APPROVAL_MS } from "@prismshadow/penguin-cli-runtime/interactive/approval";
 import { ApprovalPanel, DEFAULT_APPROVAL_GUARD_MS, isMessageText } from "./approval.js";
 import { PenguinAutocompleteProvider } from "./autocomplete.js";
 import { ActivityBar, PenguinEditor, QueueBar } from "./composer.js";
@@ -195,6 +196,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   let pendingApprovalResolver: ((result: ApprovalResult) => void) | null = null;
   let keepAnsweredApproval: (() => boolean) | null = null;
   const approvalGuardMs = options.approvalGuardMs ?? DEFAULT_APPROVAL_GUARD_MS;
+  const enterAfterApprovalMs = approvalGuardMs === 0 ? 0 : ENTER_AFTER_APPROVAL_MS;
   /** Until then Enter doesn't send the draft: it was meant for the approval that has just closed. */
   let composerEnterFrom = 0;
   let pendingPromptResolver: ((value: string | null) => void) | null = null;
@@ -281,7 +283,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       approvalPanel.markAnswered();
     } else {
       approvalPanel.setRequest(null);
-      composerEnterFrom = performance.now() + approvalGuardMs;
+      composerEnterFrom = performance.now() + enterAfterApprovalMs;
       syncLayout();
       syncFooter();
       syncFocus();
@@ -964,7 +966,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     if (isKeyRelease(data)) return undefined;
 
     if (matchesKey(data, "enter") && performance.now() < composerEnterFrom) {
-      composerEnterFrom = performance.now() + approvalGuardMs;
+      composerEnterFrom = performance.now() + enterAfterApprovalMs;
       return { consume: true };
     }
     // Somebody writes on: the next Enter is meant for the message again.

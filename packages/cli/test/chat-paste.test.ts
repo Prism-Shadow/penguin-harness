@@ -170,7 +170,7 @@ describe("chat: a paste while a Task runs", () => {
     expect(tty.printed()).not.toContain("reply held behind the paste");
 
     // Right after an answer an Enter doesn't send the message.
-    clock.mockReturnValue(performance.now() + 501);
+    clock.mockReturnValue(performance.now() + 701);
     tty.type(ENTER);
     await vi.waitFor(() => expect(steerTexts(tty.session())).toEqual(["after the approval"]));
     await vi.waitFor(() => expect(tty.printed()).toContain("reply held behind the paste"));

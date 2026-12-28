@@ -130,7 +130,7 @@ async function askedAgainAfter(keys: string): Promise<void> {
 
 /** Sends the message after the moment in which an Enter still belongs to the question. */
 async function sendsLater(message: string): Promise<void> {
-  clock += 501;
+  clock += 701;
   stdin.write("\r");
   await vi.waitFor(() => expect(steers()).toEqual([message]));
 }
@@ -254,7 +254,7 @@ describe("chat: what is typed for a message at an approval question", () => {
     stdin.write("y\r");
     await vi.waitFor(() => expect(answers()).toEqual(["allow"]));
     for (let i = 0; i < 20; i += 1) {
-      clock += 300;
+      clock += 600;
       stdin.write("\r");
     }
     await settled();

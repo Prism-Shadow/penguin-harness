@@ -13,6 +13,12 @@ import { parseApprovalAnswer, type ServerClient } from "@prismshadow/penguin-ser
 
 const enc = encodeURIComponent;
 
+/**
+ * How long (ms) after an approval closes Enter doesn't send the draft. Longer than the usual 500 ms
+ * before a held key repeats, so that the Enter that answered can't send it either.
+ */
+export const ENTER_AFTER_APPROVAL_MS = 700;
+
 export interface ApprovalRequestCallbacks {
   /** Runs synchronously right before the awaiting Promise resolves (e.g., restore terminal state). */
   onBeforeResolve?: (decision: ApprovalDecision) => void;

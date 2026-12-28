@@ -8,7 +8,10 @@ import { clearLine, createInterface, cursorTo, type Interface, type Key } from "
 import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { parseApprovalAnswer, terminalInput, type Messages } from "@prismshadow/penguin-server/cli";
 import { endsWithContinuation, LineComposer, PasteFilter } from "../input.js";
-import type { ApprovalGate } from "@prismshadow/penguin-cli-runtime/interactive/approval";
+import {
+  ENTER_AFTER_APPROVAL_MS,
+  type ApprovalGate,
+} from "@prismshadow/penguin-cli-runtime/interactive/approval";
 import { dim } from "@prismshadow/penguin-cli-runtime/render";
 import { isExitCommand } from "@prismshadow/penguin-cli-runtime/interactive/slash-commands";
 import { decideSigint, type ChatState } from "./sigint.js";
@@ -24,7 +27,7 @@ export const BUSY = Symbol.for("penguin-harness.cli.chat.busy");
 export const MAIN_PROMPT = "> ";
 export const CONT_PROMPT = "… ";
 
-/** Covers a key pressed just before a question opens or closes, and the first repeat of a held one. */
+/** Covers a key pressed just before a question opens, and the first repeat of a held one. */
 const EARLY_KEY_MS = 500;
 
 interface RlInternals {
@@ -281,7 +284,7 @@ export class ReplTerminal {
     const decision = this.opts.approvalGate.request(tc, {
       onBeforeResolve: () => {
         this.question = null;
-        this.enterFrom = performance.now() + EARLY_KEY_MS;
+        this.enterFrom = performance.now() + ENTER_AFTER_APPROVAL_MS;
         this.state = "running";
         this.rli.line = question.draft;
         this.rli.cursor = question.cursor;
@@ -371,7 +374,7 @@ export class ReplTerminal {
     if (now >= this.enterFrom || this.question?.over) return false;
     if (this.question !== null && (this.rli.line.length > 0 || !this.question.noticed))
       return false;
-    this.enterFrom = now + EARLY_KEY_MS;
+    this.enterFrom = now + (this.question === null ? ENTER_AFTER_APPROVAL_MS : EARLY_KEY_MS);
     return true;
   }
 
