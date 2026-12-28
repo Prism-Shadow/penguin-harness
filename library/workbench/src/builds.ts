@@ -225,7 +225,8 @@ export class WorkbenchBuilds {
 
   /**
    * The output of `folder`: the kept one when it is still what compiling would give, else
-   * compiled now. `fresh` compiles in any case. Throws the load's error.
+   * compiled now. `fresh` compiles in any case. Throws the load's error. `check` runs before
+   * anything is written into the folder: it throws when the folder has gone, so none is made again.
    */
   async build(
     agentDir: string,
@@ -233,6 +234,7 @@ export class WorkbenchBuilds {
     source: readonly SourceFile[],
     questions: IfaceQuestion[],
     fresh: boolean,
+    check: () => void = () => undefined,
   ): Promise<Build> {
     const nodeTypes = nodeTypesRoot(this.host.assets());
     const web = this.host.web();
@@ -261,20 +263,24 @@ export class WorkbenchBuilds {
     if (!fresh && packedKey !== null) {
       const packed = await this.packed(packedKey);
       if (packed !== null) {
+        check();
         // As a build does: the Agent writes against them, and its record goes by them.
         installHarnessTypes(folder.dir, this.host.platform(), this.host.keys, this.host.now());
         if (this.host.packing !== undefined) await this.pack(packedKey, packed);
         return this.unpack(agentDir, folder, packed, keyFor(harnessIdentity(folder.dir)), code);
       }
     }
-    const output = await this.compile({
-      folder,
-      source: new Map(source.map((file) => [file.rel, file.body])),
-      questions,
-      nodeTypes,
-      web,
-      now: this.host.now(),
-    });
+    const output = await this.compile(
+      {
+        folder,
+        source: new Map(source.map((file) => [file.rel, file.body])),
+        questions,
+        nodeTypes,
+        web,
+        now: this.host.now(),
+      },
+      check,
+    );
     // Compiled by other code than the key names, where the thread did not start: not kept this time.
     const whole =
       output.closed && folder.unread.length === 0 && (await this.compileCode()) === code;
@@ -505,8 +511,9 @@ export class WorkbenchBuilds {
    * On a thread of its own, so that the server answers meanwhile. Here only where the thread
    * cannot be started: run from its sources, or shipped without the thread's file.
    */
-  private async compile(job: BuildJob): Promise<BuildOutput> {
+  private async compile(job: BuildJob, check: () => void): Promise<BuildOutput> {
     if (this.closed) throw new Error("the server is stopping");
+    check();
     const thread = this.compiler();
     if (thread !== null) {
       try {
@@ -518,6 +525,7 @@ export class WorkbenchBuilds {
       }
     }
     const ts = await loadTypeScript(this.host.assets());
+    check();
     return buildWorkbench(ts, this.host.platform(), this.host.keys, job);
   }
 

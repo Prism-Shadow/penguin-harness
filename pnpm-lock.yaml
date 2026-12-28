@@ -1408,6 +1408,9 @@ importers:
       '@prismshadow/penguin-library-log':
         specifier: workspace:*
         version: link:../log
+      '@prismshadow/penguin-library-scope':
+        specifier: workspace:*
+        version: link:../scope
       '@prismshadow/penguin-library-session':
         specifier: workspace:*
         version: link:../session
@@ -13024,6 +13027,7 @@ snapshots:
       '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
@@ -13055,6 +13059,7 @@ snapshots:
       '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
@@ -13086,6 +13091,7 @@ snapshots:
       '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -13117,6 +13123,7 @@ snapshots:
       '@prismshadow/penguin-library-agent': file:library/agent(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
@@ -13148,6 +13155,7 @@ snapshots:
       '@prismshadow/penguin-library-agent': file:library/agent(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
@@ -13179,6 +13187,7 @@ snapshots:
       '@prismshadow/penguin-library-agent': file:library/agent(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
@@ -13210,6 +13219,7 @@ snapshots:
       '@prismshadow/penguin-library-agent': file:library/agent(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)

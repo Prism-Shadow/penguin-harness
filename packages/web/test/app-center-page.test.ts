@@ -21,7 +21,8 @@
  * - A building tile does not open, by click or by its menu, and turns live by itself when the
  *   server says the workbench loaded; the news that a load started turns a tile to building.
  * - A failed tile still opens, and its menu shows the recorded error, which offers its report and
- *   "Fix with AI": that asks first, then opens a chat holding the repair prompt.
+ *   "Fix with AI": that asks first, then opens a chat holding the repair prompt. One whose earlier
+ *   version goes on running says so.
  * - "View in agent settings" opens the Agent's settings on the Workbenches sub-page.
  * - Dragging a tile beside another reorders the grid, onto another makes a folder; the menu's
  *   forward and backward move one too. Each arrangement is stored as the viewer's layout, and a
@@ -568,6 +569,26 @@ it("still opens a failed app, and its menu shows the recorded error", async () =
   expect(topDialog().textContent).toContain("index.ts:1:1 TS1005 ';' expected");
   await click(button(en.common.close));
   await click(tileButton(key("board")));
+  expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
+});
+
+it("notes when a failed reload still has its previous live Page serving", async () => {
+  const { router } = await open([
+    workbench("board", {
+      pageId: "page-2026-12-26-11111111111111",
+      error: "reload boom",
+    }),
+  ]);
+  const trigger = tileButton(key("board"));
+  expect(trigger.getAttribute("aria-label")).toBe(
+    en.appCenter.tileName("Board", "Helper", en.appCenter.brokenServing),
+  );
+  expect(trigger.dataset["hint"]).toBe(en.appCenter.failedServingTip("Board", "Helper"));
+  await rightClick(trigger);
+  await click(menuItem(en.appCenter.menu.showError));
+  expect(topDialog().textContent).toContain("reload boom");
+  await click(button(en.common.close));
+  await click(trigger);
   expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
 });
 

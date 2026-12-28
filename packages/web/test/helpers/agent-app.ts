@@ -509,6 +509,7 @@ export function agentServer(
       ...(w.lucide !== undefined ? { lucide: w.lucide } : {}),
       path: `/app/${PROJECT_ID}/${agentId}/${w.id}${w.appCenter?.tab ? `/${w.appCenter.tab}` : ""}`,
       ...(tab !== undefined ? { tab } : {}),
+      ...(w.pageId !== undefined ? { pageId: w.pageId } : {}),
       ...(building.has(w.id)
         ? { build: "building" as const }
         : w.error !== null

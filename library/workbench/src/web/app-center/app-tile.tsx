@@ -11,7 +11,8 @@
  * - An app card opens the app. While the app builds, its icon is dimmed and the turning mark sits
  *   in the card's corner, and it does not open (its menu's open rows are disabled too); it turns
  *   live by itself when the build ends. An app whose last load failed wears a warning mark there:
- *   it still opens, and its menu shows the error. A system app's card is always ready; its hint
+ *   it still opens, and its menu shows the error; its hint and name say when that was a reload and
+ *   the version before it goes on running. A system app's card is always ready; its hint
  *   says it is a system app instead of naming an Agent.
  * - What waits on a system app's page stands beside its icon in words ("3 updates"), and so does that
  *   an app is running behind the grid, its window minimized: a click brings the window back, even
@@ -283,13 +284,17 @@ export const AppTile = memo(function AppTile({
   const building = shortcut.build === "building";
   const failed = shortcut.build === "failed";
   const closed = !opensOnPress(app, running);
+  // Its latest files do not load, and the version before them goes on serving.
+  const failedServing = failed && shortcut.pageId !== undefined;
   const state = running
     ? S.appCenter.running
     : building
       ? S.appCenter.building
-      : failed
-        ? S.appCenter.broken
-        : null;
+      : failedServing
+        ? S.appCenter.brokenServing
+        : failed
+          ? S.appCenter.broken
+          : null;
   const system = shortcut.system !== undefined;
   // The title is on the tile, its Agent and its state in the accessible name: the hint says why a
   // building tile does not open, what a failed tile's mark means, and what waits on its page.
@@ -298,9 +303,11 @@ export const AppTile = memo(function AppTile({
       ? null
       : building
         ? S.appCenter.buildingTip(title, agent)
-        : failed
-          ? S.appCenter.failedTip(title, agent)
-          : null;
+        : failedServing
+          ? S.appCenter.failedServingTip(title, agent)
+          : failed
+            ? S.appCenter.failedTip(title, agent)
+            : null;
   const hint = stateTip === null ? note : withNote(stateTip, note);
   const name = withNote(
     system ? S.appCenter.systemTileName(title, state) : S.appCenter.tileName(title, agent, state),

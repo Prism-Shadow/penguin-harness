@@ -58,10 +58,11 @@ export function formatSessionId(date: Date = new Date()): string {
 }
 
 /**
- * Generate a Workbench page id of the form `page-YYYY-MM-DD-HH-mm-ss-<8-hex>`: a Session id's
- * shape with `page-` in place of `session-` (local timezone, zero-padded; hex from randomUUID).
- * The server assigns one in memory per workbench, exposes it on the workbench's module `ctx` and
- * `WorkbenchHost`, and every Session the workbench opens records it as its source (`PageSource`).
+ * @deprecated COMPAT(0.3.0): Legacy standalone Workbench page id formatter
+ * (`page-YYYY-MM-DD-HH-mm-ss-<8-hex>`). Production server Workbench minting now allocates
+ * PRFC-0029 `page-YYYY-MM-DD-<14-char Base58>` ids via `ScopeIds` (carrying `ServerIdentity` and
+ * durable per-day uniqueness in `web.db`). Retained in 0.2.x for existing public consumers and
+ * legacy Trace tests; scheduled for explicit removal review in 0.3.0.
  */
 export function formatPageId(date: Date = new Date()): PageSource {
   const hex = randomUUID().replace(/-/g, "").slice(0, 8);
