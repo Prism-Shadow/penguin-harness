@@ -448,6 +448,11 @@ describe("read_file — argument coercion, CRLF, secret guard", () => {
     const cfg = await run(tool(), { file_path: "sub/.project_config.toml" }, tmp);
     expect(cfg.result?.status).toBe("fatal");
     expect(cfg.text).toContain("Refusing to read");
+    // The server's database holds sign-ins; its write-ahead log repeats them as written.
+    for (const name of ["web.db", "web.db-wal", "web.db.bak"]) {
+      await writeFile(path.join(tmp, name), "token\n");
+      expect((await run(tool(), { file_path: name }, tmp)).text).toContain("Refusing to read");
+    }
   });
 
   it("refuses case-variant names and symlinks that dereference to a secret store", async () => {
