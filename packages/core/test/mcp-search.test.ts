@@ -3,7 +3,8 @@
  *
  * Ranking
  * - A few words of what is wanted find the tool, whatever its spelling: camel case, plural,
- *   another word form, words that are only in a parameter, Chinese text.
+ *   another word form, the plural of an acronym, words that are only in a parameter, Chinese
+ *   text down to a single character.
  * - A word in the name counts for more than any number of mentions in a description.
  * - Naming a tool, with its server or not, puts it first.
  * - A tool without any of the words is no match.
@@ -75,8 +76,23 @@ describe("the ranking of tools", () => {
     ["post to a channel", "send"],
     ["slack", "send"],
     ["明天的天气", "weather"],
+    ["查", "weather"],
   ])("finds the tool for %j", (query, name) => {
     expect(find(query)[0]).toBe(name);
+  });
+
+  it.each([
+    ["list_vms", "VMs", "vms", "VM"],
+    ["get_api", "APIs", "apis", "API"],
+    ["open_pr", "PRs", "prs", "PR"],
+    ["shorten_url", "URLs", "urls", "URL"],
+    ["getGPUsInUse", "GPUs", "gpus", "gpu"],
+    ["searchMovies", "movies", "movie", "Movie"],
+  ])("finds %s by its noun, one or many, in capitals or not", (name, ...queries) => {
+    const tools = [tool(name), tool("getUserIDs"), tool("send_mail")];
+    for (const query of queries) {
+      expect(rankTools(query, tools, 5).map((t) => t.name)).toEqual([name]);
+    }
   });
 
   it("puts a word in the name above any number of mentions", () => {

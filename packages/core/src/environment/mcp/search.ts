@@ -93,16 +93,16 @@ interface Indexed<T> {
 const FIELDS = ["name", "title", "server", "text"] as const;
 
 function index<T extends SearchableTool>(tool: T): Indexed<T> {
-  const words = wordsOf([tool.description ?? "", ...parameterText(tool.inputSchema)].join("\n"));
+  const about = [tool.description ?? "", ...parameterText(tool.inputSchema)].join("\n");
   const text = new Map<string, number>();
-  for (const word of words) text.set(word, (text.get(word) ?? 0) + 1);
+  for (const word of findable(about)) text.set(word, (text.get(word) ?? 0) + 1);
   return {
     tool,
-    name: new Set(wordsOf(tool.name)),
-    title: new Set(wordsOf(tool.title ?? "")),
-    server: new Set(wordsOf(tool.server)),
+    name: new Set(findable(tool.name)),
+    title: new Set(findable(tool.title ?? "")),
+    server: new Set(findable(tool.server)),
     text,
-    length: words.length,
+    length: wordsOf(about).length,
   };
 }
 
@@ -122,13 +122,20 @@ function* parameterText(schema: unknown, depth = 0): Generator<string> {
   }
 }
 
+/** What a text is found by: its words, and each single Chinese character for a query of just one. */
+function findable(text: string): string[] {
+  return [...wordsOf(text), ...(text.match(CJK_CHAR) ?? [])];
+}
+
 /**
  * The words of a text, lower case and without their endings: `listPullRequests` and
- * `list_pull_requests` both give list, pull, request. Chinese, Japanese and Korean, written
+ * `list_pull_requests` both give list, pull, request, and `VMs` gives vm. Chinese, Japanese and Korean, written
  * without spaces, give every pair of neighbouring characters.
  */
 export function wordsOf(text: string): string[] {
   const spaced = text
+    // The plural of an acronym, whose small letter would else begin a word.
+    .replace(/(\p{Lu}{2,})s(?!\p{Ll})/gu, "$1")
     .replace(/([\p{Ll}\d])(\p{Lu})/gu, "$1 $2")
     .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2")
     .toLowerCase();
@@ -146,15 +153,18 @@ export function wordsOf(text: string): string[] {
 }
 const CJK_CHARS = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}";
 const CJK = new RegExp(`[${CJK_CHARS}]`, "u");
+const CJK_CHAR = new RegExp(CJK, "gu");
 const CJK_OR_WORD = new RegExp(`[${CJK_CHARS}]+|(?:(?![${CJK_CHARS}])[\\p{L}\\p{N}])+`, "gu");
 
-/** Takes off the endings that keep a word from matching itself: requests, issues, queries, creating, created, create. */
+/** Takes off the endings that keep a word from matching itself: requests, issues, queries, movies, creating, created, create. */
 function stem(word: string): string {
-  if (word.length < 4) return word;
-  if (word.endsWith("ies")) return `${word.slice(0, -3)}y`;
+  // Plurals of acronyms: vms, prs, apis, gpus; gas and css end in s themselves.
+  if (word.length < 4) return word.replace(/(?<=.[^aeious])s$/, "");
+  if (/^..[iu]s$/.test(word)) return word.slice(0, -1);
+  if (word.endsWith("ies")) return word.slice(0, -2);
   const bare = /(?:ss|us|is)$/.test(word) ? word : word.replace(/(?:es|s)$/, "");
   const root = bare.replace(/(?:ing|ed)$/, "");
-  return (root.length >= 4 ? root : bare).replace(/e$/, "");
+  return (root.length >= 4 ? root : bare).replace(/e$/, "").replace(/(?<![aeiou])y$/, "i");
 }
 
 /** A name without its separators and case. */
