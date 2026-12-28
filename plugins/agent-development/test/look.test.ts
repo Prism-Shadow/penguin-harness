@@ -307,6 +307,31 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       page(`${top("20px")}<h1 style="margin:0">Today</h1>${card("16px")}</div>`, bare),
     ]);
     expect(roomy.out).not.toMatch(/stuck-to-the/);
+    // A title that is the text again, what is done with it under its last line, and a row without a picture.
+    const letter =
+      "The parcel came on Friday and one of the four cups in it was broken at the rim.";
+    const text = `${letter} ${"I would like a new one, and I can send the old one back. ".repeat(5)}`;
+    const reply = (over: string, under: string) =>
+      page(
+        `<main><h1>${over ? "Order 218" : "The parcel came on Friday and…"}</h1><article>${over}<p class="long">${text}</p>${under}</article></main>`,
+        ".long{height:900px}",
+      );
+    const under = await look(["--url", reply("", "<button>Copy</button>")]);
+    expect(under.out).toMatch(/<h1> .*says in large type what .*\[title-is-the-text\]/);
+    expect(under.out).toMatch(/“Copy” .*under the last line.*\[under-the-text\]/);
+    const over = await look(["--url", reply("<button>Copy</button>", "")]);
+    expect(over.out).not.toMatch(/title-is-the-text|under-the-text/);
+    const rows = (tile: (i: number) => string) =>
+      page(
+        `<h1>Papers</h1><ul>${["Harbour", "Station", "Old mill", "Bridge"].map((name, i) => `<li>${tile(i)}<span>${name}</span></li>`).join("")}</ul>`,
+        "ul{list-style:none;padding:0} li{display:flex;gap:12px;padding:10px 0;min-height:44px} i{width:44px;height:44px;background:#ddd}",
+      );
+    const crooked = await look(["--url", rows((i) => (i === 2 ? "" : "<i></i>"))]);
+    expect(crooked.out).toMatch(
+      /“Old mill” .*begins 56 px beside the names.*\[names-out-of-line\]/,
+    );
+    const straight = await look(["--url", rows(() => "<i></i>")]);
+    expect(straight.out).not.toMatch(/names-out-of-line/);
     expect(tall.out).toMatch(
       /<li> .*a window of 1280 × 800 holds 4\.\d rows: 5 at least.*\[few-rows\]/,
     );

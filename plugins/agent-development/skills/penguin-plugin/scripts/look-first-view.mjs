@@ -89,8 +89,11 @@ export function firstView() {
     const b = box(el);
     const holds = (e) => el.contains(e);
     const works = lists.some((l) => holds(l.el)) || charts.some(holds) || fields.some(holds);
+    // The record that matters now, with its own buttons, may be somewhat higher.
+    const pressed = all.some((e) => holds(e) && e.matches("button, input, [role=checkbox]"));
+    const high = b.height > (pressed ? most + (phone ? 150 : 70) : most);
     // A text to read is work too: a letter, an answer.
-    if (b.height > most && !works && (el.innerText ?? "").length < 260)
+    if (high && !works && (el.innerText ?? "").length < 260)
       add(
         "area-over-work",
         el,
@@ -116,6 +119,56 @@ export function firstView() {
         `says “${said.slice(0, 24)}”, and the first row under it says it again. Once is enough: draw that row larger as the first of the list, and leave out the area above it.`,
       );
   }
+
+  // The same words twice: a title made of a text that stands whole right under it.
+  const leaves = all.filter(
+    (el) => el.children.length === 0 && !el.closest("svg, button, nav, aside") && !floats(el),
+  );
+  const said = (el) => (el.textContent ?? "").replace(/[\s…]|\.\.\.$/g, "");
+  const inRow = (el) => lists.some((l) => l.el.contains(el));
+  for (const el of leaves) {
+    const mine = said(el);
+    if (mine.length < 12 || parseFloat(style(el).fontSize) < 19 || inRow(el)) continue;
+    const other = leaves.find(
+      (e) => e !== el && !inRow(e) && box(e).top < H * 1.5 && said(e).startsWith(mine.slice(0, 12)),
+    );
+    if (!other) continue;
+    add(
+      "title-is-the-text",
+      el,
+      `says in large type what ${name(other)} says again beside or under it. Leave the title out and let the text itself stand there, or give the title words of its own: a number, a name, the matter in four words.`,
+    );
+    break;
+  }
+  // What is done with a long text, under its last line and so out of sight.
+  const hidden = all.find((el) => {
+    if (!el.matches("button") || !words(el) || floats(el) || box(el).top < H || inRow(el))
+      return false;
+    for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+      if (box(up).height > H * 2.5) return false;
+      const over = all.filter(
+        (e) =>
+          up.contains(e) &&
+          e.children.length === 0 &&
+          !e.closest("button") &&
+          e.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const long = over.reduce((sum, e) => sum + said(e).length, 0) >= 160;
+      if (!long) continue;
+      const seenToo = all.some(
+        (e) => up.contains(e) && e.matches("button") && words(e) && box(e).bottom <= H,
+      );
+      const reads = over.some((e) => said(e).length >= 40 && !inRow(e));
+      return reads && !seenToo && !up.querySelector("input:not([type=hidden]), textarea");
+    }
+    return false;
+  });
+  if (hidden)
+    add(
+      "under-the-text",
+      hidden,
+      `is what people do with the text above it, and stands out of sight at ${W} × ${H}, under the last line. Put it over the text, beside its title, or on a line that stays at the lower edge.`,
+    );
 
   const start = tops.length ? Math.round(Math.min(...tops)) : null;
   const late = Math.round(H * (phone ? 0.5 : 0.42));
@@ -206,6 +259,55 @@ export function firstView() {
         "same-picture",
         drawings[0],
         `is the same picture on ${drawings.length} rows, so it tells nothing apart. Draw it from what differs, or leave it out and give its room to the words.`,
+      );
+  }
+  // Names that don't stand under each other, since only some rows have a picture before them.
+  for (const { el, first } of lists) {
+    // The parts of a page, one of which holds the rows.
+    if (lists.some((other) => other.el !== el && el.contains(other.el))) continue;
+    const kind = (row) => `${row.tagName}|${Math.round(box(row).width)}`;
+    const rows = [...el.children].filter(
+      (row) => shown(row) && kind(row) === kind(first) && !row.matches("[role=treeitem]"),
+    );
+    // The head of a group of rows is lower than they are.
+    const high = rows.map((row) => box(row).height).toSorted((a, b) => a - b)[rows.length >> 1];
+    // Words in the tile before the name are the mark, not the name.
+    const inMark = (e, row) => {
+      for (let up = e; up && up !== row; up = up.parentElement)
+        if (
+          box(up).width <= 100 &&
+          box(up).height >= 34 &&
+          (rgba(style(up).backgroundColor)[3] > 0.05 || parseFloat(style(up).borderTopWidth) > 0)
+        )
+          return true;
+      return false;
+    };
+    const starts = rows
+      .filter((row) => box(row).height > high * 0.75)
+      .flatMap((row) => {
+        const texts = [...row.querySelectorAll("*")].filter(
+          (e) =>
+            !e.closest("svg, button") &&
+            shown(e) &&
+            !inMark(e, row) &&
+            [...e.childNodes].some((n) => n.nodeType === 3 && /\p{L}{2}/u.test(n.data)),
+        );
+        const [top] = texts.toSorted(
+          (a, b) => parseFloat(style(b).fontSize) - parseFloat(style(a).fontSize),
+        );
+        if (!top) return [];
+        const range = document.createRange();
+        range.selectNodeContents([...top.childNodes].find((n) => /\p{L}{2}/u.test(n.data ?? "")));
+        return [{ top, at: range.getBoundingClientRect().left }];
+      });
+    if (starts.length < 3) continue;
+    const usual = starts.map(({ at }) => at).toSorted((a, b) => a - b)[starts.length >> 1];
+    const odd = starts.find(({ at }) => Math.abs(at - usual) > 6 && Math.abs(at - usual) < 120);
+    if (odd)
+      add(
+        "names-out-of-line",
+        odd.top,
+        `begins ${Math.round(Math.abs(odd.at - usual))} px beside the names of the other rows. Give what stands before a name the same width on every row: a row without a picture gets a tile of that size, and a larger row keeps the same first column.`,
       );
   }
   // The block in front of each row, and whether it says anything of its own.
