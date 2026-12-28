@@ -16,7 +16,12 @@ import {
   transcribeUserInput,
 } from "@prismshadow/amsp/markers";
 import type { CarriedUserRequestItem, ModelSwitchOrigin } from "@prismshadow/amsp/markers";
-import { isCompleteModelMessage, userText } from "@prismshadow/amsp/records";
+import {
+  imageUrlMessage,
+  inlineData,
+  isCompleteModelMessage,
+  userText,
+} from "@prismshadow/amsp/records";
 import type {
   AmspRecord,
   ErrorCode,
@@ -194,27 +199,39 @@ export interface OpeningAssemblyInput {
   modelSwitchOrigin?: ModelSwitchOrigin;
 }
 
-/** Input as an opening names it: its text, and a note where an item is no text. */
+/** Input as an opening names it, attachments as their records had them (`carriedRecordsOf` reads it back). */
 export function carriedItemsOf(records: readonly AmspRecord[]): CarriedUserRequestItem[] {
   return records.flatMap((record): CarriedUserRequestItem[] => {
     const p = record.payload as {
       type?: string;
       text?: string;
       sender?: TextSender;
+      image_url?: string;
+      data?: string;
       mime_type?: string;
     };
     if (p.type === "text" && typeof p.text === "string") {
       return [{ text: p.text, ...(p.sender !== undefined ? { sender: p.sender } : {}) }];
     }
-    if (p.type === "image_url") {
-      return [{ text: "[attached image carried across context compaction]" }];
+    if (p.type === "image_url" && typeof p.image_url === "string") {
+      return [{ text: p.image_url, attachment: "image" }];
     }
-    if (p.type === "inline_data") {
+    if (p.type === "inline_data" && typeof p.data === "string") {
       return [
-        { text: `[attached ${p.mime_type ?? "binary"} item carried across context compaction]` },
+        { text: p.data, attachment: { mimeType: p.mime_type ?? "application/octet-stream" } },
       ];
     }
     return [];
+  });
+}
+
+/** The input an opening names, as the records to send. */
+export function carriedRecordsOf(items: readonly CarriedUserRequestItem[]): AmspRecord[] {
+  return items.map((item) => {
+    if (item.attachment === undefined) return userText(item.text, item.sender);
+    return item.attachment === "image"
+      ? imageUrlMessage(item.text)
+      : inlineData("user", item.text, item.attachment.mimeType);
   });
 }
 

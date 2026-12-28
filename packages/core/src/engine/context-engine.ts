@@ -168,7 +168,8 @@ import type {
 import { askHost } from "./host-calls.js";
 import { isText, isToolOutput, messageOf, textOf } from "./payloads.js";
 import { asRetriedAttempt, errorPairOf, isTransient, refusalAnswer } from "./refusal.js";
-import { hasInputImages, replaceInputImages } from "./rejected-images.js";
+import { withoutUserImages } from "./compaction/wire-projection.js";
+import { hasInputImages, replaceInputImages, withoutAttachments } from "./rejected-images.js";
 import { carriesSteering, steeringMessages } from "./steering.js";
 import { deniedOutput, outputsInCallOrder, toolErrorOutput } from "./tool-calls.js";
 import { writeBestEffort } from "./trace-writes.js";
@@ -338,7 +339,7 @@ interface CompactionPlan {
   beforeCommit?: (() => Promise<void>) | undefined;
 }
 
-/** How a replaced or refused context's text input rides on: tool outputs pair with calls of the context left behind. */
+/** How a replaced or refused context's input rides on: tool outputs pair with calls of the context left behind. */
 const withoutOutputs = (records: readonly AmspRecord[]): AmspRecord[] =>
   records.filter((record) => !isToolOutput(record));
 
@@ -836,19 +837,19 @@ export class ContextEngine {
           // The provider refused the request as sent, on a context it had accepted requests
           // on: what grew since — the history or this input — is refused, and would be on
           // every later run. The context closes on a span that holds no request, and the turn
-          // goes again behind the hand-off note: its text alone, since its tool outputs pair
+          // goes again behind the hand-off note, its text alone: its tool outputs pair
           // with calls of the closed context and the note quotes the last turn's. It is the
           // same turn — the turn cap is untouched and the ceiling keeps counting — on a fresh
           // retry block and ladder.
           case "hand_off": {
-            const text = turn.input.filter(isText);
-            const handed = yield* this.handOffContext(reply.outcome, text);
+            const owed = withoutAttachments(withoutOutputs(turn.input));
+            const handed = yield* this.handOffContext(reply.outcome, owed);
             if (!Array.isArray(handed)) {
               this.carryOver = buildCarryOver(turn.attemptInput, reply);
               return compactionFailure(handed.errorMessage);
             }
             task.handOffs += 1;
-            turn = { ...newTurn([...handed, ...text]), attempts: turn.attempts };
+            turn = { ...newTurn([...handed, ...owed]), attempts: turn.attempts };
             break;
           }
 
@@ -1370,7 +1371,8 @@ export class ContextEngine {
     let stream: AsyncGenerator<AmspRecord, LLMOutcome> | undefined;
     try {
       stream = this.llm.streamGenerate({
-        newMessages: input,
+        // Input is held as it was written, also for a model set to take no images since.
+        newMessages: this.modelHasVision ? input : withoutUserImages(input),
         ...(plan.signal ? { signal: plan.signal } : {}),
         ...(level !== undefined ? { thinkingLevel: level } : {}),
       });
@@ -1807,7 +1809,7 @@ export class ContextEngine {
     const owed = carriedItemsOf(
       unansweredInput(text).filter((record) => record !== this.priorOpening),
     );
-    this.opening = nameCarried(note ?? this.opening, owed);
+    this.opening = nameCarried(note ?? wireOpening(this.opening), owed);
     if (note) {
       this.priorOpening = wireOpening(this.opening);
       this.pendingOpening = this.priorOpening;
@@ -1899,6 +1901,8 @@ export class ContextEngine {
     const { trace, sessionScratchpadDir, restorationPolicy } = this.deps;
     const closingTracePath = trace?.currentPath?.();
     const input = withoutOutputs(folded);
+    // A model switch carries no attachment on; the text names its file.
+    const ridesOn = plan.isModelSwitch ? input.filter(isText) : input;
     const meta = this.metaOfContext();
     const published: AmspRecord[] = [];
     let next: OpenedContext | undefined;
@@ -1913,7 +1917,7 @@ export class ContextEngine {
       committedTurns: [...this.retainedTurns, ...this.localTurns],
       foldedToolOutputs: folded.filter(isToolOutput),
       heldInput: input,
-      unanswered: unansweredInput(input),
+      unanswered: unansweredInput(ridesOn),
       ...(focus !== undefined ? { focus } : {}),
       ...(plan.isModelSwitch ? { isModelSwitch: true } : {}),
       ...(plan.preserveHeldInput ? { preserveHeldInput: true } : {}),
@@ -2005,8 +2009,6 @@ export class ContextEngine {
     this.pendingOpening = result.pendingOpening ?? null;
     this.retainedTurns = result.carriedTurns;
     this.localTurns = [];
-    // A model switched to may take no images.
-    const ridesOn = this.modelHasVision ? input : input.filter(isText);
     this.carryOver = [
       ...(result.postRotationCarryOver ?? []),
       ...(result.heldRidesOn ? ridesOn : []),

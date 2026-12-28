@@ -17,12 +17,15 @@ import {
   buildContextSummaryText,
   markerClose,
   markerOpen,
+  extractCarriedUserRequest,
+  startsWithMarker,
   transcribeRequestError,
   transcribeText,
   transcribeToolCall,
   transcribeToolCallOutput,
   transcribeUserInput,
 } from "@prismshadow/amsp/markers";
+import { wireOpening } from "./compaction/opening-assembly.js";
 
 /** User messages quoted after the context's first one, and the characters each is cut to. */
 const LAST_USER_MESSAGES = 3;
@@ -128,6 +131,8 @@ function outsideCompactionSpans(records: readonly AmspRecord[]): AmspRecord[] {
   return out;
 }
 
+const OPENING_TAGS = [MARKER_TAGS.contextSummary, MARKER_TAGS.modelSwitchFrom];
+
 /** `[context_summary]` tag lines, both spellings: what a quoted user message loses. */
 const SUMMARY_TAG_LINES: ReadonlySet<string> = new Set([
   markerOpen(MARKER_TAGS.contextSummary),
@@ -136,17 +141,33 @@ const SUMMARY_TAG_LINES: ReadonlySet<string> = new Set([
   `</${MARKER_TAGS.contextSummary}>`,
 ]);
 
-/** The first user message and the last three, "…[N messages left out]…" between. */
+/**
+ * The first user message and the last three, "…[N messages left out]…" between. What nobody has
+ * answered yet is no part of the quote: the next context is sent it as it was written.
+ */
 function userLines(context: readonly AmspRecord[]): string[] {
-  const users = context.flatMap((msg) => {
+  const answered = answeredEnd(context);
+  const users = context.flatMap((msg, i) => {
     if (!isCompleteModelMessage(msg)) return [];
     const p = msg.payload as Partial<TextPayload>;
     if (p.type !== "text" || p.role !== "user" || typeof p.text !== "string") return [];
-    const text = p.text
-      .split("\n")
-      .filter((line) => !SUMMARY_TAG_LINES.has(line.trim()))
-      .join("\n");
-    return text.trim() === "" ? [] : [text];
+    // An opening names the input it carries on, which is quoted as what it is once answered.
+    const opening = OPENING_TAGS.some((tag) => startsWithMarker(p.text!, tag));
+    const named = opening ? extractCarriedUserRequest(p.text).carriedItems : [];
+    return [
+      ...(opening ? [(wireOpening(msg)?.payload as Partial<TextPayload>)?.text ?? ""] : []),
+      ...(i >= answered
+        ? []
+        : opening
+          ? named.filter((item) => item.attachment === undefined).map((item) => item.text)
+          : [p.text]),
+    ].flatMap((text) => {
+      const kept = text
+        .split("\n")
+        .filter((line) => !SUMMARY_TAG_LINES.has(line.trim()))
+        .join("\n");
+      return kept.trim() === "" ? [] : [kept];
+    });
   });
   if (users.length === 0) return [];
   const last = users.slice(1).slice(-LAST_USER_MESSAGES);
@@ -157,6 +178,17 @@ function userLines(context: readonly AmspRecord[]): string[] {
     ...(leftOut > 0 ? [`  …[${count(leftOut, "message")} left out]…`] : []),
     ...last.map(quote),
   ];
+}
+
+/** Where the input of the last completed request ends: what follows was in no answered request. */
+function answeredEnd(records: readonly AmspRecord[]): number {
+  // Files from before requests were recorded can't say.
+  if (!records.some((msg) => isEvent(msg, "request_end"))) return records.length;
+  const end = records.findLastIndex(
+    (msg) =>
+      isEvent(msg, "request_end") && (msg.payload as RequestEndPayload).status === "completed",
+  );
+  return records.slice(0, Math.max(end, 0)).findLastIndex((msg) => isEvent(msg, "request_begin"));
 }
 
 /** The records of the last completed request (between its begin and its end), or null when none completed. */

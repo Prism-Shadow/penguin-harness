@@ -18,7 +18,12 @@
  * render view keep showing the image as it was sent.
  */
 import { userText } from "@prismshadow/amsp/records";
-import type { ImageUrlPayload, AmspRecord, ToolCallOutputPayload } from "@prismshadow/amsp/records";
+import type {
+  AmspRecord,
+  ErrorCode,
+  ImageUrlPayload,
+  ToolCallOutputPayload,
+} from "@prismshadow/amsp/records";
 
 /**
  * The text that stands in for a rejected image: what happened, and nothing the harness would
@@ -62,4 +67,24 @@ export function replaceInputImages(messages: readonly AmspRecord[]): AmspRecord[
     const output = rest.output ? `${rest.output}\n${REJECTED_IMAGE_NOTE}` : REJECTED_IMAGE_NOTE;
     return { ...msg, payload: { ...rest, output } };
   });
+}
+
+/** The text that stands in for an attachment of a request nothing could be made of as it was. */
+const REFUSED_ATTACHMENT_NOTE =
+  "[attachment not sent again: the request that carried it was refused as it was sent.]";
+
+/** Whether a request ended on what it held, so that sending the same again ends the same way. */
+export const refusedAsSent = (code: ErrorCode | undefined): boolean =>
+  code === "rejected" || code === "invalid_input";
+
+/**
+ * The input of a request refused as it was sent ({@link refusedAsSent}), to be sent again: the
+ * user's attachments would end every later run too, so a note stands in for each. Live and in replay.
+ */
+export function withoutAttachments(messages: readonly AmspRecord[]): AmspRecord[] {
+  return messages.map((msg) =>
+    ["image_url", "inline_data"].includes((msg.payload as { type?: string }).type ?? "")
+      ? { ...userText(REFUSED_ATTACHMENT_NOTE), timestamp: msg.timestamp }
+      : msg,
+  );
 }

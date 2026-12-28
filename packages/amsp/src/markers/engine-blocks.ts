@@ -288,10 +288,13 @@ export function sanitizeOpeningSection(text: string): string {
     .replace(CONTROLLED_TRAILER_LINE_RE, "$1\\$2");
 }
 
-/** One carried user-side text item stored inside a `[Carried user request]` envelope. */
+/** One carried user-side item stored inside a `[Carried user request]` envelope. */
 export interface CarriedUserRequestItem {
+  /** A text's words; an attachment's `image_url`, or its `data`, as the record had it. */
   text: string;
   sender?: TextSender;
+  /** Set on an attachment: `image` for an `image_url` record, else an `inline_data` record's MIME type. */
+  attachment?: "image" | { mimeType: string };
 }
 
 function escapeCarriedString(text: string): string {
@@ -321,7 +324,14 @@ const VALID_SENDERS = new Set<TextSender>(["user", "parent_agent", "harness", "s
 export function buildCarriedUserRequestBlock(items: readonly CarriedUserRequestItem[]): string {
   if (items.length === 0) return "";
   const encoded = items.map((item) => {
-    const header = item.sender !== undefined ? `item ${item.sender}:` : "item:";
+    const header =
+      item.attachment === "image"
+        ? "item image:"
+        : item.attachment !== undefined
+          ? `item data ${encodeURIComponent(item.attachment.mimeType)}:`
+          : item.sender !== undefined
+            ? `item ${item.sender}:`
+            : "item:";
     const body = escapeCarriedString(item.text)
       .split("\n")
       .map((line) => `| ${line}`)
@@ -338,21 +348,28 @@ const CARRIED_BLOCK_RE = new RegExp(
 function parseCarriedBody(rawBody: string): CarriedUserRequestItem[] {
   const items: CarriedUserRequestItem[] = [];
   let currentSender: TextSender | undefined;
+  let attachment: CarriedUserRequestItem["attachment"];
   let currentLines: string[] | null = null;
   const flush = () => {
     if (currentLines !== null) {
       items.push({
         text: unescapeCarriedString(currentLines.join("\n")),
         ...(currentSender !== undefined ? { sender: currentSender } : {}),
+        ...(attachment !== undefined ? { attachment } : {}),
       });
       currentLines = null;
       currentSender = undefined;
+      attachment = undefined;
     }
   };
   for (const line of rawBody.split("\n")) {
-    const headerMatch = /^item(?: ([a-z_]+))?:$/.exec(line);
+    const headerMatch = /^item(?: ([a-z_]+)(?: ([\w.!~*'()%-]+))?)?:$/.exec(line);
     if (headerMatch) {
       flush();
+      if (headerMatch[1] === "image") attachment = "image";
+      else if (headerMatch[1] === "data" && headerMatch[2] !== undefined) {
+        attachment = { mimeType: decodeURIComponent(headerMatch[2]) };
+      }
       const maybeSender = headerMatch[1] as TextSender | undefined;
       currentSender =
         maybeSender !== undefined && VALID_SENDERS.has(maybeSender) ? maybeSender : undefined;

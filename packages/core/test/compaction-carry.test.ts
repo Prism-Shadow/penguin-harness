@@ -310,7 +310,7 @@ describe("the hand-off note", () => {
     expect(buildCompactionHandoff(later, opts)).toBe(buildCompactionHandoff(closed, opts));
   });
 
-  it("after a refused ordinary request, quotes that request's input with the user's messages", () => {
+  it("after a refused ordinary request, leaves that request's input to be sent again, unquoted", () => {
     // An ordinary request the provider refused, answered by a hand-off: its span holds no request.
     const file = [
       meta(),
@@ -323,7 +323,7 @@ describe("the hand-off note", () => {
     ];
     const note = buildCompactionHandoff(file, { tracePath: TRACE, template: NOTE });
 
-    expect(quotedUserInputs(note)).toEqual(["read the build log", "and the test log too"]);
+    expect(quotedUserInputs(note)).toEqual(["read the build log"]);
     expect(filled(file, "LAST_TURN")).toEqual([transcribeText("Reading it.")]);
     expect(filled(file, "ERROR")).toEqual([
       '  [request_error code="rejected"]too long[/request_error]',

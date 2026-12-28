@@ -11,6 +11,7 @@
  */
 import { assistantText, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
+import { isToolOutput } from "../payloads.js";
 import type { CanonicalTurn } from "./types.js";
 
 const SAFE_TOOL_CALL_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -69,6 +70,15 @@ export function withoutThinking(
   });
   closeMessage();
   return out;
+}
+
+/** A request's input for a model that takes no images: a note stands in for each user image. */
+export function withoutUserImages(records: readonly AmspRecord[]): AmspRecord[] {
+  return records.map((record) =>
+    isToolOutput(record)
+      ? record
+      : projectTurnsForModel([], [record], { targetVision: false }).pendingRecords[0]!,
+  );
 }
 
 export interface WireProjectionOptions {

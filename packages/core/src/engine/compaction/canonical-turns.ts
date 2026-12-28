@@ -42,8 +42,8 @@ import type {
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import { isInterruptedToolCall } from "../../interfaces/llm.js";
-import { replaceInputImages } from "../rejected-images.js";
-import { wireOpening } from "./opening-assembly.js";
+import { refusedAsSent, replaceInputImages, withoutAttachments } from "../rejected-images.js";
+import { carriedRecordsOf, wireOpening } from "./opening-assembly.js";
 import type { CanonicalTurn, CompactionRuntimeState } from "./types.js";
 
 function isRequestBegin(msg: AmspRecord): msg is AmspRecord<RequestBeginPayload> {
@@ -795,8 +795,13 @@ export function materializeShard(
           currentRequestIsolated = false;
           currentRequestTokenTotal = 0;
         } else {
-          if (!currentRequestIsolated && msg.payload.error_code === "image_rejected") {
-            snapshot = replaceInputImages(snapshot);
+          const code = msg.payload.error_code;
+          const imagesRefused = code === "image_rejected";
+          if (
+            !currentRequestIsolated &&
+            (imagesRefused || (!inCompaction && refusedAsSent(code)))
+          ) {
+            snapshot = imagesRefused ? replaceInputImages(snapshot) : withoutAttachments(snapshot);
             for (const item of snapshot) {
               const outId = toolCallOutputId(item);
               if (outId !== null && allCommittedCallIds.has(outId)) {
@@ -863,8 +868,8 @@ export function materializeShard(
             priorOpeningTrusted = cand.trusted;
             if (cand.trusted) {
               priorOpening = wireOpening(msg);
-              carriedUserInputs = extractCarriedUserRequest(cand.text).carriedItems.map((it) =>
-                userText(it.text, it.sender),
+              carriedUserInputs = carriedRecordsOf(
+                extractCarriedUserRequest(cand.text).carriedItems,
               );
             } else {
               priorOpening = msg;

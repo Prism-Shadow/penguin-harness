@@ -39,7 +39,12 @@ import {
 } from "../engine/compaction/canonical-turns.js";
 import { parseTraceFileName } from "./file-name.js";
 import { DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES } from "../state/compaction-config.js";
-import { carriedItemsOf, nameCarried, wireOpening } from "../engine/compaction/opening-assembly.js";
+import {
+  carriedItemsOf,
+  carriedRecordsOf,
+  nameCarried,
+  wireOpening,
+} from "../engine/compaction/opening-assembly.js";
 import { projectTurnsForModel } from "../engine/compaction/wire-projection.js";
 import type { CanonicalTurn, CompactionRuntimeState } from "../engine/compaction/types.js";
 import type {
@@ -314,19 +319,22 @@ export interface ResumeTraceOptions {
 /**
  * The opening of a closed file's next context with `behind`, the input that came after it, named
  * beside what it names already; and all of it as the records that context's first request sends.
+ * A model switch carries no attachment on.
  */
 function openingWith(
   openingRecord: AmspRecord | null,
   behind: readonly AmspRecord[],
+  switched = false,
 ): { traceOpening: AmspRecord | null; wire: AmspRecord | null; allCarried: AmspRecord[] } {
   const named = openingRecord
-    ? extractCarriedUserRequest((openingRecord.payload as { text?: string }).text ?? "")
-        .carriedItems
+    ? extractCarriedUserRequest(
+        (openingRecord.payload as { text?: string }).text ?? "",
+      ).carriedItems.filter((item) => !switched || item.attachment === undefined)
     : [];
   return {
-    traceOpening: nameCarried(openingRecord, [...named, ...carriedItemsOf(behind)]),
+    traceOpening: nameCarried(wireOpening(openingRecord), [...named, ...carriedItemsOf(behind)]),
     wire: wireOpening(openingRecord),
-    allCarried: [...named.map((item) => userText(item.text, item.sender)), ...behind],
+    allCarried: [...carriedRecordsOf(named), ...behind],
   };
 }
 
@@ -383,7 +391,11 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     opening: AmspRecord | undefined,
     degraded = false,
   ): ResumeResult => {
-    const { traceOpening, wire, allCarried } = openingWith(opening ?? null, behind);
+    const { traceOpening, wire, allCarried } = openingWith(
+      opening ?? null,
+      behind,
+      switched !== undefined,
+    );
     return {
       history: [],
       staleThinkingEnd: 0,
@@ -415,7 +427,11 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     // right before `compaction_end(status: "completed")`.
     const committed = shard.closingCompaction;
     if (committed && (committed.openingRecord !== null || committed.carriedTurns.length > 0)) {
-      const { traceOpening, wire, allCarried } = openingWith(committed.openingRecord, behind);
+      const { traceOpening, wire, allCarried } = openingWith(
+        committed.openingRecord,
+        behind,
+        switched !== undefined,
+      );
       const targetModel = switched
         ? { provider: switched.provider, modelId: switched.model_id }
         : meta

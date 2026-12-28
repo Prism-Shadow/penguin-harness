@@ -2186,7 +2186,7 @@ describe("what may compact a context by itself", () => {
     expect(llm.calls).toHaveLength(2);
   });
 
-  it("max_context_length -1: no size compacts, only /compact does", async () => {
+  it("max_context_length -1: no size compacts, /compact still does", async () => {
     const llm = new StatefulScriptedLLM([
       { messages: [assistantText("one")], requestTotal: WINDOW - 100 },
       { messages: [assistantText("two")], requestTotal: WINDOW },

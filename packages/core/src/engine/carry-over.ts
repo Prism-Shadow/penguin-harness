@@ -29,6 +29,7 @@ import type {
 } from "@prismshadow/amsp/records";
 import type { LLMOutcome } from "../interfaces/index.js";
 import { isText, isToolOutput, textOf, toolCallIdOf } from "./payloads.js";
+import { refusedAsSent, withoutAttachments } from "./rejected-images.js";
 
 /** What one request produced, as far as the carry-over reads it. */
 export interface Attempt {
@@ -52,13 +53,15 @@ const behindBlock = new WeakMap<AmspRecord, readonly AmspRecord[]>();
 /**
  * What of a request's input still waits for a reply, as the records the Trace has: the one place
  * that says so. A tool output answers a call and is no part of it; a `[turn_aborted]` block stands
- * for the messages it was flattened from. The turn that commits is recorded with these, and a
+ * for the messages it was flattened from, attachments while they ride beside it. The turn that commits is recorded with these, and a
  * compaction carries them on, just as a replay finds them in the file.
  */
 export function unansweredInput(input: readonly AmspRecord[]): AmspRecord[] {
+  const flattened = new Set(input.flatMap((record) => behindBlock.get(record) ?? []));
   return input.flatMap((record) => {
-    if (isToolOutput(record)) return [];
-    return isSynthetic(record) ? (behindBlock.get(record) ?? []) : [record];
+    if (isToolOutput(record) || flattened.has(record)) return [];
+    if (!isSynthetic(record)) return [record];
+    return (behindBlock.get(record) ?? []).filter((held) => isText(held) || input.includes(held));
   });
 }
 
@@ -80,8 +83,8 @@ export function interruptedOutput(toolCallId: string): AmspRecord {
  *   committed call gets its output, a placeholder where none was produced, or the next request
  *   is rejected for an unanswered tool_use (issue #33).
  * - The request **did not commit**: the outputs in its input (they pair with the turn before)
- *   stay as they are; the text input and everything this attempt produced are flattened into
- *   one `[turn_aborted]` text.
+ *   and its attachments stay as they are; the text input and everything this attempt produced
+ *   are flattened into one `[turn_aborted]` text.
  */
 export function buildCarryOver(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
   if (attempt.outcome.status !== "completed") return flatten(attemptInput, attempt);
@@ -94,16 +97,15 @@ export function buildCarryOver(attemptInput: AmspRecord[], attempt: Attempt): Am
 
 /**
  * The uncommitted case: the input's structured outputs, then one `[turn_aborted]` text holding
- * the text input and the attempt's output. A text input that is itself a synthetic block (an
+ * the text input and the attempt's output, then the input's images and audio, which no text can
+ * hold (a note in their place where the request was refused as it was sent). A text input that is itself a synthetic block (an
  * earlier run's `[turn_aborted]`, or this turn's `[turn_retried]`) is unwrapped and merged, so
  * the block never nests or grows without bound, and its `[request_error]` line — an older
  * failure's — is dropped: the block ends with this attempt's line alone, or none after a user
  * interruption.
- *
- * TODO(multimodal): images in the input are lost here — the block has no transcription for
- * them yet.
  */
-function flatten(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
+function flatten(sent: AmspRecord[], attempt: Attempt): AmspRecord[] {
+  const attemptInput = refusedAsSent(attempt.outcome.errorCode) ? withoutAttachments(sent) : sent;
   const lines: string[] = [];
   for (const record of attemptInput) {
     if (!isText(record)) continue;
@@ -120,7 +122,8 @@ function flatten(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
   if (error !== null) lines.push(error);
   const block = userText(buildTurnAbortedBlock(lines));
   behindBlock.set(block, unansweredInput(attemptInput));
-  return [...attemptInput.filter(isToolOutput), block];
+  const attachments = attemptInput.filter((record) => !isToolOutput(record) && !isText(record));
+  return [...attemptInput.filter(isToolOutput), block, ...attachments];
 }
 
 /**

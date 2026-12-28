@@ -18,7 +18,7 @@ import {
 } from "../../llm/context-limits.js";
 import { cloneCanonicalTurn } from "./canonical-turns.js";
 import { approximateCanonicalTurnTokens } from "./mask-observations.js";
-import { assembleOpeningMessage } from "./opening-assembly.js";
+import { carriedRecordsOf, assembleOpeningMessage } from "./opening-assembly.js";
 import type { OpeningAssemblyInput } from "./opening-assembly.js";
 import type { RestoredStateBundle } from "./restore-state.js";
 import type { CanonicalTurn } from "./types.js";
@@ -134,9 +134,7 @@ export function estimateFirstRequestTotalTokens(opts: {
     if (openingWithoutCarried !== "") {
       projected.push(userText(openingWithoutCarried, "harness"));
     }
-    for (const item of carriedItems) {
-      projected.push(userText(item.text, item.sender));
-    }
+    projected.push(...carriedRecordsOf(carriedItems));
   }
   for (const turn of opts.retainedTail) {
     projected.push(...turn.userInputs, ...turn.assistant, ...turn.toolOutputs);

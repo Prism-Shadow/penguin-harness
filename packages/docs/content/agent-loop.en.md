@@ -117,11 +117,11 @@ What the carry-over contains depends on how far the turn had got:
 | Case | When | Carry-over |
 | --- | --- | --- |
 | A | The model's output had completed: the turn's `tool_call`s were committed | Tool results are re-sent as structured `tool_call_output`s; a call interrupted while it ran has its own `aborted` result, holding the output so far and the interruption note. Calls that got no result get an `[interrupted: tool aborted by user]` placeholder, keeping `tool_call`/output pairing strictly intact. |
-| B | The model's output was incomplete | The whole turn is flattened into one `[turn_aborted]` user text carrying whatever partial output existed. |
+| B | The model's output was incomplete | The whole turn is flattened into one `[turn_aborted]` user text carrying whatever partial output existed. The input's images and audio follow it, unless the request was refused as it was sent (`rejected`, `invalid_input`): then a line in the block says that they were left out. |
 
 An interruption that lands before the Request is issued keeps the input as-is as carry-over, without flattening it, so multimodal input is not lost.
 
-Carry-over enters the model context only. It is never written to the Trace, which records only what actually happened.
+Carry-over enters the model context only. It is never written to the Trace, which records only what actually happened. When a compaction, or a restart after one, comes in between, the next context's opening names the unanswered input in the Trace, attachments by reference, and the next request sends it once, as it was written. A [model switch](/sessions-and-traces#in-session-model-switch) carries its text only.
 
 ## Hooks
 
