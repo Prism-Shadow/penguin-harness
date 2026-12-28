@@ -186,13 +186,14 @@ function App() {
       <PageFrame>
         <div className="flex flex-col gap-5">
           {now ? (
-            <Card flush className="grid md:grid-cols-[1fr_15rem]">
+            // ui-allow hand-box: the repair that is due now, on the color of varnish; dark turns its parts light
+            <section className="dark grid rounded-2xl bg-[#43231a] text-foreground md:grid-cols-[1fr_15rem]">
               <div className="flex flex-col gap-3.5 p-5">
                 <div className="flex flex-col gap-1">
-                  <p className="text-sm font-medium text-[#b4530a] dark:text-[#f5a35c]">
+                  <p className="text-sm font-medium text-[#f5a35c]">
                     {t.today} · {now.due.split(" ")[1]}
                   </p>
-                  <h1 className="text-2xl font-semibold">
+                  <h1 className="text-3xl font-semibold">
                     {now.what}
                     <span className="ms-2 font-normal text-muted-foreground tabular-nums">
                       {now.no}
@@ -218,7 +219,7 @@ function App() {
                   </Button>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2.5 border-t px-5 py-4 md:flex-col md:border-s md:border-t-0">
+              <div className="flex flex-wrap gap-x-5 gap-y-2.5 border-t border-white/15 px-5 py-4 md:flex-col md:border-s md:border-t-0">
                 <h2 className="w-full text-sm text-muted-foreground">{t.parts}</h2>
                 {t.steps.map((s) => (
                   <label key={s} className="flex items-center gap-2.5">
@@ -232,7 +233,7 @@ function App() {
                   </label>
                 ))}
               </div>
-            </Card>
+            </section>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Segmented
