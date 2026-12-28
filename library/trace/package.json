@@ -147,6 +147,7 @@
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
     "hono": "^4.13.24",
     "@prismshadow/penguin-ui": "workspace:*",
