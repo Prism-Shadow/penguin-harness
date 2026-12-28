@@ -6,8 +6,8 @@
  *
  * State follows the house rule for status chrome: an icon in its tone, the sentence on hover,
  * no red text. A key is a vault value the server references and the Agent's vault lacks (the
- * server is skipped until it is set); the sign-in mark is an OAuth sign-in this version cannot
- * do; the terminal mark is a stdio server, with the exact command it runs on this server.
+ * server is skipped until it is set); the sign-in mark is an OAuth sign-in that the owner
+ * does on the Agent's Tools tab; the terminal mark is a stdio server, with the exact command it runs on this server.
  *
  * Set up is the Project owner's (the vault's own rule): one masked field per missing key; a key
  * the vault already holds is named as set, not asked for, so the owner sees which values the

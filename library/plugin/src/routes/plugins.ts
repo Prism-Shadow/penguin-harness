@@ -61,6 +61,7 @@ import {
   installPlugin,
   listInstalledHooks,
   listInstalledMcpServers,
+  type InstalledMcpServer,
   listInstalledSkills,
   groupPlugins,
   libraryParts,
@@ -72,6 +73,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { IconImage, NpmPackage } from "@prismshadow/penguin-core";
 import type {
+  AgentMcpServerItem,
   AgentMcpServersResponse,
   AgentPluginsInstallResponse,
   PluginUninstallResponse,
@@ -149,6 +151,26 @@ export interface PluginsRouteDeps {
   refuseSystemAgentInstall: (projectId: string, agentId: string) => Promise<void>;
   /** Hot-updates `$PENGUIN_HOME/docs` when agent plugins change; absent in standalone route tests. */
   docsSync?: { sync(): Promise<unknown> };
+  /** The Agent's sign-ins to MCP servers; absent in standalone route tests. */
+  mcpSignIn?: {
+    /** The servers it is signed in to, by name. */
+    signedIn(projectId: string, agentId: string): string[];
+    /** Signs out of servers that an uninstall removed. */
+    entriesEdited(projectId: string, agentId: string): Promise<void>;
+  };
+}
+
+/** The Agent's servers for an answer; one it is signed in to waits for no sign-in. */
+function agentServerItems(
+  deps: PluginsRouteDeps,
+  projectId: string,
+  agentId: string,
+  servers: InstalledMcpServer[],
+): AgentMcpServerItem[] {
+  const signedIn = new Set(deps.mcpSignIn?.signedIn(projectId, agentId));
+  return servers
+    .map(toAgentMcpServerItem)
+    .map((item) => (signedIn.has(item.name) ? { ...item, signIn: false } : item));
 }
 import { errorBody, HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -297,7 +319,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     return c.json({
       skills: skills.map((s) => toSkillItem(s, agentSkillIconRoute(projectId, agentId, s.name))),
       hooks: hooks.map((h) => toHookItem(h, agentHookIconRoute(projectId, agentId, h.name))),
-      mcpServers: servers.map(toAgentMcpServerItem),
+      mcpServers: agentServerItems(deps, projectId, agentId, servers),
       workbenches,
       ...(await modulesOf(projectId, actorOf(c))),
     } satisfies AgentPluginsInstallResponse);
@@ -367,7 +389,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         workbenches,
         skills: skills.map((s) => toSkillItem(s, agentSkillIconRoute(projectId, agentId, s.name))),
         hooks: hooks.map((h) => toHookItem(h, agentHookIconRoute(projectId, agentId, h.name))),
-        mcpServers: servers.map(toAgentMcpServerItem),
+        mcpServers: agentServerItems(deps, projectId, agentId, servers),
         ...(await modulesOf(projectId, actor)),
         ...(deps.modules !== undefined ? { moduleActions } : {}),
       } satisfies AgentPluginsInstallResponse,
@@ -453,6 +475,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         `The agent has no part of plugin ${name} to uninstall.`,
       );
     }
+    await deps.mcpSignIn?.entriesEdited(projectId, agentId);
     // Once, for every part: a conversation that is running is rebuilt on its next idle access
     // without the plugin's hooks, servers and Skills.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
@@ -473,7 +496,9 @@ export function agentMcpServersRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfigService.requireExists(projectId, agentId);
     const servers = await listInstalledMcpServers(deps.config.root, projectId, agentId);
-    return c.json({ servers: servers.map(toAgentMcpServerItem) } satisfies AgentMcpServersResponse);
+    return c.json({
+      servers: agentServerItems(deps, projectId, agentId, servers),
+    } satisfies AgentMcpServersResponse);
   });
 
   app.delete("/:name", async (c) => {
@@ -485,6 +510,7 @@ export function agentMcpServersRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     if (!(await uninstallMcpServer(deps.config.root, projectId, agentId, name))) {
       throw new HttpError(404, "unknown_mcp_server", `The agent has no MCP server ${name}.`);
     }
+    await deps.mcpSignIn?.entriesEdited(projectId, agentId);
     // Like an install: a conversation that is running is rebuilt on its next idle access.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     void deps.docsSync?.sync().catch(() => {});

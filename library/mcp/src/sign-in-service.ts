@@ -244,14 +244,20 @@ export class McpSignInService implements McpSignIn {
         `Set these vault keys first: ${entry.missingKeys.join(", ")}.`,
       );
     }
+    const mode =
+      input.mode === "callback" && receivesRedirects(input.origin) ? "callback" : "manual";
+    const base = mode === "callback" ? input.origin : this.deps.localOrigin();
     try {
-      return await this.open(entry, { projectId, agentId, userId }, input.mode, input.origin);
+      return await this.open(entry, { projectId, agentId, userId }, mode, base);
     } catch (err) {
       const { code } = signInError(err, "refused");
       throw new HttpError(
         code === "unreachable" ? 502 : 422,
         `mcp_oauth_${code}`,
         START_MESSAGES[code] ?? "The sign-in could not be started.",
+        undefined,
+        // What the person has to enter where they register a client by hand.
+        code === "client_id_needed" ? { redirectUri: `${base}${CALLBACK_PATH}` } : undefined,
       );
     }
   }
@@ -259,8 +265,8 @@ export class McpSignInService implements McpSignIn {
   private async open(
     entry: McpEntry,
     owner: { projectId: string; agentId: string; userId: string },
-    asked: McpSignInMode,
-    origin: string,
+    mode: McpSignInMode,
+    base: string,
   ): Promise<McpSignInStarted> {
     const ref = this.ref(owner.projectId, owner.agentId, entry);
     const seen = await this.probe(ref, entry);
@@ -284,8 +290,6 @@ export class McpSignInService implements McpSignIn {
         : {}),
     });
     const scope = scopes.length > 0 ? scopes.join(" ") : undefined;
-    const mode = asked === "callback" && receivesRedirects(origin) ? "callback" : "manual";
-    const base = mode === "callback" ? origin : this.deps.localOrigin();
     const identity = await this.identify(entry, authorization, base, scope, fetchFn);
 
     const state = randomBytes(32).toString("base64url");
@@ -470,6 +474,11 @@ export class McpSignInService implements McpSignIn {
     if (row === undefined) return false;
     this.deps.credentials.forget(row);
     return true;
+  }
+
+  signedIn(projectId: string, agentId: string): string[] {
+    const rows = this.deps.repo.listByAgent(projectId, agentId);
+    return rows.filter((row) => !row.ended).map((row) => row.server);
   }
 
   async entriesEdited(projectId: string, agentId: string): Promise<void> {

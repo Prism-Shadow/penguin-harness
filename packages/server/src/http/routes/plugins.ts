@@ -12,6 +12,7 @@ import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Clock, Config, Hmr } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
+import type { McpSignIn } from "@prismshadow/penguin-library-mcp";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
@@ -81,6 +82,7 @@ export class PluginRoutes {
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly pluginModules!: PluginModules;
   @Use() private readonly docsSync!: DocsSync;
+  @Use() private readonly mcpSignIn!: McpSignIn;
   @Bind("PluginRoutes.library") libraryRoutes!: Hono<AppEnv>;
   @Bind("PluginRoutes.agent-plugins") pluginRoutes!: Hono<AppEnv>;
   @Bind("PluginRoutes.agent-hooks") hookRoutes!: Hono<AppEnv>;
@@ -96,6 +98,7 @@ export class PluginRoutes {
       workbenches: pluginUninstallWorkbenches(this.workbenches),
       modules: this.pluginModules,
       docsSync: this.docsSync,
+      mcpSignIn: this.mcpSignIn,
       refuseSystemAgentInstall: (projectId: string, agentId: string) =>
         refuseSystemAgentInstall(this.agentConfig, projectId, agentId),
     };

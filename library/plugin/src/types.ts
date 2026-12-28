@@ -26,7 +26,7 @@ export interface AgentMcpServerItem {
   pluginVersion?: string;
   /** `${KEY}` references of its config that the Agent's vault does not hold (names only); empty = nothing to set up. */
   missingKeys: string[];
-  /** It needs an OAuth sign-in, which this version cannot do: skipped at connect time. */
+  /** It declares an OAuth sign-in and the Agent has none: it gives no tools until the Project owner signs in. */
   signIn: boolean;
 }
 
@@ -927,7 +927,7 @@ export interface PluginMcpServerItem {
   setup: PluginSetupKeyItem[];
   /** The server offers OAuth sign-in (`config.oauth`). */
   oauth: boolean;
-  /** It needs that sign-in — OAuth and no `Authorization` header of its own — which this version cannot do: an Agent skips it. */
+  /** It needs that sign-in — OAuth and no `Authorization` header of its own — so an Agent waits for the Project owner to sign it in. */
   signIn: boolean;
 }
 

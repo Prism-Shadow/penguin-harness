@@ -131,6 +131,8 @@ export abstract class McpSignIn {
   /** Finishes a flow with the address the browser ended on. */
   abstract paste(ref: McpFlowRef, url: string): Promise<McpSignInFlow>;
   abstract signOut(projectId: string, agentId: string, server: string): boolean;
+  /** The names of the servers the Agent has a working credential for, as far as this server knows. */
+  abstract signedIn(projectId: string, agentId: string): string[];
   /** After an edit of the Agent's servers: signs out of those that are gone or moved to another address. */
   abstract entriesEdited(projectId: string, agentId: string): Promise<void>;
   /** This installation's client document, served at `origin`. */
