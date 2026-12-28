@@ -289,6 +289,24 @@ export async function readWorkspaceMarker(dir: string): Promise<string | undefin
   }
 }
 
+/** The Workspace scope of {@link resolveSessionMemory}: undefined in a temporary Workspace. */
+async function resolveWorkspaceMemory(args: {
+  root: string;
+  projectId: string;
+  agentId: string;
+  workspaceDir: string;
+}): Promise<SessionWorkspaceMemory | undefined> {
+  if (await isTemporaryWorkspace(args.root, args.projectId, args.workspaceDir)) return undefined;
+  const identity = await workspaceMemoryIdentity(args.workspaceDir);
+  const dir = await ensureWorkspaceMemoryDir({
+    root: args.root,
+    projectId: args.projectId,
+    agentId: args.agentId,
+    ...identity,
+  });
+  return { key: identity.workspaceKey, dir, index: await readScopeIndex(dir) };
+}
+
 /**
  * Resolves the Memory a Session should run with, creating the scope directories (and their
  * empty `MEMORY.md` indexes) as a side effect. The User scope is always prepared; the Workspace
@@ -308,23 +326,14 @@ export async function resolveSessionMemory(args: {
 }): Promise<SessionMemory | null> {
   if (!args.enabled) return null;
   try {
-    const userDir = await ensureUserMemoryDir(args.root, args.projectId, args.agentId);
-    const userIndex = await readScopeIndex(userDir);
-    if (await isTemporaryWorkspace(args.root, args.projectId, args.workspaceDir)) {
-      return { userDir, userIndex };
-    }
-    const identity = await workspaceMemoryIdentity(args.workspaceDir);
-    const dir = await ensureWorkspaceMemoryDir({
-      root: args.root,
-      projectId: args.projectId,
-      agentId: args.agentId,
-      ...identity,
-    });
-    return {
-      userDir,
-      userIndex,
-      workspace: { key: identity.workspaceKey, dir, index: await readScopeIndex(dir) },
-    };
+    const [user, workspace] = await Promise.all([
+      ensureUserMemoryDir(args.root, args.projectId, args.agentId).then(async (userDir) => ({
+        userDir,
+        userIndex: await readScopeIndex(userDir),
+      })),
+      resolveWorkspaceMemory(args),
+    ]);
+    return { ...user, ...(workspace !== undefined ? { workspace } : {}) };
   } catch {
     return null;
   }

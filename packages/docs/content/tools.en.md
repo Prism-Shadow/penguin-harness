@@ -337,7 +337,7 @@ A background subagent's lifecycle is independent of the call that launched it:
 | Session type | Cap | Eviction |
 | --- | --- | --- |
 | Command sessions | 64 | When full, an exited session is evicted first; otherwise the least recently used session is killed and evicted |
-| Subagent sessions | 8 | Only completed sessions are evicted, never a running one; when there is no room, spawning is rejected |
+| Subagent sessions | 8 | Only completed sessions are evicted, the least recently used first, never a running one; when there is no room, spawning is rejected |
 
 ## Approval
 

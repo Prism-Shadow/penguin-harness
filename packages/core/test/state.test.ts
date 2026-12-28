@@ -182,6 +182,26 @@ describe("loadAgentState", () => {
     expect(second.systemConfig.tools).toEqual(first.systemConfig.tools);
   });
 
+  it("reads an edit the file's size and timestamps do not show", async () => {
+    await loadAgentState({ init: {} });
+    const file = systemConfigPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const text = await fs.readFile(file, "utf8");
+    const withMaxTurns = (n: number): string => text.replace(/^max_turns: .*$/m, `max_turns: ${n}`);
+    await fs.writeFile(file, withMaxTurns(11));
+    expect((await loadAgentState()).systemConfig.max_turns).toBe(11);
+    const { atime, mtime } = await fs.stat(file);
+    await fs.writeFile(file, withMaxTurns(22));
+    await fs.utimes(file, atime, mtime);
+    expect((await loadAgentState()).systemConfig.max_turns).toBe(22);
+  });
+
+  it("gives each load a State of its own: a change to one does not reach the next", async () => {
+    const first = await loadAgentState({ init: {} });
+    const loaded = await loadAgentState();
+    loaded.systemConfig.tools!.builtin!.length = 0;
+    expect((await loadAgentState()).systemConfig.tools).toEqual(first.systemConfig.tools);
+  });
+
   it("respects custom agentId / projectId", async () => {
     const state = await loadAgentState({ init: {}, agentId: "agent_x", projectId: "proj_y" });
     expect(state.agentId).toBe("agent_x");

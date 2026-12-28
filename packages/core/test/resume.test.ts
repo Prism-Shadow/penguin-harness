@@ -43,7 +43,12 @@ import {
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp/records";
 import { GenerativeModel, groupHistoryToUniMessages } from "../src/llm/index.js";
 import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
-import { agentsMdPath, systemConfigPath, tracesDir } from "../src/state/paths.js";
+import {
+  agentsMdPath,
+  projectConfigPath,
+  systemConfigPath,
+  tracesDir,
+} from "../src/state/paths.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
 
@@ -193,6 +198,31 @@ describe("agent.resumeSession", () => {
     const again = await agent.resumeSession({ sessionId: SID });
     again.dispose();
     expect((await readTrace(file)).length).toBe(closed.length);
+  });
+
+  it("a resume that fails leaves an interrupted compaction's Trace as it was", async () => {
+    const agent = await createAgent({});
+    const file = await writeTraceFile(tmpRoot, SID, [
+      metaFor(SID, workspace),
+      userText("q1"),
+      requestBegin(),
+      assistantText("a1"),
+      tokenUsage(usage(150), usage(150)),
+      requestEnd("completed"),
+      compactionBegin({ reason: "context", mode: "summarize", context: 150, turns: 1 }),
+      userText("COMPACT NOW"),
+    ]);
+    const before = await fs.readFile(file, "utf8");
+    const configPath = projectConfigPath(tmpRoot, "default_project");
+    const config = await fs.readFile(configPath, "utf8");
+    await fs.writeFile(configPath, "not [ toml", "utf8");
+    await expect(agent.resumeSession({ sessionId: SID })).rejects.toThrow();
+    expect(await fs.readFile(file, "utf8")).toBe(before);
+
+    // Repaired, the same resume succeeds and closes the span.
+    await fs.writeFile(configPath, config, "utf8");
+    (await agent.resumeSession({ sessionId: SID })).dispose();
+    expect((await readTrace(file)).at(-1)!.payload).toMatchObject({ type: "compaction_end" });
   });
 
   it("does not write pairing placeholders to the trace file (resume is side-effect free)", async () => {
