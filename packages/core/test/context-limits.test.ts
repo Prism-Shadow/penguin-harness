@@ -81,6 +81,22 @@ describe("approximateMessagesTokens", () => {
     expect(approximateMessagesTokens([big])).toBeGreaterThanOrEqual(30_000);
   });
 
+  it("leaves a provider's signatures out: they are no text the model reads", () => {
+    const thinking = (fidelity?: Record<string, unknown>) =>
+      ({
+        type: "model_msg",
+        payload: {
+          type: "thinking",
+          role: "assistant",
+          thinking: "hm",
+          ...(fidelity && { fidelity }),
+        },
+      }) as unknown as AmspRecord;
+    expect(approximateMessagesTokens([thinking({ signature: "s".repeat(12_000) })])).toBe(
+      approximateMessagesTokens([thinking()]),
+    );
+  });
+
   it("gives image payloads a flat allowance instead of counting data-URI characters", () => {
     const image = {
       type: "model_msg",
