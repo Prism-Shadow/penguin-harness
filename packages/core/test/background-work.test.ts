@@ -184,7 +184,7 @@ describe("listing background work", () => {
     const labels = () => env.listBackgroundWork().map((w) => w.label);
     await runTool(env, "exec_command", {
       description: "Serve the report",
-      cmd: "cd site && python3 -m http.server",
+      cmd: "sleep 30",
       run_in_background: true,
     });
     const text = await runTool(env, "run_subagent", {
