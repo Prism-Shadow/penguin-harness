@@ -6,6 +6,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { MIGRATIONS } from "../src/migrations/index.js";
 import { SCHEMA_SQL } from "../src/schema.js";
+import { SCHEMA_0_2_23 } from "./schema-0.2.23.js";
 
 export const sqlite = process.getBuiltinModule("node:sqlite");
 
@@ -242,6 +243,14 @@ export function openMachinesColumns(): DatabaseSync {
   const db = openFresh();
   dropBrowserExtensions(db);
   stampThrough(db, "2026-09-23-machines-columns");
+  return db;
+}
+
+/** The database a running 0.2.23 server holds open, which is what a hot update finds. */
+export function open0223(): DatabaseSync {
+  const db = new sqlite.DatabaseSync(":memory:");
+  db.exec(SCHEMA_0_2_23);
+  stampThrough(db, "2026-12-09-usage-records-modalities");
   return db;
 }
 
