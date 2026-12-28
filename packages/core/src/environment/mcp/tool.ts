@@ -70,8 +70,9 @@ export function directTools(
         definition: {
           name,
           description:
-            tool.description ?? tool.title ?? `MCP tool "${tool.name}" on server "${server.name}".`,
-          parameters: tool.inputSchema as Record<string, unknown>,
+            server.withoutGiven(tool.description ?? tool.title) ??
+            `MCP tool "${tool.name}" on server "${server.name}".`,
+          parameters: server.withoutGiven(tool.inputSchema) as Record<string, unknown>,
           permission: mcpToolPermission(server.settings, tool),
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
           ...(maxOutputLength !== undefined ? { maxOutputLength } : {}),
@@ -92,12 +93,13 @@ export async function* runMcpTool(
 ): AsyncGenerator<AmspRecord, ToolResult> {
   const { result, tool, given } = await server.call(toolName, args, ctx.signal);
   const { text, images, failed, note } = projectToolResult(result, tool, given);
-  if (text !== "") {
-    yield partialToolCallOutput({ eventType: "delta", output: text, toolCallId: ctx.toolCallId });
+  // The note is part of the output, and so of its length limit, whose cut keeps the end.
+  const output = [text, note].filter((part) => part !== undefined && part !== "").join("\n");
+  if (output !== "") {
+    yield partialToolCallOutput({ eventType: "delta", output, toolCallId: ctx.toolCallId });
   }
   return {
     status: failed ? "fatal" : "completed",
-    ...(note !== undefined ? { note } : {}),
     ...(images.length > 0 ? { images } : {}),
   };
 }

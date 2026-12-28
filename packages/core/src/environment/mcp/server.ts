@@ -22,7 +22,14 @@ import {
   wantsSignIn,
   wasNotRun,
 } from "./errors.js";
-import { describeError, redact, redactError, vaultValues, type GivenValue } from "./redaction.js";
+import {
+  describeError,
+  redact,
+  redactError,
+  redactStrings,
+  vaultValues,
+  type GivenValue,
+} from "./redaction.js";
 import { createTransport, type McpSpawnOptions } from "./transport.js";
 
 /**
@@ -152,6 +159,11 @@ export class McpServerClient {
       onUnauthorized: (challenge) => auth.onUnauthorized(challenge),
       onInsufficientScope: (challenge) => auth.onInsufficientScope?.(challenge),
     };
+  }
+
+  /** What the server sent as part of a tool's definition, without the values it was given; the very object when it holds none. */
+  withoutGiven<T>(definition: T): T {
+    return redactStrings(definition, this.given());
   }
 
   /** What the server was given, for cleaning its answers. */
