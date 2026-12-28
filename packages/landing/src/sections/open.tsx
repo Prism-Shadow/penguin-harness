@@ -94,7 +94,7 @@ export function Open() {
         <div className={RULE}>
           <h3 className={TITLE}>{T.models.title}</h3>
           <OneAgent />
-          <div className="mt-6 grid gap-x-12 gap-y-8 sm:grid-cols-2">
+          <div className="mt-6 grid gap-x-12 gap-y-8 sm:grid-cols-[3fr_2fr]">
             {HALVES.map(({ id, href }) => {
               const half = T.models[id];
               return (
