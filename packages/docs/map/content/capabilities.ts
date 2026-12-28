@@ -2031,38 +2031,62 @@ const sidebar: MapNodeInput[] = [
   ),
 ];
 
-/** Not built yet: drawn dashed, and only with the "Planned" switch on. */
-/** The multimodal tools: each has a box of its own on the page, in this order. */
-const tool = (command: string, title: Text, line: Text, rest: Rest = {}): MapNodeInput =>
-  part(`multimodal/${command}`, title, line, {
-    weight: 1,
-    links: [doc("skills", "插件与 Skill", "Plugins and Skills")],
-    ...rest,
-    code: [
-      at(
-        "plugins/multimodal-tools/src/operations.ts",
-        `命令：penguin tools ${command}`,
-        `Command: penguin tools ${command}`,
-        "OPERATIONS",
-      ),
-    ],
-  });
-
-const multimodal: MapNodeInput[] = [
+const tools: MapNodeInput[] = [
   group(
     "tools",
-    t("多模态", "Tools"),
-    t("能搜、能看、能画、能说。", "It can search, see, draw and speak."),
+    t("工具", "Tools"),
+    t("能搜，也能看、画、说。", "It can search, see, draw and speak."),
+  ),
+  capability(
+    "search",
+    "tools",
+    t("搜索", "Search"),
+    t("联网搜索，答案附来源", "Answers with sources"),
+    {
+      more: t(
+        "让 Agent 上网查资料，或者读一个网页。搜索由你选的一个模型来做，聊天用的模型自己不必会联网。",
+        "Have an Agent look something up or read a web page. A model of your choice does the searching, so the one you chat with need not go online itself.",
+      ),
+      caution: t("每次搜索都单独计费。", "Each search is billed on its own."),
+      begin: [
+        t(
+          "打开「模型库」的「默认模型设置」，给搜索选一个模型。",
+          "Open Models, then Default model settings, and pick a model for search.",
+        ),
+        t("在对话里说「搜一下今天的新闻」。", "Ask in a chat: Search today's news."),
+      ],
+      wires: ["command:tools search", "command:tools fetch"],
+      code: [
+        at(
+          "plugins/multimodal-tools/src/operations.ts",
+          "搜索和读网页的定义",
+          "Defines search and fetch",
+          "OPERATIONS",
+        ),
+        at(
+          "plugins/multimodal-tools/src/accepts.ts",
+          "哪些模型能搜索",
+          "Which models can search",
+          "ACCEPTS",
+        ),
+        at(
+          "plugins/multimodal-tools/skills/deep-research/SKILL.md",
+          "多次搜索，写成带来源的报告",
+          "Many searches, one report with its sources",
+        ),
+      ],
+      links: [doc("models", "模型与供应商", "Models and providers")],
+    },
   ),
   capability(
     "multimodal",
     "tools",
-    t("多模态工具", "Multimodal tools"),
-    t("能搜、能看、能画、能说", "Search, see, draw, speak"),
+    t("多模态", "Multimodal"),
+    t("看图、画图、视频和语音", "Images, video, speech"),
     {
       more: t(
-        "聊天用的模型不一定会画图或联网。这组工具让它把这样的事交给另一个模型：每件事可以单独选一个，密钥和费用仍归同一个 Project。\n\n生成的图片、视频和语音随对话保存，也可以在「图像工作室」里直接画。",
-        "The model you chat with may not draw or go online. These tools let it hand such a job to another model: choose one for each job, with the keys and the bill in the same Project.\n\nThe images, videos and speech it makes are kept with the conversation. You can also draw directly in Image Studio.",
+        "聊天用的模型不一定会看图或画图。这组工具让它把这样的事交给擅长的模型：看图、画图、做视频、朗读和转写录音，每件事可以单独选一个。\n\n生成的文件随对话保存，也可以在「图像工作室」里直接画。",
+        "The model you chat with may not see or draw. These tools let it hand such a job to one that can: reading images, drawing, video, speech and transcripts, with a model of your choice for each.\n\nWhat they make is kept with the conversation. You can also draw directly in Image Studio.",
       ),
       caution: t(
         "每次使用都单独计费，图片和视频通常比文字贵得多。",
@@ -2074,46 +2098,24 @@ const multimodal: MapNodeInput[] = [
           "Open Models, then Default model settings, and pick a model for each tool you want.",
         ),
         t(
-          "在对话里直接说，比如「搜一下今天的新闻」或「画一只企鹅」。",
-          "Just ask in a chat: Search today's news, or Draw a penguin.",
+          "在对话里直接说，比如「画一只企鹅」。",
+          "Just ask in a chat, for example: Draw a penguin.",
         ),
       ],
-      wires: ["command:tools"],
+      wires: ["i2t", "t2i", "t2v", "t2s", "s2t", "t2t", "list", "status", "cancel"].map(
+        (name) => `command:tools ${name}`,
+      ),
       code: [
         at("plugins/multimodal-tools/src/tools.ts", "执行每个工具", "Runs each tool"),
-        at(
-          "library/model/src/tool-model-bindings.ts",
-          "每个工具用哪个模型",
-          "Which model each tool uses",
-        ),
+        at("plugins/multimodal-tools/src/runs.ts", "保存每次运行和结果", "Keeps each run"),
+        at("plugins/multimodal-tools/workbenches/images/index.ts", "图像工作室", "Image Studio"),
       ],
       links: [doc("models", "模型与供应商", "Models and providers")],
     },
   ),
-  tool("search", t("搜索网页", "Search"), t("结果附来源", "With sources")),
-  tool("fetch", t("读取网页", "Fetch"), t("网页转文字", "Page to text")),
-  tool("i2t", t("看懂图片", "Vision"), t("图生文", "Image to text")),
-  tool("t2i", t("生成图片", "Image"), t("文生图", "Text to image"), {
-    more: t(
-      "可以带上至多 8 张参考图，让它照着画。",
-      "Add up to 8 reference images for it to work from.",
-    ),
-  }),
-  tool("t2v", t("生成视频", "Video"), t("文生视频", "Text to video"), {
-    more: t(
-      "可以带上至多 8 张参考图。耗时长的会在后台继续，凭任务编号取回。",
-      "Add up to 8 reference images. A long one goes on in the background and is fetched by its run id.",
-    ),
-  }),
-  tool("t2s", t("合成语音", "Speech"), t("文字转语音", "Text to speech"), {
-    more: t("对话里的「朗读」用的也是它。", "Reading a reply aloud in a chat uses it too."),
-  }),
-  tool("s2t", t("转写录音", "Transcribe"), t("语音转文字", "Speech to text"), {
-    more: t("对话里的语音输入用的也是它。", "Voice input in a chat uses it too."),
-  }),
-  tool("t2t", t("生成文字", "Writing"), t("交给另一个模型写", "By another AI")),
 ];
 
+/** Not built yet. */
 const planned = (id: string, title: Text, line: Text, why: Text): MapNodeInput =>
   part(id, title, line, { status: "planned", more: why });
 
@@ -2174,6 +2176,6 @@ export const nodes: MapNodeInput[] = [
   ...manage,
   ...core,
   ...sidebar,
-  ...multimodal,
+  ...tools,
   ...ideas,
 ];

@@ -7,13 +7,22 @@ import type { DocumentRef, MapNodeInput, Reader, Text } from "../src/types";
  */
 
 type Written = Extract<MapNodeInput, { source?: undefined }>;
-type Footprint = Required<Pick<Written, "owns" | "usage" | "documents">>;
+type Footprint = Required<Pick<Written, "owns" | "usage" | "guides" | "documents">>;
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
 const under = (folder: string, ...names: string[]): string[] =>
   names.map((name) => `${folder}/${name}`);
 
+const DEV = ".agents/skills/penguin-harness-dev/reference/components";
+const USE = "plugins/agent-development/skills/penguin-orchestration/reference";
+
+/** The reference for the coding agents that change it, and what an Agent reads to use it. */
+const guides = (component: string, agent: DocumentRef = `${USE}/${component}.md`) => ({
+  developer: `${DEV}/${component}.md`,
+  agent,
+});
+/** What else is written, by who reads it. */
 const documents = (
   person: DocumentRef[],
   agent: DocumentRef[],
@@ -34,7 +43,6 @@ const DIALOGS = "library/project/src/web/projects/project-dialogs";
 const SETTING = "library/setting/src";
 const WORKSPACE = "library/workspace/src";
 
-const ORCHESTRATION = "plugins/agent-development/skills/penguin-orchestration/SKILL.md";
 const CONFIG = "plugins/agent-development/skills/penguin-config/SKILL.md";
 const PLUGIN = "plugins/agent-development/skills/penguin-plugin/SKILL.md";
 const LAYOUT = ".agents/skills/penguin-harness-frontend/reference/product-layout.md";
@@ -114,9 +122,10 @@ export const footprints: Record<string, Footprint> = {
       ),
       `${UI}/chat`,
     ],
+    guides: guides("chat"),
     documents: documents(
       ["chat", "goal-mode", "cli#penguin chat", "cli#penguin run"],
-      [`${ORCHESTRATION}#Run a conversation in the background and steer it mid-flight`],
+      [],
       [
         `${LAYOUT}#Replying while the answer is still arriving`,
         "packages/ui/README.md#Chat Markdown",
@@ -136,9 +145,10 @@ export const footprints: Record<string, Footprint> = {
       `${WEB}/lib/a2ui-drafts.ts`,
       `${CLI}/a2ui-stream.ts`,
     ],
+    guides: guides("a2ui", "skill:a2ui/a2ui"),
     documents: documents(
       ["chat#Rich output blocks"],
-      ["skill:a2ui/a2ui"],
+      [],
       ["packages/a2ui/README.md", "packages/ui/README.md#A2UI in a reply"],
     ),
   },
@@ -178,6 +188,7 @@ export const footprints: Record<string, Footprint> = {
       ),
       ...under(UI, "feedback/away-cover", "machines"),
     ],
+    guides: guides("machines"),
     documents: documents(
       [
         "security#Manage remote machines over ssh",
@@ -234,6 +245,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(`${SETTING}/web`, "company-mode-write.ts", "company-section.tsx"),
       `${UI}/chat/channel-bubble`,
     ],
+    guides: guides("project"),
     documents: documents(
       [
         "web-app#Projects and members",
@@ -300,6 +312,7 @@ export const footprints: Record<string, Footprint> = {
         "default-agent.ts",
       ),
     ],
+    guides: guides("agent"),
     documents: documents(
       [
         "agents",
@@ -315,7 +328,6 @@ export const footprints: Record<string, Footprint> = {
       ],
       [
         "plugins/agent-development/skills/agent-initialization/SKILL.md",
-        `${ORCHESTRATION}#Create an agent and say hello`,
         `${CONFIG}#Vault (per-agent secrets)`,
         "plugins/agent-development/skills/penguin-sdk/SKILL.md#The API path",
         "skill:skill-porting/agent-porting",
@@ -356,6 +368,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(`${SETTING}/web`, "lib/sandbox-backend-prompt.ts", "sandbox-backend-prompt.tsx"),
       `${DESKTOP}/folder-access.ts`,
     ],
+    guides: guides("workspace"),
     documents: documents(
       [
         "concepts#Workspace",
@@ -451,6 +464,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(`${CLI}/commands`, "log.ts", "ls.ts", "session.ts"),
       ...under(UI, "charts/token-donut", "icons/activity-icon", "shell/session-row"),
     ],
+    guides: guides("session"),
     documents: documents(
       [
         "chat#Organize the conversation list",
@@ -461,11 +475,7 @@ export const footprints: Record<string, Footprint> = {
         "sessions-and-traces",
         "cli#penguin session",
       ],
-      [
-        "plugins/trace-lookup/skills/trace-lookup/SKILL.md",
-        `${ORCHESTRATION}#Yesterday's or this week's sessions, with their latest replies`,
-        `${ORCHESTRATION}#Summarize this week's history in a new session`,
-      ],
+      ["plugins/trace-lookup/skills/trace-lookup/SKILL.md"],
       ["packages/docs/decisions/issue-293-session-fork.md", "rfcs/PRFC-0015-agent-state.md"],
     ),
   },
@@ -526,6 +536,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(CLI, "model-readiness.ts", "switch-model-command.ts", "thinking-command.ts"),
       ...under(UI, "chat/model-select", "models"),
     ],
+    guides: guides("model", CONFIG),
     documents: documents(
       [
         "models",
@@ -548,18 +559,31 @@ export const footprints: Record<string, Footprint> = {
     ),
   },
 
+  search: {
+    usage: {
+      person: t("在对话里说「搜一下…」", "Ask in a chat: search for …"),
+      agent: t("penguin tools search", "penguin tools search"),
+    },
+    // One plugin does both, in the same files: they are counted once, with `multimodal`.
+    owns: [],
+    guides: guides("search", "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md"),
+    documents: documents(
+      ["models#Set the default model"],
+      ["plugins/multimodal-tools/skills/deep-research/SKILL.md"],
+      [],
+    ),
+  },
+
   multimodal: {
     usage: {
       person: t("应用中心 → 图像工作室", "App Center → Image Studio"),
-      agent: t("penguin tools search", "penguin tools search"),
+      agent: t("penguin tools t2i", "penguin tools t2i"),
     },
     owns: ["plugins/multimodal-tools"],
+    guides: guides("multimodal", "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md"),
     documents: documents(
-      ["models#Set the proxy vision model"],
-      [
-        "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md",
-        "plugins/multimodal-tools/skills/deep-research/SKILL.md",
-      ],
+      ["models#Set the default model", "models#Set the proxy vision model"],
+      [],
       ["plugins/multimodal-tools/README.md"],
     ),
   },
@@ -629,6 +653,7 @@ export const footprints: Record<string, Footprint> = {
       ),
       "library/http/src/plugin-ports.ts",
     ],
+    guides: guides("plugins"),
     documents: documents(
       ["skills", "agents#Plugins tab", "plugins", "configuration#Plugins", "cli#penguin plugin"],
       [
@@ -700,6 +725,7 @@ export const footprints: Record<string, Footprint> = {
       ),
       ...under(UI, "icons/app-tile-icon", "shell/app-row", "shell/app-window"),
     ],
+    guides: guides("app-center"),
     documents: documents(
       ["web-app#The App Center", "agents#Workbenches", "skills#Workbench plugins"],
       [`${PLUGIN}#Build an app: a plugin package with a workbench`, `${PLUGIN}#The App Center`],
@@ -726,11 +752,8 @@ export const footprints: Record<string, Footprint> = {
       `${SERVER}/services/usage-service.ts`,
       `${WEB}/lib/usage-controls.ts`,
     ],
-    documents: documents(
-      ["usage", "cli#penguin cost"],
-      [`${ORCHESTRATION}#Summarize each agent's costs in a new session`],
-      [],
-    ),
+    guides: guides("cost"),
+    documents: documents(["usage", "cli#penguin cost"], [], []),
   },
 
   resources: {
@@ -739,12 +762,10 @@ export const footprints: Record<string, Footprint> = {
       agent: t("Skill task-manager；penguin storage", "Skill task-manager; penguin storage"),
     },
     owns: under("plugins", "backup", "storage", "task-manager"),
+    guides: guides("resources", "plugins/task-manager/skills/task-manager/SKILL.md"),
     documents: documents(
       ["settings#Storage", "cli#penguin storage", "cli#penguin backup"],
-      [
-        "plugins/storage/skills/storage/SKILL.md",
-        "plugins/task-manager/skills/task-manager/SKILL.md",
-      ],
+      ["plugins/storage/skills/storage/SKILL.md"],
       [],
     ),
   },
@@ -777,6 +798,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(WEB, "api/workspace-files.ts", "lib/text-preview.ts", "lib/workspace-tree.ts"),
       ...under(UI, "content/workspace-file-editor", "files"),
     ],
+    guides: guides("file-browser"),
     documents: documents(["files"], [], []),
   },
 
@@ -799,6 +821,7 @@ export const footprints: Record<string, Footprint> = {
         "terminal-machines.ts",
       ),
     ],
+    guides: guides("terminal"),
     documents: documents(["chat#Use a terminal"], [], []),
   },
 
@@ -824,9 +847,10 @@ export const footprints: Record<string, Footprint> = {
       "library/agent/src/web/agents/schedules-tab.tsx",
       `${SERVER}/http/routes/schedules.ts`,
     ],
+    guides: guides("trigger"),
     documents: documents(
       ["schedules", "agents#Schedules tab", "configuration#Schedules", "cli#penguin schedule"],
-      [`${ORCHESTRATION}#Set up a scheduled task for the current agent`],
+      [],
       [],
     ),
   },
@@ -844,11 +868,8 @@ export const footprints: Record<string, Footprint> = {
       ...under(DESKTOP, "builtin-browser-rules.ts", "builtin-browser.ts"),
       ...under(`${UI}/feedback`, "agent-cursor", "driving-shield"),
     ],
-    documents: documents(
-      ["builtin-browser", "cli#penguin browser"],
-      ["plugins/browser-automation/skills/browser-automation/SKILL.md"],
-      [],
-    ),
+    guides: guides("browser", "plugins/browser-automation/skills/browser-automation/SKILL.md"),
+    documents: documents(["builtin-browser", "cli#penguin browser"], [], []),
   },
 
   world: {
@@ -857,6 +878,7 @@ export const footprints: Record<string, Footprint> = {
       agent: null,
     },
     owns: ["library/messaging", `${SERVER}/runtime/messaging`],
+    guides: guides("world"),
     documents: documents(["remote-control"], [], []),
   },
 };
