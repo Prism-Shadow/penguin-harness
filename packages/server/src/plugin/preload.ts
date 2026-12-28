@@ -6,6 +6,7 @@ import {
   packageEntry,
   parsePackageJson,
   useInstalledPluginPrefix,
+  useLibraryHost,
 } from "@prismshadow/penguin-core";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import {
@@ -48,7 +49,8 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
   if (outside) throw new Error(`Use a temporary directory outside the reach of ${outside}`);
   // Install the author's bytes, not a repack or a link into their checkout.
   const { version } = await new NpmPluginPackages().installTarball(root, file, name);
-  const dir = installedPackageDir(pluginsPrefix(root), name);
+  const prefix = pluginsPrefix(root);
+  const dir = installedPackageDir(prefix, name);
   const resolved = packageEntry(dir);
   const entry = resolved ? path.relative(dir, resolved) : "package.json";
   const warnings: string[] = [];
@@ -59,8 +61,9 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
   if (!admitted.ok) throw new Error(`${entry}: ${admitted.reason}${diagnostics}`);
   const entries: string[] = [];
   if (library) {
-    // The trial child resolves ${PLUGIN_ROOT} from its own installation, just as at server boot.
-    useInstalledPluginPrefix(pluginsPrefix(root));
+    // The trial prefix is the entire library: a shipped namesake must not win ${PLUGIN_ROOT}.
+    useLibraryHost(prefix);
+    useInstalledPluginPrefix(prefix);
     const { projectId, agentId, systemConfig } = await loadAgentState({
       root,
       projectId: "trial",
