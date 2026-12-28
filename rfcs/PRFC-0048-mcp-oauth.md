@@ -24,7 +24,7 @@ The vault is also the wrong place for such tokens. Its values reach the Agent's 
 
 ### Signing in
 
-The owner adds a server by its URL. The server answers `401`, and the Agent's MCP settings show **Sign in**. The dialog names the host where the owner will be asked to approve, then opens that page in the browser. After approval the browser returns to PenguinHarness and the server shows as connected. An on-demand server ([PRFC-0047](https://github.com/Prism-Shadow/penguin-harness/pull/2034)) works from the next call, a direct one from the next model context.
+The owner adds a server by its URL. The server answers `401`, and the Agent's MCP settings show **Sign in**. The dialog names the host where the owner will be asked to approve, then opens that page in the browser. After approval the browser returns to PenguinHarness and the server shows **Signed in**. An on-demand server ([PRFC-0047](https://github.com/Prism-Shadow/penguin-harness/pull/2034)) works from the next call, a direct one from the next model context.
 
 When the browser can't be sent back (a plain-HTTP address in the local network, a remote machine, the CLI), the owner copies the full address of the page where the browser ended up and pastes it into the dialog or the terminal.
 
@@ -34,10 +34,12 @@ The same is available as `penguin agent mcp ls`, `login` and `logout`, for an ow
 
 | State | Meaning | What to do |
 | --- | --- | --- |
-| Connected | The credential works | Nothing |
-| Sign in | No credential for this address | Sign in |
+| Signed in | There is a credential, and it works as far as is known. Nothing is asked of the server to find out | Nothing |
+| Sign in | The server asks for a sign-in, or the entry declares one, and there is no credential for this address | Sign in |
 | Sign in again | The grant was revoked or has expired, or the sign-in service no longer accepts this client | Sign in |
 | Could not check | The server or its sign-in service did not answer | Wait or retry; the credential is kept |
+| Not needed | The server answered without a sign-in, or the entry has its own `Authorization` header | Nothing |
+| Not checked yet | Nobody has asked the server yet, or a vault key that the entry refers to is missing | Nothing, or add the key |
 
 If a tool needs more rights than were granted, only that call fails. The server stays connected, and the owner is offered **Grant more access**.
 
@@ -54,9 +56,9 @@ The `oauth` block is optional and holds only overrides: client id and secret, sc
 
 ### Where credentials live
 
-Credentials are rows in the PenguinHarness server's database, beside the refresh material of model providers. Each is bound to the Project, the Agent, the entry's name, the entry's canonical URL and the issuer. If any of them changes, the credential no longer applies and the server asks for a sign-in; the token is not sent to the new address. Deleting the Agent or the Project deletes its credentials.
+Credentials are rows in the PenguinHarness server's database, beside the refresh material of model providers. Each is bound to the Project, the Agent, the entry's name, the entry's canonical URL and the issuer. If any of them changes, the credential no longer applies and the server asks for a sign-in; the token is not sent to the new address. Changing the address in the Agent's configuration, or removing the entry, also ends the sign-in for good: the credential is deleted, and changing the address back doesn't restore it. Deleting the Agent or the Project deletes its credentials.
 
-No route returns a token, and none appears in a prompt, a command's environment, a Trace, an export or a log. Access token, refresh token and client secret are redacted from everything an MCP server returns, including the values that were valid before a refresh. The file tools refuse the database.
+No route returns a token, and none appears in a prompt, a command's environment, a Trace, an export or a log. Access token, refresh token and client secret are redacted from everything an MCP server returns. That includes values a refresh or a sign-out has replaced: the last 16 per server, kept in memory and so only until a restart. The file tools refuse the database.
 
 ### The flow
 
@@ -75,8 +77,9 @@ Starting, pasting, polling and signing out require the Project owner and a perso
 | --- | --- |
 | `iss` in the response ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)) | Advertised but absent: refuse. Present: must equal the recorded issuer exactly. On a mismatch the response's error text is not shown |
 | PKCE | Refuse unless the metadata lists `S256`. A missing list counts as no |
-| `resource` ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)) | The metadata may name the entry's URL or a parent path on the same origin. That string is sent unchanged; without metadata, the entry's URL is sent |
-| Every OAuth URL | `https`. Loopback and private addresses only if the entry's own URL is one, checked on the address actually connected to. For an entry with a name, that is the address its server answered from during the sign-in; a separate DNS lookup proves nothing. When a refresh is refused because of that, the server is contacted once more: if it answers from a private address now, that holds for this refresh alone and isn't stored. No redirect to another origin; limits on time and size |
+| `resource` ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)) | The metadata may name the entry's URL or a parent path on the same origin. That string is sent unchanged. Without metadata, the entry's URL is sent; if it contains vault references, only the part up to the last `/` before the first one, so that no vault value leaves |
+| The entry's own URL | `https`, or `http` on a loopback or private address. For an entry with a public `http` address a sign-in is refused, because the token would travel unencrypted |
+| Every OAuth URL | `https`. Loopback and private addresses only if the entry's own URL is one, checked on the address actually connected to; `http` only on such an address, and only if the entry spells out a local address itself. For an entry with a name, that is the address its server answered from during the sign-in; a separate DNS lookup proves nothing. When a refresh is refused because of that, the server is contacted once more: if it answers from a private address now, that holds for this refresh alone and isn't stored. Behind an outbound proxy the proxy resolves the names, so only literal addresses can be judged. No redirect to another origin; limits on time and size |
 | Authorization page | Opened only if `https`, or `http` on loopback |
 | The entry's headers | Sent only to the MCP server's origin, never to a discovery or OAuth URL |
 
@@ -84,7 +87,7 @@ Starting, pasting, polling and signing out require the Project owner and a perso
 
 In this order:
 
-1. The client id configured in the entry. A client secret beside it needs `oauth.issuer` in the entry and is sent to that issuer only. The MCP server names its own authorization server and could name one that collects secrets. Without the issuer the sign-in doesn't start; the message names the issuer that was found and the line to add.
+1. The client id configured in the entry. Without `oauth.issuer` it goes to the issuer that the MCP server names. A client secret beside it needs `oauth.issuer` in the entry and is sent to that issuer only. The MCP server names its own authorization server and could name one that collects secrets. Without the issuer the sign-in doesn't start; the message names the issuer that was found and the line to add.
 2. A [Client ID Metadata Document](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00) that the installation serves itself, if it has a public `https` origin and the authorization server supports such documents and `iss`.
 3. Dynamic Client Registration ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)). The registration is kept per issuer and redirect address, once a sign-in with it has finished. It is dropped when a sign-in with it is never answered, and when no credential uses it after a sign-out. An authorization server that has forgotten the client shows its error to the person only, so nothing else would end the use of a dead registration. MCP 2026-07-28 deprecates this method, but many servers offer nothing else.
 4. Otherwise the owner is asked for a client id.
@@ -93,7 +96,7 @@ An authorization server that doesn't support `iss` could be confused with anothe
 
 ### Scopes
 
-The entry's own scopes win if set, because a person wrote them. Otherwise the scopes named in the server's challenge are requested, and otherwise those its metadata lists. `offline_access` is added when the authorization server advertises it. **Grant more access** requests the union of the scopes requested so far and those the failed call needs, so nothing already granted is lost.
+The entry's own scopes win if set, because a person wrote them. Otherwise the scopes named in the server's challenge are requested, and otherwise those its metadata lists. `offline_access` is added when the authorization server advertises it and at least one other scope is known; with none, the request names no scope at all. **Grant more access** adds the scopes granted so far and those the failed call needs, so nothing already granted is lost.
 
 ### Using and refreshing a token
 
@@ -103,9 +106,8 @@ A Session asks the host for the current token before each request and reports a 
 - runs one refresh per credential at a time and reads the stored credential again first, so that a token somebody else has just renewed is used;
 - saves the new tokens before they are used, and only if the stored version is still the one it started from. It checks that the database takes writes before it sends the request. If the database fails while the answer is on its way, the new tokens are used from memory and stored as soon as it works again;
 - never cancels a refresh because its caller has gone, since the old refresh token may already be spent; only the request's own time limit ends it;
-- ends the sign-in and drops its tokens only on `invalid_grant`. On `invalid_client` or `unauthorized_client` it tries once more with the client id and secret the entry has now. If that is refused too, the server shows **Sign in again** but the tokens stay, and a later request tries again, at most once a minute. A new sign-in replaces the credential and the registration. A network error, a timeout or a server error is temporary and keeps the credential.
-
-A new sign-in is also needed when a token without a refresh token expires, and when the server refuses a token that has just been renewed.
+- ends the sign-in and drops its tokens in four cases: the refresh is answered with `invalid_grant`; a token without a refresh token has expired; the server answers `401` to a token without a refresh token; the server answers `401` to a token that was renewed less than 60 seconds ago. Then the owner has to sign in again;
+- keeps the tokens when the client is refused. On `invalid_client` or `unauthorized_client` it tries once more with the client id and secret the entry has now. If that is refused too, the server shows **Sign in again** but the tokens stay, and a later request tries again, at most once a minute. A new sign-in replaces the credential and the registration. A network error, a timeout or a server error is temporary and keeps the credential.
 
 An on-demand server is used as whoever is signed in at that moment. After a sign-in the next search or call works in the same model context, and the tool list the model was given stays the same. After a sign-out, or a sign-in with another account, the tools the earlier account was offered are no longer found. A connection belongs to the account it was opened with: a call that is under way when the sign-in changes isn't sent again as somebody else, but fails and says that it may have taken effect.
 
@@ -136,7 +138,8 @@ All against a local fake authorization server:
 - Ten Sessions, and two generations of the platform, cause one refresh. A temporary failure keeps the credential, `invalid_grant` doesn't. `invalid_client` keeps the tokens and asks for a sign-in.
 - After a change of URL or issuer the server at the new address receives no token.
 - A member, the local API token and a Session are refused at every sign-in route.
-- Metadata that points to a private address, directly, by DNS or by redirect, is not fetched.
+- Metadata that points to a private address, directly, by redirect or, without an outbound proxy, by DNS, is not fetched.
+- A sign-in for an entry with a public `http` address doesn't start.
 - A `403 insufficient_scope` fails one call and leaves the others working.
 - No token appears in a Trace, an export, a prompt, a command's environment, an API answer or a log, even if the MCP server echoes it.
 
@@ -151,15 +154,15 @@ An Agent can be steered by text it reads. What it was never given it can't pass 
 
 ### A credential speaks only to the server it was issued for
 
-> A stored credential is sent only while the entry has the URL and issuer [recorded at sign-in](#where-credentials-live); any change makes the server ask again.
+> A stored credential is sent only while the entry has the URL [recorded at sign-in](#where-credentials-live) and, if it names an issuer, the recorded issuer; any other URL or issuer makes the server ask again.
 
-Members, plugins and the Agent itself can edit an entry. Without this binding, changing a URL would be enough to collect a token.
+Members, plugins and the Agent itself can edit an entry. Without this binding, changing a URL would be enough to collect a token. An entry without `oauth.issuer` accepts the issuer that its server names at the sign-in, and a configured client id is sent there. A client secret never is.
 
 ### Sign-in is a person's act
 
-> [Starting, finishing and ending a sign-in](#the-flow) takes the Project owner as a person, never an Agent, a Session, a plugin or the local API token.
+> [Starting and finishing a sign-in](#the-flow) takes the Project owner as a person, never an Agent, a Session, a plugin or the local API token.
 
-A sign-in decides as whom the Agent acts. That choice must not fall to the Agent.
+A sign-in decides as whom the Agent acts. That choice must not fall to the Agent. Ending one is not protected in this way. The sign-out itself takes the owner, but anyone who may edit the Agent's configuration ends the sign-in for good by changing the server's address or removing the entry, because a token must not go to another address. How a shell can get past this rule is under [Drawbacks](#drawbacks).
 
 ### A lost credential costs one server
 
@@ -170,7 +173,8 @@ Sessions run on schedules and for other people, with nobody there to answer.
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-- **An unconfined shell is an administrator.** The sandbox is off by default. A command that can read the data root can read the database, tokens included, and can also exchange the local API token for a session that counts as a person's. This design gives the Agent no way to the tokens; only the sandbox takes away the ways a shell has anyway.
+- **A shell can get at the tokens.** A command that can read the data root can read the database, tokens included. A command also holds the local API token and can exchange it for a session that counts as a person's. The sandbox is off by default, and its factory presets don't take these ways away: on Linux and macOS they limit writes but not reads, the data root gets no special treatment, and the network is open ([PRFC-0009](./PRFC-0009-sandbox.md#default-presets)). It takes both of these: masked paths over the data root, and a network that doesn't reach the server. `none` is such a network; `local` still reaches a server on the same machine. Masking the whole data root also hides the Session's scratchpad in it.
+- **Behind an outbound proxy, names are not judged.** The proxy resolves them, so a server's metadata can name a host that the proxy finds in a private network. Only literal private addresses are refused there.
 - **One identity per Agent.** For mail or documents, members may not expect to act as the owner.
 - **An approval link can be passed on.** Whoever approves it lends their identity to the Agent of the owner who sent it. The authorization page and the callback page say what is being approved; nothing technical prevents it.
 - **Pasting an address is clumsy.** The browser shows an error page at that moment, and the owner has to copy its address.
