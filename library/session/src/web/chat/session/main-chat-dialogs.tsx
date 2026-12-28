@@ -122,7 +122,7 @@ export function renderMainChatDialogs(scope: MainChatView) {
                   )}
         </p>
         {modelSwitchAsk !== null && modelSwitchAsk.shape !== "empty" && (
-          <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+          <p className="mt-2 text-sm text-balance text-gray-600 dark:text-gray-300">
             {S.chat.modelSwitchInSessionKeeps}
           </p>
         )}
