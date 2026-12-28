@@ -203,7 +203,7 @@ const talk: MapNodeInput[] = [
         "There are four settings: approve everything, approve what only reads, always ask, deny everything. Change it at any point in a chat.",
       ),
       code: [
-        at("library/session/src/session.ts", "各种审批方式", "The approval modes", "ApprovalMode"),
+        at("library/session/src/contract.ts", "各种审批方式", "The approval modes", "ApprovalMode"),
         at(
           "library/session/src/runtime/approvals.ts",
           "保存等待你回答的调用",
@@ -1534,7 +1534,7 @@ const sidebar: MapNodeInput[] = [
       facts: [
         {
           label: t("单个上传上限", "Largest upload"),
-          from: "value:library/workspace/src/workspace-files-service.ts#MAX_UPLOAD_BYTES",
+          from: "value:library/workspace/src/workspace-file-policy.ts#MAX_UPLOAD_BYTES",
           text: t("{MB} MB", "{MB} MB"),
         },
       ],

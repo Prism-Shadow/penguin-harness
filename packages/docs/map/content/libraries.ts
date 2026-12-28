@@ -23,17 +23,20 @@ const NOTES: Record<string, Text> = {
   sandbox: t("挑选沙箱后端", "picks a sandbox"),
   "agent-api": t("对外接口的密钥", "keys of the Agent API"),
   auth: t("账号与登录", "accounts and sign-in"),
+  principal: t("用户名单", "who the users are"),
   setting: t("设置、主题、语言", "settings, themes, i18n"),
   http: t("接口共用的部分", "shared by all routes"),
   db: t("SQLite 的表", "the SQLite tables"),
   scope: t("服务器与归属", "server id, ownership"),
   docs: t("本机的离线文档", "the docs, offline"),
   cli: t("命令共用的部分", "shared by all commands"),
+  log: t("运行日志", "process logs"),
+  sys: t("系统时钟", "the system clock"),
   toolchain: t("构建插件的工具", "builds plugins"),
 };
 
 /** Needed by every capability, so made for none in particular. */
-const BASE = ["auth", "setting", "http", "db", "scope", "docs", "cli"];
+const BASE = ["auth", "principal", "setting", "http", "db", "scope", "docs", "cli", "log", "sys"];
 
 const library = (name: string, title: Text, line: Text, more?: Text): MapNodeInput => ({
   id: `libraries/${name}`,
@@ -182,6 +185,11 @@ export const nodes: MapNodeInput[] = [
     t("账号、登录和管理员页面。", "Accounts, sign-in and the admin's pages."),
   ),
   library(
+    "principal",
+    t("principal", "principal"),
+    t("每个用户是谁，其他库都从这里查。", "Who each user is; the other libraries look it up here."),
+  ),
+  library(
     "setting",
     t("setting", "setting"),
     t("设置页、主题、语言和快捷键。", "The Settings pages, themes, languages and shortcuts."),
@@ -216,6 +224,16 @@ export const nodes: MapNodeInput[] = [
     "cli",
     t("cli", "cli"),
     t("命令行共用的连接和输出方式。", "How every command connects and prints."),
+  ),
+  library(
+    "log",
+    t("log", "log"),
+    t("服务运行时的分级日志。", "Leveled logs of the running server."),
+  ),
+  library(
+    "sys",
+    t("sys", "sys"),
+    t("各处共用的时钟，测试时可以替换。", "One clock for all, which tests can replace."),
   ),
   library(
     "toolchain",
