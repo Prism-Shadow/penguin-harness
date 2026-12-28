@@ -4,6 +4,7 @@
 .rps,
 .st,
 .sc,
+.ar,
 .gl {
   --dg-ink: #6b7280;
   --dg-line: #b4bac4;
@@ -12,7 +13,7 @@
   --dg-accent-ink: var(--color-brand-700);
   --dg-accent-fill: color-mix(in srgb, var(--color-brand-600) 9%, var(--map-raised));
 }
-:root.dark :is(.ft, .rps, .st, .sc, .gl) {
+:root.dark :is(.ft, .rps, .st, .sc, .ar, .gl) {
   --dg-ink: #9a9a9a;
   --dg-line: #5c5c5c;
   --dg-fill: #282828;

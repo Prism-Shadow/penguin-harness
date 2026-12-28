@@ -918,7 +918,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       lines: (n) => `${n} lines`,
       skill: (always, used, further) =>
         `always ${always}, when used ${used}${further ? `, extra files ${further}` : ""} characters`,
-      shared: "Shared by all",
+      shared: "Shared",
       counted: "see below",
     },
     scenarios: {

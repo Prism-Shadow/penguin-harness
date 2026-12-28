@@ -135,6 +135,13 @@
 .map-part + .map-part {
   margin-top: 6rem;
 }
+/* Title, switch and picture of the world map share one screen. */
+#world > h2 {
+  margin-bottom: 1.25rem;
+}
+#world .map-switch {
+  margin-bottom: 0.75rem;
+}
 .map-part > h2 {
   margin-bottom: 1.75rem;
   font-size: 2rem;
