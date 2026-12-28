@@ -60,7 +60,7 @@ Everything that is no control is yours: areas, fills, large type, drawings. Clas
 
 **Size.** One thing on the page is really large: the name of what is open, or the figure people came for, `text-4xl` or `text-5xl`, on a phone `text-3xl`. Large figures are `font-semibold tabular-nums`. Names in a list are `text-lg font-medium` or larger, never the size of the line under them. Three sizes far apart are better than six close together.
 
-**Grounds.** The page is one; `bg-surface` lies lower (a side column, a tray of facts). A ground of your own, if 4 asks for one, has a hex for light and one for dark, `bg-[#…] dark:bg-[#…]`; on a deep one put the class `dark` beside it, and the words and the kit's controls inside turn light by themselves. It holds something to work with. Round it with `rounded-2xl`, and leave out border and shadow. A card inside a card is one too many.
+**Grounds.** The page is one; `bg-surface` lies lower (a side column, a tray of facts). A ground of your own, if 4 asks for one, has a hex for light and one for dark, `bg-[#…] dark:bg-[#…]`; on a deep one put the class `dark` beside it, and the words and the kit's controls inside turn light by themselves. It holds something to work with. Round it with `rounded-2xl`, and leave out border and shadow. Rows inside it keep off its edge: `p-2` on the ground at least. A card inside a card is one too many.
 
 **A page as high as the window**, where a list and what is open scroll by themselves, or a line stays at the bottom: leave out `PageFrame` and `ListDetail` and write the frame as the `detail` start does.
 
