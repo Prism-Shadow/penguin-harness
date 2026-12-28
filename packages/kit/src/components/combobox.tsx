@@ -160,7 +160,8 @@ function ComboboxContent({
         sideOffset={sideOffset}
         collisionPadding={footprint ? footprint.collisionPadding : (collisionPadding ?? POPUP_COLLISION_PADDING)}
         anchor={anchor ?? footprint?.anchor}
-        className="isolate z-50"
+        // Over the toasts: a list is what the person opened last.
+        className="isolate z-60"
       >
         <PagePopup
           ref={useComposedRefs(ref, popupRef)}

@@ -62,7 +62,8 @@ function DropdownMenuContent({
   return (
     <PagePortal>
       <MenuPrimitive.Positioner
-        className="isolate z-50 outline-none"
+        // Over the toasts: a menu is what the person opened last.
+        className="isolate z-60 outline-none"
         {...(footprint ? footprint.placement : { align, alignOffset, side })}
         sideOffset={sideOffset}
         collisionPadding={footprint ? footprint.collisionPadding : (collisionPadding ?? POPUP_COLLISION_PADDING)}

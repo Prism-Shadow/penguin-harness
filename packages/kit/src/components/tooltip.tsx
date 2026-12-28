@@ -776,7 +776,7 @@ function tooltipPortal(
         collisionAvoidance={collisionAvoidance}
         // Whatever width a note is given, it is never wider than the room it has: on a phone the
         // widest would run past the edge.
-        className="pointer-events-none isolate z-50 max-w-(--available-width)"
+        className="pointer-events-none isolate z-60 max-w-(--available-width)"
       >
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"

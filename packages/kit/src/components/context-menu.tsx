@@ -127,7 +127,8 @@ function ContextMenuContent({
   return (
     <PagePortal>
       <ContextMenuPrimitive.Positioner
-        className="isolate z-50 outline-none"
+        // Over the toasts: a menu is what the person opened last.
+        className="isolate z-60 outline-none"
         align={align}
         alignOffset={alignOffset}
         side={side}
