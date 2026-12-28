@@ -205,6 +205,35 @@ describe("the MCP Server dialog", () => {
     expect(document.body.textContent).toContain(en.agent.mcpExposureOnDemand);
   });
 
+  it("says that an empty list enables no tool, and enables them all on request", async () => {
+    const server = await openSection([
+      { ...STORED, config: { ...STORED.config, enabledTools: [] } },
+    ]);
+    await click(button(en.common.edit));
+    expect(topDialog().textContent).toContain(en.agent.mcpEnabledToolsNone);
+    await click(buttonIn(topDialog(), en.agent.mcpEnableAllTools));
+    expect(topDialog().textContent).not.toContain(en.agent.mcpEnabledToolsNone);
+    expect(topDialog().textContent).toContain(en.agent.mcpEnabledToolsHint);
+    await click(dialogSave());
+    await waitFor(() => dialogs().length === 0);
+    expect(server.config().config.mcpServers[0]!.config).not.toHaveProperty("enabledTools");
+  });
+
+  it("says in the row that an on-demand server's size counts only when it is direct", async () => {
+    const server = await openSection([
+      STORED,
+      { name: "large", config: { ...STORED.config, exposure: "on-demand" } },
+    ]);
+    server.answerMcpTest(() => ({ ok: true, tools: ["a"], latencyMs: 3, definitionBytes: 8000 }));
+    await click(button(en.agent.mcpTestAll));
+    await click(button(en.agent.mcpTestAllStart));
+    await waitFor(() => document.body.textContent.includes(en.agent.mcpTestTokensIfDirect("2k")));
+    const rows = [...document.querySelectorAll("tbody tr")].map((row) => row.textContent);
+    expect(rows[0]).not.toContain(en.agent.mcpTestTokensIfDirect("2k"));
+    expect(rows[0]).toContain(en.agent.mcpTestTokens("2k"));
+    expect(rows[1]).toContain(en.agent.mcpTestTokensIfDirect("2k"));
+  });
+
   it("holds Save on an edit typed back to the stored entry, and closes without asking", async () => {
     await openSection([STORED]);
     await click(button(en.common.edit));

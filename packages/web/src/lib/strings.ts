@@ -2409,10 +2409,11 @@ export const zh = {
       "只有 read-only 审批模式会读这个等级，allow-all / deny-all / always-ask 一律不看。它不限制 Server 本身能做什么——把并非只读的 Server 标为只读，只是撤掉了 read-only 模式本会索要的那次确认。",
     mcpExposure: "工具提供方式",
     mcpExposureDirect: "直接提供",
-    mcpExposureDirectDescription: "全部工具的定义随每次请求发给模型，模型可直接调用。",
+    mcpExposureDirectDescription:
+      "全部工具的定义随每次请求发给模型，模型可直接调用。适合工具少、经常用到的 Server。",
     mcpExposureOnDemand: "按需",
     mcpExposureOnDemandDescription:
-      "模型只看到 Server 的名称和说明，需要时再搜索并调用其中的工具。适合工具很多的 Server。",
+      "模型只看到 Server 的名称和说明，需要时先搜索、再调用其中的工具，因此多一步。适合工具很多的 Server。",
     mcpExposureHint: "测试连接后，这里会显示它的工具定义在每次请求中占多少。",
     mcpExposureMeasured: (tools: number, tokens: string, size: string): string =>
       `直接提供时，这 ${tools} 个工具的定义在每次请求中约占 ${tokens} Token（${size}）。`,
@@ -2421,6 +2422,9 @@ export const zh = {
     mcpDescriptionPlaceholder: "GitHub 的 issue、pull request 和代码搜索",
     mcpEnabledTools: "只启用这些工具",
     mcpEnabledToolsHint: "每行一个工具名，不带 mcp__ 前缀；留空则全部启用",
+    /** In place of the hint above, for an entry whose list is there and empty. */
+    mcpEnabledToolsNone: "已保存的列表为空，因此没有启用任何工具",
+    mcpEnableAllTools: "全部启用",
     mcpDisabledTools: "停用这些工具",
     mcpDisabledToolsHint: "每行一个；两边都写了的工具会停用",
     mcpConnectTimeout: "连接超时（毫秒）",
@@ -2453,6 +2457,8 @@ export const zh = {
       `${toolCount} 个工具${latencyMs !== undefined ? ` · ${(latencyMs / 1000).toFixed(1)}s` : ""}`,
     /** Under it: what the definitions of these tools take in a request. */
     mcpTestTokens: (tokens: string): string => `约 ${tokens} Token`,
+    /** The same for an on-demand server, whose definitions are in no request. */
+    mcpTestTokensIfDirect: (tokens: string): string => `直接提供时约 ${tokens} Token`,
     mcpTestBadgeFail: "连接失败",
     mcpDeleteTitle: "删除 MCP Server",
     mcpDeleteConfirm: (name: string): string =>

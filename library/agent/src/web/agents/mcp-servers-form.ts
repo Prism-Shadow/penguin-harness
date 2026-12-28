@@ -193,6 +193,20 @@ function toolLines(value: unknown): string | null {
     : null;
 }
 
+/**
+ * Whether the entry turns every tool off by an empty list. The field for its names is as empty
+ * as that of an entry with all of them on, so the form has to say it.
+ */
+export function enablesNoTool(form: McpServerFormState): boolean {
+  const list = form.extras["enabledTools"];
+  return Array.isArray(list) && list.length === 0 && form.enabledToolsText.trim() === "";
+}
+
+/** `extras` without the empty list: all tools are on again. */
+export function enableAllTools({ extras }: McpServerFormState): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(extras).filter(([key]) => key !== "enabledTools"));
+}
+
 /** About how many tokens a server's tool definitions take: four bytes of JSON to one. */
 export function definitionTokens(bytes: number): string {
   return humanizeTokens(Math.round(bytes / 4));
@@ -329,7 +343,8 @@ export function formToServer(form: McpServerFormState): McpFormResult {
   const description = form.description.trim();
   if (description !== "") config["description"] = description;
   for (const [field, text] of Object.entries(TOOL_LISTS)) {
-    const names = form[text].split(/[\n,]/).flatMap((name) => name.trim() || []);
+    // Line breaks alone: a tool's name may have a comma in it.
+    const names = form[text].split("\n").flatMap((name) => name.trim() || []);
     if (names.length > 0) config[field] = [...new Set(names)];
   }
 

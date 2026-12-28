@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   emptyMcpForm,
+  enableAllTools,
+  enablesNoTool,
   entryToTest,
   formToServer,
   parseKeyValueLines,
@@ -189,6 +191,7 @@ describe("how the model gets at the tools", () => {
       { exposure: "on-demand", description: "Issues", enabledTools: ["a", "b"] },
       // No tool at all is something else than no list.
       { enabledTools: [], disabledTools: ["x"], oauth: { scopes: ["read"] } },
+      { enabledTools: ["wipe, all"], disabledTools: ["a,b", "c"] },
     ]) {
       expect(saved(config)).toEqual({ ...base, ...config });
     }
@@ -199,7 +202,7 @@ describe("how the model gets at the tools", () => {
       ...serverToForm({ name: "a", config: { ...base, enabledTools: [] } }),
       exposure: "on-demand",
       description: "  Issues ",
-      enabledToolsText: "list\n\n get , list",
+      enabledToolsText: "list\n\n get \nlist",
       disabledToolsText: "",
     });
     expect(built).toEqual({
@@ -213,6 +216,27 @@ describe("how the model gets at the tools", () => {
           enabledTools: ["list", "get"],
         },
       },
+    });
+  });
+});
+
+describe("an entry whose list of enabled tools is empty", () => {
+  const form = (config: Record<string, unknown>) =>
+    serverToForm({ name: "a", config: { url: "https://x/mcp", ...config } });
+
+  it("is told from one that enables all, until a tool is named or all are enabled", () => {
+    expect(enablesNoTool(form({}))).toBe(false);
+    expect(enablesNoTool(form({ enabledTools: ["a"] }))).toBe(false);
+    const none = form({ enabledTools: [], oauth: {} });
+    expect(enablesNoTool(none)).toBe(true);
+    expect(enablesNoTool({ ...none, enabledToolsText: "a" })).toBe(false);
+    const all = { ...none, extras: enableAllTools(none) };
+    expect(enablesNoTool(all)).toBe(false);
+    const built = formToServer(all);
+    expect(built.ok && built.server.config).toEqual({
+      transport: "http",
+      url: "https://x/mcp",
+      oauth: {},
     });
   });
 });

@@ -60,7 +60,13 @@ import {
   failureOf,
 } from "@prismshadow/penguin-web/internal";
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
-import { definitionTokens, exposureOf, permissionOf, transportOf } from "./mcp-servers-form";
+import {
+  definitionTokens,
+  exposureOf,
+  permissionOf,
+  transportOf,
+  type McpExposure,
+} from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
 import type { Failure } from "@prismshadow/penguin-ui";
 
@@ -77,7 +83,13 @@ function targetOf(entry: MCPServerConfig): string {
 type RowTestResult = McpServerTestResponse | "pending";
 
 /** Row badge for the bulk test (the model card's speed-badge idiom: small, tone-colored, reason on hover). */
-function TestBadge({ result }: { result: RowTestResult | undefined }) {
+function TestBadge({
+  result,
+  exposure,
+}: {
+  result: RowTestResult | undefined;
+  exposure: McpExposure;
+}) {
   if (result === undefined) return null;
   if (result === "pending") {
     return (
@@ -92,7 +104,9 @@ function TestBadge({ result }: { result: RowTestResult | undefined }) {
         </span>
         {result.definitionBytes !== undefined && (
           <span className="block text-xs whitespace-nowrap text-fg-subtle">
-            {S.agent.mcpTestTokens(definitionTokens(result.definitionBytes))}
+            {(exposure === "direct" ? S.agent.mcpTestTokens : S.agent.mcpTestTokensIfDirect)(
+              definitionTokens(result.definitionBytes),
+            )}
           </span>
         )}
       </>
@@ -355,7 +369,7 @@ export function McpServersSection({
                 )}
                 {showBadges && (
                   <TableCell align="right">
-                    <TestBadge result={rowResults.get(entry.name)} />
+                    <TestBadge result={rowResults.get(entry.name)} exposure={exposureOf(entry)} />
                   </TableCell>
                 )}
                 <TableCell align="right" nowrap>

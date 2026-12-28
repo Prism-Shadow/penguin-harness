@@ -54,6 +54,8 @@ import {
 import {
   definitionTokens,
   emptyMcpForm,
+  enableAllTools,
+  enablesNoTool,
   entryToTest,
   formToServer,
   serverToForm,
@@ -203,6 +205,7 @@ export function McpServerDialog({
 
   const draft = form.draft;
   const exposure = draft.exposure ?? "direct";
+  const noTool = enablesNoTool(draft);
   const built = formToServer(draft);
   const errors: Partial<Record<McpFormField, McpFormError>> = built.ok ? {} : { ...built.errors };
   // Same-name collision against the other rows (the edited row may keep its own name),
@@ -471,15 +474,22 @@ export function McpServerDialog({
           />
         )}
         <div className="grid gap-2 sm:grid-cols-2">
-          <Textarea
-            size="sm"
-            mono
-            label={S.agent.mcpEnabledTools}
-            hint={S.agent.mcpEnabledToolsHint}
-            rows={2}
-            value={draft.enabledToolsText}
-            onChange={(e) => patch({ enabledToolsText: e.target.value })}
-          />
+          <div className="space-y-1">
+            <Textarea
+              size="sm"
+              mono
+              label={S.agent.mcpEnabledTools}
+              hint={noTool ? S.agent.mcpEnabledToolsNone : S.agent.mcpEnabledToolsHint}
+              rows={2}
+              value={draft.enabledToolsText}
+              onChange={(e) => patch({ enabledToolsText: e.target.value })}
+            />
+            {noTool && (
+              <Button size="sm" onClick={() => patch({ extras: enableAllTools(draft) })}>
+                {S.agent.mcpEnableAllTools}
+              </Button>
+            )}
+          </div>
           <Textarea
             size="sm"
             mono

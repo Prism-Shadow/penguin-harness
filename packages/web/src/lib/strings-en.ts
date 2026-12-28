@@ -2293,10 +2293,10 @@ export const en: Strings = {
     mcpExposure: "How the model gets its tools",
     mcpExposureDirect: "Direct",
     mcpExposureDirectDescription:
-      "Every request carries the definitions of all its tools, and the model calls them directly.",
+      "Every request carries the definitions of all its tools, and the model calls them directly. For servers with few tools that are used often.",
     mcpExposureOnDemand: "On demand",
     mcpExposureOnDemandDescription:
-      "The model sees only the server's name and description, and searches for a tool when it needs one. For servers with many tools.",
+      "The model sees only the server's name and description, and searches for a tool when it needs one, which costs one extra step. For servers with many tools.",
     mcpExposureHint:
       "Test the connection to see how much its tool definitions add to every request.",
     mcpExposureMeasured: (tools: number, tokens: string, size: string): string =>
@@ -2307,6 +2307,8 @@ export const en: Strings = {
     mcpDescriptionPlaceholder: "GitHub issues, pull requests and code search",
     mcpEnabledTools: "Only these tools",
     mcpEnabledToolsHint: "One tool name per line, without the mcp__ prefix; empty means all",
+    mcpEnabledToolsNone: "The saved list is empty, so no tool is enabled",
+    mcpEnableAllTools: "Enable all",
     mcpDisabledTools: "Not these tools",
     mcpDisabledToolsHint: "One per line; a tool in both lists is off",
     mcpConnectTimeout: "Connection timeout (ms)",
@@ -2337,6 +2339,7 @@ export const en: Strings = {
     mcpTestBadge: (toolCount: number, latencyMs?: number): string =>
       `${toolCount} tool${toolCount === 1 ? "" : "s"}${latencyMs !== undefined ? ` · ${(latencyMs / 1000).toFixed(1)}s` : ""}`,
     mcpTestTokens: (tokens: string): string => `about ${tokens} tokens`,
+    mcpTestTokensIfDirect: (tokens: string): string => `about ${tokens} tokens if direct`,
     mcpTestBadgeFail: "Connection failed",
     mcpDeleteTitle: "Delete MCP Server",
     mcpDeleteConfirm: (name: string): string =>
