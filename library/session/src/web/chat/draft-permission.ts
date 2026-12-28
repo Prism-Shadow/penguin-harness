@@ -14,6 +14,29 @@ import { useCallback, useEffect, useState } from "react";
 import type { ApprovalMode, ChatDefaultsDto } from "@prismshadow/penguin-server/api";
 import { api } from "@prismshadow/penguin-web/internal";
 
+/** The waits before a failed read is tried again, ms. After the last try it has failed. */
+const READ_AGAIN_MS = [1_000, 2_000, 4_000];
+
+/**
+ * One server's new-chat defaults, tried again a few times when the read fails, while `wanted`.
+ * A rejection says they are not known, which is never the same as a Project without any.
+ */
+export async function readChatDefaults(
+  projectId: string,
+  machine: string | null,
+  wanted: () => boolean,
+): Promise<ChatDefaultsDto> {
+  for (const wait of READ_AGAIN_MS) {
+    try {
+      return await api.getChatDefaults(projectId, machine);
+    } catch (e) {
+      await new Promise((resolve) => window.setTimeout(resolve, wait));
+      if (!wanted()) throw e;
+    }
+  }
+  return api.getChatDefaults(projectId, machine);
+}
+
 /** One server's new-chat defaults, as far as a draft knows them. */
 export interface TargetDefaults {
   /** The server they are for: null for this one. */
@@ -41,7 +64,7 @@ export function useTargetDefaults(
     if (!reachable) return;
     let cancelled = false;
     // A failed read leaves what was known: nothing yet, or this machine's previous answer.
-    api.getChatDefaults(projectId, machine).then(
+    readChatDefaults(projectId, machine, () => !cancelled).then(
       (answer) => {
         if (!cancelled) setHeld({ machine, answer });
       },

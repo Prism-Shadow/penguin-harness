@@ -27,12 +27,6 @@ export abstract class AgentPaths {
   abstract root: string;
 }
 
-/** The snapshots service's log surface: one line at a time (the server's `Log` satisfies it). */
-@Interface()
-export abstract class SnapshotLog {
-  abstract line(text: string): void;
-}
-
 /** The snapshots service's clock (the server's `Clock` satisfies it). */
 @Interface()
 export abstract class SnapshotClock {
@@ -49,6 +43,8 @@ export abstract class SnapshotPaths {
 @Interface()
 export abstract class AgentPluginLibrary {
   abstract list(): LibraryPlugin[];
+  /** `list` without holding the event loop for the whole of it (the server's `PluginLibrary.current`). */
+  abstract current(): Promise<LibraryPlugin[]>;
   abstract get(name: string): LibraryPlugin | undefined;
   abstract defaultInstalled(): LibraryPlugin[];
   /** Resolves plugin names to their entries, in the order given; 404 `unknown_plugin` on the first name the library does not carry (the server's `resolveLibraryPlugins`). */
