@@ -106,8 +106,8 @@ import {
 import type { ModuleActor, PluginPackages } from "../mechanisms.js";
 import { pluginTableEdits } from "../plugin-tables.js";
 import { isSystemAppModule } from "../system-app-modules.js";
-import { isBuiltinStagedInPrefix } from "../plugins-lock.js";
 import {
+  isBuiltinStagedInPrefix,
   installedPackageDir,
   linkedPackages,
   PluginInstallError,

@@ -17,9 +17,6 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
-import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { loadRootPluginHost } from "@prismshadow/penguin-library-plugin/loader";
-import { readPluginsLock } from "@prismshadow/penguin-library-plugin/plugins-lock";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
@@ -73,7 +70,6 @@ class PenguinProduct {
   private pendingFirstLoginNotice = false;
   private announcedPortFile = false;
   private config!: ServerConfig;
-  private plugins: PluginHost | undefined;
   private host: ServerHmrHost | undefined;
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
@@ -139,7 +135,8 @@ class PenguinProduct {
           (instance) => this.replace(instance),
           async (hmr) => {
             this.checkOpen();
-            await this.loadPlugins(host);
+            this.progress.step("load-plugins");
+            ensurePluginPlatformPorts();
             this.checkOpen();
             await this.buildDeps(hmr);
             this.checkOpen();
@@ -220,23 +217,9 @@ class PenguinProduct {
     process.exit(EXIT_LAYOUT_MIGRATION);
   }
 
-  private async loadPlugins(host: ServerHmrHost): Promise<void> {
-    this.progress.step("load-plugins");
-    this.host = host;
-    ensurePluginPlatformPorts();
-    const lock = await readPluginsLock(this.config.root);
-    if (lock !== null) {
-      this.plugins = await loadRootPluginHost(
-        host.resources,
-        this.config.root,
-        lock.plugins.map((p) => p.name),
-      );
-    }
-  }
-
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
     this.progress.step("build-platform");
-    this.deps = await bootAppDeps(this.config, [], this.plugins, undefined, this.host, hmr);
+    this.deps = await bootAppDeps(this.config, [], undefined, undefined, this.host, hmr);
     this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
   }
 
@@ -357,18 +340,6 @@ class PenguinProduct {
         deps.db.close();
       } catch (err) {
         logTeardownError("db close", err);
-      }
-    }
-    const plugins = this.plugins;
-    this.plugins = undefined;
-    if (plugins !== undefined) {
-      try {
-        await Promise.race([
-          plugins.dispose(),
-          new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
-        ]);
-      } catch (err) {
-        logTeardownError("plugin dispose", err);
       }
     }
   }
