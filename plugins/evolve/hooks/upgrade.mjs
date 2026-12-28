@@ -34,7 +34,7 @@ import { hasProgram } from "./lines.mjs";
 import { workOf } from "./mend.mjs";
 import { helpful } from "./score.mjs";
 import { sound } from "./sound.mjs";
-import { linesOfTries } from "./try-lines.mjs";
+import { linesOfTries, roomOfTries } from "./try-lines.mjs";
 import {
   activeJob,
   doneJob,
@@ -65,7 +65,7 @@ export function skillFiles(run, lesson) {
   );
   return cleaned(
     [
-      { path: "SKILL.md", text: page(pageOf(run.language, { text, own, tests })) },
+      { path: "SKILL.md", text: page(pageOf(run.language, { text, own, tests, room: run.room })) },
       ...exampleFiles(run, c, lesson.example),
     ],
     list,
@@ -350,6 +350,19 @@ export function tryOut(run, lesson, c) {
     ...about,
     judges,
   };
+}
+
+/**
+ * Notes how long a program for a task like `c` may get, which the page of an example says; false
+ * until the tries without it are there.
+ */
+export function roomKnown(run, c) {
+  if (run.room !== undefined) return true;
+  const steps = tries(c, "without");
+  if (!steps.every((s) => doneJob(run, s))) return false;
+  const dirs = steps.map((s) => frozenWork(run, s));
+  run.room = roomOfTries(dirs, wishesFor(run, run.cases[0]));
+  return true;
 }
 
 /** The current version's tries at a case; they need nothing but its words, so they start as soon as it is written. */

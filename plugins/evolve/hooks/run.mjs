@@ -76,6 +76,7 @@ import {
   tryOut,
   wantWork,
   withLesson,
+  roomKnown,
   withoutLesson,
 } from "./upgrade.mjs";
 import { readWishes } from "./wishes.mjs";
@@ -465,7 +466,8 @@ function ahead(run, c) {
   try {
     const lesson = learn(run, c);
     const other = lesson && !lesson.unkept && triedOn(run, lesson, c);
-    if (other && followed(run, c, lesson, other) && !isMeasured(c)) withLesson(run, lesson, other);
+    if (!other || (lesson.example && !roomKnown(run, other))) return;
+    if (followed(run, c, lesson, other) && !isMeasured(c)) withLesson(run, lesson, other);
   } catch (err) {
     // Without a gain it is not missed; with one, `upgrade` meets the same error again.
     if (!(err instanceof RunError)) throw err;
@@ -493,7 +495,7 @@ function writeAnew(run, c, mark) {
 }
 function setAsideLesson(run, c, mark) {
   setAside(run, ofLesson(c), mark);
-  for (const key of ["lesson", "tried_on", "kept"]) delete run[key];
+  for (const key of ["lesson", "tried_on", "kept", "room"]) delete run[key];
 }
 
 /** The gain did not count, or something in it was wrong: what was learned from it counts for nothing. */
@@ -534,6 +536,8 @@ function upgrade(run, c) {
   run.phase = "try";
   run.unkept ??= lesson.unkept;
   const other = !run.unkept && triedOn(run, lesson, c);
+  if (other && lesson.example) withoutLesson(run, other);
+  if (other && lesson.example && !roomKnown(run, other)) return;
   if (!run.unkept && (!other || !followed(run, c, lesson, other))) return;
   if (run.unkept) return finish(run, "rolled_back");
   if (lesson.example) run.kept ??= keptOf(run, lesson);

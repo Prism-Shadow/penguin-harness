@@ -28,13 +28,28 @@ const setIn = (text, { words, count: { what, most } }) =>
   wordsOnly(text).includes(wordsOnly(words)) ||
   new RegExp(`(?<![\\d.,])${most}[\\s-]*个?(${UNITS[what]})(?![a-z])`, "i").test(text);
 
+const shortWishes = (wishes) =>
+  wishes.filter(({ count }) => count && count.in !== "answer" && (count.most || !count.least));
 /** The wish the programs are held to: a limit the other task sets, else the first for a short one. */
 function wishFor(wishes, text) {
-  const short = wishes.filter(
-    ({ count }) => count && count.in !== "answer" && (count.most || !count.least),
-  );
+  const short = shortWishes(wishes);
   const limit = short.find((wish) => wish.count.most && setIn(text, wish));
   return { wish: limit ?? short[0], limited: Boolean(limit) };
+}
+
+/**
+ * What the page of a Skill says of the length, from the tries without it: `{ words }` of a limit the
+ * user set, `{ lines }` that are the most where he only asked for something short. Null where he did
+ * not, or where they made no program.
+ */
+export function roomOfTries(without, wishes) {
+  const short = shortWishes(wishes);
+  const limit = short.find((wish) => wish.count.most);
+  if (limit) return { words: limit.words };
+  const usual = mean(without.map(linesIn));
+  if (short.length === 0 || usual === null) return null;
+  const most = usual * TIMES;
+  return { lines: most < 100 ? Math.floor(most) : Math.floor(most / 10) * 10 };
 }
 
 /**

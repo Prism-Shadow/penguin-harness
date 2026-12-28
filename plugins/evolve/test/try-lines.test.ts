@@ -51,6 +51,7 @@ const run = (said: Said, without: number[], with_: number[], other = "Keep it sh
   );
   return { report, check: chat.current().check };
 };
+const page = () => stage.read("skills/small-calculators/SKILL.md");
 const SHORT = { words: "Keep it short", count: { what: "lines" } };
 
 describe("the programs of the tries with a Skill", () => {
@@ -73,10 +74,19 @@ describe("the programs of the tries with a Skill", () => {
     );
   });
 
+  it("know how long they may be, from those without the Skill, and what matters more", () => {
+    run(SHORT, [100, 100, 100, 118], [8, 8, 8, 8]);
+    // On average 104.5; a quarter more makes 130.6.
+    expect(page()).toContain(
+      "for a task of this size, 130 lines are the most. But leaving out something the task needs is worse than a few more lines.",
+    );
+  });
+
   it("are only counted where he asked for nothing of the kind", () => {
     const { report, check } = run({ words: "Thank you" }, [8, 8, 8, 8], [40, 40, 40, 40]);
     expect(prop(report, "outcome")).toBe("improved");
     expect(check.lines).toEqual({ without: [8, 8, 8, 8], with: [40, 40, 40, 40] });
+    expect(page()).not.toMatch(/lines are the most|set a limit/);
   });
 
   describe("under a limit he set", () => {
@@ -91,6 +101,8 @@ describe("the programs of the tries with a Skill", () => {
     it("may go up to it", () => {
       const { report } = run(TEN, [10, 10, 10, 10], [10, 10, 10, 10], "It has 10 lines at most.");
       expect(prop(report, "outcome")).toBe("improved");
+      expect(page()).toContain("The user set a limit: “At most 10 lines”.");
+      expect(page()).not.toContain("lines are the most");
     });
     it("are held to it only where the other task sets it, too", () => {
       const { report } = run(TEN, [12, 12, 12, 12], [12, 12, 12, 12], "Up to 100 lines are fine.");

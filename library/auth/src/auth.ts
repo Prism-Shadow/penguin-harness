@@ -49,12 +49,3 @@ export abstract class Auth {
   abstract sessionIsLive(token: string): boolean;
   abstract isAdmin(userId: string): boolean;
 }
-
-/** Admin: the mechanism AdminService implements. */
-@Interface()
-export abstract class Admin {
-  abstract listUsers(): UserInfo[];
-  abstract createUser(userId: string, password: string): Promise<UserInfo>;
-  abstract resetPassword(userId: string, password: string): Promise<void>;
-  abstract deleteUser(userId: string): Promise<void>;
-}
