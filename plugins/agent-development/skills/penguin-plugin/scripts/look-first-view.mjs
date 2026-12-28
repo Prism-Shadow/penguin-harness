@@ -208,6 +208,67 @@ export function firstView() {
         `is the same picture on ${drawings.length} rows, so it tells nothing apart. Draw it from what differs, or leave it out and give its room to the words.`,
       );
   }
+  // The block in front of each row, and whether it says anything of its own.
+  for (const { el } of lists) {
+    const marks = [...el.children].flatMap((row) => {
+      const r = box(row);
+      const mark = [...row.querySelectorAll("*")].find((e) => {
+        const b = box(e);
+        return (
+          b.width >= 36 &&
+          b.width <= 96 &&
+          b.height >= 36 &&
+          b.height <= 110 &&
+          b.left - r.left < 60 &&
+          !e.closest("button, svg") &&
+          words(e)
+        );
+      });
+      return mark ? [mark] : [];
+    });
+    if (marks.length >= 3 && new Set(marks.map((e) => words(e))).size === 1)
+      add(
+        "same-mark",
+        marks[0],
+        `says the same on ${marks.length} rows, so it tells nothing apart. Show there what differs: the thing itself as a small picture, another day or figure. Or leave it out and put the date into the line under the name.`,
+      );
+  }
+  // Words that touch the edge of the ground they stand on.
+  const own = (el) => {
+    const [r, g, b, a] = rgba(style(el).backgroundColor);
+    return a > 0.5 ? `${r},${g},${b}` : null;
+  };
+  const under = (el) => {
+    for (let e = el.parentElement; e; e = e.parentElement) if (own(e)) return own(e);
+    return "255,255,255";
+  };
+  const grounds = all.filter(
+    (el) =>
+      !el.matches("html, body, button, a, input, textarea, td, th, mark, code") &&
+      !el.closest("svg, button, [data-slot=toggle-group]") &&
+      box(el).width >= 120 &&
+      box(el).height >= 32 &&
+      own(el) &&
+      own(el) !== under(el),
+  );
+  const flush = grounds.find((el) => {
+    const b = box(el);
+    if (b.width >= W * 0.95) return false;
+    return [...el.querySelectorAll("*")].some((e) => {
+      if (e.closest("svg, button, input, textarea") || !shown(e)) return false;
+      if (![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim().length > 1))
+        return false;
+      const t = box(e);
+      const pad = parseFloat(style(e).paddingLeft) || 0;
+      return style(e).textAlign !== "center" && t.width >= 60 && t.left + pad - b.left < 4;
+    });
+  });
+  if (flush)
+    add(
+      "words-on-the-edge",
+      flush,
+      `has a color of its own, and its words begin right at its edge. Give it room inside, \`px-3 py-2\` at least, and round it.`,
+    );
   const seen = lists
     .filter(({ rows }) => rows[0].top < H)
     .map(({ rows }) => `${rows.filter((b) => b.bottom <= H + 1).length} of ${rows.length}`);

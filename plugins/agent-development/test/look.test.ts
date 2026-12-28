@@ -275,6 +275,18 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
         `ul{list-style:none;padding:0} li{padding:50px 0}`,
       ),
     ]);
+    const form = await look([
+      "--url",
+      page(
+        `<main><form><label>Place <input></label><label>Day <input></label><button>Save</button></form>
+         <ul>${["Harbour", "Station", "Old mill"].map((name) => `<li><span class="day">28<br>Dec</span><b>${name}</b></li>`).join("")}</ul></main>`,
+        `form{background:#dde4ea;height:640px;width:320px} label{display:block;height:60px}
+         ul{list-style:none;padding:0} li{display:flex;gap:12px;padding:8px 0} .day{width:56px;height:56px;background:#eee}`,
+      ),
+    ]);
+    expect(form.out).toMatch(/“28 Dec” .*says the same on 3 rows.*\[same-mark\]/);
+    expect(form.out).toMatch();
+    expect(form.out).toMatch(/<form> .*its words begin right at its edge.*\[words-on-the-edge\]/);
     expect(tall.out).toMatch(
       /<li> .*a window of 1280 × 800 holds 4\.\d rows: 5 at least.*\[few-rows\]/,
     );
