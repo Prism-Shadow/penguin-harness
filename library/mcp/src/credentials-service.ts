@@ -431,7 +431,8 @@ export class McpCredentialsService implements McpCredentials {
   /**
    * {@link refreshFrom} where the server was when it was signed in to. An address outside of that
    * is asked for nothing; the server itself may answer from elsewhere now (another network, a
-   * proxy that is off), so it is contacted once more, and what it shows is tried once.
+   * proxy that is off), so it is contacted once more, and what it shows holds for this renewal
+   * alone: stored, one private answer of a public server would open the private network for good.
    */
   private async refresh(row: McpCredentialRow): Promise<Renewal> {
     try {
@@ -441,16 +442,7 @@ export class McpCredentialsService implements McpCredentials {
       const policy = this.fetch.policy(row.serverUrl);
       await this.fetch.for(policy, { headersOnly: true })(row.serverUrl);
       if (policy.reach === row.reach) throw err;
-      const answer = await this.refreshFrom(policy, row);
-      // Kept only once it has led to new tokens: a single answer from there proves nothing.
-      if (typeof answer === "object") {
-        try {
-          this.repo.move(row, policy.reach);
-        } catch {
-          // The next renewal finds out again; these tokens must not be lost over it.
-        }
-      }
-      return answer;
+      return this.refreshFrom(policy, row);
     }
   }
 

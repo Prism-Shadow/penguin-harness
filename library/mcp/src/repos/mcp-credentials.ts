@@ -173,14 +173,6 @@ export class McpCredentialsRepo {
     return Number(done.changes) === 1;
   }
 
-  /** Notes that the server answers from elsewhere now. Not a new version: the refresh that found out goes on. */
-  move(row: McpCredentialRow, reach: Reach): boolean {
-    const done = this.db
-      .prepare(`UPDATE mcp_credentials SET server_reach = ? WHERE ${AS_READ}`)
-      .run(reach, ...asRead(row));
-    return Number(done.changes) === 1;
-  }
-
   /**
    * Writes a refresh's tokens, and the client that got them, over the credential it refreshed;
    * false when that is no longer the stored one.

@@ -14,8 +14,8 @@
  * - An answer that comes after a sign-out and a new sign-in, even at another server, changes nothing
  *   of the new one: no token, no state, whether the database takes writes or not.
  * - Given a server that answers from the private network where it was a public one at the sign-in,
- *   the renewal goes there too, and that is kept once it led to tokens; one that still answers
- *   publicly, or answered privately just once, opens nothing.
+ *   that one renewal goes there too, and nothing of it is stored; one that still answers publicly
+ *   opens nothing, and neither does the sign-out after a private answer.
  * - Signing out, and an entry that is gone or has another address, drops what is remembered of the
  *   server's tools.
  * - Given invalid_grant, a refused new token, or an expired token without a refresh token, the
@@ -319,16 +319,29 @@ describe("an answer that comes late", () => {
 
 describe("where the server is", () => {
   const contacted: string[] = [];
+  const resolved: string[] = [];
   const reach = () => world.repo.get(world.ref())!.reach;
   /** A sign-in at a server on the internet by name; its token endpoint has a private address. */
-  async function away(answersFrom: () => string, revocation?: string) {
+  async function away(
+    answersFrom: () => string,
+    revocation?: string,
+    ssoAnswersFrom = () => "10.0.0.6",
+  ) {
     world.close();
     contacted.length = 0;
+    resolved.length = 0;
     const { port } = new URL(mcp.url);
     world = new McpWorld({
-      lookup: async (host) => [
-        { address: host === "mcp.corp.example" ? answersFrom() : "10.0.0.6", family: 4 },
-      ],
+      lookup: async (host) => {
+        resolved.push(host);
+        const address =
+          host === "mcp.corp.example"
+            ? answersFrom()
+            : host === "sso.corp.example"
+              ? ssoAnswersFrom()
+              : "10.0.0.9";
+        return [{ address, family: 4 }];
+      },
       // Whatever address is admitted, the connection is made to the server of this test.
       openDispatcher: (resolve) =>
         new Agent({
@@ -371,34 +384,41 @@ describe("where the server is", () => {
     return { ...world.ref(), url };
   }
 
-  it("is learned again when the renewal may not go where it has to, and kept once it went well", async () => {
+  it("is learned again for each renewal that may not go where it has to, and not stored", async () => {
     const ref = await away(() => "10.0.0.5");
-    as.tokenFailure = { status: 503, body: {} };
-    await expect(world.credentials.token(ref)).rejects.toMatchObject({
-      code: "mcp_credential_unavailable",
-    });
-    expect(refreshes()).toHaveLength(1);
-    expect(reach()).toBe("public");
-    as.tokenFailure = null;
     as.grantRefresh("refresh", ref.url);
-    expect(as.valid.has((await world.credentials.token(ref))!)).toBe(true);
-    expect(reach()).toBe("private");
-    const asked = mcp.seen.length;
-    world.now += HOUR;
-    expect(as.valid.has((await world.credentials.token(ref))!)).toBe(true);
-    expect(mcp.seen).toHaveLength(asked);
+    for (const probes of [1, 2]) {
+      expect(as.valid.has((await world.credentials.token(ref))!)).toBe(true);
+      expect(refreshes()).toHaveLength(probes);
+      expect(mcp.seen).toHaveLength(probes);
+      expect(reach()).toBe("public");
+      world.now += HOUR;
+    }
   });
 
   it("opens nothing at the sign-out for one private answer of a public server", async () => {
-    let answer = "10.0.0.5";
-    const ref = await away(() => answer, "https://wiki.corp.example/admin/action");
-    as.tokenFailure = { status: 503, body: {} };
-    await expect(world.credentials.token(ref)).rejects.toThrow();
-    answer = "93.184.216.34";
+    let mcpAnswer = "10.0.0.5";
+    let ssoAnswer = "10.0.0.6";
+    const ref = await away(
+      () => mcpAnswer,
+      "https://wiki.corp.example/admin/action",
+      // Private when the renewal is refused, public once the server has answered privately.
+      () => {
+        const now = ssoAnswer;
+        ssoAnswer = "93.184.216.34";
+        return now;
+      },
+    );
+    as.grantRefresh("refresh", ref.url);
+    expect(as.valid.has((await world.credentials.token(ref))!)).toBe(true);
+    expect(mcp.seen).toHaveLength(1);
+    expect(reach()).toBe("public");
+    mcpAnswer = "93.184.216.34";
     world.signIn.signOut("p1", "a1", "mail");
-    await new Promise((done) => setTimeout(done, 50));
-    expect(contacted).toContain("sso.corp.example");
-    expect(contacted).not.toContain("wiki.corp.example");
+    await expect.poll(() => resolved).toContain("wiki.corp.example");
+    await new Promise((done) => setTimeout(done, 20));
+    expect(contacted).toEqual(["mcp.corp.example", "sso.corp.example"]);
+    expect(world.repo.get(ref)).toBeUndefined();
   });
 
   it("stays public for a server that answers publicly", async () => {
