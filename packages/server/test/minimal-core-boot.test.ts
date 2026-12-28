@@ -1,19 +1,8 @@
-/**
- * Verifies that after stacking the decoupling PRs (#2242 -> #2243 -> #2021 -> #2022 -> M1 -> M2),
- * the REAL PenguinHarness boots cleanly with ONLY `@prismshadow/penguin-library-db` installed
- * (zero edits to `packages/hmr` or `library/auth`, zero `standalone.ts` workbench runner):
- *
- * 1. Real AuthService + /api/auth/claim signs the browser in with a real HttpOnly cookie.
- * 2. A standard plugin loaded via PluginHost serves an authenticated route on HttpModule.routes.
- * 3. Real /api/hmr/* routes are already live.
- * 4. Once the remaining 20 libraries arrive on disk, existing `reassemble()` promotes in-place
- *    to the full PlatformModule — and the exact same session cookie already authenticates /api/me!
- */
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
@@ -25,7 +14,6 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HmrHost } from "@prismshadow/penguin-hmr";
 import { bootAppDeps, createApp } from "../src/app.js";
 import { resolveServerConfig } from "../src/config.js";
-import { pendingInitialProjectPath } from "../src/pending-initial-project.js";
 import {
   APP_PLUGINS_DIR,
   packagedPlatform,
@@ -33,8 +21,13 @@ import {
   platformImpl,
   type PlatformApi,
 } from "../src/hmr/platform.js";
-import type { ReassemblyChange } from "../src/hmr/capabilities.js";
+import { HMR_PROXY_RESOURCE_ID, type ReassemblyChange } from "../src/hmr/capabilities.js";
 import { libraryPluginPackages, stageAppPlugins } from "../../../scripts/lib/app-plugins.mjs";
+
+function pending(db: import("node:sqlite").DatabaseSync) {
+  return db.prepare("SELECT initial_project_pending AS pending FROM users WHERE is_admin = 1").get()
+    ?.pending;
+}
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -111,37 +104,13 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
       deps = await bootAppDeps(config, [], pluginHost, host, undefined, appPluginsDir);
       const app = createApp(deps);
 
-      // 1. Real AuthService works with ZERO edits to library/auth; CoreInitialProjectHook persists
-      //    only the seeded admin identity for deferred initial Project creation.
       const auth = deps.tree.api<Auth>("IdentityModule", "Auth");
       const users = deps.tree.api<Users>("IdentityModule", "Users");
-      const pendingPath = pendingInitialProjectPath(root);
-
-      // Failure control: if Core cannot persist the handoff marker, seedAdmin() rolls back admin.
-      await fs.mkdir(pendingPath);
-      await expect(auth.seedAdmin()).rejects.toThrow();
-      expect(users.count()).toBe(0);
-      expect(
-        (await fs.readdir(root)).filter(
-          (f) => f.includes("pending-initial-project") && f !== "pending-initial-project.json",
-        ),
-      ).toEqual([]);
-      await fs.rmdir(pendingPath);
-
       await auth.seedAdmin();
-      expect((await fs.stat(pendingPath)).mode & 0o777).toBe(0o600);
-      const pendingRaw = await fs.readFile(pendingPath, "utf8");
-      const pending = JSON.parse(pendingRaw) as Record<string, unknown>;
-      expect(Object.keys(pending).sort()).toEqual(["createdAt", "isAdmin", "userId", "version"]);
-      expect(pending.version).toBe(1);
-      expect(pending.userId).toBe("admin");
-      expect(pending.isAdmin).toBe(true);
-      expect(typeof pending.createdAt).toBe("string");
+      await auth.seedAdmin();
+      expect(users.count()).toBe(1);
+      expect(pending(deps.db)).toBe(1);
       await expect(fs.stat(path.join(root, "projects", "default_project"))).rejects.toThrow();
-
-      // Re-running seedAdmin() in Core leaves the pending marker untouched.
-      await auth.seedAdmin();
-      expect(await fs.readFile(pendingPath, "utf8")).toBe(pendingRaw);
 
       const firstLoginToken = auth.mintFirstLogin();
       expect(firstLoginToken).toBeTruthy();
@@ -210,12 +179,12 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
       expect(meBody.user.userId).toBe("admin");
       expect(meBody.user.passwordIsInitial).toBe(true);
 
-      // Projects API provisioned default_project from the marker and cleared it; admin APIs respond too.
+      // Projects API provisioned default_project and acknowledged it; admin APIs respond too.
       const projRes = await app.request("/api/projects", { headers: { cookie } });
       expect(projRes.status).toBe(200);
       const projBody = (await projRes.json()) as { projects: Array<{ projectId: string }> };
       expect(projBody.projects.map((p) => p.projectId)).toEqual(["default_project"]);
-      await expect(fs.stat(pendingPath)).rejects.toThrow();
+      expect(pending(deps.db)).toBe(0);
       for (const adminPath of [
         "/api/admin/users",
         "/api/admin/settings",
@@ -293,14 +262,17 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
         webDist: path.join(work, "no-web-yet"),
         seedAdminPassword: null,
       };
+      const proxy = vi.fn();
       const host = new HmrHost<PlatformApi>(root, {
         ...packagedPlatform,
         iface: PlatformIface,
         impl: {
-          create: (ctx, context, children) =>
-            platformImpl.create(ctx, context, children, (r) => {
+          create: (ctx, context, children) => {
+            ctx.resources.register(HMR_PROXY_RESOURCE_ID, proxy);
+            return platformImpl.create(ctx, context, children, (r) => {
               reassembleFn = (change) => r(change);
-            }),
+            });
+          },
         },
       });
       deps = await bootAppDeps(config, [], undefined, host, undefined, appPluginsDir, {
@@ -342,6 +314,9 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
         },
       };
 
+      deps.db
+        .exec(`CREATE TABLE IF NOT EXISTS server_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT OR REPLACE INTO server_settings VALUES ('proxy_for_app','false')`);
       const firstPromote = await reassembleFn!(change);
       expect(firstPromote).toBe(false);
       expect(mode).toBe("core");
@@ -361,9 +336,8 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
       expect(retryCount).toBe(1);
 
       // Restore the missing package manifest, then fail initial Project DB write: promotion must
-      // still roll back, keep pending-initial-project.json intact, and keep Onboarding live.
+      // still roll back, keep the first Project pending, and keep Onboarding live.
       await fs.rename(settingPkgBak, settingPkg);
-      const pendingPath = pendingInitialProjectPath(root);
       applySchemas(deps.db, [PROJECTS_SCHEMA]);
       deps.db.exec(
         "CREATE TRIGGER fail_default_project BEFORE INSERT ON projects WHEN NEW.project_id = 'default_project' BEGIN SELECT RAISE(ABORT, 'injected default project db failure'); END;",
@@ -374,18 +348,21 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
       expect((await app.request("/api/onboarding/status", { headers: { cookie } })).status).toBe(
         200,
       );
-      expect(await fs.readFile(pendingPath, "utf8")).toContain('"userId": "admin"');
+      expect(pending(deps.db)).toBe(1);
 
-      // Drop the DB fault and retry promotion in-place: default_project is created and marker cleared.
+      // Drop the DB fault and retry promotion in-place: default_project is created and handoff complete.
       deps.db.exec("DROP TRIGGER fail_default_project;");
+      expect(proxy).not.toHaveBeenCalled();
       const secondPromote = await reassembleFn!(change);
       expect(secondPromote).toBe(true);
+      expect(proxy).toHaveBeenCalledTimes(1);
+      expect(proxy).toHaveBeenCalledWith(expect.objectContaining({ proxyForApp: false }));
       expect(mode).toBe("full");
 
       expect((await app.request("/api/onboarding/status", { headers: { cookie } })).status).toBe(
         404,
       );
-      await expect(fs.stat(pendingPath)).rejects.toThrow();
+      expect(pending(deps.db)).toBe(0);
       const projRes = await app.request("/api/projects", { headers: { cookie } });
       expect(projRes.status).toBe(200);
       expect(

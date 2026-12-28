@@ -2,6 +2,7 @@
  * users table repo: pure SQL wrapper, no business rules.
  * user_id is the login name (a semantic id, specified at creation, immutable).
  */
+import type { DatabaseSync } from "node:sqlite";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { Users } from "../auth.js";
@@ -31,15 +32,31 @@ function mapRow(r: Record<string, unknown>): UserRow {
   };
 }
 
+/** Read before the full platform has expanded a new or older Home's schema. */
+export function pendingInitialProjectOwner(db: DatabaseSync): UserRow | null {
+  const column = db
+    .prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'initial_project_pending'")
+    .get();
+  if (!column) return null;
+  const row = db
+    .prepare("SELECT * FROM users WHERE initial_project_pending = 1 AND is_admin = 1")
+    .get();
+  return row ? mapRow(row) : null;
+}
+
+export function finishInitialProject(db: DatabaseSync, userId: string): void {
+  db.prepare("UPDATE users SET initial_project_pending = 0 WHERE user_id = ?").run(userId);
+}
+
 @Component()
 export class UsersRepo implements Users {
   @Use() private readonly db!: Db;
 
-  insert(row: UserRow): void {
+  insert(row: UserRow, initialProjectPending = false): void {
     this.db
       .prepare(
-        "INSERT INTO users (user_id, password_hash, is_admin, password_is_initial, display_name, avatar, created_at)" +
-          " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO users (user_id, password_hash, is_admin, password_is_initial, display_name, avatar, created_at, initial_project_pending)" +
+          " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
         row.userId,
@@ -49,6 +66,7 @@ export class UsersRepo implements Users {
         row.displayName,
         row.avatar,
         row.createdAt,
+        initialProjectPending ? 1 : 0,
       );
   }
 

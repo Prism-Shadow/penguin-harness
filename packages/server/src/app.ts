@@ -120,6 +120,7 @@ import {
   APP_PLUGINS_DIR_RESOURCE_ID,
   packagedPlatform,
   readAppPluginNames,
+  tryTreeApi,
 } from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
@@ -371,21 +372,13 @@ export async function bootAppDeps(
     }
     const hostAppPluginsDir = defaultAppPluginsDir();
     const appPlugins: AppPluginsRoot = {
+      ...appPluginsOptions,
       dir: appPluginsDir ?? hostAppPluginsDir,
       required:
         appPluginsOptions?.required ??
         (fs.existsSync(path.join(hostAppPluginsDir, "package.json"))
           ? readAppPluginNames(hostAppPluginsDir)
           : []),
-      ...(appPluginsOptions?.allowCoreBoot !== undefined
-        ? { allowCoreBoot: appPluginsOptions.allowCoreBoot }
-        : {}),
-      ...(appPluginsOptions?.coreOnly !== undefined
-        ? { coreOnly: appPluginsOptions.coreOnly }
-        : {}),
-      ...(appPluginsOptions?.onboardingPlugins !== undefined
-        ? { onboardingPlugins: appPluginsOptions.onboardingPlugins }
-        : {}),
     };
     unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
 
@@ -482,26 +475,10 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       return last;
     };
   };
-  const optionalCurrent = <T>(resolve: () => T): (() => T | undefined) => {
-    let last: T | undefined;
-    try {
-      last = resolve();
-    } catch {
-      // Optional in minimal core boot; resolves once the module is mounted on reassemble.
-    }
-    return () => {
-      try {
-        last = resolve();
-      } catch {
-        // The tree is mid-swap or belongs to a generation without one: the last node stands.
-      }
-      return last;
-    };
-  };
-  const errors = optionalCurrent(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
+  const errors = () => tryTreeApi<Errors>(boot.tree, "ObservabilityModule", "Errors");
   const log = platformLog(boot.hmr);
-  const settings = optionalCurrent(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
-  const access = optionalCurrent(() => boot.tree.api<Access>("ProjectsModule", "Access"));
+  const settings = () => tryTreeApi<Settings>(boot.tree, "SettingsModule", "Settings");
+  const access = () => tryTreeApi<Access>(boot.tree, "ProjectsModule", "Access");
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
   const http = current(() => {
     const surface = lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);

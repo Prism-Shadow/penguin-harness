@@ -18,7 +18,8 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { HmrHost } from "@prismshadow/penguin-hmr";
 import { agentDir, projectConfigPath, SYSTEM_AGENT_ID } from "@prismshadow/penguin-core";
 import { copyAppSeeds } from "../src/services/app-seeds.js";
 import type { SeedTarget } from "../src/services/app-seeds.js";
@@ -229,6 +230,21 @@ describe("app seeds at a Project's creation", () => {
 
   it("writes the listed built-in package's seeds when the first owner adopts default_project", async () => {
     expect(await seedsOf(t, PROJECT)).toEqual(["alpha", "alpha/a.txt", "beta", "beta/b.txt"]);
+  });
+
+  it("resumes a pending first Project after its row exists but before seeds were copied", async () => {
+    const dir = path.join(agentDir(t.root, PROJECT, SYSTEM_AGENT_ID), "app", "data", "fixture");
+    await fs.rm(path.join(dir, "beta"), { recursive: true });
+    await fs.writeFile(path.join(dir, "alpha", "a.txt"), "edited");
+    t.deps.db.exec("UPDATE users SET initial_project_pending = 1 WHERE is_admin = 1");
+    const pushed = vi.spyOn(HmrHost.prototype, "assetsDir").mockReturnValue(assets);
+    try {
+      t = await restartTestApp(t, { assetsDir: assets });
+    } finally {
+      pushed.mockRestore();
+    }
+    expect(await fs.readFile(path.join(dir, "alpha", "a.txt"), "utf8")).toBe("edited");
+    expect(await fs.readFile(path.join(dir, "beta", "b.txt"), "utf8")).toBe("b");
   });
 
   it("never writes them again: a deleted seed stays deleted, and a later listing gets none", async () => {

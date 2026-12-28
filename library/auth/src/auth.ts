@@ -8,7 +8,7 @@ import type { AuthSessionRow } from "./repos/auth-sessions.js";
 /** Users: the mechanism UsersRepo implements. */
 @Interface()
 export abstract class Users {
-  abstract insert(row: UserRow): void;
+  abstract insert(row: UserRow, initialProjectPending?: boolean): void;
   abstract findById(userId: string): UserRow | null;
   abstract list(): UserRow[];
   abstract count(): number;

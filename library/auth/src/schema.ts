@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS users (
 );`),
   new AddColumn("ALTER TABLE users ADD COLUMN display_name TEXT;"),
   new AddColumn("ALTER TABLE users ADD COLUMN avatar TEXT;"),
+  new AddColumn("ALTER TABLE users ADD COLUMN initial_project_pending INTEGER NOT NULL DEFAULT 0;"),
   new CreateTable(`
 CREATE TABLE IF NOT EXISTS auth_sessions (
   token_hash TEXT PRIMARY KEY,               -- sha256(token) hex; the cookie stores only the raw token

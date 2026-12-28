@@ -216,9 +216,7 @@ import {
   Authorizer,
   AuthorizerService,
   Users,
-  type UserRow,
 } from "@prismshadow/penguin-library-auth";
-import { writePendingInitialProject } from "./pending-initial-project.js";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
@@ -660,17 +658,12 @@ export class ThemesModule {}
 })
 export class PluginModulesModule {}
 
-/**
- * Core-only `InitialProjectProvisioner`: defers initial Project creation until `ProjectsModule`
- * mounts by atomically recording only the seeded admin identity (no password or hash, no Project
- * row or directory). Throws on write failure so `AuthService.seedAdmin()` rolls back the user row.
- */
 @Component()
 export class CoreInitialProjectProvisioner implements InitialProjectProvisioner {
-  @Use() private readonly config!: Config;
+  readonly deferred = true;
 
-  async provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void> {
-    await writePendingInitialProject(this.config.root, user, isAdmin);
+  async provisionInitialProject(): Promise<void> {
+    throw new Error("Project provisioning requires the full platform");
   }
 }
 

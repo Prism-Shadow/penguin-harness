@@ -135,14 +135,15 @@ import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
-import {
-  clearPendingInitialProject,
-  readPendingInitialProject,
-} from "../pending-initial-project.js";
 import type { ServerEvent, UnsatisfiedPlugin } from "../api/types.js";
 import { runPostBootDbCompat, runPreBootDbCompat } from "./compat.js";
 import { migrateDataRoot } from "../layout/migrate-data-root.js";
-import type { Auth, Users } from "@prismshadow/penguin-library-auth";
+import type { Auth } from "@prismshadow/penguin-library-auth";
+import {
+  finishInitialProject,
+  pendingInitialProjectOwner,
+  type UserRow,
+} from "@prismshadow/penguin-library-auth/repos/users";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 
 /**
@@ -455,13 +456,8 @@ function hasTable(db: DatabaseSync, tableName: string): boolean {
   );
 }
 
-function tryTreeApi<T>(tree: ModuleTree | null, mod: string, alias: string): T | null {
-  if (tree === null) return null;
-  try {
-    return tree.api<T>(mod, alias);
-  } catch {
-    return null;
-  }
+export function tryTreeApi<T>(tree: ModuleTree | null, mod: string, alias: string): T | null {
+  return tree?.has(mod) ? tree.api<T>(mod, alias) : null;
 }
 
 function resolveAppPluginsSelection(
@@ -675,7 +671,7 @@ async function createInner(
   let coreOnly = false;
   let toLoad: readonly string[] = [];
   let onboardingPlugins: readonly LoadedPlugin[] = [];
-  let pendingInitialProject: Awaited<ReturnType<typeof readPendingInitialProject>> = null;
+  let pendingAdmin: UserRow | null = null;
   let requestedSpecifiers: string[] = [];
   if (caps !== null) {
     const assetsDir = caps.hmr.assetsDir();
@@ -716,31 +712,23 @@ async function createInner(
     );
     const failedInstall = installResults.find((r) => r.status === "rejected");
     if (failedInstall !== undefined) throw failedInstall.reason;
-    // When Core seeded the built-in admin and wrote pending-initial-project.json (before
-    // ProjectsModule existed), include eligible preinstalled and system-app built-in modules in
-    // requestedSpecifiers up front so provisionInitialProject() below can list them directly
-    // instead of re-entering reassemble() while this boot holds `op`.
-    pendingInitialProject = !coreOnly ? await readPendingInitialProject(caps.config.root) : null;
+    if (!coreOnly) pendingAdmin = pendingInitialProjectOwner(caps.db);
+    // Preload before provisioning so preinstall never re-enters this upgrade.
     let initialPreinstalls: string[] = [];
-    if (pendingInitialProject !== null) {
-      const hasProject =
-        hasTable(caps.db, "projects") &&
-        caps.db.prepare("SELECT 1 FROM projects LIMIT 1").get() !== undefined;
-      if (!hasProject) {
-        const declined = new Set<string>();
-        if (hasTable(caps.db, "plugin_module_requests")) {
-          const rows = caps.db
-            .prepare("SELECT package FROM plugin_module_requests WHERE decision = 'declined'")
-            .all() as Array<{ package: string }>;
-          for (const row of rows) declined.add(row.package);
-        }
-        const bases = pluginBases(caps.config.root, assetsDir);
-        const preinstalled = (await preinstalledModules(bases, false))
-          .map((m) => m.package)
-          .filter((pkg) => !declined.has(pkg));
-        const systemApps = (await systemAppModules(bases)).map((m) => m.package);
-        initialPreinstalls = [...new Set([...preinstalled, ...systemApps])];
+    if (pendingAdmin) {
+      const bases = pluginBases(caps.config.root, assetsDir);
+      const declined = new Set<string>();
+      if (hasTable(caps.db, "plugin_module_requests")) {
+        const rows = caps.db
+          .prepare("SELECT package FROM plugin_module_requests WHERE decision = 'declined'")
+          .all() as Array<{ package: string }>;
+        for (const row of rows) declined.add(row.package);
       }
+      const preinstalled = (await preinstalledModules(bases))
+        .map((m) => m.package)
+        .filter((pkg) => !declined.has(pkg));
+      const systemApps = (await systemAppModules(bases)).map((m) => m.package);
+      initialPreinstalls = [...preinstalled, ...systemApps];
     }
     const requiredSet = new Set(requiredAppPlugins);
     const baseRequested = coreOnly
@@ -897,26 +885,12 @@ async function createInner(
       ? null
       : tree.api<AppInitializers>("AppInitializersModule", "appInitializers");
   try {
-    if (caps !== null && pendingInitialProject !== null && business !== null) {
-      const users = business.api<Users>("IdentityModule", "Users");
-      const admin = users.findById(pendingInitialProject.userId);
-      if (admin === null || !admin.isAdmin || admin.createdAt !== pendingInitialProject.createdAt) {
-        throw new Error(
-          `Pending initial Project marker does not match seeded admin '${pendingInitialProject.userId}'`,
-        );
-      }
-      const hasDefaultProject =
-        caps.db.prepare("SELECT 1 FROM projects WHERE project_id = 'default_project'").get() !==
-        undefined;
-      if (!hasDefaultProject) {
-        const projectService = business.api<ProjectLifecycle>("ProjectsModule", "ProjectLifecycle");
-        await projectService.provisionInitialProject(admin, true);
-      }
+    if (pendingAdmin && business !== null && caps !== null) {
+      const projects = business.api<ProjectLifecycle>("ProjectsModule", "ProjectLifecycle");
+      await projects.provisionInitialProject(pendingAdmin, true);
+      finishInitialProject(caps.db, pendingAdmin.userId);
     }
     await appInitializers?.run();
-    if (caps !== null && pendingInitialProject !== null) {
-      await clearPendingInitialProject(caps.config.root);
-    }
   } catch (err) {
     ctx.resources.register(PLUGINS_RESOURCE_ID, previousPlugins ?? new PluginHost());
     throw err;

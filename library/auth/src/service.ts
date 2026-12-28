@@ -162,7 +162,9 @@ export class AuthService implements Auth {
       avatar: null,
       createdAt: this.clock.now().toISOString(),
     };
-    this.users.insert(user);
+    // The account and its deferred first Project must survive a restart together.
+    this.users.insert(user, this.provisioner.deferred);
+    if (this.provisioner.deferred) return;
     try {
       await this.provisioner.provisionInitialProject(user, true);
     } catch (err) {
@@ -286,7 +288,9 @@ export class AuthService implements Auth {
   }
 
   sessionIsLive(token: string): boolean {
-    return this.authenticator.verifyRequest({ cookies: [{ name: "", token }], renew: false }) !== null;
+    return (
+      this.authenticator.verifyRequest({ cookies: [{ name: "", token }], renew: false }) !== null
+    );
   }
 
   private issueSession(userId: string, via: SessionViaValue): string {
@@ -302,5 +306,6 @@ export class AuthService implements Auth {
 /** What signing a new user in needs of project administration — declared at the consumer. */
 @Interface()
 export abstract class InitialProjectProvisioner {
+  abstract readonly deferred?: boolean;
   abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
 }
