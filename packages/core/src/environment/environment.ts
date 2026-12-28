@@ -336,7 +336,7 @@ export class Environment implements EnvironmentInterface {
    * Re-equips the Environment for a new model context (the composition layer calls it when a
    * compaction opens one): the toolset — builtin entries and MCP Servers — and the vault are
    * replaced as a whole with what the Agent State says now. MCP connections are cached by
-   * config: a server whose entry is unchanged keeps its live connection and discovered tools
+   * config: a server that is reached the same way keeps its live connection
    * (a Session that compacts every turn must not respawn its servers every turn), a removed
    * or changed one is closed, and a new or changed one connects lazily on the next
    * listTools() — `pendingMcpServerNames()` names those. The vault reaches every command

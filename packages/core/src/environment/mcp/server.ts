@@ -16,7 +16,13 @@ import type { CallToolResult, Client, Tool } from "@modelcontextprotocol/client"
 import type { McpAuthChallenge, McpAuthResolver, McpServerAuth } from "./auth.js";
 import type { ResolvedMCPServer } from "./config.js";
 import { listTools, openConnection, type McpConnection } from "./connection.js";
-import { connectionClosed, explainCallError, wantsSignIn, wasNotRun } from "./errors.js";
+import {
+  connectionClosed,
+  explainCallError,
+  refusedSession,
+  wantsSignIn,
+  wasNotRun,
+} from "./errors.js";
 import { describeError, redact, redactError, vaultValues, type GivenValue } from "./redaction.js";
 import { createTransport, type McpSpawnOptions } from "./transport.js";
 
@@ -338,7 +344,9 @@ export class McpServerClient {
     try {
       sent = await this.send(connection, tool, args, signal);
     } catch (err) {
-      if (signal?.aborted || !wasNotRun(err, connection.transport.sessionId)) {
+      const { sessionId } = connection.transport;
+      if (signal?.aborted || !wasNotRun(err, sessionId)) {
+        if (refusedSession(err, sessionId)) this.drop(connection);
         throw this.callError(err, signal);
       }
       this.drop(connection);

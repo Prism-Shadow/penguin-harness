@@ -3,6 +3,8 @@
  *
  * - Given a server that no longer knows the session (404), the call is sent once more over a new
  *   one. Given any other failure of a call, it is not sent again.
+ * - Given a server that says so with a 400 instead, which could mean anything, the call fails
+ *   and the next one opens a new session.
  * - Given a passing failure of `tools/list`, the list is asked for once more.
  * - Given a 401 and an entry without a credential of its own, the server is reported as waiting
  *   for a sign-in, with what it said about it; an entry with an `Authorization` header failed to
@@ -76,6 +78,15 @@ describe("MCP servers over HTTP that refuse, forget or overdo it", () => {
       .filter(({ method }) => method === "tools/call")
       .map(({ headers }) => headers["mcp-session-id"]);
     expect(new Set(sessions).size).toBe(2);
+  });
+
+  it("opens a new session for the call after one refused for its session by a 400", async () => {
+    open();
+    nthCall(1, refuse(400, {}, "Bad Request: No valid session ID provided"));
+    expect(await call()).toMatch(/^failed: .*No valid session ID/);
+    expect(server.count("tools/call")).toBe(1);
+    expect(await call()).toBe("acted");
+    expect(server.count("initialize")).toBe(2);
   });
 
   it.each([
