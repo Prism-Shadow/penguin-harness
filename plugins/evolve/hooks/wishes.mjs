@@ -7,7 +7,8 @@ import path from "node:path";
 import { lengthOf, listFiles, readText } from "./files.mjs";
 import { isProgram } from "./lines.mjs";
 import { figures } from "./score.mjs";
-import { numbersIn, wordsOnly } from "./trials.mjs";
+import { numbersIn } from "./answers.mjs";
+import { wordsOnly } from "./trials.mjs";
 
 /** How much longer than the first result another one may be where the user named no number. */
 const GROWTH = 1.1;

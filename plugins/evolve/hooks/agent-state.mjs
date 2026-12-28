@@ -9,7 +9,16 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { listFiles, randomId, readJson, readText, sha256, writeJson, writeText } from "./files.mjs";
+import {
+  hashTree,
+  listFiles,
+  randomId,
+  readJson,
+  readText,
+  sha256,
+  writeJson,
+  writeText,
+} from "./files.mjs";
 
 const LOCK_FILE = "evolve.lock";
 /** A run that has shown no sign of life for this long no longer holds its Agent. */
@@ -117,6 +126,16 @@ export const lastRunOfSkill = (agentDir, name) =>
   accepted(agentDir).findLast((r) => r.lesson?.kind === "skill" && r.lesson.name === name) ?? null;
 
 export const isOwnSkill = (agentDir, name) => lastRunOfSkill(agentDir, name) !== null;
+
+const skillDir = (agentDir, name) => path.join(stateDir(agentDir), "skills", name);
+/** One hash for a Skill as it lies there, null when there is none; that of its page where that is all. */
+export function skillHash(agentDir, name) {
+  const dir = skillDir(agentDir, name);
+  const page = readText(path.join(dir, "SKILL.md"));
+  const files = listFiles(dir);
+  if (files.length === 0) return null;
+  return page !== null && files.length === 1 ? sha256(page) : hashTree(dir);
+}
 
 // ---------------------------------------------------------------- edits nobody tested
 
@@ -230,8 +249,9 @@ const put = (file, content) => {
 };
 
 /**
- * Makes the candidate the Agent's next version. `run.lesson` is `{ kind: "skill", name, text, base }`
- * (`base` = the hash of the Skill it was derived from, null for a new one) or
+ * Makes the candidate the Agent's next version. `run.lesson` is `{ kind: "skill", name, files, base }`
+ * (`base` = the hash of the Skill it was derived from, null for a new one; what its earlier example
+ * had and the new one has not goes) or
  * `{ kind: "agents_md", text }`. Returns `{ from, to, snapshot }`, or `{ conflict }` and leaves
  * everything as it was when someone else changed the same place meanwhile.
  */
@@ -240,18 +260,28 @@ export function accept(agentDir, { run, version, lesson, record }) {
   const current = versionOf(agentDir);
   if (current !== version)
     return { conflict: `version ${version} became ${current} during the run` };
-  const rel = lesson.kind === "skill" ? `skills/${lesson.name}/SKILL.md` : "AGENTS.md";
-  const before = readText(path.join(state, rel));
+  const at = (rel) => readText(path.join(state, rel));
+  let changed;
   if (lesson.kind === "skill") {
-    const found = before === null ? null : sha256(before);
-    if (found !== (lesson.base ?? null)) return { conflict: `${rel} was changed during the run` };
+    const rel = `skills/${lesson.name}`;
+    if (skillHash(agentDir, lesson.name) !== (lesson.base ?? null))
+      return { conflict: `${rel} was changed during the run` };
+    const fresh = lesson.files.map((f) => ({ path: `${rel}/${f.path}`, after: f.text }));
+    const gone = listFiles(path.join(state, rel, "example"))
+      .map((file) => `${rel}/example/${file}`)
+      .filter((file) => !fresh.some((f) => f.path === file))
+      .map((file) => ({ path: file, after: null }));
+    changed = [...fresh, ...gone].map((f) => ({ ...f, before: at(f.path) }));
+  } else {
+    const before = at("AGENTS.md");
+    changed = [
+      { path: "AGENTS.md", before, after: (before ?? "") + agentsBlock(run, lesson.text) },
+    ];
   }
-  const after =
-    lesson.kind === "skill" ? lesson.text : (before ?? "") + agentsBlock(run, lesson.text);
   const config = readText(configFile(agentDir));
   const archive = snapshot(agentDir, version);
   const files = [
-    { path: rel, before, after },
+    ...changed,
     { path: "system_config.yaml", before: config, after: withVersion(config, version + 1) },
   ];
   const applying = {
@@ -284,7 +314,8 @@ function restore(agentDir, record) {
     if (now === f.before) continue;
     if (now === f.after) {
       put(file, f.before);
-      if (f.before === null) removeEmptyDir(path.dirname(file));
+      if (f.before === null)
+        removeEmptyDirs(path.dirname(file), path.join(stateDir(agentDir), "skills"));
       continue;
     }
     if (f.path === "system_config.yaml" && now !== null) {
@@ -304,11 +335,12 @@ function restore(agentDir, record) {
   return kept;
 }
 
-function removeEmptyDir(dir) {
+/** Removes the folder of a Skill's file and those around it, as long as nothing else lives there. */
+function removeEmptyDirs(dir, skills) {
   try {
-    fs.rmdirSync(dir);
+    for (let at = dir; path.dirname(at).startsWith(skills); at = path.dirname(at)) fs.rmdirSync(at);
   } catch {
-    // Not empty: something else lives there.
+    // Not empty.
   }
 }
 

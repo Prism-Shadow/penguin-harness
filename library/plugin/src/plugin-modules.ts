@@ -41,7 +41,7 @@ import {
   type LibraryPlugin,
   type PluginTables,
 } from "@prismshadow/penguin-core";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {
@@ -57,14 +57,9 @@ import type {
   PluginModuleState,
   PluginModuleStatus,
 } from "./types.js";
-import type {
-  PluginChannels,
-  PluginClock,
-  PluginHmr,
-  PluginLog,
-  PluginProcessConfig,
-  ReassemblyChange,
-} from "./ports.js";
+import type { Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { PluginChannels, PluginHmr, PluginProcessConfig, ReassemblyChange } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ModuleActor, PluginModules } from "./mechanisms.js";
 import { pluginHostFrom } from "./host.js";
@@ -128,8 +123,8 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly members!: Members;
   @Use() private readonly users!: Users;
   @Use() private readonly channels!: PluginChannels;
-  @Use() private readonly log!: PluginLog;
-  @Use() private readonly clock!: PluginClock;
+  @Use() private readonly log!: Log;
+  @Use() private readonly clock!: Clock;
   private machineId = "";
   private tables!: PluginTableEdits;
 
@@ -254,7 +249,7 @@ export class PluginModulesService implements PluginModules {
         );
       const listed = await this.effective(projectId);
       for (const pkg of listing) {
-        this.log.line(
+        this.log.info(
           pkg in listed
             ? `[plugins] module ${pkg}: listed for ${projectId} (preinstalled)`
             : `[plugins] module ${pkg}: not listed for ${projectId} (preinstalled): ${BOOT_FAILED}`,
@@ -265,7 +260,7 @@ export class PluginModulesService implements PluginModules {
       handled();
     } catch (err) {
       // Not recorded: the next boot's one-time listing tries this Project again.
-      this.log.line(
+      this.log.warn(
         `[plugins] ${projectId}: the preinstalled modules were not listed, the next boot tries again: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
@@ -361,7 +356,7 @@ export class PluginModulesService implements PluginModules {
       const listed = await this.listEverywhere(pkg);
       if (listed === null) throw new HttpError(409, "module_failed", BOOT_FAILED);
       this.ledger.decide(pkg, "enabled", admin.userId, at, "admin");
-      this.log.line(
+      this.log.info(
         `[plugins] module ${pkg}: enabled for every Project by ${admin.userId} (admin)`,
       );
       this.announce(...listed);
@@ -709,7 +704,7 @@ export class PluginModulesService implements PluginModules {
     who: string,
     via: PluginModuleVia | null,
   ): void {
-    this.log.line(
+    this.log.info(
       `[plugins] module ${pkg}: ${what} for ${projectId ?? "(no Project)"} by ${who === NOBODY ? "(system)" : who}${via !== null ? ` (${via})` : ""}`,
     );
   }

@@ -16,8 +16,10 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
+import { agentStateDir } from "@prismshadow/penguin-core";
+import { ConsoleLog } from "../../src/hmr/capabilities.js";
 import { createTestApp, apiClient, provisionUser, tokenClient } from "../helpers.js";
 import type { TestApp } from "../helpers.js";
 import { backupPlugin } from "./plugin.js";
@@ -142,6 +144,78 @@ describe("Backup & move: backing up", () => {
       expect(await code(who.post("/api/admin/backup/restore/projects", {}), 403)).toBe(expected);
       expect(await code(who.post("/api/admin/backup/restore/agent-state", {}), 403)).toBe(expected);
       expect(await code(who.post("/api/admin/backup/restore/traces", {}), 403)).toBe(expected);
+    }
+  });
+});
+
+describe("Backup & move: process log output", () => {
+  it("attributes backup omission to warn and writer abort to error with one [backup] prefix", async () => {
+    const warn: string[] = [];
+    const err: string[] = [];
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation((...a: unknown[]) => {
+      warn.push(a.map(String).join(" "));
+    });
+    const errSpy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => {
+      err.push(a.map(String).join(" "));
+    });
+    let realApp: TestApp | undefined;
+    try {
+      realApp = await createTestApp({
+        plugins: backupPlugin(),
+        nodes: [[ConsoleLog, new ConsoleLog({ filter: "warn" })]],
+      });
+      const c = await admin(realApp);
+      await seedInstall(realApp, c);
+      warn.length = 0;
+      err.length = 0;
+
+      const marker = path.join(agentStateDir(realApp.root, PROJECT, AGENT), "unreadable.txt");
+      await fs.writeFile(marker, "x");
+      const realRead = fs.readFile.bind(fs);
+      const readSpy = vi
+        .spyOn(fs, "readFile")
+        .mockImplementation(((
+          target: Parameters<typeof fs.readFile>[0],
+          opts?: Parameters<typeof fs.readFile>[1],
+        ) =>
+          String(target) === marker
+            ? Promise.reject(new Error("simulated read failure"))
+            : realRead(target, opts as never)) as typeof fs.readFile);
+      try {
+        const res = await c.get("/api/admin/backup/agent-state");
+        expect(res.status).toBe(200);
+        await res.arrayBuffer();
+      } finally {
+        readSpy.mockRestore();
+      }
+      expect(warn).toContain(
+        `WARN  [backup] ${PROJECT}/${AGENT} could not be read: Error: simulated read failure`,
+      );
+
+      const projects = realApp.boot.tree.api<{ listAll(): unknown[] }>(
+        "ProjectsModule",
+        "Projects",
+      );
+      const listSpy = vi.spyOn(projects, "listAll").mockImplementationOnce(() => {
+        throw new Error("simulated projects query failure");
+      });
+      try {
+        const res = await c.get("/api/admin/backup/projects");
+        expect(res.status).toBe(200);
+        await expect(res.arrayBuffer()).rejects.toThrow();
+      } finally {
+        listSpy.mockRestore();
+      }
+      expect(err).toContain(
+        "ERROR [backup] the projects backup did not finish: simulated projects query failure",
+      );
+    } finally {
+      try {
+        await realApp?.cleanup();
+      } finally {
+        warnSpy.mockRestore();
+        errSpy.mockRestore();
+      }
     }
   });
 });

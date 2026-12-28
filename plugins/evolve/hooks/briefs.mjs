@@ -13,7 +13,7 @@ import { standardExample, standardRules } from "./standard.mjs";
 import { least } from "./trials.mjs";
 import { gradePart, wishPart } from "./wishes.mjs";
 
-const quote = (text) => `<<<\n${text.trim()}\n>>>`;
+export const quote = (text) => `<<<\n${text.trim()}\n>>>`;
 
 export const languageRule = (lang) =>
   lang === "zh"
@@ -174,7 +174,7 @@ const trialFormat = `\`\`\`json
 \`\`\`
 - \`command\` is run by a shell in a fresh folder that holds the result's files and nothing else, without a network. Everything in it (file, function, arguments) must be fixed by the task, so that it works on ANY correct result. For a function: a one-line program that calls it and prints what comes back, or the name of the error it raises.
 - \`stdin\`: the lines typed in, if the result reads any. Where the result answers line by line and the trial is about its answer to the LAST line, add \`"last_line_only": true\`.
-- \`expect\`: the values every correct result must print to standard output, whatever else it says: a number as a plain number, a text only where the task fixes its spelling. Each is looked for in the output word for word, so never a description of it: for a field that stays empty, give the whole line. Leave out a value that a correct result could also put into words, such as zero. At least one of the values must not already stand in the input.
+- \`expect\`: the values every correct result must print to standard output, whatever else it says: a number as a plain number, a text only where the task fixes its spelling. Each is looked for in the output word for word, so never a description of it: for a field that stays empty, give the whole line. Only what the task asks a result to tell: where it asks for a total, the amounts that make it up are not asked for, and a result that says the total alone is right. Leave out a value that a correct result could also put into words, such as zero. At least one of the values must not already stand in the input.
 - \`statement\`, in place of \`expect\`: one yes/no sentence about what is printed, on standard error too, or about the exit status, for behaviour without a fixed value. For at most one trial in eight.
 - \`criterion\`: the number of the criterion it belongs to.
 - \`hard\`: only for a trial of one of the three harder kinds, which one. If the task can have no input of a kind at all, say why beside \`trials\`: \`"without": { "later": "it reads one file and ends" }\`.
@@ -294,7 +294,7 @@ For every input, in this order:
 
 ## How to hand it in
 Fill in ${dir}/decided.json. For every input:
-- \`expect\`: the value or values on which the results part, with \`what\` it is and the right \`value\`, a number as a plain number, a text only where the task fixes its spelling. Each is looked for in the output word for word, so leave out what a correct result could also put into other words. Not every value, only those that tell right from wrong here.
+- \`expect\`: the value or values on which the results part, with \`what\` it is and the right \`value\`, a number as a plain number, a text only where the task fixes its spelling. Each is looked for in the output word for word, so leave out what a correct result could also put into other words, and what the task does not ask a result to tell, such as a step on the way to a total. Not every value, only those that tell right from wrong here.
 - \`because\`: the words of the task that decide it.
 - \`last_line_only\`, where there are several lines: true when the program answers line by line and the values belong to its answer to the last one, false when they may stand anywhere.
 - Set \`same\` to true, and leave the rest, when they all say the same in other words, or part only in something the task leaves open.
@@ -307,7 +307,7 @@ ${closing(check, "that every input is decided")}`;
 }
 
 /** Work out what must come out of trials somebody else wrote, or settle the ones two disagree on. */
-export function solveBrief({ dir, check, task, criteria, lang, dispute }) {
+export function solveBrief({ dir, check, task, criteria, lang, dispute, sorting }) {
   return `# Work out what must come out
 Somebody wrote trials for the result of the task below: inputs for a program or function that you do not have. ${
     dispute
@@ -320,10 +320,14 @@ ${rubricSection(criteria)}
 
 ## How to hand it in
 Fill in ${dir}/solved.json, which is already there. For every trial:
-- With \`expect\`: put into each \`value\` what \`what\` asks for, as a plain number where it is one.${dispute ? " `proposed` holds the two proposals." : ""}
+- With \`expect\`: put into each \`value\` what \`what\` asks for, as a plain number where it is one.${dispute ? " `proposed` holds the two proposals." : ""}${
+    sorting
+      ? "\n- `asked`: true when the words of the task ask a result to tell this value, false when a correct result may leave it out, such as an amount on the way to a total where only the total is asked for. What is not asked for needs no `value`."
+      : ""
+  }
 - With \`statement\`: \`holds\` is true when the task demands exactly that of a correct result, false when it demands something else.
 - \`last_line_only\` means that only the answer to the last line of \`stdin\` counts.
-- Set \`undecided\` to true when the task's words or the input leave more than one reading, when somebody careful would first ask back for something the outcome depends on, when a correct result need not print that value at all, when it hangs on something in the input of which the task never says that a result has to understand it, or when it depends on the day or the machine it is run on. That is an honest answer: such a trial is thrown away.
+- Set \`undecided\` to true when the task's words or the input leave more than one reading, when somebody careful would first ask back for something the outcome depends on, ${sorting ? "" : "when a correct result need not print that value at all, "}when it hangs on something in the input of which the task never says that a result has to understand it, or when it depends on the day or the machine it is run on. That is an honest answer: such a trial is thrown away.
 Read each rule again for each trial, watch whether a limit is included, and calculate with a command, never in your head. Do not write the program the task asks for and copy what it prints; a mistake in it would become the standard.
 ${languageRule(lang)}
 ${RULES}
@@ -589,6 +593,23 @@ ${RULES}
 ${closing(check, "that every point is decided")}`;
 }
 
+/** What the author of a second text hears about his first one; empty when there was none. */
+export function secondText({ dir, longer, unclear }) {
+  return longer
+    ? `
+## This is the second text
+The first one lies in ${dir}/text-before.md. With it the answers to another task of this kind had ${longer.to} characters, without it ${longer.from}. Whoever reads them pays for that with his time. Find what in the text made them grow: every part, list or point it asks for, every "also", every "for each". Take it out, or tie it to what decides the case. Keep what makes the result right. If the answers grow like that again, nothing of the lesson is kept.
+`
+    : unclear
+      ? `
+## This is the second text
+The first one lies in ${dir}/text-before.md. Somebody who had only that text, another task of this kind and his own tools could not carry out these steps:
+${unclear.map(({ step, why }) => `- "${step}": ${why}`).join("\n")}
+Put each of them so that he can do it with what he has, or leave it out. Keep the rest.
+`
+      : "";
+}
+
 /** Put into words what made the better result better, for the next task of the kind. */
 export function lessonBrief({
   dir,
@@ -610,19 +631,6 @@ export function lessonBrief({
 ${own.map((s) => `- \`${s.name}\`: ${s.description} (${dir}/own/${s.name}/SKILL.md)`).join("\n")}
 If the lesson belongs to one of them, use its name and write its complete new text, keeping what still holds.
 `;
-  const again = longer
-    ? `
-## This is the second text
-The first one lies in ${dir}/text-before.md. With it the answers to another task of this kind had ${longer.to} characters, without it ${longer.from}. Whoever reads them pays for that with his time. Find what in the text made them grow: every part, list or point it asks for, every "also", every "for each". Take it out, or tie it to what decides the case. Keep what makes the result right. If the answers grow like that again, nothing of the lesson is kept.
-`
-    : unclear
-      ? `
-## This is the second text
-The first one lies in ${dir}/text-before.md. Somebody who had only that text, another task of this kind and his own tools could not carry out these steps:
-${unclear.map(({ step, why }) => `- "${step}": ${why}`).join("\n")}
-Put each of them so that he can do it with what he has, or leave it out. Keep the rest.
-`
-      : "";
   return `# Write down what worked
 An Agent did the task below. Then its result was worked over until it was clearly better. Write down the method, so that the Agent gets there at its first attempt, on ANY task of this kind. It will get your text before it starts, and nothing else from this case.
 
@@ -631,7 +639,7 @@ ${taskSection(task)}
 - ${dir}/before/: the first result. ${dir}/after/: the better one. Compare them piece by piece; what you write down has to come from this difference.
 - ${dir}/gained.json: where the first one lost points and what the better one gained.
 - ${dir}/rounds/: which faults were found, by which check, and what was changed.
-${existing}${again}
+${existing}${secondText({ dir, longer, unclear })}
 ## What a good lesson is
 - The steps in the order they are done, each a thing to do, and why it is easily left out. First the checks that found the faults, as something to do before answering: what to look up and where, what to work out twice, which cases to try. Then what the better result has that the first one lacked, and how to tell whether the next user needs it, too.
 - What nobody carried out here has no place in it, however good it sounds.

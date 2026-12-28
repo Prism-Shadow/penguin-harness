@@ -42,6 +42,19 @@ const opened = (runDir, job) =>
   asRuled(valued(job.open.flatMap((name) => readJson(trialsFile(runDir, name)).trials)), job.ruled);
 const guardOf = (runDir, job) =>
   job.guard ? asRuled(valued(readJson(trialsFile(runDir, job.guard)).trials), job.ruled) : [];
+/**
+ * The open trials the first result fails, by the count the author of a round had made: `ids`. One
+ * that was ruled on since has another value now, so nobody knows it of that one.
+ */
+export function lostByFirst(runDir, job, ruled = {}) {
+  const spec = readJson(path.join(job.dir, "job.json"));
+  const passed = readJson(keptIn(runDir, job))?.first?.passed;
+  if (!passed || !spec) return [];
+  const since = (id) => JSON.stringify(ruled[id]) !== JSON.stringify(spec.ruled?.[id]);
+  return opened(runDir, spec)
+    .map((t) => t.id)
+    .filter((id) => !passed.includes(id) && !since(id));
+}
 const print = (files) => (fs.existsSync(files) ? hashTree(files) : "");
 
 /**

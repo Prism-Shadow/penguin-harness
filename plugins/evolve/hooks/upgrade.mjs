@@ -6,29 +6,111 @@ import path from "node:path";
 import fs from "node:fs";
 import { isOwnSkill, lastRunOfSkill, stateDir } from "./agent-state.mjs";
 import { lessonBrief, readerBrief, workBrief } from "./briefs.mjs";
-import { isMeasured, textOf, thawTrials } from "./cases.mjs";
-import { lengthOf, readText, visiblePath, writeJson, writeText } from "./files.mjs";
+import {
+  isMeasured,
+  openSets,
+  openTrials,
+  ruled,
+  textOf,
+  thawTrials,
+  wishesFor,
+} from "./cases.mjs";
+import { canBeKept, cleaned, exampleOf, pageOf } from "./example.mjs";
+import { keepBrief, keptReaderBrief } from "./example-briefs.mjs";
+import {
+  lengthOf,
+  readJson,
+  readText,
+  sha256,
+  visiblePath,
+  writeJson,
+  writeText,
+} from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
-import { skillFile } from "./lesson.mjs";
+import { LONGEST_PAGE, skillFile } from "./lesson.mjs";
 import { answerOf, judge } from "./judges.mjs";
+import { lostByFirst } from "./open.mjs";
 import { hasProgram } from "./lines.mjs";
 import { workOf } from "./mend.mjs";
 import { helpful } from "./score.mjs";
 import { sound } from "./sound.mjs";
-import { doneJob, frozenWork, need, pending, resultOf, want, wantTask } from "./steps.mjs";
+import { linesOfTries } from "./try-lines.mjs";
+import {
+  activeJob,
+  doneJob,
+  frozenWork,
+  givenUp,
+  need,
+  pending,
+  resultOf,
+  runDir,
+  want,
+  wantTask,
+} from "./steps.mjs";
+import { longestFirst, replaced } from "./private.mjs";
 import { workspaceFor } from "./workspace.mjs";
 
 export const skillPath = (run, name) =>
   path.join(stateDir(run.agent_dir), "skills", name, "SKILL.md");
-export const candidateFile = (run, lesson) =>
-  skillFile(lesson, readText(skillPath(run, lesson.name)));
+/** The files of the Skill a lesson becomes, `[{ path, text }]`: its page, and the example it came with. */
+export function skillFiles(run, lesson) {
+  const page = (text) => skillFile({ ...lesson, text }, skillText(run, lesson.name));
+  if (!lesson.example) return [{ path: "SKILL.md", text: page(lesson.text) }];
+  const c = run.cases.find((k) => lesson.example_of === k.at);
+  const own = c === run.cases[0];
+  const list = privateFor(run, lesson);
+  // What is private may stand where a long input is cut off on the page.
+  const { text, tests } = JSON.parse(JSON.stringify(lesson), (_, v) =>
+    typeof v === "string" ? replaced(v, list) : v,
+  );
+  return cleaned(
+    [
+      { path: "SKILL.md", text: page(pageOf(run.language, { text, own, tests })) },
+      ...exampleFiles(run, c, lesson.example),
+    ],
+    list,
+  );
+}
+/** What was put into the Agent, for whoever checks later that it is what was tried. */
+export function keptOf(run, lesson) {
+  const files = skillFiles(run, lesson).map((f) => [f.path, sha256(f.text)]);
+  return { files: Object.fromEntries(files), private: privateFor(run, lesson) };
+}
+/** Laid down once: a trial can still be ruled on while the Skill is tried, and what is kept is what was tried. */
+function exampleFiles(run, c, step) {
+  const file = path.join(runDir(run), "example", `${step}.json`);
+  if (!fs.existsSync(file)) writeJson(file, { files: laidDown(run, c, step) });
+  return readJson(file).files;
+}
+const laidDown = (run, c, step) =>
+  exampleOf({
+    task: c.task,
+    work: frozenWork(run, step),
+    trials: openTrials(run, c),
+    lost: lostByFirst(runDir(run), activeJob(run, (c.gain ?? c.best).step), c.ruled),
+  });
+/** Private whatever anybody says: where the user's Workspace lies; and what was named in an earlier text. */
+const knownPrivate = (run) => [
+  ...longestFirst(
+    [...new Set([run.workspace, visiblePath(run.workspace), run.copy, run.agent_dir])]
+      .filter(Boolean)
+      .map((words) => ({ words, instead: "/workspace" })),
+  ),
+  ...(run.private ?? []),
+];
+/** All that was named in an example, in the order in which it was found. */
+export const privateFor = (run, lesson) => [
+  ...knownPrivate(run),
+  ...lesson.private,
+  ...(run.read?.private ?? []),
+];
 const skillText = (run, name) => readText(skillPath(run, name));
 
 /** A try at a task, by the current version or with a lesson. */
 export function wantWork(run, step, task, lesson) {
   wantTask(run, step, (dir, real) => {
     if (lesson?.kind === "skill")
-      writeText(path.join(real, "skill", "SKILL.md"), candidateFile(run, lesson));
+      for (const f of skillFiles(run, lesson)) writeText(path.join(real, "skill", f.path), f.text);
     else if (lesson) writeText(path.join(real, "instruction.md"), `${lesson.text}\n`);
     return workBrief({ dir, workspace: workspaceFor(run), task, lesson });
   });
@@ -39,8 +121,13 @@ const descriptionOf = (text) => /^description:\s*(.*)$/m.exec(text)?.[1] ?? "";
 /**
  * Has the lesson written from the baseline and the best result of a case; null until it is there.
  * It does not wait for the gain to be confirmed: until then it has the points of the last judge.
+ *
+ * What is kept of a program is the program, with a page beside it, and it is tried on the `next`
+ * task. Where there is no other task it would be tried on the one it solves, which shows nothing;
+ * then, and for everything that is no program, it is a page of advice. `{ unkept }` says why
+ * nothing could be written down.
  */
-export function lessonOf(run, c) {
+export function lessonOf(run, c, next) {
   const step = `${c.at}lesson`;
   const skills = path.join(stateDir(run.agent_dir), "skills");
   const all = fs.existsSync(skills) ? fs.readdirSync(skills) : [];
@@ -50,20 +137,36 @@ export function lessonOf(run, c) {
     (c.asked
       ? { step: c.asked, from: c.first.score }
       : { step: c.best.step, from: c.start_score, to: c.best.score });
-  const own = all.filter((name) => isOwnSkill(run.agent_dir, name) && skillText(run, name));
+  const withExample = (name) => fs.existsSync(path.join(skills, name, "example"));
   // Of a program the tests say what became better and why it lost points, not whoever learns from it.
   const better = workOf(gain);
   const made = [c.base, better].some((s) => hasProgram(path.join(frozenWork(run, s), "files")));
+  const mayKeep = made && isMeasured(c) && canBeKept(path.join(frozenWork(run, better), "files"));
+  if (mayKeep && !next && !activeJob(run, step)) return null;
+  const keeps = mayKeep && next && !next.none;
+  // What somebody objects to in a test of the example is decided first: a wrong value would be kept.
+  const round = keeps && !activeJob(run, step) && c.rounds.find((r) => r.step === gain.step);
+  if (round && ruled(run, c, round) === null) return null;
+  // A page would leave the example of another task standing beside it.
+  const own = all.filter(
+    (name) =>
+      isOwnSkill(run.agent_dir, name) && skillText(run, name) && (keeps || !withExample(name)),
+  );
   const spec = {
     task_text: textOf(c),
     ...(made ? {} : { causes_known: c.first.causes }),
     checks: c.standard.flatMap((k) => [...k.checks, ...(k.levels ?? [])]),
     secrets: (c.key?.conclusions ?? []).flatMap((k) => (k.value ? [k.value] : [])),
     taken: all.filter((name) => !own.includes(name)),
+    ...(keeps ? { example: triedBy(run, c, better), known_private: knownPrivate(run) } : {}),
   };
+  if (keeps && givenUp(run, step) && !activeJob(run, step).offline) return { unkept: "unwritten" };
   need(run, step, "lesson", spec, (dir, check, real) => {
     copyWork(frozenWork(run, c.base), path.join(real, "before"));
-    copyWork(frozenWork(run, better), path.join(real, "after"));
+    if (keeps)
+      for (const f of cleaned(exampleFiles(run, c, better), knownPrivate(run)))
+        writeText(path.join(real, f.path), f.text);
+    else copyWork(frozenWork(run, better), path.join(real, "after"));
     const { from, to } = gain;
     writeJson(path.join(real, "gained.json"), {
       points: c.standard.map((k, i) => ({
@@ -84,11 +187,22 @@ export function lessonOf(run, c) {
     const { longer, unclear } = run;
     const before = (longer ?? unclear)?.text;
     if (before) writeText(path.join(real, "text-before.md"), `${before}\n`);
+    const known = own.map((name) => ({ name, description: descriptionOf(skillText(run, name)) }));
+    const again = { dir, longer, unclear: unclear?.steps };
+    if (keeps)
+      return keepBrief({
+        dir,
+        check,
+        task: c.task,
+        lang: run.language,
+        own: known,
+        again,
+        longest: LONGEST_PAGE,
+      });
     return lessonBrief({
       dir,
       check,
-      longer,
-      unclear: unclear?.steps,
+      ...again,
       program: made,
       known: c.first.causes.length,
       length: {
@@ -97,11 +211,23 @@ export function lessonOf(run, c) {
       },
       task: c.task,
       lang: run.language,
-      own: own.map((name) => ({ name, description: descriptionOf(skillText(run, name)) })),
+      own: known,
     });
   });
-  return doneJob(run, step) ? resultOf(run, step) : null;
+  if (!doneJob(run, step)) return null;
+  const lesson = resultOf(run, step);
+  return lesson.example ? { ...lesson, example_of: c.at } : lesson;
 }
+/** What the check command of an example runs: every test there is of the task, on the program. */
+const triedBy = (run, c, step) => ({
+  step,
+  sets: [
+    ...openSets(c),
+    ...(c.held?.set ? [`${c.at}${c.held.set}`] : []),
+    ...(c.guard?.set ? [c.guard.set] : []),
+  ],
+  ruled: c.ruled,
+});
 
 /**
  * The task a lesson is tried on: the one kept from the run that last wrote this Skill, so that a
@@ -119,16 +245,36 @@ export function trialCase(run, lesson, next, c) {
 }
 
 /**
- * What a fresh reader, who has only a lesson and the task it will be tried on, cannot carry out of
- * it: `[{ step, why }]`. Null while he reads; empty when nobody came back with an answer.
+ * What a fresh reader, who has only a lesson and the task it will be tried on, says of it: `steps`
+ * he cannot carry out, `[{ step, why }]`, and what is `private` in a worked example. Null while he
+ * reads. A page nobody came back from counts as clear; an example nobody has looked through is not
+ * kept, and neither is one that fails without what is private in it.
  */
-export function unclearIn(run, lesson, c) {
+export function readBy(run, lesson, c) {
   const step = `${c.at}read-1`;
   const { text } = lesson;
-  want(run, step, "read", { text, task_text: textOf(c) }, (dir, check) =>
-    readerBrief({ dir, check, task: c.task, text, lang: run.language }),
-  );
-  return pending(run, step) ? null : (resultOf(run, step)?.cannot ?? []);
+  const from = lesson.example && run.cases.find((k) => k.at === lesson.example_of);
+  const spec = {
+    text,
+    task_text: textOf(c),
+    ...(from
+      ? {
+          example: triedBy(run, from, lesson.example),
+          known_private: privateFor(run, lesson),
+        }
+      : {}),
+  };
+  want(run, step, "read", spec, (dir, check, real) => {
+    if (!from) return readerBrief({ dir, check, task: c.task, text, lang: run.language });
+    for (const f of skillFiles(run, lesson)) writeText(path.join(real, "skill", f.path), f.text);
+    return keptReaderBrief({ dir, check, task: c.task, text, lang: run.language });
+  });
+  if (pending(run, step)) return null;
+  const found = resultOf(run, step);
+  if (!from) return { steps: found?.cannot ?? [] };
+  if (!found) return { steps: [], unkept: "unwritten" };
+  if (found.cannot_replace) return { steps: [], unkept: "private" };
+  return { steps: found.cannot, private: found.private };
 }
 
 /** How often a task is done with a lesson, and how often without it. */
@@ -165,8 +311,16 @@ export function tryOut(run, lesson, c) {
   const measured = sound(run, c, without);
   if (!measured) return null;
   const { over, ...length } = lengthsOf(run, lesson, c);
+  const lines = linesOfTries(
+    ...[without, with_].map((steps) => steps.map((s) => frozenWork(run, s))),
+    {
+      wishes: wishesFor(run, run.cases[0]),
+      text: textOf(c),
+    },
+  );
   const about = {
     length,
+    ...(lines ? { lines } : {}),
     kind: c.retest ? "retest" : "sibling",
     ...(c.title && !c.retest ? { name: c.title } : {}),
     ...(c.kept_from ? { kept_from: c.kept_from } : {}),
@@ -187,8 +341,10 @@ export function tryOut(run, lesson, c) {
       with: b.map((step) => scores[step]),
     })),
   );
+  const found = helpful(judges);
   return {
-    ...helpful(judges),
+    ...found,
+    ...(found.helps && !over && lines?.over ? { helps: false, too_long: true } : {}),
     // It was sent back once for that and did not get better.
     ...(over ? { helps: false, longer: true } : {}),
     ...about,

@@ -21,6 +21,7 @@ import {
   readRecord,
   recover,
   releaseAgent,
+  skillHash,
   takeAgent,
   undo,
   untestedEdits,
@@ -56,6 +57,7 @@ import {
   frozenDir,
   frozenWork,
   hashOf,
+  resultOf,
   runDir,
   RunError,
   setAside,
@@ -64,13 +66,14 @@ import {
 import { sound } from "./sound.mjs";
 import { lastWrite, readSession, saidIn, userTexts } from "./trace.mjs";
 import {
-  candidateFile,
+  keptOf,
   lengthsOf,
   lessonOf,
-  skillPath,
+  privateFor,
+  readBy,
+  skillFiles,
   trialCase,
   tryOut,
-  unclearIn,
   wantWork,
   withLesson,
   withoutLesson,
@@ -417,15 +420,16 @@ function climb(run) {
   return { none: true };
 }
 
-/** Has the lesson written; null until it is there. */
+/** Has the lesson written; null until it is there, `{ unkept }` when it could not be. */
 function learn(run, c) {
-  const lesson = lessonOf(run, c);
-  if (!lesson) return null;
+  const lesson = lessonOf(run, c, caseOf(run, run.at + 1));
+  if (!lesson || lesson.unkept) return lesson;
   run.lesson ??= {
     kind: lesson.kind,
     ...(lesson.name ? { name: lesson.name } : {}),
     summary: lesson.summary,
-    base: lesson.kind === "skill" ? hashOf(skillPath(run, lesson.name)) : null,
+    base: lesson.kind === "skill" ? skillHash(run.agent_dir, lesson.name) : null,
+    ...(lesson.example ? { example: true } : {}),
   };
   return lesson;
 }
@@ -440,10 +444,13 @@ const triedOn = (run, lesson, c) =>
  */
 function followed(run, c, lesson, other) {
   if (run.read) return true;
-  const steps = unclearIn(run, lesson, other);
-  if (!steps) return false;
-  run.read = { cannot: steps.length };
-  if (steps.length === 0) return true;
+  const read = readBy(run, lesson, other);
+  if (!read) return false;
+  const { steps } = read;
+  run.read = { cannot: steps.length, ...(read.private ? { private: read.private } : {}) };
+  if (read.unkept) run.unkept = read.unkept;
+  // The page of an example is read again after every change, but only for what is private in it.
+  if (steps.length === 0 || run.unclear || run.longer) return true;
   run.unclear = { steps, text: lesson.text };
   writeAnew(run, c, "read");
   return false;
@@ -457,7 +464,7 @@ function followed(run, c, lesson, other) {
 function ahead(run, c) {
   try {
     const lesson = learn(run, c);
-    const other = lesson && triedOn(run, lesson, c);
+    const other = lesson && !lesson.unkept && triedOn(run, lesson, c);
     if (other && followed(run, c, lesson, other) && !isMeasured(c)) withLesson(run, lesson, other);
   } catch (err) {
     // Without a gain it is not missed; with one, `upgrade` meets the same error again.
@@ -476,20 +483,23 @@ function shorten(run, c, lesson, { from, to }) {
 }
 /** Puts a lesson aside, under a `mark`, and has another text written. */
 function writeAnew(run, c, mark) {
+  const { example } = run.lesson;
+  if (example) {
+    run.private = privateFor(run, resultOf(run, `${c.at}lesson`));
+    delete run.read;
+  }
   setAsideLesson(run, c, mark);
   learn(run, c);
 }
 function setAsideLesson(run, c, mark) {
   setAside(run, ofLesson(c), mark);
-  delete run.lesson;
-  delete run.tried_on;
+  for (const key of ["lesson", "tried_on", "kept"]) delete run[key];
 }
 
 /** The gain did not count, or something in it was wrong: what was learned from it counts for nothing. */
 function throwAway(run, c, mark) {
   setAsideLesson(run, c, mark);
-  delete run.read;
-  delete run.unclear;
+  for (const key of ["read", "unclear", "private", "unkept"]) delete run[key];
 }
 
 /** What the author says is better, without what a judge doubted in the place it rests on. */
@@ -522,8 +532,11 @@ function upgrade(run, c) {
   }
   if (!lesson) return;
   run.phase = "try";
-  const other = triedOn(run, lesson, c);
-  if (!other || !followed(run, c, lesson, other)) return;
+  run.unkept ??= lesson.unkept;
+  const other = !run.unkept && triedOn(run, lesson, c);
+  if (!run.unkept && (!other || !followed(run, c, lesson, other))) return;
+  if (run.unkept) return finish(run, "rolled_back");
+  if (lesson.example) run.kept ??= keptOf(run, lesson);
   withLesson(run, lesson, other);
   const length = lengthsOf(run, lesson, other);
   if (!length) return;
@@ -541,7 +554,7 @@ function upgrade(run, c) {
       version: run.baseline_version,
       lesson:
         lesson.kind === "skill"
-          ? { kind: "skill", name: lesson.name, text: candidateFile(run, lesson), base }
+          ? { kind: "skill", name: lesson.name, files: skillFiles(run, lesson), base }
           : { kind: "agents_md", text: lesson.text },
       record: {
         ...record,

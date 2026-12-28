@@ -269,10 +269,10 @@ describe("a fault in the mode's own script", () => {
   it.each([
     ["the report cannot be written", { language: "none" }],
     ["it cannot even be told who is at work", { crew: 1 }],
-  ])("names the better result's file when %s", (_, damage) => {
+  ])("hands over the better result without a report when %s", (_, damage) => {
     const chat = damaged((own) => own.gain, damage);
-    const [, file] = /(?:as it stands here|the best answer there is): (\S+\.md)/.exec(chat.heard)!;
-    expect(fs.readFileSync(file!, "utf8")).toContain("quality 12 improved");
+    const [last] = chat.said.slice(-2);
+    expect(last).toMatch(/^The run ended early through a fault of its own[^]*quality 12 improved/);
   });
 
   it("ends a run that has no gain yet with the first result", () => {

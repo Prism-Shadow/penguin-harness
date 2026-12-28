@@ -33,6 +33,8 @@ The agent decides whether the message is a task. A greeting or a question about 
 5. **Confirmation.** Two fresh judges compare the first result with all the rounds without knowing which is which. The gain counts only when both score the improved result higher and would rather hand it over. After a first round that gained little, the run goes on from there, and that gain counts at the end if nothing better is found. In a text, a sentence both judges find false is corrected in that place alone and checked by another reader before the gain counts; when only one judge finds it false, a third reader decides. You get the better result at that moment, while the lesson is still being tried.
 6. **Lesson.** The difference between the two results becomes one general method, saved as a Skill or a paragraph in `AGENTS.md`. Somebody who gets only the lesson and another task of the same kind names the steps he could not carry out, and its author mends them once. New subagents then do that task, four times with the lesson and four times without. The agent keeps the lesson only when the results with it are at least 5 points better on average; otherwise you still get the better result, and the agent tells you why it stays at its version. A lesson that only makes the answers much longer is written once more, and dropped if that happens again. This work starts together with the confirmation, and is thrown away when the gain is refused.
 
+   For a program, the agent keeps more than a method: the Skill then holds your request, the confirmed program, about 20 of its tests, and a page that says when to start from them and which test inputs the program still gets wrong. The rules and figures of your task stay in it. Names, contact data, keys, account numbers, internal addresses and paths are replaced; if the program no longer passes its tests then, the Skill is not kept. The report says where it is. Look it through before you give the agent to somebody else; you can delete it in the agent's settings.
+
 When your first result has next to nothing to improve, the run goes on with a harder task of the same kind, and the report says so.
 
 A script, not a model, decides which step is next, does the arithmetic and writes to the agent. The agent tells you when the run starts, shows you the first result, tells you of every new score, hands over the better result, and says at the end whether it went up a version. The script compares the figures in the last two messages with its own and has the agent correct it once if they differ.
@@ -44,6 +46,8 @@ A run does not hang. A subagent that gives no sign of life for ten minutes is re
 ### What you ask of the form
 
 The better result may not keep a wish of yours less well than the first one, however much it gains. What can be counted, such as lines or words, a script counts: the number you gave holds, and where you gave none ("keep it short"), a better result may be a tenth longer than the first at most. Everything else, such as the tone, the two judges who confirm a gain compare without knowing which result is which. When both find a wish kept less well, the gain does not count.
+
+The upgrade has to keep it, too. Where you asked for a short program and those written with the Skill for another task have on average more than 1.25 times the lines of those written without it, the version stays as it is. A limit you gave, such as "at most 200 lines", holds for each of them when that task sets it as well. The report says when the length was the reason.
 
 ### Results that can be run
 

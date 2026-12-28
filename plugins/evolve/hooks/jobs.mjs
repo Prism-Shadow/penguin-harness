@@ -16,9 +16,11 @@ import {
 } from "./files.mjs";
 import { readLesson } from "./lesson.mjs";
 import { apart, bestOf, readApart } from "./compare.mjs";
+import { cleaned, privateLeft, tried, tryExample } from "./example.mjs";
 import { FAILING, openRun, tryOpen } from "./open.mjs";
 import { addedErrors, asksForFigure, costOf, differing, strayDates } from "./claims.mjs";
 import { changesIn, mendErrors, MORE_ROOM, readLook, REST } from "./places.mjs";
+import { readPrivate } from "./private.mjs";
 import { READBACK, readBack } from "./readback.mjs";
 import { readAgreed, readConclusions, readSays, readStandard, standardSheet } from "./key.mjs";
 import { isProgram } from "./lines.mjs";
@@ -510,6 +512,77 @@ async function countEach(dir, job) {
   });
 }
 
+// ---------------------------------------------------------------- a program that is kept as an example
+
+const SHEETS = { lesson: "lesson.json", read: "read.json" };
+/** What this one named as private, together with what others have before him. */
+const privateOf = (job, own) => [...job.known_private, ...own];
+const keptTexts = (dir, job) =>
+  (job.kind === "lesson"
+    ? [
+        ...listFiles(path.join(dir, "example")).map((rel) => `example/${rel}`),
+        ...["lesson.md", "lesson.json"],
+      ]
+    : listFiles(path.join(dir, "skill")).map((rel) => `skill/${rel}`)
+  ).map((rel) => ({ path: rel, text: readText(path.join(dir, rel)) ?? "" }));
+function namedPrivate(dir, job) {
+  const sheet = readJson(path.join(dir, SHEETS[job.kind])) ?? {};
+  // The list itself is no part of what is kept.
+  const texts = keptTexts(dir, job).filter((f) => f.path !== "lesson.json");
+  const { private: _, ...rest } = sheet;
+  if (job.kind === "lesson") texts.push({ path: "lesson.json", text: JSON.stringify(rest) });
+  const all = texts.map((f) => `${f.path}\n${f.text}`).join("\n");
+  return { sheet, texts, ...readPrivate(sheet.private, all, SHEETS[job.kind]) };
+}
+/** Runs the tests of the task on the program, with everything that is private replaced. */
+async function tryKept(dir, job) {
+  const { list } = namedPrivate(dir, job);
+  if (list)
+    await tryExample(inRun(dir), dir, measuredFile(dir, job), job.example, privateOf(job, list));
+}
+/** What is wrong with the list of what is private, or what the tests say of the program without it. */
+function withoutPrivate(dir, job) {
+  const { errors, list, texts, sheet } = namedPrivate(dir, job);
+  if (errors) return { errors, sheet };
+  const all = privateOf(job, list);
+  const left = privateLeft(cleaned(texts, all));
+  if (left.length > 0)
+    return {
+      sheet,
+      errors: [
+        `this looks like contact data, a key, the number of an account, an address or a path of a computer, and it may not be kept: ${left
+          .slice(0, 5)
+          .map((x) => JSON.stringify(x))
+          .join(
+            ", ",
+          )}. Name each in \`private\`, with something neutral of the same form instead, such as name@example.com`,
+      ],
+    };
+  const tests = tried(measuredFile(dir, job), all);
+  if (!tests) return { errors: ["the tests have not run on this yet; run the check command"] };
+  return { list, tests, sheet };
+}
+const brokenBy = ({ lost }) =>
+  `with what you put in for what is private ${lost.length} tests fail that passed before, for example on ${JSON.stringify(lost[0])}. Choose something else of the same kind and form`;
+
+function readExample(dir, job, lesson) {
+  const { errors, list, tests } = withoutPrivate(dir, job);
+  if (errors) return { errors };
+  if (tests.lost.length > 0) return { errors: [brokenBy(tests)] };
+  const { of, failed, faults } = tests;
+  return {
+    result: { ...lesson, example: job.example.step, private: list, tests: { of, failed, faults } },
+  };
+}
+function readFresh(dir, job, result) {
+  const { errors, list, tests, sheet } = withoutPrivate(dir, job);
+  if (sheet?.cannot_replace === true) return { result: { ...result, cannot_replace: true } };
+  if (errors) return { errors };
+  return tests.lost.length > 0
+    ? { errors: [`${brokenBy(tests)}, or set \`cannot_replace\` to true`] }
+    : { result: { ...result, private: list } };
+}
+
 /** The verdicts of a filled-in sheet, the script's own on the trials that have a value included. */
 function readSheet(dir, job, { checks: sheet, tests }) {
   const errors = [];
@@ -765,9 +838,11 @@ const readers = {
         taken: (name) => job.taken.includes(name),
         causes: job.causes_known,
         after: job.causes_known && wordsIn(path.join(dir, "after")),
+        page: Boolean(job.example),
       },
     );
-    return errors ? { errors } : { result: lesson };
+    if (errors) return { errors };
+    return job.example ? readExample(dir, job, lesson) : { result: lesson };
   },
   read(dir, job) {
     const { cannot } = readJson(path.join(dir, "read.json")) ?? {};
@@ -783,9 +858,10 @@ const readers = {
         : [];
     });
     if (errors.length > 0) return { errors };
-    return {
-      result: { cannot: cannot.map(({ step, why }) => ({ step: step.trim(), why: why.trim() })) },
+    const result = {
+      cannot: cannot.map(({ step, why }) => ({ step: step.trim(), why: why.trim() })),
     };
+    return job.example ? readFresh(dir, job, result) : { result };
   },
   look(dir, job) {
     const { looked, errors } = readLook(
@@ -887,8 +963,8 @@ function filesApart(a, b) {
 }
 
 /** Lays down the sheet of somebody who works out trials: `trials` alone, or what two disagreed on. */
-export function solveSpec({ trials, disputes }) {
-  return { sheet: trials ? solveSheet(trials) : disputeSheet(disputes) };
+export function solveSpec({ trials, disputes, sorting }) {
+  return { sheet: trials ? solveSheet(trials, sorting) : disputeSheet(disputes, sorting) };
 }
 
 /** Reads a job's result: `{ result }`, or `{ errors }` for the subagent to fix. */
@@ -945,6 +1021,7 @@ export async function checkJob(dir) {
   }
   if (job.open) await tryOpen(dir, inRun(dir), job);
   if (job.kind === "count") await countEach(dir, job);
+  if (job.example) await tryKept(dir, job);
   return (job.kind === "trials" && sendBack(dir)) || pass(dir);
 }
 

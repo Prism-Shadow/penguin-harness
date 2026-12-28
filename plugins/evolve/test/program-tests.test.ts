@@ -16,10 +16,16 @@ import {
   standard,
   trial,
 } from "./program";
-import { criteria, factual } from "./stage";
+import { type Chat, criteria, factual } from "./stage";
 
 vi.setConfig(SLOW);
 onStage();
+
+/** Every frozen set of tests of a run. */
+const setsOf = (chat: Chat) => {
+  const dir = path.join(chat.scratchpad, "evolve", chat.current().run, "trials");
+  return fs.readdirSync(dir).map((name) => json(dir, name));
+};
 
 describe("the tests a program is held against", () => {
   it("is no gain when it only knows the open tests; the next round gets the used ones and is held against new ones", () => {
@@ -60,6 +66,35 @@ describe("the tests a program is held against", () => {
     expect(prop(report, "outcome")).toBe("rolled_back");
     expect(details(report)).toContain("Too few tests could be agreed on");
     expect(stage.version()).toBe(4);
+  });
+
+  it("expect only what the task asks a result to tell", () => {
+    const amount = { what: "the amount before the rule", value: "7777" };
+    const { chat, report } = evolve({
+      // Every author also wants a step on the way, which a right program has no need to print.
+      trials: authors().map((some) => some.map((t) => ({ ...t, expect: [...t.expect!, amount] }))),
+      asked: (what) => what !== amount.what,
+    });
+    const [c] = chat.current().cases;
+    expect(c.trials.kept).toBeGreaterThan(30);
+    expect(JSON.stringify(setsOf(chat))).not.toContain("7777");
+    expect(prop(report, "outcome")).toBe("improved");
+  });
+
+  it("find a program that was put into a folder named like the Workspace", () => {
+    const folder = path.basename(stage.workspace);
+    const { chat, report } = evolve({
+      files: (kind) =>
+        Object.fromEntries(
+          Object.entries(program(kind === "work" ? "yes" : "n < 10")).map(([name, text]) => [
+            kind === "work" ? `${folder}/${name}` : name,
+            text,
+          ]),
+        ),
+    });
+    expect(chat.current().first.files).toEqual(["calc.awk"]);
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(fs.readdirSync(stage.workspace)).toContain("calc.awk");
   });
 
   it("that gets more right is the better one even if both read alike and a judge ranks by chance", () => {
@@ -214,6 +249,7 @@ describe("the tests a program is held against", () => {
   it.each([
     ["a value that already stands in the input", "9", "already stands in the input"],
     ["a description of the output", "(empty)", "cannot be a description"],
+    ["two figures in one value", "fee 40.00, refund 36", "one figure in each `value`"],
   ])("has no trial that expects %s", (_, value, refusal) => {
     let told = "";
     evolve({

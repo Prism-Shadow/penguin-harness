@@ -5,7 +5,7 @@
  * belongs beside the HTTP pieces they share.
  */
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 
 export type AppEnv = {
   Variables: {

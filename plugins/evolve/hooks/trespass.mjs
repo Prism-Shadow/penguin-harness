@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readText } from "./files.mjs";
 import { argumentsOf, readSession, toolCalls } from "./trace.mjs";
+import { visits } from "./visits.mjs";
 
 /** Those who are to know no result of the task: who does it himself, and who says what a right one is. */
 const UNAWARE = new Set([
@@ -19,12 +20,21 @@ const UNAWARE = new Set([
   "read",
 ]);
 
-/** `jobs` is the folder all jobs lie in, `results()` the files of others he may
- * have come across: what this run has handed over, and what somebody left in the Workspace. */
-export function trespassed(run, job, jobs, results) {
+/**
+ * `jobs` is the folder all jobs lie in, `results()` the files of others he may have come across, each
+ * `{ file, at, name, apart }` with the folder it lay in: what this run has handed over, into the
+ * user's own Workspace `apart` from the one he works in, and what somebody left in that one. `given()`
+ * are the files he may read: a kept program is much like the results that came before it and are made
+ * from it.
+ */
+export function trespassed(run, job, jobs, results, given) {
   if (!job.session) return false;
   const calls = toolCalls(readSession(run.agent_dir, job.session));
-  if (UNAWARE.has(job.kind) && results().some((file) => hasRead(calls, file))) return true;
+  if (UNAWARE.has(job.kind)) {
+    const closed = results();
+    const own = closed.length > 0 ? given().map(readText).join("\n") : "";
+    if (closed.some((result) => hasRead(calls, result, own))) return true;
+  }
   // One that was mistyped is no job's folder, and nothing can be read there.
   const closed = (id, at = path.join(jobs, id)) =>
     /\W/.test(id) || (id !== job.id && fs.existsSync(at));
@@ -83,9 +93,10 @@ function withoutNotes(command) {
 const [LONG, MANY] = [30, 5];
 /**
  * Whether a command showed a file, wherever it was read from: enough of its lines came out that he
- * had not written himself by then. Two programs for one kind of task have such lines in common.
+ * had not written himself by then. Two programs for one kind of task have many lines in common, so
+ * those that stand in one of his `own` files tell nothing, unless he went to the place it lies in.
  */
-function hasRead(calls, file) {
+function hasRead(calls, { file, ...place }, own) {
   let lines = [
     ...new Set(
       (readText(file) ?? "")
@@ -94,9 +105,14 @@ function hasRead(calls, file) {
         .filter((line) => line.length >= LONG),
     ),
   ];
-  return calls.some(({ args, output }) => {
-    const wrote = Object.values(argumentsOf(args)).join("\n");
+  const known = new Set(lines.filter((line) => own.includes(line)));
+  let went = false;
+  return calls.some((call) => {
+    const said = Object.values(argumentsOf(call.args)).map(String);
+    went ||= visits(said, place);
+    const wrote = said.join("\n");
     lines = lines.filter((line) => !wrote.includes(line));
-    return lines.filter((line) => String(output).includes(line)).length >= MANY;
+    const shown = lines.filter((line) => String(call.output).includes(line));
+    return shown.filter((line) => went || !known.has(line)).length >= MANY;
   });
 }
