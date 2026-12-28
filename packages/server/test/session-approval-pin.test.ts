@@ -14,13 +14,14 @@
  * - Given a pin, a scheduled run and an organization's Session still start on `allow-all`: nobody
  *   is there to answer. (A workbench's, the Agent API's and a plugin's task are the same, over
  *   their own real paths: workbenches.test.ts, amsp-routes.test.ts, agent-tasks.test.ts.)
- * - Given new-chat defaults that cannot be read, a create naming no mode is refused and leaves no
+ * - Given a Project config that cannot be read, a create naming no mode is refused and leaves no
  *   Session, rather than starting one without the pin.
  *
  * One app for the file; every case works in a Project of its own.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { projectConfigPath } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectCreateResponse, SessionCreateResponse } from "../src/api/types.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
@@ -156,11 +157,14 @@ describe("a Project's pinned approval mode", () => {
   });
 
   it("refuses to start a Session naming no mode while what the Project sets cannot be read", async () => {
-    // Only this read fails: a broken file would also fail the Agent's own read of it.
-    vi.spyOn(t.deps.projectConfigService, "getChatDefaults").mockRejectedValue(new Error("EIO"));
+    await pin("always-ask");
+    const file = projectConfigPath(t.root, projectId);
+    const written = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, "default_chat = [broken\n", "utf8");
     const res = await owner.post(`${agentUrl()}/sessions`, MODEL);
     expect(res.status).toBe(500);
     expect(rows()).toEqual([]);
-    expect(await storedMode({ approvalMode: "read-only" })).toBe("read-only");
+    await fs.writeFile(file, written, "utf8");
+    expect(await storedMode(MODEL)).toBe("always-ask");
   });
 });

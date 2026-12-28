@@ -48,16 +48,6 @@ export abstract class SessionDefaultModel {
 }
 
 /**
- * What a Project pins for its new chats, as far as creating a Session needs it. The server's
- * `ProjectConfigStore` satisfies this structurally, like the default model above.
- */
-@Interface()
-export abstract class SessionChatDefaults {
-  /** The Project's `[default_chat]` block; rejects when the Project's config cannot be read. */
-  abstract getChatDefaults(projectId: string): Promise<{ approvalMode?: ApprovalMode }>;
-}
-
-/**
  * The Project facts the session runtime reads directly: the driver registry falls back to
  * the Project's owner when no run has named a driver. The server's `Projects` satisfies
  * this structurally (the project domain sits above this package, so this port restates
