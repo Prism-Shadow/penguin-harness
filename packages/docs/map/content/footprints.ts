@@ -122,6 +122,10 @@ export const footprints: Record<string, Footprint> = {
       ),
       `${UI}/chat`,
     ],
+    goal: t(
+      "说一次就开工，每步看得见，随时能改能停",
+      "Ask once, see every step, steer or stop at any time",
+    ),
     guides: guides("chat"),
     documents: documents(
       ["chat", "goal-mode", "cli#penguin chat", "cli#penguin run"],
@@ -145,6 +149,10 @@ export const footprints: Record<string, Footprint> = {
       `${WEB}/lib/a2ui-drafts.ts`,
       `${CLI}/a2ui-stream.ts`,
     ],
+    goal: t(
+      "点选填表比打字快，不替人发送",
+      "Quicker to click than to type; nothing is sent for you",
+    ),
     guides: guides("a2ui", "skill:a2ui/a2ui"),
     documents: documents(
       ["chat#Rich output blocks"],
@@ -188,6 +196,10 @@ export const footprints: Record<string, Footprint> = {
       ),
       ...under(UI, "feedback/away-cover", "machines"),
     ],
+    goal: t(
+      "用别的电脑像用本机，断线也不丢",
+      "Another computer feels like this one, even after a lost connection",
+    ),
     guides: guides("machines"),
     documents: documents(
       [
@@ -245,6 +257,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(`${SETTING}/web`, "company-mode-write.ts", "company-section.tsx"),
       `${UI}/chat/channel-bubble`,
     ],
+    goal: t("配置一次大家用，Project 之间互不串", "One setup for everybody; Projects stay apart"),
     guides: guides("project"),
     documents: documents(
       [
@@ -312,6 +325,10 @@ export const footprints: Record<string, Footprint> = {
         "default-agent.ts",
       ),
     ],
+    goal: t(
+      "每一版更会做事，随时能退回",
+      "Better with each version, and any version can be restored",
+    ),
     guides: guides("agent"),
     documents: documents(
       [
@@ -368,6 +385,10 @@ export const footprints: Record<string, Footprint> = {
       ...under(`${SETTING}/web`, "lib/sandbox-backend-prompt.ts", "sandbox-backend-prompt.tsx"),
       `${DESKTOP}/folder-access.ts`,
     ],
+    goal: t(
+      "在选定的文件夹里干活，结果就在那里",
+      "Works in the chosen folder and leaves the results there",
+    ),
     guides: guides("workspace"),
     documents: documents(
       [
@@ -464,6 +485,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(`${CLI}/commands`, "log.ts", "ls.ts", "session.ts"),
       ...under(UI, "charts/token-donut", "icons/activity-icon", "shell/session-row"),
     ],
+    goal: t("每段对话都找得到、接得上", "Any conversation can be found, reopened and continued"),
     guides: guides("session"),
     documents: documents(
       [
@@ -536,6 +558,10 @@ export const footprints: Record<string, Footprint> = {
       ...under(CLI, "model-readiness.ts", "switch-model-command.ts", "thinking-command.ts"),
       ...under(UI, "chat/model-select", "models"),
     ],
+    goal: t(
+      "填一次密钥就能用，价格和能力标得准",
+      "One key and it works, with the right price and abilities",
+    ),
     guides: guides("model", CONFIG),
     documents: documents(
       [
@@ -566,6 +592,7 @@ export const footprints: Record<string, Footprint> = {
     },
     // One plugin does both, in the same files: they are counted once, with `multimodal`.
     owns: [],
+    goal: t("答案来自读过的网页，并写明出处", "Answers rest on pages it read, and name them"),
     guides: guides("search", "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md"),
     documents: documents(
       ["models#Set the default model"],
@@ -580,6 +607,10 @@ export const footprints: Record<string, Footprint> = {
       agent: t("penguin tools t2i", "penguin tools t2i"),
     },
     owns: ["plugins/multimodal-tools"],
+    goal: t(
+      "不会看画说的模型，交给会的去做",
+      "A model that cannot see, draw or speak hands it to one that can",
+    ),
     guides: guides("multimodal", "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md"),
     documents: documents(
       ["models#Set the default model", "models#Set the proxy vision model"],
@@ -653,6 +684,7 @@ export const footprints: Record<string, Footprint> = {
       ),
       "library/http/src/plugin-ports.ts",
     ],
+    goal: t("一步装好，一步卸干净", "One step to install, one step to remove"),
     guides: guides("plugins"),
     documents: documents(
       ["skills", "agents#Plugins tab", "plugins", "configuration#Plugins", "cli#penguin plugin"],
@@ -725,6 +757,10 @@ export const footprints: Record<string, Footprint> = {
       ),
       ...under(UI, "icons/app-tile-icon", "shell/app-row", "shell/app-window"),
     ],
+    goal: t(
+      "应用都在一处，离开后继续工作",
+      "Every app in one place, working on while you are away",
+    ),
     guides: guides("app-center"),
     documents: documents(
       ["web-app#The App Center", "agents#Workbenches", "skills#Workbench plugins"],
@@ -752,6 +788,7 @@ export const footprints: Record<string, Footprint> = {
       `${SERVER}/services/usage-service.ts`,
       `${WEB}/lib/usage-controls.ts`,
     ],
+    goal: t("花了多少看得清，数字信得过", "See what was spent, and trust the number"),
     guides: guides("cost"),
     documents: documents(["usage", "cli#penguin cost"], [], []),
   },
@@ -762,6 +799,10 @@ export const footprints: Record<string, Footprint> = {
       agent: t("Skill task-manager；penguin storage", "Skill task-manager; penguin storage"),
     },
     owns: under("plugins", "backup", "storage", "task-manager"),
+    goal: t(
+      "谁在跑、什么占地方，停和删都放心",
+      "See what runs and fills the disk; stop or clean up safely",
+    ),
     guides: guides("resources", "plugins/task-manager/skills/task-manager/SKILL.md"),
     documents: documents(
       ["settings#Storage", "cli#penguin storage", "cli#penguin backup"],
@@ -798,6 +839,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(WEB, "api/workspace-files.ts", "lib/text-preview.ts", "lib/workspace-tree.ts"),
       ...under(UI, "content/workspace-file-editor", "files"),
     ],
+    goal: t("不离开对话就能看结果、改文件", "See and correct the result beside the chat"),
     guides: guides("file-browser"),
     documents: documents(["files"], [], []),
   },
@@ -821,6 +863,7 @@ export const footprints: Record<string, Footprint> = {
         "terminal-machines.ts",
       ),
     ],
+    goal: t("真正的命令行，刷新后还在", "A real shell that is still there after a reload"),
     guides: guides("terminal"),
     documents: documents(["chat#Use a terminal"], [], []),
   },
@@ -847,6 +890,7 @@ export const footprints: Record<string, Footprint> = {
       "library/agent/src/web/agents/schedules-tab.tsx",
       `${SERVER}/http/routes/schedules.ts`,
     ],
+    goal: t("准时启动，只跑一次，结果好找", "Starts on time, once, and the result is easy to find"),
     guides: guides("trigger"),
     documents: documents(
       ["schedules", "agents#Schedules tab", "configuration#Schedules", "cli#penguin schedule"],
@@ -868,6 +912,10 @@ export const footprints: Record<string, Footprint> = {
       ...under(DESKTOP, "builtin-browser-rules.ts", "builtin-browser.ts"),
       ...under(`${UI}/feedback`, "agent-cursor", "driving-shield"),
     ],
+    goal: t(
+      "用你的账号办完网页上的事，随时能接手",
+      "Finishes web work in your accounts; take over at any time",
+    ),
     guides: guides("browser", "plugins/browser-automation/skills/browser-automation/SKILL.md"),
     documents: documents(["builtin-browser", "cli#penguin browser"], [], []),
   },
@@ -878,6 +926,10 @@ export const footprints: Record<string, Footprint> = {
       agent: null,
     },
     owns: ["library/messaging", `${SERVER}/runtime/messaging`],
+    goal: t(
+      "在聊天软件里派活、收结果，文件也行",
+      "Give work and get results in a chat app, files included",
+    ),
     guides: guides("world"),
     documents: documents(["remote-control"], [], []),
   },
