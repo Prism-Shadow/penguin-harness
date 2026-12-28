@@ -3,8 +3,12 @@
  *
  * - Given a server that no longer knows the session (404), the call is sent once more over a new
  *   one. Given any other failure of a call, it is not sent again.
- * - Given a server that says so with a 400 instead, which could mean anything, the call fails
- *   and the next one opens a new session.
+ * - Given a server that says so with a 400 instead, the call fails and the next one opens a new
+ *   session. A 400 about something else, a tool's `session_name` included, changes nothing.
+ * - Given two calls on their way when the server forgot the session, both are sent once more;
+ *   a call that is still running then keeps its connection until it has its answer.
+ * - Given a call whose event stream ends before the result, the call fails at once, as one that
+ *   may have taken effect.
  * - Given a passing failure of `tools/list`, the list is asked for once more.
  * - Given a 401 and an entry without a credential of its own, the server is reported as waiting
  *   for a sign-in, with what it said about it; an entry with an `Authorization` header failed to
@@ -15,10 +19,11 @@
  * - Given an answer over the size limit, the call fails and the next one is served; a long event
  *   stream of small messages is no such answer.
  * - Given the older transport's stream breaking, the next call opens a new one.
- * - Given a request to another origin, the entry's headers stay behind.
+ * - Given a request to another origin, the entry's headers stay behind; they go along to the
+ *   https address a server at an http one sends its clients on to.
  * - Given a result that asks for input, the call fails and says why.
  */
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { McpToolProvider, SIGN_IN_REQUIRED } from "../src/environment/mcp/index.js";
@@ -68,6 +73,11 @@ describe("MCP servers over HTTP that refuse, forget or overdo it", () => {
       method === "tools/call" && server.count(method) === n ? answer : undefined;
   };
 
+  const answerCall = (res: ServerResponse, id: unknown, text: string) =>
+    void res
+      .writeHead(200, { "content-type": "application/json" })
+      .end(JSON.stringify({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } }));
+
   it("sends a call once more over a new session when the server forgot the old one", async () => {
     open();
     nthCall(1, refuse(404));
@@ -87,6 +97,55 @@ describe("MCP servers over HTTP that refuse, forget or overdo it", () => {
     expect(server.count("tools/call")).toBe(1);
     expect(await call()).toBe("acted");
     expect(server.count("initialize")).toBe(2);
+  });
+
+  it("keeps the session after a 400 that is about something else", async () => {
+    open();
+    nthCall(1, refuse(400, {}, "invalid argument: session_name is required"));
+    expect(await call()).toMatch(/^failed: .*session_name/);
+    expect(await call()).toBe("acted");
+    expect(server.count("initialize")).toBe(1);
+  });
+
+  it("sends every call once more that met the forgotten session, and lets a running one finish", async () => {
+    open();
+    await provider.listTools();
+    let running: (() => void) | undefined;
+    server.answer = ({ method }) => {
+      if (method !== "tools/call" || server.count("initialize") > 1) return undefined;
+      const calls = server.count(method);
+      if (calls === 1) return (res, id) => (running = () => answerCall(res, id, "slow"));
+      // The second refusal arrives when the first has long led to a new session.
+      if (calls === 2) return refuse(404);
+      return (res) => (late = () => refuse(404)(res));
+    };
+    let late: (() => void) | undefined;
+    const slow = call();
+    await vi.waitFor(() => expect(running).toBeDefined());
+    const first = call();
+    const second = call();
+    expect(await first).toBe("acted");
+    await vi.waitFor(() => expect(late).toBeDefined());
+    late!();
+    expect(await second).toBe("acted");
+    running!();
+    expect(await slow).toBe("slow");
+    expect(server.count("initialize")).toBe(2);
+  });
+
+  it.each([
+    ["ends", (res: ServerResponse) => void res.end()],
+    ["is cut", (res: ServerResponse) => void setImmediate(() => res.destroy())],
+  ])("fails a call at once whose event stream %s before the result", async (_how, stop) => {
+    open();
+    nthCall(1, (res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(": working\n\n");
+      stop(res);
+    });
+    expect(await call()).toMatch(/^failed: .*before the result.*may have taken effect/);
+    expect(server.count("tools/call")).toBe(1);
+    expect(await call()).toBe("acted");
   });
 
   it.each([
@@ -258,6 +317,26 @@ describe("MCP servers over HTTP that refuse, forget or overdo it", () => {
       expect(seen).toEqual(["secret", undefined]);
     } finally {
       other.close();
+    }
+  });
+
+  it("sends the entry's headers along to the https address of the same host", async () => {
+    const seen: [string, string | null][] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      seen.push([url, new Headers(init.headers).get("x-key")]);
+      return new Response(null, { status: 202 });
+    });
+    try {
+      const send = serverFetch({ url: "http://mcp.test/mcp", headers: { "x-key": "k" } });
+      const upgraded = "https://mcp.test/mcp";
+      const others = ["https://mcp.test:8443/mcp", "https://other.test/mcp"];
+      for (const url of [upgraded, ...others]) await send(url);
+      expect(seen).toEqual([[upgraded, "k"], ...others.map((url) => [url, null])]);
+      // Never the other way: from https to a plain connection.
+      await serverFetch({ url: upgraded, headers: { "x-key": "k" } })("http://mcp.test/mcp");
+      expect(seen.at(-1)).toEqual(["http://mcp.test/mcp", null]);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 
