@@ -50,6 +50,8 @@ export interface AgentConfigRouteDeps {
    * under the same. Null = nothing confines it.
    */
   confineSpawn: (projectId: string, agentId: string) => SpawnConfiner | null;
+  /** Forgets what is remembered of the tools of one of the Agent's on-demand MCP servers. */
+  forgetMcpCatalog: (projectId: string, agentId: string, server: string) => void;
 }
 
 /** Ceiling on a single mcp-test probe's connect budget (an entry may configure minutes). */
@@ -161,6 +163,8 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
         error: MCP_TEST_SAVE_FIRST,
       } satisfies McpServerTestResponse);
     }
+    // Whoever tests a saved server wants to know what it is now: its Sessions ask it anew too.
+    if (asSaved) deps.forgetMcpCatalog(projectId, agentId, entry.name);
     // A probe must not hold a request open arbitrarily long (the bulk test walks every
     // server sequentially): the entry's own connect budget applies, capped for testing.
     if (resolved.connectTimeoutMs > MCP_TEST_TIMEOUT_CAP_MS) {

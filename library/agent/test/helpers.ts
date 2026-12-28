@@ -231,6 +231,8 @@ export class AgentWorld {
   readonly traces: TraceService;
   /** The confinement mcp-test starts a local server under; none unless a test sets one. */
   confineSpawn: AgentConfigRouteDeps["confineSpawn"] = () => null;
+  /** The remembered MCP servers a test of an entry forgot, by name. */
+  readonly forgottenMcp: string[] = [];
   private readonly app: Hono<AppEnv>;
 
   constructor(root: string, opts: AgentWorldOpts = {}) {
@@ -403,6 +405,8 @@ export class AgentWorld {
       access: this.access,
       config: { root: this.root },
       confineSpawn: (projectId, agentId) => this.confineSpawn(projectId, agentId),
+      forgetMcpCatalog: (projectId, agentId, server) =>
+        this.forgottenMcp.push([projectId, agentId, server].join(" ")),
     };
     const apiDeps: AgentApiRouteDeps = {
       agentApi: this.agentApi,

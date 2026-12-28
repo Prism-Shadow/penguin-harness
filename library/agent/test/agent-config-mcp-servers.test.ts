@@ -161,6 +161,19 @@ describe("agent config: mcpServers", () => {
       expect(one.definitionBytes).toBeLessThan(direct.definitionBytes);
     });
 
+    it("has what is remembered of a saved server forgotten, and of no other", async () => {
+      const saved = { name: "fx", config: { command: process.execPath, args: [FIXTURE] } };
+      await owner.put(configPath, { config: { mcpServers: [saved] } });
+      world.forgottenMcp.length = 0;
+      await owner.post(`${configPath}/mcp-test`, {
+        ...saved,
+        config: { ...saved.config, description: "Not saved" },
+      });
+      expect(world.forgottenMcp).toEqual([]);
+      await owner.post(`${configPath}/mcp-test`, saved);
+      expect(world.forgottenMcp).toEqual([`${projectId} default_agent fx`]);
+    });
+
     it("starts a local server confined as the Agent's, and not at all when that is refused", async () => {
       const entry = { name: "fx", config: { command: process.execPath, args: [FIXTURE] } };
       const spawns: unknown[] = [];
