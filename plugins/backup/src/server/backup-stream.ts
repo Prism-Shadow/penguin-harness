@@ -43,7 +43,7 @@ export function backupStream(
       await tar.close();
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
-      deps.log(`[backup] the ${scope} backup did not finish: ${error.message}`);
+      deps.log(`the ${scope} backup did not finish: ${error.message}`);
       tar.abort(error);
     }
   })();

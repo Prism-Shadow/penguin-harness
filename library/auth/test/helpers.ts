@@ -10,7 +10,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { UserInfo } from "../src/auth.js";
+import type { UserInfo } from "@prismshadow/penguin-library-principal";
 import { ADMIN_USER_ID } from "../src/service.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 

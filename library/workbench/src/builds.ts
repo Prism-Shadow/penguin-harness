@@ -230,7 +230,7 @@ export class WorkbenchBuilds {
         } catch (err) {
           // Not kept (a full disk): the next start compiles again, this load stands.
           const why = err instanceof Error ? err.message : String(err);
-          this.host.log(`[workbenches] ${folder.id}@${folder.revision}: build not kept: ${why}`);
+          this.host.log(`${folder.id}@${folder.revision}: build not kept: ${why}`);
         }
       },
       discard: () => {

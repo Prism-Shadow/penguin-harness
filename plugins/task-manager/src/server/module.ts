@@ -117,9 +117,7 @@ export class TaskManagerModule {
      */
     const agentsOf = async (projectId: string): Promise<AgentSeed[]> => {
       const listed = await agents.agentNames(projectId).catch((err: unknown) => {
-        log.line(
-          `[task-manager] ${projectId}: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        log.warn(`${projectId}: ${err instanceof Error ? err.message : String(err)}`);
         return [];
       });
       return listed.map((row) => {
@@ -155,8 +153,8 @@ export class TaskManagerModule {
         const listed = await sessionService
           .listSessions(projectId, agentId, { order: "activity" })
           .catch((err: unknown) => {
-            log.line(
-              `[task-manager] ${projectId}/${agentId}: ${err instanceof Error ? err.message : String(err)}`,
+            log.warn(
+              `${projectId}/${agentId}: ${err instanceof Error ? err.message : String(err)}`,
             );
             return null;
           });
@@ -288,8 +286,8 @@ export class TaskManagerModule {
       isAdminOf: (c) => c.var.user.isAdmin === true,
       sampler,
       onSampleError: (err) =>
-        log.line(
-          `[task-manager] could not read CPU and memory: ${err instanceof Error ? err.message : String(err)}`,
+        log.warn(
+          `could not read CPU and memory: ${err instanceof Error ? err.message : String(err)}`,
         ),
     };
     this.routes = taskRoutes(deps);
