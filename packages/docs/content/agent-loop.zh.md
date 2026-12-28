@@ -73,7 +73,7 @@ interface RunOptions {
 }
 ```
 
-`preToolUse` 与 `userPrompt` 由 Session 根据 Agent 已安装的钩子包自行填入（见 [Pre-tool-use hook](#pre-tool-use-hook) 与 [User-prompt hook](#user-prompt-hook)）。
+`preToolUse` 与 `userPrompt` 由 Session 根据 Agent 已安装的钩子包自行填入（见 [Pre-tool-use hook](#pre-tool-use-hook) 与 [User-prompt hook](#user-prompt-hook)）。你传给 `Session.run` 的 `preToolUse` 先于已安装的钩子被询问；它已经作出决定的调用，不再询问那些钩子。
 
 生成器的返回值说明本次运行如何结束：正常跑完为 `null`，否则是一个 `RunCutoff`：
 

@@ -101,7 +101,8 @@ export interface PreToolUseOutcome {
  * Pre-tool-use hook consult: called by `context_engine` once per complete `tool_call`,
  * BEFORE the approval callback. Wired by the Session from the Agent's installed hook
  * packages (`hooks.json` `pre_tool_use` commands); absent when none are installed, and the
- * engine then goes straight to approval.
+ * engine then goes straight to approval. A caller of `Session.run` can pass one of its own, which
+ * is asked ahead of them.
  * Docs: /docs/agent-loop § "Hooks".
  */
 export type PreToolUseFn = (

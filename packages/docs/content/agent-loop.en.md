@@ -73,7 +73,7 @@ interface RunOptions {
 }
 ```
 
-The Session fills in `preToolUse` and `userPrompt` itself from the agent's installed hook packages (see [Pre-tool-use hooks](#pre-tool-use-hooks) and [User-prompt hooks](#user-prompt-hooks)).
+The Session fills in `preToolUse` and `userPrompt` itself from the agent's installed hook packages (see [Pre-tool-use hooks](#pre-tool-use-hooks) and [User-prompt hooks](#user-prompt-hooks)). A `preToolUse` you pass to `Session.run` is asked before the installed hooks, which are not asked about a call it decides.
 
 The generator's return value says how the run ended: `null` when it ran to completion, otherwise a `RunCutoff`:
 

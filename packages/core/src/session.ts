@@ -708,7 +708,9 @@ export class Session {
     }
     // Pre-tool-use hooks ride the engine's consult seam (RunOptions.preToolUse): the
     // engine records their events in stream order and applies the first decision before
-    // the approval callback. One rule is enforced here, where the command policy lives:
+    // the approval callback. A consult of the caller's own is asked ahead of them, and a call it
+    // decides is not put to them: what the host refuses, no installed hook lets through.
+    // One rule is enforced here, where the command policy lives:
     // a hook `allow` never overrides the policy — hook packages sit in agent-writable
     // state, the policy is Project-owned security config — so an allow on a call either kind
     // of rule matches (`deny` or `ask`) is downgraded to no decision and the approval chain
@@ -716,24 +718,27 @@ export class Session {
     // The hooks are read at each consult rather than captured here: a compaction inside
     // this call opens a context with hooks of its own, and the calls after it are theirs.
     {
-      const signal = opts?.signal;
+      const { signal, preToolUse: own } = opts ?? {};
       opts = {
         ...opts,
         preToolUse: async (tc) => {
-          const hooks = this.preToolUseHooks;
-          if (hooks.length === 0) return null;
           const p = tc.payload;
-          const tracePath = this.trace?.currentPath?.();
-          const outcome = await runPreToolUseHooks(hooks, {
-            sessionId: this.sessionId,
-            ...(tracePath !== undefined ? { tracePath } : {}),
-            toolName: p.name,
-            toolCallId: p.tool_call_id,
-            argumentsJson: p.arguments,
-            ...(signal ? { signal } : {}),
-          });
+          const hooks = this.preToolUseHooks;
+          let outcome = (await own?.(tc)) ?? null;
+          if (!outcome?.decision && hooks.length > 0) {
+            const tracePath = this.trace?.currentPath?.();
+            const installed = await runPreToolUseHooks(hooks, {
+              sessionId: this.sessionId,
+              ...(tracePath !== undefined ? { tracePath } : {}),
+              toolName: p.name,
+              toolCallId: p.tool_call_id,
+              argumentsJson: p.arguments,
+              ...(signal ? { signal } : {}),
+            });
+            outcome = { ...installed, events: [...(outcome?.events ?? []), ...installed.events] };
+          }
           if (
-            outcome.decision === "allow" &&
+            outcome?.decision === "allow" &&
             vetoForToolCall(p.name, p.arguments, this.commandPolicy?.()) !== null
           ) {
             return { ...outcome, decision: null };
