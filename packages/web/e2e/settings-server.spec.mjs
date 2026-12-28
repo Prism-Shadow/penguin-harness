@@ -8,7 +8,8 @@
  *   phone's width too.
  * - Given an address with a password, typed key by key, the box masks it as soon as the address is
  *   one with a password, goes on taking keys where the caret is, and the page never shows it, not
- *   when what stands around the mask is deleted either.
+ *   when what stands around the mask is deleted either. It takes keys while a save is on its way
+ *   too, however long the server needs, and what was typed then stays as an edit.
  * - Given any width from 1440 to 320 px and either language, no provider's name or result is cut
  *   or touches the other.
  *
@@ -117,13 +118,29 @@ test("a typed password is masked, and never on the page", async ({ page }) => {
   await box.evaluate((el) => el.setSelectionRange(10, 16));
   await page.keyboard.type("anders");
   await expect(box).toHaveValue("http://me:••••••@127.0.0.1:7890");
+  let answered;
+  const answer = new Promise((resolve) => (answered = resolve));
+  api.answerLate(
+    (call) => call.method === "PUT" && call.path === "/api/admin/settings",
+    () => answer,
+  );
   await page.locator('[data-slot="inset-group-footer"]:not([hidden]) button').last().click();
   await expect.poll(() => api.sent("PUT", /^\/api\/admin\/settings$/).length).toBe(1);
   const saved = api.sent("PUT", /^\/api\/admin\/settings$/).map((call) => call.body);
   expect(saved).toEqual([{ proxyUrl: "http://me:anders@127.0.0.1:7890" }]);
   expect(await page.content()).not.toMatch(/geheim|anders/);
-  // One Backspace too many, back with undo or by hand: the mask stays one.
+  // One Backspace too many, back with undo or by hand: the mask stays one. The server is still at
+  // the save the first time, and has it the second.
   await box.evaluate((el) => (el.focus(), el.setSelectionRange(17, 17)));
+  await page.keyboard.press("Backspace");
+  await expect(box).toHaveValue("http://me:••••••127.0.0.1:7890");
+  answered();
+  const footer = row(page, "proxy").locator('[data-slot="inset-group-footer"]');
+  await expect(footer.locator("button").last()).toBeEnabled();
+  await expect(box).toHaveValue("http://me:••••••127.0.0.1:7890");
+  await page.keyboard.type("@");
+  await expect(box).toHaveValue("http://me:••••••@127.0.0.1:7890");
+  await expect(footer).toBeHidden();
   await page.keyboard.press("Backspace");
   await expect(box).toHaveValue("http://me:••••••127.0.0.1:7890");
   await page.keyboard.press("ControlOrMeta+z");

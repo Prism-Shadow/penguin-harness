@@ -4,6 +4,7 @@
  *
  * - A flipped switch is on at once and goes back when its write is refused.
  * - A password is nowhere on the page, while Save sends the address with it.
+ * - The box takes keys while its Save is on its way; what is typed then stays, as an edit.
  * - Nobody is asked, and no provider is listed, before the test is pressed; then every provider is
  *   asked once, and each result stands beside its provider, a failure in words. One whose request
  *   failed was not measured, and says so; when all of them failed, nobody is listed.
@@ -147,16 +148,42 @@ describe("Save", () => {
     expect(server.puts()).toEqual([{ proxyUrl: "http://me:newer@10.0.0.2:3128" }]);
   });
 
-  it("holds the box while it is on its way", async () => {
+  it("keeps what is typed while it is on its way, as an edit", async () => {
     const server = await openPage();
     const box = field("Proxy address");
     await type(box, "http://10.0.0.5:3128");
     server.hold();
     await click(button("Save"));
-    expect(box.readOnly).toBe(true);
+    expect(box.readOnly).toBe(false);
+    await type(box, "http://10.0.0.5:312");
     await run(() => server.release());
     await settle();
-    expect(box.readOnly).toBe(false);
+    expect(box.value).toBe("http://10.0.0.5:312");
+    await click(button("Save"));
+    await settle();
+    expect(server.puts()).toEqual([
+      { proxyUrl: "http://10.0.0.5:3128" },
+      { proxyUrl: "http://10.0.0.5:312" },
+    ]);
+  });
+
+  it("keeps a password typed while it is on its way for a mask that comes back later", async () => {
+    const server = await openPage();
+    const box = field("Proxy address");
+    await type(box, "http://me:newer@10.0.0.2:3128");
+    server.hold();
+    await click(button("Save"));
+    await type(box, "http://me:newest@10.0.0.2:3128");
+    const shown = box.value;
+    await type(box, "");
+    await run(() => server.release());
+    await settle();
+    expect(box.value).toBe("");
+    await type(box, shown);
+    await click(button("Save"));
+    await settle();
+    expect(server.puts().at(-1)).toEqual({ proxyUrl: "http://me:newest@10.0.0.2:3128" });
+    expect(document.documentElement.outerHTML).not.toMatch(/newer|newest/);
   });
 });
 

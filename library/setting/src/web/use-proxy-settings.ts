@@ -132,11 +132,13 @@ export function useProxySettings() {
     }
     setBusy(true);
     setAddressError(null);
+    const sentPassword = lastPassword.current;
     try {
       await address.save(async () => {
         const res = await api.adminPutSettings({ proxyUrl });
         adopt(res.settings);
-        lastPassword.current = "";
+        // The box takes keys meanwhile: a password typed since then is newer than the saved one.
+        if (lastPassword.current === sentPassword) lastPassword.current = "";
         return typedAddress(res.settings.proxyUrl ?? "");
       });
       toast.success(S.common.saved);
