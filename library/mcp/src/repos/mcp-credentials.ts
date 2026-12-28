@@ -3,8 +3,10 @@
  * registrations at authorization servers. The one place that reads and writes them.
  *
  * A credential is overwritten only by a new sign-in or, after a refresh, only while it is still
- * the one that was refreshed: same version and same refresh token (`replaceTokens`, `end`).
+ * the one that was refreshed: same sign-in, same version and same refresh token (`replaceTokens`,
+ * `end`).
  */
+import { randomUUID } from "node:crypto";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { Reach } from "../address-policy.js";
 import type { AuthorizationServerMetadata, OAuthClient } from "../protocol.js";
@@ -51,6 +53,8 @@ export interface McpCredentialRow extends McpCredentialKey {
   refreshToken: string | null;
   accessExpiresAt: string | null;
   ended: boolean;
+  /** Names this sign-in for good: the next one of the same server has another. */
+  signInId: string;
   version: number;
   signedInBy: string | null;
   signedInAt: string;
@@ -75,6 +79,7 @@ function toRow(row: Row): McpCredentialRow {
     refreshToken: row.refresh_token as string | null,
     accessExpiresAt: row.access_expires_at as string | null,
     ended: row.state !== "signed_in",
+    signInId: row.sign_in_id as string,
     version: row.version as number,
     signedInBy: row.signed_in_by as string | null,
     signedInAt: row.signed_in_at as string,
@@ -82,6 +87,11 @@ function toRow(row: Row): McpCredentialRow {
 }
 
 const KEY = "project_id = ? AND agent_id = ? AND server_name = ?";
+/** The very state of a credential that somebody read, for {@link asRead}. */
+const AS_READ = `${KEY} AND sign_in_id = ? AND version = ? AND refresh_token IS ?`;
+
+const asRead = (row: McpCredentialRow) =>
+  [row.projectId, row.agentId, row.server, row.signInId, row.version, row.refreshToken] as const;
 
 export class McpCredentialsRepo {
   constructor(private readonly db: Db) {}
@@ -102,7 +112,7 @@ export class McpCredentialsRepo {
 
   /** Keeps a finished sign-in in place of whatever the entry had. */
   save(
-    row: Omit<McpCredentialRow, "ended" | "version" | "signedInAt" | "wantedScope">,
+    row: Omit<McpCredentialRow, "ended" | "signInId" | "version" | "signedInAt" | "wantedScope">,
     now: string,
   ): void {
     this.db
@@ -110,8 +120,8 @@ export class McpCredentialsRepo {
         `INSERT INTO mcp_credentials
            (project_id, agent_id, server_name, server_url, server_reach, issuer, metadata, client, resource,
             scope, wanted_scope, access_token, refresh_token, access_expires_at, state,
-            signed_in_by, signed_in_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 'signed_in', ?, ?, ?)
+            sign_in_id, signed_in_by, signed_in_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 'signed_in', ?, ?, ?, ?)
          ON CONFLICT(project_id, agent_id, server_name) DO UPDATE SET
            server_url = excluded.server_url,
            server_reach = excluded.server_reach,
@@ -125,6 +135,7 @@ export class McpCredentialsRepo {
            refresh_token = excluded.refresh_token,
            access_expires_at = excluded.access_expires_at,
            state = excluded.state,
+           sign_in_id = excluded.sign_in_id,
            version = version + 1,
            signed_in_by = excluded.signed_in_by,
            signed_in_at = excluded.signed_in_at,
@@ -144,6 +155,7 @@ export class McpCredentialsRepo {
         row.accessToken,
         row.refreshToken,
         row.accessExpiresAt,
+        randomUUID(),
         row.signedInBy,
         now,
         now,
@@ -156,10 +168,16 @@ export class McpCredentialsRepo {
    */
   touch(row: McpCredentialRow, now: string): boolean {
     const done = this.db
-      .prepare(
-        `UPDATE mcp_credentials SET updated_at = ? WHERE ${KEY} AND version = ? AND refresh_token IS ?`,
-      )
-      .run(now, row.projectId, row.agentId, row.server, row.version, row.refreshToken);
+      .prepare(`UPDATE mcp_credentials SET updated_at = ? WHERE ${AS_READ}`)
+      .run(now, ...asRead(row));
+    return Number(done.changes) === 1;
+  }
+
+  /** Notes that the server answers from elsewhere now. Not a new version: the refresh that found out goes on. */
+  move(row: McpCredentialRow, reach: Reach): boolean {
+    const done = this.db
+      .prepare(`UPDATE mcp_credentials SET server_reach = ? WHERE ${AS_READ}`)
+      .run(reach, ...asRead(row));
     return Number(done.changes) === 1;
   }
 
@@ -178,7 +196,7 @@ export class McpCredentialsRepo {
         `UPDATE mcp_credentials
          SET access_token = ?, refresh_token = ?, access_expires_at = ?, scope = ?, client = ?,
              version = version + 1, updated_at = ?
-         WHERE ${KEY} AND version = ? AND refresh_token IS ?`,
+         WHERE ${AS_READ}`,
       )
       .run(
         tokens.accessToken,
@@ -187,11 +205,7 @@ export class McpCredentialsRepo {
         tokens.scope,
         JSON.stringify(client),
         now,
-        over.projectId,
-        over.agentId,
-        over.server,
-        over.version,
-        over.refreshToken,
+        ...asRead(over),
       );
     return Number(done.changes) === 1;
   }
@@ -203,9 +217,9 @@ export class McpCredentialsRepo {
         `UPDATE mcp_credentials
          SET access_token = NULL, refresh_token = NULL, access_expires_at = NULL,
              state = 'ended', version = version + 1, updated_at = ?
-         WHERE ${KEY} AND version = ? AND refresh_token IS ?`,
+         WHERE ${AS_READ}`,
       )
-      .run(now, over.projectId, over.agentId, over.server, over.version, over.refreshToken);
+      .run(now, ...asRead(over));
     return Number(done.changes) === 1;
   }
 

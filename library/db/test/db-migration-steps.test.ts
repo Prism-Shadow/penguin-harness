@@ -1037,9 +1037,9 @@ describe("a database from before MCP sign-ins: 2026-12-28-mcp-oauth", () => {
           " VALUES ('alice', 'hash', 0, '2026-12-28T00:00:00.000Z');" +
           " INSERT INTO projects (project_id, owner_user_id, created_at)" +
           " VALUES ('p1', 'alice', '2026-12-28T00:00:00.000Z');" +
-          " INSERT INTO mcp_credentials (project_id, agent_id, server_name, server_url, server_reach, issuer," +
+          " INSERT INTO mcp_credentials (project_id, agent_id, server_name, server_url, server_reach, sign_in_id, issuer," +
           " metadata, client, resource, state, signed_in_at, updated_at)" +
-          " VALUES ('p1', 'a1', 'mail', 'https://mcp.example/mcp', 'public', 'https://as.example', '{}', '{}'," +
+          " VALUES ('p1', 'a1', 'mail', 'https://mcp.example/mcp', 'public', 'one', 'https://as.example', '{}', '{}'," +
           " 'https://mcp.example/mcp', 'signed_in', 'x', 'x');" +
           " INSERT INTO mcp_client_registrations (issuer, redirect_uri, client, created_at)" +
           " VALUES ('https://as.example', 'http://127.0.0.1:1/cb', '{}', 'x');",

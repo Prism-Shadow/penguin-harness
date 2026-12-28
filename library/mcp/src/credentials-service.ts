@@ -16,8 +16,9 @@
 import { computeScopeUnion, refreshAuthorization } from "@modelcontextprotocol/client";
 import type { OAuthTokens } from "@modelcontextprotocol/client";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
+import type { AddressPolicy } from "./address-policy.js";
 import { canonicalUrl, configuredClient, sameIssuer, type McpEntry } from "./entry.js";
-import { GuardedFetch, REFRESH_TIMEOUT_MS } from "./guarded-fetch.js";
+import { GuardedFetch, REFRESH_TIMEOUT_MS, UnsafeAddressError } from "./guarded-fetch.js";
 import { McpCredentials } from "./mcp.js";
 import type { McpChallenge, McpServerRef } from "./mcp.js";
 import { endOfLifetime, revoke, type OAuthClient } from "./protocol.js";
@@ -28,7 +29,12 @@ import type {
   McpCredentialTokens,
 } from "./repos/mcp-credentials.js";
 import { missingScopes } from "./scopes.js";
-import { rememberSpent, sharedState, type Observation } from "./shared-state.js";
+import {
+  rememberSpent,
+  sharedState,
+  type Observation,
+  type UnsavedTokens,
+} from "./shared-state.js";
 import { isGrantGone, isUnknownClient } from "./sign-in-error.js";
 import type { McpSignInState } from "./types.js";
 
@@ -54,6 +60,8 @@ export interface McpCredentialsDeps {
   repo: McpCredentialsRepo;
   /** The Agent's saved http / sse entries, vault references filled in. */
   entries(projectId: string, agentId: string): Promise<McpEntry[]>;
+  /** What is remembered of the tools a server offered: an account that is gone takes its list along. */
+  catalogs: { forget(agent: { projectId: string; agentId: string }, server: string): void };
   /** The data root: tells apart the stores of two servers in one process. */
   root: string;
   fetch?: GuardedFetch;
@@ -61,6 +69,8 @@ export interface McpCredentialsDeps {
   /** For tests: {@link PATIENCE_MS}. */
   patienceMs?: number;
 }
+
+type SignInKey = McpCredentialKey & Pick<McpCredentialRow, "signInId">;
 
 type Renewal =
   { tokens: McpCredentialTokens; client: OAuthClient } | "grant_gone" | "client_refused";
@@ -92,6 +102,7 @@ export class McpCredentialsService implements McpCredentials {
   private readonly repo: McpCredentialsRepo;
   private readonly root: string;
   private readonly entries: McpCredentialsDeps["entries"];
+  private readonly catalogs: McpCredentialsDeps["catalogs"];
   private readonly patienceMs: number;
   private readonly fetch: GuardedFetch;
   private readonly clock: Clock;
@@ -100,12 +111,13 @@ export class McpCredentialsService implements McpCredentials {
     this.repo = deps.repo;
     this.root = deps.root;
     this.entries = deps.entries;
+    this.catalogs = deps.catalogs;
     this.patienceMs = deps.patienceMs ?? PATIENCE_MS;
     this.fetch = deps.fetch ?? new GuardedFetch();
     this.clock = deps.clock ?? systemClock;
   }
 
-  /** The key of a credential in the state every generation shares. */
+  /** The key of a server in the state every generation shares. */
   id(key: McpCredentialKey): string {
     return JSON.stringify([this.root, key.projectId, key.agentId, key.server]);
   }
@@ -117,45 +129,68 @@ export class McpCredentialsService implements McpCredentials {
     return ref.issuer !== undefined && !sameIssuer(ref.issuer, row.issuer) ? undefined : row;
   }
 
-  /** The credential as the database holds it, or as it will once it takes the last renewal's tokens. */
-  stored(key: McpCredentialKey): McpCredentialRow | undefined {
-    const id = this.id(key);
-    const { unsaved } = sharedState();
-    const row = this.repo.get(key);
-    const waiting = unsaved.get(id);
-    if (waiting === undefined) return row;
-    const { over, tokens, client } = waiting;
-    if (row !== undefined && row.version === over.version) {
-      try {
-        this.repo.replaceTokens(over, tokens, client, this.clock.now().toISOString());
-      } catch {
-        return { ...row, ...tokens, client };
-      }
-      unsaved.delete(id);
-      return this.repo.get(key);
-    }
-    // Signed out or in again meanwhile.
-    unsaved.delete(id);
-    rememberSpent(id, [tokens.accessToken, tokens.refreshToken]);
-    this.giveBack({ ...over, client }, tokens);
-    return row;
+  /** The key of one sign-in in the shared state: what an earlier one left there says nothing about it. */
+  private mark(row: SignInKey): string {
+    return JSON.stringify([this.id(row), row.signInId]);
   }
 
-  /** Whether `marks` holds a moment for this credential that is no longer ago than `ms`. */
-  private recently(marks: ReadonlyMap<string, number>, id: string, ms: number): boolean {
-    const age = this.now() - (marks.get(id) ?? Number.NEGATIVE_INFINITY);
+  /** Whether `now` is the very credential that `row` was read as. */
+  private isStill(row: McpCredentialRow, now: McpCredentialRow | undefined): boolean {
+    return (
+      now !== undefined &&
+      now.signInId === row.signInId &&
+      now.version === row.version &&
+      now.serverUrl === row.serverUrl &&
+      now.issuer === row.issuer
+    );
+  }
+
+  /** The credential as the database holds it, or as it will once it takes the last renewal's tokens. */
+  stored(key: McpCredentialKey): McpCredentialRow | undefined {
+    const row = this.repo.get(key);
+    const waiting = row && sharedState().unsaved.get(this.mark(row));
+    if (waiting === undefined) return row;
+    if (this.isStill(waiting.over, row) && !this.store(waiting)) {
+      return { ...row!, ...waiting.tokens, client: waiting.client };
+    }
+    this.settle(waiting);
+    return this.repo.get(key);
+  }
+
+  /** Writes tokens over the credential they renew, if it is still there; false when the database takes no writes. */
+  private store({ over, tokens, client }: UnsavedTokens): boolean {
+    try {
+      this.repo.replaceTokens(over, tokens, client, this.clock.now().toISOString());
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Ends the wait of unsaved tokens. They are given back if the credential they renew is gone. */
+  private settle({ over, tokens, client }: UnsavedTokens): void {
+    sharedState().unsaved.delete(this.mark(over));
+    const row = this.repo.get(over);
+    if (row?.signInId === over.signInId && row.accessToken === tokens.accessToken) return;
+    rememberSpent(this.id(over), [tokens.accessToken, tokens.refreshToken]);
+    this.giveBack({ ...over, client }, tokens);
+  }
+
+  /** Whether `marks` holds a moment for this sign-in that is no longer ago than `ms`. */
+  private recently(marks: ReadonlyMap<string, number>, row: SignInKey, ms: number): boolean {
+    const age = this.now() - (marks.get(this.mark(row)) ?? Number.NEGATIVE_INFINITY);
     // A clock that was set back has a mark lie ahead, which says nothing.
     return age >= 0 && age < ms;
   }
 
-  private clearMarks(id: string): void {
+  private clearMarks(row: SignInKey): void {
     const { renewedAt, failedAt, clientRefusedAt } = sharedState();
-    for (const marks of [renewedAt, failedAt, clientRefusedAt]) marks.delete(id);
+    for (const marks of [renewedAt, failedAt, clientRefusedAt]) marks.delete(this.mark(row));
   }
 
   /** Whether the authorization server refused the client this credential was given to. */
-  isClientRefused(key: McpCredentialKey): boolean {
-    return sharedState().clientRefusedAt.has(this.id(key));
+  isClientRefused(row: SignInKey): boolean {
+    return sharedState().clientRefusedAt.has(this.mark(row));
   }
 
   private now(): number {
@@ -169,7 +204,7 @@ export class McpCredentialsService implements McpCredentials {
   }
 
   identity(ref: McpServerRef): string | undefined {
-    return this.bound(ref)?.signedInAt;
+    return this.bound(ref)?.signInId;
   }
 
   async token(ref: McpServerRef): Promise<string | undefined> {
@@ -188,8 +223,9 @@ export class McpCredentialsService implements McpCredentials {
       return this.bound(ref)?.accessToken ?? undefined;
     }
     await renewal;
-    if (this.isClientRefused(ref)) return undefined;
-    return this.bound(ref)?.accessToken ?? undefined;
+    const now = this.bound(ref);
+    if (now === undefined || this.isClientRefused(now)) return undefined;
+    return now.accessToken ?? undefined;
   }
 
   async refused(ref: McpServerRef, challenge: McpChallenge): Promise<boolean> {
@@ -208,15 +244,16 @@ export class McpCredentialsService implements McpCredentials {
     // Another request had this answer first and the token was replaced meanwhile; or none was sent,
     // because the one here has expired and its client is refused.
     if (challenge.token !== row.accessToken) {
-      return this.expiresIn(row) > 0 || !this.isClientRefused(ref);
+      return this.expiresIn(row) > 0 || !this.isClientRefused(row);
     }
-    const atOnce = this.recently(sharedState().renewedAt, this.id(ref), REFUSED_AT_ONCE_MS);
+    const atOnce = this.recently(sharedState().renewedAt, row, REFUSED_AT_ONCE_MS);
     if (row.refreshToken === null || atOnce) {
       this.end(row);
       return false;
     }
     await this.renew(row);
-    return this.bound(ref)?.accessToken != null && !this.isClientRefused(ref);
+    const now = this.bound(ref);
+    return now !== undefined && now.accessToken !== null && !this.isClientRefused(now);
   }
 
   scopeRefused(ref: McpServerRef, challenge: McpChallenge): void {
@@ -249,10 +286,10 @@ export class McpCredentialsService implements McpCredentials {
           ? "not_needed"
           : "unreachable";
     }
-    if (row.ended || this.isClientRefused(ref)) return "sign_in_again";
+    if (row.ended || this.isClientRefused(row)) return "sign_in_again";
     if (this.expiresIn(row) > 0) return "connected";
     if (row.refreshToken === null) return "sign_in_again";
-    return sharedState().failedAt.has(this.id(ref)) ? "unreachable" : "connected";
+    return sharedState().failedAt.has(this.mark(row)) ? "unreachable" : "connected";
   }
 
   /** The stored credential behind {@link state}, for what the person is shown of it. */
@@ -279,22 +316,21 @@ export class McpCredentialsService implements McpCredentials {
 
   /** Signs out: gone from here at once, and the authorization server is told after that. */
   forget(key: McpCredentialKey): void {
+    this.catalogs.forget(key, key.server);
     const row = this.stored(key);
     if (row === undefined) return;
-    const id = this.id(row);
-    rememberSpent(id, [row.accessToken, row.refreshToken, row.client.client_secret]);
     this.repo.delete(row);
-    sharedState().unsaved.delete(id);
-    this.clearMarks(id);
+    this.replaced(row);
     // The next sign-in registers anew: the way out when a server has forgotten this client.
     this.repo.dropUnusedRegistrations();
     this.giveBack(row, row);
   }
 
-  /** What a finished sign-in replaces leaves the record of renewals clean. */
-  renewedBySignIn(key: McpCredentialKey): void {
-    sharedState().unsaved.delete(this.id(key));
-    this.clearMarks(this.id(key));
+  /** A sign-in that is over or makes room for another: its secrets stay known, its marks go. */
+  replaced(row: McpCredentialRow): void {
+    rememberSpent(this.id(row), [row.accessToken, row.refreshToken, row.client.client_secret]);
+    sharedState().unsaved.delete(this.mark(row));
+    this.clearMarks(row);
   }
 
   /** Tells the authorization server that tokens are no longer wanted. Not waited for. */
@@ -322,34 +358,41 @@ export class McpCredentialsService implements McpCredentials {
       return; // The database takes no writes; the next request finds out again.
     }
     rememberSpent(this.id(row), [row.accessToken, row.refreshToken]);
-    this.clearMarks(this.id(row));
+    this.clearMarks(row);
   }
 
   /** Renews a credential, or waits for whoever is renewing it. Rejects when that failed for now. */
   private renew(seen: McpCredentialRow): Promise<void> {
     const { refreshing } = sharedState();
-    const id = this.id(seen);
-    const running = refreshing.get(id);
+    const mark = this.mark(seen);
+    const running = refreshing.get(mark);
     if (running !== undefined) return running;
-    const job = this.renewNow(id, seen).finally(() => refreshing.delete(id));
-    refreshing.set(id, job);
+    const job = this.renewNow(seen).finally(() => refreshing.delete(mark));
+    refreshing.set(mark, job);
     return job;
   }
 
-  private async renewNow(id: string, seen: McpCredentialRow): Promise<void> {
-    if (this.recently(sharedState().clientRefusedAt, id, CLIENT_REFUSED_PAUSE_MS)) return;
+  private async renewNow(seen: McpCredentialRow): Promise<void> {
+    const { unsaved, clientRefusedAt, failedAt, renewedAt } = sharedState();
+    if (this.recently(clientRefusedAt, seen, CLIENT_REFUSED_PAUSE_MS)) return;
     // Someone may have renewed it, signed in again or signed out since the caller read it.
     const row = this.stored(seen);
     if (row === undefined || row.refreshToken === null) return;
-    if (row.version !== seen.version || row.refreshToken !== seen.refreshToken) return;
+    if (!this.isStill(seen, row) || row.refreshToken !== seen.refreshToken) return;
+    const id = this.id(row);
+    const mark = this.mark(row);
+    // An answer that comes late says nothing about the sign-in that took this one's place.
+    const note = (marks: Map<string, number>) => {
+      if (this.isStill(row, this.repo.get(row))) marks.set(mark, this.now());
+    };
     let answer: Renewal;
     try {
       // The old refresh token may be spent by the answer, so nothing is asked that can't be kept.
-      if (sharedState().unsaved.has(id)) throw new McpCredentialUnavailableError();
+      if (unsaved.has(mark)) throw new McpCredentialUnavailableError();
       if (!this.repo.touch(row, this.clock.now().toISOString())) return;
       answer = await this.refresh(row);
     } catch {
-      sharedState().failedAt.set(id, this.now());
+      note(failedAt);
       throw new McpCredentialUnavailableError();
     }
     if (answer === "grant_gone") {
@@ -357,7 +400,7 @@ export class McpCredentialsService implements McpCredentials {
       return;
     }
     if (answer === "client_refused") {
-      sharedState().clientRefusedAt.set(id, this.now());
+      note(clientRefusedAt);
       return;
     }
     const { tokens, client } = answer;
@@ -365,14 +408,17 @@ export class McpCredentialsService implements McpCredentials {
     try {
       kept = this.repo.replaceTokens(row, tokens, client, this.clock.now().toISOString());
     } catch {
-      sharedState().unsaved.set(id, { over: row, tokens, client });
-      this.saveLater(id, row);
-      kept = true;
+      kept = this.isStill(row, this.repo.get(row));
+      if (kept) {
+        const waiting = { over: row, tokens, client };
+        unsaved.set(mark, waiting);
+        this.saveLater(waiting);
+      }
     }
     if (kept) {
       rememberSpent(id, [row.accessToken, row.refreshToken, row.client.client_secret]);
-      this.clearMarks(id);
-      sharedState().renewedAt.set(id, this.now());
+      this.clearMarks(row);
+      renewedAt.set(mark, this.now());
       return;
     }
     // Signed out, or signed in again, while the answer was on its way: these tokens are nobody's.
@@ -381,11 +427,27 @@ export class McpCredentialsService implements McpCredentials {
   }
 
   /**
+   * {@link refreshFrom} where the server was when it was signed in to. An address outside of that
+   * is asked for nothing; the server itself may answer from elsewhere now (another network, a
+   * proxy that is off), so it is contacted once more, and what it shows is tried once.
+   */
+  private async refresh(row: McpCredentialRow): Promise<Renewal> {
+    try {
+      return await this.refreshFrom(this.fetch.policy(row.serverUrl, row.reach), row);
+    } catch (err) {
+      if (!(err instanceof UnsafeAddressError)) throw err;
+      const policy = this.fetch.policy(row.serverUrl);
+      await this.fetch.for(policy, { headersOnly: true })(row.serverUrl);
+      if (policy.reach === row.reach || !this.repo.move(row, policy.reach)) throw err;
+      return this.refreshFrom(policy, row);
+    }
+  }
+
+  /**
    * Asks for new tokens as the client the sign-in was made with and, where that one is refused, as
    * the client the entry names now: its secret may have been replaced. Throws what may pass.
    */
-  private async refresh(row: McpCredentialRow): Promise<Renewal> {
-    const policy = this.fetch.policy(row.serverUrl, row.reach);
+  private async refreshFrom(policy: AddressPolicy, row: McpCredentialRow): Promise<Renewal> {
     const ask = async (client: OAuthClient) => {
       const answer = await refreshAuthorization(row.issuer, {
         metadata: row.metadata,
@@ -425,14 +487,17 @@ export class McpCredentialsService implements McpCredentials {
   }
 
   /** Tries until the database takes the unsaved tokens; every reader of the credential tries as well. */
-  private saveLater(id: string, key: McpCredentialKey): void {
+  private saveLater(waiting: UnsavedTokens): void {
     setTimeout(() => {
+      if (sharedState().unsaved.get(this.mark(waiting.over)) !== waiting) return;
       try {
-        this.stored(key);
+        // Also for a credential that is gone, which nobody reads any more.
+        if (this.isStill(waiting.over, this.repo.get(waiting.over)) && !this.store(waiting)) {
+          this.saveLater(waiting);
+        } else this.settle(waiting);
       } catch {
-        return; // The database is closed.
+        // The database is closed.
       }
-      if (sharedState().unsaved.has(id)) this.saveLater(id, key);
     }, SAVE_AGAIN_MS).unref();
   }
 }

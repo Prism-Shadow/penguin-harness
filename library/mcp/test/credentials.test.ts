@@ -11,6 +11,12 @@
  * - Given invalid_client, the tokens stay: the server asks to be signed in to again, the client the
  *   entry names by then is tried too, and a later request tries again, once a minute.
  * - Given a clock that was set back, or a lifetime no date can hold, nothing is lost.
+ * - An answer that comes after a sign-out and a new sign-in, even at another server, changes nothing
+ *   of the new one: no token, no state, whether the database takes writes or not.
+ * - Given a server that answers from the private network where it was a public one at the sign-in,
+ *   the renewal goes there too; one that still answers publicly opens nothing.
+ * - Signing out, and an entry that is gone or has another address, drops what is remembered of the
+ *   server's tools.
  * - Given invalid_grant, a refused new token, or an expired token without a refresh token, the
  *   server asks to be signed in to again, and the old tokens are gone.
  * - Given an entry with another address or issuer, no token is handed out for it; a slash at the
@@ -19,6 +25,7 @@
  * - Given a sign-out during a refresh, the refreshed tokens are not kept.
  * - Deleting the Agent or the Project, or moving the entry, drops the credential.
  */
+import { Agent } from "undici";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
 import { McpWorld } from "./world.js";
@@ -250,6 +257,136 @@ describe("a renewal that can't go its way", () => {
   });
 });
 
+describe("an answer that comes late", () => {
+  let as2: FakeAuthorizationServer;
+  let mcp2: FakeMcpServer;
+  beforeEach(async () => {
+    as2 = await new FakeAuthorizationServer().listen();
+    as2.iss = as2.origin;
+    mcp2 = await new FakeMcpServer(as2).listen();
+  });
+  afterEach(() => Promise.all([as2.close(), mcp2.close()]));
+
+  /** Signs in at the first server, lets a renewal hang, and signs in at the second in its place. */
+  async function overtaken() {
+    await world.signInTo(as);
+    world.now += HOUR;
+    let release!: () => void;
+    as.hold = new Promise((done) => (release = done));
+    const late = token().catch(() => undefined);
+    await expect.poll(() => refreshes().length).toBe(1);
+    await world.request("DELETE", "/servers/mail");
+    world.entries = [{ name: "mail", config: { url: mcp2.url } }];
+    expect((await world.signInTo(as2)).status).toBe("done");
+    return { release, late };
+  }
+
+  it.each([["takes", "OFF"] as const, ["does not take", "ON"] as const])(
+    "never puts its tokens in the new sign-in's place while the database %s writes",
+    async (_word, readOnly) => {
+      as.metadata = { revocation_endpoint: undefined };
+      const { release, late } = await overtaken();
+      const mine = await token();
+      world.db.exec(`PRAGMA query_only = ${readOnly}`);
+      release();
+      expect(as.valid.has((await late) ?? "")).toBe(false);
+      expect(await token()).toBe(mine);
+      expect(as2.valid.has(mine!)).toBe(true);
+      world.db.exec("PRAGMA query_only = OFF");
+      expect(await token()).toBe(mine);
+      expect(world.credentials.secrets(world.ref()).length).toBeGreaterThan(2);
+    },
+  );
+
+  it.each([
+    [401, "invalid_client"],
+    [400, "invalid_grant"],
+    [503, "temporarily_unavailable"],
+  ])("%s %s says nothing about the new sign-in", async (status, error) => {
+    const { release, late } = await overtaken();
+    as.tokenFailure = { status, body: { error } };
+    release();
+    await late;
+    expect(await world.state()).toBe("connected");
+    // Not even once its own token has run out.
+    world.now += HOUR;
+    expect(await world.state()).toBe("connected");
+    expect(as2.valid.has((await token())!)).toBe(true);
+  });
+});
+
+describe("where the server is", () => {
+  const reach = () => world.repo.get(world.ref())!.reach;
+  /** A sign-in at a server on the internet by name; its token endpoint has a private address. */
+  async function away(answersFrom: () => string) {
+    world.close();
+    const { port } = new URL(mcp.url);
+    world = new McpWorld({
+      lookup: async (host) => [
+        { address: host === "mcp.corp.example" ? answersFrom() : "10.0.0.6", family: 4 },
+      ],
+      // Whatever address is admitted, the connection is made to the server of this test.
+      openDispatcher: (resolve) =>
+        new Agent({
+          connect: {
+            lookup: ((host: string, options: object, done: (...a: unknown[]) => void) =>
+              resolve(host, options, (err) =>
+                err !== null ? done(err, "") : done(null, [{ address: "127.0.0.1", family: 4 }]),
+              )) as never,
+          },
+        }),
+    });
+    const url = `http://mcp.corp.example:${port}/mcp`;
+    world.entries = [{ name: "mail", config: { url } }];
+    // As a sign-in from outside left it: the same server, seen at a public address.
+    const metadata = {
+      issuer: as.origin,
+      authorization_endpoint: `${as.origin}/authorize`,
+      token_endpoint: `https://sso.corp.example:${new URL(as.origin).port}/token`,
+      response_types_supported: ["code"],
+    };
+    world.repo.save(
+      {
+        ...world.ref(),
+        serverUrl: url,
+        reach: "public",
+        issuer: as.origin,
+        metadata,
+        client: { client_id: "c" },
+        resource: url,
+        scope: null,
+        accessToken: "old",
+        refreshToken: "refresh",
+        accessExpiresAt: new Date(world.now).toISOString(),
+        signedInBy: "owner",
+      },
+      new Date(world.now).toISOString(),
+    );
+    return { ...world.ref(), url };
+  }
+
+  it("is learned again when the renewal may not go where it has to", async () => {
+    const ref = await away(() => "10.0.0.5");
+    // The token endpoint of this test speaks no TLS: that it was tried is what counts.
+    await expect(world.credentials.token(ref)).rejects.toMatchObject({
+      code: "mcp_credential_unavailable",
+    });
+    expect(reach()).toBe("private");
+    expect(world.repo.get(ref)!.refreshToken).toBe("refresh");
+    expect(mcp.seen).toHaveLength(1);
+    await expect(world.credentials.token(ref)).rejects.toThrow();
+    expect(mcp.seen).toHaveLength(1);
+  });
+
+  it("stays public for a server that answers publicly", async () => {
+    const ref = await away(() => "93.184.216.34");
+    await expect(world.credentials.token(ref)).rejects.toThrow();
+    expect(reach()).toBe("public");
+    expect(mcp.seen).toHaveLength(1);
+    expect(mcp.bearers()).toEqual([]);
+  });
+});
+
 describe("the end of a sign-in", () => {
   it("invalid_grant asks for a new sign-in and drops the tokens; that sign-in works again", async () => {
     await world.signInTo(as);
@@ -300,6 +437,22 @@ describe("whom a credential is for", () => {
     }
     // The same address, spelled another way, is the same server.
     expect(await world.credentials.token({ ...ref, url: `${mcp.url}#part` })).toBeDefined();
+  });
+
+  it.each([
+    ["signed out", () => world.request("DELETE", "/servers/mail")],
+    [
+      "the entry has another address",
+      () => void (world.entries = [{ name: "mail", config: { url: `${mcp.url}2` } }]),
+    ],
+    ["the entry is gone", () => void (world.entries = [])],
+  ])("drops what is remembered of the server's tools: %s", async (_name, act) => {
+    await world.signInTo(as);
+    expect(world.forgotten).toEqual([]);
+    await act();
+    await world.signIn.entriesEdited("p1", "a1");
+    expect(world.forgotten).toContain("mail");
+    expect(world.repo.listByAgent("p1", "a1")).toEqual([]);
   });
 
   it("an issuer written with a slash at its end is the same one", async () => {

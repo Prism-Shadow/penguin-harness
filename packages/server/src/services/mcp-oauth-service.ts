@@ -15,6 +15,7 @@ import {
 import { McpCredentialsService } from "@prismshadow/penguin-library-mcp/credentials-service";
 import { McpCredentialsRepo } from "@prismshadow/penguin-library-mcp/repos/mcp-credentials";
 import { McpSignInService } from "@prismshadow/penguin-library-mcp/sign-in-service";
+import type { McpCatalogs } from "@prismshadow/penguin-library-platform";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { Agent } from "undici";
 import type { Clock, Config, Db, Paths } from "../hmr/capabilities.js";
@@ -29,6 +30,7 @@ export class McpOAuthProvider {
   @Use() private readonly settings!: Settings;
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly clock!: Clock;
+  @Use() private readonly catalogs!: McpCatalogs;
   @Provide() credentials!: McpCredentials;
   @Provide() signIn!: McpSignIn;
 
@@ -56,7 +58,14 @@ export class McpOAuthProvider {
       const { config } = await this.agentConfig.getConfig(projectId, agentId);
       return readMcpEntries(config.mcpServers, await loadAgentVault(root, projectId, agentId));
     };
-    const credentials = new McpCredentialsService({ repo, entries, root, fetch, clock });
+    const credentials = new McpCredentialsService({
+      repo,
+      entries,
+      catalogs: this.catalogs,
+      root,
+      fetch,
+      clock,
+    });
     this.credentials = credentials;
     this.signIn = new McpSignInService({
       repo,

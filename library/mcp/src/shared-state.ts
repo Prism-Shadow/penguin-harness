@@ -24,6 +24,7 @@ export interface UnsavedTokens {
   client: OAuthClient;
 }
 
+/** The maps from `refreshing` to `unsaved` go by the single sign-in, the others by the server. */
 export interface SharedState {
   refreshing: Map<string, Promise<void>>;
   /** When a credential was last renewed: a token refused right after that ends the sign-in. */
@@ -38,7 +39,7 @@ export interface SharedState {
   observed: Map<string, Observation>;
 }
 
-const STATE = Symbol.for("penguin.mcp-oauth.state.v2");
+const STATE = Symbol.for("penguin.mcp-oauth.state.v3");
 
 export function sharedState(): SharedState {
   const holder = globalThis as { [STATE]?: SharedState };

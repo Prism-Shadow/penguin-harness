@@ -53,7 +53,7 @@ import type {
   McpRegistrationKey,
 } from "./repos/mcp-credentials.js";
 import { missingScopes, scopesToAsk, splitScopes } from "./scopes.js";
-import { rememberSpent, type Observation } from "./shared-state.js";
+import type { Observation } from "./shared-state.js";
 import { McpSignInError, signInError } from "./sign-in-error.js";
 import type { McpServerSignIn, McpSignInMode } from "./types.js";
 
@@ -326,7 +326,7 @@ export class McpSignInService implements McpSignIn {
         : {}),
     });
     const scope = scopes.length > 0 ? scopes.join(" ") : undefined;
-    if (before !== undefined && this.deps.credentials.isClientRefused(ref)) {
+    if (before !== undefined && this.deps.credentials.isClientRefused(before)) {
       this.deps.repo.dropRegistration(before.issuer, before.client.client_id);
     }
     this.sweep();
@@ -625,13 +625,6 @@ export class McpSignInService implements McpSignIn {
     const key = { projectId: flow.projectId, agentId: flow.agentId, server: flow.server };
     const { credentials, repo } = this.deps;
     const before = credentials.stored(key);
-    if (before !== undefined) {
-      rememberSpent(credentials.id(key), [
-        before.accessToken,
-        before.refreshToken,
-        before.client.client_secret,
-      ]);
-    }
     const now = this.clock.now().toISOString();
     if (flow.registration !== undefined) {
       repo.saveRegistration(flow.registration.key, flow.registration, now);
@@ -650,7 +643,7 @@ export class McpSignInService implements McpSignIn {
       },
       now,
     );
-    credentials.renewedBySignIn(key);
+    if (before !== undefined) credentials.replaced(before);
   }
 
   /** The entry still names the server the person signed in to. */

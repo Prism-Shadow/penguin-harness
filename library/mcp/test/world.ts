@@ -27,6 +27,8 @@ export class McpWorld {
   now = Date.parse("2026-12-28T12:00:00.000Z");
   entries: MCPServerConfig[] = [];
   vault: Record<string, string> = {};
+  /** The servers whose remembered tools were dropped. */
+  readonly forgotten: string[] = [];
   readonly credentials: McpCredentialsService;
   readonly signIn: McpSignInService;
   readonly app = new Hono<AppEnv>();
@@ -81,6 +83,7 @@ export class McpWorld {
     return new McpCredentialsService({
       repo: this.repo,
       entries: async () => readMcpEntries(this.entries, this.vault),
+      catalogs: { forget: (_agent, server) => void this.forgotten.push(server) },
       patienceMs: 50,
       root: this.root,
       fetch: this.fetch,

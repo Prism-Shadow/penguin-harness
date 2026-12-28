@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS mcp_credentials ( -- NOT a cache: the only copy of wh
   refresh_token     TEXT,
   access_expires_at TEXT,                        -- null: the authorization server named no lifetime
   state             TEXT NOT NULL,               -- signed_in | ended (only a new sign-in helps)
+  sign_in_id        TEXT NOT NULL,               -- random, new with every sign-in: nothing that began under an earlier one may touch this one
   version           INTEGER NOT NULL DEFAULT 1,  -- raised by every write of tokens or state; a refresh writes only over the version it read
   signed_in_by      TEXT,                        -- user_id whose account the Agent uses
   signed_in_at      TEXT NOT NULL,
