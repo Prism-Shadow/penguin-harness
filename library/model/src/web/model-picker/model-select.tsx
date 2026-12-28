@@ -137,13 +137,14 @@ export function ModelCatalogSelect({
   const provider = current?.provider ?? value?.provider ?? "custom";
   const form = variant === "form";
   const plain = variant === "plain";
-  const words = suffix ? `${label} ${suffix}` : label;
+  // With nothing picked there is no model the level would be of, and the words can be the title itself.
+  const words = suffix && !unset ? `${label} ${suffix}` : label;
   const trigger = (
     <ModelSelectorTrigger
       variant={form ? "outline" : "ghost"}
       size={form ? "default" : "sm"}
       disabled={disabled || !canOpen}
-      aria-label={`${words}, ${title}`}
+      aria-label={words === title ? title : `${words}, ${title}`}
       // The sheet of a narrow window is not the popover the trigger speaks for.
       aria-expanded={open}
       caret={!plain}
