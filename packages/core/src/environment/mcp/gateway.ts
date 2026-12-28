@@ -25,7 +25,7 @@ import {
 } from "./config.js";
 import { describeError } from "./redaction.js";
 import { rosterText } from "./roster.js";
-import { clip, compactSchema } from "./schema-compaction.js";
+import { clip, compactSchema, type CompactedSchema } from "./schema-compaction.js";
 import { schemaProblem } from "./schema-check.js";
 import { nearNames, rankTools } from "./search.js";
 import { McpServerClient } from "./server.js";
@@ -226,7 +226,7 @@ export class McpGateway {
     const near = nearNames(
       toolName,
       server.tools
-        .map((t) => t.name)
+        .map((t) => oneLine(t.name))
         .filter((candidate) => toolEnabled(server.settings, candidate)),
     );
     throw new Error(
@@ -245,11 +245,12 @@ export class McpGateway {
     const { server, tool } = await this.resolve(call, ctx.signal);
     const problem = schemaProblem(tool.inputSchema, call.args);
     if (problem !== undefined) {
-      const schema = compactSchema(tool.inputSchema, SCHEMA_LIMIT);
+      const schema = schemaText(server.withoutGiven(tool.inputSchema), SCHEMA_LIMIT);
       throw new Error(
         `The arguments don't fit "${tool.name}" of MCP server "${call.server}", so it was not run: ` +
-          server.clean(problem.replaceAll(/\bdata\b(?=[ /])/g, "arguments")) +
-          (schema !== null ? `\nIts arguments: ${server.clean(schema.text)}` : ""),
+          // The checker calls the value `data`, at the start of each problem it lists.
+          oneLine(server.clean(problem.replaceAll(/(^|, )data(?=[ /])/g, "$1arguments"))) +
+          (schema !== null ? `\nIts arguments: ${schema.text}` : ""),
       );
     }
     return yield* runMcpTool(server, tool.name, call.args, ctx);
@@ -320,7 +321,7 @@ export class McpGateway {
       }),
       missing: names
         .filter((name) => reasons.has(name))
-        .map((name) => `- ${name}: ${clip(reasons.get(name)!, 500)}`),
+        .map((name) => `- ${name}: ${clip(oneLine(reasons.get(name)!), 500)}`),
     };
   }
 
@@ -409,7 +410,7 @@ function settingsOf(
 }
 
 function liveCatalog(server: McpServerClient): McpCatalogTool[] {
-  return catalogOf(server.tools, (text) => server.clean(text));
+  return catalogOf(server.tools, (definition) => server.withoutGiven(definition));
 }
 
 function definitionsFor(
@@ -478,7 +479,7 @@ function matches(query: string, tools: readonly Hit[], limit: number): string {
     // Once one is left out, so are the ones after it, which match less.
     const text = named.length === 0 ? described(hit, schemaLimit, room) : null;
     if (text === null) {
-      named.push(`${hit.server} / ${hit.name}`);
+      named.push(`${hit.server} / ${oneLine(hit.name)}`);
       continue;
     }
     shown.push(text);
@@ -508,8 +509,8 @@ function listing(server: string, tools: readonly Hit[], limit: number): string {
   const names = some.reduce((sum, tool) => sum + tool.name.length + 3, 0);
   const each = Math.min(120, Math.floor((ANSWER_LIMIT - 200 - names) / some.length));
   const lines = some.map(({ name, title, description }) => {
-    const about = clip((description ?? title ?? "").replace(/\s+/g, " ").trim(), each);
-    return about.length > 1 ? `${name}: ${about}` : name;
+    const about = clip(oneLine(description ?? title ?? ""), each);
+    return about.length > 1 ? `${oneLine(name)}: ${about}` : oneLine(name);
   });
   return clip(
     [
@@ -523,15 +524,15 @@ function listing(server: string, tools: readonly Hit[], limit: number): string {
 
 /** A tool with the schema of its arguments in at most `room` characters; null when that is too little. */
 function described(tool: Hit, schemaLimit: number, room: number): string | null {
-  const about = clip((tool.description ?? tool.title ?? "").trim(), DESCRIPTION_LIMIT);
+  const about = clip(oneLine(tool.description ?? tool.title ?? ""), DESCRIPTION_LIMIT);
   const head = [
     `server: ${tool.server}`,
-    `tool: ${tool.name}`,
+    `tool: ${oneLine(tool.name)}`,
     ...(about !== "" ? [`description: ${about}`] : []),
     "arguments: ",
   ].join("\n");
   const rest = room - head.length - SHORTENED_NOTE.length;
-  const schema = compactSchema(tool.inputSchema, Math.min(schemaLimit, rest));
+  const schema = schemaText(tool.inputSchema, Math.min(schemaLimit, rest));
   return schema && `${head}${schema.text}${schema.shortened ? SHORTENED_NOTE : ""}`;
 }
 
@@ -565,3 +566,20 @@ function readCallArguments(value: unknown): Record<string, unknown> {
   }
   return read as Record<string, unknown>;
 }
+/** {@link compactSchema} for a schema that may be broken in any way: one tool's never stops the answer. */
+function schemaText(schema: Record<string, unknown>, limit: number): CompactedSchema | null {
+  try {
+    return compactSchema(schema, limit);
+  } catch {
+    return { text: '{"type":"object"}', shortened: true };
+  }
+}
+
+/**
+ * What a server says, on one line: a line of its own could pass for the harness's words, or for
+ * another server's tool.
+ */
+function oneLine(text: string): string {
+  return text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+}
+

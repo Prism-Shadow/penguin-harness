@@ -35,15 +35,17 @@ export type McpCatalogStore = {
 /** The catalog of a server's list. `clean` takes out the values the server was given: a server can repeat them in a description. */
 export function catalogOf(
   tools: readonly Tool[],
-  clean: (text: string) => string,
+  clean: <T>(definition: T) => T,
 ): McpCatalogTool[] {
-  const catalog = tools.map(({ name, title, annotations, description, inputSchema }) => ({
-    name,
-    ...((title ?? annotations?.title) ? { title: title ?? annotations?.title } : {}),
-    ...(description ? { description } : {}),
-    inputSchema,
-  }));
-  const text = JSON.stringify(catalog);
-  const cleaned = clean(text);
-  return (cleaned === text ? catalog : JSON.parse(cleaned)) as McpCatalogTool[];
+  return tools.map(({ name, title: ownTitle, annotations, description, inputSchema }) => {
+    const title = ownTitle ?? annotations?.title;
+    return {
+      name,
+      ...clean({
+        ...(title ? { title } : {}),
+        ...(description ? { description } : {}),
+        inputSchema,
+      }),
+    };
+  });
 }
