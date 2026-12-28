@@ -546,6 +546,8 @@ test("Files moves to the bottom and enters fullscreen after the first chat reply
     .click();
   const input = page.locator('[data-slot="composer"]:visible textarea');
   await input.fill("auth dead test");
+  // Enter sends nothing until the model list is in, and Send is off until then.
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   await input.press("Enter");
   await expect(page.getByText("Auth restored; hello again.", { exact: true })).toBeVisible();
   await openViaPicker(page, "right", "workspace");
