@@ -89,23 +89,28 @@ export interface LauncherVisibility {
   narrow: boolean;
   /** The user put the launcher away (`penguin.dock.launcherHidden`). */
   hidden: boolean;
+  /** A call in this transcript waits for a decision: its card stands in the conversation. */
+  cardWaiting: boolean;
 }
 
 /**
  * The launcher stands in for whichever dock surface is away, so it shows exactly while
  * that surface's room is free. Wide: the right dock is the one it opens into, so only that
  * dock's state counts. Narrow: the two docks render as ONE merged bottom surface, and the
- * launcher would sit on top of it, so it shows only while neither dock is open. Either way
- * the put-it-away preference wins over the layout.
+ * launcher would sit on top of it, so it shows only while neither dock is open. Narrow, the
+ * transcript has no gutter for the ball either, and it would cover what an approval card says and
+ * its buttons' row, so it makes way for one that waits. Either way the put-it-away preference
+ * wins over the layout.
  */
 export function shouldShowLauncher({
   rightDockVisible,
   bottomDockVisible,
   narrow,
   hidden,
+  cardWaiting,
 }: LauncherVisibility): boolean {
   if (hidden) return false;
-  return narrow ? !rightDockVisible && !bottomDockVisible : !rightDockVisible;
+  return narrow ? !rightDockVisible && !bottomDockVisible && !cardWaiting : !rightDockVisible;
 }
 
 /**

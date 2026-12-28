@@ -56,6 +56,7 @@ describe("visibility", () => {
       bottomDockVisible: false,
       narrow: false,
       hidden: false,
+      cardWaiting: false,
       ...v,
     });
 
@@ -75,6 +76,11 @@ describe("visibility", () => {
   it("hides behind the narrow merged surface, whichever dock put it there", () => {
     expect(at({ narrow: true, rightDockVisible: true })).toBe(false);
     expect(at({ narrow: true, bottomDockVisible: true })).toBe(false);
+  });
+
+  it("makes way for a waiting approval card where the transcript keeps no gutter for it", () => {
+    expect(at({ narrow: true, cardWaiting: true })).toBe(false);
+    expect(at({ cardWaiting: true })).toBe(true);
   });
 
   it("stays away once the user put it away, whatever the layout", () => {

@@ -75,6 +75,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     newChat,
     ctx,
     anySubagentPending,
+    cardWaiting,
     rightMount,
     bottomMount,
     chatDock,
@@ -261,7 +262,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           )}
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
-                          {scope.paneFocused && <DockLauncher agentsPending={anySubagentPending} />}
+                          {scope.paneFocused && (
+                            <DockLauncher
+                              agentsPending={anySubagentPending}
+                              cardWaiting={cardWaiting}
+                            />
+                          )}
                           <RequestFailureDialog
                             failure={failureShown}
                             sessionId={selected?.sessionId ?? null}

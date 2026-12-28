@@ -197,7 +197,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // Any pending approval sitting inside a subagent (approvalKey = "originChain toolCallId";
   // main-session keys start with a space): surfaces an amber dot on the toolbar button so a
   // nested approval stays discoverable while the panel is closed.
-  const anySubagentPending = [...stream.pendingApprovals.keys()].some((k) => !k.startsWith(" "));
+  const waitingKeys = [...stream.pendingApprovals.keys()];
+  const anySubagentPending = waitingKeys.some((k) => !k.startsWith(" "));
+  /** One of the Session's own calls waits: its card is in the transcript. */
+  const cardWaiting = waitingKeys.some((k) => k.startsWith(" "));
   return {
     ...scope,
     newChat,
@@ -206,6 +209,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     modelPricing,
     ctx,
     anySubagentPending,
+    cardWaiting,
     failureShown,
     setFailureShown,
   };

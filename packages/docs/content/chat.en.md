@@ -293,7 +293,7 @@ To make a dock as large as it goes, select **Full screen** in its header, or dra
 
 ### Open panels with the shortcuts launcher
 
-When the right sidebar is closed on a desktop-width window, or no panel is open on a narrow one, a round **Shortcuts** button floats 32px inside the right edge of the conversation. It is not shown on the draft page or while the conversation's history is loading or failed to load.
+When the right sidebar is closed on a desktop-width window, or no panel is open on a narrow one, a round **Shortcuts** button floats 32px inside the right edge of the conversation. It is not shown on the draft page or while the conversation's history is loading or failed to load. On a narrow window it also makes way while a tool call in the conversation waits for your approval.
 
 1. Select the button, or focus it and press Enter or Space. A fan of round entries opens to its left: **Agents panel**, **Terminal**, **Files**, **Memory**, **Trajectories**, **Remote control** and **Scheduled tasks**, then **Hide launcher**.
 2. Point at an entry, or focus it, to see its name under the button.
