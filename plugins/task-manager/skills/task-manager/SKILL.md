@@ -1,70 +1,57 @@
 ---
 name: task-manager
-description: "See the tree of what runs right now in a Project — the pages, the Sessions each page opened and their Token cost, and each process's CPU and memory — through the server's own /api/me/tasks. Use it when the user asks what is running, what an app costs, or which process is taking memory."
-version: 2026.12.10.1
+description: "See what runs right now in the user's Projects — the Sessions of every app and chat, their Token cost, the tools they are executing, and each process's CPU and memory — through the server's own /api/me/tasks. Use it when the user asks what is running, what an app costs, or which process is taking memory."
+version: 2026.12.28.1
 ---
 
 # Task Manager
 
-The Task Manager reads one tree: **page → session → processes**. A page is an Agent Workbench page, and a Session is that page's because it records the page's id as its source. Each page carries the Token cost of every Session it opened, and each process carries its CPU and memory as the server last measured them.
+One read answers the tree **machine → user → app or Session → process**. It is the same tree as **App Center › Task Manager**.
 
-The same tree is the app's **App Center › Task Manager** page. This Skill is how you read it from a shell.
-
-## Before you start
-
-If the user only invoked this skill, ask what they want to know: what is running, what one page costs, or which process uses the most memory. Then read the tree once and answer from it.
+If the user only invoked this skill, ask what they want to know: what is running, what one app costs, or which process uses the most memory.
 
 ## Read the tree
-
-The server answers the tree at `/api/me/tasks`, under the person whose credential you carry. Inside an agent session the environment already names the server and the token:
 
 ```bash
 curl -s "$PENGUIN_API_URL/api/me/tasks" -H "Authorization: Bearer $PENGUIN_API_TOKEN" | jq .
 ```
 
-`jq` may not be installed; without it, pipe to `python3 -m json.tool` instead.
-
-The answer:
+Without `jq`, pipe to `python3 -m json.tool`. `?idleLimit=50` lists more idle Sessions (5 by default, 500 at most).
 
 ```jsonc
 {
-  "at": "2026-11-23T15:31:02.114Z",   // when the server assembled it
-  "systemUsage": { "collecting": true, "canChange": false },  // CPU and memory sampled at all
+  "machine": "…", "idleTotal": 12,                          // idle Sessions in all, listed or not
+  "systemUsage": { "collecting": true, "canChange": false }, // whether CPU and memory are sampled
   "tokens": { "cacheRead": …, "cacheWrite": …, "output": …, "total": …, "requests": …, "cost": 0.42 },
-  "pages": [
-    {
-      "pageId": "page-2026-11-23-15-01-04-9f3c1a2b",  // the id the page's Sessions record
-      "workbenchId": "tickets",
-      "workbenchName": "Tickets",
-      "projectId": "…", "agentId": "…", "agentName": "…",
-      "tokens": { … },
-      "sessions": [
-        {
-          "sessionId": "session-…", "title": "…", "status": "running",
-          "createdAt": "…", "lastActiveAt": "…",
-          "tokens": { … },
-          "processes": [
-            { "processId": "…", "pid": 4821, "cmd": "npm run dev", "cwd": "…",
-              "startedAt": "…", "running": true, "serviceUrl": "http://localhost:5173",
-              "cpu": 12.5, "memory": 183500800 }   // percent of ONE core; bytes resident
-          ]
-        }
-      ]
-    }
-  ]
+  "users": [{
+    "userId": "…", "tokens": { … },
+    "apps": [{                                               // only apps that opened a Session
+      "projectId": "…", "agentName": "…", "workbenchId": "tickets", "workbenchName": "Tickets",
+      "tokens": { … }, "sessions": [ … ]
+    }],
+    "sessions": [{                                           // Sessions no app opened: chats, CLI runs
+      "sessionId": "session-…", "title": "…", "agentName": "…", "source": "user",
+      "status": "running",                                   // running, compacting or idle
+      "tokens": { … }, "cpu": 12.5, "memory": 183500800,
+      "processes": [{
+        "kind": "background",                                // a command left running; "tool" is a tool call
+        "name": "npm run dev", "status": "running",          // running, pending (waits for approval), exited
+        "pid": 4821, "cpu": 12.5, "memory": 183500800, "serviceUrl": "http://localhost:5173"
+      }]
+    }]
+  }]
 }
 ```
 
 ## Reading it
 
-- **Only what runs.** A page with no Session yet is not in the tree, and a Session opened by something other than a page (a person's chat, a schedule, the CLI) is in no page — it is not this tree's.
-- **Tokens are the page's Sessions'**, summed over every model each ran: `total` is what the provider counted, `cacheRead` and `cacheWrite` the prompt cache, `output` the answer. Tool requests are counted apart by the Cost Center, not here.
-- **`cost` is the account's own price** for those Sessions; `null` means a model they ran has no price, so the number would be a lower bound — say so rather than quoting it.
-- **`cpu` and `memory` are the moment's**, taken as two readings a fraction of a second apart when the answer was assembled (`/proc` on Linux, `ps` on macOS, PowerShell on Windows): `cpu` is a share of ONE core, so `100` is one core busy, and `memory` is the resident set in bytes. `null` means the process could not be measured (it exited) — or that nothing is measured at all: **`systemUsage.collecting: false`** says an administrator has not turned on CPU and memory collection (Settings › Plugins › Task Manager, off by default). Say that rather than reading the nulls as idle processes.
-- **`status`** is the Session's own: `running` and `compacting` mean it is working, `idle` that it is not.
+- Every running Session is listed. Idle ones are cut to the most recent: compare with `idleTotal` before saying "that is all".
+- `tokens` cover the last year. A level adds up the Sessions listed under it, so with idle ones cut it is not the app's whole cost: raise `idleLimit` for that, or use `penguin cost`.
+- `cost` is in USD, `null` for a Session without a priced request and for every level that holds one: then add up the priced Sessions yourself and say what is missing.
+- `cpu` is a share of ONE core (`100` is one core busy), `memory` is bytes resident, both of this moment. `null` means not measured: the process is gone, or `systemUsage.collecting` is `false`. Then say that an administrator can turn it on in **Settings › Plugins › Task Manager**, rather than calling the processes idle.
 
 ## Answering
 
-Lead with the answer to what was asked. For "what is running", one line per page with its Session count and Tokens; for "what costs most", the pages or Sessions by `tokens.total`; for "what takes memory", the processes by `memory`. Quote the figures as the answer gives them, and say when `cost` or a process's `cpu`/`memory` is `null` and why.
+Lead with the answer: for "what is running", one line per app or Session with its state; for "what costs most", by `tokens.cost` or `tokens.total`; for "what takes memory", the processes by `memory`.
 
-Do not start, stop or kill anything from this Skill: it reads. A process is stopped from the conversation that started it, and a Session from the app.
+This Skill reads. Do not stop or kill anything through the API: the user right-clicks the row in **App Center › Task Manager**, where a Session can be ended and archived and a process stopped.
