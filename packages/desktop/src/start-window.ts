@@ -4,9 +4,8 @@
  * Retry. It replaces the error box a failed start used to end in — a bare stack trace with no
  * way back but relaunching the app (#2194).
  *
- * The window is created at once and shown only after `showAfterMs`, so an ordinary start, done
- * in a second or two, never flashes it; a failure shows it at once. Closing it is quitting: the
- * app has nothing else on screen yet.
+ * Only a slow start, an explicit request or a failure needs this renderer. Closing it is
+ * quitting: the app has nothing else on screen yet.
  *
  * A plain browser window like every other: no Node, no preload. Its buttons are navigations to
  * `penguin-start:<command>`, cancelled and answered here.
@@ -25,6 +24,8 @@ import type { StartWindowView } from "./start-window-page.js";
 import type { TrayLocale } from "./tray-menu.js";
 
 export interface StartWindow {
+  /** A user opened the app while a background start was still in progress. */
+  show(): void;
   /** The server reported another step. */
   step(step: StartStep): void;
   /**
@@ -48,7 +49,7 @@ export interface StartWindowOptions {
   openLog: () => void;
   /** Quit, asked from the starting view (its link, or closing the window). */
   quit: () => void;
-  showAfterMs: number;
+  startedAt: number;
 }
 
 const STARTING_SIZE = { width: 460, height: 300 };
@@ -89,7 +90,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
     locale: opts.locale,
     appName: opts.appName,
     step: null,
-    startedAt: Date.now(),
+    startedAt: opts.startedAt,
   });
   let loaded = false;
   let answer: ((choice: "retry" | "quit") => void) | null = null;
@@ -135,14 +136,23 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
     else opts.quit();
   });
 
-  void win.loadURL(
-    `data:text/html;base64,${Buffer.from(
-      startWindowHtml({ locale: opts.locale, iconDataUrl: iconDataUrl(opts.pageIconPath) }),
-    ).toString("base64")}`,
-  );
-  const timer = setTimeout(show, opts.showAfterMs);
+  void win
+    .loadURL(
+      `data:text/html;base64,${Buffer.from(
+        startWindowHtml({ locale: opts.locale, iconDataUrl: iconDataUrl(opts.pageIconPath) }),
+      ).toString("base64")}`,
+    )
+    .catch((error) => {
+      // The main window can finish opening while this data URL is still loading.
+      if (!closed && !win.isDestroyed())
+        console.error("[shell] progress window failed to load", error);
+    });
 
   return {
+    show() {
+      show();
+      if (!closed && !win.isDestroyed()) win.focus();
+    },
     step(step) {
       if (view.view !== "starting") return;
       view = startingView({
@@ -168,7 +178,6 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
         win.center();
       }
       render();
-      clearTimeout(timer);
       show();
       if (!win.isDestroyed()) win.focus();
       return new Promise<"retry" | "quit">((resolve) => {
@@ -191,7 +200,6 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
       });
     },
     close() {
-      clearTimeout(timer);
       closed = true;
       settle("quit");
       if (!win.isDestroyed()) win.destroy();

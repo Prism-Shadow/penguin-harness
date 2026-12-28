@@ -79,6 +79,22 @@ The app never replaces an existing `penguin`. If something else already provides
 
 On macOS, the app does not install the command while it runs from the mounted dmg, because the link would break the moment you eject the disk image. Drag the app into **Applications** and open it from there.
 
+## Start in the Windows tray
+
+To load the app in the background on Windows, add `--start-in-tray` to the shortcut you use at sign-in. Append it after the closing quote in **Target**, for example `"C:\Apps\PenguinHarness.exe" --start-in-tray`. Use your own installation path.
+
+The server runs scheduled tasks while the window is hidden. Click the tray icon or open the app normally to show the window. If the tray is unavailable, the window opens as usual.
+
+The flag does not register a startup item. Remove it from the shortcut to start normally.
+
+## Check startup times
+
+Startup diagnostics are off by default. Set `PENGUIN_STARTUP_METRICS=1` in the environment that starts the server. Reopening a window does not collect new samples.
+
+If the desktop app starts the server, search `logs/desktop.log` for `[startup]`. If it connects to an existing server, check that server's startup output.
+
+`wallMs` and `cpuMs` measure elapsed time and server CPU time in milliseconds per step. `rssMiB` measures resident memory at the end of each step. `processPeakMiB` reports peak resident memory since startup. Both memory figures cover the server process alone.
+
 ## Share the data root with the CLI
 
 The desktop app uses the same data root as a [CLI install](/quickstart-cli), so you can use the two side by side.

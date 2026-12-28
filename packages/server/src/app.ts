@@ -15,7 +15,6 @@
  */
 import type { Access } from "@prismshadow/penguin-library-project";
 import { createHash } from "node:crypto";
-import zlib from "node:zlib";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -32,6 +31,7 @@ import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-a
 import type { DatabaseSync } from "node:sqlite";
 import type { Instance, ModuleTree } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "./config.js";
+import { compressedBody } from "./static-compression.js";
 import { applyProxySettings, mergedNoProxy } from "./net/proxy.js";
 import {
   HMR_INTERFACES,
@@ -785,61 +785,21 @@ function pickEncoding(header: string | undefined): "br" | "gzip" | null {
   return null;
 }
 
-/**
- * Compressed bodies, keyed by `<encoding> <etag>` — the ETag already identifies one exact
- * representation, so it is the only key this needs, and it changes when the bytes do.
- *
- * Cached because the alternative is compressing the same 1.2 MB bundle on every page load.
- * Bounded and insertion-ordered (oldest evicted first): a dist is tens of files, but a hot
- * push replaces all of them, and nothing should grow without a ceiling across a long uptime.
- */
-const COMPRESSED_CACHE_ENTRIES = 128;
-const compressedCache = new Map<string, Buffer>();
-
-function compressedBody(content: Buffer, encoding: "br" | "gzip", etag: string): Buffer {
-  const key = `${encoding} ${etag}`;
-  const hit = compressedCache.get(key);
-  if (hit !== undefined) return hit;
-  const body =
-    encoding === "br"
-      ? zlib.brotliCompressSync(content, {
-          params: {
-            // Text mode and the real size let brotli pick its window; quality 5 is the knee
-            // of the curve — near-max ratio for a fraction of the time of 11, which on a
-            // megabyte is the difference between imperceptible and a visible stall.
-            [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
-            [zlib.constants.BROTLI_PARAM_QUALITY]: 5,
-            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: content.byteLength,
-          },
-        })
-      : zlib.gzipSync(content, { level: 6 });
-  if (compressedCache.size >= COMPRESSED_CACHE_ENTRIES) {
-    const oldest = compressedCache.keys().next();
-    if (!oldest.done) compressedCache.delete(oldest.value);
-  }
-  compressedCache.set(key, body);
-  return body;
+/** On the same machine, avoid a compress/decompress round trip on every cold asset. */
+function directLocalRead(c: Context<AppEnv>): boolean {
+  const peer = (c.env as Partial<HttpBindings> | undefined)?.incoming?.socket?.remoteAddress;
+  if (peer !== "127.0.0.1" && peer !== "::1" && peer !== "::ffff:127.0.0.1") return false;
+  const host = hostOnly(requestAuthority(c.req.url, c.req.header("host"))).toLowerCase();
+  if (host !== "localhost" && host !== "127.0.0.1" && host !== "[::1]") return false;
+  return !c.req.header("forwarded") && !c.req.header("x-forwarded-for") && !c.req.header("via");
 }
 
-/** The static response for one resolved file: 304 on an ETag match, the bytes otherwise. */
-function staticResponse(
-  c: Context<AppEnv>,
-  content: Buffer,
-  servedPath: string,
-  etag: string,
-): Response {
+/** Shared by memory, disk and bodyless 304 responses. */
+function staticHeaders(servedPath: string, etag: string, size: number): Record<string, string> {
   const ext = path.extname(servedPath).toLowerCase();
-  const mayCompress = COMPRESSIBLE.has(ext) && content.byteLength >= COMPRESS_MIN_BYTES;
-  // Chosen BEFORE the 304, because it decides which representation is being talked about —
-  // and a 304 has to carry the validator of the one the client would have got.
-  const encoding = mayCompress ? pickEncoding(c.req.header("accept-encoding")) : null;
-  // Weakened when compressed, as a re-encoding proxy would: those bytes are a different
-  // representation of the same thing, and a weak validator is exactly the claim "equivalent,
-  // not identical". Revalidation matches either spelling — ifNoneMatchHits compares weakly.
-  const responseEtag = encoding !== null && !etag.startsWith("W/") ? `W/${etag}` : etag;
   const headers: Record<string, string> = {
     "Cache-Control": cacheControlFor(servedPath),
-    ETag: responseEtag,
+    ETag: etag,
   };
   // The page's own policy (@prismshadow/penguin-library-http/page-csp), on HTML only: a header governs the document it
   // arrives with, and the scripts, stylesheets and fonts are not documents. On the 304 too: a
@@ -849,7 +809,27 @@ function staticResponse(
   // Announced whenever the answer COULD have varied — on the 304 too, and even when this
   // particular client took no encoding: a shared cache keys on what the header says, so
   // leaving it off is how one client's gzip reaches another that cannot read it.
-  if (mayCompress) headers["Vary"] = "Accept-Encoding";
+  if (COMPRESSIBLE.has(ext) && size >= COMPRESS_MIN_BYTES) headers["Vary"] = "Accept-Encoding";
+  return headers;
+}
+
+/** The static response for one resolved file: 304 on an ETag match, the bytes otherwise. */
+async function staticResponse(
+  c: Context<AppEnv>,
+  content: Buffer,
+  servedPath: string,
+  etag: string,
+): Promise<Response> {
+  const headers = staticHeaders(servedPath, etag, content.byteLength);
+  const ext = path.extname(servedPath).toLowerCase();
+  const accept = c.req.header("accept-encoding");
+  const identityAllowed = !/(?:^|,)\s*(?:identity|\*)\s*;\s*q\s*=\s*0(?:\.0*)?\s*(?:,|$)/i.test(
+    accept ?? "",
+  );
+  const encoding =
+    headers["Vary"] && !(identityAllowed && directLocalRead(c)) ? pickEncoding(accept) : null;
+  // A re-encoded response is equivalent, not byte-for-byte identical.
+  if (encoding && !etag.startsWith("W/")) headers["ETag"] = `W/${etag}`;
   if (ifNoneMatchHits(c.req.header("if-none-match"), etag)) {
     return new Response(null, { status: 304, headers });
   }
@@ -857,11 +837,14 @@ function staticResponse(
   if (encoding === null) {
     return new Response(new Uint8Array(content), { status: 200, headers });
   }
+  // Size + mtime is a per-URL validator, not a cache key across files or installations.
+  const body = compressedBody(content, encoding, etagOfBuffer(content), identityAllowed);
+  if (body === null) {
+    headers["ETag"] = etag;
+    return new Response(new Uint8Array(content), { status: 200, headers });
+  }
   headers["Content-Encoding"] = encoding;
-  return new Response(new Uint8Array(compressedBody(content, encoding, etag)), {
-    status: 200,
-    headers,
-  });
+  return new Response(new Uint8Array(await body), { status: 200, headers });
 }
 
 /**
@@ -999,9 +982,7 @@ function registerStaticRoutes(
     }
 
     const webDist = source.dir;
-    if (!fs.existsSync(webDist)) {
-      return c.json(errorBody("not_found", "Resource does not exist."), 404);
-    }
+    if (!webDist) return c.json(errorBody("not_found", "Resource does not exist."), 404);
     const resolved = path.resolve(webDist, rel);
     // Guard against path traversal: once resolved, it must still be inside webDist.
     const base = path.resolve(webDist);
@@ -1012,13 +993,17 @@ function registerStaticRoutes(
     let file = target;
     try {
       const stat = await fsp.stat(file);
-      if (stat.isDirectory()) file = path.join(file, "index.html");
-      await fsp.access(file);
+      if (stat.isDirectory()) {
+        file = path.join(file, "index.html");
+        await fsp.access(file);
+      }
     } catch {
       file = path.join(base, "index.html"); // SPA fallback
     }
     let content: Buffer;
     let mtimeMs = 0;
+    const servedPath = path.relative(base, file).split(path.sep).join("/");
+    const rewrite = servedPath === "index.html" && workbenchAppPage(reqPath) !== null;
     try {
       // ONE handle for both, not stat-then-read: a handle names an inode, so the validator
       // is guaranteed to describe the bytes being sent. Read and stat as separate lookups
@@ -1026,7 +1011,17 @@ function registerStaticRoutes(
       // the client revalidates, matches, and keeps the stale copy indefinitely.
       const handle = await fsp.open(file, "r");
       try {
-        mtimeMs = (await handle.stat()).mtimeMs;
+        const stat = await handle.stat();
+        mtimeMs = Math.round(stat.mtimeMs);
+        // Disk validators are already weak. A workbench page needs its rewritten
+        // bytes first, but a cached bundle or the ordinary SPA shell does not.
+        const tag = `W/"${stat.size}-${mtimeMs}"`;
+        if (!rewrite && stat.isFile() && ifNoneMatchHits(c.req.header("if-none-match"), tag)) {
+          return new Response(null, {
+            status: 304,
+            headers: staticHeaders(servedPath, tag, stat.size),
+          });
+        }
         content = await handle.readFile();
       } finally {
         await handle.close();
@@ -1034,10 +1029,7 @@ function registerStaticRoutes(
     } catch {
       return c.json(errorBody("not_found", "Resource does not exist."), 404);
     }
-    const served =
-      file === path.join(base, "index.html")
-        ? withWorkbenchManifestLink(content, reqPath, machineOf(c))
-        : content;
+    const served = rewrite ? withWorkbenchManifestLink(content, reqPath, machineOf(c)) : content;
     // A weak size+mtime validator, the classic disk-file shape — hashing every response
     // would cost more than the 304s save. A rewritten page is where that shape lies: the
     // rewrite retargets the manifest link per workbench and per tab, so equal-length
@@ -1045,10 +1037,8 @@ function registerStaticRoutes(
     // and a validator held for one would wrongly 304 the other. Those carry a hash of
     // the rewritten bytes instead (the same identity the in-memory branch hashes).
     const etag =
-      served === content
-        ? `W/"${served.byteLength}-${Math.round(mtimeMs)}"`
-        : `W/"${createHash("sha256").update(served).digest("base64url").slice(0, 16)}"`;
-    return staticResponse(c, served, path.relative(base, file).split(path.sep).join("/"), etag);
+      served === content ? `W/"${served.byteLength}-${mtimeMs}"` : `W/${etagOfBuffer(served)}`;
+    return staticResponse(c, served, servedPath, etag);
   });
 }
 

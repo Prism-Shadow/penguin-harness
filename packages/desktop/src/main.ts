@@ -40,6 +40,8 @@
  * both preferences live in userData/tray.json and Quit still goes through the graceful
  * stop). Settings › Appearance turns the icon off and on, reaching the shell over the desktop
  * link the client updater uses.
+ * On Windows with --start-in-tray, a working tray lets the shell warm the signed-in page in a hidden
+ * window. A normal launch, tray action or startup failure brings startup to the foreground.
  *
  * Built-in browser: the main window (and no other) may host <webview> guests in the
  * `persist:penguin-browser` partition, and builtin-browser.ts relays raw CDP and cookie writes
@@ -94,7 +96,8 @@ import type {
   WebContents,
   WindowOpenHandlerResponse,
 } from "electron";
-import { installedWindowsDataLocation, resolveRoot } from "@prismshadow/penguin-core";
+import { resolveRoot } from "@prismshadow/penguin-core";
+import type { DesktopLaunch } from "./launch.js";
 import { mintApiToken } from "@prismshadow/penguin-server/auth-token";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import { appIdentity, desktopDataRoot, resolveProfile } from "./app-identity.js";
@@ -156,6 +159,7 @@ import {
 import type { EmbeddedServer } from "./server-process.js";
 import { serverWork } from "./server-work.js";
 import { ServerStartFailure } from "./start-failure.js";
+import { startProgressWindow } from "./start-progress-window.js";
 import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
@@ -218,19 +222,10 @@ import {
 } from "./util.js";
 import { registerWindowsAumid } from "./win-aumid.js";
 
-// Identity first: the name decides the userData directory, which also keys the
-// single-instance lock requested below — the dev profile takes a dev-suffixed identity
-// so it runs beside an installed release build instead of quitting into its window
-// (#292; see app-identity.ts).
+// bootstrap.ts has selected this profile and taken its instance lock.
 const profile = resolveProfile({ argv: process.argv, isPackaged: app.isPackaged });
 const identity = appIdentity(profile);
-app.setName(identity.name);
-// Windows toasts (the web app's notifications) are attributed to this AppUserModelID:
-// electron-builder stamps it (the appId) on the installed shortcuts, and win-aumid.ts
-// registers it under HKCU at startup. Keep the release value in sync with
-// electron-builder.yml. Dev runs stamp the dev-suffixed id so their taskbar/toast
-// identity never claims the installed app's.
-if (process.platform === "win32") app.setAppUserModelId(identity.appUserModelId);
+let launch: DesktopLaunch;
 
 let win: BrowserWindow | null = null;
 /** The windows that show the App itself: the main one, and those New Window opened. */
@@ -402,6 +397,9 @@ function createWindow(url: string): void {
     minWidth: APP_MIN_SIZE.width,
     minHeight: APP_MIN_SIZE.height,
     show: false,
+    // A tray launch is revealed explicitly, not by ready-to-show. Keep its document
+    // hidden until then so it does not paint or start visibility-gated background reads.
+    paintWhenInitiallyHidden: !launch.inTray,
     autoHideMenuBar: true,
     // No system title bar: the Web App's top band takes its place (see title-bar.ts).
     ...titleBarWindowOptions(process.platform),
@@ -421,16 +419,25 @@ function createWindow(url: string): void {
   admitAppWindow(win);
   builtinBrowser.host(win);
   reportMaximized(win);
-  followWindowPlace(win, {
-    displayOf: (bounds) => screen.getDisplayMatching(bounds),
-    write: rememberPlace,
-  });
-  win.once("ready-to-show", () => {
-    if (opening.maximized) win?.maximize();
-    win?.show();
-    if (opening.fullScreen) win?.setFullScreen(true);
+  const target = win;
+  // Maximizing a hidden window can show it on Windows. Apply the saved state on its first
+  // real appearance, and never overwrite it when a still-hidden warmup exits.
+  target.once("show", () => {
+    launch.foreground();
+    followWindowPlace(target, {
+      displayOf: (bounds) => screen.getDisplayMatching(bounds),
+      write: rememberPlace,
+    });
+    if (opening.maximized) target.maximize();
+    if (opening.fullScreen) target.setFullScreen(true);
     closeStartWindow();
   });
+  const onReady = (): void => {
+    if (!launch.inTray && !quitting && !draining) target.show();
+  };
+  target.once("ready-to-show", onReady);
+  // A second launch can already have raised, then closed, a still-painting page.
+  target.once("show", () => target.removeListener("ready-to-show", onReady));
   // The automatic update schedule reaches the network: it starts once a window is on screen.
   win.once("show", noteMainWindowShown);
   // Close-to-tray: the window goes away, the app and its embedded server stay, and the tray
@@ -485,8 +492,14 @@ function createWindow(url: string): void {
   watchForSignOut(win);
   // The page's renderer died (the app-level handler below logs why): reload it, after a pause
   // that grows while it keeps dying, so a page that crashes as it loads cannot spin.
-  const target = win;
-  target.webContents.on("render-process-gone", () => reloadAfterRendererDeath(target));
+  target.webContents.on("render-process-gone", () => {
+    if (launch.inTray) showMainWindow();
+    reloadAfterRendererDeath(target);
+  });
+  target.webContents.on("did-fail-load", (_event, code, _description, _url, mainFrame) => {
+    // ERR_ABORTED is normal when navigation is superseded.
+    if (mainFrame && code !== -3 && launch.inTray) showMainWindow();
+  });
   target.webContents.on("unresponsive", () => logLine("[shell] the window stopped responding"));
   target.webContents.on("responsive", () => logLine("[shell] the window responds again"));
   armSmokeProbe(win);
@@ -679,8 +692,11 @@ function openInSystem(target: string): void {
  * launch, and the macOS Dock.
  */
 function showMainWindow(): void {
+  if (quitting || draining) return;
+  launch.foreground();
   if (win === null) {
-    if (appOrigin !== null) createWindow(`${appOrigin}/`);
+    if (appOrigin !== null && !launch.waitingForSignIn) createWindow(`${appOrigin}/`);
+    else if (shellDataRoot !== null) startWindowFor().show();
     return;
   }
   if (win.isMinimized()) win.restore();
@@ -690,16 +706,18 @@ function showMainWindow(): void {
 
 /**
  * Tray navigation. The window is a plain browser, so a destination is just a URL to load —
- * no IPC channel into the Web App. Before boot resolves an origin there is nowhere to go, and
- * showing the window is the whole action. A window that has to be created starts on the
+ * no IPC channel into the Web App. Until sign-in finishes the last requested path wins.
+ * A window that has to be created starts on the
  * destination rather than on the app root: loading `/` first would boot the whole Web App
  * only to abort it a tick later, with the aborted load's rejection going unhandled.
  */
 function navigateMainWindow(target: string): void {
-  if (appOrigin === null) {
-    showMainWindow();
+  if (quitting || draining) return;
+  if (appOrigin === null || launch.waitingForSignIn) {
+    launch.deferNavigation(target);
     return;
   }
+  launch.foreground();
   const url = `${appOrigin}${target}`;
   if (win === null) {
     createWindow(url);
@@ -850,6 +868,8 @@ async function signInFromDataRoot(): Promise<boolean> {
 
 /** Reports a failed sign-in: one line in the log, and the dialog the user acts on. */
 function showSignInFailure(dataRoot: string, failure: SignInFailure): void {
+  launch.foreground();
+  if (win !== null && !win.isVisible()) showMainWindow();
   logLine(`[shell] the window could not be signed in: ${failure.detail}`);
   const opts = {
     type: "warning" as const,
@@ -931,6 +951,7 @@ function setShowTrayIcon(next: boolean): void {
   } else {
     tray?.dispose();
     tray = null;
+    launch.trayUnavailable();
   }
   pushTrayStatus();
 }
@@ -1209,14 +1230,16 @@ function useServer(holder: OtherServer, origin: string): void {
   // A window already up shows the server from here; a new one closes the start window once it
   // is on screen (createWindow).
   if (win !== null) closeStartWindow();
-  void signInFromDataRoot().then(() => {
-    // Either way the window opens on the app root: signed in it goes straight into the App, and
-    // otherwise the App sends it to the sign-in page the dialog has just explained. The attempt
-    // is recorded with that URL, so arriving there does not buy a second one.
-    const landing = `${origin}/`;
-    signInGuard.tried(landing);
+  if (win === null) launch.beginSignIn();
+  void signInFromDataRoot().then((signedIn) => {
+    if (currentServer !== holder) return;
+    const landing = origin + launch.finishSignIn();
+    if (quitting || draining) return;
+    // The root redirects after sign-in. A direct tray destination might never navigate
+    // again until expiry, so let that explicit navigation re-arm the sign-in guard.
+    signInGuard.tried(signedIn && landing !== `${origin}/` ? null : landing);
     if (win === null) {
-      if (!quitting && !draining) createWindow(landing);
+      createWindow(landing);
     } else if (moved) {
       void win.loadURL(landing);
     }
@@ -1299,9 +1322,17 @@ async function ensureServer(dataRoot: string): Promise<void> {
 /** How long a start may take before the start window shows: an ordinary start never flashes it. */
 const START_WINDOW_DELAY_MS = 800;
 
-/** The start window, opened if there is none (start-window.ts). */
+/** Record progress immediately. A fast or hidden launch needs no extra renderer. */
 function startWindowFor(): StartWindow {
-  startWindow ??= openStartWindow({
+  startWindow ??= startProgressWindow(
+    openProgressWindow,
+    launch.inTray ? null : START_WINDOW_DELAY_MS,
+  );
+  return startWindow;
+}
+
+function openProgressWindow(startedAt: number): StartWindow {
+  return openStartWindow({
     appName: app.name,
     locale: trayLocale,
     iconPath: resolveWindowIcon(app.getAppPath(), process.platform),
@@ -1315,9 +1346,8 @@ function startWindowFor(): StartWindow {
       });
     },
     quit: () => app.quit(),
-    showAfterMs: START_WINDOW_DELAY_MS,
+    startedAt,
   });
-  return startWindow;
 }
 
 function closeStartWindow(): void {
@@ -1340,6 +1370,7 @@ async function ensureServerOrAsk(dataRoot: string): Promise<boolean> {
     } catch (err) {
       if (!(err instanceof ServerStartFailure) || quitting || draining) throw err;
       logLine(`[shell] ${err.message}`);
+      launch.foreground();
       const answer = await startWindowFor().fail(err);
       if (answer === "quit") {
         closeStartWindow();
@@ -1516,33 +1547,15 @@ function wireInstallGate(): void {
 
 // --- app lifecycle ---------------------------------------------------------
 
-function useInstalledProfile(): boolean {
-  if (profile !== "release" || process.platform !== "win32") return true;
-  try {
-    const base = installedWindowsDataLocation();
-    if (base) {
-      const directory = path.join(base, "desktop");
-      app.setPath("userData", directory);
-      app.setPath("sessionData", directory);
-    }
-    return true;
-  } catch (error) {
-    dialog.showErrorBox(app.name, error instanceof Error ? error.message : String(error));
-    return false;
-  }
-}
-
-if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
+export function startDesktop(firstLaunch: DesktopLaunch): void {
+  launch = firstLaunch;
+  launch.bind(showMainWindow);
   // The log file is this instance's from here: a second launch quits above without touching it.
   const logFile = startDesktopLog(path.join(app.getPath("userData"), "logs", "desktop.log"));
   logLine(
     `[shell] ${app.name} ${app.getVersion()} starting (Electron ${process.versions.electron}, ` +
       `${process.platform} ${process.arch}, ${Math.round(os.totalmem() / 2 ** 30)} GB memory); log ${logFile}`,
   );
-
-  app.on("second-instance", () => showMainWindow());
 
   // Every renderer and child process that dies says so in the log: the app window's page (which
   // the window then reloads), a browser tab's, DevTools', the GPU process, the embedded server.
@@ -1671,6 +1684,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // same rule the Web App applies to its own "follow the system" default.
       trayLocale = trayPrefs.locale ?? resolveTrayLocale(app.getLocale());
       openTray();
+      if (tray === null) launch.trayUnavailable();
       // What the App's pages answer of the menu bar's entries, and with which keys: from the App's
       // own page in a window of the App, and from nothing else such a window may come to show.
       menuCommands = installMenuCommands(ipcMain, {

@@ -47,6 +47,7 @@ import { useProjectTodos } from "./use-project-todos";
 import { catalogDelta } from "./model-catalog-sync";
 import { usePluginModuleRequests } from "./plugin-modules";
 import { useProject } from "../state/project";
+import { useStartupProbes } from "./startup-probes";
 
 /**
  * The routes whose page clears a trail: the Agents page, whose nav entry carries its dot, and
@@ -90,9 +91,11 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
   // flow's owner (the App info dialog), so a release offered or downloaded before this load
   // shows up without the user opening anything.
   useVersionInfo(eager);
+  // Only badge data waits. Version reporting and active update jobs stay live.
+  const probe = useStartupProbes() && eager;
   const { flow } = useUpdateFlow();
-  const probes = useProjectTodos(projectId, eager, ownsProject);
-  const dismissed = useTodoDismissals(projectId, eager);
+  const probes = useProjectTodos(projectId, probe, ownsProject);
+  const dismissed = useTodoDismissals(projectId, probe);
 
   const software = softwareUpdate(flow);
 
@@ -115,7 +118,7 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
     probes.errors === null ? null : unexpectedErrorTodo(probes.errors),
     "errors",
   );
-  const waitingModules = usePluginModuleRequests(null, admin && eager).value?.pending ?? 0;
+  const waitingModules = usePluginModuleRequests(null, admin && probe).value?.pending ?? 0;
 
   // Every raised source, in the order the trails appear in the nav. `badgeNote` reads the list;
   // the per-route map below is what each individual anchor says.

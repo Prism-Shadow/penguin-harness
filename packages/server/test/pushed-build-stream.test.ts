@@ -6,7 +6,8 @@
  * Scenarios:
  * - Given a store with a bundle and an asset larger than one read piece, the streamed file
  *   holds exactly the body the in-memory reader returns.
- * - Given no store, or a damaged web archive, nothing is written and the writer says so.
+ * - The unpacked runtime is omitted, but nested project files with that name survive.
+ * - Given no store, or a damaged or missing web archive, nothing is left on disk.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -70,6 +71,33 @@ describe("the upgrade body streamed to a file", () => {
 
   it("writes nothing when nothing was pushed here", async () => {
     const root = temp();
+    const file = path.join(root, "out", "build.gz");
+    expect(await writePushedBuildFile(root, file)).toBe(false);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it("skips only the runtime copy of the unpacked assets", async () => {
+    const root = temp();
+    const files = { "native/.unpacked/item": b64("keep"), "archives/a": b64("archive") };
+    const manifest = JSON.parse(
+      await writePushedBuild(path.join(root, "hmr"), { ...BUILD, assets: { files } }, new Date(0)),
+    ) as { assets: { dir: string } };
+    const cache = path.join(root, "hmr", manifest.assets.dir, ".unpacked", "native");
+    fs.mkdirSync(cache, { recursive: true });
+    fs.writeFileSync(path.join(cache, "local"), "omit");
+    const file = path.join(root, "out", "build.gz");
+    expect(await writePushedBuildFile(root, file)).toBe(true);
+    for (const body of [fs.readFileSync(file), readPushedBuild(root)!]) {
+      expect(JSON.parse(zlib.gunzipSync(body).toString()).assets.files).toEqual(files);
+    }
+  });
+
+  it("discards a partial snapshot when the web archive is missing", async () => {
+    const root = temp();
+    const manifest = JSON.parse(
+      await writePushedBuild(path.join(root, "hmr"), BUILD, new Date(0)),
+    ) as { web: { manifest: string } };
+    fs.unlinkSync(path.join(root, "hmr", manifest.web.manifest));
     const file = path.join(root, "out", "build.gz");
     expect(await writePushedBuildFile(root, file)).toBe(false);
     expect(fs.existsSync(file)).toBe(false);

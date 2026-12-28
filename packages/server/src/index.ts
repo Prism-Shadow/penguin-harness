@@ -107,12 +107,16 @@ async function main(): Promise<void> {
   loadDotenv({ quiet: true });
 
   const listen = resolveListenOptions();
-  const progress = startProgress({ enabled: Boolean(process.env.PENGUIN_PORT_FILE?.trim()) });
+  const progress = startProgress({
+    enabled: Boolean(process.env.PENGUIN_PORT_FILE?.trim()),
+    metrics: process.env.PENGUIN_STARTUP_METRICS === "1",
+  });
   const server = await bindOrExit(listen, progress);
   const signals = installSignalShutdown(server, progress);
 
   try {
     // Single lazy boundary: load the product graph only after root ownership and listener bind.
+    progress.step("load-server");
     const { bootProduct } = await import("./boot.js");
     await bootProduct(server, signals, progress);
   } catch (error) {

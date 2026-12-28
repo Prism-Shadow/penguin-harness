@@ -96,23 +96,25 @@ export async function writePushedBuildFile(dataRoot: string, file: string): Prom
     yield `,"cli":`;
     yield* jsonString(found.cli);
     yield `,"web":`;
-    for await (const chunk of fs.createReadStream(found.web).pipe(zlib.createGunzip())) {
+    // Propagate read errors too (e.g. an archive pruned before this copy reached it).
+    for await (const chunk of fs.createReadStream(found.web).compose(zlib.createGunzip())) {
       yield chunk as Buffer;
     }
     if (found.assets !== null) {
       const exec: string[] = [];
       let first = true;
       yield `,"assets":{"files":{`;
-      for (const { abs, rel } of assetFiles(found.assets)) {
+      for await (const { abs, rel } of streamAssetFiles(found.assets)) {
         yield `${first ? "" : ","}${JSON.stringify(rel)}:"`;
         first = false;
-        // Base64 of each chunk joins into the base64 of the whole only when every chunk but
-        // the last is a multiple of 3 bytes long.
-        for await (const chunk of fs.createReadStream(abs, { highWaterMark: 3 * 64 * 1024 })) {
-          yield (chunk as Buffer).toString("base64");
+        // The stream encoder retains partial triples even if a read returns fewer bytes.
+        for await (const chunk of fs.createReadStream(abs, { encoding: "base64" })) {
+          yield chunk as string;
         }
         yield `"`;
-        if (isExecutable(abs, rel)) exec.push(rel);
+        if (rel.endsWith("/spawn-helper") || ((await fsp.stat(abs)).mode & 0o111) !== 0) {
+          exec.push(rel);
+        }
       }
       yield `},"exec":${JSON.stringify(exec)}}`;
     }
@@ -138,7 +140,7 @@ async function* jsonString(file: string): AsyncGenerator<string> {
   yield '"';
   for await (const chunk of fs.createReadStream(file, {
     encoding: "utf8",
-    highWaterMark: 1024 * 1024,
+    highWaterMark: 256 * 1024,
   })) {
     yield JSON.stringify(chunk as string).slice(1, -1);
   }
@@ -188,23 +190,35 @@ function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
 function readAssets(dir: string): { files: Record<string, string>; exec: string[] } {
   const files: Record<string, string> = {};
   const exec: string[] = [];
-  for (const { abs, rel } of assetFiles(dir)) {
-    files[rel] = fs.readFileSync(abs).toString("base64");
-    if (isExecutable(abs, rel)) exec.push(rel);
+  const pending = [dir];
+  for (const folder of pending) {
+    const entries = fs.readdirSync(folder, { withFileTypes: true });
+    for (const { abs, rel } of assetFiles(dir, entries, pending)) {
+      files[rel] = fs.readFileSync(abs).toString("base64");
+      if (isExecutable(abs, rel)) exec.push(rel);
+    }
   }
   return { files, exec };
 }
 
-/** The files of a materialized assets directory that belong to the build, in directory order. */
-function* assetFiles(dir: string): Generator<{ abs: string; rel: string }> {
-  for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || entry.name === MATERIALIZED) continue;
+/** History reads one directory at a time off the event loop, in the same order as hand-over. */
+async function* streamAssetFiles(dir: string) {
+  const pending = [dir];
+  for (const folder of pending) {
+    const entries = await fsp.readdir(folder, { withFileTypes: true });
+    yield* assetFiles(dir, entries, pending);
+  }
+}
+
+/** Skip the unpacked dependency tree before entering it. Never follow links or junctions. */
+function* assetFiles(dir: string, entries: fs.Dirent[], pending: string[]) {
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
     const abs = path.join(entry.parentPath, entry.name);
     const rel = path.relative(dir, abs).split(path.sep).join("/");
-    // What this machine unpacked from the archives is not part of the build: the machine
-    // receiving it unpacks its own (hmr/asset-archives.ts).
-    if (rel === UNPACKED_DIR || rel.startsWith(`${UNPACKED_DIR}/`)) continue;
-    yield { abs, rel };
+    if (rel === UNPACKED_DIR) continue;
+    if (entry.isDirectory()) pending.push(abs);
+    else if (entry.isFile() && entry.name !== MATERIALIZED) yield { abs, rel };
   }
 }
 

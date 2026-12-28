@@ -68,8 +68,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { setImmediate as yieldToIO } from "node:timers/promises";
 import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import type { Instance, Json, AnyIface, AnyImpl, Park } from "@prismshadow/penguin-core/kernel";
 import { boot, initialDoc, upgrade } from "@prismshadow/penguin-core/kernel";
 import { HotResources } from "./resources.js";
@@ -327,9 +329,11 @@ export class HmrHost<Api extends Park = Park> {
         }
         this.publishAssets(assetsDir);
       }
+      // Import before inflating: don't overlap the two largest allocations at cold boot,
+      // or unpack a whole dist for a platform that cannot load.
       const bundle = await this.importBundleFile(path.join(this.hmrDir, manifest.platform.bundle));
       const gz = await fsp.readFile(path.join(this.hmrDir, manifest.web.manifest));
-      const webMem = filesMapFromGzip(gz);
+      const webMem = await filesMapFromGzip(gz);
       // The same floor a push is held to (doUpgradeAll): a web version without its entry
       // page would be committed as "restored" and then answer 404 to every navigation,
       // with nothing in the log to say why. Failing here lands on the packaged default
@@ -942,11 +946,13 @@ function isSafeRelPath(rel: string): boolean {
   return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
 }
 
+const gunzip = promisify(zlib.gunzip);
+
 /** Decodes a gzip(JSON.stringify({ files })) artifact into its manifest. */
-function filesFromGzip(gz: Buffer): Record<string, string> {
+async function filesFromGzip(gz: Buffer): Promise<Record<string, string>> {
   let parsed: { files?: unknown };
   try {
-    parsed = JSON.parse(zlib.gunzipSync(gz).toString("utf8")) as { files?: unknown };
+    parsed = JSON.parse((await gunzip(gz)).toString("utf8")) as { files?: unknown };
   } catch (err) {
     throw new Error(`invalid gzip web dist artifact: ${errMsg(err)}`);
   }
@@ -957,12 +963,22 @@ function filesFromGzip(gz: Buffer): Record<string, string> {
 }
 
 /** Decodes a gzip artifact straight into the in-memory relPath → bytes map (the restore path). */
-function filesMapFromGzip(gz: Buffer): Map<string, Buffer> {
-  const files = filesFromGzip(gz);
+async function filesMapFromGzip(gz: Buffer): Promise<Map<string, Buffer>> {
+  const files = await filesFromGzip(gz);
   const mem = new Map<string, Buffer>();
-  for (const [rel, b64] of Object.entries(files)) {
+  // Release each base64 string as we go. Object.entries would pin every string
+  // until the last Buffer was decoded, even across yields to startup heartbeats.
+  let decoded = 0;
+  for (const rel of Object.keys(files)) {
     if (!isSafeRelPath(rel)) throw new Error(`unsafe path in web dist manifest: ${rel}`);
-    mem.set(rel, Buffer.from(b64, "base64"));
+    const bytes = Buffer.from(files[rel]!, "base64");
+    delete files[rel];
+    mem.set(rel, bytes);
+    decoded += bytes.length;
+    if (decoded >= 2 * 1024 * 1024) {
+      decoded = 0;
+      await yieldToIO();
+    }
   }
   return mem;
 }

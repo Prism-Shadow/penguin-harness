@@ -3,7 +3,8 @@
  * boot, "code persists across a restart, state does not" (see host.ts's module doc),
  * a bundle missing `context` being rejected the same way a missing `hotPlatform` is,
  * the durability flag an upgrade's HTTP response carries, and the provenance a push
- * commits alongside the version it describes.
+ * commits alongside the version it describes. Concurrent readers must see every file,
+ * even if decoding a large web archive takes multiple turns of the event loop.
  */
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
@@ -139,9 +140,14 @@ export const hotPlatform = { id: ${JSON.stringify(id)}, iface, impl };
 const MINIMAL_CLI = "export async function cli(argv) { return 0; }\n";
 const MINIMAL_WEB = { "index.html": Buffer.from("<html>host</html>").toString("base64") };
 
-async function pushPlatform(app: Hono<AppEnv>, cookie: string, platform: string) {
+async function pushPlatform(
+  app: Hono<AppEnv>,
+  cookie: string,
+  platform: string,
+  files = MINIMAL_WEB,
+) {
   const gz = zlib.gzipSync(
-    Buffer.from(JSON.stringify({ platform, cli: MINIMAL_CLI, web: { files: MINIMAL_WEB } })),
+    Buffer.from(JSON.stringify({ platform, cli: MINIMAL_CLI, web: { files } })),
   );
   return app.request("/api/hmr/upgrade", {
     method: "POST",
@@ -168,9 +174,8 @@ describe("HmrHost.ensure(): single-flight first boot", () => {
     // way a bad push does: a warning naming the file, and the packaged default served.
     t = await createTestApp();
     const cookie = (await loginAdmin(t.app)).cookie;
-    expect(
-      (await pushPlatform(t.app, cookie, platformServing(["/api/demo/x"], "webless"))).status,
-    ).toBe(200);
+    const push = await pushPlatform(t.app, cookie, platformServing(["/api/demo/x"], "webless"));
+    expect(push.status, push.ok ? undefined : await push.text()).toBe(200);
     const root = t.root;
     freshRoot = root;
     t.deps.hmr.dispose();
@@ -212,8 +217,17 @@ describe("HmrHost.ensure(): single-flight first boot", () => {
     // root directory — simulating a restart of the same data root.
     t = await createTestApp();
     const cookie = (await loginAdmin(t.app)).cookie;
-    const push = await pushPlatform(t.app, cookie, platformServing(["/api/demo/ping"], "pushed"));
-    expect(push.status).toBe(200);
+    const web = {
+      "assets/large.js": Buffer.alloc(2 * 1024 * 1024, 65).toString("base64"),
+      ...MINIMAL_WEB,
+    };
+    const push = await pushPlatform(
+      t.app,
+      cookie,
+      platformServing(["/api/demo/ping"], "pushed"),
+      web,
+    );
+    expect(push.status, push.ok ? undefined : await push.text()).toBe(200);
     expect(((await push.json()) as { persisted: boolean }).persisted).toBe(true);
 
     const root = t.root;
@@ -230,6 +244,9 @@ describe("HmrHost.ensure(): single-flight first boot", () => {
       // Same object: only one restore()/boot ever ran.
       expect(a).toBe(b);
       expect(b).toBe(c);
+      const files = fresh.resolveWebSource()?.files;
+      expect(files?.get("assets/large.js")?.length).toBe(2 * 1024 * 1024);
+      expect(files?.get("index.html")?.toString("base64")).toBe(MINIMAL_WEB["index.html"]);
       const info = (a.api as unknown as { info(): { impl: string } }).info();
       expect(info.impl).toBe("pushed");
     } finally {

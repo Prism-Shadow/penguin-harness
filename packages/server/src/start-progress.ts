@@ -12,8 +12,8 @@
  * heartbeat that stops means the process stopped turning its event loop — blocked in synchronous
  * work, or wedged. The step is an id, not a sentence: the reader words it in its own language.
  *
- * Printed only when a port file is configured: a server run from a terminal prints what it always
- * has. Side-effect free on import, so the desktop app reads the same format through this
+ * Printed only when a port file is configured or startup metrics are requested. Side-effect
+ * free on import, so the desktop app reads the same format through this
  * package's `./start-progress` subpath.
  */
 
@@ -21,6 +21,8 @@
 export const START_STEPS = [
   /** Checking that no other server holds the data root (server.lock). */
   "check-lock",
+  /** Loading the server's modules after this process has claimed the data root. */
+  "load-server",
   /** The data root's one-time layout migration. */
   "migrate-data-root",
   /** Copying the harness image this program carries into the data root. */
@@ -65,27 +67,43 @@ export interface StartProgress {
 }
 
 export interface StartProgressOptions {
-  /** False makes every call a no-op (no port file: nobody is waiting). */
+  /** Emit progress and heartbeats for the process waiting on a port file. */
   enabled: boolean;
+  /** Opt-in process counters, sampled only at step boundaries. */
+  metrics?: boolean;
   write?: (line: string) => void;
   now?: () => number;
   heartbeatMs?: number;
 }
 
 export function startProgress(opts: StartProgressOptions): StartProgress {
-  if (!opts.enabled) return { step() {}, done() {} };
+  if (!opts.enabled && !opts.metrics) return { step() {}, done() {} };
   const write = opts.write ?? ((line: string) => console.log(line));
-  const now = opts.now ?? Date.now;
+  const now = opts.now ?? (() => performance.now());
   const every = opts.heartbeatMs ?? START_HEARTBEAT_MS;
   let timer: NodeJS.Timeout | null = null;
+  let previous: { step: StartStep; since: number; cpu: NodeJS.CpuUsage } | undefined;
   const stop = () => {
     if (timer !== null) clearInterval(timer);
     timer = null;
+    if (!previous) return;
+    const { step, cpu, since } = previous;
+    previous = undefined;
+    const elapsed = Math.round(now() - since);
+    const { user, system } = process.cpuUsage(cpu);
+    // maxRSS is a high-water mark for this server process, not a per-step peak.
+    write(
+      `[startup] step=${step} wallMs=${elapsed} cpuMs=${Math.round((user + system) / 1000)}` +
+        ` rssMiB=${Math.round(process.memoryUsage.rss() / 1048576)}` +
+        ` processPeakMiB=${Math.round(process.resourceUsage().maxRSS / 1024)}`,
+    );
   };
   return {
     step(step) {
       stop();
       const since = now();
+      if (opts.metrics) previous = { step, since, cpu: process.cpuUsage() };
+      if (!opts.enabled) return;
       write(startProgressLine(step));
       // Per step, so a heartbeat says how long THIS step has run. Unref'd: a start that fails
       // and leaves nothing else on the loop must still be able to exit.

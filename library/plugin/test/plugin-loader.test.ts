@@ -3,6 +3,9 @@
  * root, resolved against the installation, and every failure is per-entry and
  * non-fatal — the capability a plugin would have provided stays unavailable rather
  * than the boot failing.
+ * - Mixed import and interface failures preserve both success and failure order.
+ * - A shipped system app loses its flags when shadowed or updated, without importing its code.
+ * - A nested entry point can declare modules but cannot opt its outer package into preinstall.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
@@ -21,6 +24,8 @@ import {
   listProjectIds,
 } from "../src/loader.js";
 import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
+import { moduleFlags, systemAppModules } from "../src/system-app-modules.js";
+import { isPreinstalled } from "../src/preinstall.js";
 import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
 
 /**
@@ -205,6 +210,82 @@ describe("plugin loading", () => {
     return path.join(dir, "index.mjs");
   }
 
+  const systemTable = {
+    ...oneModule,
+    plugin: { modules: ["Thing"], replaces: [] },
+    modules: {
+      Thing: {
+        ...oneModule.modules.Thing,
+        contributes: {
+          "PluginLibraryModule.cards": [
+            { id: "thing.card", preinstall: true, preinstallExistingProjects: false },
+          ],
+          "SystemAppModule.apps": [{ id: "thing.app", app: "thing" }],
+        },
+      },
+    },
+  };
+
+  it("re-evaluates a shipped module after shadowing and a table replacement without importing it", async () => {
+    const pkg = "@acme/thing";
+    const file = path.join(root, "package.json");
+    const bases = [{ file, builtin: true }];
+    await writeFile(file, JSON.stringify({ dependencies: { [pkg]: "*" } }));
+    const entry = await writePackage(pkg, systemTable, 'throw new Error("not loaded");');
+    expect(await moduleFlags(pkg, bases)).toEqual({
+      onServer: true,
+      builtin: true,
+      preinstalled: true,
+      systemApp: true,
+    });
+    expect(await systemAppModules(bases)).toEqual([{ package: pkg, plugin: "thing" }]);
+    expect(await isPreinstalled(pkg, bases, true)).toBe(false);
+    expect(await moduleFlags(pkg, [{ file, builtin: false }, ...bases])).toEqual({
+      onServer: true,
+      builtin: false,
+      preinstalled: false,
+      systemApp: false,
+    });
+    const table = path.join(path.dirname(entry), IFACES_FILE);
+    await writeFile(table, JSON.stringify({ ...oneModule, plugin: systemTable.plugin }));
+    expect(await moduleFlags(pkg, bases)).toEqual({
+      onServer: true,
+      builtin: true,
+      preinstalled: false,
+      systemApp: false,
+    });
+    await writeFile(table, "invalid");
+    expect(await moduleFlags(pkg, bases)).toEqual({
+      onServer: false,
+      builtin: false,
+      preinstalled: false,
+      systemApp: false,
+    });
+  });
+
+  it("uses the package root's card even if the entry lives under another manifest", async () => {
+    const pkg = "@acme/nested";
+    const file = path.join(root, "package.json");
+    await writeFile(file, "{}");
+    const entry = await writePackage(pkg, oneModule, "");
+    const dir = path.dirname(entry);
+    const nested = path.join(dir, "dist");
+    await mkdir(nested);
+    await writeFile(
+      path.join(dir, "package.json"),
+      JSON.stringify({ name: pkg, main: "./dist/entry.js" }),
+    );
+    await writeFile(path.join(nested, "entry.js"), "");
+    await writeFile(path.join(nested, "package.json"), "{}");
+    await writeFile(path.join(nested, IFACES_FILE), JSON.stringify(systemTable));
+    expect(await moduleFlags(pkg, [{ file, builtin: true }])).toEqual({
+      onServer: true,
+      builtin: true,
+      preinstalled: false,
+      systemApp: false,
+    });
+  });
+
   it("boots the classes the default export names, each against its manifest in the package's table", async () => {
     const file = await writePackage(
       "@acme/penguin-plugin-thing",
@@ -245,6 +326,45 @@ describe("plugin loading", () => {
     // The good one still loads: failure is per entry.
     expect(result.loaded.map((entry) => entry.specifier)).toEqual([good]);
     expect(result.failed.get("@nope/definitely-not-installed")).toBeTruthy();
+  });
+
+  it("keeps good plugins and reports import and interface failures in configuration order", async () => {
+    const key = "@acme/penguin-plugin-thing#Thing";
+    const ports = {
+      unpackedAssetsDir: (dir: string) => dir,
+      isDevProfile: () => false,
+      platformIfaceTable: {
+        ifaces: {
+          [key]: {
+            name: "Thing",
+            slots: {},
+            methods: { run: { params: [], returns: { data: "string" } } },
+          },
+        },
+        types: {},
+      },
+    } satisfies PluginPlatformPorts;
+    const source = `${thingClass}\nexport default { modules: [Thing] };`;
+    const compatible = { ...oneModule, ...ports.platformIfaceTable };
+    const first = await writePackage("@acme/first", compatible, source);
+    const bad = await writePackage("@acme/invalid", oneModule, source);
+    const middle = await writePackage("@acme/middle", compatible, source);
+    const fourth = await writePackage("@acme/fourth", compatible, source);
+    const last = await writePackage("@acme/last", compatible, source);
+    const otherBad = await writePackage("@acme/other-invalid", oneModule, source);
+    const missing = "@nope/definitely-not-installed";
+    await writeConfig({ plugins: [first, bad, missing, middle, fourth, last, otherBad] });
+    bindPluginPlatformPorts(ports);
+    try {
+      const result = await loadPlugins(root);
+      expect(result.loaded.map((entry) => entry.specifier)).toEqual([first, middle, fourth, last]);
+      expect([...result.failed.keys()]).toEqual([bad, missing, otherBad]);
+      expect(result.failed.get(missing)).toBeTruthy();
+      expect(result.failed.get(bad)).toContain("provides.Thing");
+      expect(result.failed.get(otherBad)).toContain("provides.Thing");
+    } finally {
+      bindPluginPlatformPorts({ ...ports, platformIfaceTable: { ifaces: {}, types: {} } });
+    }
   });
 
   it("a default export that is not a list of classes is a load failure that says so", async () => {

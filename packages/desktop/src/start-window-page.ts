@@ -60,6 +60,7 @@ const WORDS: Record<TrayLocale, StartWords> = {
     loading: "Starting the server",
     steps: {
       "check-lock": "Checking the data folder",
+      "load-server": "Loading server modules",
       "migrate-data-root": "Updating the data folder's layout",
       "sync-harness-image": "Copying the bundled program into the data folder",
       "load-plugins": "Loading plugins",
@@ -86,6 +87,7 @@ const WORDS: Record<TrayLocale, StartWords> = {
     loading: "正在启动服务端",
     steps: {
       "check-lock": "检查数据目录",
+      "load-server": "加载服务端模块",
       "migrate-data-root": "更新数据目录结构",
       "sync-harness-image": "将随附程序复制到数据目录",
       "load-plugins": "加载插件",
