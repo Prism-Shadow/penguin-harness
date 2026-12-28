@@ -28,8 +28,10 @@ import shantellSans from "./LICENSES/shantell-sans.txt?raw";
 import lxgwWenkaiGbScreen from "./LICENSES/lxgw-wenkai-gb-screen.txt?raw";
 import geist from "./LICENSES/geist.txt?raw";
 import geistMono from "./LICENSES/geist-mono.txt?raw";
+import kubai from "./icons/kubai.txt?raw";
 import lucide from "./icons/lucide.txt?raw";
 import octicons from "./icons/octicons.txt?raw";
+import simpleIcons from "./icons/simple-icons.txt?raw";
 
 export interface FontCredit {
   /** The licence file's name in `LICENSES/`, without the extension. */
@@ -155,8 +157,11 @@ export interface IconCredit {
 }
 
 /**
- * The icon families in the app, credited beside the fonts. Lucide draws every icon of the kit.
- * Octicons are GitHub's path data, which the old library still brings to Agents' older pages.
+ * The icon families in the app, credited beside the fonts. Lucide draws every icon of the kit,
+ * Kubai the sidebar's and the settings' icons, Simple Icons the marks of model providers, each in
+ * every theme. Octicons are GitHub's path data, which the old library still brings to Agents'
+ * older pages. Kubai's line icons may hold material of Lucide and Feather, whose notices are
+ * Lucide's text.
  */
 export const ICON_CREDITS: readonly IconCredit[] = [
   {
@@ -170,9 +175,25 @@ export const ICON_CREDITS: readonly IconCredit[] = [
   {
     id: "lucide",
     name: "Lucide",
-    themes: ["modern", "github"],
+    themes: THEME_IDS,
     source: "https://github.com/lucide-icons/lucide",
     licenseTitle: "ISC License",
     licenseText: lucide,
+  },
+  {
+    id: "kubai",
+    name: "Kubai Icons",
+    themes: THEME_IDS,
+    source: "https://github.com/kubai087/kubai-icons",
+    licenseTitle: "MIT License",
+    licenseText: kubai,
+  },
+  {
+    id: "simple-icons",
+    name: "Simple Icons",
+    themes: THEME_IDS,
+    source: "https://github.com/simple-icons/simple-icons",
+    licenseTitle: "CC0 1.0 Universal",
+    licenseText: simpleIcons,
   },
 ];

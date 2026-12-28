@@ -3,7 +3,9 @@ PenguinHarness kit
 The component sources in src/components, the style sheet src/styles/style-penguin.css and the
 site demos in packages/kit-site/src/examples started as ports of shadcn/ui
 (https://github.com/shadcn-ui/ui, apps/v4/registry/bases/base and apps/v4/examples/base,
-commit c666d3c), made by scripts/port-shadcn.mjs and changed since.
+commit c666d3c), made by scripts/port-shadcn.mjs and changed since. Seven pictures of the site are
+unchanged copies from its apps/v4/public: packages/kit-site/public/avatars/02.png, 03.png and 10.png,
+and images/sidebar-menu.png, sidebar-structure.png and their -dark versions.
 
 shadcn/ui is distributed under the MIT License:
 
