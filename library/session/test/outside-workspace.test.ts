@@ -15,6 +15,8 @@
  *   on a share, or behind a link to one, is looked at like any other.
  * - Given a disk that does not answer, then the path is told as one that could not be checked, the
  *   disk is asked nothing more for it, and only two such places are ever waited for.
+ * - Given eight looks at once, then two run at a time: on a silent disk the others end unchecked
+ *   without reaching it, and a late answer frees its place; on a healthy one all are checked.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -215,5 +217,54 @@ describe("a disk that does not answer", () => {
     for (const answer of answers.splice(0)) answer();
     await vi.waitFor(async () => expect(await write("src/a.ts")).toEqual([]));
     expect(asked).toHaveLength(2);
+  });
+
+  /** Eight looks started together, each at a place of its own outside the workspace. */
+  const eight = (disk: Disk, limitMs: number) =>
+    Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        outsideWorkspace("read_file", JSON.stringify({ file_path: `/far/${i}` }), "/ws", {
+          rules: path.posix,
+          disk,
+          limitMs,
+        }),
+      ),
+    );
+  const readlink = () => Promise.reject(new Error("no link"));
+
+  it("is reached by two of eight looks started together, and an answer frees the place", async () => {
+    const answers: (() => void)[] = [];
+    const realpath = vi.fn(
+      (place: string) => new Promise<string>((resolve) => answers.push(() => resolve(place))),
+    );
+    const found = await eight({ realpath, readlink }, 20);
+    expect(found.flat().map((place) => place.unchecked)).toEqual(Array(8).fill(true));
+    expect(realpath).toHaveBeenCalledTimes(2);
+
+    // One of the two answers, late: that is room enough for a healthy place, and for all eight.
+    answers[0]!();
+    expect(await write("src/a.ts")).toEqual([]);
+    const healthy = { realpath: (place: string) => Promise.resolve(place), readlink };
+    const later = await eight(healthy, 1_000);
+    expect(later.flat().filter((place) => place.unchecked)).toEqual([
+      { argument: "file_path", path: "/far/1", unchecked: true },
+    ]);
+    answers[1]!();
+  });
+
+  it("is not what eight looks started together on a healthy disk take it for", async () => {
+    let atOnce = 0;
+    let most = 0;
+    const realpath = async (place: string) => {
+      most = Math.max(most, ++atOnce);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      atOnce--;
+      return place;
+    };
+    const found = await eight({ realpath, readlink }, 1_000);
+    expect(found).toEqual(
+      Array.from({ length: 8 }, (_, i) => [{ argument: "file_path", path: `/far/${i}` }]),
+    );
+    expect(most).toBe(2);
   });
 });

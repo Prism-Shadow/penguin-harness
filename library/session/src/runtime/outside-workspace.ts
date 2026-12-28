@@ -24,15 +24,29 @@ const MAX_LINKS = 40;
 /** Windows itself opens no path with more links than this on the way. */
 const MAX_WINDOWS_LINKS = 63;
 
-/** How long the disk may take to answer. */
+/** How long a look may take, the wait for its turn included. */
 const LOOK_LIMIT_MS = 1_000;
 
 /**
- * The places whose look is overdue. Each holds one of the process's few file system threads until
- * the disk answers, so none is looked at twice, and with this many no other look begins.
+ * A look holds one of the process's few file system threads until the disk answers, however late
+ * that is. So this many run at once, and the others wait for their turn.
  */
+const MAX_LOOKS = 2;
+let running = 0;
+/** What starts each look that waits, the oldest first. */
+const waiting = new Set<() => void>();
+/** The places whose look runs past its time: none is looked at again meanwhile. */
 const overdue = new Set<string>();
-const MAX_OVERDUE = 2;
+
+/** A look has ended: the next one takes its place. */
+function passTurn(): void {
+  const [next] = waiting;
+  if (next === undefined) running--;
+  else {
+    waiting.delete(next);
+    next();
+  }
+}
 
 /** What a look asks of the disk; both reject for what is not there. */
 export interface Disk {
@@ -126,7 +140,7 @@ async function leadsOutside(
   look: Look,
   limitMs: number,
 ): Promise<string | null | "unchecked"> {
-  if (overdue.has(target) || overdue.size >= MAX_OVERDUE) return "unchecked";
+  if (overdue.has(target)) return "unchecked";
   const work = async (): Promise<string | null> => {
     const remote =
       look.rules.sep === "\\" ? await remoteBehindLinks(target, workspace, look) : null;
@@ -136,18 +150,26 @@ async function leadsOutside(
     const lands = await landsAt(target, look);
     return isInside(root, lands, look.rules) ? null : lands;
   };
+  let start!: () => void;
+  const turn = new Promise<void>((resolve) => (start = resolve));
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<"unchecked">((resolve) => {
     timer = setTimeout(() => {
       look.over = true;
-      overdue.add(target);
+      // One that never got its turn leaves the queue, and says nothing about its place.
+      if (!waiting.delete(start)) overdue.add(target);
       resolve("unchecked");
     }, limitMs);
   });
-  const answer = work().finally(() => {
+  const answer = turn.then(work).finally(() => {
     clearTimeout(timer);
     overdue.delete(target);
+    passTurn();
   });
+  if (running < MAX_LOOKS) {
+    running++;
+    start();
+  } else waiting.add(start);
   return Promise.race([answer, late]);
 }
 
