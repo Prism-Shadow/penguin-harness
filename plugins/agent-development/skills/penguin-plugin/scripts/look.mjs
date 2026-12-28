@@ -2,17 +2,18 @@
 // Draws an app's page as the user sees it (the app's own frame and theme; wide, narrow, low, light,
 // dark, under the pointer, with Tab) and prints what is wrong as text: where, how much, what to do.
 // It drives an installed browser over its own pipe, so nothing is installed and no port is opened.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { design } from "./look-design.mjs";
 import { firstView } from "./look-first-view.mjs";
 import { inPage } from "./look-in-page.mjs";
 
 const USAGE =
-  "Usage: node look.mjs <agent_id> <workbench_id> [--do <fill.js>] [--dialog <open.js>] [--pictures <folder>], inside a PenguinHarness Session, or node look.mjs --url <address> for any other page. Takes about half a minute. --do runs a script of yours in the page first: fill it with real records, a very long name among them, or whatever an empty page can't show. Records sent to the handler show after `location.reload()`, as its last line. --dialog runs one at the end that opens the app's main form, which is looked at too. Both may use await. --pictures saves wide.png, phone.png, dark.png and dialog.png in the same run, small enough to open all four at once.";
+  "Usage: node look.mjs <agent_id> <workbench_id> [--do <fill.js>] [--dialog <open.js>] [--pictures <folder>] [--sync <package_dir>], inside a PenguinHarness Session, or node look.mjs --url <address> for any other page. Takes about half a minute. --do runs a script of yours in the page first: fill it with real records, a very long name among them, or whatever an empty page can't show. Records sent to the handler show after `location.reload()`, as its last line. --dialog runs one at the end that opens what a press opens, which is looked at too: the main form in a dialog, or a record, a step, a view of its own. Both run in the page itself and may use await: `document` is your page, and `fetch('../api/…')` reaches your handler. --pictures saves wide.png, phone.png, dark.png, and dialog.png and dialog-phone.png of what was opened, small enough to open them all at once. --sync installs and checks the package first, as check.mjs --sync does, and looks only if it loads.";
 const argv = process.argv.slice(2);
 const option = (name, count = 1) => {
   const i = argv.indexOf(name);
@@ -21,6 +22,7 @@ const option = (name, count = 1) => {
 const script = option("--do")?.[0];
 const dialogScript = option("--dialog")?.[0];
 const pictures = option("--pictures")?.[0];
+const packageDir = option("--sync")?.[0];
 // For a page the app doesn't frame: a screen of this repository, a page of its own.
 const plainUrl = option("--url")?.[0];
 // The rules about how a page is designed: tried on people first, so an Agent isn't told of them.
@@ -34,6 +36,26 @@ const [agentId, workbenchId] = argv;
 if (!plainUrl && (!base || !token || !project || !agentId || !workbenchId)) {
   console.error(USAGE);
   process.exit(2);
+}
+
+// One command for a round of repair: what doesn't load is said by the check and isn't looked at.
+if (packageDir) {
+  const check = path.join(path.dirname(fileURLToPath(import.meta.url)), "check.mjs");
+  const loaded = spawnSync(process.execPath, [check, "--sync", packageDir, agentId], {
+    encoding: "utf8",
+  });
+  if (loaded.status !== 0) {
+    console.error(`${loaded.stderr}${loaded.stdout}`.trim());
+    console.error("Not looked at: the check above has to pass first.");
+    process.exit(1);
+  }
+  const { workbenches } = JSON.parse(loaded.stdout);
+  for (const { id, revision, appCenter, pageHints } of workbenches) {
+    console.log(
+      `Loaded ${id}, revision ${revision}${appCenter ? `, on the App Center as "${appCenter.title}"` : ""}.`,
+    );
+    for (const hint of pageHints ?? []) console.log(`- ${hint}`);
+  }
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -782,20 +804,27 @@ async function look() {
   if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
   const fields = await inFrame("__look.fields().length");
   let inForm = 0;
-  // The app's main form comes last: nothing has to close it again.
+  // What a press opens comes last: nothing has to close it again.
   if (dialogScript) {
     try {
       await run(dialogScript);
       await inFrame("__look.still()");
       if (!(await inFrame("__look.dialogOpen()")))
         note =
-          'The form was looked at as a part of the page: it is no real dialog. If it covers the page, open it with `<dialog>` and `showModal()`, or give it `role="dialog"` and `aria-modal="true"`; else Tab goes on behind it.';
+          'What was opened was looked at as a part of the page, for it is no dialog. That is right for a record, a step or a view. If it covers the page, open it with `<dialog>` and `showModal()`, or give it `role="dialog"` and `aria-modal="true"`; else Tab goes on behind it.';
       await save("dialog", 1440, 900);
       for (const { key, text } of await inFrame('__look.layout("dialog")'))
         add("dialog", key, text);
       await designed("dialog", inFrame);
       await paint("dialog");
       inForm = await inFrame("__look.fields().length");
+      if (pictures) {
+        await size(390, 844);
+        await wait(200);
+        await inFrame("__look.still()");
+        await save("dialog-phone", 390, 844);
+        await size(1440, 900);
+      }
     } catch (e) {
       noDialog = `${dialogScript} opened none (${e.message.split("\n")[0]})`;
     }

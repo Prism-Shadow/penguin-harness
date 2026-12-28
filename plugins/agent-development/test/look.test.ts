@@ -359,14 +359,14 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       const opens = path.join(dir, "open.js");
       await writeFile(opens, `box.hidden = false; behind.style.color = "#ccc";`);
       const { out } = await look(["--url", form, "--dialog", opens]);
-      expect(out).not.toContain("it is no real dialog");
+      expect(out).not.toContain("it is no dialog");
       expect(out).not.toContain("<p#behind>");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   });
 
-  it("saves its four pictures in one run, and says which one it could not take", async () => {
+  it("saves its pictures in one run, and says which one it could not take", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
     try {
       const form = page(
@@ -380,6 +380,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       const all = await look(["--url", form, "--dialog", opens, "--pictures", `${dir}/all`]);
       expect((await readdir(`${dir}/all`)).sort()).toEqual([
         "dark.png",
+        "dialog-phone.png",
         "dialog.png",
         "phone.png",
         "wide.png",
@@ -390,6 +391,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       const width = async (name: string) =>
         (await readFile(path.join(dir, "all", name))).readUInt32BE(16);
       expect([await width("wide.png"), await width("phone.png")]).toEqual([1080, 390]);
+      expect([await width("dialog.png"), await width("dialog-phone.png")]).toEqual([1080, 390]);
       const some = await look(["--url", form, "--dialog", fails, "--pictures", `${dir}/some`]);
       expect((await readdir(`${dir}/some`)).sort()).toEqual(["dark.png", "phone.png", "wide.png"]);
       expect(some.out).toMatch(/The dialog was not looked at: .*fail\.js opened none/);
