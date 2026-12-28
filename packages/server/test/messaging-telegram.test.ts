@@ -544,6 +544,7 @@ describe("telegram binding routes and connector loop", () => {
     await waitFor(() => t.deps.messaging.statusOf(sid, "telegram").state === "connected");
   };
 
+  // The shards deal this file first to a worker, so its App is the one that loads the App's plugins.
   beforeAll(async () => {
     t = await createTestApp({
       telegramTransport: forwardingTo(() => fake),
@@ -553,7 +554,7 @@ describe("telegram binding routes and connector loop", () => {
     });
     const { cookie } = await provisionUser(t.app, "birder");
     api = apiClient(t.app, cookie);
-  });
+  }, 60_000);
   afterAll(async () => {
     await t.cleanup();
   });

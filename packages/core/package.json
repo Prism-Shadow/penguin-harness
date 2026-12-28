@@ -73,6 +73,10 @@
     "./version": {
       "types": "./dist/internal/version.d.ts",
       "import": "./dist/internal/version.js"
+    },
+    "./workspace-access": {
+      "types": "./dist/workspace-access.d.ts",
+      "import": "./dist/workspace-access.js"
     }
   },
   "main": "./dist/index.js",

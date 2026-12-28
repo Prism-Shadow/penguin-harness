@@ -264,6 +264,7 @@ import * as root from ${JSON.stringify(pathToFileURL(path.join(distDir, "index.j
 import * as host from ${JSON.stringify(pathToFileURL(path.join(distDir, "plugin/host.js")).href)};
 import * as atomic from ${JSON.stringify(pathToFileURL(path.join(distDir, "internal/atomic-write.js")).href)};
 import * as ver from ${JSON.stringify(pathToFileURL(path.join(distDir, "internal/version.js")).href)};
+import * as access from ${JSON.stringify(pathToFileURL(path.join(distDir, "workspace-access.js")).href)};
 import * as bundled from ${JSON.stringify(pathToFileURL(bundle).href)};
 
 assert.strictEqual(host.useInstalledPluginPrefix, root.useInstalledPluginPrefix);
@@ -273,6 +274,7 @@ assert.strictEqual(host.usePreinstallExclusions, root.usePreinstallExclusions);
 assert.strictEqual(host.loadLibraryPlugins, root.loadLibraryPlugins);
 assert.strictEqual(atomic.atomicWriteStream, root.atomicWriteStream);
 assert.strictEqual(ver.userAgent, root.userAgent);
+assert.strictEqual(access.workspaceTrouble, root.workspaceTrouble);
 
 bundled.useLibraryHost(${JSON.stringify(named)});
 console.log(JSON.stringify({ loaded: true, names: root.loadLibraryPlugins().map((p) => p.name) }));

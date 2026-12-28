@@ -1072,6 +1072,11 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     "commits each loaded revision once and rolls back to any of them exactly",
     { skip: liveEngine === null },
     async () => {
+      // The case says when to load. The watcher takes a pause between two of the writes below for
+      // the end of an edit, and what it loads then is a version too, half of the edit.
+      vi.spyOn(nodeFs, "watch").mockImplementation(() => {
+        throw new Error("Native notifications are unavailable for this case");
+      });
       const [v1] = await list();
       // The first load made the repository beside the Agent State, and put nothing inside it.
       const agent = agentDir(t.root, PROJECT, agentId);

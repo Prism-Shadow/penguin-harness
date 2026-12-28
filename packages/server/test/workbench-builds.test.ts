@@ -61,6 +61,10 @@ export default {
 } satisfies WorkbenchPackage;
 `;
 
+// Bound before any test runs. A test past its time limit runs on beside its retry, so what the
+// retry finds as `fs.readFile` may be the first try's spy: handing reads on to that never ends.
+const realReadFile = fs.readFile.bind(fs);
+
 describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
   let t: TestApp | undefined;
   let root: string;
@@ -270,14 +274,13 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
     const notes = { "index.ts": index('"before"'), "notes.txt": "what I know\n" };
     /** Runs `act` while the reads of `file` numbered by `fails` find nothing (the first is 1). */
     async function away<T>(file: string, fails: (n: number) => boolean, act: () => Promise<T>) {
-      const readFile = fs.readFile;
       let reads = 0;
       const spy = vi
         .spyOn(fs, "readFile")
         .mockImplementation(((at: string, ...rest: []) =>
           at === file && fails(++reads)
             ? Promise.reject(Object.assign(new Error(`ENOENT: ${at}`), { code: "ENOENT" }))
-            : readFile(at, ...rest)) as typeof fs.readFile);
+            : realReadFile(at, ...rest)) as typeof fs.readFile);
       try {
         return await act();
       } finally {
