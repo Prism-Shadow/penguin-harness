@@ -1,0 +1,89 @@
+/* A request is a row of parts. Both rows share the columns, so what is the same stands under itself. */
+.dg-figure .dg-stable-loop {
+  grid-template-columns: 6.25rem minmax(0, 1fr);
+}
+.dg-stable {
+  display: grid;
+  align-content: space-evenly;
+  align-items: center;
+  grid-template-columns: 1.75rem auto auto minmax(min-content, 1fr) auto;
+}
+.dg-stable > small {
+  margin-bottom: 0.25rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  grid-column: 2 / -1;
+  justify-self: start;
+  line-height: 1.125rem;
+}
+.dg-stable > b + small {
+  margin-top: 0.625rem;
+}
+.dg-stable > .dg-arrow {
+  grid-column: 1;
+}
+.dg-stable > b {
+  display: grid;
+  align-self: stretch;
+  padding: 0.375rem 0.625rem;
+  border: 1.5px solid var(--dg-line);
+  margin-left: -1.5px;
+  background: var(--dg-fill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  place-items: center;
+  text-align: center;
+  word-break: keep-all;
+}
+.dg-stable > b[data-tone="accent"] {
+  border-color: var(--dg-accent);
+  background: var(--dg-accent-fill);
+}
+.dg-stable > .dg-arrow + b {
+  border-radius: 8px 0 0 8px;
+}
+.dg-stable > b:has(+ small),
+.dg-stable > .dg-stable-new {
+  border-radius: 0 8px 8px 0;
+}
+.dg-stable > .dg-stable-new {
+  border-left-style: none;
+}
+/* The bracket under what both requests begin with. */
+.dg-stable-same {
+  height: 0.375rem;
+  border: solid var(--dg-accent);
+  border-width: 0 1.5px 1.5px;
+  margin: 0.25rem 0 0 -1.5px;
+  grid-column: 2 / span 3;
+}
+/* Never wider than what it is about. */
+.dg-stable-same + span {
+  width: 0;
+  text-wrap: balance;
+  min-width: 100%;
+  padding-top: 0.25rem;
+  color: var(--dg-accent-ink);
+  font-size: 0.8125rem;
+  grid-column: 2 / span 3;
+  line-height: 1.125rem;
+  text-align: center;
+}
+/* It stands apart: no line leads from it to the model. */
+.dg-stable > .dg-box {
+  margin-top: 0.5rem;
+  grid-column: 2 / -1;
+  justify-self: end;
+}
+@media (max-width: 767px) {
+  .dg-figure .dg-stable-loop {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+  }
+  .dg-stable {
+    grid-template-columns: 1.125rem auto auto minmax(min-content, 1fr) auto;
+  }
+  .dg-stable > b {
+    padding-inline: 0.25rem;
+  }
+}
