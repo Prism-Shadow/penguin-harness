@@ -74,6 +74,7 @@ Everything that is no control is yours: areas, fills, large type, drawings. Clas
 - Text that people read or send: the page's own size, `leading-relaxed`, never larger, at most `max-w-3xl` wide.
 - A column beside the page: 17 to 19 rem. Between areas `gap-5`, inside one `p-5`.
 - On a desktop window five to eight records or the whole of the open one, on a phone three to five.
+- **A row on a phone** is about 340 px wide, and its name needs 200 of them to stay on one line. So one thing stands before the name and one behind it: a tick _or_ a mark, a figure _or_ a button. Of a tick and a day tile the tile goes (`hidden sm:grid`) and the day becomes a word in the line below; what a "…" holds stands in the opened row. The line below holds two facts, not four, and doesn't wrap.
 
 **Grounds.** The page is one; `bg-surface` lies lower (a side column, a tray of facts). A ground of your own, if 4 asks for one, has a hex for light and one for dark, `bg-[#…] dark:bg-[#…]`; on a deep one put the class `dark` beside it, and the words and the kit's controls inside turn light by themselves. It holds something to work with. Round it with `rounded-2xl`, and leave out border and shadow. Rows inside it keep off its edge: `p-2` on the ground at least. A card inside a card is one too many.
 
