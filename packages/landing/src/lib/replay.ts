@@ -9,6 +9,8 @@
  * replay's own time, so a pause, a replay and the finished picture need no state of their own.
  */
 
+import type { RunSteps } from "./rsi-loop";
+
 export interface RecordedMessage {
   from: "user" | "agent";
   /** When the message was complete, in ms since the run began. */
@@ -46,6 +48,8 @@ export interface Recording {
    * beforehand and kept from the Agent. Shown beside the replay; the checks themselves are not.
    */
   acceptance?: { passed: number; total: number };
+  /** What it came to at each step; recordings made before 2026-12-25 do not say. */
+  steps?: RunSteps;
   messages: readonly RecordedMessage[];
   /** Made up for development; never in `src/recordings/`. */
   sample?: true;

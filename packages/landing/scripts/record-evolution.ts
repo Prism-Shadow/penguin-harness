@@ -30,6 +30,7 @@ import { parseArgs } from "node:util";
 import { measure, runFolder } from "./measure-program.ts";
 import type { Gain } from "./measure-program.ts";
 import type { RecordedMessage, Recording, Standing } from "../src/lib/replay";
+import type { RunSteps } from "../src/lib/rsi-loop";
 
 interface TraceRecord {
   timestamp: string;
@@ -75,12 +76,24 @@ export interface EvolveRun {
       scored?: boolean;
       lost?: boolean;
       unchanged?: boolean;
+      /** It did better than the best before it. */
+      helped?: boolean;
       score?: Score;
+    }[];
+    /** Each time a better result was tested again, by two judges who had not seen it. */
+    confirmations?: {
+      step: string;
+      passed: boolean;
+      scores: Record<string, Score>;
+      /** Only for a program: its tests that nobody had seen. */
+      tally?: { of: number; won: number; lost: number };
     }[];
     confirmed?: { scores: Record<string, Score> };
     /** Only once two judges have confirmed that a later answer is better. */
     gain?: object;
   }[];
+  /** The points on another task, without and with what was learned. */
+  check?: { from: number; to: number };
 }
 
 /** Cases whose result is a program: it is run on fixed trials instead of compared with one answer. */
@@ -215,6 +228,33 @@ function markStanding(run: EvolveRun, messages: RecordedMessage[], scored: Recor
   stands(messages.at(-1), { score, version });
 }
 
+/** What the run came to at each of the five steps of a loop, from its own record. */
+export function stepsOf(run: EvolveRun, readyMs: number): RunSteps {
+  const harder = run.outcome !== "kept" && (run.at ?? 0) > 0;
+  const own = run.cases[harder ? run.at! : 0]!;
+  const { base = "base", rounds = [], confirmations = [] } = own;
+  const better = rounds.flatMap((r) => (r.helped && r.score ? [r.score.total] : []));
+  const last = confirmations.at(-1);
+  return {
+    readyMs,
+    score: (own.start_score ?? own.first!.score).total,
+    ...(harder ? { harder: true as const } : {}),
+    rounds: rounds.length,
+    best: better.length > 0 ? Math.max(...better) : null,
+    retest: last
+      ? {
+          passed: last.passed,
+          scores: [last.scores[base]!.total, last.scores[last.step]!.total],
+          ...(last.tally
+            ? { tests: { of: last.tally.of, won: last.tally.won, lost: last.tally.lost } }
+            : {}),
+        }
+      : null,
+    other: run.check ? [run.check.from, run.check.to] : null,
+    version: [Number(run.agent!.from), Number(run.agent!.to)],
+  };
+}
+
 /** `answers` holds the answers the run froze, by step. */
 export function toRecording(
   run: EvolveRun,
@@ -279,6 +319,7 @@ export function toRecording(
     durationMs: report.at,
     outcome: run.outcome as Recording["outcome"],
     checked,
+    steps: stepsOf(run, messages.find((m) => m.answer)!.at),
     messages,
   };
 }
