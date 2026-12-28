@@ -7,8 +7,11 @@
 import { kitUse, type Hand, type HandKind, type LibraryParts } from "./kit-use.js";
 import type { ScanFile } from "./types.js";
 
-/** The kinds that name the part to write instead, the worst first. The others are for a person. */
-const TOLD: readonly HandKind[] = ["raw-control", "role", "before", "box"];
+/**
+ * The kinds that name the part to write instead, the worst first. The others are for a person: a box
+ * too, since an area, a block with a figure in it and a drawing's ground are a page's own work.
+ */
+const TOLD: readonly HandKind[] = ["raw-control", "role", "before"];
 const MOST = 10;
 /** Places named before the rest is only counted. */
 const PLACES = 3;
@@ -57,10 +60,7 @@ function line(hands: readonly Hand[], from: string): string {
   const places = [...byFile].map(([path, on]) => `${path}:${on.map((h) => h.line).join(",")}`);
   const more = hands.length > PLACES ? ` and ${hands.length - PLACES} more` : "";
   const what = kind === "before" ? "parts of the library of before" : `${found} made by hand`;
-  const write =
-    kind === "box"
-      ? `The kit has parts for this, for example \`${first}\``
-      : `Write what ${from} has: ${parts}`;
+  const write = `Write what ${from} has: ${parts}`;
   const guide = kind === "before" ? "each has its page in kit/" : guideOf(first);
   return `${places.join(", ")}${more}: ${what}. ${write} (${guide}). [hand-${kind}]`;
 }
@@ -74,14 +74,10 @@ const rank = ({ kind, found, beside }: Hand) =>
 export function pageHints(files: readonly ScanFile[], library: LibraryParts): string[] {
   const pages = ofKit(files, library);
   if (pages.length === 0) return [];
-  const all = kitUse(pages, library, "product").hands.filter(
+  const hands = kitUse(pages, library, "product").hands.filter(
     (hand) => hand.reason === undefined && hand.beside !== undefined && TOLD.includes(hand.kind),
   );
-  // A button made by hand is a box by its look too: it is told once, with the part that replaces it.
-  const place = (hand: Hand) => `${hand.path}:${hand.line}`;
-  const controls = new Set(all.filter((hand) => hand.kind !== "box").map(place));
-  const hands = all.filter((hand) => hand.kind !== "box" || !controls.has(place(hand)));
-  const same = grouped(hands, (h) => `${h.kind} ${h.kind === "box" ? "" : h.found} ${h.beside}`);
+  const same = grouped(hands, (h) => `${h.kind} ${h.found} ${h.beside}`);
   const worst = [...same.values()].sort((a, b) => rank(a[0]!) - rank(b[0]!) || b.length - a.length);
   if (worst.length === 0) return [];
   const told = worst.slice(0, MOST).map((group, i) => `${i + 1}. ${line(group, library.from)}`);
