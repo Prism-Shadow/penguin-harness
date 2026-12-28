@@ -15,7 +15,11 @@
  * - No code is sent when `iss` is wrong or was promised and is missing; that answer's error is not
  *   told either.
  * - No sign-in starts for a server at a plain http address on the internet, whose token could be
- *   read on its way; one in the private network or without a sign-in is as good as any.
+ *   read on its way; one in the private network or without a sign-in is as good as any. Behind a
+ *   proxy, which resolves the names, none counts as private.
+ * - A name answered from this machine opens no other address in the private network.
+ * - A name that leaves the private network after the sign-in, or isn't answered, gets no token then
+ *   and keeps its sign-in.
  * - No person is sent on without PKCE, for another server's metadata, or to a page that isn't safe.
  * - No member, local API token or stranger starts, finishes or ends a sign-in.
  */
@@ -154,18 +158,64 @@ describe("the page the person is sent to", () => {
   });
 });
 
-describe("a server at a plain http address by name", () => {
-  /** The same server under a name that is answered with `address`. */
-  function named(address: string): void {
-    world.close();
-    world = new McpWorld(answeredWith(() => address));
-    const url = `http://mcp.named:${new URL(mcp.url).port}/mcp`;
-    world.entries = [{ name: "mail", config: { url } }];
-    mcp.resourceMetadata = { resource: url };
-  }
+describe("servers by name", () => {
+  let contacted: string[];
+  let answers: Record<string, string | undefined>;
 
-  it("on the internet is asked for no more than whether it wants a sign-in", async () => {
-    named("93.184.216.34");
+  /** The same two servers under names: `corp` is in the private network, `here` this machine. */
+  function named(server: string, signIn: string, options: { proxied?: boolean } = {}): void {
+    world.close();
+    contacted = [];
+    answers = { example: "93.184.216.34", corp: "10.0.0.5", here: "127.0.0.1" };
+    const address = (host: string) => answers[host.split(".").at(-1)!];
+    world = new McpWorld(answeredWith(address, { ...options, contacted }));
+    const url = `${server}:${new URL(mcp.url).port}/mcp`;
+    const issuer = `${signIn}:${new URL(as.origin).port}`;
+    world.entries = [{ name: "mail", config: { url } }];
+    mcp.resourceMetadata = { resource: url, authorization_servers: [issuer] };
+    as.iss = issuer;
+    as.metadata = {
+      issuer,
+      authorization_endpoint: `${issuer}/authorize`,
+      token_endpoint: `${issuer}/token`,
+      registration_endpoint: `${issuer}/register`,
+      revocation_endpoint: `${issuer}/revoke`,
+    };
+  }
+  const token = () => world.credentials.token(world.ref());
+
+  it.each([
+    ["http://mcp.corp", "https://login.corp"],
+    ["http://mcp.corp", "https://login.example"],
+    ["http://mcp.here", "https://login.example"],
+    ["https://mcp.corp", "https://login.corp"],
+  ])("%s is signed in to at %s", async (server, signIn) => {
+    named(server, signIn);
+    expect((await world.signInTo(as)).status).toBe("done");
+    expect(as.valid.has((await token())!)).toBe(true);
+  });
+
+  it.each([
+    ["http://mcp.here", "https://login.corp"],
+    ["https://mcp.here", "https://login.corp"],
+    ["http://mcp.here", "https://login.here"],
+    ["https://mcp.example", "https://login.corp"],
+  ])("%s may not lead to %s", async (server, signIn) => {
+    named(server, signIn);
+    expect(await refusal()).toEqual({ status: 422, code: "mcp_oauth_unsafe_address" });
+    expect(new Set(contacted)).toEqual(new Set([new URL(server).hostname]));
+  });
+
+  it("a stranger's name answered from this machine opens no service in the private network", async () => {
+    named("http://mcp.here", "https://login.example");
+    as.metadata = { ...as.metadata, registration_endpoint: "https://wiki.corp:4430/admin/action" };
+    expect(await refusal()).toEqual({ status: 422, code: "mcp_oauth_unsafe_address" });
+    expect(contacted).toContain("login.example");
+    expect(contacted).not.toContain("wiki.corp");
+  });
+
+  it("plain http on the internet is asked for no more than whether it wants a sign-in", async () => {
+    named("http://mcp.example", "https://login.example");
     expect(await world.state(true)).toBe("sign_in");
     const res = await world.request("POST", "/servers/mail/start", {});
     expect(res.status).toBe(422);
@@ -176,17 +226,29 @@ describe("a server at a plain http address by name", () => {
     expect(as.seen).toEqual([]);
   });
 
-  it("on the internet stays usable where it wants no sign-in", async () => {
-    named("93.184.216.34");
+  it("plain http on the internet stays usable where it wants no sign-in", async () => {
+    named("http://mcp.example", "https://login.example");
     mcp.guarded = false;
     expect(await world.state(true)).toBe("not_needed");
   });
 
-  it.each(["10.0.0.5", "127.0.0.1"])("at %s is asked how to sign in", async (address) => {
-    named(address);
-    // The authorization server of this test is on this machine by http, where no name may lead.
-    expect(await refusal()).toEqual({ status: 422, code: "mcp_oauth_unsafe_address" });
-    expect(mcp.asked("/.well-known").length).toBeGreaterThan(0);
+  it("behind a proxy nobody knows where a plain http name leads", async () => {
+    named("http://mcp.corp", "https://login.example", { proxied: true });
+    expect(await refusal()).toEqual({ status: 422, code: "mcp_oauth_https_needed" });
+  });
+
+  it.each([
+    ["leads out of the private network", "93.184.216.34"],
+    ["isn't answered", undefined],
+  ])("no token is handed out while a plain http name %s", async (_name, answer) => {
+    named("http://mcp.corp", "https://login.example");
+    await world.signInTo(as);
+    const before = await token();
+    answers["corp"] = answer;
+    await expect(token()).rejects.toMatchObject({ code: "mcp_credential_unavailable" });
+    expect(await world.state()).toBe("connected");
+    answers["corp"] = "10.0.0.7";
+    expect(await token()).toBe(before);
   });
 });
 

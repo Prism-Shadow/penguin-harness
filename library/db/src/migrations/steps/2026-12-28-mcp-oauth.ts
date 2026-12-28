@@ -14,7 +14,7 @@ export const mcpOauth: Migration = {
         agent_id          TEXT NOT NULL,
         server_name       TEXT NOT NULL,               -- the entry's name in system_config.yaml
         server_url        TEXT NOT NULL,               -- canonical entry URL the tokens were issued for; an entry with another URL gets none of them
-        server_reach      TEXT NOT NULL,               -- public | private | loopback: where that server was at the sign-in; bounds the addresses a refresh may go to
+        server_reach      TEXT NOT NULL,               -- public | private | itself | loopback: where that server was at the sign-in; bounds the addresses a refresh may go to
         issuer            TEXT NOT NULL,               -- authorization server's issuer identifier, as its metadata spells it
         metadata          TEXT NOT NULL,               -- JSON: the authorization server metadata the refresh and the revocation go by
         client            TEXT NOT NULL,               -- JSON: client id, secret when there is one, and its authentication method

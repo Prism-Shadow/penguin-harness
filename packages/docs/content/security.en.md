@@ -199,6 +199,13 @@ The local API token is on disk on purpose. Reading it proves access to the data 
 
 Model API keys and MCP sign-ins cannot be reduced further: they must reach the providers and servers verbatim, so they cannot be hashed. No API answer contains an MCP token, and `read_file` refuses `web.db`, but an agent's shell can still read it, because it has the rights of the server's user. The [sandbox](/settings#sandbox) presets don't prevent this: they limit writes, leave reads open and keep the network at **Full**. A command can also exchange the local API token it carries for a session that counts as a person's. To close both ways, choose the network **None** (**Localhost** still reaches the server) and enter the data root under **Masked paths**. This needs a backend that enforces both, and hides everything under the data root from the agent's commands and file tools: its Skills, its scratchpad, and a Workspace kept there. The model keys are confined to the Project config, masked in every API response and in the UI, and read in plaintext only at the moment a request is made.
 
+An MCP access token goes over plain `http` only to this machine or the private network. For a Server written as a name, PenguinHarness resolves the name before each request and withholds the token, as unavailable just now, unless every address is local. Two limits remain:
+
+- The name is resolved again when the connection is made. Whoever controls its DNS answers can change them in between, and the token then travels unencrypted to the new address.
+- Through an outbound proxy the proxy resolves the names, so PenguinHarness can judge only addresses written as numbers. A new sign-in to an `http://` name is refused there. For a sign-in made without the proxy, the check uses this machine's own DNS answers, not the proxy's.
+
+An `https://` address has neither problem for the token.
+
 ### Network surface
 
 The server binds `127.0.0.1` by default. Exposing it (`HOST=0.0.0.0`) is a deployment decision that belongs behind TLS termination. Such a deployment needs `PENGUIN_TRUST_PROXY=1` and a proxy that keeps the external `Host` header unchanged and overwrites `x-forwarded-proto` with `https`, as a single value. If any of these is missing, every browser write, signing in included, is refused with `403` `cross_origin_write`. The proxy should also overwrite `x-forwarded-host` with the external host, or strip it: many proxies keep `Host` and pass a client's own `x-forwarded-host` through. Serve the external host with HSTS as well, so that a browser never loads an `http://` page of it, which anyone on the browser's network path could serve.

@@ -8,7 +8,7 @@
  * - Given a server whose name is answered with a private address now and a public one then, the
  *   private network stays closed: only a server that itself answers from there opens it.
  * - Plain http is used only where the address is local: spelled out, or a name's that answered from
- *   there. On the internet an entry's own server is only asked whether it wants a sign-in.
+ *   there. A name answered from this machine opens nothing beside itself. On the internet an entry's own server is only asked whether it wants a sign-in.
  * - The entry's own headers go to the MCP server and to nobody else.
  * - An endless or huge answer ends.
  */
@@ -81,6 +81,8 @@ describe("addresses", () => {
     ["http://mcp.corp/mcp", "http://10.0.0.6/", false],
     ["http://mcp.here/mcp", "http://mcp.here/revoke", true],
     ["http://mcp.here/mcp", "https://127.0.0.1/", false],
+    ["http://mcp.here/mcp", "https://10.0.0.6/", false],
+    ["https://mcp.here/mcp", "https://10.0.0.6/", false],
   ])("a server at %s may lead to %s: %s", async (entry, target, allowed) => {
     const policy = policyFor(entry);
     const known = names[new URL(entry).hostname];
@@ -182,6 +184,22 @@ describe("the connection", () => {
     answer = "93.184.216.34";
     await expect(guarded.for(policy)(url)).rejects.toBeInstanceOf(UnsafeAddressError);
     expect(hits).toBe(2);
+  });
+
+  it.each([
+    ["http://nas.local/mcp", ["fe80::1%en0", "192.168.1.5"], true],
+    ["http://nas.local/mcp", ["::1", "127.0.0.1"], true],
+    ["http://nas.local/mcp", ["192.168.1.5", "93.184.216.34"], false],
+    ["http://nas.local/mcp", ["169.254.169.254"], false],
+    ["http://nas.local/mcp", [], false],
+    ["http://93.184.216.34/mcp", [], false],
+    ["http://127.0.0.1/mcp", [], true],
+    ["https://mcp.example/mcp", ["93.184.216.34"], true],
+  ])("a token may go to %s answered with %j: %s", async (url, addresses, safe) => {
+    const guarded = new GuardedFetch({
+      lookup: async () => addresses.map((address) => ({ address, family: 4 })),
+    });
+    expect(await guarded.isSafeToSend(url)).toBe(safe);
   });
 
   it("a redirect is handed back, never followed", async () => {

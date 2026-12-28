@@ -47,12 +47,12 @@ const SAVE_AGAIN_MS = 5_000;
 /** A renewed token refused within this time was refused on its own account, not because it is old. */
 const REFUSED_AT_ONCE_MS = 60_000;
 
-/** An expired token could not be renewed just now; the sign-in itself still stands. */
+/** There is no token to use just now; the sign-in itself still stands. */
 export class McpCredentialUnavailableError extends Error {
   readonly code = "mcp_credential_unavailable";
   override readonly name = "McpCredentialUnavailableError";
-  constructor() {
-    super("The sign-in could not be renewed just now. Try again in a moment.");
+  constructor(reason = "The sign-in could not be renewed just now.") {
+    super(`${reason} Try again in a moment.`);
   }
 }
 
@@ -211,6 +211,17 @@ export class McpCredentialsService implements McpCredentials {
   }
 
   async token(ref: McpServerRef): Promise<string | undefined> {
+    const token = await this.fresh(ref);
+    // Last, because a renewal takes its time and a name can be answered differently after it.
+    if (token !== undefined && !(await this.fetch.isSafeToSend(ref.url))) {
+      throw new McpCredentialUnavailableError(
+        "The access token is not sent: the server's address is plain http, and its name doesn't lead to this machine or the private network just now.",
+      );
+    }
+    return token;
+  }
+
+  private async fresh(ref: McpServerRef): Promise<string | undefined> {
     const row = this.bound(ref);
     if (row === undefined || row.accessToken === null) return undefined;
     if (this.expiresIn(row) > RENEW_BEFORE_MS) return row.accessToken;

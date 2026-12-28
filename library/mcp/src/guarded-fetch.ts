@@ -13,10 +13,12 @@ import { userAgent } from "@prismshadow/penguin-core";
 import {
   admits,
   admitsUrl,
+  isLocal,
   learnReach,
   policyFor,
   systemLookup,
   zoneOfAddress,
+  zoneOfHost,
   type AddressPolicy,
   type Lookup,
   type Reach,
@@ -109,6 +111,22 @@ export class GuardedFetch {
   }
 
   /**
+   * Whether what is sent to the entry's server now stays on this machine or in the private network,
+   * or is encrypted: asked for the requests that others make. A plain http name has to resolve to a
+   * local address and to none on the internet; a link-local one beside it, as `.local` names have,
+   * leads nowhere else either. It may still be answered differently when the connection is made.
+   */
+  async isSafeToSend(entryUrl: string): Promise<boolean> {
+    const { protocol, hostname } = new URL(entryUrl);
+    if (protocol !== "http:") return true;
+    const written = zoneOfHost(hostname);
+    if (written !== null) return isLocal(written);
+    const found = await this.lookup(hostname).catch(() => []);
+    const zones = found.map(({ address }) => zoneOfAddress(address));
+    return zones.some(isLocal) && !zones.includes("public");
+  }
+
+  /**
    * A fetch for one entry's sign-in. `probe` is for asking the entry's own server whether it wants
    * one: nothing secret is sent, so it goes to plain http wherever that is, and the body, which
    * may be a stream that never ends, is dropped.
@@ -126,7 +144,7 @@ export class GuardedFetch {
           (found) => {
             const usable = found.filter(({ address }) => {
               const zone = zoneOfAddress(address);
-              if (isPlain && zone !== "private" && zone !== "loopback") return false;
+              if (isPlain && !isLocal(zone)) return false;
               return own || admits(policy, zone);
             });
             if (own && hostname === url.hostname) {

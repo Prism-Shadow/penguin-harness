@@ -96,13 +96,18 @@ export function zoneOfHost(hostname: string): Zone | null {
   return name === "localhost" || name.endsWith(".localhost") ? "loopback" : null;
 }
 
-export type Reach = Exclude<Zone, "forbidden">;
+/**
+ * How far an entry's own server lets its sign-in reach. `itself`: a name that is answered from this
+ * machine. Its own plain http stays here, but it opens nothing else: anybody can have a name
+ * answered with 127.0.0.1.
+ */
+export type Reach = Exclude<Zone, "forbidden"> | "itself";
 
 /** What one entry's sign-in may contact. */
 export interface AddressPolicy {
   /** The entry's own origin: contacted wherever it is, because a person wrote it down. */
   ownOrigin: string;
-  /** The narrowest zone the entry's own address is in. */
+  /** Where the entry's own server is, and with it what else may be contacted ({@link admits}). */
   reach: Reach;
   /** The entry spells a local address out, so plain http on such an address is its own choice. */
   literal: boolean;
@@ -130,16 +135,19 @@ export function policyFor(entryUrl: string, reach?: Reach): AddressPolicy {
   };
 }
 
+/** Whether an address of this zone is on this machine or in the private network. */
+export function isLocal(zone: Zone): boolean {
+  return zone === "private" || zone === "loopback";
+}
+
 /**
- * Takes in where the entry's own server answered from. It is a private one only as long as every
+ * Takes in where the entry's own server answered from. It is a local one only as long as every
  * answer came from a private address or from this machine; one public answer settles it for good.
- * A name never opens this machine to its neighbours: that takes an address spelled out.
  */
 export function learnReach(policy: AddressPolicy, zones: readonly Zone[]): void {
   if (policy.literal || zones.length === 0) return;
-  const isPrivate = zones.every((zone) => zone === "private" || zone === "loopback");
-  if (!isPrivate) policy.reach = "public";
-  else if (!policy.settled) policy.reach = "private";
+  if (!zones.every(isLocal)) policy.reach = "public";
+  else if (!policy.settled) policy.reach = zones.includes("loopback") ? "itself" : "private";
   policy.settled = true;
 }
 
@@ -155,7 +163,7 @@ export function isInClear(entryUrl: string, { reach }: Pick<AddressPolicy, "reac
 export function admits(policy: AddressPolicy, zone: Zone): boolean {
   if (zone === "forbidden") return false;
   if (zone === "public") return true;
-  if (zone === "private") return policy.reach !== "public";
+  if (zone === "private") return policy.reach === "private" || policy.reach === "loopback";
   return policy.reach === "loopback";
 }
 

@@ -27,11 +27,9 @@
  * - Given a sign-out during a refresh, the refreshed tokens are not kept.
  * - Deleting the Agent or the Project, or moving the entry, drops the credential.
  */
-import net from "node:net";
-import { Agent } from "undici";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
-import { McpWorld } from "./world.js";
+import { answeredWith, McpWorld } from "./world.js";
 
 let as: FakeAuthorizationServer;
 let mcp: FakeMcpServer;
@@ -333,29 +331,12 @@ describe("where the server is", () => {
     contacted.length = 0;
     resolved.length = 0;
     const { port } = new URL(mcp.url);
-    world = new McpWorld({
-      lookup: async (host) => {
-        resolved.push(host);
-        const address =
-          host === "mcp.corp.example"
-            ? answersFrom()
-            : host === "sso.corp.example"
-              ? ssoAnswersFrom()
-              : "10.0.0.9";
-        return [{ address, family: 4 }];
-      },
-      // Whatever address is admitted, the connection is made to the server of this test.
-      openDispatcher: (resolve) =>
-        new Agent({
-          // Without TLS for https too: this test has no certificate for the name.
-          connect: ({ hostname, port: to }, done) =>
-            resolve(hostname, {}, (err) => {
-              if (err !== null) return done(err, null);
-              contacted.push(hostname);
-              const socket = net.connect(Number(to), "127.0.0.1", () => done(null, socket));
-            }),
-        }),
-    });
+    const answers = (host: string) => {
+      resolved.push(host);
+      if (host === "mcp.corp.example") return answersFrom();
+      return host === "sso.corp.example" ? ssoAnswersFrom() : "10.0.0.9";
+    };
+    world = new McpWorld(answeredWith(answers, { contacted }));
     const url = `${scheme}://mcp.corp.example:${port}/mcp`;
     world.entries = [{ name: "mail", config: { url } }];
     // As a sign-in from outside left it: the same server, seen at a public address.

@@ -1,4 +1,5 @@
 /** One Agent with MCP entries, its sign-in routes mounted as the server mounts them, and a clock. */
+import net from "node:net";
 import { Hono } from "hono";
 import { Agent } from "undici";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
@@ -22,17 +23,31 @@ import type {
 const ORIGIN = "http://127.0.0.1:7364";
 let worlds = 0;
 
-/** Every name is answered with `address`; whatever is admitted is connected to on this machine. */
-export function answeredWith(address: () => string): GuardedFetchOptions {
+/**
+ * Every name is answered with what `address` says, or not at all; whatever is admitted is connected
+ * to on this machine, https too without TLS. `contacted` gets the names, `proxied` leaves resolving
+ * them to a proxy.
+ */
+export function answeredWith(
+  address: (host: string) => string | undefined,
+  { contacted = [], proxied = false }: { contacted?: string[]; proxied?: boolean } = {},
+): GuardedFetchOptions {
   return {
-    lookup: async () => [{ address: address(), family: 4 }],
+    lookup: async (host) => {
+      const found = address(host);
+      if (found === undefined) throw new Error("ENOTFOUND");
+      return [{ address: found, family: 4 }];
+    },
     openDispatcher: (resolve) =>
       new Agent({
-        connect: {
-          lookup: ((host: string, options: object, done: (...a: unknown[]) => void) =>
-            resolve(host, options, (err) =>
-              err !== null ? done(err, "") : done(null, [{ address: "127.0.0.1", family: 4 }]),
-            )) as never,
+        connect: ({ hostname, port }, done) => {
+          const connect = () => {
+            contacted.push(hostname);
+            const socket = net.connect(Number(port), "127.0.0.1", () => done(null, socket));
+            socket.once("error", (err) => done(err, null));
+          };
+          if (proxied || net.isIP(hostname) !== 0) connect();
+          else resolve(hostname, {}, (err) => (err !== null ? done(err, null) : connect()));
         },
       }),
   };
