@@ -21,7 +21,8 @@ What they share: many facts in quiet small type and one thing in large type; fra
 
 Write `<Workspace>/<name>/DESIGN.md`, about thirty lines, in this order. Decide, don't list options.
 
-1. **The person.** Who opens it, on what, in the middle of what? What do they want to know in the first three seconds, and what do they do most often?
+1. **The person, going through it.** Who opens it, on what, in the middle of what? Then walk through one real use, step by step, about eight lines: what they see, what they do, what their hands are busy with, and **each moment in which they would reach for something else**: the clock, a calculator, a calendar, another window to paste into, a scrap of paper, their memory. Each such moment is a place where the page does it for them, at that spot and not in a view of its own. Mark these with an arrow and what the page does.
+   Then let time pass, two lines: what do a week and a month do to a record that nobody touches? It comes due, runs out, is over, is forgotten, there are eighty of them. Say where each of these goes by itself, what it is called there, and what the first view shows then.
 2. **What the page does for them**, in two lists that both have to be filled:
    - _It works out_ what people would otherwise count or compare. Three of these: how many stand behind each filter, how many are left, how long until or since, how long something takes when only its start and end are known, which day of the week a date is, the largest, the usual value already filled in.
    - _It helps with the one that is open._ What does a person do with this thing, beside reading it? Name two controls that do it, and draw them into the first view: a stepper that works the amounts out for another number, a button that counts down the minutes named in the text, a tick for what is done, copy, the same again as last time, a warning when two of them collide.
