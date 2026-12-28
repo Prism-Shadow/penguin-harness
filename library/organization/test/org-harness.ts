@@ -242,7 +242,7 @@ export async function makeOrgHarness(opts: {
     errors: { record: (e) => void errors.push(e) },
     notifyProject: (_p, event) => void events.push(event),
     companyModeEnabled: () => flags.companyMode,
-    now: () => clock.nowMs,
+    clock: { now: () => new Date(clock.nowMs) },
     log: () => {},
   };
   const scheduler = new OrganizationScheduler(deps, { intervalMs: 1_000_000 });

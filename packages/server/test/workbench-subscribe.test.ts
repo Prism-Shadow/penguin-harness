@@ -276,7 +276,7 @@ describe("WorkbenchSubscriptions", () => {
     const subscriptions = new WorkbenchSubscriptions({
       channels: { get: () => channel },
       statusOf: () => status,
-      now: () => now,
+      clock: { now: () => new Date(now) },
       log: (l) => lines.push(l),
     });
     subscriptions.subscribe("s", () => {});

@@ -552,7 +552,6 @@ async function createInner(
     // Before the tree, so built by hand over the same database the tree's repos use.
     const ledger = wire(PluginModuleRequestsRepo, { db: caps.db });
     const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
-    const now = () => new Date().toISOString();
     const log = (line: string) => console.log(line);
     await listPreinstalledOnce({
       preinstalls: wire(PluginModulePreinstallsRepo, { db: caps.db }),
@@ -560,11 +559,10 @@ async function createInner(
       root: caps.config.root,
       bases,
       machineId,
-      now,
       log,
     });
     // A module behind a system app is listed again wherever a hand edit took it out, every boot.
-    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, now, log });
+    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, log });
   }
   // The Projects from before the Self-Evolution Workbench came from its own package: their
   // in-repo workbench copies and their Benchmarks move to it, once per Project. After the layout
@@ -573,7 +571,6 @@ async function createInner(
     await migrateToRsiWorkbench({
       ledger: wire(ProjectDataMigrationsRepo, { db: caps.db }),
       root: caps.config.root,
-      now: () => new Date().toISOString(),
       log: (line) => console.log(line),
     });
   }
