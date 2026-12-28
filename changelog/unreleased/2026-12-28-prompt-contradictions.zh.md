@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** fix
 - **Scope:** `core`
+- **PR:** [#2578](https://github.com/Prism-Shadow/penguin-harness/pull/2578)
 
 [English](2026-12-28-prompt-contradictions.md)
 
