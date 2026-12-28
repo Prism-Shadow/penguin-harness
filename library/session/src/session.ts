@@ -14,6 +14,7 @@ import type {
   BackgroundWorkInfo,
   CompactAvailability,
   HostedSubagentAccess,
+  PreToolUseFn,
   SessionTitleResult,
   StopReason,
   SubagentMessageOptions,
@@ -149,6 +150,8 @@ export abstract class AgentState {
 export type RunOpts = {
   approve: ApproveFn;
   signal: AbortSignal;
+  /** The host's own check of a run's tool calls, asked before the installed hooks and `approve` (core `RunOptions.preToolUse`). */
+  preToolUse?: PreToolUseFn;
 };
 
 /** The target pair plus a run's options (`approve` answers the compaction's tool rounds). */

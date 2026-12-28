@@ -1993,7 +1993,8 @@ export class SessionManager {
       const approve = this.entryApprove(entry);
       let gen: AsyncGenerator<AmspRecord>;
       if (persistent) {
-        gen = this.goals.follow(entry, entry.session.run(input, { approve, signal: ac.signal }));
+        const opts = { approve, signal: ac.signal, preToolUse: this.goals.guard(entry) };
+        gen = this.goals.follow(entry, entry.session.run(input, opts));
       } else {
         entry.goalRun = { used: 0 };
         this.publishEvent(entry, {
@@ -2163,6 +2164,7 @@ export class SessionManager {
     const run = entry.session.run(input, {
       approve,
       signal: ac.signal,
+      ...(entry.goal ? { preToolUse: this.goals.guard(entry) } : {}),
     });
     // Every Task on a Session with a live persistent goal is the goal's: a woken round, an
     // answer to the user.

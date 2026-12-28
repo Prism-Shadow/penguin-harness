@@ -13,11 +13,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  hookEvent,
   isServerShutdownAbort,
   stripLeadingMarkerBlocks,
   userText,
 } from "@prismshadow/penguin-core";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, PreToolUseFn, ToolCallPayload } from "@prismshadow/penguin-core";
 import type { GoalStateView } from "@prismshadow/penguin-library-session/contract";
 import type {
   PersistentGoalState,
@@ -186,6 +187,35 @@ function limitOf(entry: RuntimeEntry): "time" | "budget" | null {
   if (!goal) return null;
   if (deadlinePassed(goal)) return "time";
   return goal.budget > 0 && usedBy(goal, entry) >= goal.budget ? "budget" : null;
+}
+
+/**
+ * Whether a tool call may start work. One that only reads or writes files starts none, and
+ * neither does a look at a command or a subagent that runs already, or its stop. Anything else
+ * may: the text of a command does not tell a look at the last result from the next attempt.
+ */
+function mayStartWork(call: ToolCallPayload, permission: "r" | "rw" | undefined): boolean {
+  let args: Record<string, unknown>;
+  try {
+    args = (JSON.parse(call.arguments) ?? {}) as Record<string, unknown>;
+  } catch {
+    args = {}; // The tool cannot read them either.
+  }
+  const { chars, prompt } = args;
+  switch (call.name) {
+    case "write_file":
+    case "edit_file":
+      return false;
+    case "input_command": // Ctrl-C alone, like `kill`, stops the command.
+      return args.kill !== true && typeof chars === "string" && !["", "\u0003"].includes(chars);
+    case "input_subagent":
+      return typeof prompt === "string" && prompt.trim() !== "";
+    case "exec_command": // An Agent's settings can call any tool read-only.
+    case "run_subagent":
+      return true;
+    default:
+      return permission !== "r";
+  }
 }
 
 /** Whether a report can still reach the Session by itself: one is queued, or work that reports runs. */
@@ -475,9 +505,34 @@ export class PersistentGoals {
     return entry.goalRun !== undefined && entry.goal != null;
   }
 
+  /** The limit that the goal whose Task runs has reached by now. */
+  private pastLimit(entry: RuntimeEntry): "time" | "budget" | null {
+    return entry.goalRun === undefined ? null : (entry.goal?.wrapUp ?? limitOf(entry));
+  }
+
   /** Whether nobody is asked for approvals any more: the goal's Task has reached a limit, and a call that waits for an answer would outlast it. */
   refusesApprovals(entry: RuntimeEntry): boolean {
-    return entry.goalRun !== undefined && entry.goal != null && limitOf(entry) !== null;
+    return this.pastLimit(entry) !== null;
+  }
+
+  /**
+   * The host's check of each tool call in a run that carries the goal, made before any approval
+   * and whatever the approval mode: once a limit is reached, the model told of it yet or not, a
+   * call that may start work is refused. What runs already goes on, a subagent with all it was
+   * asked for before.
+   */
+  guard(entry: RuntimeEntry): PreToolUseFn {
+    return async ({ payload }) => {
+      const limit = this.pastLimit(entry);
+      if (limit === null) return null;
+      if (!mayStartWork(payload, entry.session.toolPermission(payload.name))) return null;
+      const reason =
+        `the goal has reached its ${limit === "time" ? "deadline" : "token budget"}, and nothing ` +
+        "new starts after that. You can still read and write files, and wait for or stop what is " +
+        "already running";
+      const answer = { name: GOAL_HOOK_NAME, decision: "deny" as const, reason };
+      return { ...answer, events: [hookEvent({ hook: "pre_tool_use", ...answer })] };
+    };
   }
 
   private async observe(entry: RuntimeEntry, task: TaskWatch, msg: AmspRecord): Promise<void> {

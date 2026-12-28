@@ -287,7 +287,7 @@ describe("the decision at the end of a Task", () => {
       await task([usage(10), requestEnd()]);
       const wrapUp = stop([evalA]);
       expect(wrapUp).toMatchObject({ decision: "continue", output: { status: "wrapping_up" } });
-      expect(wrapUp.input).toContain("Do not start new substantive work");
+      expect(wrapUp.input).toContain("Do not start new substantive work.\nThe system refuses it");
       expect(wrapUp.input).not.toContain("`resting`");
       await ask(left);
       await task([usage(10), ...body]);
@@ -460,7 +460,9 @@ describe("while a Task runs", () => {
   ])("a reached %s limit makes the rest of the Task the wrap-up", async (limit, told, ending) => {
     start();
     const before = await fs.readFile(goalFile, "utf8");
-    expect(tell("limit", { limit }).context).toContain(told);
+    expect(tell("limit", { limit }).context).toMatch(
+      new RegExp(`${told}\\. .*\\nThe system refuses it: every command, every subagent`),
+    );
     expect(await fs.readFile(goalFile, "utf8")).toBe(before);
     expect(tell("limit", { limit })).toEqual({});
     await ask("resting");

@@ -156,7 +156,7 @@ A persistent goal is for an objective whose time is mostly spent waiting: a trai
 
 The time limit fixes a deadline when the goal starts. Time spent resting counts, and sending a message does not move it.
 
-Persistent goals need version `2026.12.24.1` or later of the goal plugin's hook package. On an agent with an older one, starting a persistent goal is refused with `409 goal_plugin_outdated`: update the plugin first.
+Persistent goals need version `2026.12.29.1` or later of the goal plugin's hook package. On an agent with an older one, starting a persistent goal is refused with `409 goal_plugin_outdated`: update the plugin first.
 
 ### Resting
 
@@ -177,7 +177,15 @@ Every message you send while the goal is live is kept word for word as an **upda
 
 ### Limits
 
-A limit takes effect at the next step, not at the end of the round. When the deadline passes or the Token budget is used up while a Task runs, the request in progress and the tool calls it made still finish. Before the next request the model is told to stop starting work and to sum up: the evidence so far, what remains, and why the goal is stopping. If it goes on regardless, the Task is cut off after ten more requests. When a limit is reached between Tasks, one wrap-up round runs under the same rule.
+A limit takes effect at the next step, not at the end of the round. When the deadline passes or the Token budget is used up while a Task runs, the request in progress and the tool calls that have begun still finish. Before the next request the model is told to stop starting work and to sum up: the evidence so far, what remains, and why the goal is stopping. If it goes on regardless, the Task is cut off after ten more requests. When a limit is reached between Tasks, one wrap-up round runs under the same rule.
+
+Nothing new begins once a limit is reached, whatever the Session's approval mode:
+
+- Commands and subagents that are already running may finish. One that ends before the goal has ended still reports.
+- The model can read and write files, wait for what runs, or stop it.
+- Every call that may start work is refused, and its output says why: every command, every new subagent, a message to a subagent, input to a running command, and any other tool that is not read-only.
+
+A running evaluation can therefore finish, but the next one cannot begin. Once the goal has ended, you can ask for it in an ordinary message.
 
 If the deadline passes while a Task runs, every tool call that is waiting for your approval is denied, a subagent's included, and no further approval is asked for. A goal left alone overnight therefore still ends at its deadline, as long as the server keeps running.
 

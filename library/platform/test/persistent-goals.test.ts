@@ -31,6 +31,9 @@
  *   learns first that it was the limit; when it cannot be told, the goal ends by the limit anyway.
  * - Given a deadline that passes while a call waits for an approval, the call is denied and later
  *   ones are not asked about.
+ * - Given a limit reached in a Task, told to it yet or not, or a wrap-up round, a call that may
+ *   start work is refused before anybody is asked, even one that the Agent's settings call
+ *   read-only; reading, writing files, and waiting for or stopping what runs are not.
  * - Given a compaction inside a Task, the Task is told the goal again, also when a refused
  *   request caused it; one at the Task's end tells nothing.
  * - Given a message that arrives between two Tasks, the next Task gets it as steering; when the
@@ -79,7 +82,7 @@ import {
   toolCallOutput,
   userText,
 } from "@prismshadow/penguin-core";
-import type { AmspRecord, ApproveFn } from "@prismshadow/penguin-core";
+import type { AmspRecord, ApproveFn, PreToolUseFn } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
@@ -115,7 +118,12 @@ function* compaction(): Generator<AmspRecord> {
   yield compactionEnd({ reason: "context", mode: "summarize", status: "completed" });
 }
 
-type Run = (opts: { approve: ApproveFn; signal: AbortSignal }) => AsyncGenerator<AmspRecord>;
+interface RunOptions {
+  approve: ApproveFn;
+  signal: AbortSignal;
+  preToolUse?: PreToolUseFn;
+}
+type Run = (opts: RunOptions) => AsyncGenerator<AmspRecord>;
 
 describe("persistent goals in the session manager", () => {
   let root: string;
@@ -248,7 +256,7 @@ describe("persistent goals in the session manager", () => {
     root = await makeTempRoot();
     sessionId = uniqueSessionId();
     const row = sessionRow(sessionId, { projectId: "p1", agentId: "a1" });
-    await installGoalPackage("2026.12.24.1");
+    await installGoalPackage("2026.12.29.1");
     recordFile = path.join(sessionScratchpadDir(root, "p1", "a1", sessionId), "GOAL.record.json");
     await fs.mkdir(path.dirname(recordFile), { recursive: true });
     db = openDatabase(":memory:");
@@ -267,11 +275,13 @@ describe("persistent goals in the session manager", () => {
         inputs.push(input.map(textOf));
         taskOpen = true;
         try {
-          if (run) yield* run(opts as { approve: ApproveFn; signal: AbortSignal });
+          if (run) yield* run(opts as RunOptions);
         } finally {
           taskOpen = false;
         }
       },
+      toolPermission: (name) =>
+        /^(read_file|exec_command|run_subagent|.*__status)$/.test(name) ? "r" : "rw",
       steer: (input) => {
         if (taskOpen) steered.push(...input.map(textOf));
         return taskOpen;
@@ -664,6 +674,102 @@ describe("persistent goals in the session manager", () => {
         expect(steered).toEqual(["limit: time"]);
       },
     );
+
+    describe("a call that may start work", () => {
+      const calls: Array<[name: string, args: Record<string, unknown>, startsWork: boolean]> = [
+        ["exec_command", { cmd: "python eval.py B" }, true],
+        ["run_subagent", { prompt: "Evaluate B." }, true],
+        ["input_subagent", { subagent_id: "a", prompt: "Now B." }, true],
+        ["input_subagent", { subagent_id: "a", prompt: "Now B.", abort: true }, true],
+        ["input_command", { process_id: "a", chars: "\n" }, true],
+        ["mcp__jobs__submit", {}, true],
+        ["read_file", { file_path: "A.json" }, false],
+        ["write_file", { file_path: "report.md", content: "" }, false],
+        ["edit_file", { file_path: "report.md", old_string: "a", new_string: "b" }, false],
+        ["input_subagent", { subagent_id: "a", prompt: " " }, false],
+        ["input_subagent", { subagent_id: "a", abort: true }, false],
+        ["input_command", { process_id: "a", chars: "" }, false],
+        ["input_command", { process_id: "a", chars: "\u0003" }, false],
+        ["input_command", { process_id: "a", chars: "B", kill: true }, false],
+        ["mcp__jobs__status", {}, false],
+      ];
+      const refusedBy = async ({ preToolUse }: RunOptions): Promise<boolean[]> => {
+        const refused: boolean[] = [];
+        for (const [name, args] of calls) {
+          const call = toolCall({ toolCallId: "c", name, arguments: JSON.stringify(args) });
+          refused.push((await preToolUse!(call))?.decision === "deny");
+        }
+        return refused;
+      };
+      const none = calls.map(() => false);
+      const expected = calls.map(([, , startsWork]) => startsWork);
+
+      it("is refused in the reply during which the deadline passes", async () => {
+        const seen: boolean[][] = [];
+        runs.push(async function* (opts) {
+          yield requestBegin();
+          seen.push(await refusedBy(opts));
+          vi.setSystemTime(Date.now() + 60_000);
+          seen.push(await refusedBy(opts));
+          yield* ends("time_limited");
+        });
+        await start({ timeLimit: 60 });
+        await idle();
+        expect(seen).toEqual([none, expected]);
+        expect(actions()).toEqual(["start"]);
+      });
+
+      it("is refused once the budget is used up, and says so to the model and in the Trace", async () => {
+        const seen: boolean[][] = [];
+        let answer: Awaited<ReturnType<PreToolUseFn>> = null;
+        runs.push(async function* (opts) {
+          yield* request(1, 60);
+          seen.push(await refusedBy(opts));
+          yield* request(1, 60);
+          seen.push(await refusedBy(opts));
+          answer = await opts.preToolUse!(
+            toolCall({ toolCallId: "c", name: "exec_command", arguments: "{}" }),
+          );
+          yield* ends("budget_limited");
+        });
+        await start({ budget: 100 });
+        await idle();
+        expect(seen).toEqual([none, expected]);
+        const refusal = {
+          name: "goal",
+          decision: "deny",
+          reason: expect.stringContaining("the goal has reached its token budget"),
+        };
+        expect(answer).toMatchObject({
+          ...refusal,
+          events: [{ payload: { type: "hook", hook: "pre_tool_use", ...refusal } }],
+        });
+      });
+
+      it("is refused in the wrap-up round after a rest, and not in a Task once the goal is over", async () => {
+        const seen: boolean[][] = [];
+        let guarded: boolean | undefined;
+        await restingGoal();
+        runs.push(
+          async function* (opts) {
+            vi.setSystemTime(Date.now() - HOUR); // A clock that is set back undoes no limit.
+            seen.push(await refusedBy(opts));
+            yield* ends("time_limited");
+          },
+          async function* ({ preToolUse }) {
+            guarded = preToolUse !== undefined;
+          },
+        );
+        await vi.advanceTimersByTimeAsync(HOUR);
+        await until(() => inputs.length === 2);
+        await idle();
+        await manager.startTask(sessionId, [userText("Take B as well.")]);
+        await until(() => guarded !== undefined);
+        await idle();
+        expect(seen).toEqual([expected]);
+        expect(guarded).toBe(false);
+      });
+    });
 
     it("a compaction inside the Task brings the goal back; one at its end does not", async () => {
       runs.push(async function* () {

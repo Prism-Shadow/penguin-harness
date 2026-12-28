@@ -208,12 +208,20 @@ const LIMIT_REACHED = {
   budget: "This persistent goal has reached its token budget. Do not start new substantive work.",
 };
 
+/** What the host refuses once a limit was reached (its `guard`), and what it lets through. */
+const NOTHING_NEW_LINES = [
+  "The system refuses it: every command, every subagent, and any input or message to one that is",
+  "already running. You can still read and write files, wait for what is already running, or stop",
+  "it. If a result has not arrived, say so instead of starting the work again.",
+];
+
 /** The wrap-up's message, for whichever limit was reached: a round of its own, or — `duringTask` — the rest of the Task that was running. */
 export function wrapUpMessage(goal, goalFile, now, { duringTask = false } = {}) {
   const ending = goal.wrap_up === "time" ? "time_limited" : "budget_limited";
   return [
     ...(duringTask ? ["This message was sent automatically by goal mode."] : []),
     LIMIT_REACHED[goal.wrap_up],
+    ...NOTHING_NEW_LINES,
     "",
     ...objectiveLines(goal, false),
     ...updateLines(goal),
@@ -263,7 +271,7 @@ export function endedMessage(goal) {
         ]),
     "",
     "Background work the goal started may still be running and no longer reports: check on it",
-    "yourself if its result is needed. What you start from now on reports as usual.",
+    "yourself if its result is needed. What you start from now on runs and reports as usual.",
   ].join("\n");
 }
 

@@ -8,8 +8,13 @@
  * - Given a deadline that passes in the middle of a round and a model that goes on regardless, the
  *   Task is cut off after ten more requests, the goal ends as `time_limited`, and nothing is
  *   requested afterwards.
+ * - Given a limit reached while an evaluation and a subagent are at work, under an approval mode
+ *   that allows everything, the model starts nothing new any more: no command, no subagent, and no
+ *   further work for the one that runs, not even in the reply during which the deadline passes. The
+ *   evaluation still finishes and reports, a file can still be written, and once the goal has
+ *   ended a message of the user's can have the refused work done.
  * - Given a budget used up as a round ends, one wrap-up round runs, and a model that asks to rest
- *   in it does not get to.
+ *   in it does not get to, whatever still runs.
  * - Given a message sent into a round whose context is compacted before the round ends, the first
  *   request on the new context carries the objective, the message, the usage so far and the goal's
  *   protocol.
@@ -21,7 +26,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { hooksDir } from "@prismshadow/penguin-core";
 import { waitFor } from "./helpers.js";
-import { GoalSession, OBJECTIVE, call, command } from "./goal-session.js";
+import { EVALUATION, GoalSession, OBJECTIVE, REVIEW, call, command } from "./goal-session.js";
 
 /** What one request of the scripted model costs (live-session.ts). */
 const COST = 45;
@@ -64,17 +69,77 @@ describe("persistent goals while a round runs", { timeout: 30_000 }, () => {
     expect(goal.busy).toBe(false);
   });
 
+  it.each([
+    { limits: { budget: 2 * COST }, reached: "token budget", status: "budget_limited" },
+    { limits: { timeLimit: 3 }, reached: "deadline", status: "time_limited" },
+  ])(
+    "nothing new starts once the $reached is reached, and what runs finishes",
+    async ({ limits, reached, status }) => {
+      goal = await GoalSession.open();
+      const handle = (kind: string) =>
+        new RegExp(`with ${kind} ([\\w-]+)`).exec(goal.requests.join("\n"))![1]!;
+      const processes = () => goal.manager.listProcesses(goal.row.sessionId);
+      const deadline = () => Date.parse(goal.states.at(-1)?.persistent?.deadline ?? "");
+      const evaluateB = "echo 83% > B";
+      const refused = [
+        () => command(evaluateB, { run_in_background: true }),
+        () => command(evaluateB),
+        () => call("run_subagent", { prompt: `${REVIEW} B`, run_in_background: true }),
+        () => call("input_subagent", { subagent_id: handle("subagent_id"), prompt: "Now B." }),
+        () => call("input_command", { process_id: handle("process_id"), chars: "B\n" }),
+      ];
+      const past = async () =>
+        void (Number.isNaN(deadline()) || (await waitFor(() => Date.now() > deadline(), 20_000)));
+      goal.script.push(
+        { reply: command(EVALUATION, { run_in_background: true }) },
+        { reply: call("run_subagent", { prompt: `${REVIEW} A`, run_in_background: true }) },
+        ...refused.map((reply, i) => ({ reply, ...(i === 0 ? { meanwhile: past } : {}) })),
+        {
+          reply: call("write_file", { file_path: "report.md", content: "B was not tried." }),
+          meanwhile: async () => {
+            await goal.release();
+            await waitFor(() => !processes().some((p) => p.running), 20_000);
+          },
+        },
+        {
+          reply: () =>
+            call("input_subagent", { subagent_id: handle("subagent_id"), yield_time_ms: 250 }),
+        },
+        { reply: "A reached 85%. B was not tried." },
+      );
+      await goal.start(limits);
+      await goal.ended();
+      expect(goal.states.at(-1)).toMatchObject({ status, rounds: 1 });
+      const last = goal.requests.at(-1)!;
+      expect(goal.requests).toHaveLength(goal.script.length);
+      expect(last.split(`goal hook: the goal has reached its ${reached}`)).toHaveLength(
+        refused.length + 1,
+      );
+      expect(last).toMatch(/\[background_task_done\][\s\S]*accuracy 85%/);
+      expect(last).toContain("[subagent still running with subagent_id");
+      expect(existsSync(path.join(goal.workspace, "report.md"))).toBe(true);
+      expect(existsSync(path.join(goal.workspace, "B"))).toBe(false);
+      expect(goal.manager.subagentsOf(goal.row.sessionId)).toHaveLength(1);
+      expect(processes()).toHaveLength(1);
+
+      goal.script.push({ reply: command(evaluateB) }, { reply: "B reached 83%." });
+      await goal.say("Take B as well.");
+      await goal.idle();
+      expect(existsSync(path.join(goal.workspace, "B"))).toBe(true);
+    },
+  );
+
   it("a budget used up as a round ends gives one wrap-up round, which cannot rest", async () => {
     goal = await GoalSession.open();
     goal.script.push(
-      { reply: "Working." },
       { reply: command("sleep 30", { run_in_background: true }) },
+      { reply: "Working." },
       { reply: "Waiting.", status: "resting" },
     );
-    await goal.start({ budget: 1 });
+    await goal.start({ budget: 2 * COST });
     await goal.ended();
     expect(goal.requests).toHaveLength(3);
-    expect(goal.requests[1]).toContain("reached its token budget");
+    expect(goal.requests[2]).toContain("reached its token budget");
     expect(goal.states.at(-1)).toMatchObject({ status: "budget_limited", rounds: 2 });
   });
 
