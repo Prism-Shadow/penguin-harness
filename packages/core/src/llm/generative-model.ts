@@ -21,7 +21,7 @@
  *      internally** — it only classifies, and `context_engine` owns the retry policy:
  *      `retryable` rides the engine's reconnect ladder, `fatal` stops the run.
  *      The split is an allowlist of certainty: only failures a retry provably cannot fix are
- *      `fatal` — a provider 4xx rejection (408/429 excluded, see
+ *      `fatal` — a provider 4xx rejection (408/409/429 excluded, see
  *      `isFatalProviderRejection`), a credentials failure (`isAuthenticationError`), MMSP's
  *      fast-mode UnsupportedParameterError (`isFastModeUnsupportedError`), and input that
  *      fails to assemble into a request at all. Everything else — network/transport drops,
@@ -85,7 +85,7 @@ import { markInterruptedToolCall } from "../interfaces/llm.js";
 import { userAgent } from "../internal/version.js";
 import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
-import { askedWaitMs, withoutOwnRetries } from "./provider-retries.js";
+import { askedWaitMs, retryAdvice, withoutOwnRetries } from "./provider-retries.js";
 import type { AutoLLMClientOptions } from "./model-client.js";
 import { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
 import { imageReferenceDataUrl, unavailableImageNote } from "./image-references.js";
@@ -579,7 +579,10 @@ export function describeError(error: unknown): string {
 }
 
 /** A failure the engine's ladder may outlast, with the wait the provider asks for, if any. */
-function transientFailure(errorCode: "rate_limited" | "network", error: unknown): LLMOutcome {
+function transientFailure(
+  errorCode: "auth" | "rate_limited" | "network",
+  error: unknown,
+): LLMOutcome {
   const retryAfterMs = askedWaitMs(error);
   const errorMessage = describeError(error);
   if (retryAfterMs === undefined) return { status: "retryable", errorCode, errorMessage };
@@ -737,7 +740,8 @@ const REQUEST_REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 413, 415, 42
 
 /**
  * The class of the definitive provider 4xx `isFatalProviderRejection` detects, or null: the
- * first level of the cause chain with one decides, by its status alone — never the wording.
+ * first level of the cause chain with a 4xx decides, by its status and the provider's
+ * `x-should-retry` — never the wording.
  */
 export function providerRejectionCode(error: unknown): "rejected" | "denied" | null {
   let code: "rejected" | "denied" | null = null;
@@ -746,6 +750,9 @@ export function providerRejectionCode(error: unknown): "rejected" | "denied" | n
     const status = typeof err.status === "number" ? err.status : err.statusCode;
     if (typeof status !== "number" || status < 400 || status > 499) return false;
     if (status === 408 || status === 429) return false;
+    // As the provider SDKs judge: its own word first, and a 409 is a lock that timed out.
+    const again = retryAdvice(level);
+    if (again === true || (status === 409 && again !== false)) return true;
     code = REQUEST_REFUSAL_STATUSES.has(status) ? "rejected" : "denied";
     return true;
   });
@@ -755,8 +762,9 @@ export function providerRejectionCode(error: unknown): "rejected" | "denied" | n
 /**
  * Determines whether an error is a definitive provider rejection of the request itself —
  * the `fatal` detector for errored requests. Only an explicit HTTP client-error status
- * counts: 4xx minus 408 (request timeout) and 429 (rate limit), which are transient by
- * definition. Deliberately an allowlist of certainty, probed down the `cause` chain
+ * counts: 4xx minus 408 (request timeout), 409 (lock timeout) and 429 (rate limit), which are
+ * transient by definition, and minus any that the provider asks to have sent again
+ * (`x-should-retry`). Deliberately an allowlist of certainty, probed down the `cause` chain
  * (SDKs wrap the real response error): everything this misses stays `retryable`, because
  * retrying a genuinely fatal error costs one ladder and ends with the same message, while
  * refusing to retry a transient one destroys the turn. Authentication is checked
@@ -1009,7 +1017,7 @@ export class GenerativeModel implements LLMInterface {
    *     the actionable message. The engine answers a `rejected` request itself where it can:
    *     an input that holds images is retried with the images replaced (`image_rejected`),
    *     and a context that has completed a turn is handed off to a new one;
-   *   - **Every other failure** — idle timeout, network/transport drops, 408/429/5xx,
+   *   - **Every other failure** — idle timeout, network/transport drops, 408/409/429/5xx,
    *     MMSP parse errors and truncated streams, and anything unclassifiable:
    *     `finishInterrupted()` closes out, produces no usage → `retryable`
    *     (carrying `errorMessage` when a concrete error was caught), reconnected by
@@ -1168,7 +1176,10 @@ export class GenerativeModel implements LLMInterface {
         // working one. The errorMessage tells the user to update this model's API key
         // (only the model reference is fixed at Session creation; the credential is read
         // from the current Project config on load), after which the Session continues.
-        outcome = { status: "fatal", errorCode: "auth", errorMessage: describeError(error) };
+        // Unless the provider itself asks for the request again.
+        outcome = anyInCauseChain(error, (level) => retryAdvice(level) === true)
+          ? transientFailure("auth", error)
+          : { status: "fatal", errorCode: "auth", errorMessage: describeError(error) };
       } else if (this.uniConfig.fast_mode === true && isFastModeUnsupportedError(error)) {
         // Fast mode rejected by a model without a fast tier: MMSP throws its
         // UnsupportedParameterError before any network I/O, so with this object's frozen
@@ -1182,7 +1193,7 @@ export class GenerativeModel implements LLMInterface {
           errorMessage: `${describeError(error)} ${FAST_MODE_UNSUPPORTED_GUIDANCE}`,
         };
       } else if (rejection !== null) {
-        // A definitive provider 4xx rejection (408/429 excluded): the identical request
+        // A definitive provider 4xx rejection (408/409/429 excluded): the identical request
         // fails identically on every retry, so stop now with the provider's own message.
         // What a `rejected` request carried (an image, a context that has grown) is the
         // engine's knowledge, and it decides from that what to send next.

@@ -58,6 +58,15 @@ export function askedWaitMs(error: unknown): number | undefined {
   return undefined;
 }
 
+/**
+ * What the provider says about sending the refused request again (`x-should-retry`), which its
+ * SDK went by; undefined when it says nothing. `level`: one error of a `cause` chain.
+ */
+export function retryAdvice(level: object): boolean | undefined {
+  const said = headerOf((level as { headers?: unknown }).headers, "x-should-retry");
+  return said === "true" ? true : said === "false" ? false : undefined;
+}
+
 function headerOf(headers: unknown, name: string): string | null {
   if (headers instanceof Headers) return headers.get(name);
   const value = (headers as Record<string, unknown> | null | undefined)?.[name];

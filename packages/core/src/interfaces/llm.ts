@@ -142,7 +142,7 @@ export interface GenerativeModelParameters {
  * `request_end.status` — the only record of why a Request ended:
  *   - `completed`: finished normally (already produced `token_usage`);
  *   - `aborted`: user-initiated interruption — stop and hand back to the user;
- *   - `retryable`: a failure worth retrying — transport drops, idle timeouts, 408/429/5xx,
+ *   - `retryable`: a failure worth retrying — transport drops, idle timeouts, 408/409/429/5xx,
  *     malformed or truncated responses, and anything unclassifiable. `context_engine`
  *     reconnects on its backoff ladder; `errorMessage` names the concrete failure.
  *     Unclassifiable errors land here on purpose: the fatal detector is an allowlist, and a
@@ -153,7 +153,7 @@ export interface GenerativeModelParameters {
  *     `token_usage`, since the provider billed it. A one-shot caller may read the text of an
  *     `output_truncated` answer as it would a completed one;
  *   - `fatal`: a failure no retry can fix — a provider 4xx rejection (invalid request or
- *     quota; 408/429 stay retryable), a credentials failure (see `isAuthenticationError`),
+ *     quota; 408/409/429 stay retryable), a credentials failure (see `isAuthenticationError`),
  *     or a deterministic client-side rejection thrown before any network I/O (fast mode on
  *     a model without a fast tier). The engine stops the run and surfaces `errorMessage`
  *     (save a 4xx coded `rejected`, see `providerRejectionCode`, which it may answer itself);
