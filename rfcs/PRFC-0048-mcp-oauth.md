@@ -76,7 +76,7 @@ Starting, pasting, polling and signing out require the Project owner and a perso
 | `iss` in the response ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)) | Advertised but absent: refuse. Present: must equal the recorded issuer exactly. On a mismatch the response's error text is not shown |
 | PKCE | Refuse unless the metadata lists `S256`. A missing list counts as no |
 | `resource` ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)) | The metadata may name the entry's URL or a parent path on the same origin. That string is sent unchanged; without metadata, the entry's URL is sent |
-| Every OAuth URL | `https`. Loopback and private addresses only if the entry's own URL is one, checked on the address actually connected to. For an entry with a name, that is the address its server answered from during the sign-in; a separate DNS lookup proves nothing. No redirect to another origin; limits on time and size |
+| Every OAuth URL | `https`. Loopback and private addresses only if the entry's own URL is one, checked on the address actually connected to. For an entry with a name, that is the address its server answered from during the sign-in; a separate DNS lookup proves nothing. When a refresh is refused because of that, the server is contacted once more: if it answers from a private address now, that one counts. No redirect to another origin; limits on time and size |
 | Authorization page | Opened only if `https`, or `http` on loopback |
 | The entry's headers | Sent only to the MCP server's origin, never to a discovery or OAuth URL |
 
@@ -106,6 +106,8 @@ A Session asks the host for the current token before each request and reports a 
 - ends the sign-in and drops its tokens only on `invalid_grant`. On `invalid_client` or `unauthorized_client` it tries once more with the client id and secret the entry has now. If that is refused too, the server shows **Sign in again** but the tokens stay, and a later request tries again, at most once a minute. A new sign-in replaces the credential and the registration. A network error, a timeout or a server error is temporary and keeps the credential.
 
 A new sign-in is also needed when a token without a refresh token expires, and when the server refuses a token that has just been renewed.
+
+An on-demand server is used as whoever is signed in at that moment. After a sign-in the next search or call works in the same model context, and the tool list the model was given stays the same. After a sign-out, or a sign-in with another account, the tools the earlier account was offered are no longer found.
 
 These rules hold for the whole process, not for one instance of the platform: a hot update hands running Sessions over to a new generation ([PRFC-0015](./PRFC-0015-agent-state.md#the-handoff)), and for a while both can use the same credential.
 
