@@ -497,6 +497,7 @@ describe("penguin plugin install and try <file.tgz>", () => {
       }),
     });
     expect(await trial(file)).toBe(0);
+    expect(out()).toContain("skills/notes (installed)");
     expect(out()).toContain('name "slides" is not the name of its directory workbenches/slides-v2');
     expect(out()).not.toContain("installed, not launched");
   }, 30_000);

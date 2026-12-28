@@ -3,7 +3,13 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { inspectLibraryPackage, packageEntry, parsePackageJson } from "@prismshadow/penguin-core";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
-import { listInstalledWorkbenches, loadAgentState } from "@prismshadow/penguin-core/state";
+import {
+  listInstalledHooks,
+  listInstalledMcpServers,
+  listInstalledSkills,
+  listInstalledWorkbenches,
+  loadAgentState,
+} from "@prismshadow/penguin-core/state";
 import { HotResources } from "@prismshadow/penguin-hmr";
 import { installedPackageDir, pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { loadRootPluginHost } from "@prismshadow/penguin-library-plugin/loader";
@@ -49,22 +55,28 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
   if (!admitted.ok) throw new Error(`${entry}: ${admitted.reason}${diagnostics}`);
   const entries: string[] = [];
   if (library) {
-    const { workbenches } = library.contributions;
-    if (workbenches.length) {
-      const { projectId, agentId } = await loadAgentState({
-        root,
-        projectId: "trial",
-        agentId: "reader",
-        init: { preset: { plugins: [library.plugin] } },
-      });
-      const installed = await listInstalledWorkbenches(root, projectId, agentId);
-      for (const desk of workbenches) {
-        // Only one preset in this fresh Agent. Update ownership can point to a successor.
-        const receipt = installed.find((w) => w.name === desk.name);
-        if (!receipt?.version)
-          throw new Error(`${desk.path}: Workbench not installed${diagnostics}`);
-        entries.push(`${desk.path}@${receipt.version} (installed, not launched)`);
-      }
+    const { projectId, agentId } = await loadAgentState({
+      root,
+      projectId: "trial",
+      agentId: "reader",
+      init: { preset: { plugins: [library.plugin] } },
+    });
+    // Report the fresh Agent's copies, not just what the archive declared.
+    const [skills, hooks, servers, installed] = await Promise.all([
+      listInstalledSkills(root, projectId, agentId),
+      listInstalledHooks(root, projectId, agentId),
+      listInstalledMcpServers(root, projectId, agentId),
+      listInstalledWorkbenches(root, projectId, agentId),
+    ]);
+    for (const skill of skills) entries.push(`skills/${skill.name} (installed)`);
+    for (const hook of hooks) entries.push(`hooks/${hook.name} (installed, not run)`);
+    for (const server of servers)
+      entries.push(`MCP ${server.entry.name} (configured, not started)`);
+    for (const desk of library.contributions.workbenches) {
+      // Only one preset in this fresh Agent. Update ownership can point to a successor.
+      const receipt = installed.find((w) => w.name === desk.name);
+      if (!receipt?.version) throw new Error(`${desk.path}: Workbench not installed${diagnostics}`);
+      entries.push(`${desk.path}@${receipt.version} (installed, not launched)`);
     }
   }
   if (admitted.modules) {
@@ -72,7 +84,7 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
     if (!host) throw new Error(`No plugin host for ${name}`);
     const failure = host.skipped().get(name);
     if (failure !== undefined) throw new Error(`${entry}: ${failure}`);
-    entries.push(entry);
+    entries.push(`${entry} (loaded)`);
 
     const browser = resolvePluginBrowserEntry(dir);
     if (browser) {
@@ -86,7 +98,7 @@ export async function tryPlugin(root: string, file: string): Promise<string> {
       if (!manifest.modules.length) {
         throw new Error(`${browser}: missing host Web types or import map (PENGUIN_WEB_DIST)`);
       }
-      entries.push(browser);
+      entries.push(`${browser} (compiled, not launched)`);
     }
   }
   if (admitted.library) entries.push("ifaces.json");
