@@ -68,6 +68,7 @@ import type {
   ToolDetachResult,
   ToolPermission,
 } from "./interfaces/index.js";
+import { withCallFacts } from "./internal/approval-context.js";
 import { vetoForToolCall, withCommandPolicy } from "./internal/command-policy.js";
 import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
@@ -700,7 +701,7 @@ export class Session {
     // with its reason and is matched once more (see internal/command-policy.ts). With no
     // callback at all the engine denies everything anyway, so there is nothing to guard.
     if (opts?.approve) {
-      opts = { ...opts, approve: withCommandPolicy(opts.approve, this.commandPolicy) };
+      opts = { ...opts, approve: this.guardedApprove(opts.approve) };
     }
     // Pre-tool-use hooks ride the engine's consult seam (RunOptions.preToolUse): the
     // engine records their events in stream order and applies the first decision before
@@ -1376,7 +1377,16 @@ export class Session {
    * approval the Session forwards follows one rule.
    */
   private compactionApprove(approve: ApproveFn | undefined): ApproveFn | undefined {
-    return approve ? withCommandPolicy(approve, this.commandPolicy) : undefined;
+    return approve ? this.guardedApprove(approve) : undefined;
+  }
+
+  /** The host's approval as every call of this Session reaches it: with what the call is, and under the command policy. */
+  private guardedApprove(approve: ApproveFn): ApproveFn {
+    return withCallFacts(withCommandPolicy(approve, this.commandPolicy), (call) =>
+      this.environment.callFacts
+        ? this.environment.callFacts(call)
+        : { permission: this.environment.toolPermission(call.name) ?? "rw" },
+    );
   }
 
   /**
@@ -1667,7 +1677,7 @@ export class Session {
    * `ask` hit through: wrapped, that hit reaches the host's callback with its policy reason.
    */
   setSubagentApprovalFallback(approve: ApproveFn): void {
-    this.environment.setSubagentApprovalFallback?.(withCommandPolicy(approve, this.commandPolicy));
+    this.environment.setSubagentApprovalFallback?.(this.guardedApprove(approve));
   }
 
   /** Attaches the single listener for subagent run-state changes; the host re-reads `listBackgroundSubagents` on each ping (see EnvironmentInterface.setSubagentStateListener). */
