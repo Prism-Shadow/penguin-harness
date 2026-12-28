@@ -698,13 +698,18 @@ export function setDockScope(next: string | null, windowKey?: string): void {
  * it comes on screen; what was changed here and is not written yet stays. Of two windows showing
  * the same conversation, the last to change it decides.
  */
-function catchUp(key: string): void {
+function catchUp(
+  key: string,
+  storedScopes = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).scopes,
+): void {
   const saved = (s: ScopeLayout | undefined) => {
     const entry = s && savedEntry(key, s);
     return entry ? JSON.stringify(entry) : undefined;
   };
-  const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).scopes?.[key];
+  const stored = storedScopes?.[key];
   if (!stored || saved(scopes[key]) !== synced.get(key)) return;
+  const { window: conversation } = stored as { window?: unknown };
+  if (typeof conversation === "string") windowScopes.set(key, conversation);
   const theirs = sanitizeScope(key, stored);
   const text = saved(theirs);
   if (text === undefined || text === synced.get(key)) return;
@@ -996,6 +1001,10 @@ function insertTab(tab: DockTab, position: DockPosition, show = true): void {
  * its dock open, on the next tab or on the start page, as closing a panel's tab does.
  */
 function detachPages(matches: (key: string) => boolean, except?: string, closed = false): void {
+  // What is written back is the whole arrangement: take the page out of the one another window
+  // saved, not out of this window's older copy.
+  const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).scopes;
+  for (const key of Object.keys(stored ?? {})) if (key !== scope) catchUp(key, stored);
   let changed = false;
   for (const [owner, entry] of Object.entries({ ...scopes, [scope]: layout })) {
     if (owner === except) continue;

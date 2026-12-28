@@ -538,6 +538,66 @@ describe("persistence", () => {
     expect(reloaded.dockTabs("bottom").map(reloaded.tabKey)).toEqual(["trace"]);
   });
 
+  type Dock = typeof dock;
+  type Page = Parameters<Dock["keepDockPage"]>[0];
+  const board: Page = { id: "app:a/board", kind: "window", title: "Board", path: "/apps?app=a" };
+  const center: Page = {
+    id: "catalog",
+    kind: "catalog",
+    title: "App Center",
+    path: "/apps",
+    catalogDock: true,
+  };
+  /** What DockScope does when a page pairs with a conversation. */
+  function pair(d: Dock, conversation: string, page: Page) {
+    d.setDockScope(conversation);
+    d.detachDockPage(":" + page.id, conversation);
+    d.attachDockPage(":" + page.id, null, true);
+    d.keepDockPage(page, "p");
+  }
+  const anotherWindow = (): Promise<Dock> => {
+    vi.resetModules();
+    return import("@prismshadow/penguin-library-session/web/dock/dock-state");
+  };
+  const stored = () => JSON.parse(localStorage.getItem("penguin.dock.layout")!);
+  const right = (d: Dock) => d.dockTabs("right").map(d.tabKey);
+
+  it.each([center, board])(
+    "takes a page out of the arrangement another window saved, and nothing else: $title",
+    async (page) => {
+      localStorage.clear();
+      const one = await anotherWindow();
+      pair(one, "conv-1", page);
+      const two = await anotherWindow();
+      one.openNativePanel("trace", "right");
+      one.openNativePanel("workspace", "right");
+      // A conversation the second window has never read, and a machine's window of it.
+      pair(one, "conv-3", page);
+      one.openNativePanel("memory", "right");
+      one.setDockScope("conv-3", "scoped-chat:conv-3");
+      one.openNativePanel("agents", "right");
+      one.attachDockPage(":" + page.id, null, true);
+      one.keepDockPage(page, "p");
+      one.setDockScope("conv-1");
+      one.attachDockPage(":" + page.id, null, true);
+      one.keepDockPage(page, "p");
+      expect(right(one)).toContain(":" + page.id);
+
+      pair(two, "conv-2", page);
+      const again = await anotherWindow();
+      again.setDockScope("conv-1");
+      expect(right(again)).toEqual(["trace", "workspace"]);
+      again.setDockScope("conv-2");
+      expect(right(again)).toEqual([":" + page.id]);
+      again.setDockScope("conv-3");
+      expect(right(again)).toEqual(["memory"]);
+      expect(stored().scopes["scoped-chat:conv-3"]).toMatchObject({
+        window: "conv-3",
+        right: { tabs: ["agents"] },
+      });
+    },
+  );
+
   it("keeps nothing of a deleted conversation, on screen as it was deleted or not", () => {
     const kept = `kept-${scopeSeq}`;
     const saved = () =>
