@@ -184,6 +184,8 @@ Select the model name in the composer's toolbar and pick another model. The pick
 - **Compact and switch**: the context is compacted on the current model (always a summary, even when the agent is configured to discard), and the conversation then continues on the new model. If the compaction fails, the conversation still moves: the new model gets the path of this conversation's Trace file instead of a summary, and reads the earlier history from it when it needs to. If you stop the compaction, the conversation stays on the current model.
 - **Cancel**: keeps the current model.
 
+The agent's prompts, Skills and past versions are not affected, and the dialog says so.
+
 Right after a compaction or another switch there is nothing to compact, so the dialog says nothing is compacted again and the button reads **Switch**; a conversation with no messages yet switches at once. When the current model is unavailable (removed from the model configuration, or without a key), the dialog says nothing is summarized and the new model gets the Trace file path; the button reads **Switch**, and no request is sent to the unavailable model.
 
 The switch shows in the conversation as a compaction row followed by a "Model switched · A → B" marker (the marker alone when there was nothing to compact: right after a compaction or another switch, or when the last request never completed). A switch that handed over the Trace file path reads "Model switched · A → B · handed over by Trace", after the failed compaction row when there was one; hover it to see the file. A stopped compaction shows as a stopped compaction row with no marker. Once switched, the model badge, the context window and the cost estimate follow the new model.

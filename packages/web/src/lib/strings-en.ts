@@ -4448,13 +4448,14 @@ export const en: Strings = {
     /** Confirm label when the transcript is empty: nothing to compact, so it only switches. */
     modelSwitchInSessionDirectConfirm: "Switch",
     modelSwitchInSessionBody: (from: string, to: string): string =>
-      `The context is compacted on the current model "${from}" first, and this conversation then continues on "${to}". If the compaction fails, "${to}" gets this conversation's Trace file path instead.`,
+      `The current model "${from}" compacts the context first, then this conversation continues on "${to}"; if the compaction fails, "${to}" gets the conversation's Trace file path instead.`,
     modelSwitchInSessionHandoverBody: (from: string, to: string): string =>
       `"${from}" is unavailable right now, so nothing is summarized: "${to}" gets this conversation's Trace file path and reads the earlier history from it when it needs to.`,
     modelSwitchInSessionDirectBody: (to: string): string =>
       `This conversation has no context yet, so it switches to "${to}" right away.`,
     modelSwitchInSessionCompactedBody: (to: string): string =>
       `The context was compacted or switched a moment ago and nothing has been said since, so nothing is compacted again: this conversation continues on "${to}" from there.`,
+    modelSwitchInSessionKeeps: "The agent's prompts, Skills and past versions are not affected.",
     modelSwitchInSessionStarted: (from: string, to: string): string =>
       `Compacting the context on "${from}" — the conversation moves to "${to}" when it finishes.`,
     modelSwitchInSessionSwitching: (to: string): string => `Switching to "${to}".`,

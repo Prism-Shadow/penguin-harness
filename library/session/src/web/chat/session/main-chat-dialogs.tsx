@@ -121,6 +121,11 @@ export function renderMainChatDialogs(scope: MainChatView) {
                     modelDisplay(modelSwitchAsk.to),
                   )}
         </p>
+        {modelSwitchAsk !== null && modelSwitchAsk.shape !== "empty" && (
+          <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+            {S.chat.modelSwitchInSessionKeeps}
+          </p>
+        )}
         {stream.taskState !== "idle" && (
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
             {S.chat.thinkingSwitchBusyHint}
