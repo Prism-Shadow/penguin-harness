@@ -58,6 +58,21 @@ Everything that is no control is yours: areas, fills, large type, drawings. Clas
 
 **Grounds.** The page is one; `bg-surface` lies lower (a side column, a tray of facts). A pale color of your own: `bg-[#f3e3c3] dark:bg-[#3b2f1b]`. A deep one: `<section className="dark bg-[#20303c] text-foreground">`; with `dark` on it the kit's controls inside turn light by themselves. A ground of its own holds something to work with. Round it with `rounded-2xl`, and leave out border and shadow. A card inside a card is one too many.
 
+**A page as high as the window**, where a list and what is open scroll by themselves, or a line stays at the bottom: leave out `PageFrame` and `ListDetail` and write the frame as the `detail` start does.
+
+```tsx
+<div className="flex h-dvh flex-col">
+  <AppTitleRow title={t.name} />
+  <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] md:grid-cols-[20rem_1fr]">
+    <nav className="overflow-y-auto bg-surface p-4">…</nav>
+    <main className="flex min-h-0 min-w-0 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">…</div>
+      <div className="border-t p-4">…</div>
+    </main>
+  </div>
+</div>
+```
+
 **The mark in front of a record.** A figure, a day, a letter, a small drawing, as a block of its own, 56 to 72 px: `flex w-16 shrink-0 flex-col items-center rounded-xl bg-surface py-2`, in it one line `text-2xl font-semibold tabular-nums leading-none` and at most two of `text-xs`, over and under it. The same icon in front of every row says nothing.
 
 **A drawing, where it tells records apart.** A component in `ui/art.tsx` that takes the record and draws it: small in the list, larger where the record is open. `compositions/list-and-detail.tsx` and `compositions/lead.tsx` each hold one. Before you draw, name the field that makes two of them look different at 56 px. If there is none, or if only a detail changes, draw nothing: a list with the same picture on each row is worse than one without.
