@@ -37,22 +37,15 @@ In the work, not above it. Take one, two at most:
 
 **The face of the letters** is the app's own for nearly every app, in `font-semibold` or `font-bold` where it is large. `font-serif` belongs to what is read or was printed: a letter, a story, a poem. `font-mono` belongs to codes and numbers that are compared digit by digit.
 
-## Work in sight
+## What anybody can check
 
-People choose an app by what they can do and see on its first view, before they press anything. `look.mjs` measures it and names what is wrong.
+Where things stand on the page is yours to decide. These hold for every page, and `look.mjs` measures most of them.
 
-- **At 1280 × 800 the work begins in the upper 330 px**, on a phone in the upper half: rows, a chart, fields, the text one came to read. A chart is seen whole.
-- **The whole width works.** A form or a list of facts that ends early has the next useful thing under it, such as what was entered last. Two things that belong together stand beside each other.
-- **What is entered every day stands open on the page**, beside what it leads to: on a desktop next to each other, on a phone first. It is large enough for what goes into it, and **the filled button that sends it stands right under its last field**, never in the title row. The fields hold today, the last choice, the usual value. Short fields have their label beside them (`<Field orientation="horizontal">`), so that on a phone the button and the beginning of the answer are still in view. A dialog is for what is entered once in a while.
-- **It opens on what waits for this person** (this month, still open, next), not on everything.
-- **Up to six choices for a filter stand there as words with their counts** (`ToggleGroup`), one press each. A menu is for more. On a phone they take one line and slide sideways.
-- **Rows are as low as their words.** Five whole rows at 1280 × 800 and three on a phone are the least. The facts of a row stand in one line with room between them (`flex flex-wrap gap-x-4`), not one under the other; sums stand at the end in a column of their own, `text-end tabular-nums`, at the same place in each row.
-- **The one or two things done to a record are buttons in its row, an icon with its word, without a fill.** Where rows are ticked and dealt with together, or are pressed to open them, they need none. "…" holds only the rest, the bin never stands alone in each row.
-- **A row is recognised without opening it**: its own first words on two lines rather than one cut off, when it was, how it stands, how many. What is the same in every row is said once, above: under a filter "open" no row says that it is open.
-- **What is open begins with itself.** On a phone its name takes two lines at most, with no picture beside it, and what one came to read or do is seen under it.
-- **A state is called what the person calls it.** A thing that is still to come isn't "in progress".
-- **Examples are marked by one quiet line at the end of the list**, not by a box above it and not by a word in each name.
-- **One extra at most stands over the list**, and it is one line high: a sum, a warning, or a strip of days. The others go beside the list or into the row they are about.
+- **The work is in the first view.** At 1280 × 800 it begins in the upper 330 px, on a phone in the upper half: rows, a chart, fields, the text one came to read. A chart is seen whole. Rows are as low as their words: five whole ones on a desktop, three on a phone.
+- **What the request says people do can be seen without a press**: each thing it names (add, change, cancel, find, tick, try again) has its control in sight, with a word. "…" holds only what nobody asked for. The button that sends fields stands right under the last one.
+- **Nothing is the same on every row**: no badge, no block with the same day, no picture that only stands for the kind. Say it once above, or leave it out.
+- **A row is recognised without opening it**, by its own first words and what differs. A text that somebody wrote is read whole, in the size of a text.
+- **A state is called what the person calls it.** Examples are marked by one quiet line at the end of the list.
 
 ## What you have for it
 
@@ -79,7 +72,7 @@ Everything that is no control is yours: areas, fills, large type, drawings. Clas
 
 **The mark in front of a record** tells this record from the next one, not only its kind. Cover the names and look at the marks alone: can one still say which row is which? Take the first that fits:
 
-1. The thing can be seen (a garment, a tool, a bird, a building, a face): its picture, or a drawing of it. People find it by that faster than by its name, and a page about such things without pictures looks empty.
+1. The thing can be seen (a garment, a tool, a bird, a building, a face, a picture or a file that was put in): its own picture, made small, or a drawing of it. People find it by that faster than by its name, and a page about such things without pictures looks empty.
 2. People look for it by a day, a number or a place: that, large. A day only where the days differ and the day is what one looks for; else the date is a word in the line under the name.
 3. Neither: no mark. The name begins the row, and the kind is a small colored icon or a word. A letter or the same block on several rows says nothing.
 
@@ -102,7 +95,5 @@ After the faults are repaired, open `wide.png` and `phone.png` again, put your n
 1. Cover the title and the words. Can one still say what the app is for, or could it be any app?
 2. What is seen first? Is it what the person came for?
 3. Where is it empty without a reason, and where are five things equally loud?
-4. What can only be done or seen after a press, though it is done every day? Which of the five small things from the note are missing?
+4. What can only be done, found or seen after a press, though it is done every day? Which of the five small things from the note are missing?
 5. Would you choose this page over the best app you know for this? What does that one do better on this very view?
-
-Then repair the two weakest answers, not the ten easiest, and look once more.
