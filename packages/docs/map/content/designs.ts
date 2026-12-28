@@ -94,8 +94,8 @@ export const designs: MapNodeInput[] = [
     t("中途改的设置，下一段上下文才生效。", "A change made midway waits for the next context."),
     {
       more: t(
-        "模型服务商会缓存请求里和上次相同的开头，便宜得多。工具定义和系统提示词排在最前面，所以在一段上下文里它们从不改动。\n\n实测同样两个任务的 10 次请求：正常情况下缓存命中 86.79%，输入费用 0.0784 美元；如果每次请求都刷新开头的时间，命中率是 0，费用 0.3891 美元，是原来的 4.96 倍。命中率由脚本模拟。",
-        "A model provider caches the start that a request shares with the one before, at a much lower price. Tool definitions and the system prompt come first, so they stay the same within a context.\n\nMeasured on 10 requests for the same two tasks: normally 86.79% of the input is read from the cache and the input costs $0.0784. With a clock refreshed at the start of every request nothing is, and it costs $0.3891, 4.96 times as much. The cache was simulated.",
+        "模型服务商会缓存请求里和上次相同的开头，便宜得多。工具定义和系统提示词排在最前面，所以在一段上下文里它们从不改动。\n\n实测同样两个任务的 10 次请求：正常情况下缓存命中 86.79%，输入费用 0.0784 美元；如果每次请求都刷新开头的时间，命中率是 0，费用 0.3891 美元，是原来的 4.96 倍。缓存由脚本模拟，费用按 Claude Sonnet 4.6 的公开价格估算。",
+        "A model provider caches the start that a request shares with the one before, at a much lower price. Tool definitions and the system prompt come first, so they stay the same within a context.\n\nMeasured on 10 requests for the same two tasks: normally 86.79% of the input is read from the cache and the input costs $0.0784. With a clock refreshed at the start of every request nothing is, and it costs $0.3891, 4.96 times as much. The cache was simulated and the cost estimated from the list prices of Claude Sonnet 4.6.",
       ),
       code: [
         at("packages/core/src/engine/context-engine.ts", "一段上下文", "One context"),
@@ -107,7 +107,7 @@ export const designs: MapNodeInput[] = [
   design(
     "subagents",
     t("大活分出去，主对话只收结论", "Hand off big work, get back the answer"),
-    t("子 Agent 用自己的上下文，在后台做。", "A subagent has its own context and works behind."),
+    t("子 Agent 用自己的上下文，在后台做。", "A subagent works in a context of its own."),
     {
       more: t(
         "子 Agent 读过的文件、跑过的命令都留在它自己的对话里，主对话只多出一段结论。它在后台做的时候，主 Agent 可以接着做别的；要追问，就在原来的子 Agent 上接着聊。",
