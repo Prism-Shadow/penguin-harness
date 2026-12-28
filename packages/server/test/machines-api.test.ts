@@ -193,7 +193,7 @@ function effects(over: Partial<MachinesEffects> = {}): Partial<MachinesEffects> 
     resolvePlan: () => ({ baseVersion: "9.9.9", harness: null, hmrDir: null, version: "9.9.9" }),
     // The images are laid from the server's own push seam, as the assembly binds it.
     writeBuild: writePushedBuild,
-    now: () => new Date("2026-08-24T12:00:00.000Z"),
+    clock: { now: () => new Date("2026-08-24T12:00:00.000Z") },
     startServer: async () => ({ ok: true }),
     stopServer: async () => ({ ok: true as const }),
     upgrade: async () => ({ kind: "upgraded", detail: "", persisted: true }),
@@ -2509,7 +2509,7 @@ describe("machines API", () => {
       let id: string | null = null;
       let now = "2026-08-24T12:00:00.000Z";
       await boot({
-        now: () => new Date(now),
+        clock: { now: () => new Date(now) },
         probe: async () => ({ state: { kind: "running", port: 7364, pid: 1 }, machineId: id }),
       });
       await admin.post("/api/projects/default_project/machines/ssh:nas/install");
@@ -2859,7 +2859,7 @@ describe("machines API", () => {
       let holds = 0;
       let clock = new Date("2026-08-24T12:00:00.000Z");
       await boot({
-        now: () => clock,
+        clock: { now: () => clock },
         hold: async () => {
           holds += 1;
           return { ok: false, detail: "Connection refused" };
@@ -3007,7 +3007,7 @@ describe("machines API", () => {
       let holds = 0;
       let clock = new Date("2026-08-24T12:00:00.000Z");
       await boot({
-        now: () => clock,
+        clock: { now: () => clock },
         watchSessions: watch,
         hold: async (target) => {
           holds += 1;
@@ -3044,7 +3044,7 @@ describe("machines API", () => {
     it("three failures in a row run the connection check, and its answer is the explanation", async () => {
       let clock = new Date("2026-08-24T12:00:00.000Z");
       await boot({
-        now: () => clock,
+        clock: { now: () => clock },
         hold: async () => ({
           ok: false,
           detail: "ssh: connect to host nas port 22: Connection refused",
@@ -3168,7 +3168,7 @@ describe("machines API", () => {
       let signedInWithPassword = false;
       let accepts = false;
       await boot({
-        now: () => clock,
+        clock: { now: () => clock },
         passwordSignIn: async () => ({ ok: true, detached: false }),
         readConfig: () =>
           "# Added by PenguinHarness on 2026-08-01T00:00:00.000Z\nHost nas\n  HostName 10.0.0.2\n",
@@ -3227,7 +3227,7 @@ describe("machines API", () => {
       const far = { said: REFUSED as string | null, probes: 0, hold: null as Promise<void> | null };
       await boot({
         ...over,
-        now,
+        clock: { now },
         probe: async (target) => {
           far.probes += 1;
           const cut = new Promise<void>((resolve) =>
