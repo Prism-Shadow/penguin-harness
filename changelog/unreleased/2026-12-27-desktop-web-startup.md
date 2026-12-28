@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** fix
 - **Scope:** `desktop`, `web`, `server`, `hmr`, `plugin`
+- **PR:** [#2567](https://github.com/Prism-Shadow/penguin-harness/pull/2567)
 
 [中文版](2026-12-27-desktop-web-startup.zh.md)
 
