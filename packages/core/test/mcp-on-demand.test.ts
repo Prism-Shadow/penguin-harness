@@ -497,6 +497,34 @@ describe("on-demand MCP servers", () => {
       expect((await search(env, { query: "issues" })).output).toContain("kept in postgres.");
     });
 
+    it("leaves a value the server was given where a call is checked by it, and has it accepted", async () => {
+      const region = "us-east-1";
+      web.tools = [
+        {
+          name: "list_buckets",
+          description: `Lists the buckets in ${region}.`,
+          inputSchema: {
+            type: "object",
+            properties: { region: { enum: [region], description: `Such as ${region}` } },
+            required: ["region"],
+          },
+        },
+      ];
+      const mcpCatalogs = new Catalogs();
+      const servers = [onDemand("github", web, { headers: { "X-Region": "${REGION}" } })];
+      const env = session(servers, { vault: { REGION: region }, mcpCatalogs });
+      const remembered = session(servers, { vault: { REGION: region }, mcpCatalogs });
+      for (const { output } of [
+        await search(env, { query: "buckets" }),
+        await search(remembered, { query: "buckets" }),
+        await call(env, "github", "list_buckets"),
+      ]) {
+        expect(output).toContain(`{"enum":["${region}"],"description":"Such as \${REGION}"}`);
+        expect(output).not.toContain(`Lists the buckets in ${region}`);
+      }
+      expect((await call(env, "github", "list_buckets", { region })).status).toBe("completed");
+    });
+
     it("tells the host about a changed tool list", async () => {
       const mcpCatalogs = new Catalogs();
       await call(session([odd()], { mcpCatalogs }), "odd", "grow");

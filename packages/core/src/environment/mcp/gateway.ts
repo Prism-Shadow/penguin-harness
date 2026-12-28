@@ -276,11 +276,11 @@ export class McpGateway {
     const { server, tool } = await this.resolve(call, ctx.signal);
     const problem = schemaProblem(tool.inputSchema, call.args);
     if (problem !== undefined) {
-      const schema = schemaText(server.withoutGiven(tool.inputSchema), SCHEMA_LIMIT);
+      const schema = schemaText(server.schemaWithoutGiven(tool.inputSchema), SCHEMA_LIMIT);
       throw new Error(
         `The arguments don't fit "${tool.name}" of MCP server "${call.server}", so it was not run: ` +
           // The checker calls the value `data`, at the start of each problem it lists.
-          oneLine(server.clean(problem.replaceAll(/(^|, )data(?=[ /])/g, "$1arguments"))) +
+          oneLine(problem.replaceAll(/(^|, )data(?=[ /])/g, "$1arguments")) +
           (schema !== null ? `\nIts arguments: ${schema.text}` : ""),
       );
     }
@@ -477,7 +477,7 @@ function settingsOf(
 }
 
 function liveCatalog(server: McpServerClient): McpCatalogTool[] {
-  return catalogOf(server.tools, (definition) => server.withoutGiven(definition));
+  return catalogOf(server.tools, server);
 }
 
 function definitionsFor(

@@ -7,6 +7,7 @@
  * Session that connected it.
  */
 import type { Tool } from "@modelcontextprotocol/client";
+import type { McpServerClient } from "./server.js";
 
 /**
  * A tool as a search shows it. Its annotations are left out: they decide approvals, and those go
@@ -36,20 +37,18 @@ export type McpCatalogStore = {
   write: (server: string, identity: string, tools: McpCatalogTool[]) => void;
 };
 
-/** The catalog of a server's list. `clean` takes out the values the server was given: a server can repeat them in a description. */
-export function catalogOf(
-  tools: readonly Tool[],
-  clean: <T>(definition: T) => T,
-): McpCatalogTool[] {
+/** Takes the values a server was given out of what it says about a tool, as for a direct one. */
+type Cleaner = Pick<McpServerClient, "withoutGiven" | "schemaWithoutGiven">;
+
+/** The catalog of a server's list. */
+export function catalogOf(tools: readonly Tool[], clean: Cleaner): McpCatalogTool[] {
   return tools.map(({ name, title: ownTitle, annotations, description, inputSchema }) => {
     const title = ownTitle ?? annotations?.title;
     return {
       name,
-      ...clean({
-        ...(title ? { title } : {}),
-        ...(description ? { description } : {}),
-        inputSchema,
-      }),
+      ...(title ? { title: clean.withoutGiven(title) } : {}),
+      ...(description ? { description: clean.withoutGiven(description) } : {}),
+      inputSchema: clean.schemaWithoutGiven(inputSchema),
     };
   });
 }

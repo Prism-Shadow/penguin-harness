@@ -64,6 +64,7 @@ export function directTools(
     }
     seen.add(name);
     const { timeoutMs, maxOutputLength } = server.settings;
+    const told = tool.description ?? tool.title;
     out.push({
       listed: tool,
       tool: {
@@ -71,9 +72,10 @@ export function directTools(
         definition: {
           name,
           description:
-            server.withoutGiven(tool.description ?? tool.title) ??
-            `MCP tool "${tool.name}" on server "${server.name}".`,
-          parameters: server.withoutGiven(tool.inputSchema) as Record<string, unknown>,
+            told !== undefined
+              ? server.withoutGiven(told)
+              : `MCP tool "${tool.name}" on server "${server.name}".`,
+          parameters: server.schemaWithoutGiven(tool.inputSchema) as Record<string, unknown>,
           permission: mcpToolPermission(server.settings, tool),
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
           ...(maxOutputLength !== undefined ? { maxOutputLength } : {}),

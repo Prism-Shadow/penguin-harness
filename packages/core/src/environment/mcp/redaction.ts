@@ -60,17 +60,44 @@ export function redactResult(text: string, given: readonly GivenValue[]): string
   );
 }
 
-/** `data` with every string value in it cleaned as a result is; `data` itself when there was nothing to clean. */
-export function redactStrings<T>(data: T, given: readonly GivenValue[]): T {
-  const clean = (value: unknown): unknown => {
-    if (typeof value === "string") return redactResult(value, given);
-    if (value === null || typeof value !== "object") return value;
-    const before = Object.entries(value);
-    const after = before.map(([key, item]) => [key, clean(item)] as const);
-    if (after.every(([, item], index) => item === before[index]![1])) return value;
-    return Array.isArray(value) ? after.map(([, item]) => item) : Object.fromEntries(after);
-  };
-  return clean(data) as T;
+/** The keywords of a JSON Schema that only tell a reader something. */
+const TELLING = new Set(["description", "title", "$comment", "default", "examples"]);
+/** Those that hold schemas under names of the server's own, which may read like a keyword. */
+const NAMED = new Set([
+  "properties",
+  "patternProperties",
+  "dependentSchemas",
+  "$defs",
+  "definitions",
+]);
+/** Those that hold values, which may look like a schema. */
+const LITERAL = new Set(["enum", "const"]);
+
+/**
+ * A tool's input schema with what it tells its reader cleaned as a result is; the schema itself
+ * when there was nothing to clean. What a call is checked against stays as the server wrote it:
+ * a model that reads `${REGION}` in an `enum` can only send that, and nothing turns it back.
+ */
+export function redactSchema<T>(schema: T, given: readonly GivenValue[]): T {
+  const text = (value: unknown): unknown =>
+    typeof value === "string" ? redactResult(value, given) : mapEntries(value, text);
+  const clean = (value: unknown): unknown =>
+    mapEntries(value, (item, key) => {
+      if (Array.isArray(value)) return clean(item);
+      if (TELLING.has(key)) return text(item);
+      if (LITERAL.has(key)) return item;
+      return NAMED.has(key) ? mapEntries(item, clean) : clean(item);
+    });
+  return clean(schema) as T;
+}
+
+/** An object or array with every member replaced; the very one when no member changed, and anything else as it is. */
+function mapEntries(value: unknown, change: (item: unknown, key: string) => unknown): unknown {
+  if (value === null || typeof value !== "object") return value;
+  const before = Object.entries(value);
+  const after = before.map(([key, item]) => [key, change(item, key)] as const);
+  if (after.every(([, item], index) => item === before[index]![1])) return value;
+  return Array.isArray(value) ? after.map(([, item]) => item) : Object.fromEntries(after);
 }
 
 /**
