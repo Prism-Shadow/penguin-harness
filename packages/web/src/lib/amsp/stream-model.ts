@@ -62,6 +62,7 @@ import {
   isImageFileReference,
   isModelMessage,
   isPartialPayload,
+  isTaskBegin,
   isTaskRecord,
   normalizeSessionSource,
   taskRunState,
@@ -97,6 +98,8 @@ import {
   seedPriorStats,
   trackMainUsage,
   trackSubagentUsage,
+  beginPriorWork,
+  endPriorWork,
   type TaskStats,
   type TaskStatsTracker,
 } from "./task-stats";
@@ -794,7 +797,7 @@ export interface StreamModel {
    * The latest timestamp seen among this round's messages. Two readers:
    *   - the **fallback for the round's end**, used only for a degenerate
    *     round that has no request_end at all (interrupted before its first
-   *     Request even ran) — the normal round-end is taken from taskLastReqEndMs;
+   *     Request even ran) — the normal round-end is taken from taskWorkEndMs;
    *   - the floor under the anchor pushMessages back-dates taskStartLocalMs
    *     to, for a round still open when a history rebuild ends. That reader
    *     fires for every such round, degenerate or not, but only decides the
@@ -817,9 +820,12 @@ export interface StreamModel {
    * So no compaction wall-clock addition/subtraction is needed at all —
    * just take the span directly (history rebuild and live share the same
    * convention, consistent before and after a refresh).
-   * null = this round has no request_end yet (a degenerate round, falls back to taskLastTsMs).
+   * An abort that cut the round short ends it later than that: work went on until then, often a
+   * command its last Request had asked for. The abort a restarted server writes does not
+   * count, being stamped when the round was found (see pushMessage).
+   * null = this round has no such record yet (a degenerate round, falls back to taskLastTsMs).
    */
-  taskLastReqEndMs: number | null;
+  taskWorkEndMs: number | null;
   /**
    * Whether the turn that ran most recently produced tool outputs — the same
    * question the engine asks to tell a mid-Task compaction from a wrap-up one
@@ -889,7 +895,7 @@ function newModel(
     taskStartLocalMs: 0,
     taskFirstTsMs: 0,
     taskLastTsMs: 0,
-    taskLastReqEndMs: null,
+    taskWorkEndMs: null,
     turnToolOutputs: false,
     reopenTaskAtSteering: false,
     runEnded: false,
@@ -1020,8 +1026,11 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     // A Retry's first request opens its Task here, before anything is timed against the
     // cut-short one — the same point a Prompt opens its own (see StreamModel.runEnded).
     if (startsRetryRun(model, msg)) startTask(model, msg.timestamp, nowMs);
-    touchTask(model, msg.timestamp);
-    handleEvent(model, msg.payload as EventPayload, tsMs, nowMs);
+    // The abort a restarted server writes for a Task its exit cut short is stamped when it was
+    // found, not when the work stopped (mirrored by the server's scan, message-window.ts).
+    const p = msg.payload as EventPayload;
+    if (p.type !== "abort" || p.error_code !== "server_shutdown") touchTask(model, msg.timestamp);
+    handleEvent(model, p, tsMs, nowMs);
     advanceLastTs(model, msg.timestamp);
     return;
   }
@@ -1257,7 +1266,7 @@ export function findToolCard(
 
 /**
  * Advance this round's "latest timestamp seen among its messages" — the
- * **fallback for the round's end** (see taskLastReqEndMs: the normal
+ * **fallback for the round's end** (see taskWorkEndMs: the normal
  * round-end is set by request_end, and this only guarantees a usable
  * upper bound for a degenerate round with no request_end at all,
  * interrupted before its first Request even ran), and the floor under the
@@ -1307,7 +1316,7 @@ function startTask(model: StreamModel, timestamp: string, nowMs: number): void {
   if (!model.nested && Number.isFinite(ts)) model.workClock.offsetMs = nowMs - ts;
   model.taskFirstTsMs = Number.isFinite(ts) ? ts : nowMs;
   model.taskLastTsMs = model.taskFirstTsMs;
-  model.taskLastReqEndMs = null;
+  model.taskWorkEndMs = null;
   // Usage outside this Task's boundary (e.g. a manual compaction) shouldn't be mistakenly counted into this Task's delta.
   resetTaskCounters(model.stats);
 }
@@ -1317,14 +1326,14 @@ function finalizeOpenTask(model: StreamModel): void {
   model.taskOpen = false;
   // No more tool output will arrive once a Task is finalized: close cards still "executing" and stop their LiveDuration.
   closeExecutingToolCards(model);
-  // This round's duration = this round's last non-compaction request_end −
-  // the first message. The round's end is exactly the last Request's
+  // This round's duration = this round's last non-compaction request_end (or
+  // the abort that cut it short) − the first message. The round's end is exactly the last Request's
   // finish: compaction **mid-round** sits within the span and is naturally
   // counted in (which is correct — it did occupy this round's wall-clock
   // time), while compaction **after the round ends** sits outside the span
   // and is naturally excluded — no compaction wall-clock addition/subtraction
   // is needed at all, and history rebuild and live share the same
-  // convention, consistent before and after a refresh (see taskLastReqEndMs).
+  // convention, consistent before and after a refresh (see taskWorkEndMs).
   //
   // Trace timestamps are the ONLY source here — the local clock is never
   // consulted, so a round settles to the same number whether it was watched
@@ -1335,8 +1344,9 @@ function finalizeOpenTask(model: StreamModel): void {
   // the local clock instead — as this did before — only bought a number that
   // silently changed on refresh, along with idle-detection and mid-join
   // latency folded into it.
-  const endMs = model.taskLastReqEndMs ?? model.taskLastTsMs;
+  const endMs = model.taskWorkEndMs ?? model.taskLastTsMs;
   const elapsed = Math.max(0, endMs - model.taskFirstTsMs);
+  if (elapsed > 0) model.stats.workSpans.push([model.taskFirstTsMs, endMs]);
   if (model.taskOutcome) {
     for (let i = model.items.length - 1; i >= 0; i--) {
       const item = model.items[i]!;
@@ -2062,6 +2072,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       if (typeof p.error_message === "string") item.errorMessage = p.error_message;
       if (p.reason != null) item.reason = p.reason;
       model.items.push(item);
+      if (tsMs !== undefined && p.error_code !== "server_shutdown") model.taskWorkEndMs = tsMs;
       // The stop ended the run with its turn held: a Retry's first request opens a new Task.
       model.runEnded = true;
       model.taskOutcome = "stopped";
@@ -2289,7 +2300,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // completed one), and a call it cut short will never run.
       markRequestTexts(model, p.status === "completed");
       settleCutShortCalls(model, p.status === "completed");
-      // This is now the round's end (so far): update taskLastReqEndMs, with
+      // This is now the round's end (so far): update taskWorkEndMs, with
       // the duration taken as "it − the first message". This also settles
       // compaction's Token attribution — reaching this point means a
       // pending compaction is followed by this round's normal Request (a
@@ -2298,7 +2309,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // and is settled into this round's cost. After a finalization
       // compaction / manual /compact, there's no more Request in this
       // round, so the pending compaction usage never reaches this step and is discarded at finalization (not counted into this round).
-      if (tsMs !== undefined) model.taskLastReqEndMs = tsMs;
+      if (tsMs !== undefined) model.taskWorkEndMs = tsMs;
       commitPendingCompaction(model.stats);
       // Whether this end ended the run: a fatal, or a retryable the ladder gave up on (no
       // retry_in_ms; `0` is an immediate retry). A request after it opens a new Task.
@@ -2638,13 +2649,30 @@ function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
 function noteTaskRecord(model: StreamModel, msg: AmspRecord): void {
   let target: StreamModel | undefined = model;
   for (const hop of msg.origin ?? []) {
-    if (target.detachedChildren.has(hop)) return;
-    target = target.subagents.get(hop);
-    if (target === undefined) return;
+    if (target?.detachedChildren.has(hop)) return;
+    target = target?.subagents.get(hop);
   }
+  if (msg.origin?.length) noteWorkOutsideWindow(model, target, msg);
+  if (target === undefined) return;
   // Filed as the Session's own record, as routeNested hands a child its records.
   const { origin: _origin, ...own } = msg;
   target.taskRecords.push(own);
+}
+
+/**
+ * The elapsed time of a subagent the window does not hold (session-work.ts): one with no model
+ * here starts counting with its `task_begin`, and one that counts is settled by its `task_end`.
+ */
+function noteWorkOutsideWindow(
+  model: StreamModel,
+  sub: StreamModel | undefined,
+  msg: AmspRecord,
+): void {
+  const sessionId = msg.origin!.at(-1)!;
+  const ms = tsOf(msg.timestamp);
+  if (ms === undefined) return;
+  if (!isTaskBegin(msg)) endPriorWork(model.stats, sessionId, sub?.taskWorkEndMs ?? null, ms);
+  else if (sub === undefined) beginPriorWork(model.stats, sessionId, ms);
 }
 
 /**

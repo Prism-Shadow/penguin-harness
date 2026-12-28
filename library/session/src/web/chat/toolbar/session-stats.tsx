@@ -3,37 +3,16 @@ import { SessionElapsed, sessionElapsedSplit } from "../session-stats";
  * The header's three statistics — Tokens, cost, elapsed — as the toolbar's chip row and the
  * details card both render them.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import {
-  S,
-  bucketCostUsd,
-  humanizeDuration,
-  humanizeDurationLive,
-  humanizeTokens,
-  liveSessionElapsedMs,
-  sessionElapsedBreakdown,
-} from "@prismshadow/penguin-web/internal";
-import type {
-  BucketPricing,
-  Currency,
-  StreamModel,
-  TaskStatsTracker,
-} from "@prismshadow/penguin-web/internal";
+import { S, bucketCostUsd, humanizeTokens } from "@prismshadow/penguin-web/internal";
+import type { BucketPricing, Currency, StreamModel } from "@prismshadow/penguin-web/internal";
 
 import { advanceCostStat, type CostStatDisplay, type CostStatHold } from "../header-stats";
 
 import { modelTaskStartCount } from "../agent-topology";
 import type { SessionStreamState } from "../use-session-stream";
-
-/**
- * Elapsed value for the header statistics: while a Task runs it ticks once per second over the
- * live cumulative (settled cross-Task total + the running Task's wall clock so far, see
- * liveSessionElapsedMs); when idle no timer runs and it renders exactly the settled total.
- * Whole seconds while ticking, decimals only on the settled value — same convention as
- * LiveDuration on running tool/thinking cards.
- */
 
 /** The header's three statistics — the chip row and the info dropdown render these verbatim. */
 export interface HeaderStats {
@@ -59,7 +38,8 @@ export interface HeaderStats {
  *     documented in header-stats.ts). The live estimate applies the main Model's pricing to
  *     all of the open Task's buckets (subagents may run on different models), so it can be
  *     slightly off mid-task; usage fetches reconcile it to the server-recorded value;
- *   - Elapsed: ticking cumulative while running, settled cumulative when idle (SessionElapsed).
+ *   - Elapsed: the time work was going on, subagents included, ticking while any of it does
+ *     (SessionElapsed).
  */
 export function headerStats(model: StreamModel, cost: CostStatDisplay): HeaderStats {
   const stats = model.stats;
@@ -67,18 +47,8 @@ export function headerStats(model: StreamModel, cost: CostStatDisplay): HeaderSt
     tokensText: humanizeTokens(stats.sessionTotal + stats.subagentTotal),
     costText: cost.costText,
     costUncosted: cost.costUncosted,
-    elapsedNode: (
-      <SessionElapsed
-        stats={stats}
-        taskOpen={model.taskOpen}
-        taskStartLocalMs={model.taskStartLocalMs}
-      />
-    ),
-    elapsedSplit: sessionElapsedSplit({
-      stats,
-      taskOpen: model.taskOpen,
-      taskStartLocalMs: model.taskStartLocalMs,
-    }),
+    elapsedNode: <SessionElapsed model={model} />,
+    elapsedSplit: sessionElapsedSplit(model),
   };
 }
 

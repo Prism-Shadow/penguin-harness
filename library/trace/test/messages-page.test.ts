@@ -193,6 +193,7 @@ describe("messages windowed reads", () => {
       toolMs: 0,
       sessionTokens: 0,
       contextTokens: 0,
+      work: { from: 0, ms: 0, spans: [], running: [] },
     });
 
     // Windows tile the transcript exactly: concatenated they equal the full read.
@@ -726,6 +727,7 @@ describe("messages windowed reads", () => {
         toolMs: 0,
         sessionTokens: 0,
         contextTokens: 0,
+        work: { from: 0, ms: 0, spans: [], running: [] },
       },
     });
     await writeTraceFile(root, P, A, "2026-07-20", S, 1, [

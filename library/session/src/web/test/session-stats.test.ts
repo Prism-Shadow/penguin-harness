@@ -9,6 +9,8 @@
  * - Total Tokens keeps the cache hit rate inline, in parentheses before its "?".
  * - Before a usage fetch has applied, Total Tokens is the bare total: no rate, no "?".
  * - Given a session that has not run (no API or tool time yet), Elapsed is the bare time.
+ * - Given subagents that worked while the conversation was idle, what Elapsed opens names that
+ *   time and its share; given none, it names the model API and tool time alone.
  * - The token breakdown names cached input, uncached input and output, each with its Tokens and
  *   its share of the total they make up.
  */
@@ -19,7 +21,7 @@ import { DEFAULT_UI_STRINGS } from "@prismshadow/penguin-ui";
 import {
   TokenPartsRows,
   type UsageParts,
-  createTaskStatsTracker,
+  createStreamModel,
   S,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -39,11 +41,12 @@ const USAGE: UsageParts = { cacheRead: 20_700_000, cacheWrite: 600_000, output: 
 
 /** A settled session: 440m56s elapsed, with the model API and tool time measured inside it. */
 function ranSession(api: { llmMs: number; toolMs: number }) {
-  const stats = createTaskStatsTracker();
-  stats.sessionElapsedMs = 26_456_000;
-  stats.sessionLlmMs = api.llmMs;
-  stats.sessionToolMs = api.toolMs;
-  return { stats, taskOpen: false, taskStartLocalMs: 0 };
+  const model = createStreamModel();
+  model.stats.sessionElapsedMs = 26_456_000;
+  model.stats.workSpans = [[1_000_000, 27_456_000]];
+  model.stats.sessionLlmMs = api.llmMs;
+  model.stats.sessionToolMs = api.toolMs;
+  return model;
 }
 
 function list(opts: {
@@ -65,7 +68,7 @@ function list(opts: {
               parts: { cacheRead: 1.2, cacheWrite: 1.5, output: 0.5 },
             },
       currency: "USD",
-      elapsed: createElement(SessionElapsed, source),
+      elapsed: createElement(SessionElapsed, { model: source }),
       elapsedSplit: sessionElapsedSplit(source),
     }),
   );
@@ -112,6 +115,33 @@ describe("the details card's statistics", () => {
 
     expect(seenText(elapsed!)).toBe(`${S.chat.statElapsed} 440m56s`);
     expect(hintsIn(elapsed!)).toEqual([]);
+  });
+});
+
+describe("the elapsed breakdown", () => {
+  const cellsOf = (source: ReturnType<typeof ranSession>): string[] =>
+    elementsOf(
+      readMarkup(renderToStaticMarkup(createElement("div", null, sessionElapsedSplit(source)))),
+    )
+      .filter((e) => e.tag === "dt" || e.tag === "dd")
+      .map(seenText);
+
+  it("names the time only subagents worked, when there was any", () => {
+    const source = ranSession({ llmMs: 13_228_000, toolMs: 0 });
+    expect(cellsOf(source)).toEqual([
+      S.chat.statApiTime,
+      "220m28s",
+      "(50%)",
+      S.chat.statToolTime,
+      "0ms",
+      "(0%)",
+    ]);
+
+    // Idle for 1000 s, then a subagent alone for as long again as the conversation worked.
+    source.stats.priorWork.spans = [[28_456_000, 54_912_000]];
+    const cells = cellsOf(source);
+    expect(cells.slice(-3)).toEqual([S.chat.statSubagentsOnly, "440m56s", "(50%)"]);
+    expect(cells[2]).toBe("(25%)");
   });
 });
 

@@ -8,7 +8,7 @@
  * reading of its own, not a part of the total — and puts its three usage parts behind the "?";
  * Cost puts its priced parts there, Elapsed its model API and tool components.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { CostParts } from "@prismshadow/penguin-server/api";
 import {
@@ -21,57 +21,76 @@ import {
   formatPercent,
   humanizeDuration,
   humanizeDurationLive,
-  liveSessionElapsedMs,
   sessionElapsedBreakdown,
+  sessionWork,
+  sessionWorking,
 } from "@prismshadow/penguin-web/internal";
-import type { Currency, TaskStatsTracker, UsageParts } from "@prismshadow/penguin-web/internal";
+import type { Currency, StreamModel, UsageParts } from "@prismshadow/penguin-web/internal";
 
-interface ElapsedSource {
-  stats: TaskStatsTracker;
-  taskOpen: boolean;
-  taskStartLocalMs: number;
-}
+/** Below this the time subagents worked alone is the lag of closing records, not work to report. */
+const SUBAGENTS_ONLY_MIN_MS = 1000;
 
 /**
- * The Session's elapsed time in ms: while a Task runs it ticks once per second over the live
- * cumulative (settled cross-Task total + the running Task's wall clock so far, see
- * liveSessionElapsedMs); when idle no timer runs and it is exactly the settled total.
+ * The time work was going on in the conversation (session-work.ts): while it or any subagent of
+ * its runs it ticks as each second of it is full; when idle no timer runs and it is the settled figure.
  */
-function useSessionElapsedMs({ stats, taskOpen, taskStartLocalMs }: ElapsedSource): number {
+function useSessionWork(model: StreamModel) {
+  const working = sessionWorking(model);
   const [now, setNow] = useState(() => Date.now());
+  const latest = useRef(model);
+  latest.current = model;
   useEffect(() => {
-    if (!taskOpen) return;
+    if (!working) return;
     // Load-bearing, not redundant: `now` still holds whatever the state last saw (mount time,
-    // or the final tick of a previous Task), and the first interval callback is a full second
+    // or the final tick of a previous Task), and the first timer can be a full second
     // away. The first live render after a Task starts must not compute from that stale clock,
     // so re-anchor immediately on entering the running state.
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [taskOpen]);
-  return taskOpen
-    ? liveSessionElapsedMs(stats, taskOpen, taskStartLocalMs, now)
-    : stats.sessionElapsedMs;
+    let id: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      id = setTimeout(tick, 1000 - (sessionWork(latest.current, at).totalMs % 1000));
+    };
+    tick();
+    return () => clearTimeout(id);
+  }, [working]);
+  return { ...sessionWork(model, now), working };
 }
 
 /**
  * Elapsed value for the header statistics. Whole seconds while ticking, decimals only on the
  * settled value — same convention as LiveDuration on running tool/thinking cards.
  */
-export function SessionElapsed(source: ElapsedSource) {
-  const ms = useSessionElapsedMs(source);
-  return <>{source.taskOpen ? humanizeDurationLive(ms) : humanizeDuration(ms)}</>;
+export function SessionElapsed({ model }: { model: StreamModel }) {
+  const { totalMs, working } = useSessionWork(model);
+  return <>{working ? humanizeDurationLive(totalMs) : humanizeDuration(totalMs)}</>;
 }
 
 /**
- * The elapsed total's model API time and tool wall time, each with its share of the total as it
- * ticks. Unlike the total they do not tick: each advances as a Request or tool closes, so mid-turn
- * they trail it (see sessionElapsedBreakdown).
+ * The elapsed total's model API time and tool wall time, and the time only subagents worked, each
+ * with its share of the total as it ticks. The first two do not tick: each advances as a Request
+ * or tool closes, so mid-turn they trail it (see sessionElapsedBreakdown).
  */
-function SessionElapsedSplit(source: ElapsedSource) {
-  const totalMs = useSessionElapsedMs(source);
-  const { apiMs, toolMs } = sessionElapsedBreakdown(source.stats);
-  return <ElapsedSplitRows apiMs={apiMs} toolMs={toolMs} totalMs={totalMs} />;
+function SessionElapsedSplit({ model }: { model: StreamModel }) {
+  const { totalMs, subagentsOnlyMs, working } = useSessionWork(model);
+  const { apiMs, toolMs } = sessionElapsedBreakdown(model.stats);
+  return (
+    <ElapsedSplitRows
+      apiMs={apiMs}
+      toolMs={toolMs}
+      {...(subagentsOnlyMs >= SUBAGENTS_ONLY_MIN_MS
+        ? {
+            subagentsOnly: {
+              ms: subagentsOnlyMs,
+              text: (working && !model.taskOpen ? humanizeDurationLive : humanizeDuration)(
+                subagentsOnlyMs,
+              ),
+            },
+          }
+        : {})}
+      totalMs={totalMs}
+    />
+  );
 }
 
 /**
@@ -80,10 +99,10 @@ function SessionElapsedSplit(source: ElapsedSource) {
  * component that is genuinely zero beside a non-zero one still shows — "no tool time" is worth
  * reading.
  */
-export function sessionElapsedSplit(source: ElapsedSource): ReactNode | null {
-  const { apiMs, toolMs } = sessionElapsedBreakdown(source.stats);
+export function sessionElapsedSplit(model: StreamModel): ReactNode | null {
+  const { apiMs, toolMs } = sessionElapsedBreakdown(model.stats);
   if (apiMs <= 0 && toolMs <= 0) return null;
-  return <SessionElapsedSplit {...source} />;
+  return <SessionElapsedSplit model={model} />;
 }
 
 /** The details card's statistics, one total per bullet. */

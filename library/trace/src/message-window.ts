@@ -44,9 +44,12 @@
  *
  * Scan state is carried across shards (a Task can span a rotation). Cached per-shard
  * prefix records (trace_files.page_stats) persist the carry so old shards are read at
- * most once ever; bump CACHE_VERSION whenever any rule in this file changes.
+ * most once ever; bump CACHE_VERSION whenever any rule in this file changes. A record also
+ * names the subagent Traces it counted and their sizes: one that has grown since (the subagent
+ * was still running, or was sent on) voids it. Version 6 has the time work was going on
+ * (`totals.work`) and those sizes.
  */
-import { isTaskRecord, parseUserSteeringText } from "@prismshadow/penguin-core";
+import { isTaskRecord, parseUserSteeringText, taskRunState } from "@prismshadow/penguin-core";
 import {
   parseBackgroundTaskDoneMessage,
   parseHandoffMessage,
@@ -54,10 +57,11 @@ import {
   parseModelSwitchMessage,
 } from "@prismshadow/amsp/markers";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import type { MessageCursor, WindowPriorStats } from "./trace.js";
+import { addRunning, addSpans, foldWork, noWork } from "./work-spans.js";
+import type { MessageCursor, WindowPriorStats, WorkBefore } from "./trace.js";
 
 /** Bump when any counting/boundary rule changes: cached page_stats records with an older version are recomputed. */
-export const CACHE_VERSION = 5;
+export const CACHE_VERSION = 7;
 
 /** Open-Task bookkeeping carried across messages (mirrors StreamModel.task* fields). */
 interface TaskCarry {
@@ -65,8 +69,10 @@ interface TaskCarry {
   /** Task first/latest message timestamps (ms; the degenerate-round elapsed fallback). */
   firstTsMs: number;
   lastTsMs: number;
-  /** Last non-compaction request_end (ms); the Task's true end when present. */
-  lastReqEndMs: number | null;
+  /** Last non-compaction request_end or the abort that cut the Task short (ms); its true end when present (mirrors StreamModel.taskWorkEndMs). */
+  workEndMs: number | null;
+  /** The run ended short of its answer, so the next request is a Retry's and opens a Task of its own (mirrors StreamModel.runEnded). */
+  runEnded: boolean;
   /** Whether this Task saw main usage / non-blank assistant text — decides whether a stats row would be emitted at its close (which breaks a user-item run). */
   sawUsage: boolean;
   sawReply: boolean;
@@ -147,12 +153,14 @@ export function initialScanState(): ScanState {
       toolMs: 0,
       sessionTokens: 0,
       contextTokens: 0,
+      work: noWork(),
     },
     task: {
       open: false,
       firstTsMs: 0,
       lastTsMs: 0,
-      lastReqEndMs: null,
+      workEndMs: null,
+      runEnded: false,
       sawUsage: false,
       sawReply: false,
       pendingCompactionUsage: false,
@@ -198,6 +206,37 @@ export interface StepCut {
 export interface ChildAggregate {
   requestTokens: number;
   maxTsMs: number | null;
+  /** When the subtree was in a Task: closed spans, disjoint, and who still is in one. */
+  spans: WorkBefore["spans"];
+  running: WorkBefore["running"];
+}
+
+/**
+ * When a subagent's subtree worked, from its raw records and what its own children add up to:
+ * its Tasks opened and closed by the scanner's rules, the last one left open while the Trace
+ * says that the subagent runs.
+ */
+export async function childWork(
+  sessionId: string,
+  raw: readonly AmspRecord[],
+  children: ReadonlyMap<string, ChildAggregate | null>,
+): Promise<Pick<ChildAggregate, "spans" | "running">> {
+  const state = initialScanState();
+  // Each Task's span is kept: they are the parent's to fold.
+  await scanMessages(
+    state,
+    raw,
+    () => {},
+    (sid) => Promise.resolve(children.get(sid) ?? null),
+    0,
+    raw.length,
+    undefined,
+    false,
+  );
+  if (state.task.open && state.task.firstTsMs > 0 && taskRunState(raw).running) {
+    addRunning(state.totals.work, [{ sessionId, since: state.task.firstTsMs }]);
+  } else finalizeScan(state);
+  return { spans: state.totals.work.spans, running: state.totals.work.running };
 }
 
 function tsMs(timestamp: string): number | null {
@@ -216,8 +255,9 @@ function finalizeTask(state: ScanState): void {
   const t = state.task;
   if (!t.open) return;
   t.open = false;
-  const endMs = t.lastReqEndMs ?? t.lastTsMs;
+  const endMs = t.workEndMs ?? t.lastTsMs;
   state.totals.elapsedMs += Math.max(0, endMs - t.firstTsMs);
+  if (t.firstTsMs > 0) addSpans(state.totals.work, [[t.firstTsMs, endMs]]);
   // The elapsed breakdown folds on the same boundary as the total (mirrors task-stats endTask).
   // Tools still open at the close never finished within this trace and contribute nothing.
   state.totals.apiMs += t.apiMs;
@@ -232,7 +272,8 @@ function startTask(state: ScanState, ms: number | null): void {
   t.open = true;
   t.firstTsMs = ms ?? 0;
   t.lastTsMs = t.firstTsMs;
-  t.lastReqEndMs = null;
+  t.workEndMs = null;
+  t.runEnded = false;
   t.sawUsage = false;
   t.sawReply = false;
   t.pendingCompactionUsage = false;
@@ -242,6 +283,11 @@ function startTask(state: ScanState, ms: number | null): void {
   t.apiMs = 0;
   t.openTools = {};
   t.toolIntervals = [];
+}
+
+/** The totals as they stand, apart from the state the scan goes on with. */
+function totalsNow(state: ScanState): WindowPriorStats {
+  return { ...state.totals, work: structuredClone(state.totals.work) };
 }
 
 /** A non-user item entered the stream: the user-item run breaks (buildOutline's lastWasUser = false). */
@@ -261,6 +307,7 @@ function onTaskStart(
   ms: number | null,
   entryEligible: boolean,
   onBoundary: (stats: WindowPriorStats) => void,
+  fold: boolean,
 ): void {
   // A stats row emitted while closing the previous Task lands BEFORE this user item and
   // breaks the item run (finalizeOpenTask inserts it ahead of the new prompt) — mirror
@@ -269,7 +316,8 @@ function onTaskStart(
   if (state.task.open && (state.task.sawUsage || state.task.sawReply)) breakRuns(state);
   const boundary = !state.runOpen;
   startTask(state, ms);
-  if (boundary) onBoundary({ ...state.totals });
+  if (fold && ms !== null) foldWork(state.totals.work, ms);
+  if (boundary) onBoundary(totalsNow(state));
   if (entryEligible) {
     if (boundary) state.totals.turns += 1;
     state.runOpen = true;
@@ -295,7 +343,8 @@ function outlineEligible(text: string, sender: string | undefined, isNotice: boo
  * resolves a subagent pointer's aggregate (may hit a per-request memo); pass null to
  * skip child reads when the caller does not need subagent totals for this span. `onStep`
  * reports the step cut points inside Tasks (see StepCut); it changes no rule, so cached
- * prefix records stay valid.
+ * prefix records stay valid. `fold`: whether the time worked before each Task is summed up as
+ * the Task opens (false keeps every span, see childWork).
  */
 export async function scanMessages(
   state: ScanState,
@@ -305,6 +354,7 @@ export async function scanMessages(
   fromOrdinal = 0,
   toOrdinal = messages.length,
   onStep?: (ordinal: number, cut: StepCut) => void,
+  fold = true,
 ): Promise<void> {
   // The Session the shard belongs to, as its head names it (an in-session switch's handoff
   // names the Session itself).
@@ -379,6 +429,7 @@ export async function scanMessages(
           ms,
           outlineEligible(text, (p as { sender?: string }).sender, notice !== null),
           (stats) => onBoundary(i, stats),
+          fold,
         );
         continue;
       }
@@ -388,7 +439,7 @@ export async function scanMessages(
           touchTask(state, ms);
           continue;
         }
-        onTaskStart(state, ms, true, (stats) => onBoundary(i, stats));
+        onTaskStart(state, ms, true, (stats) => onBoundary(i, stats), fold);
         continue;
       }
       if (p.type === "text" && p.role === "assistant" && typeof p.text === "string") {
@@ -435,8 +486,16 @@ export async function scanMessages(
     }
 
     if (msg.type === "event_msg") {
-      touchTask(state, ms);
       const t = p.type;
+      // A Retry sends the held input with no new message: its first request opens its Task
+      // (mirrors stream-model startsRetryRun). It is no window boundary.
+      if (t === "request_begin" && state.task.runEnded && !state.compactionActive) {
+        if (state.task.sawUsage || state.task.sawReply) breakRuns(state);
+        startTask(state, ms);
+      }
+      // The abort a restarted server writes for a Task its exit cut short (TraceService.
+      // sealInterruptedTask) is stamped when it was found, not when the work stopped.
+      if (t !== "abort" || p.error_code !== "server_shutdown") touchTask(state, ms);
       if (t === "compaction_begin") {
         state.compactionActive = true;
         breakRuns(state); // the compaction banner is an item
@@ -452,6 +511,8 @@ export async function scanMessages(
       }
       if (t === "abort") {
         breakRuns(state); // the interruption marker is an item
+        if (ms !== null && p.error_code !== "server_shutdown") state.task.workEndMs = ms;
+        state.task.runEnded = true;
         continue;
       }
       if (t === "request_end") {
@@ -467,7 +528,7 @@ export async function scanMessages(
           state.task.apiMs += Math.max(0, ms - reqBeginMs - reqWaitMs);
         }
         if (state.compactionActive) continue; // compaction requests render nothing
-        if (ms !== null) state.task.lastReqEndMs = ms;
+        if (ms !== null) state.task.workEndMs = ms;
         // Pending compaction usage commits at a later non-compaction request_end
         // (compaction mid-Task) — from then on the Task WILL show a stats row.
         if (state.task.pendingCompactionUsage) {
@@ -475,6 +536,8 @@ export async function scanMessages(
           state.task.pendingCompactionUsage = false;
         }
         const status = p.status;
+        state.task.runEnded =
+          status === "fatal" || (status === "retryable" && p.retry_in_ms === undefined);
         // A retryable end renders a reconnect-hint item. The legacy spellings
         // (failed/timeout/malformed) keep pre-convergence Traces rendering the same way.
         if (
@@ -509,6 +572,8 @@ export async function scanMessages(
         if (agg !== null) {
           state.totals.subagentTokens += agg.requestTokens;
           touchTask(state, agg.maxTsMs);
+          addSpans(state.totals.work, agg.spans);
+          addRunning(state.totals.work, agg.running);
         }
         continue;
       }
@@ -524,7 +589,7 @@ export async function scanMessages(
         ) {
           onStep(i, {
             stats: {
-              ...state.totals,
+              ...totalsNow(state),
               apiMs: state.totals.apiMs + state.task.apiMs,
               toolMs: state.totals.toolMs + mergedIntervalMs(state.task.toolIntervals),
             },
@@ -599,21 +664,26 @@ export function decodeCursor(raw: string): MessageCursor | null {
 export interface ShardPrefixRecord {
   v: number;
   state: ScanState;
+  /** The subagent Traces the shard's own pointers count, at any depth: Session id and files (SubtreeFact.files). */
+  children: Array<[string, string]>;
 }
 
-export function serializePrefix(state: ScanState): string {
-  return JSON.stringify({ v: CACHE_VERSION, state } satisfies ShardPrefixRecord);
+export function serializePrefix(
+  state: ScanState,
+  children: ShardPrefixRecord["children"] = [],
+): string {
+  return JSON.stringify({ v: CACHE_VERSION, state, children } satisfies ShardPrefixRecord);
 }
 
 /** Parse a cached record; null when absent, unparseable, or from another CACHE_VERSION. */
-export function deserializePrefix(raw: string | null): ScanState | null {
+export function deserializePrefix(raw: string | null): ShardPrefixRecord | null {
   if (raw === null) return null;
   try {
     const rec = JSON.parse(raw) as ShardPrefixRecord;
     if (rec.v !== CACHE_VERSION || typeof rec.state !== "object" || rec.state === null) {
       return null;
     }
-    return rec.state;
+    return rec;
   } catch {
     return null;
   }
@@ -622,7 +692,7 @@ export function deserializePrefix(raw: string | null): ScanState | null {
 /** Deep-copy a scan state (cached records must not be mutated by a later scan). */
 export function cloneScanState(state: ScanState): ScanState {
   return {
-    totals: { ...state.totals },
+    totals: totalsNow(state),
     task: { ...state.task },
     compactionActive: state.compactionActive,
     steeringOpen: state.steeringOpen,

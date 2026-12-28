@@ -326,6 +326,7 @@ export function messagesPageInfo(result: Omit<MessagesPageResult, "messages">): 
       toolMs: result.prior.toolMs,
       sessionTokens: result.prior.sessionTokens,
       contextTokens: result.prior.contextTokens,
+      work: result.prior.work,
     },
     ...(result.contextModel !== undefined ? { contextModel: result.contextModel } : {}),
     ...(result.agentState !== undefined ? { agentState: result.agentState } : {}),

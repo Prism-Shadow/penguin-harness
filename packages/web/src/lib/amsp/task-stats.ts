@@ -34,6 +34,7 @@
  */
 import { addTokenCounts } from "@prismshadow/amsp";
 import type { TokenCounts, TokenModalities, TokenUsagePayload } from "@prismshadow/amsp";
+import type { MessagesPageInfo } from "@prismshadow/penguin-server/api";
 import {
   usageCostUsd,
   type UsageCounts,
@@ -86,6 +87,9 @@ function addModalities(
   };
   return addTokenCounts(base, add).modalities;
 }
+
+/** The server's part of the header's elapsed time (server `WorkBefore`). */
+export type PriorWork = NonNullable<MessagesPageInfo["prior"]["work"]>;
 
 /** Stats tracker: Session-level cumulative counts that persist across Tasks + this-Task delta counts. */
 export interface TaskStatsTracker {
@@ -141,8 +145,12 @@ export interface TaskStatsTracker {
   pendingCompactionModalities?: TokenModalities;
   /** Whether token_usage occurred during this Task (if not, no stats row is produced). */
   hasUsage: boolean;
-  /** Session total elapsed time (sum of each Task's elapsed time, ms). */
+  /** Session total elapsed time (sum of each Task's elapsed time, ms): its own Tasks, no subagent's. */
   sessionElapsedMs: number;
+  /** The finished Tasks as spans of server time (epoch ms), for the header's figure (session-work.ts). */
+  workSpans: Array<[number, number]>;
+  /** The time work was going on before the history window, subagents included. */
+  priorWork: PriorWork;
   /**
    * Session cumulative model-API time (ms): the sum of the finished Tasks' `taskLlmMs`. Same
    * scope as `sessionElapsedMs` beside it — main session only, compaction excluded — so the
@@ -180,6 +188,8 @@ export function createTaskStatsTracker(): TaskStatsTracker {
     pendingCompactionOutput: 0,
     hasUsage: false,
     sessionElapsedMs: 0,
+    workSpans: [],
+    priorWork: { from: 0, ms: 0, spans: [], running: [] },
     sessionLlmMs: 0,
     sessionToolMs: 0,
     compactionActive: false,
@@ -239,10 +249,15 @@ export function seedPriorStats(
     toolMs: number;
     sessionTokens: number;
     contextTokens: number;
+    work?: PriorWork;
   },
 ): void {
   t.subagentTotal = prior.subagentTokens;
   t.sessionElapsedMs = prior.elapsedMs;
+  // A server that predates `work` counts the Session's own Tasks alone.
+  t.priorWork = prior.work
+    ? structuredClone(prior.work)
+    : { from: 0, ms: prior.elapsedMs, spans: [], running: [] };
   // The elapsed breakdown is seeded alongside its total: seeding one without the others would
   // show a windowed reload a full elapsed time next to components covering only the window.
   t.sessionLlmMs = prior.apiMs;
@@ -474,6 +489,30 @@ export function endTask(t: TaskStatsTracker, elapsedMs: number): TaskStats | nul
   t.hasUsage = false;
   t.compactionActive = false;
   return stats;
+}
+
+/** A subagent the history window does not hold began a Task (its `task_begin`, live). */
+export function beginPriorWork(t: TaskStatsTracker, sessionId: string, sinceMs: number): void {
+  if (t.priorWork.running.some((c) => c.sessionId === sessionId)) return;
+  t.priorWork.running.push({ sessionId, since: sinceMs });
+}
+
+/**
+ * It ended the Task: the time it worked is settled, up to the end of its work when this page saw
+ * that (StreamModel.taskWorkEndMs), else up to the closing record.
+ */
+export function endPriorWork(
+  t: TaskStatsTracker,
+  sessionId: string,
+  workEndMs: number | null,
+  recordMs: number,
+): void {
+  const { priorWork } = t;
+  const child = priorWork.running.find((c) => c.sessionId === sessionId);
+  if (child === undefined) return;
+  const endMs = workEndMs !== null && workEndMs >= child.since ? workEndMs : recordMs;
+  priorWork.running = priorWork.running.filter((c) => c !== child);
+  priorWork.spans.push([child.since, endMs]);
 }
 
 /** The two measured components of a Session's elapsed time (see sessionElapsedBreakdown). */

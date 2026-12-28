@@ -528,15 +528,15 @@ export class StreamRenderer {
   private pendingCompactionTokens = 0;
   /**
    * Timestamps (ms) of this task's first (non-session_meta) message and its last
-   * **non-compaction** request_end: the elapsed time shown in the stats line = the
-   * latter minus the former. A mid-turn compaction naturally falls within this span and
+   * **non-compaction** request_end, or the abort that cut it short (work went on until
+   * then): the elapsed time shown in the stats line = the latter minus the former. A mid-turn compaction naturally falls within this span and
    * is counted; one after the turn ends falls after it and is naturally excluded
    * (consistent with "the last request_end before stats were queried"). The degenerate
    * case of a turn with no request_end at all falls back to the externally supplied
    * wall-clock elapsed time.
    */
   private taskFirstTsMs: number | null = null;
-  private taskLastReqEndMs: number | null = null;
+  private taskWorkEndMs: number | null = null;
   /** Retryable terminal state of the previous request (legacy Traces carry the finer pre-convergence spellings): the next request_begin is a retry, at which point a notice is printed. */
   private pendingRetry: "retryable" | "failed" | "timeout" | "malformed" | null = null;
   /** The pending failure's classified cause (request_end.error_code), for the retry line's wording. */
@@ -967,6 +967,8 @@ export class StreamRenderer {
         this.pendingRetry = null;
         this.pendingRetryAttempt = undefined;
         this.pendingRetryCode = undefined;
+        const ms = Date.parse(msg.timestamp);
+        if (Number.isFinite(ms)) this.taskWorkEndMs = ms;
         this.finishLine();
         this.out.write(`${formatAbort(payload as AbortPayload, this.t, this.c)}\n`);
         this.lastLineKey = null;
@@ -997,7 +999,7 @@ export class StreamRenderer {
           // by a normal Request in this turn (mid-turn compaction), so its usage is
           // attributed to this turn.
           const ms = Date.parse(msg.timestamp);
-          if (Number.isFinite(ms)) this.taskLastReqEndMs = ms;
+          if (Number.isFinite(ms)) this.taskWorkEndMs = ms;
           if (this.pendingCompactionTokens > 0) {
             this.taskTokens += this.pendingCompactionTokens;
             this.pendingCompactionTokens = 0;
@@ -1452,15 +1454,15 @@ export class StreamRenderer {
     // Likewise a reply cut off inside an a2ui block: what the filter still holds is printed.
     this.writeReply(this.replyBlocks.flush());
     this.finishLine();
-    // This task's elapsed time = first message -> last non-compaction request_end
+    // This task's elapsed time = first message -> last non-compaction request_end, or its abort
     // (mid-turn compaction falls within the span and is counted; compaction after the
     // turn ends falls after it and isn't). The degenerate case of a turn with no
     // request_end at all (e.g. aborted before the first Request even ran) falls back to
     // the externally supplied wall-clock elapsedMs. Any staged but unsettled compaction
     // usage is discarded here (compaction after the turn ended isn't attributed to it).
     const elapsed =
-      this.taskFirstTsMs !== null && this.taskLastReqEndMs !== null
-        ? Math.max(0, this.taskLastReqEndMs - this.taskFirstTsMs)
+      this.taskFirstTsMs !== null && this.taskWorkEndMs !== null
+        ? Math.max(0, this.taskWorkEndMs - this.taskFirstTsMs)
         : elapsedMs;
     this.sessionElapsedMs += elapsed;
     if (this.hasUsage) {
@@ -1488,7 +1490,7 @@ export class StreamRenderer {
     this.taskTokens = 0;
     this.pendingCompactionTokens = 0;
     this.taskFirstTsMs = null;
-    this.taskLastReqEndMs = null;
+    this.taskWorkEndMs = null;
     this.hasUsage = false;
     // Compaction always closes within run/compact (stop is always reached); this is a
     // defensive reset to prevent state from leaking into the next task on an
@@ -1515,7 +1517,7 @@ export class StreamRenderer {
     this.taskTokens = 0;
     this.pendingCompactionTokens = 0;
     this.taskFirstTsMs = null;
-    this.taskLastReqEndMs = null;
+    this.taskWorkEndMs = null;
     this.hasUsage = false;
     this.compactionActive = false;
     this.compactionTokens = 0;

@@ -101,6 +101,7 @@ import {
 } from "./cost.js";
 import type { TieredRates } from "@prismshadow/penguin-library-model";
 import {
+  childWork,
   cloneScanState,
   deserializePrefix,
   encodeCursor,
@@ -129,6 +130,7 @@ import {
 } from "./trace-images.js";
 import { SubtreeFacts } from "./subtree-facts.js";
 import type { ServedForm, SubtreeFact } from "./subtree-facts.js";
+import { addRunning, addSpans } from "./work-spans.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { TracePricing, TracePaths } from "./ports.js";
@@ -763,8 +765,7 @@ export class TraceService implements Traces {
   }
 
   /**
-   * `sealInterruptedTask` for a Session and each of its direct subagent children: what a host
-   * runs before it serves or loads the Session after a restart, so the children's running
+   * `sealInterruptedTask` for a Session and each subagent below it: what a host runs before it serves or loads the Session after a restart, so the children's running
    * state and transcripts read from Traces that say how they ended.
    */
   async sealInterruptedTasks(session: {
@@ -777,9 +778,17 @@ export class TraceService implements Traces {
     // process exit could have left open.
     if (this.sealedTrees.has(session.sessionId)) return;
     await this.sealInterruptedTask(session.projectId, session.agentId, session.sessionId);
-    for (const child of await this.ownedSubagents(session)) {
-      if (child.agentId)
-        await this.sealInterruptedTask(session.projectId, child.agentId, child.sessionId);
+    // Every level: a deeper subagent left open would read as running for good.
+    const seen = new Set([session.sessionId]);
+    const level: Array<{ sessionId: string; agentId: string | null }> =
+      await this.ownedSubagents(session);
+    for (const child of level) {
+      if (child.agentId === null || seen.has(child.sessionId)) continue;
+      seen.add(child.sessionId);
+      await this.sealInterruptedTask(session.projectId, child.agentId, child.sessionId);
+      level.push(
+        ...(await this.subagentChildren(session.projectId, child.agentId, child.sessionId)),
+      );
     }
     this.sealedTrees.add(session.sessionId);
   }
@@ -970,8 +979,8 @@ export class TraceService implements Traces {
 
   /**
    * A subagent pointer's subtree aggregate for the window scanner (message-window.ts):
-   * descendant token_usage request totals plus the subtree's max timestamp — the same
-   * contributions the expanded messages make to the Web's parent-level stats tracker.
+   * descendant token_usage request totals, the subtree's max timestamp and when it worked —
+   * the same contributions the expanded messages make to the Web's parent-level stats tracker.
    * The recursion mirrors expandMessages' depth/ancestry rules exactly, so an
    * unexpandable pointer contributes nothing on both paths.
    */
@@ -991,6 +1000,7 @@ export class TraceService implements Traces {
     if (raw !== null && raw.length > 0) {
       let requestTokens = 0;
       let maxTsMs: number | null = null;
+      const subs = new Map<string, ChildAggregate | null>();
       ctx.ancestry.add(childSid);
       for (const msg of raw) {
         const ms = Date.parse(msg.timestamp);
@@ -1007,6 +1017,7 @@ export class TraceService implements Traces {
             ...ctx,
             depth: ctx.depth + 1,
           });
+          subs.set(grandchild, sub);
           if (sub !== null) {
             requestTokens += sub.requestTokens;
             if (sub.maxTsMs !== null && (maxTsMs === null || sub.maxTsMs > maxTsMs)) {
@@ -1016,7 +1027,7 @@ export class TraceService implements Traces {
         }
       }
       ctx.ancestry.delete(childSid);
-      agg = { requestTokens, maxTsMs };
+      agg = { requestTokens, maxTsMs, ...(await childWork(childSid, raw, subs)) };
     }
     // The window expands the few children it holds and reads them again then.
     releaseRaw(ctx, childSid);
@@ -1075,11 +1086,13 @@ export class TraceService implements Traces {
   /**
    * End-of-shard scan states for files[0..upto] (cumulative from the transcript's
    * beginning), served from the trace_files.page_stats cache. A missing/stale record
-   * costs one read of THAT shard — once ever: every shard here is immutable (rotation
+   * costs one read of THAT shard: every shard here is immutable (rotation
    * opens a new shard; the newest shard never appears in a prefix, because windows are
    * suffixes and their first shard is always read anyway). The write-back is guarded on
    * the indexed size, so an externally rewritten shard can only invalidate, never
-   * poison, the cache.
+   * poison, the cache. The subagents a shard names are not immutable: a record also holds
+   * the sizes their Traces were counted at, and is recomputed, with those after it, once one
+   * of them has changed.
    */
   private async prefixStates(
     projectId: string,
@@ -1090,22 +1103,28 @@ export class TraceService implements Traces {
     ctx: ExpandCtx,
   ): Promise<ScanState[]> {
     const states: ScanState[] = [];
+    let earlierChanged = false;
     for (let j = 0; j <= upto; j++) {
       const file = files[j]!;
-      const cached = deserializePrefix(
-        this.store.getPageStats(projectId, agentId, sessionId, file.index),
-      );
-      if (cached !== null) {
-        states.push(cached);
+      const cached = earlierChanged
+        ? null
+        : deserializePrefix(this.store.getPageStats(projectId, agentId, sessionId, file.index));
+      if (cached !== null && (await this.childrenUnchanged(projectId, cached.children, ctx))) {
+        states.push(cached.state);
         continue;
       }
+      earlierChanged = true;
+      const named = new Set<string>();
       const state = cloneScanState(j === 0 ? initialScanState() : states[j - 1]!);
       const messages = await this.readShard(file.path);
       await scanMessages(
         state,
         messages,
         () => {},
-        (sid) => this.aggregateChild(projectId, sid, ctx),
+        (sid) => {
+          named.add(sid);
+          return this.aggregateChild(projectId, sid, ctx);
+        },
       );
       this.store.setPageStats(
         projectId,
@@ -1113,11 +1132,36 @@ export class TraceService implements Traces {
         sessionId,
         file.index,
         file.sizeBytes,
-        serializePrefix(state),
+        serializePrefix(state, this.countedChildren(named, ctx)),
       );
       states.push(state);
     }
     return states;
+  }
+
+  /** The subagent Traces behind the aggregates of `named` just taken, at every depth, with their files. */
+  private countedChildren(named: Iterable<string>, ctx: ExpandCtx): Array<[string, string]> {
+    const out = new Map<string, string>();
+    const visit = (sid: string, depth: number): void => {
+      const fact = ctx.facts?.get(SubtreeFacts.key(depth, sid));
+      // A deleted subagent has no files to watch.
+      if (fact == null || fact.files === "" || out.has(sid)) return;
+      out.set(sid, fact.files);
+      for (const child of fact.children) visit(child, depth + 1);
+    };
+    for (const sid of named) visit(sid, ctx.depth);
+    return [...out];
+  }
+
+  private async childrenUnchanged(
+    projectId: string,
+    children: ReadonlyArray<readonly [string, string]>,
+    ctx: ExpandCtx,
+  ): Promise<boolean> {
+    for (const [sid, files] of children) {
+      if ((await this.childFiles(projectId, sid, ctx)) !== files) return false;
+    }
+    return true;
   }
 
   /**
@@ -1444,17 +1488,20 @@ export class TraceService implements Traces {
       start = { pos: 0, ordinal: 0 };
       prior = initialScanState().totals;
     }
-    // A child the page names without its records still counts: its tokens ride the prior, so
-    // the client's subagent total equals a full load's.
+    // A child the page names without its records still counts: its tokens and the time it worked
+    // ride the prior, so the client's totals equal a full load's.
     if (keptChildren.length > 0) {
       let kept = 0;
+      const work = structuredClone(prior.work);
       for (const sid of keptChildren) {
         const agg = aggregates.has(sid)
           ? aggregates.get(sid)!
           : await this.aggregateChild(projectId, sid, ctx);
         kept += agg?.requestTokens ?? 0;
+        addSpans(work, agg?.spans ?? []);
+        addRunning(work, agg?.running ?? []);
       }
-      prior = { ...prior, subagentTokens: prior.subagentTokens + kept };
+      prior = { ...prior, subagentTokens: prior.subagentTokens + kept, work };
     }
     // The window's units are the boundaries from its start on: all of them when it starts at
     // the beginning (a preamble before the first prompt opens none), none when it starts inside

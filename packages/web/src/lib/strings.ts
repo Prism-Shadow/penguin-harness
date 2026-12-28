@@ -5214,6 +5214,8 @@ export const zh = {
      */
     statApiTime: "模型 API 时间",
     statToolTime: "工具 wall time",
+    /** The elapsed time in which the conversation itself was idle and only subagents worked. */
+    statSubagentsOnly: "仅子智能体",
     /** The three usage parts behind the "?" beside a token or cost total; they sum to that total. */
     usagePartCacheRead: "缓存输入",
     usagePartCacheWrite: "未缓存输入",
