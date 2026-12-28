@@ -7,7 +7,7 @@
  * they outlive a restart and renew in place.
  */
 import type { SessionVia, Auth, AuthSessions } from "./auth.js";
-import { toUserInfo } from "@prismshadow/penguin-library-principal";
+import { ADMIN_USER_ID, toUserInfo } from "@prismshadow/penguin-library-principal";
 import type { UserInfo, UserRow, Users } from "@prismshadow/penguin-library-principal";
 import { randomBytes } from "node:crypto";
 import { tokensEqual } from "./api-token.js";
@@ -18,6 +18,8 @@ import type { AuthRuntimeState } from "./runtime-state.js";
 import { verifyAccountPassword, verifyPassword } from "./password.js";
 import type { PasswordHasher } from "./password.js";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
+
+import type { Clock } from "@prismshadow/penguin-library-sys";
 
 /** The auth session's settings (the server's `Config` capability satisfies it). */
 @Interface()
@@ -30,17 +32,11 @@ export abstract class AuthConfig {
   abstract authSessionRenewMs: number;
 }
 
-/** What the service reads of the clock (the server's `Clock` capability satisfies it). */
-@Interface()
-export abstract class AuthClock {
-  abstract now(): Date;
-}
-
 export const MIN_PASSWORD_LENGTH = 8;
 export const REMOTE_SESSION_TTL_MS = 60 * 60_000;
 
-/** Built-in admin user_id. */
-export const ADMIN_USER_ID = "admin";
+/** Built-in admin user_id (canonical definition lives in `@prismshadow/penguin-library-principal`). */
+export { ADMIN_USER_ID };
 
 /**
  * Login throttling, per userId. After LOGIN_FREE_ATTEMPTS failures each attempt waits an
@@ -91,7 +87,7 @@ export class AuthService implements Auth {
   /** Provisions the initial Project at signup — declared at the consumer, below. */
   @Use() private readonly provisioner!: InitialProjectProvisioner;
   @Use() private readonly config!: AuthConfig;
-  @Use() private readonly clock!: AuthClock;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly hasher!: PasswordHasher;
   /** Session lifetime, for the cookie that must expire WITH the session, not before it. */
   get sessionTtlMs(): number {

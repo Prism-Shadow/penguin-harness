@@ -450,3 +450,149 @@ describe("schedules api", () => {
     expect((await outsider.get(`/api/projects/${projectId}/schedules`)).status).toBe(404);
   });
 });
+
+describe("schedules api with an injected Clock", () => {
+  const cleanups: Array<() => Promise<void>> = [];
+
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0)) await cleanup();
+  });
+
+  async function setupAt(getNow: () => Date) {
+    const t = await createTestApp({ now: getNow });
+    cleanups.push(() => t.cleanup());
+    const a = await provisionUser(t.app, "clock_owner");
+    const owner = apiClient(t.app, a.cookie);
+    const created = (await (
+      await owner.post("/api/projects", { projectId: "clock_owner-sched", name: "clock project" })
+    ).json()) as ProjectCreateResponse;
+    const projectId = created.project.projectId;
+    const base = `/api/projects/${projectId}/agents/default_agent/schedules`;
+    expect(
+      (
+        await owner.put(`/api/projects/${projectId}/models/default`, {
+          provider: "deepseek",
+          modelId: "deepseek-flash",
+        })
+      ).status,
+    ).toBe(200);
+    return { t, owner, projectId, base };
+  }
+
+  it("accepts, reads, and expires tasks against an injected clock behind real wall time", async () => {
+    let clockMs = Date.parse("2026-06-01T10:00:00Z");
+    const { owner, projectId, base } = await setupAt(() => new Date(clockMs));
+
+    const oneShot = await owner.post(base, {
+      name: "soon",
+      prompt: "run soon",
+      enabled: true,
+      startAt: "2026-06-01T10:05:00Z",
+    });
+    expect(oneShot.status).toBe(201);
+    expect((await oneShot.json()) as ScheduleItem).toMatchObject({
+      name: "soon",
+      status: "active",
+      nextFireAt: "2026-06-01T10:05:00.000Z",
+    });
+
+    const periodic = await owner.post(base, {
+      name: "windowed",
+      prompt: "run periodically",
+      enabled: true,
+      startAt: "2026-06-01T10:05:00Z",
+      period: "10m",
+      endAt: "2026-06-01T10:30:00Z",
+    });
+    expect(periodic.status).toBe(201);
+    expect((await periodic.json()) as ScheduleItem).toMatchObject({
+      name: "windowed",
+      status: "active",
+      nextFireAt: "2026-06-01T10:05:00.000Z",
+    });
+
+    const agentList = (await (await owner.get(base)).json()) as SchedulesResponse;
+    expect(agentList.schedules.find((s) => s.name === "windowed")).toMatchObject({
+      status: "active",
+      nextFireAt: "2026-06-01T10:05:00.000Z",
+    });
+    const projectList = (await (
+      await owner.get(`/api/projects/${projectId}/schedules`)
+    ).json()) as ProjectSchedulesResponse;
+    expect(projectList.schedules.find((s) => s.name === "windowed")).toMatchObject({
+      status: "active",
+      nextFireAt: "2026-06-01T10:05:00.000Z",
+    });
+
+    // Advance the injected clock past end_at: Scheduler archives it as settled.
+    clockMs = Date.parse("2026-06-01T10:31:00Z");
+    const afterExpiry = (await (await owner.get(base)).json()) as SchedulesResponse;
+    expect(afterExpiry.schedules.map((s) => s.name)).not.toContain("windowed");
+  });
+
+  it("rejects past one-shots with 400 and computes nextFireAt against an injected clock ahead of real wall time", async () => {
+    const clockMs = Date.parse("2030-01-01T10:05:00Z");
+    const { t, owner, projectId, base } = await setupAt(() => new Date(clockMs));
+
+    // Past on the injected clock, future on real wall time: must be refused with 400, not
+    // accepted by upsert and then archived by Scheduler into a 404 on readItem.
+    const late = await owner.post(base, {
+      name: "already-past",
+      prompt: "too late",
+      enabled: true,
+      startAt: "2030-01-01T10:00:00Z",
+    });
+    expect(late.status).toBe(400);
+    expect(((await late.json()) as { error: { message: string } }).error.message).toContain(
+      "start_at is already past",
+    );
+    const dir = scheduleDir(t.root, projectId, "default_agent");
+    await expect(fs.readdir(dir)).rejects.toThrow();
+
+    // Periodic task whose first slot (10:00) is already past at 10:05 on the injected clock:
+    // nextFireAt must be 10:10, never the already-past 10:00 slot.
+    const periodic = await owner.post(base, {
+      name: "every-10m",
+      prompt: "tick",
+      enabled: true,
+      startAt: "2030-01-01T10:00:00Z",
+      period: "10m",
+      endAt: "2030-01-01T10:30:00Z",
+    });
+    expect(periodic.status).toBe(201);
+    expect((await periodic.json()) as ScheduleItem).toMatchObject({
+      name: "every-10m",
+      status: "active",
+      nextFireAt: "2030-01-01T10:10:00.000Z",
+    });
+
+    const single = await owner.get(`${base}/every-10m`);
+    expect(single.status).toBe(200);
+    expect((await single.json()) as ScheduleItem).toMatchObject({
+      name: "every-10m",
+      status: "active",
+      nextFireAt: "2030-01-01T10:10:00.000Z",
+    });
+
+    const projectList = (await (
+      await owner.get(`/api/projects/${projectId}/schedules`)
+    ).json()) as ProjectSchedulesResponse;
+    expect(projectList.schedules.find((s) => s.name === "every-10m")).toMatchObject({
+      status: "active",
+      nextFireAt: "2030-01-01T10:10:00.000Z",
+    });
+
+    // PUT past end_at on the injected clock (still future on real wall time) is also refused.
+    const pastEnd = await owner.put(`${base}/every-10m`, {
+      prompt: "tick",
+      enabled: true,
+      startAt: "2030-01-01T10:00:00Z",
+      period: "10m",
+      endAt: "2030-01-01T10:04:00Z",
+    });
+    expect(pastEnd.status).toBe(400);
+    expect(((await pastEnd.json()) as { error: { message: string } }).error.message).toContain(
+      "end_at is already past",
+    );
+  });
+});

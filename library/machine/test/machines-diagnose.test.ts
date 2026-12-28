@@ -101,7 +101,7 @@ async function serviceFor(
         hmrDir: null,
         version: "0.2.13",
       }),
-      now: () => new Date("2026-10-10T12:00:00.000Z"),
+      clock: { now: () => new Date("2026-10-10T12:00:00.000Z") },
       runOn: async (_target, command) => {
         sent.push(command);
         return runOn(command);

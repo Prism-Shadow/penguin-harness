@@ -113,7 +113,7 @@ import { QQ_BODY_INDEPENDENT_SEND_CODES, QQApiError, createQQTransport } from ".
 import { qqMarkdownOf } from "./qq-markdown.js";
 import { Bind, Component, Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
-import type { MessagingClock } from "./ports.js";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 
 /** The QQ binding's stored config document (`messaging_bindings.config_json`). */
 export interface QQBindingConfig extends Record<string, unknown> {
@@ -353,7 +353,7 @@ interface QQReplyLedger {
 export interface QQConnectorOpts {
   /** Test hook: how long the tail waits for more output before it is sent (default 1500ms). */
   tailFlushMs?: number;
-  now?: () => number;
+  clock?: Clock;
 }
 
 export class QQConnector implements MessagingChannelConnector {
@@ -373,14 +373,18 @@ export class QQConnector implements MessagingChannelConnector {
    */
   private readonly ledgers = new Map<string, QQReplyLedger>();
   private readonly tailFlushMs: number;
-  private readonly now: () => number;
+  private readonly clock: Clock;
 
   constructor(
     private readonly transport: QQTransport,
     opts: QQConnectorOpts = {},
   ) {
     this.tailFlushMs = opts.tailFlushMs ?? QQ_TAIL_FLUSH_MS;
-    this.now = opts.now ?? (() => Date.now());
+    this.clock = opts.clock ?? systemClock;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
   }
 
   async createClient(config: Record<string, unknown>): Promise<MessagingClient> {
@@ -796,13 +800,13 @@ export class QQConnector implements MessagingChannelConnector {
 export class QqMessaging {
   @Use() private readonly qq!: QQTransportHandle;
   @Use() private readonly tuning!: MessagingTuning;
-  @Use() private readonly clock!: MessagingClock;
+  @Use() private readonly clock!: Clock;
   @Bind("messaging-qq.connector") connector!: MessagingChannelConnector;
   setup() {
     const { qqTailFlushMs } = this.tuning;
     this.connector = new QQConnector(this.qq.transport, {
       ...(qqTailFlushMs !== undefined ? { tailFlushMs: qqTailFlushMs } : {}),
-      now: () => this.clock.now().getTime(),
+      clock: this.clock,
     });
   }
 }
