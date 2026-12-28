@@ -10,12 +10,12 @@ You will know a good page when you see one, so see some before you decide anythi
 node "<skill>/scripts/examples.mjs" <folder>
 ```
 
-- **repairs**, rows of work: the one that is due today is a ticket with its stub, in the color of varnish, with its own buttons, and the list begins with the next; each row carries five facts and its next step in 72 px, and people find it by its number.
+- **repairs**, rows of work: the one that is due today is the tag that hangs from it, upright beside the list, in the color of varnish, with its own buttons, and the list begins with the next; each row carries five facts and its next step in 72 px, and people find it by its number.
 - **practice**, one thing of several, used with the hands full: the metronome is a column as high as the window, with the arm that swings in it, and on a phone a bar under the thumb; the list on the other side says how far each piece is.
 - **meter**, figures: one figure, what it means in words, the chart, what it is made of, and the field for today's figure, all in the first view.
 - **interviews**, text that is read: it has the size of a text, what is done with it stands over it and beside each passage, and it stays there however long the text is.
 
-**Each has another form**, because each is about something else: a ticket, a column, a figure on the plain page, a sheet of text. What they share: many facts in quiet small type and one thing in large type; frames and thin lines instead of wide gaps; nearly everything of a day in the first view; color on two or three things. Their code is `<skill>/examples/<name>/app.tsx`: read the one nearest to yours for how it is laid out. **Don't make yours look like one of them**: another subject has another order, other facts and other colors. Take their density and their care.
+**Each has another form**, because each is about something else: a tag, a column, a figure on the plain page, a sheet of text. What they share: many facts in quiet small type and one thing in large type; frames and thin lines instead of wide gaps; nearly everything of a day in the first view; color on two or three things. Their code is `<skill>/examples/<name>/app.tsx`: read the one nearest to yours for how it is laid out. **Don't make yours look like one of them**: another subject has another order, other facts and other colors. Take their density and their care.
 
 ## The note, written before the first line of code
 
@@ -36,17 +36,21 @@ Write `<Workspace>/<name>/DESIGN.md`, about thirty lines, in this order. Decide,
 
 ## Where its face sits
 
-Every good page has one place that is seen first. It has a ground, a size or a color that nothing else on the page has, **and people do there what they came for**. Take the first of these that fits your app:
+Every good page has one place that is seen first. It has a ground, a size or a color that nothing else on the page has, **and people do there what they came for**. Take the first of these that fits your app. **Each is another page**, not another color for the same one:
 
-1. **One record matters now**: the next one due, the one that is running, the one for today. It stands before the list, over it or beside it, on a ground of its own: its name in `text-3xl`, how long until then or since when, its facts in one line, its own buttons. The list under it begins with the one after; it isn't said again there. It holds what is still to come: what is over or called off stands behind its filter. On a phone it is the large one too.
-2. **Something is put in**: a file, a text, the figures of today. The place that takes it is the area, over what came in or beside it, on a ground in the color of the thing, with a drawing of it, what it takes and how much. Once something is open, that is what people came for: the place to put in becomes one line, or the button in the title row.
-3. **There is one answer**: a figure or a sentence, very large on the plain page. What it is made of stands beside it, each part in the color it has in the chart and in the rows. In the chart, parts that are compared stand side by side for each day or week; they are piled up only where their sum is the question.
-4. **The things can be seen**: their pictures are the face, large where one is open, each on a strong ground of its own.
+1. **One record matters now**: the next one due, the one that is running, the one for today. It stands upright **beside** the list, 18 to 22rem wide, as the thing itself would hang or lie there: a tag, a ticket, a bottle's label, a page of a calendar. Its name in `text-3xl`, how long until then or since when, its facts under each other, its own buttons at its foot. The list begins with the one after; it isn't said again there. It holds what is still to come: what is over or called off stands behind its filter.
+2. **Something is put in**: a file, a text, the figures of today. The place that takes it is **one whole side of the window**, from the title row to the lower edge, without a margin or round corners, in the color of the thing, with a drawing of it, what it takes and how much: one can't miss it with a file in the hand. What came in is the other side. Once something is open, that is what people came for: the place to put in becomes one line, or the button in the title row.
+3. **There is one answer**: a figure or a sentence, in `text-5xl` or larger **on the plain page, with no ground**. What it is made of stands beside it, each part in the color it has in the chart and in the rows. In the chart, parts that are compared stand side by side for each day or week; they are piled up only where their sum is the question.
+4. **The things can be seen**: their pictures are the page. The open one has **a side as high as the window**, its picture large on a strong ground from edge to edge, with its name, its facts and its button; what is read or done stands beside it. Where none is open, the pictures are a wall.
 5. **There is a tool**: the chart, the calendar, the plan of the room or the sheet that is written on is the page, as wide as the window.
+
+On a phone the side comes first, as wide as the page and 280 px high at most, or it is a bar at the lower edge, under the thumb.
 
 A second place may speak too, more quietly: the mark of each record, or the column at the side. More than two, and nothing is seen first.
 
-**Which form, then which color.** A dark bar across the top is everybody's first idea; ten apps with it look like one app. The form comes from the thing, not from the examples: a ticket with its stub, a sheet, a tray, a label with a hole, a column down the side as high as the window, a wall of pictures, one large figure on the plain page with no ground at all, the working surface itself. If the area would fit any other app in another color, it has no form yet. Then the color the thing has in daylight, clear and not grey: straw, brick, mint, sky, the yellow of a school bus. **Light is the normal case**; dark is for a thing that is dark itself, a stage, a night, cast iron.
+**The page that everybody draws** is a filled box with round corners across the page and a list under it. In yellow with a dashed line and a stub it is still that page, and somebody who has ten such apps can't tell them apart. Take it only where the thing itself is that wide and lies on top, and then draw the thing: a ticket, a strip of film. As a habit it is the wrong page: the way out is the grid, `md:grid-cols-[19rem_1fr]`, or no ground at all. Decide it in the drawing of the first view, not afterwards.
+
+**Which color**: the one the thing has in daylight, clear and not grey: straw, brick, mint, sky, the yellow of a school bus. **Light is the normal case**; dark is for a thing that is dark itself, a stage, a night, cast iron.
 
 **It works, or it isn't there.** A filled area with a name, two facts and a picture and nothing to do in it is a banner; it pushes down what people came for. A second tinted box beside the first, round a form, a sum or a text, takes the first one's strength: the rest stands on the plain page or in the white frame of a `Card`.
 
@@ -59,12 +63,12 @@ A second place may speak too, more quietly: the mark of each record, or the colu
 Where things stand on the page is yours to decide. These hold for every page, and `look.mjs` measures most of them.
 
 - **The work is in the first view.** At 1280 × 800 it begins in the upper 330 px, on a phone in the upper half: rows, a chart, fields, the text one came to read. A chart is seen whole. Rows are as low as their words: five whole ones on a desktop, three on a phone.
-- **What the request says people do can be seen without a press**: each thing it names (add, open, change, cancel, find, tick, try again) has its control in sight, with a word, in the row it belongs to. "…" holds only what nobody asked for. The button that sends fields stands right under the last one.
+- **What the request says people do can be seen without a press**: each thing it names (add, open, change, cancel, find, tick, try again) has its control in sight, in the row it belongs to. **A row has one button with a word**, its next step; the others are icon buttons with their name as `aria-label` and tooltip, and on a phone they wait in the record that opens on a tap. "…" holds only what nobody asked for. The button that sends fields stands right under the last one.
 - **What is done with a text stands over it**, or stays at the lower edge of the window. Under its last line it is out of sight: a real text has fifteen lines.
-- **More than ten records can be narrowed by what people choose by**: the kind, how long it takes, how it stands. Each choice says how many are behind it.
+- **More than ten records can be narrowed by what people choose by**: the kind, how long it takes, how it stands. Each choice says how many are behind it. On a phone, choices and search take two lines at most, together; a second kind of choice goes into a menu.
 - **All rows begin alike**: the names stand under each other, whatever stands before them. A row that has no picture gets a tile of the same size, with its kind in a word or a colored icon.
 - **Nothing is the same on every row**: no badge, no block with the same day, no picture that only stands for the kind. Say it once above, or leave it out.
-- **A row is recognised without opening it**, by its own first words and what differs. A text that somebody wrote is read whole, in the size of a text.
+- **A row is recognised without opening it**, by its own first words and what differs. A text that somebody wrote is read whole, in the size of a text. What is used together has one size: the things one takes are as large as the steps that need them.
 - **A state is called what the person calls it.** Examples are marked by one quiet line at the end of the list.
 
 ## What you have for it
@@ -80,7 +84,7 @@ Everything that is no control is yours: areas, fills, large type, drawings. Clas
 - On a desktop window five to eight records or the whole of the open one, on a phone three to five.
 - **A row on a phone** is about 340 px wide, and its name needs 200 of them to stay on one line. So one thing stands before the name and one behind it: a tick _or_ a mark, a figure _or_ a button. Only where a tick stands does the mark go (`hidden sm:grid`), and its day becomes a word in the line below; without one the mark stays, for people find the row by it. What a "…" holds stands in the opened row. The one record that matters now stays the large one here too. The line below holds two facts, not four, and doesn't wrap. Three short fields, such as a length, a width and a height, share one line here too, without − and +.
 
-**Grounds.** The page is one; `bg-surface` lies lower (a side column, a tray of facts). A ground of your own, if 4 asks for one, has a hex for light and one for dark, `bg-[#…] dark:bg-[#…]`; on a deep one put the class `dark` beside it, and the words and the kit's controls inside turn light by themselves. It holds something to work with. Round it with `rounded-2xl`, and leave out border and shadow. Rows inside it keep off its edge: `p-2` on the ground at least. A card inside a card is one too many.
+**Grounds.** The page is one; `bg-surface` lies lower (a side column, a tray of facts). A ground of your own, if 4 asks for one, has a hex for light and one for dark, `bg-[#…] dark:bg-[#…]`; on a deep one put the class `dark` beside it, and the words and the kit's controls inside turn light by themselves. It holds something to work with. One that lies on the page is round, `rounded-2xl`; one that is a side of the window isn't. Leave out border and shadow. Rows inside it keep off its edge: `p-2` on the ground at least. A card inside a card is one too many.
 
 **A page as high as the window**, where a list and what is open scroll by themselves, or a line stays at the bottom: leave out `PageFrame` and `ListDetail` and write the frame as the `detail` start does.
 
