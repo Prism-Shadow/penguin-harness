@@ -27,6 +27,7 @@ import {
   agentDir,
   agentRunDir,
   machineAppDir,
+  PLUGIN_NAME_PATTERN,
   projectDir,
   runDir,
   serverAppDir,
@@ -188,10 +189,11 @@ function serverPaths(root: string, owner: string, id: string, call: string): Wor
 
 /** A trusted plugin owns one server-wide namespace, with a separate folder per instance. */
 export function pluginDataPaths(root: string, owner: string, id: string): WorkbenchDataPaths {
-  for (const name of [owner, id]) {
-    if (typeof name !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name) || name.endsWith(".")) {
-      throw new WorkbenchDirError("pluginDataPaths: expected a single owner and instance name");
-    }
+  if (typeof owner !== "string" || !PLUGIN_NAME_PATTERN.test(owner)) {
+    throw new WorkbenchDirError("pluginDataPaths: expected a plugin short name");
+  }
+  if (typeof id !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(id) || id.endsWith(".")) {
+    throw new WorkbenchDirError("pluginDataPaths: expected a single instance name");
   }
   const paths = serverPaths(root, owner, id, "pluginDataPaths");
   for (const dir of Object.values(paths)) ensureDir(root, dir, "pluginDataPaths");

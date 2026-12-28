@@ -171,14 +171,15 @@ describe("a workbench's levels", () => {
 
   it("lets a plugin allocate its own server folders without an Agent", async () => {
     const { pluginDataPaths } = await import("@prismshadow/penguin-library-http/data-dirs");
-    const dev = pluginDataPaths(base, "kit", "slides-dev");
-    expect(dev.dataDir).toBe(path.join(base, "app", "data", "kit", "slides-dev"));
-    const release = pluginDataPaths(base, "kit", "slides");
+    const dev = pluginDataPaths(base, "_demo", "slides-dev");
+    expect(dev.dataDir).toBe(path.join(base, "app", "data", "_demo", "slides-dev"));
+    const release = pluginDataPaths(base, "_demo", "slides");
     for (const key of ["dataDir", "cacheDir", "stateDir"] as const) {
       expect(dev[key]).not.toBe(release[key]);
       expect((await fs.stat(dev[key])).isDirectory()).toBe(true);
     }
-    expect(() => pluginDataPaths(base, "kit", "../slides")).toThrow(WorkbenchDirError);
+    expect(() => pluginDataPaths(base, "_demo", "../slides")).toThrow(WorkbenchDirError);
+    expect(() => pluginDataPaths(base, "a.b", "slides")).toThrow(WorkbenchDirError);
   });
 
   it("answer the agent level when none is named, and each level its own folders and base", () => {
