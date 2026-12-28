@@ -222,7 +222,7 @@ function App() {
           ))}
         </nav>
         <main className="min-h-0 overflow-y-auto">
-          <div className="mx-auto flex max-w-4xl flex-col gap-5 p-4 md:p-6">
+          <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-4 md:px-6">
             <header className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-sm text-muted-foreground">

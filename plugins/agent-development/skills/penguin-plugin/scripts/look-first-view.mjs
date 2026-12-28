@@ -269,6 +269,42 @@ export function firstView() {
       flush,
       `has a color of its own, and its words begin right at its edge. Give it room inside, \`px-3 py-2\` at least, and round it.`,
     );
+  // Words that touch or cross the edge of the small area they stand in, such as a day tile: by what is seen of the
+  // letters, not by their line. What is laid over a corner on purpose is left alone.
+  const cramped = all.find((el) => {
+    if (el.matches("html, body") || el.closest("svg")) return false;
+    const b = box(el);
+    const css = style(el);
+    if (b.width < 24 || b.height < 20 || b.height > 240) return false;
+    if (!own(el) && !(parseFloat(css.borderTopWidth) && parseFloat(css.borderBottomWidth)))
+      return false;
+    if (css.overflowX !== "visible" || css.overflowY !== "visible") return false;
+    const words = document.createTreeWalker(el, 4);
+    for (let n; (n = words.nextNode());) {
+      const by = n.parentElement;
+      if (!n.data.trim() || by.closest("svg, .sr-only") || !shown(by)) continue;
+      let free = false;
+      for (let e = by; e !== el; e = e.parentElement)
+        free ||= ["absolute", "fixed"].includes(style(e).position);
+      if (free) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const half = parseFloat(style(by).fontSize) * 0.45;
+      for (const r of range.getClientRects()) {
+        const middle = (r.top + r.bottom) / 2;
+        const above = Math.max(b.top - (middle - half), middle + half - b.bottom);
+        if (r.width > 4 && (above > -1.5 || Math.max(b.left - r.left, r.right - b.right) >= 2))
+          return true;
+      }
+    }
+    return false;
+  });
+  if (cramped)
+    add(
+      "words-past-the-edge",
+      cramped,
+      `is too small for its words: they touch its edge or cross it. A class such as \`text-xs\` or \`text-2xl\` brings its own line height, so \`leading-none\` on the area does nothing for them: write it on each line of words, or make the area larger.`,
+    );
   const seen = lists
     .filter(({ rows }) => rows[0].top < H)
     .map(({ rows }) => `${rows.filter((b) => b.bottom <= H + 1).length} of ${rows.length}`);

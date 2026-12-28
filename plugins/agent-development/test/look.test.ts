@@ -279,13 +279,14 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       "--url",
       page(
         `<main><form><label>Place <input></label><label>Day <input></label><button>Save</button></form>
-         <ul>${["Harbour", "Station", "Old mill"].map((name) => `<li><span class="day">28<br>Dec</span><b>${name}</b></li>`).join("")}</ul></main>`,
+         <span class="tile">12<br>Sat</span><ul>${["Harbour", "Station", "Old mill"].map((name) => `<li><span class="day">28<br>Dec</span><b>${name}</b></li>`).join("")}</ul></main>`,
         `form{background:#dde4ea;height:640px;width:320px} label{display:block;height:60px}
-         ul{list-style:none;padding:0} li{display:flex;gap:12px;padding:8px 0} .day{width:56px;height:56px;background:#eee}`,
+         ul{list-style:none;padding:0} li{display:flex;gap:12px;padding:8px 0} .day{width:56px;height:56px;background:#eee}
+         .tile{display:block;width:40px;height:24px;background:#ddd}`,
       ),
     ]);
     expect(form.out).toMatch(/“28 Dec” .*says the same on 3 rows.*\[same-mark\]/);
-    expect(form.out).toMatch();
+    expect(form.out).toMatch(/“12 Sat” .*is too small for its words.*\[words-past-the-edge\]/);
     expect(form.out).toMatch(/<form> .*its words begin right at its edge.*\[words-on-the-edge\]/);
     expect(tall.out).toMatch(
       /<li> .*a window of 1280 × 800 holds 4\.\d rows: 5 at least.*\[few-rows\]/,
