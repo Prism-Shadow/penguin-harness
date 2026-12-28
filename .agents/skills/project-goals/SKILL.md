@@ -47,7 +47,7 @@ One row for each. A path is a test unless it says otherwise; `(nightly)` marks a
 
 ## Scenarios
 
-The product's long-term goals: a person can walk each one from start to end. The end-to-end tests use a scripted model, so they show that the road is open and not how well a real model walks it. A spec named here that is not in the tree yet is still being written: until it is, that scenario has no automatic check.
+The product's long-term goals: a person can walk each one from start to end. The end-to-end tests run every night and walk the main steps, not all of them; the scenarios on the Harness Map mark which. They use a scripted model, so they show that the road is open and not how well a real model walks it. A spec named here that is not in the tree yet is still being written: until it is, that scenario has no automatic check.
 
 ### Many Agent apps, one place
 
