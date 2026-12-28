@@ -398,6 +398,12 @@ export class FakeServer {
    */
   contributions: Json = { modules: [] };
 
+  /** An Agent's MCP sign-in routes, below `…/mcp-oauth`: whatever the test answers. */
+  mcpOAuth: (req: { method: string; path: string; body?: unknown }) => {
+    status?: number;
+    body: unknown;
+  } = () => ({ body: { servers: [] } });
+
   builtinBrowser: (req: { method: string; path: string; query: URLSearchParams; body?: Json }) => {
     status?: number;
     body?: unknown;
@@ -2090,6 +2096,16 @@ export class FakeServer {
       });
       const status = answer.status ?? 200;
       return status === 204 ? new Response(null, { status }) : this.json(answer.body ?? {}, status);
+    }
+
+    const mcpOAuth = /^\/api\/projects\/[^/]+\/agents\/[^/]+\/mcp-oauth(\/.*)?$/.exec(apiPath);
+    if (mcpOAuth) {
+      const { status = 200, body: answered } = this.mcpOAuth({
+        method,
+        path: mcpOAuth[1] ?? "",
+        body,
+      });
+      return this.json(answered, status);
     }
 
     const agentPlugins = /^\/api\/projects\/([^/]+)\/agents\/([^/]+)\/plugins$/.exec(apiPath);

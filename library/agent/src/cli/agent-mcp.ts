@@ -17,7 +17,6 @@
  * Session the client retries as the stored `penguin auth login`.
  */
 import { createInterface, type Interface } from "node:readline";
-import { setTimeout as sleep } from "node:timers/promises";
 import type { Command } from "commander";
 import { ApiError, resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
@@ -81,7 +80,7 @@ async function finished(
   const byHand = started.mode === "manual";
   const reads = byHand || process.stdin.isTTY === true;
   const lines: Interface | null = reads ? createInterface({ input: process.stdin }) : null;
-  const over = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
   const pasted = async (): Promise<FlowAnswer> => {
     for await (const line of lines!) {
       if (line.trim() === "") continue;
@@ -98,7 +97,7 @@ async function finished(
   };
   const polled = async (): Promise<FlowAnswer> => {
     for (;;) {
-      await sleep(POLL_MS, undefined, { signal: over.signal });
+      await new Promise((resolve) => (timer = setTimeout(resolve, POLL_MS)));
       const answer = await client.request<FlowAnswer>("GET", flow);
       if (answer.status !== "pending") return answer;
     }
@@ -108,7 +107,7 @@ async function finished(
     for (const way of ways) way.catch(() => undefined);
     return await Promise.race(ways);
   } finally {
-    over.abort();
+    clearTimeout(timer);
     lines?.close();
   }
 }
