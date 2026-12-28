@@ -150,7 +150,7 @@ export function firstView() {
         if (Math.abs(one.b.top - two.b.top) > 60 || Math.min(one.b.width, two.b.width) < W * 0.2)
           return [];
         const [early, late] = [one, two].toSorted((x, y) => x.end - y.end);
-        return early.b.left !== late.b.left && early.end < H * 0.6 && late.end > H + 40
+        return early.b.left !== late.b.left && early.end < H * 0.47 && late.end > H + 40
           ? [early]
           : [];
       })[0];
