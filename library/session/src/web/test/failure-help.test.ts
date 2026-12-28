@@ -13,6 +13,7 @@
  *   trouble in the middle of it, one that went silent, a stream that broke off or ended empty),
  *   then it is told apart from a connection that never came about, and words nobody knows claim
  *   no cause.
+ * - Given the provider's sentence repeats a key or a password, then the line shows it without.
  * - Given another model was chosen since, then what helps is to retry, whatever the cause; given
  *   the same model again, then nothing has changed.
  * - Given somebody who may not open the settings that would help, a member of the Project or no
@@ -344,6 +345,20 @@ describe("a failed request", () => {
     expect(failureHelp(failed("auth", "401 Invalid key")).words).toBeNull();
     const switchedTo = { provider: "anthropic", modelId: "claude-haiku" };
     expect(failureHelp({ ...failed("denied", refusal), switchedTo }).words).toBeNull();
+  });
+
+  it("takes keys and passwords out of the provider’s sentence, and nothing else", () => {
+    const words = (message: string) =>
+      failureHelp(failed("denied", `403 ${JSON.stringify({ error: { message } })}`)).words;
+    expect(words("Token sk-proj-AbCdEfGh1234567890abcdefXYZ is disabled for this group")).toBe(
+      "Token [redacted] is disabled for this group",
+    );
+    const address = words(
+      "Forbidden: https://user:hunter2@gw.corp/v1?api_key=AIzaSyA1234567890abcdefghijklmnop",
+    );
+    expect(address).toBe("Forbidden: https://[redacted]@gw.corp/v1?api_key=[redacted]");
+    const plain = "The model `gpt-5.4-mini-2026-03-17` isn’t enabled: see https://a.example/x?y=1.";
+    expect(words(plain)).toBe(plain);
   });
 
   // As the clients of the providers put it, from what each of them makes of the same answer.
