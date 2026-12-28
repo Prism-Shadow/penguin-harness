@@ -41,6 +41,8 @@ const LONGEST_OUTPUT = 20_000;
 
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const isValue = (v) => isText(v) || (typeof v === "number" && Number.isFinite(v));
+/** Two figures in one value, each with its name: an output with both in other words would be wrong. */
+const TWO_FIGURES = /\p{L}\s+[$€£¥]?\d[\d.,]*\s*[,;，；、]\s*\p{L}+\s+[$€£¥]?\d/u;
 /** A value that tells about the output instead of standing in it, such as "(empty)". */
 const DESCRIBES =
   /^(\((empty|blank|nothing|none|null|missing)\)|empty|blank|nothing|no output|空|空白|为空|（空）|无输出)$/i;
@@ -85,6 +87,10 @@ export function readTrials(
       errors.push(`${at} needs either \`expect\` or \`statement\``);
     if (!expect.every((x) => isText(x?.what) && isValue(x.value)))
       errors.push(`${at}.expect: every entry needs \`what\` and \`value\``);
+    else if (expect.some((x) => TWO_FIGURES.test(String(x.value))))
+      errors.push(
+        `${at}.expect: one figure in each \`value\`; give every figure an entry of its own`,
+      );
     else if (expect.some((x) => DESCRIBES.test(String(x.value).trim())))
       errors.push(
         `${at}: a value is looked for in the output word for word, so it cannot be a description like "empty"; give the whole line that shows it, or a \`statement\``,

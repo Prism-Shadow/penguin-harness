@@ -249,6 +249,7 @@ describe("the tests a program is held against", () => {
   it.each([
     ["a value that already stands in the input", "9", "already stands in the input"],
     ["a description of the output", "(empty)", "cannot be a description"],
+    ["two figures in one value", "fee 40.00, refund 36", "one figure in each `value`"],
   ])("has no trial that expects %s", (_, value, refusal) => {
     let told = "";
     evolve({

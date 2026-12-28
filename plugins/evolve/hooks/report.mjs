@@ -88,6 +88,13 @@ const TEXT = {
       `The Agent stays at version ${v}: too few tests of the other task held up to tell whether what worked here helps. You keep the better result above.`,
     keepsLonger: (v, l) =>
       `The Agent stays at version ${v}: with what worked here, answers to another task only got longer (${l.from} → ${l.to} characters). You keep the better result above.`,
+    keepsUnkept: (v, why) =>
+      `The Agent stays at version ${v}: the better program could not be kept as a Skill${why === "private" ? " without something private in it" : ""}. You keep the better result above.`,
+    /** What an example holds of the user's, where it is, and that it is his to delete. */
+    keptAs: (name, own) =>
+      `Kept in this Agent, as the Skill \`${name}\`: ${own ? "your request" : "a practice task"}, the better program and some of its tests. You can delete it in the Agent's settings at any time.`,
+    unkept: (why) =>
+      `the better program could not be kept as a Skill${why === "private" ? " without something private in it" : ""}`,
     keepsAfterConflict: () =>
       "The Agent's files were changed during the run and not overwritten; you keep the better result above.",
     keepsAfterFault: (v) =>
@@ -277,6 +284,11 @@ const TEXT = {
       `Agent 保持版本 ${v}：另一道题站得住脚的测试太少，看不出这次的做法有没有帮助。上面更好的结果归你。`,
     keepsLonger: (v, l) =>
       `Agent 保持版本 ${v}：用上这次的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字）。上面更好的结果归你。`,
+    keepsUnkept: (v, why) =>
+      `Agent 保持版本 ${v}：更好的程序没能留成 Skill${why === "private" ? "，因为去不掉其中的私人信息" : ""}。上面更好的结果归你。`,
+    keptAs: (name, own) =>
+      `留在这个 Agent 里的 Skill \`${name}\`：${own ? "你的要求" : "一道练习题"}、更好的程序和一部分试题。随时可以在 Agent 设置里删除。`,
+    unkept: (why) => `更好的程序没能留成 Skill${why === "private" ? "，去不掉其中的私人信息" : ""}`,
     keepsAfterConflict: () => "Agent 的文件在运行期间被改动过，没有覆盖；上面更好的结果归你使用。",
     keepsAfterFault: (v) =>
       `这次运行自己出了故障，提前结束了，所以 Agent 保持版本 ${v}；上面更好的结果归你使用。`,
@@ -634,7 +646,7 @@ export function evolutionOf(run, part = "whole") {
             kind: run.check.kind,
           }
         : undefined,
-    lesson: run.outcome === "improved" ? run.adopted.lesson : undefined,
+    lesson: run.outcome === "improved" ? learnedOf(run.adopted.lesson) : undefined,
     untested: run.untested_edits > 0 ? run.untested_edits : undefined,
   };
   // The scores and what is better stand in the message before this one.
@@ -701,6 +713,9 @@ const PHASES = {
   lesson: "verify",
   try: "verify",
 };
+
+/** What the card says of a lesson; that it came with an example stands beside the card. */
+const learnedOf = ({ example: _, ...lesson }) => lesson;
 
 /** The `<Evolution>` block. */
 export function evolutionBlock(run, part) {
@@ -773,7 +788,7 @@ function detailsOf(run, c, t, part) {
         kept: handed(run, c) === c.base,
       }),
     asked.length > 0 ? t.asked(asked) : c.gain && t.again(),
-    part === "whole" && run.outcome === "improved" && t.effect(),
+    part === "whole" && run.outcome === "improved" && effectOf(run, t),
   ].filter(Boolean);
 }
 
@@ -838,6 +853,7 @@ function whyStays(run, t) {
   if (run.conflict) return t.conflict();
   if (run.broken) return t.broken();
   if (run.cut) return t.cut(stoppedByUser(run));
+  if (run.unkept) return t.unkept(run.unkept);
   if (run.check.longer) return t.longer(run.check.length);
   return run.check.few ? t.few() : t.harm(run.check);
 }
@@ -861,13 +877,21 @@ function headline(run, c, t, part) {
   return t.rolled_back({ ...facts, minutes: c.late ? Math.ceil(run.duration_s / 60) : 0 });
 }
 
+/** From when the new version is used, and what of the user's task the Agent has kept. */
+function effectOf(run, t) {
+  const { example, name } = run.adopted.lesson;
+  const own = caseIn(run) === run.cases[0];
+  return [t.effect(), example && t.keptAs(name, own)].filter(Boolean).join(t.join);
+}
+
 /** What the second card cannot say: from when the new version is used, or why there is none. */
 function besideCard(run, t) {
-  if (run.outcome === "improved") return t.effect();
+  if (run.outcome === "improved") return effectOf(run, t);
   if (run.conflict) return t.keepsAfterConflict();
   if (run.broken) return t.keepsAfterFault(run.agent.from);
   if (stoppedByUser(run)) return t.keepsAfterStop();
   const { from } = run.agent;
+  if (run.unkept) return t.keepsUnkept(from, run.unkept);
   if (!run.check) return t.keepsAfterCut(from);
   if (run.check.longer) return t.keepsLonger(from, run.check.length);
   return run.check.few ? t.keepsFew(from) : t.keeps(from, run.check);

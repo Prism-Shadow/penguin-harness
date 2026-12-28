@@ -9,7 +9,9 @@ const NAME = /^[a-z][a-z0-9-]{2,48}$/;
 const MAX_CAUSES = 4;
 /** How many differences to the first result it names. */
 const MAX_BETTER = 3;
-const LIMITS = { skill: [120, 7000], agents_md: [30, 900] };
+const LIMITS = { skill: [120, 7000], agents_md: [30, 900], page: [300, 3500] };
+/** The most characters the page beside a worked example may have. */
+export const LONGEST_PAGE = LIMITS.page[1];
 
 /** Figures of the case that a general method has no business naming: 4 digits or more, years left out. */
 export function caseFigures(text) {
@@ -34,20 +36,24 @@ const squash = (text) => text.toLowerCase().replace(/[\s\p{P}]+/gu, "");
  * `taskText` is the user's task, `checks` the rubric's statements, `taken(name)` whether a Skill
  * of that name belongs to someone else. `causes` are the reviewers' own, of which he picks by number,
  * and `after` is the better answer his `better` has to stand in; a lesson from a program has neither.
+ * The `page` beside a worked example may name the figures of its task, for they stand in the example.
  */
-export function readLesson(meta, bodyFile, { taskText, checks, taken, causes, after }) {
+export function readLesson(meta, bodyFile, { taskText, checks, taken, causes, after, page }) {
   const errors = [];
   if (!meta) return { errors: ["lesson.json is missing or is not a JSON object"] };
   if (meta.kind !== "skill" && meta.kind !== "agents_md") {
     return { errors: ['lesson.json: `kind` must be "skill" or "agents_md"'] };
   }
+  if (page && meta.kind !== "skill") return { errors: ['lesson.json: `kind` must be "skill"'] };
   const text = (readText(bodyFile) ?? "").trim();
-  const [min, max] = LIMITS[meta.kind];
+  const [min, max] = LIMITS[page ? "page" : meta.kind];
   if (text.length < min || text.length > max) {
     errors.push(`lesson.md must have ${min} to ${max} characters, it has ${text.length}`);
   }
   if (text.startsWith("---"))
     errors.push("lesson.md must not have front matter; it is added for you");
+  if (page && !text.includes("example/"))
+    errors.push("lesson.md does not say where in `example/` anything stands");
   const summary = String(meta.summary ?? "").trim();
   if (!summary || summary.length > 300)
     errors.push("lesson.json: `summary` needs one sentence of at most 300 characters");
@@ -77,7 +83,7 @@ export function readLesson(meta, bodyFile, { taskText, checks, taken, causes, af
     : { errors: [], told: {} };
   errors.push(...untold);
   const all = `${description}\n${text}`;
-  const figures = [...caseFigures(all)].filter((f) => caseFigures(taskText).has(f));
+  const figures = page ? [] : [...caseFigures(all)].filter((f) => caseFigures(taskText).has(f));
   if (figures.length > 0) {
     errors.push(
       `the lesson repeats figures of this one case (${figures.join(", ")}); write the method without them`,

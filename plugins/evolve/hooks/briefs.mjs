@@ -13,7 +13,7 @@ import { standardExample, standardRules } from "./standard.mjs";
 import { least } from "./trials.mjs";
 import { gradePart, wishPart } from "./wishes.mjs";
 
-const quote = (text) => `<<<\n${text.trim()}\n>>>`;
+export const quote = (text) => `<<<\n${text.trim()}\n>>>`;
 
 export const languageRule = (lang) =>
   lang === "zh"
@@ -593,6 +593,23 @@ ${RULES}
 ${closing(check, "that every point is decided")}`;
 }
 
+/** What the author of a second text hears about his first one; empty when there was none. */
+export function secondText({ dir, longer, unclear }) {
+  return longer
+    ? `
+## This is the second text
+The first one lies in ${dir}/text-before.md. With it the answers to another task of this kind had ${longer.to} characters, without it ${longer.from}. Whoever reads them pays for that with his time. Find what in the text made them grow: every part, list or point it asks for, every "also", every "for each". Take it out, or tie it to what decides the case. Keep what makes the result right. If the answers grow like that again, nothing of the lesson is kept.
+`
+    : unclear
+      ? `
+## This is the second text
+The first one lies in ${dir}/text-before.md. Somebody who had only that text, another task of this kind and his own tools could not carry out these steps:
+${unclear.map(({ step, why }) => `- "${step}": ${why}`).join("\n")}
+Put each of them so that he can do it with what he has, or leave it out. Keep the rest.
+`
+      : "";
+}
+
 /** Put into words what made the better result better, for the next task of the kind. */
 export function lessonBrief({
   dir,
@@ -614,19 +631,6 @@ export function lessonBrief({
 ${own.map((s) => `- \`${s.name}\`: ${s.description} (${dir}/own/${s.name}/SKILL.md)`).join("\n")}
 If the lesson belongs to one of them, use its name and write its complete new text, keeping what still holds.
 `;
-  const again = longer
-    ? `
-## This is the second text
-The first one lies in ${dir}/text-before.md. With it the answers to another task of this kind had ${longer.to} characters, without it ${longer.from}. Whoever reads them pays for that with his time. Find what in the text made them grow: every part, list or point it asks for, every "also", every "for each". Take it out, or tie it to what decides the case. Keep what makes the result right. If the answers grow like that again, nothing of the lesson is kept.
-`
-    : unclear
-      ? `
-## This is the second text
-The first one lies in ${dir}/text-before.md. Somebody who had only that text, another task of this kind and his own tools could not carry out these steps:
-${unclear.map(({ step, why }) => `- "${step}": ${why}`).join("\n")}
-Put each of them so that he can do it with what he has, or leave it out. Keep the rest.
-`
-      : "";
   return `# Write down what worked
 An Agent did the task below. Then its result was worked over until it was clearly better. Write down the method, so that the Agent gets there at its first attempt, on ANY task of this kind. It will get your text before it starts, and nothing else from this case.
 
@@ -635,7 +639,7 @@ ${taskSection(task)}
 - ${dir}/before/: the first result. ${dir}/after/: the better one. Compare them piece by piece; what you write down has to come from this difference.
 - ${dir}/gained.json: where the first one lost points and what the better one gained.
 - ${dir}/rounds/: which faults were found, by which check, and what was changed.
-${existing}${again}
+${existing}${secondText({ dir, longer, unclear })}
 ## What a good lesson is
 - The steps in the order they are done, each a thing to do, and why it is easily left out. First the checks that found the faults, as something to do before answering: what to look up and where, what to work out twice, which cases to try. Then what the better result has that the first one lacked, and how to tell whether the next user needs it, too.
 - What nobody carried out here has no place in it, however good it sounds.
