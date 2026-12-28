@@ -195,8 +195,8 @@ function App() {
           </Empty>
         ) : (
           <div className="flex flex-col gap-8">
-            {/* The one answer the page is opened for: large, in an area of its own. Yours gets its own look. */}
-            <section className="dark grid gap-x-10 gap-y-2 rounded-2xl bg-[#3b2f52] p-6 text-foreground sm:grid-cols-[auto_1fr] sm:items-end">
+            {/* The one answer the page is opened for, large. How yours looks comes from its design note. */}
+            <section className="flex flex-wrap items-end gap-x-12 gap-y-2">
               <div>
                 <h2 className="text-5xl leading-tight font-semibold tabular-nums sm:text-6xl sm:leading-tight">
                   {t.people(whole(total(now)))}
@@ -220,7 +220,7 @@ function App() {
                 <SectionTitle>{t.perDay}</SectionTitle>
               </SectionHeader>
               <SectionContent>
-                <ChartContainer config={chart} className="aspect-auto h-64 w-full">
+                <ChartContainer config={chart} className="aspect-auto h-56 w-full">
                   {/* Room on the right for half of the last date, also in large text. */}
                   <BarChart data={daily} margin={{ right: 20 }}>
                     <CartesianGrid vertical={false} />

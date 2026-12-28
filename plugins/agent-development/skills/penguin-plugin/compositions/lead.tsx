@@ -1,9 +1,10 @@
-// The one answer people open the app for, large, in an area with its own color, beside a drawing
-// that the figures move. What stands under it, the list or the table, begins in the upper third.
-// Take it where one thing matters now: what is next, what is left, how today stands.
+// The one answer people open the app for, in one large line, beside a drawing that the figures move.
+// It is a line of the page, not a banner: 170 px high, and the list or the chart begins under it.
+// Take it where one thing matters now: what is next, what is left, how today stands. Where the first
+// row of a list is that thing, draw that row larger instead.
 // Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
-// Replace `Reading`, `Roof` (draw your own subject), the color and TEXT; delete `Example`.
-// What to draw, and how large things are: reference/design.md.
+// Replace `Reading`, `Roof` (draw your own subject) and TEXT; delete `Example`.
+// Whether your page needs a drawing at all: reference/design.md.
 import { CircleAlertIcon } from "lucide-react";
 // prettier-ignore
 import {
@@ -101,7 +102,7 @@ export function Lead({ reading, failed, again }: Props) {
         </AlertAction>
       </Alert>
     );
-  if (reading === null) return <Skeleton className="h-52 w-full rounded-2xl" />;
+  if (reading === null) return <Skeleton className="h-40 w-full rounded-2xl" />;
   if (!reading) return <p className="text-lg text-muted-foreground">{t.nothing}</p>;
   const facts = [
     [t.made, `${reading.made.toFixed(1)} kWh`],
@@ -109,27 +110,25 @@ export function Lead({ reading, failed, again }: Props) {
     [t.share, `${Math.round((100 * reading.now) / Math.max(reading.most, 0.1))} %`],
   ];
   return (
-    // `dark` turns the words and the kit's controls in it light, in both modes.
-    <section className="dark overflow-hidden rounded-2xl bg-[#1c3a4a] text-foreground">
-      <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0 flex-1 p-5 sm:p-7">
-          <h2 className="text-base">{t.now}</h2>
-          <p className="text-5xl leading-tight font-semibold tabular-nums sm:text-7xl sm:leading-tight">
-            {reading.now.toFixed(1)}
-            <span className="text-2xl"> kW</span>
-          </p>
-          <p className="text-base text-[#ffd166]">{t.says(reading.made - reading.used)}</p>
-        </div>
-        <Roof reading={reading} className="w-2/5 max-w-80 shrink-0" />
+    <section className="flex items-end gap-6 border-b pb-px sm:gap-12">
+      <div className="min-w-0 flex-1 pb-4">
+        <h2 className="text-base text-muted-foreground">{t.now}</h2>
+        <p className="text-5xl leading-tight font-semibold tabular-nums sm:text-7xl sm:leading-tight">
+          {reading.now.toFixed(1)}
+          <span className="text-2xl"> kW</span>
+        </p>
+        <p className="text-base">{t.says(reading.made - reading.used)}</p>
       </div>
-      <dl className="flex flex-wrap gap-x-10 gap-y-2 bg-black/20 px-5 py-3 sm:px-7">
+      <dl className="hidden gap-x-8 gap-y-1 pb-4 text-base lg:grid lg:grid-cols-[auto_auto]">
         {facts.map(([name, value]) => (
-          <div key={name} className="sm:flex sm:items-baseline sm:gap-3">
-            <dt className="text-sm text-muted-foreground">{name}</dt>
-            <dd className="text-lg font-medium">{value}</dd>
+          <div key={name} className="contents">
+            <dt className="text-muted-foreground">{name}</dt>
+            <dd className="text-end font-medium tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
+      {/* It stands on the line, on the page's own ground. */}
+      <Roof reading={reading} className="-mb-px w-32 shrink-0 sm:w-64" />
     </section>
   );
 }

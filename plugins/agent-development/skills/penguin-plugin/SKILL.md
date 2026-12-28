@@ -6,9 +6,9 @@ version: 2026.12.28.1
 
 # Penguin Plugins
 
-An app inside PenguinHarness is a *plugin package with a workbench*: a page and the handler behind it, in TypeScript. Installed on an Agent, it is a tab beside the chat and a tile on the App Center. The server compiles it on every change; a version that doesn't compile is refused with its errors, and the one before keeps running.
+An app inside PenguinHarness is a _plugin package with a workbench_: a page and the handler behind it, in TypeScript. Installed on an Agent, it is a tab beside the chat and a tile on the App Center. The server compiles it on every change; a version that doesn't compile is refused with its errors, and the one before keeps running.
 
-This page and [design.md](reference/design.md) are all you need before you write the first file. Everything else stands behind a line of *You meet this, read that*: read a file when you meet its case, not before.
+This page and [design.md](reference/design.md) are all you need before you write the first file. Everything else stands behind a line of _You meet this, read that_: read a file when you meet its case, not before.
 
 ## Before you start
 
@@ -25,7 +25,7 @@ This page and [design.md](reference/design.md) are all you need before you write
    ```bash
    node "<skill>/scripts/new.mjs" "<Workspace>/<name>" <start> "<title>" "<标题>"
    ```
-2. **Design it.** Read [design.md](reference/design.md) and write the note it asks for, `<Workspace>/<name>/DESIGN.md`: the person, what the page works out for them, what it is like, the first view drawn with characters, the look. An app that works and looks like any other is half done.
+2. **Design it.** Read [design.md](reference/design.md) and write the note it asks for, `<Workspace>/<name>/DESIGN.md`: the person, what the page does for them, what it is like, where its face sits, the first view drawn with characters. An app that works and looks like any other is half done.
 3. **Read the page and the handler it made**, `workbenches/<name>/ui/app.tsx` and `workbenches/<name>/index.ts`. Keep how the start loads, saves, fails and speaks two languages. Its looks are a bare frame, not a model: lay the page out anew from your note. Set the app's `icon` in `workbenches/<name>/package.json`, a [Lucide](https://lucide.dev/icons) name that shows what the app does (`receipt`, `calendar-days`), and the two short descriptions in `src/index.ts`. Edit the package, never the copy on the Agent.
 4. **Install and check it**, now and after every edit:
    ```bash
@@ -37,7 +37,7 @@ This page and [design.md](reference/design.md) are all you need before you write
    ```bash
    node "<skill>/scripts/look.mjs" <agent_id> <name> --do <fill.js> --dialog <open.js> --pictures <folder>
    ```
-   It draws the page wide, narrow, low, light and dark, uses it, names each fault with its repair and saves four small pictures. Both scripts are yours and run in the page: `<fill.js>` adds records, one with a very long name; `<open.js>` opens the main form without saving. Open the four pictures in one message and repair the faults together. It can't tell whether the page is good; you can. So run it a second time, answer the five questions at the end of design.md from the new pictures, change what the answers ask for, and run it a third time; after that repair only what is broken or hidden. Write no browser scripts of your own. Then take your trial records out again; an example that belongs to the app stays.
+   It draws the page wide, narrow, low, light and dark, uses it, measures where the work begins in the first view, names each fault with its repair and saves four small pictures. Both scripts are yours and run in the page: `<fill.js>` adds records, one with a very long name; `<open.js>` opens the main form without saving. Open the four pictures in one message and repair the faults together. It can't tell whether the page is good; you can. So run it a second time, answer the five questions at the end of design.md from the new pictures, change what the answers ask for, and run it a third time; after that repair only what is broken or hidden. Write no browser scripts of your own. Then take your trial records out again; an example that belongs to the app stays.
 7. **Hand it over**: its title, that it is on the App Center (**Apps** in the sidebar), its full page `/app/<project>/<agent_id>/<name>`, and that the package is in `<Workspace>/<name>/`.
 
 A server the check can't link to, no package at all, or every field of the manifest: [package.md](reference/package.md).
@@ -46,14 +46,14 @@ A server the check can't link to, no package at all, or every field of the manif
 
 A new page is TSX with `@prismshadow/penguin-kit`, the components the app itself is made of. There is no other way for a new page: no plain JS, no `@prismshadow/penguin-ui`, nothing copied from an app that is installed already. An app that exists keeps the way it is built ([old-pages.md](reference/old-pages.md)).
 
-1. **Controls come from the kit, the page's face from you.** Every button, field, choice, menu, dialog, table and chart is a kit part, used as it is: its look comes from `variant` and `size`. Write no `<button>`, `<input>`, `<select>`, `<dialog>` or `<table>` of your own, and reach into no part (`[&_svg]:…`, `!`). Everything else is yours to shape with classes and SVG: areas and fills, large type, a block with a figure or a day in it, drawings, a view for the minute of work.
+1. **Controls come from the kit, the page's face from you.** Every button, field, choice, menu, dialog, table and chart is a kit part, used as it is: its look comes from `variant` and `size`. Write no `<button>`, `<input>`, `<select>`, `<dialog>` or `<table>` of your own, and reach into no part (`[&_svg]:…`, `!`). Everything else is yours to shape with classes and SVG: the order of the page, areas and fills, large type, a block with a figure or a day in it, drawings, a view for the minute of work.
 2. **For a piece of the page the start lacks, look for a composition first**: find its line below, copy the file with `cp`, change it as its top says and delete its `Example`.
    ```bash
    cp "<skill>/compositions/<composition>.tsx" "<Workspace>/<name>/workbenches/<name>/ui/"
    ```
    Where a line has none, or for what you change, read `kit/<part>.md`: its props and a whole example. For how a delete, a form or a wait behaves, read `kit/flows/<flow>.md`.
 3. **Lay out with classes, without a stylesheet**: `flex gap-4`, `grid md:grid-cols-3`, `text-4xl`, `bg-[#1c3a4a]`. Write each class out whole; one put together while the page runs does nothing.
-4. **Color in one area and on the things.** The ground stays as it is. One area may have the app's own color, as design.md shows; drawings have theirs. Where people tell kinds apart (a category, a source, a type), give the Badge, IconTile, ItemMedia, EntityCardMedia, Progress or chart series a `color`: `kindColorsOf(ids)` picks one for each, the same everywhere. How something went is the part's `variant` (`success`, `warning`, `destructive`), never a `color`.
+4. **Color on the things, no banner.** The ground stays as it is, and nothing filled lies across the top. Color of your own belongs to the thing that is worked with, as design.md shows. Where people tell kinds apart (a category, a source, a type), give the Badge, IconTile, ItemMedia, EntityCardMedia, Progress or chart series a `color`: `kindColorsOf(ids)` picks one for each, the same everywhere. How something went is the part's `variant` (`success`, `warning`, `destructive`), never a `color`.
 5. **Every word in both languages**, in `TEXT` at the top of the page, as in the starts. Sums and days go through `useText()` too.
 6. **The app's name and the main button go into `AppTitleRow`**, as in the starts: the app shows them on its window's top row. The page doesn't repeat the name; its own large words are the thing that is open or the answer.
 7. **One answer first**, large; the rest is quiet. One filled button a page, for what people come to do. No fact twice, no text that explains a button. Counts, sums and what is left stand where people decide: on a filter, over a list, beside a step.
@@ -90,6 +90,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 **The page.** Each name is a file: `kit/<part>.md`, `kit/flows/<flow>.md`, `starts/<start>/`.
 
 <!-- generated:kit-index -->
+
 **A whole page**
 
 - a list people add to, change, search: **start `list`**; page-header, item, search-input, empty; flow `search-and-filter`
@@ -204,4 +205,5 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - other Agents at work for it: subagent-chip, subagent-tree; flow `subagents`
 - the model, its cost: model-selector, usage-bar; flow `cost-and-usage`
 - how full its memory is: context, compaction; flow `context-window`
+
 <!-- /generated:kit-index -->

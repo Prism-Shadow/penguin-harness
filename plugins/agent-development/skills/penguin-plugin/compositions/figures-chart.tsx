@@ -153,7 +153,7 @@ export function WaterFigures({ readings, failed, again }: Props) {
       <div className="flex flex-col gap-6">
         <div>
           <h2 className="text-base text-muted-foreground">{t.most}</h2>
-          <p className="font-serif text-4xl leading-tight font-semibold sm:text-5xl sm:leading-tight">
+          <p className="text-4xl leading-tight font-semibold sm:text-5xl sm:leading-tight">
             {t.kinds[parts[0]!.kind]}
           </p>
           <p className="text-base">

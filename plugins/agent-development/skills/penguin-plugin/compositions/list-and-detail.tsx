@@ -167,12 +167,12 @@ export function RecordShelf({ albums, failed, again, play }: Props) {
         <ListDetailBack>{t.albums}</ListDetailBack>
         <article className="flex flex-col gap-8">
           <header className="flex flex-wrap items-end gap-x-8 gap-y-5">
-            <Sleeve album={album} className="size-32 shrink-0 rounded-xl sm:size-52" />
+            <Sleeve album={album} className="size-28 shrink-0 rounded-xl sm:size-44" />
             <div className="flex min-w-0 flex-1 basis-64 flex-col items-start gap-2">
               <p className="text-base text-muted-foreground">
                 {album.by} · {album.year}
               </p>
-              <h2 className="font-serif text-3xl font-semibold wrap-anywhere sm:text-5xl">
+              <h2 className="text-3xl leading-tight font-bold wrap-anywhere sm:text-5xl sm:leading-tight">
                 {album.name}
               </h2>
               <p className="text-base">{t.facts(album.tracks.length, Math.round(seconds / 60))}</p>
@@ -185,9 +185,7 @@ export function RecordShelf({ albums, failed, again, play }: Props) {
           <ol className="divide-y">
             {album.tracks.map((track, i) => (
               <li key={track.name} className="flex items-baseline gap-4 py-3 text-base">
-                <span className="w-7 shrink-0 font-serif text-2xl text-muted-foreground">
-                  {i + 1}
-                </span>
+                <span className="w-7 shrink-0 text-muted-foreground tabular-nums">{i + 1}</span>
                 <span className="min-w-0 flex-1 wrap-anywhere">{track.name}</span>
                 {track.seconds === longest && album.tracks.length > 2 ? (
                   <span className="text-sm text-muted-foreground">{t.longest}</span>

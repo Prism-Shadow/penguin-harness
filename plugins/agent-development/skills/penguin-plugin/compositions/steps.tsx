@@ -224,9 +224,7 @@ export function FrameSteps({ start = NEW, create }: Props) {
         <Frame order={draft} className="w-28 shrink-0 md:w-full" />
         <div className="min-w-0">
           <h2 className="text-sm text-muted-foreground">{t.soFar}</h2>
-          <p className="font-serif text-2xl font-semibold wrap-anywhere">
-            {draft.name || t.nameless}
-          </p>
+          <p className="text-2xl font-semibold wrap-anywhere">{draft.name || t.nameless}</p>
           <p>
             {size} · {t.woods[draft.wood]}
           </p>
