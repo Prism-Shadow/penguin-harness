@@ -10,9 +10,9 @@ An MCP server can be set to **On demand** in the agent's settings, or with `expo
 
 ## Details
 
-- No conversation waits for an on-demand server. It connects when it is first searched or called, and later conversations search its remembered tool list without connecting.
+- No conversation waits for an on-demand server. It connects when it is first searched or called, and later conversations search its remembered tool list without connecting. The list is good for 30 minutes; a search that finds nothing in it asks the server itself.
 - Its tools changing, or the server going away, does not alter the tool list the model is sent, so the provider's prompt cache stays valid.
-- A call is approved by the server and tool it names. The approval in the Web App and the CLI shows both, with the tool's arguments. Hooks see it as `mcp__<server>__<tool>`.
+- A call is approved by the server and tool it names. The approval in the Web App and the CLI shows both, with the tool's arguments. Hooks see it as `mcp__<server>__<tool>`. A call allowed as read-only is refused if the server has since declared the tool a writing one.
 - `enabledTools` and `disabledTools` narrow any MCP server to some of its tools, and `description` tells the model what an on-demand server is for.
 - A connection test reports how much the server's tool definitions add to every request.
 - Reinstalling a plugin keeps what was decided on the agent for its MCP servers: exposure, a stricter permission and the tool lists. Before, the plugin's entry replaced them.
