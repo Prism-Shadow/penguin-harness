@@ -258,6 +258,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
         traceIndex: { removeAgent: () => undefined },
         workbenches: { releaseAgent: async () => undefined },
         drafts: { deleteByAgent: () => undefined },
+        mcpCredentials: { deleteByAgent: () => undefined },
       } satisfies AgentsRouteDeps),
     ],
     ["/api/projects/:projectId/agents/:agentId/vault", vaultRoutes({ agentConfigService, access })],
