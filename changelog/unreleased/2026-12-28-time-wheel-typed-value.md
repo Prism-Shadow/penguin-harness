@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** fix
 - **Scope:** `ui`
+- **PR:** [#2581](https://github.com/Prism-Shadow/penguin-harness/pull/2581)
 
 [中文版](2026-12-28-time-wheel-typed-value.zh.md)
 

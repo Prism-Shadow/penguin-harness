@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** fix
 - **Scope:** `messaging`
+- **PR:** [#2581](https://github.com/Prism-Shadow/penguin-harness/pull/2581)
 
 [中文版](2026-12-28-feishu-api-domain-port.zh.md)
 

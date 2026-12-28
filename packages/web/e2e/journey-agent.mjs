@@ -1,9 +1,9 @@
 /**
  * What the scripted Agent of the journey specs does in its shell: the file and server work a real
  * model does for the journeys, without the model. mock-llm.mjs answers their requests with a
- * command that runs this script in the conversation's Workspace, so everything
- * around the model is real — the shell tool, the server the Agent finds in its environment, the
- * plugin library, the workbench host.
+ * command that runs this script in the conversation's Workspace, so everything around the model is
+ * real — the shell tool, the server the Agent finds in its environment, the plugin library, the
+ * workbench host.
  *
  *   build-app                          write a plugin package with one workbench into the
  *                                      Workspace, link it into the server and install it on the

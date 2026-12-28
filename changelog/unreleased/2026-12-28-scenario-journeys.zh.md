@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** process
 - **Scope:** `web`, `tooling`
+- **PR:** [#2581](https://github.com/Prism-Shadow/penguin-harness/pull/2581)
 
 [English](2026-12-28-scenario-journeys.md)
 
