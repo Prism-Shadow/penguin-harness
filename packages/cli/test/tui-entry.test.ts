@@ -13,6 +13,9 @@
  *   Chinese, when running `penguin tui`, `penguin cli`, or `penguin chat --tui`, then all three
  *   exit nonzero with identical localized stderr errors naming the TTY requirement and send zero
  *   server requests (including no plugin-command lookup for the `cli` alias).
+ * - Given a TTY with `TERM=dumb` in English or Chinese, when running any TUI entry, then all three
+ *   exit nonzero with one localized stderr message naming `penguin chat`, write nothing to stdout,
+ *   and send zero server requests, while plain `penguin chat` still reaches the server.
  * - Given non-TTY streams and full valid interactive flags, valid `--resume` flags, `--resume`
  *   before `--tui`, an invalid `--server` URL, or an unset `PENGUIN_API_URL`, when running any of
  *   the three TUI entries, then every invocation parses cleanly and fails at the non-TTY guard
@@ -74,6 +77,8 @@ interface RunOptions {
   lang?: Language;
   stdinTty?: boolean;
   stdoutTty?: boolean;
+  /** `TERM` for the run; a capable terminal unless the test says otherwise. */
+  term?: string;
 }
 
 interface RunResult {
@@ -145,6 +150,7 @@ async function runCli(argv: readonly string[], opts: RunOptions = {}): Promise<R
   stdout.length = 0;
   stderr.length = 0;
   server.requests.length = 0;
+  vi.stubEnv("TERM", opts.term ?? "xterm-256color");
   const restoreTty = setTty(opts.stdinTty ?? false, opts.stdoutTty ?? false);
   try {
     const code = await cli([...argv]);
@@ -156,6 +162,7 @@ async function runCli(argv: readonly string[], opts: RunOptions = {}): Promise<R
     };
   } finally {
     restoreTty();
+    vi.unstubAllEnvs();
   }
 }
 
@@ -406,6 +413,36 @@ describe("TUI entry non-TTY rejection", () => {
         search: "?order=activity",
       },
     ]);
+  });
+});
+
+describe("TUI entry on a dumb terminal", () => {
+  it("is refused by all three entries before server access and names penguin chat", async () => {
+    for (const lang of ["en", "zh"] as const) {
+      const results = [];
+      for (const [_name, entry] of TUI_ENTRIES) {
+        results.push(await runCli(entry, { lang, stdinTty: true, stdoutTty: true, term: "dumb" }));
+      }
+      for (const res of results) {
+        expect(res.code).toBe(1);
+        expect(res.out).toBe("");
+        expect(res.err).toContain("`penguin chat`");
+        expect(res.err).not.toContain("\x1b[?");
+        expect(CJK_RE.test(res.err)).toBe(lang === "zh");
+        expect(res.requests).toEqual([]);
+      }
+      expect(new Set(results.map((res) => res.err)).size).toBe(1);
+    }
+  });
+
+  it("leaves plain penguin chat alone", async () => {
+    const res = await runCli(["chat", "--resume"], {
+      stdinTty: true,
+      stdoutTty: true,
+      term: "dumb",
+    });
+    expect(res.err).toBe("");
+    expect(res.requests).toHaveLength(1);
   });
 });
 

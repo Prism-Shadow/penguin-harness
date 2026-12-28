@@ -47,6 +47,12 @@ function tuiRequiresTtyMessage(t: Messages): string {
     : "TUI requires an interactive terminal (stdin and stdout must be TTYs).";
 }
 
+function tuiNeedsCapableTerminalMessage(t: Messages): string {
+  return t.language === "zh"
+    ? "TERM=dumb 的终端无法显示 TUI，请改用 `penguin chat`。"
+    : "The TUI can't run on a terminal with TERM=dumb. Use `penguin chat` instead.";
+}
+
 function isInteractiveTty(): boolean {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY);
 }
@@ -65,9 +71,18 @@ function validateOrReport(
   return validated.options;
 }
 
+/** Why the TUI can't draw here, or null. Asked before anything reaches the server or the screen. */
+function tuiRefusal(t: Messages): string | null {
+  if (!isInteractiveTty()) return tuiRequiresTtyMessage(t);
+  // A terminal that says it is dumb prints control sequences as text.
+  if (process.env.TERM === "dumb") return tuiNeedsCapableTerminalMessage(t);
+  return null;
+}
+
 async function launchTui(options: InteractiveLaunchOptions, t: Messages): Promise<void> {
-  if (!isInteractiveTty()) {
-    process.stderr.write(`${t.error(tuiRequiresTtyMessage(t))}\n`);
+  const refusal = tuiRefusal(t);
+  if (refusal !== null) {
+    process.stderr.write(`${t.error(refusal)}\n`);
     process.exitCode = 1;
     return;
   }

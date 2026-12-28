@@ -145,7 +145,7 @@ Ctrl-C 的行为取决于 REPL 当时的状态：
 
 启动全屏原生终端界面 (TUI)，与 PenguinHarness 服务器上的 Agent 交互式对话。`penguin tui` 是主命令，`penguin cli` 是别名，`penguin chat --tui` 打开的是同一套全屏界面。
 
-该命令需要交互式终端 (TTY)。逐行交互式 REPL 继续由 [`penguin chat`](#penguin-chat) 提供，单次执行与脚本调用继续由 [`penguin run`](#penguin-run) 提供。
+该命令需要能处理控制序列的交互式终端 (TTY)：没有 TTY 或 `TERM=dumb` 时，它在 stderr 上报错并以退出码 1 退出。逐行交互式 REPL 继续由 [`penguin chat`](#penguin-chat) 提供，单次执行与脚本调用继续由 [`penguin run`](#penguin-run) 提供。
 
 ```bash
 penguin tui [options]

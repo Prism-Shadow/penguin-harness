@@ -145,7 +145,7 @@ What Ctrl-C does depends on the REPL's state:
 
 Opens the fullscreen native terminal UI (TUI) for interactive conversations over the PenguinHarness server. `penguin tui` is the canonical command, `penguin cli` is an alias, and `penguin chat --tui` starts the same fullscreen interface.
 
-The TUI requires an interactive terminal (TTY). Plain [`penguin chat`](#penguin-chat) keeps the line-oriented REPL, and [`penguin run`](#penguin-run) stays available for single-shot and scripted runs.
+The TUI requires an interactive terminal (TTY) that understands control sequences: without a TTY, or with `TERM=dumb`, it prints an error on stderr and exits with code 1. Plain [`penguin chat`](#penguin-chat) keeps the line-oriented REPL, and [`penguin run`](#penguin-run) stays available for single-shot and scripted runs.
 
 ```bash
 penguin tui [options]
