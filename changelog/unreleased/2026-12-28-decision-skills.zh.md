@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** process
 - **Scope:** `.agents/skills`
+- **PR:** [#2579](https://github.com/Prism-Shadow/penguin-harness/pull/2579)
 
 [English](2026-12-28-decision-skills.md)
 
