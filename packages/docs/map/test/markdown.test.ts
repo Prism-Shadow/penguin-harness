@@ -25,6 +25,7 @@ describe("the map as text for an Agent", () => {
     expect(own).toContain("`library/session/src/web/chat`");
     expect(own).toContain("`penguin chat`");
     expect(own).toContain("Sidebar → New chat");
+    expect(own).toContain("Read before changing it: `.agents/skills/penguin-harness-dev/");
   });
 
   it("marks what does not exist yet", () => {
@@ -32,5 +33,10 @@ describe("the map as text for an Agent", () => {
     expect(planned).not.toHaveLength(0);
     const text = mapMarkdown(fixtureAtlas, "en");
     for (const { title } of planned) expect(text).toContain(`**${title.en}** (planned)`);
+  });
+
+  it("says how far a scenario works, and what is missing", () => {
+    const text = mapMarkdown(fixtureAtlas, "en");
+    expect(text).toContain("The way through: Send a picture → Hear the answer (missing: Some apps");
   });
 });

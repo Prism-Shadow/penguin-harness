@@ -128,6 +128,22 @@ const nodes: MapNode[] = [
     "scenario",
     t("多模态机器人", "Multimodal robots"),
     t("看得见、听得懂，在群里回话。", "Sees, hears and answers in a group chat."),
+    {
+      walk: {
+        goal: t(
+          "手机上发一张图，就能拿到结果。",
+          "Send a picture from a phone and get the result.",
+        ),
+        steps: [
+          { node: "capabilities/world", do: t("在群里发一张图", "Send a picture") },
+          {
+            node: "capabilities/chat",
+            do: t("语音回答", "Hear the answer"),
+            missing: t("有的渠道不收语音", "Some apps take no voice"),
+          },
+        ],
+      },
+    },
   ),
   node(
     "scenarios/rsi",

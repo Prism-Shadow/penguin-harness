@@ -30,9 +30,10 @@ describe("splitting an atlas for the page", () => {
     });
   });
 
-  it("counts the documents of a feature on the first screen and names them later", () => {
+  it("has the three guides of a component on the first screen, the other documents later", () => {
     const id = "capabilities/chat";
-    expect(world.footprints[id]!.documents.person).toBe(index.documents[id]!.person.length);
+    expect(Object.keys(world.footprints[id]!.guides)).toEqual(["person", "agent", "developer"]);
+    expect(world.footprints[id]).not.toHaveProperty("documents");
     expect(index.documents[id]!.person[0]).toHaveProperty("title");
   });
 

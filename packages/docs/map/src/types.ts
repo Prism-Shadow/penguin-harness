@@ -47,6 +47,7 @@ export type NodeKind =
   | "file"
   | "default"
   | "standard"
+  | "principle"
   | "stage"
   | "doc"
   | "repository";
@@ -138,6 +139,8 @@ interface NodeBase {
    */
   begin?: Text[];
   links?: MapLink[];
+  /** A scenario: what it is like when it fully works, and how far a user gets today. */
+  walk?: Walk;
   /**
    * In a tree: shared by every capability, or needed to make the product at all, so it gets no
    * wire. What has neither a wire nor this mark counts as serving no feature.
@@ -165,7 +168,15 @@ export interface WrittenNode extends NodeBase {
   owns?: string[];
   /** A capability: how each of the two uses it, a phrase each. `null`: an Agent cannot. */
   usage?: { person: Text; agent: Text | null };
-  /** A capability: what is written about it, by who reads it. An empty list is shown as missing. */
+  /**
+   * A capability: the one document each kind of Agent begins with. `developer` is its reference in
+   * the Skill `penguin-harness-dev`, `agent` the text it reads to do a task with it. The document
+   * of a person is the place itself: `line`, `more`, `caution` and `begin`.
+   */
+  guides?: Record<Exclude<Reader, "person">, DocumentRef>;
+  /** A capability: what it is like when it succeeds, as in the Skill `project-goals`. */
+  goal?: Text;
+  /** A capability: what else is written about it, by who reads it. */
   documents?: Record<Reader, DocumentRef[]>;
 }
 
@@ -190,6 +201,15 @@ export interface MapDocument {
   size: number;
 }
 
+/** The document a reader begins with. A person's is a place of the map and has no `path`. */
+export interface Guide {
+  href: Text;
+  /** Characters; in English a person's is counted in words. */
+  size: Record<keyof Text, number>;
+  /** Its file in the repository, without a section. */
+  path?: string;
+}
+
 /** What a capability consists of, counted in the code. */
 export interface Footprint {
   /** Lines of source as in `MapNode.size`: the sum of `code`. */
@@ -205,13 +225,13 @@ export interface Footprint {
   /** Entries of the data folder's tree, by id. */
   data: string[];
   usage: { person: Text; agent: Text | null };
+  goal?: Text;
+  guides: Record<Reader, Guide>;
   documents: Record<Reader, MapDocument[]>;
 }
 
-/** A footprint in the page's own chunk: how many documents each reader has, not yet which. */
-export interface FootprintSummary extends Omit<Footprint, "documents"> {
-  documents: Record<Reader, number>;
-}
+/** A footprint in the page's own chunk: what else is written comes later. */
+export type FootprintSummary = Omit<Footprint, "documents">;
 
 /** In characters, as they go into the model's context; without the line numbers of `read_file`. */
 export interface SkillSize {
@@ -262,6 +282,21 @@ export interface MapEdge {
   from: string;
   to: string;
   kind: "uses" | "serves" | "ships";
+}
+
+/** A scenario as a long-term goal, walked through the components. */
+export interface Walk {
+  goal: Text;
+  steps: {
+    /** The component it happens in. */
+    node: string;
+    /** A phrase: at most 24 columns in zh, 24 in en. */
+    do: Text;
+    /** What does not work yet; without it the step works. */
+    missing?: Text;
+  }[];
+  /** The end-to-end spec that walks every step that works. */
+  test?: string;
 }
 
 export interface JourneyStep {

@@ -3,7 +3,7 @@
  * its code: every place of the page in the page's order, with the files, commands and Skills behind
  * it. Written from the same data as the page, so neither can say what the other does not.
  */
-import type { Atlas, Footprint, MapNode, Text } from "./types";
+import type { Atlas, Footprint, Guide, MapNode, Text } from "./types";
 
 export type MapLocale = keyof Text;
 
@@ -21,6 +21,11 @@ const WORDS = {
     lines: (n: number) => `${n} 行`,
     commands: "命令",
     data: "数据",
+    goal: "怎样算好",
+    steps: "怎样走",
+    missing: "还缺",
+    use: "使用它之前读",
+    change: "修改它之前读",
     planned: "规划中",
     skill: "开发用的 Skill",
     accepts: "收什么",
@@ -38,6 +43,11 @@ const WORDS = {
     lines: (n: number) => `${n} lines`,
     commands: "Commands",
     data: "Data",
+    goal: "Good means",
+    steps: "The way through",
+    missing: "missing",
+    use: "Read before using it",
+    change: "Read before changing it",
     planned: "planned",
     skill: "Skill to develop with",
     accepts: "Takes",
@@ -71,7 +81,17 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
   };
   for (const tree of atlas.trees) if (tree.id === "data") nameFiles(tree.entries, "");
 
-  const footprint = ({ lines, code, commands, data, usage }: Footprint): [string, string][] => [
+  const read = ({ path, href }: Guide) => (path ? `\`${path}\`` : href[locale]);
+  const footprint = ({
+    lines,
+    code,
+    commands,
+    data,
+    usage,
+    goal,
+    guides: { agent, developer },
+  }: Footprint): [string, string][] => [
+    ...(goal ? [[words.goal, goal[locale]] as [string, string]] : []),
     [words.person, usage.person[locale]],
     ...(usage.agent ? [[words.agent, usage.agent[locale]] as [string, string]] : []),
     [
@@ -95,6 +115,8 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
         words.comma,
       ),
     ],
+    [words.use, read(agent)],
+    [words.change, read(developer)],
   ];
 
   /** What a capability, a default and a repository say in lines of their own. */
@@ -107,6 +129,17 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
       ...(node.kind === "default" ? (node.facts ?? []) : []).map(
         ({ label, value }): [string, string] => [label[locale], value[locale]],
       ),
+      [words.goal, node.walk?.goal[locale] ?? ""],
+      [
+        words.steps,
+        (node.walk?.steps ?? [])
+          .map(
+            ({ do: step, missing }) =>
+              step[locale] +
+              (missing ? words.behind(`${words.missing}${words.colon}${missing[locale]}`) : ""),
+          )
+          .join(" → "),
+      ],
       [words.accepts, guide?.accepts[locale] ?? ""],
       [words.skill, quoted(skills, words.comma)],
     ];
