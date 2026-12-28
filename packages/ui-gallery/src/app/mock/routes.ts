@@ -2748,6 +2748,15 @@ router
   .post("/api/projects/:projectId/agents/:agentId/mcp-oauth/servers/:name/start", () =>
     readOnly("sign in to an MCP server"),
   )
+  .get("/api/projects/:projectId/agents/:agentId/mcp-oauth/flows/:flowId", () =>
+    notFound("Sign-in"),
+  )
+  .post("/api/projects/:projectId/agents/:agentId/mcp-oauth/flows/:flowId/paste", () =>
+    notFound("Sign-in"),
+  )
+  .delete("/api/projects/:projectId/agents/:agentId/mcp-oauth/servers/:name", () =>
+    readOnly("sign out of an MCP server"),
+  )
   .delete("/api/projects/:projectId/agents/:agentId/mcp-servers/:name", (ctx) => {
     const config = configOf(ctx).config;
     const kept = config.mcpServers.filter((entry) => entry.name !== ctx.params.name);
