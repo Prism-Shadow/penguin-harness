@@ -229,6 +229,27 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     expect(seen.out).toContain("Nothing found in the states it was seen in.");
   });
 
+  it("takes a place to drop files for work, and a drawing past the edge for no edge", async () => {
+    const drop = (inside: string) =>
+      page(
+        `<h1>Receipts</h1><section class="area">${inside}</section>
+         <ul>${["Harbour", "Station", "Old mill"].map((name) => `<li>${name}<br>Friday at ten</li>`).join("")}</ul>`,
+        `ul{list-style:none;padding:0} li{padding:12px 0} .area{background:#174a43;color:#fff;height:340px;padding:20px}`,
+      );
+    const open = await look(["--url", drop(`<label>Drop photos here<input type="file"></label>`)]);
+    expect(open.out).not.toContain("[work-starts-low]");
+    const idle = await look(["--url", drop("<p>Every receipt in its place</p>")]);
+    expect(idle.out).toContain("[work-starts-low]");
+
+    const under = (left: number) =>
+      page(
+        `<header><h1>Receipts</h1></header><main><p style="margin-left:${left}px">Ten this month</p></main>`,
+        `body{margin:0} header{padding:8px 13px} p{white-space:nowrap}`,
+      );
+    expect((await look(["--url", under(45)])).out).toContain("[title-off-its-edge]");
+    expect((await look(["--url", under(-20)])).out).not.toContain("[title-off-its-edge]");
+  });
+
   it("names what pushes the work out of the first view, and leaves a page that opens at it", async () => {
     const row = (name: string) => `<li><b>${name}</b><br>Friday at ten</li>`;
     const css = `ul{list-style:none;padding:0} li{padding:12px 0} header{padding:0}
