@@ -182,6 +182,34 @@ function items(model: StreamModel) {
   return model.items;
 }
 
+describe("what a stop hook found after the round", () => {
+  it("stands below the round's footer, live and after a reload", () => {
+    const messages = [
+      userText("Which Node.js should I use?"),
+      requestBegin(),
+      assistantText("Version 24."),
+      requestEnd("completed"),
+      taskEnd(),
+      hookEvent({ hook: "stop", name: "explore", output: { notice: "26 is the LTS now" } }),
+    ];
+    const live = createStreamModel();
+    messages.slice(0, 5).forEach((message) => pushMessage(live, message));
+    notifyTaskIdle(live);
+    pushMessage(live, messages[5]!);
+    const reloaded = createStreamModel();
+    pushMessages(reloaded, messages);
+    finalizeHistory(reloaded);
+    for (const model of [live, reloaded]) {
+      expect(items(model).map((item) => item.kind)).toEqual([
+        "user_text",
+        "assistant_text",
+        "task_stats",
+        "hook_note",
+      ]);
+    }
+  });
+});
+
 describe("read-aloud text on the selected Task footer", () => {
   const footer = (model: StreamModel) =>
     model.items.filter((item) => item.kind === "task_stats").at(-1);

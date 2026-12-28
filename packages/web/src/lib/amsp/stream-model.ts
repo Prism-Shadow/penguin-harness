@@ -1402,8 +1402,11 @@ function finalizeOpenTask(model: StreamModel): void {
   // (see isWrapUpCompaction), so this loop is what still places the row correctly in the
   // cases that test declines to judge — a mid-stream join, or a round whose reply never
   // landed as an item.
+  // A hook's note may come long after the round: live it finds the row there already, and a
+  // history rebuild settles the round only behind it.
   let at = model.items.length;
-  while (at > 0 && ["compaction", "model_change"].includes(model.items[at - 1]!.kind)) at--;
+  while (at > 0 && ["compaction", "model_change", "hook_note"].includes(model.items[at - 1]!.kind))
+    at--;
   model.items.splice(at, 0, statsItem);
 }
 
