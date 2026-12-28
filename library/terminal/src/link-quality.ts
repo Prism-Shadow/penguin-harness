@@ -1,3 +1,5 @@
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
+
 /**
  * What the stream knows about the link it is writing to: how long a round trip takes, and
  * how fast the viewer's socket actually drains.
@@ -92,12 +94,12 @@ export class SocketDrainMeter {
   private lastQueued = 0;
   private estimate: number | null = null;
 
-  constructor(private readonly now: () => number = () => Date.now()) {}
+  constructor(private readonly clock: Clock = systemClock) {}
 
   /** Reports bytes the socket has finished with, and what is still waiting behind them. */
   note(delivered: number, queued: number): void {
     this.delivered += delivered;
-    const at = this.now();
+    const at = this.clock.now().getTime();
     if (this.lastSampleAt === null) {
       this.reset(at, queued);
       return;

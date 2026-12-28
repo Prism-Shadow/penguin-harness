@@ -25,6 +25,7 @@
  * Moved from the server's services (services+http+cli restack S14) with the archive DTOs; the
  * server keeps the routes and re-exports the shapes.
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { SessionCategory, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import { isPageSource } from "@prismshadow/amsp";
 import type { SessionSource } from "@prismshadow/amsp";
@@ -183,7 +184,7 @@ export interface ArchivedSessionsDeps {
   statusOf(sessionId: string): SessionStatus;
   notifyProjectUsers(projectId: string, event: SessionServiceEvent): void;
   /** The clock the keep mark and the groups' `asOf` are read from (tests pin it). */
-  now?: () => string;
+  clock?: Clock;
   /**
    * The machines a Project uses, as an admin's page asks them. Absent: this server lists its own
    * Sessions only.
@@ -285,7 +286,7 @@ export class ArchivedSessionsService {
   constructor(private readonly deps: ArchivedSessionsDeps) {}
 
   private now(): string {
-    return this.deps.now?.() ?? new Date().toISOString();
+    return (this.deps.clock ?? systemClock).now().toISOString();
   }
 
   /**

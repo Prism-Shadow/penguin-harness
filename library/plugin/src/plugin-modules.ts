@@ -58,13 +58,8 @@ import type {
   PluginModuleStatus,
 } from "./types.js";
 import type { Log } from "@prismshadow/penguin-library-log";
-import type {
-  PluginChannels,
-  PluginClock,
-  PluginHmr,
-  PluginProcessConfig,
-  ReassemblyChange,
-} from "./ports.js";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { PluginChannels, PluginHmr, PluginProcessConfig, ReassemblyChange } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ModuleActor, PluginModules } from "./mechanisms.js";
 import { pluginHostFrom } from "./host.js";
@@ -129,7 +124,7 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly users!: Users;
   @Use() private readonly channels!: PluginChannels;
   @Use() private readonly log!: Log;
-  @Use() private readonly clock!: PluginClock;
+  @Use() private readonly clock!: Clock;
   private machineId = "";
   private tables!: PluginTableEdits;
 

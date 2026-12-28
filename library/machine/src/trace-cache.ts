@@ -44,6 +44,7 @@ import fs from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type {
   HistoryFileFact,
   HistoryFileKey,
@@ -212,7 +213,7 @@ export interface TraceCacheOptions {
   capBytes?: number;
   /** How long a Session's copy is kept since its last read (TRACE_CACHE_RETAIN_MS). */
   retainMs?: number;
-  now?: () => number;
+  clock?: Clock;
   /** Test observability: every byte range read from a copy, as [start, end). */
   observeRead?: (start: number, end: number) => void;
   /** The most characters a group's `have` may take (HAVE_BUDGET_CHARS; a test sets a small one). */
@@ -238,7 +239,7 @@ export class TraceCache {
   readonly #root: string;
   readonly #capBytes: number;
   readonly #retainMs: number;
-  readonly #now: () => number;
+  readonly #clock: Clock;
   readonly #observeRead: ((start: number, end: number) => void) | undefined;
   readonly #haveBudget: number;
   /** Loaded files, by `<machineId>\0<k>`. */
@@ -259,7 +260,7 @@ export class TraceCache {
     this.#root = root;
     this.#capBytes = options.capBytes ?? TRACE_CACHE_CAP_BYTES;
     this.#retainMs = options.retainMs ?? TRACE_CACHE_RETAIN_MS;
-    this.#now = options.now ?? Date.now;
+    this.#clock = options.clock ?? systemClock;
     this.#observeRead = options.observeRead;
     this.#haveBudget = options.haveBudgetChars ?? HAVE_BUDGET_CHARS;
   }
@@ -369,7 +370,7 @@ export class TraceCache {
   #usage(
     machineId: string,
     sessionId: string,
-    readAt = this.#now(),
+    readAt = this.#clock.now().getTime(),
   ): { bytes: number; lastReadAt: number; writtenAt: number } {
     const key = `${machineId}\0${sessionId}`;
     let usage = this.#dirs.get(key);
@@ -406,7 +407,7 @@ export class TraceCache {
         size: 0,
         final: false,
         runs: [],
-        lastReadAt: this.#now(),
+        lastReadAt: this.#clock.now().getTime(),
       };
     }
     // Another caller may have loaded it while this one read the sidecar: one state per file.
@@ -527,7 +528,7 @@ export class TraceCache {
         sidecar.records = fact.records;
         sidecar.final = fact.final;
         // A stream names the file: the Session is being read, and this write keeps the time.
-        sidecar.lastReadAt = this.#now();
+        sidecar.lastReadAt = this.#clock.now().getTime();
         await this.#writeSidecar(state);
         const usage = this.#usage(machineId, state.sessionId);
         usage.writtenAt = Math.max(usage.writtenAt, sidecar.lastReadAt);
@@ -1032,7 +1033,7 @@ export class TraceCache {
    * most once an hour, so a restart keeps it, and that write is what the promise answers for.
    */
   touch(machineId: string, sessionIds: readonly string[]): Promise<void> {
-    const now = this.#now();
+    const now = this.#clock.now().getTime();
     const due: string[] = [];
     for (const sessionId of sessionIds) {
       const usage = this.#usage(machineId, sessionId);
@@ -1108,7 +1109,8 @@ export class TraceCache {
     for (const key of [...this.#dirs.keys()]) {
       // Judged as it is now: gone meanwhile (another pass, an eviction), read since, or held.
       const usage = this.#dirs.get(key);
-      if (usage === undefined || this.#now() - usage.lastReadAt < this.#retainMs) continue;
+      if (usage === undefined || this.#clock.now().getTime() - usage.lastReadAt < this.#retainMs)
+        continue;
       if (held().has(key)) continue;
       await this.#remove(
         (state) => state.machineId === usage.machineId && state.sessionId === usage.sessionId,
@@ -1193,7 +1195,7 @@ export class TraceCache {
       // The sync created this directory. Never recreate one that deletion or eviction took.
       const tmp = file + ".tmp";
       await fs.writeFile(tmp, data);
-      const written = new Date(this.#now());
+      const written = this.#clock.now();
       await fs.utimes(tmp, written, written);
       await fs.rename(tmp, file);
       usage.bytes += bytes - prior;
@@ -1211,7 +1213,8 @@ export class TraceCache {
       if (this.#opened === null && !(await this.#exists())) return null;
       await this.#ready;
       const usage = this.#dirs.get(`${machineId}\0${sessionId}`);
-      if (usage === undefined || this.#now() - usage.lastReadAt >= this.#retainMs) return null;
+      if (usage === undefined || this.#clock.now().getTime() - usage.lastReadAt >= this.#retainMs)
+        return null;
       const file = path.join(dir, `window-${dirNameOf(owner.userId)}.json`);
       const stat = await fs.stat(file).catch(() => null);
       if (!stat || stat.size > OFFLINE_WINDOW_MAX_BYTES) return null;

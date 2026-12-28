@@ -39,7 +39,8 @@ import { AppDataImport } from "./agent-app-data.js";
 import { isZip, unpackAgentZip } from "./agent-zip.js";
 import type { AgentPackage, Snapshots } from "./contract.js";
 import type { Log } from "@prismshadow/penguin-library-log";
-import type { SnapshotClock, SnapshotPaths } from "./ports.js";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { SnapshotPaths } from "./ports.js";
 import { overTemplate } from "./partial-config.js";
 
 /** The State folders an export may leave out (see the agent domain library's agent-export). */
@@ -121,7 +122,7 @@ async function assertLinksStayInside(stateDir: string): Promise<void> {
 export class SnapshotService implements Snapshots {
   @Use() private readonly paths!: SnapshotPaths;
   @Use() private readonly log!: Log;
-  @Use() private readonly clock!: SnapshotClock;
+  @Use() private readonly clock!: Clock;
   private get root(): string {
     return this.paths.root;
   }
