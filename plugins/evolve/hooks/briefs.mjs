@@ -12,6 +12,8 @@ import { newTokens, readSession } from "./trace.mjs";
 import { copyFiles, layOut, sizeOf } from "./work.mjs";
 
 const task = (request) => `## The task, in the user's words\n<<<\n${request}\n>>>\n`;
+const ALONE =
+  "Keep to this folder: all you need is in `work/`. Others are at work on this beside you, and a comparison is worth something only when each comes to his result on his own.";
 const LANGUAGE = "Write what the user may read in the language of the task.";
 
 const CHECKS = `Write about 24 checks to \`checks.json\`, a list of
@@ -20,9 +22,9 @@ const CHECKS = `Write about 24 checks to \`checks.json\`, a list of
 - \`right\`: what a right result gives here, in one line. Work it out from the task and its files; a wrong value here punishes right work.
 - \`words\`: the words of the task or a file that decide it.
 - \`run\`, \`stdin\`: only when the result is a program. \`run\` starts its file (\`python3 name.py\`), \`stdin\` is what its user types, line by line.
-- \`wish\`: true for what the user asked of the form, such as short. One check for each such wish, so exact that two readers decide alike.
+- \`wish\`: true for what the user asked of the form, such as short. One check for each such wish, in his own terms: a limit he did not set is not his.
 
-Spend the checks where a mistake would cost the user most. A check that every fair result passes decides nothing, so make half of them hard: cases as a hurried person really brings them, in slips and other words, a limit just reached, several things at once, something corrected later. Leave out what he would not miss.`;
+Spend the checks where a mistake would cost the user most. A check that every fair result passes decides nothing, so make half of them hard: a limit just reached, several things at once, something corrected later. Let each come from another person who puts it his own way, slips included, for checks in one form find one kind of fault. Leave out what he would not miss.`;
 
 const BRIEFS = {
   open: ({ request, evolve }) => `# Write an exam
@@ -73,7 +75,7 @@ ${task(request)}
 - \`open.md\` has checks others wrote, and where the first version failed. A check can be wrong: the task decides.
 - \`${evolve} exam\` tries your version on them, \`${evolve} status\` shows your time and Tokens. Your time is ${short} minutes; what is there then counts.
 
-You have one go. Checks you cannot see decide, first version against yours, so repair causes and not single cases, and keep what works. His wishes about the form count as much: a longer version of something he wants short is no better. Go on while the checks or your own trials still find something, and stop when they do not. How you work is up to you.
+You have one go. Checks you cannot see decide, first version against yours, so repair causes and not single cases. New versions tend to lose plain cases the first one had right: \`first/\` holds it untouched, so put cases of your own through both and look at every difference. His wishes about the form count as much: a longer version of something he wants short is no better. Go on while the checks or your own trials still find something, and stop when they do not. How you work is up to you.
 
 \`answer.md\` speaks to the user as if it were the first message: what he gets, nothing about versions or checks.
 ${
@@ -144,7 +146,7 @@ export function layJob(run, job) {
   const facts = { request: p.request, evolve, good: p.good };
   if (["first", "open", "sealed", "sibling", "harder"].includes(kind)) copyFiles(at.origin, work);
   if (kind === "work") {
-    layOut(path.join(work, "result"), at.first, at.origin);
+    for (const name of ["result", "first"]) layOut(path.join(work, name), at.first, at.origin);
     writeText(path.join(work, "answer.md"), readText(path.join(at.first, "answer.md")));
     const { checks, marks } = readJson(at.open);
     writeText(path.join(work, "open.md"), openText(checks, marks));
@@ -163,7 +165,7 @@ export function layJob(run, job) {
     facts.sizes = lay(work, versions, path.join(at.sibling, "files"), unseal(at.siblingChecks));
   }
   if (kind === "try") copyFiles(path.join(at.sibling, "files"), work);
-  writeText(path.join(dir, "BRIEF.md"), `${briefOf(run, job, kind, facts, at)}\n`);
+  writeText(path.join(dir, "BRIEF.md"), `${briefOf(run, job, kind, facts, at)}\n\n${ALONE}\n`);
 }
 
 function briefOf(run, job, kind, facts, at) {
