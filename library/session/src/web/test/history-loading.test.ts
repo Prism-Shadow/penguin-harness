@@ -29,11 +29,8 @@
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  HistoryProgress,
-  MachineInfo,
-  MachinesResponse,
-} from "@prismshadow/penguin-server/api";
+import type { HistoryProgress } from "@prismshadow/penguin-server/api";
+import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import {
   HistoryLoading,
   HistoryTransferLine,

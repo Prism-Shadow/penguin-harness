@@ -817,8 +817,11 @@ export function resolveCompactionPolicy(
 
   const threshold = resolveCompactionThreshold(maxCtxPick.value, opts.contextWindow);
 
+  // The engine's form of the same number: `-1` when disabled.
+  const maxContextLength = threshold.threshold ?? -1;
+
   const postTurnThreshold =
-    postTurnPick.value !== undefined && threshold.threshold > 0
+    postTurnPick.value !== undefined && threshold.threshold !== null
       ? Math.max(1, Math.floor(threshold.threshold * postTurnPick.value))
       : undefined;
 
@@ -829,7 +832,7 @@ export function resolveCompactionPolicy(
   const digestMaterial = {
     mode: modePick.value,
     maxContextLengthSetting: maxCtxPick.value,
-    threshold: threshold.threshold,
+    threshold: maxContextLength,
     postTurnRatio: postTurnPick.value ?? null,
     maxSessionTurns: maxTurnsPick.value,
     maxConsecutiveFailures: maxFailPick.value,
@@ -858,7 +861,7 @@ export function resolveCompactionPolicy(
     mode: modePick.value,
     maxContextLengthSetting: maxCtxPick.value,
     threshold,
-    maxContextLength: threshold.threshold,
+    maxContextLength,
     ...(postTurnPick.value !== undefined ? { postTurnRatio: postTurnPick.value } : {}),
     ...(postTurnThreshold !== undefined ? { postTurnThreshold } : {}),
     maxSessionTurns: maxTurnsPick.value,

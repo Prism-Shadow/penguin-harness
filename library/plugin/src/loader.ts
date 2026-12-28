@@ -22,6 +22,7 @@
  */
 import fs from "node:fs/promises";
 import { parse as parseToml } from "smol-toml";
+import { unscopedPackageName } from "@prismshadow/penguin-core";
 import {
   effectivePluginTable,
   IFACES_FILE,
@@ -30,10 +31,10 @@ import {
   parsePluginTables,
   projectConfigPath,
   readPluginTable,
-} from "@prismshadow/penguin-core";
-import type { PluginDeclaration } from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/plugin-host";
+import type { PluginDeclaration } from "@prismshadow/penguin-core/plugin-host";
 import { findPackageJSON } from "node:module";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type {
@@ -159,6 +160,12 @@ export interface PluginBase {
    * the program from the builtin prefix and label it built in.
    */
   program?: true;
+  /**
+   * Flat directory layout (`<dir>/package.json` with `dependencies` + `<dir>/<pkg>/`, no nested
+   * `node_modules`) used where npm tarballs cannot ship nested `node_modules`. Requires exact
+   * declared package name, realpath containment, and an entry inside the package directory.
+   */
+  flat?: true;
 }
 
 /** A bare package name, scoped or not — never a subpath, a path, a URL or a version range. */
@@ -212,6 +219,48 @@ export async function committedAssetsDir(root: string): Promise<string | null> {
  * package (`node_modules` upward from the base): its directory, its manifest, and the base
  * that found it — or null. Nothing about the package is assumed: it is whatever npm put there.
  */
+function isInsideDir(root: string, candidate: string): boolean {
+  const rel = path.relative(root, candidate);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+function resolveFlatPackage(
+  specifier: string,
+  base: PluginBase,
+): { dir: string; manifest: string; base: PluginBase } | null {
+  if (!PACKAGE_NAME.test(specifier)) return null;
+  let declared: unknown;
+  try {
+    declared = (JSON.parse(readFileSync(base.file, "utf8")) as { dependencies?: unknown })
+      .dependencies;
+  } catch {
+    return null;
+  }
+  if (
+    typeof declared !== "object" ||
+    declared === null ||
+    Array.isArray(declared) ||
+    typeof (declared as Record<string, unknown>)[specifier] !== "string"
+  ) {
+    return null;
+  }
+  const rootDir = path.dirname(base.file);
+  const pkgDir = path.resolve(rootDir, ...specifier.split("/"));
+  if (!existsSync(path.join(pkgDir, "package.json"))) return null;
+  let realRoot: string;
+  let realPkg: string;
+  try {
+    realRoot = realpathSync(rootDir);
+    realPkg = realpathSync(pkgDir);
+  } catch {
+    return null;
+  }
+  if (!isInsideDir(realRoot, realPkg)) return null;
+  const manifest = path.join(realPkg, "package.json");
+  if (packageNameOf(manifest) !== specifier) return null;
+  return { dir: realPkg, manifest, base };
+}
+
 export function resolvePluginPackage(
   specifier: string,
   bases: readonly PluginBase[],
@@ -221,6 +270,11 @@ export function resolvePluginPackage(
   // Windows drive letter is not read as a URL scheme.
   const lookup = path.isAbsolute(specifier) ? pathToFileURL(specifier).href : specifier;
   for (const base of bases) {
+    if (base.flat === true) {
+      const hit = resolveFlatPackage(specifier, base);
+      if (hit !== null) return hit;
+      continue;
+    }
     let manifest: string | undefined;
     try {
       manifest = findPackageJSON(lookup, base.file);
@@ -258,7 +312,19 @@ function resolvePlugin(
   if (found === null) return null;
   // core's rule: `exports["."]`, else `main`, else `index.js` (a package of content alone has none).
   const file = packageEntry(found.dir);
-  return file === null ? null : { file, base: found.base };
+  if (file === null) return null;
+  if (found.base.flat === true) {
+    if (!existsSync(file)) return null;
+    let realEntry: string;
+    try {
+      realEntry = realpathSync(file);
+    } catch {
+      return null;
+    }
+    if (!isInsideDir(found.dir, realEntry)) return null;
+    return { file: realEntry, base: found.base };
+  }
+  return { file, base: found.base };
 }
 
 /**
@@ -308,6 +374,7 @@ function entryStamp(file: string): number | null {
 async function importPlugin(
   specifier: string,
   bases: readonly PluginBase[],
+  strict = false,
 ): Promise<{ module: unknown; file: string | null; stamp: number | null }> {
   const resolved = resolvePlugin(specifier, bases);
   if (resolved !== null) {
@@ -317,6 +384,9 @@ async function importPlugin(
     const stamp = entryStamp(resolved.file);
     const url = pathToFileURL(resolved.file).href + (stamp === null ? "" : `?v=${stamp}`);
     return { module: await import(url), file: resolved.file, stamp };
+  }
+  if (strict) {
+    throw new Error(`cannot resolve '${specifier}' from the selected plugin base`);
   }
   return { module: await import(specifier), file: null, stamp: null };
 }
@@ -404,6 +474,17 @@ async function readPackageTable(file: string | null): Promise<{
   }
 }
 
+/** Walks root definitions and all nested child definitions to collect every manifest for interface checks. */
+function collectManifests(defs: readonly ModuleDef[]): ModuleDef["manifest"][] {
+  const out: ModuleDef["manifest"][] = [];
+  const visit = (def: ModuleDef) => {
+    out.push(def.manifest);
+    for (const child of def.children ?? []) visit(child);
+  };
+  for (const def of defs) visit(def);
+  return out;
+}
+
 /**
  * Whether the host interfaces this package compiled against — its own table copies them —
  * still fit this platform's, both for what its modules require and for what they provide.
@@ -428,7 +509,7 @@ async function interfaceMisfits(
   /** The package's own name: an interface it declares itself is no host interface to compare. */
   ownPackage: string | null,
 ): Promise<string[]> {
-  const questions = ifaceQuestions(defs.map((d) => d.manifest)).filter(
+  const questions = ifaceQuestions(collectManifests(defs)).filter(
     (q) => ownPackage === null || packageOf(q.key) !== ownPackage,
   );
   if (questions.length === 0) return [];
@@ -450,11 +531,11 @@ async function interfaceMisfits(
   return fit.problems;
 }
 
-/** The `name` in a package.json, or null when it has none or cannot be read. */
+/** The non-empty `name` in a package.json, or null when it has none or cannot be read. */
 function packageNameOf(manifest: string): string | null {
   try {
     const name = (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name;
-    return typeof name === "string" ? name : null;
+    return typeof name === "string" && name.trim() !== "" ? name.trim() : null;
   } catch {
     return null;
   }
@@ -484,6 +565,133 @@ function asPlugin(module: unknown): Plugin | null {
  * be read or parsed contributes nothing (readProjectPluginList): the deployment comes up for
  * every other Project, and that one's list view reports the fault.
  */
+/**
+ * Loads an explicit list of plugin specifiers against `bases`, reusing unchanged entries from
+ * `reuse` and checking each plugin's generated `ifaces.json` and interface compatibility.
+ *
+ * Pure loading primitive shared by the optional Project-closure loader (`loadPlugins`) and the
+ * application root's explicit plugin list: caller controls which specifiers are requested,
+ * which bases are searched, and whether failures are skipped or fatal.
+ */
+export async function loadPluginSpecifiers(
+  specifiers: readonly string[],
+  bases: readonly PluginBase[],
+  options: {
+    assetsDir?: string | null;
+    reuse?: ReadonlyMap<string, LoadedPlugin>;
+    /** When true, refuse ambient `import(specifier)` fallback if `bases` does not resolve it. */
+    strict?: boolean;
+  } = {},
+): Promise<PluginLoadResult> {
+  const failed = new Map<string, string>();
+  const pushedAssets = options.assetsDir ?? null;
+  const reuse = options.reuse ?? new Map<string, LoadedPlugin>();
+  const strict = options.strict === true;
+  const loaded: LoadedPlugin[] = [];
+  for (const specifier of specifiers) {
+    // Reused only when the SAME FILE is behind the name. A push writes the builtin plugins to
+    // a new assets directory, so keeping an entry by specifier alone would run the previous
+    // build's plugin code forever — the push would land everywhere except the plugins.
+    const fault = specifierFault(specifier);
+    if (fault !== null) {
+      failed.set(specifier, fault);
+      continue;
+    }
+    const held = reuse.get(specifier);
+    const heldFile = held?.file;
+    if (
+      held !== undefined &&
+      heldFile != null &&
+      heldFile === resolvePlugin(specifier, bases)?.file &&
+      held.stamp === entryStamp(heldFile)
+    ) {
+      try {
+        const defs = [...held.modules, ...held.replaces];
+        if (held.ifaces !== undefined) {
+          const misfits = await interfaceMisfits(
+            specifier,
+            held.ifaces,
+            defs,
+            pushedAssets,
+            held.packageName ?? null,
+          );
+          if (misfits.length > 0) throw new Error(misfits.join("\n"));
+        }
+        if (defs.some((d) => d.plugin === undefined)) {
+          const pluginName = unscopedPackageName(held.packageName ?? specifier);
+          const tag = (list: readonly ModuleDef[]): ModuleDef[] =>
+            list.map((d) => (d.plugin !== undefined ? d : { ...d, plugin: pluginName }));
+          loaded.push({ ...held, modules: tag(held.modules), replaces: tag(held.replaces) });
+        } else {
+          loaded.push(held);
+        }
+      } catch (err) {
+        failed.set(specifier, err instanceof Error ? err.message : String(err));
+      }
+      continue;
+    }
+    try {
+      const { module, file, stamp } = await importPlugin(specifier, bases, strict);
+      const read = await readPackageTable(file);
+      if (read === null) {
+        failed.set(specifier, `no package.json above ${file}`);
+        continue;
+      }
+      const plugin = asPlugin(module);
+      if (plugin === null) {
+        failed.set(
+          specifier,
+          "the default export is not a Plugin ({ modules?: [<@Component or @Module class>, …], replaces?: [<class>, …] })",
+        );
+        continue;
+      }
+      const named = (plugin.modules?.length ?? 0) + (plugin.replaces?.length ?? 0);
+      if (named > 0 && Object.keys(read.manifests).length === 0) {
+        // Classes named, no table: the package was not built (gen-ifaces runs in its build).
+        throw new Error(
+          `the default export names module classes, but ${path.join(path.dirname(read.where), IFACES_FILE)} is missing — build the package`,
+        );
+      }
+      // Each class is checked against its generated manifest here (a stale table is a
+      // named error); the manifest is checked against the tree at boot.
+      const seen = new Set<string>();
+      const pkgName = packageNameOf(read.where);
+      const pluginName = unscopedPackageName(pkgName ?? specifier);
+      const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
+        (classes ?? []).map((cls) => {
+          const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
+          if (seen.has(def.manifest.name)) {
+            throw new Error(`the default export lists '${def.manifest.name}' twice`);
+          }
+          seen.add(def.manifest.name);
+          return def;
+        });
+      const modules = pair(plugin.modules);
+      const replaces = pair(plugin.replaces);
+      const misfits = await interfaceMisfits(
+        specifier,
+        read.ifaces,
+        [...modules, ...replaces],
+        pushedAssets,
+        pkgName,
+      );
+      if (misfits.length > 0) throw new Error(misfits.join("\n"));
+      loaded.push({
+        specifier,
+        file,
+        stamp,
+        modules,
+        replaces,
+        ifaces: read.ifaces,
+        packageName: pkgName,
+      });
+    } catch (err) {
+      failed.set(specifier, err instanceof Error ? err.message : String(err));
+    }
+  }
+  return { loaded, failed };
+}
+
 export async function loadPlugins(
   root: string,
   /**
@@ -508,84 +716,13 @@ export async function loadPlugins(
   /** This server's own machine id, which selects its `[plugins.<id>]` tables; null reads the shared tables alone. */
   machineId: string | null = null,
 ): Promise<PluginLoadResult> {
-  const failed = new Map<string, string>();
   const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
   const bases = pluginBases(root, pushedAssets);
   // The closure over this root's Projects, and nothing else. A plugin the BUILD ships is
   // available without a download — that is what `builtin` means — but availability is not
   // consent: it loads when a Project asks for it, like every other plugin.
   const specifiers = await readPluginClosure(root, machineId);
-  const loaded: LoadedPlugin[] = [];
-  for (const specifier of specifiers) {
-    // Reused only when the SAME FILE is behind the name. A push writes the builtin plugins to
-    // a new assets directory, so keeping an entry by specifier alone would run the previous
-    // build's plugin code forever — the push would land everywhere except the plugins.
-    const fault = specifierFault(specifier);
-    if (fault !== null) {
-      failed.set(specifier, fault);
-      continue;
-    }
-    const held = reuse.get(specifier);
-    const heldFile = held?.file;
-    if (
-      held !== undefined &&
-      heldFile != null &&
-      heldFile === resolvePlugin(specifier, bases)?.file &&
-      held.stamp === entryStamp(heldFile)
-    ) {
-      loaded.push(held);
-      continue;
-    }
-    try {
-      const { module, file, stamp } = await importPlugin(specifier, bases);
-      const read = await readPackageTable(file);
-      if (read === null) {
-        failed.set(specifier, `no package.json above ${file}`);
-        continue;
-      }
-      const plugin = asPlugin(module);
-      if (plugin === null) {
-        failed.set(
-          specifier,
-          "the default export is not a Plugin ({ modules?: [<@Component or @Module class>, …], replaces?: [<class>, …] })",
-        );
-        continue;
-      }
-      const named = (plugin.modules?.length ?? 0) + (plugin.replaces?.length ?? 0);
-      if (named > 0 && Object.keys(read.manifests).length === 0) {
-        // Classes named, no table: the package was not built (gen-ifaces runs in its build).
-        throw new Error(
-          `the default export names module classes, but ${path.join(path.dirname(read.where), IFACES_FILE)} is missing — build the package`,
-        );
-      }
-      // Each class is checked against its generated manifest here (a stale table is a
-      // named error); the manifest is checked against the tree at boot.
-      const seen = new Set<string>();
-      const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
-        (classes ?? []).map((cls) => {
-          const def = moduleDefOf(cls, { manifests: read.manifests });
-          if (seen.has(def.manifest.name)) {
-            throw new Error(`the default export lists '${def.manifest.name}' twice`);
-          }
-          seen.add(def.manifest.name);
-          return def;
-        });
-      const modules = pair(plugin.modules);
-      const replaces = pair(plugin.replaces);
-      const misfits = await interfaceMisfits(
-        specifier,
-        read.ifaces,
-        [...modules, ...replaces],
-        pushedAssets,
-        packageNameOf(read.where),
-      );
-      if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      loaded.push({ specifier, file, stamp, modules, replaces, ifaces: read.ifaces });
-    } catch (err) {
-      failed.set(specifier, err instanceof Error ? err.message : String(err));
-    }
-  }
-  return { loaded, failed };
+  return loadPluginSpecifiers(specifiers, bases, { assetsDir: pushedAssets, reuse });
 }
 
 /**

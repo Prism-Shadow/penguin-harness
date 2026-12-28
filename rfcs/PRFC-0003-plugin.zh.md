@@ -4,6 +4,7 @@
 
 - Feature Name: `plugin`
 - Start Date: 2026-09-02
+- Category: Modules & Plugins
 - 相关: PRFC-0001「Module」、PRFC-0002「Hot Module Replacement」、PRFC-0004「插件的作用域」、PRFC-0005「插件的版本」、PRFC-0010「插件的机器一致性与热加载」
 
 ## Summary

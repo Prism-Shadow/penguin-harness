@@ -26,7 +26,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { Navigate, Outlet, useNavigate, useParams } from "react-router";
-import type { OrganizationSummary } from "@prismshadow/penguin-server/api";
+import type { OrganizationSummary } from "@prismshadow/penguin-library-organization/types";
 import {
   Button,
   EmptyState,

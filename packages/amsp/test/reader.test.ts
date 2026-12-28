@@ -5,7 +5,8 @@
  * - Given an idle Session, the reader subscribes first, reads the tail history once the stream
  *   speaks, delivers it as history, then what streams after as live.
  * - Given records that arrive while the history is read, a complete record the history already
- *   holds is delivered once, and the rest follow it.
+ *   holds is delivered once, and the rest follow it — a user image too, whose history copy is a
+ *   `trace-image` URL and whose stream copy the Session's `penguin-file:` reference.
  * - Given a running Session, held fragments at or before the history's live cursor are dropped,
  *   the live snapshot takes their place, and the fragments after the cursor follow.
  * - Given a reopen the server refuses 409 `resync_required`, a reset is announced and the reader
@@ -32,6 +33,7 @@ import type { AmspRecord, ReaderEvent } from "../src/index.js";
 import { BASE_URL, control, createFetchFake, frame, gate, never } from "./helpers/fetch-fake.js";
 import type { FetchFake } from "./helpers/fetch-fake.js";
 import { assistantText, partialText, taskBegin, taskEnd, userText } from "./helpers/streams.js";
+import { imageUrlMessage } from "../src/records/index.js";
 
 const SID = "session-2026-10-23-10-00-00-0000bbbb";
 const STREAM = `/sessions/${SID}/stream`;
@@ -290,6 +292,35 @@ describe("SessionReader", () => {
     const { reader, seen } = readerOf(fake);
     await vi.waitFor(() => expect(seen).toHaveLength(3));
     expect(seen).toEqual(["history:text(hello)", "history:text(hi)", "live:task_end"]);
+    reader.close();
+  });
+
+  it("delivers a user image the history holds by reference once", async () => {
+    const fake = createFetchFake();
+    const recorded = {
+      ...imageUrlMessage("penguin-file:upload-0a1b2c3d.png"),
+      timestamp: "2026-10-23T10:00:01.000Z",
+    };
+    const page = {
+      ...recorded,
+      payload: {
+        ...recorded.payload,
+        image_url: `/api/amsp/v1/sessions/${SID}/trace-image?file=1&ordinal=2`,
+      },
+      tracePosition: { fileIndex: 1, ordinal: 2 },
+    };
+    const both = gate();
+    fake.json("GET", HISTORY, 200, { messages: [page] }, both.promise);
+    fake.stream("GET", STREAM, [
+      control("ping"),
+      frame(recorded, "e-1"),
+      frame(taskEnd(), "e-2"),
+      async () => both.open(),
+      never(),
+    ]);
+    const { reader, seen } = readerOf(fake);
+    await vi.waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen).toEqual(["history:image_url", "live:task_end"]);
     reader.close();
   });
 

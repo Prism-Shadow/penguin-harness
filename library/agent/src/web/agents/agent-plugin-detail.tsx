@@ -56,6 +56,7 @@ import {
 import type { AgentPluginActions } from "./agent-plugin-actions";
 import {
   AgentStatusMark,
+  agentStatusHint,
   ModuleActionButton,
   agentPluginActions,
   type AgentModule,
@@ -328,8 +329,8 @@ export function AgentPluginDetail({
         {...(footer.length > 0 ? { footer: <>{footer}</> } : {})}
       >
         <div className="space-y-1.5 text-sm">
-          <AgentStatusMark status={entry.status} />
-          <p className="text-fg-muted">{S.agentPlugins.statusHint[entry.status]}</p>
+          <AgentStatusMark entry={entry} />
+          <p className="text-fg-muted">{agentStatusHint(entry)}</p>
         </div>
         {parts}
       </Modal>
@@ -339,7 +340,7 @@ export function AgentPluginDetail({
     <PluginDetailModal
       row={row}
       machineId={target.machineId}
-      head={{ status: <AgentStatusMark status={entry.status} />, categoryTitle, usedBy: null }}
+      head={{ status: <AgentStatusMark entry={entry} />, categoryTitle, usedBy: null }}
       art={artOf(market, row)}
       selected={isSelected(market, row)}
       afterAbout={parts}

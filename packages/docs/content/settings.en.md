@@ -43,7 +43,7 @@ What stays in each browser is that screen's own view: panel widths, the dock, si
 
 The Server pages are admin-only and server-global. A non-admin sees neither those entries nor any hint that they exist: they are left with the Personal pages alone, and the rail draws no group headings at all.
 
-In the desktop app the **Users** page is absent, because the server runs single-user. The desktop app's own window also has no **Account** page: it signs in through the shell's token and holds no password to change. A browser signed into the same server with a password keeps the page.
+The desktop app's own window has no **Account** page: the app signs it in with a session of its own and it holds no password to change. A browser signed into the same server with a password keeps the page.
 
 Rest the pointer on the "?" beside a row's title to see that row's explanation; a "?" beside a page heading explains the whole page. Select the "?" to keep the explanation open, or tap it on a touch screen.
 
@@ -55,7 +55,7 @@ The **Profile** page holds your **Avatar** and **Nickname**. It is personal and 
 
 The page has no footer. Every control writes when it is used, and the button that writes a value stands next to that value.
 
-Both fields start unset. Until you set them, your account shows your user id and a letter tile on the sidebar's bottom user row, on the collapsed rail's avatar, and at the head of the account menu they open.
+Both fields start unset. Until you set them, your account shows your user id and the default person avatar on the sidebar's bottom user row, on the collapsed rail's avatar, and at the head of the account menu they open.
 
 Once set, your avatar and nickname replace that pair in all three places. Your user id stays visible under the nickname at the head of the account menu. The nickname also shows under the id in the **Users** list.
 
@@ -70,7 +70,7 @@ Once set, your avatar and nickname replace that pair in all three places. Your u
 
 The avatar applies at once. It is centre-cropped to a square and re-encoded at 128×128.
 
-To put the letter tile back, select **Restore default** beside **Change avatar**.
+To put the default avatar back, select **Restore default** beside **Change avatar**.
 
 ### Change your nickname
 
@@ -88,7 +88,7 @@ The **General** page is personal.
 | Setting | Options | What it does |
 | --- | --- | --- |
 | **Language** | English / 中文 / System | System follows the browser. |
-| **Currency** | USD $ / CNY ¥ | The display currency for prices. Storage is always USD. Conversion happens only at the edge of the screen. |
+| **Currency** | USD $ / CNY ¥ / Follow language (default) | Follow language shows prices and costs in USD in English and CNY in Chinese. With System selected, the currency follows the language you see. Choose USD or CNY to keep it fixed. Amounts are stored in USD. |
 | **Task completion notifications** | On / Off (off by default) | Shows a system notification when a Task finishes while the window is hidden or unfocused. Clicking the notification opens that Session. Only conversations in the sidebar notify; archived ones stay silent. |
 | **Company mode** | On / Off (on by default) | Shown only while an admin has turned company mode on for the server. Off hides your own **Development** / **Company** switch and nothing else; organizations keep running. See [Company mode](/company-mode). |
 | **Import Trace** | — | Turns a Trace file into a conversation. The row is there only if you own a Project. See [Import a Trace](#import-a-trace). |
@@ -127,6 +127,7 @@ The **Appearance** page is personal.
 | **Accent** | Neutral, Blue, Green, Violet, Rose or Amber | The interface accent color. |
 | **Shortcuts launcher** | On / Off | The round button floating on the conversation's right edge that fans out shortcuts to the workbench's panels and the terminal. The fan's **Hide launcher** entry does the same. |
 | **Tool short names** | On / Off | Tool cards in a conversation name built-in tools by a short alias (`read_file` reads as "read"). Every other tool, MCP tools included, and the Trace viewer keep the tool's own name. Hovering a short name shows it. |
+| **Reasoning display** | Standard / Expanded / Compact (default) | Compact shows the current activity, step count and elapsed time. Open the group to see the steps. Standard lists the steps as they run. Expanded also shows their details. |
 | **Tray icon** | On / Off (on by default) | Desktop app only. See below. |
 
 About **Tray icon**: the desktop app keeps an icon in the system tray: the Windows notification area, the macOS menu bar, or the Linux tray. It stays there for as long as the app runs. Click the icon to come back to the window. Right-click it to start a new Session or quit.
@@ -227,7 +228,7 @@ Tick what to remove and select **Delete**; the confirmation names how many items
 
 The **Account** page holds the **Change password** action.
 
-The page exists only where a password exists to change. The desktop app's own window signs in through the shell's one-shot token and never sees a password, so it has no **Account** page. A browser signed into the same server with a password keeps the page.
+The page exists only where a password exists to change. The desktop app's own window is signed in by the app with a session of its own and never sees a password, so it has no **Account** page. A browser signed into the same server with a password keeps the page.
 
 > [!NOTE]
 > A session signed in through the first-login link can set a password without entering the current one, because that account has never had a password anyone saw.
@@ -242,7 +243,7 @@ The page exists only where a password exists to change. The desktop app's own wi
 
 ## Users
 
-The **Users** page lists the server's users. It is admin-only, and it is absent from the desktop app, where the server runs single-user.
+The **Users** page lists the server's users. It is admin-only.
 
 From the page you add users, reset passwords, and delete users.
 

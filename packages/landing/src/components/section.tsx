@@ -1,14 +1,20 @@
-/** Shared section shell: anchor id + centered header (title / subtitle) + content. */
+/** Shared section shell: anchor id + centered header (eyebrow / title / subtitle) + content. */
 import type { ReactNode } from "react";
 
 export function Section({
   id,
+  eyebrow,
   title,
   subtitle,
   children,
   className = "",
 }: {
   id?: string;
+  /**
+   * A short line above the title: on the home page, the visitor's question the section answers,
+   * so the title can be the answer.
+   */
+  eyebrow?: string;
   title?: string;
   /** A list renders one line per entry (deliberate breaks, e.g. the 1×/100× pair); a string wraps naturally. */
   subtitle?: string | readonly string[];
@@ -20,6 +26,11 @@ export function Section({
       <div id={id} className={`mx-auto max-w-6xl ${id ? "section-anchor" : ""}`}>
         {(title || subtitle) && (
           <div className="mx-auto mb-10 max-w-4xl text-center sm:mb-14">
+            {eyebrow && (
+              <p className="mb-3 text-sm font-semibold text-balance break-keep text-brand-600 [overflow-wrap:break-word] sm:text-base dark:text-brand-300">
+                {eyebrow}
+              </p>
+            )}
             {title && (
               // keep-all: a CJK heading breaks at its spaces and punctuation, never inside a word.
               <h2 className="text-3xl font-semibold tracking-tight text-balance break-keep [overflow-wrap:break-word] sm:text-4xl">
@@ -31,7 +42,12 @@ export function Section({
                 {typeof subtitle === "string"
                   ? subtitle
                   : subtitle.map((line) => (
-                      <span key={line} className="block">
+                      // A short deliberate line: CJK breaks at spaces and punctuation, never one
+                      // character onto a line of its own.
+                      <span
+                        key={line}
+                        className="block text-balance break-keep [overflow-wrap:break-word]"
+                      >
                         {line}
                       </span>
                     ))}

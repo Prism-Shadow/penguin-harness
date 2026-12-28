@@ -38,12 +38,9 @@ export interface RemoteTerminalRef {
 }
 
 /**
- * A terminal session, as the relay sees one: opaque — the runtime reads the owner off it and
- * hands it back untouched (terminal/manager.ts's `Terminal` satisfies it structurally). The
- * underlying surface is exactly what the runtime's owner check reads. The `@pinnedKey` keeps
- * the by-name identity the server's published table already wrote
- * (`@prismshadow/penguin-server#TerminalSession`) after the move.
- * @pinnedKey "@prismshadow/penguin-server#TerminalSession"
+ * A terminal session, as the relay sees one: opaque (`penguin#TerminalSession`) — the runtime
+ * reads the owner off it and hands it back untouched (terminal/manager.ts's `Terminal` satisfies
+ * it structurally). The underlying surface is exactly what the runtime's owner check reads.
  */
 export type RelayTerminal = Opaque<"TerminalSession", { ownerUserId: string }>;
 
@@ -239,7 +236,7 @@ export async function relayTerminalStream(
  * RemoteTerminals: the mechanism TerminalRelay implements. The terminal manager asks it for
  * an id it does not hold, and the platform offers it every socket before serving a local pty.
  */
-@Interface("@prismshadow/penguin-server#RemoteTerminals")
+@Interface()
 export abstract class RemoteTerminals {
   /** The reference a remote id names, in the shape the runtime's owner check reads; undefined for a local id. */
   abstract get(id: string): RelayTerminal | undefined;

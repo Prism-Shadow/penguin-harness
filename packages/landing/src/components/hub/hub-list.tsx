@@ -7,6 +7,8 @@
  *
  * A page may lay the shown items out in a list of
  * its own (`wrapList`, the Plugins page's cover grid); by default they are cards in two columns.
+ * A page may also pick one field as a row of tabs beside the search (`tabs`, the Plugins page's
+ * categories): one value at a time, «All» first, in the URL like a facet.
  */
 import { Fragment, useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
@@ -25,6 +27,18 @@ export interface HubFacet<T> extends Facet<T> {
   order?: readonly string[];
 }
 
+/** One field shown as a tab row: «All», then each value the list holds, in `order`. */
+export interface HubTabs<T> {
+  /** The URL parameter. */
+  id: string;
+  /** The row's accessible name. */
+  label: string;
+  allLabel: string;
+  value: (item: T) => string;
+  valueLabel: (value: string) => string;
+  order: readonly string[];
+}
+
 export interface HubSort<T> {
   id: string;
   label: string;
@@ -40,6 +54,7 @@ export function HubList<T>({
   keyOf,
   texts,
   facets,
+  tabs,
   sorts = [],
   renderItem,
   wrapList,
@@ -54,6 +69,8 @@ export function HubList<T>({
   keyOf: (item: T) => string;
   texts: (item: T) => readonly (string | undefined)[];
   facets: readonly HubFacet<T>[];
+  /** One field as a tab row beside the search, instead of (or as well as) the facets. */
+  tabs?: HubTabs<T>;
   /** The first is the default; one or none shows no control. */
   sorts?: readonly HubSort<T>[];
   renderItem: (item: T) => ReactNode;
@@ -80,10 +97,17 @@ export function HubList<T>({
     offered.map((facet) => facet.id),
   );
   const sort = sorts.find((candidate) => candidate.id === params.get("sort")) ?? sorts[0];
+  const tabValues = tabs
+    ? [...new Set(items.map(tabs.value))].sort((a, b) => rank(tabs.order, a) - rank(tabs.order, b))
+    : [];
+  const requestedTab = tabs ? params.get(tabs.id) : null;
+  const tab = requestedTab !== null && tabValues.includes(requestedTab) ? requestedTab : null;
+  const tabbed = tabs && tab !== null ? items.filter((item) => tabs.value(item) === tab) : items;
   const options = { query, texts, facets: offered, selection };
-  const shown = filterItems(items, options);
+  const shown = filterItems(tabbed, options);
   if (sort) shown.sort(sort.compare);
-  const filtered = query !== "" || offered.some((facet) => (selection[facet.id] ?? []).length > 0);
+  const filtered =
+    query !== "" || tab !== null || offered.some((facet) => (selection[facet.id] ?? []).length > 0);
   // A three-way order is wide: beside it the search keeps room for its placeholder, and on a
   // phone it takes a line of its own. A two-way order leaves the row as it was.
   const searchWidth =
@@ -112,6 +136,7 @@ export function HubList<T>({
   const clear = () =>
     update((next) => {
       next.delete("q");
+      if (tabs) next.delete(tabs.id);
       for (const facet of offered) next.delete(facet.id);
     });
 
@@ -177,6 +202,36 @@ export function HubList<T>({
             </div>
           ) : (
             <h1 className="sr-only">{title}</h1>
+          )}
+          {tabs && tabValues.length > 1 && (
+            <div
+              role="group"
+              aria-label={tabs.label}
+              className="flex min-w-0 flex-1 gap-5 overflow-x-auto"
+            >
+              {[null, ...tabValues].map((value) => {
+                const on = value === tab;
+                return (
+                  <button
+                    key={value ?? ""}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() =>
+                      update((next) =>
+                        value === null ? next.delete(tabs.id) : next.set(tabs.id, value),
+                      )
+                    }
+                    className={`shrink-0 border-b-2 py-1.5 text-sm whitespace-nowrap transition-colors ${
+                      on
+                        ? "border-brand-600 font-medium text-gray-900 dark:border-brand-400 dark:text-gray-100"
+                        : "border-transparent text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
+                    }`}
+                  >
+                    {value === null ? tabs.allLabel : tabs.valueLabel(value)}
+                  </button>
+                );
+              })}
+            </div>
           )}
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <label className={`relative flex-1 ${searchWidth}`}>

@@ -19,24 +19,13 @@ import type {
   SessionSandbox,
   SessionStatus,
 } from "@prismshadow/penguin-library-session";
-import type { ModuleActor } from "./types.js";
+import type { ModuleActor } from "./contract.js";
+import type { Employment, UnreadableChart } from "./types.js";
 
 /** Where the harness root is. The server's `Paths` capability satisfies this structurally. */
 @Interface()
 export abstract class AgentPaths {
   abstract root: string;
-}
-
-/** The snapshots service's log surface: one line at a time (the server's `Log` satisfies it). */
-@Interface()
-export abstract class SnapshotLog {
-  abstract line(text: string): void;
-}
-
-/** The snapshots service's clock (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class SnapshotClock {
-  abstract now(): Date;
 }
 
 /** Where the harness root is, for the snapshots service (the server's `Paths` satisfies it). */
@@ -49,6 +38,8 @@ export abstract class SnapshotPaths {
 @Interface()
 export abstract class AgentPluginLibrary {
   abstract list(): LibraryPlugin[];
+  /** `list` without holding the event loop for the whole of it (the server's `PluginLibrary.current`). */
+  abstract current(): Promise<LibraryPlugin[]>;
   abstract get(name: string): LibraryPlugin | undefined;
   abstract defaultInstalled(): LibraryPlugin[];
   /** Resolves plugin names to their entries, in the order given; 404 `unknown_plugin` on the first name the library does not carry (the server's `resolveLibraryPlugins`). */
@@ -108,7 +99,8 @@ export abstract class AgentPluginModules {
 /** The one-time steps an Agent's workbenches need before what they hold is counted, listed or installed (the server's workbenches migration; the assembly binds it). */
 @Interface()
 export abstract class AgentWorkbenches {
-  abstract migrate(agentDir: string): Promise<void>;
+  abstract migrate(agentDir: string): Promise<string[]>;
+  abstract serialize(agentDir: string, run: () => Promise<void>): Promise<void>;
 }
 
 /** The Skills a creator picked from a directory, resolved to what `installSkill` writes (the server's directory-skills resolver; the assembly binds it). */
@@ -139,6 +131,8 @@ export abstract class AgentTaskRunner {
     },
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }>;
   abstract statusOf(sessionId: string): SessionStatus;
+  /** Idle with no background results still owed: the task's final answer is in (05 「一次性调用方等到静默」). */
+  abstract isQuiescent(sessionId: string): boolean;
   abstract pendingApprovalCount(sessionId: string): number;
 }
 
@@ -168,4 +162,40 @@ export abstract class AgentTaskSessions {
 @Interface()
 export abstract class AgentTaskOutcome {
   abstract result(status: string, messages: readonly AmspRecord[]): WorkbenchResult;
+}
+
+// ---------------------------------------------------------------------------
+// Route-deps ports: what the agent domain's HTTP routes reach, as plain
+// structural shapes. The server passes its own mechanisms here — these exist
+// so the routes can name their seams without importing the server.
+// ---------------------------------------------------------------------------
+
+/**
+ * The session runtime's Agent-scoped counters and invalidation, as the agents and agent-config
+ * routes reach it (the server's `SessionManager` satisfies it structurally). The deletion
+ * half is what `deleteAgentEverywhere` asks for (`AgentDeletionRuns`).
+ */
+export interface AgentRoutesSessions {
+  activeCountForAgent(projectId: string, agentId: string): number;
+  invalidateAgentRuntimes(projectId: string, agentId: string): void;
+  beginAgentDeletion(projectId: string, agentId: string): Promise<void>[];
+  endAgentDeletion(projectId: string, agentId: string): void;
+}
+
+/**
+ * The organization runtime's employment census, as the agents routes' listing and its deletion
+ * guard reach it (the server's `OrgService` satisfies it structurally).
+ */
+export interface AgentEmploymentCensus {
+  /** Who the Project's organizations employ, and which of them cannot say. */
+  employmentCensus(projectId: string): Promise<{
+    employments: Record<string, Employment[]>;
+    unreadableCharts: UnreadableChart[];
+  }>;
+  employersOf(projectId: string, agentId: string): Promise<Employment[]>;
+}
+
+/** What the server holds open in the Agent's folder lets go until an archive import's swap is over (the server's `Workbenches` satisfies it structurally). */
+export interface AgentArchiveWorkbenches {
+  whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T>;
 }

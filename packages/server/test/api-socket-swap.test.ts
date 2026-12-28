@@ -6,11 +6,12 @@
  * closes them (1012) once it is up, and the browser's client comes back to it. Left open
  * across a push, a socket kept dispatching into the replaced shell — local routes still
  * answered, every call through a machine hung without a word.
+ * Given an API socket reference with no callable revocation check, attachment closes it
+ * with an upgrade message and serves no API calls.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
-import type { Reassembly } from "../src/hmr/capabilities.js";
-import type { ApiSocketRef } from "../src/socket/ref.js";
+import type { ApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
 import { createTestApp, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -58,6 +59,29 @@ describe("the API socket across a swap", () => {
     await t.cleanup();
   });
 
+  it.each([
+    { name: "missing", fields: {} },
+    { name: "not callable", fields: { sessionIsLive: true } },
+  ])("refuses an API reference when sessionIsLive is $name", async ({ fields }) => {
+    t = await createTestApp();
+    const platform = await t.deps.hmr.ensure();
+    const ws = fakeSocket();
+    const ref = { apiSocket: true, ownerUserId: "admin", ...fields };
+    platform.api.attachStream(
+      ws as unknown as WebSocket,
+      ref as unknown as ApiSocketRef,
+      URL_,
+      () => undefined,
+    );
+
+    expect(ws.closed).toMatchObject({
+      code: 4026,
+      reason: expect.stringContaining("host upgrade"),
+    });
+    ws.call(1, "/api/projects");
+    expect(ws.sent).toEqual([]);
+  });
+
   it("stays open through a re-assembly, and its next call enters the re-assembled App", async () => {
     t = await createTestApp();
     const platform = await t.deps.hmr.ensure();
@@ -68,7 +92,7 @@ describe("the API socket across a swap", () => {
     expect(ws.sent.find((f) => f.id === 1)?.status).toBe(200);
 
     const before = platform.api.business();
-    const ok = await t.deps.tree.api<Reassembly>("RuntimeModule", "Reassembly").reassemble();
+    const ok = await t.reload();
     expect(ok).toBe(true);
     expect(platform.api.business()).not.toBe(before);
     expect(ws.closed).toBeNull();

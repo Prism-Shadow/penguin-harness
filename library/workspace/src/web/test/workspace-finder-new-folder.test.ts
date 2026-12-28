@@ -29,7 +29,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import type { DirEntryInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
+import type { DirEntryInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import {
   AuthProvider,
   ProjectProvider,

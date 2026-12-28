@@ -59,7 +59,7 @@
  * |                    | shows its own; hosts: `GlyphIcon`, `GlyphMark`           |                                                       |
  * | `ui-avatar`        | an Agent's default avatar drawn in every theme's style;  | direct children `data-variant="flat" \| "soft" \| "pixel"`, one drawing each (agent-avatar-variants.tsx); an Agent's own picture is an `<img>` host with none |
  * |                    | the theme's CSS shows its own; host: `AgentAvatar`       |                                                       |
- * | `ui-showcase`      | a cover-led showcase: a cover card, the selected         | a host's root names itself in `data-part="card" \| "cover" \| "carousel" \| "product-hero"`; a generated cover's drawing is a `data-part="art"` holding its `"tile"`; a cover carries its hue in `data-hue` and `data-state="generated" \| "loading" \| "loaded"`; the product page's other parts stand beside the hero, outside every host, and name themselves `"gallery" \| "section" \| "parts" \| "prompt" \| "columns" \| "facts"` |
+ * | `ui-showcase`      | a cover-led showcase: a cover card, the selected         | a host's root names itself in `data-part="card" \| "cover" \| "carousel" \| "product-hero"`; a cover's drawing is a `data-part="art"` holding its `"tile"`, or, for a screenshot cover (`data-kind="shot"`), a `data-part="shot"` picture; the product page's other parts stand beside the hero, outside every host, and name themselves `"gallery" \| "section" \| "parts" \| "prompt" \| "columns" \| "facts"` |
  * |                    | carousel, a product hero; hosts: `Cover`, `CoverCard`,   |                                                       |
  * |                    | `ShowcaseCarousel`, `ProductHero`                        |                                                       |
  * | `ui-segmented`     | a segmented control: one choice among a few options laid | its options are direct children `<button>`, each saying whether it is on in `aria-pressed="true" \| "false"` |
@@ -267,8 +267,8 @@
  * triggers on the shared control look (`controlBase`), a checkbox's box and a radio's disc in
  * their native form and as the drawing a pressable option holds (`CheckboxBox`, `RadioDisc`, so a
  * pack that draws one draws every form of it), a switch's track, the start page's Agent and
- * Workspace pickers, and the person's own message bubble (and a steer, the person's words sent
- * while a turn runs). The host writes the class and nothing else; a field that failed validation
+ * Workspace pickers, and the person's own message bubble (a steer, the person's words sent while
+ * a turn runs, is the same bubble). The host writes the class and nothing else; a field that failed validation
  * already says so in `aria-invalid`. A tag or a count is not a host: a pill on a row is the row's
  * chrome. The base, Primer and Console leave it alone; Doodle draws each such edge as a pen line.
  * A `Button` also names its variant (`data-variant`, 2026-11-17), which tells a filled button from

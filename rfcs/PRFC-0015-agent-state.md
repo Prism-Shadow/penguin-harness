@@ -4,6 +4,7 @@
 
 - Feature Name: `agent_state`
 - Start Date: 2026-09-21
+- Category: Harness / Agent
 
 ## Summary
 [summary]: #summary

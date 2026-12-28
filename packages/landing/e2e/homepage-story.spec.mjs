@@ -4,7 +4,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
   [
     "en",
     "From Vibe-Coding to Vibe-Finetuning",
-    "Unified Self-Evolving Foundation for Millions of AI Apps.",
+    "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
     [
       "Competitor Watch",
       "Inventory",
@@ -21,7 +21,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
   [
     "zh",
     "从 许愿式编程 到 许愿式调优",
-    "千万个 AI 应用的统一自进化底座",
+    "Agent 应用的统一自进化底座，成本降低几十倍",
     [
       "竞品监测",
       "库存管理",
@@ -50,6 +50,8 @@ for (const [lang, headline, subtitle, apps, steps] of [
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("PenguinHarness");
       await expect(page.locator(".hero-positioning")).toHaveText(headline);
       await expect(page.locator(".hero-automation")).toHaveText(subtitle);
+      // The tagline is plain text, with no link inside it.
+      await expect(page.locator(".hero-automation a")).toHaveCount(0);
       const backdrop = page.locator(".neon-bg");
       await expect(backdrop).toHaveCSS("pointer-events", "none");
       await expect(backdrop.locator(".neon-blob").first()).toHaveCSS("animation-name", "none");
@@ -60,7 +62,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
         lang === "en" ? "First self-improving harness" : "首个自进化 Harness",
       );
       const catalogue = hero.locator("dl").nth(1);
-      await expect(catalogue.locator("dt")).toHaveText([/^1000\+/, /^10\+/, /^20\+/]);
+      await expect(catalogue.locator("dt")).toHaveText([/^1000\+/, /^20\+/, /^20\+/]);
       await expect(catalogue.locator('a[href="https://arxiv.org/abs/2309.03409"]')).toBeVisible();
       await expect(page.locator("main video")).toHaveCount(0);
       await expect(page.getByRole("button", { name: /Play demo|播放演示/ }).first()).toBeVisible();
@@ -77,7 +79,9 @@ for (const [lang, headline, subtitle, apps, steps] of [
       const appsDiagram = page.locator("#cases [data-story-diagram]");
       const platform = page.locator("#self-evolution [data-story-diagram]");
       await expect(page.locator("#cases h2")).toHaveText(
-        lang === "en" ? "Build a self-evolving Harness OS" : "搭建自进化的 Harness OS",
+        lang === "en"
+          ? "Describe an agent app in a sentence, with hot reload"
+          : "一句话生成 Agent 应用，支持热更新",
       );
       await expect(platform.locator(".scene-workflow-pane")).toBeVisible();
       await expect(platform).not.toContainText("GDPEVO Essential");
@@ -214,4 +218,69 @@ test("app center generates a run of apps and installs each", async ({ page }) =>
   await expect(appCenter.locator('[data-app-state="building"]')).not.toHaveCount(0);
   await expect(appCenter.locator('[data-app-state="landed"]')).not.toHaveCount(0);
   await expect.poll(async () => Number(await count.textContent())).toBeGreaterThan(24);
+});
+
+// After the hero the page answers three questions in order, each a question over its answer: one
+// Harness OS schedules coding and operations agents together, every app reaches every RSI toolkit
+// through PenguinHarness, and the App Center generates apps; the self-evolution workbench follows.
+// Under reduced motion both diagrams rest on their finished state, in both languages, at a
+// phone's width and a desktop's, without the page scrolling sideways.
+for (const [lang, width, kinds] of [
+  [
+    "en",
+    1440,
+    ["Coding agent", "Operations agent", "Coding agent", "Operations agent", "Operations agent"],
+  ],
+  ["zh", 390, ["编码 Agent", "运营 Agent", "编码 Agent", "运营 Agent", "运营 Agent"]],
+]) {
+  test(`the three questions follow the hero and their diagrams rest finished (${lang}, ${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), lang);
+    await page.goto("/");
+    await expect(page.locator("#rsi")).toBeAttached();
+    const anchors = await page
+      .locator("main .section-anchor")
+      .evaluateAll((els) => els.map((el) => el.id));
+    const order = ["harness-os", "rsi", "cases", "self-evolution", "compare", "benchmark"];
+    expect(anchors.filter((id) => order.includes(id))).toEqual(order);
+    for (const id of ["harness-os", "rsi", "cases"]) {
+      await expect(page.locator(`#${id} > div > p`).first()).toHaveText(/[?？]$/);
+    }
+    const scheduler = page.locator("#harness-os [data-story-diagram]");
+    await expect(scheduler.locator(".sched-figure")).toHaveText("1,642,300 / 2,000,000");
+    await expect(scheduler.locator("[data-state]")).toHaveCount(5);
+    await expect(scheduler.locator('[data-state="done"]')).toHaveCount(5);
+    await expect(scheduler.locator(".sched-kind")).toHaveText(kinds);
+    await expect(scheduler.getByText("Agent Memory", { exact: true }).first()).toBeVisible();
+    const rsi = page.locator("#rsi [data-story-diagram]");
+    await expect(rsi.locator(".rsi-score")).toHaveText(["81", "77", "84", "79", "75", "82"]);
+    await expect(rsi.locator(".rsi-algos li")).toHaveCount(10);
+    await expect(rsi.locator(".rsi-card strong")).toHaveText("PenguinHarness");
+    await expect(page.locator("main animateMotion")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  });
+}
+
+// The RSI fan's work dots exist only while it is in view: none offscreen, some in view, none
+// again once the page scrolls back to the top.
+test("the RSI fan carries work only while it is in view", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => localStorage.setItem("penguin-site.lang", "en"));
+  await page.goto("/");
+  const fan = page.locator("#rsi [data-story-diagram]");
+  await expect(fan).toHaveAttribute("data-fan", "true");
+  await expect(fan).toHaveAttribute("data-active", "false");
+  await expect(fan.locator("animateMotion")).toHaveCount(0);
+  await fan.scrollIntoViewIfNeeded();
+  await expect(fan).toHaveAttribute("data-active", "true");
+  await expect(fan.locator("animateMotion")).not.toHaveCount(0);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await expect(fan).toHaveAttribute("data-active", "false");
+  await expect(fan.locator("animateMotion")).toHaveCount(0);
 });

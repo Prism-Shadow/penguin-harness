@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The question after connecting TokenDance or Penguin Go offered that group's DeepSeek V4.1 Flash
+ * The question after connecting TokenDance or Penguin Go offered that group's DeepSeek Flash Latest
  * as the Project's default model, on the real models page against a fake of its API. The server
- * decides whether a connect offers it and never moves the default itself (server test
+ * decides whether a connect offers it and applies a first default (server test
  * connect-default-offer.test.ts); the page asks what it was told.
  *
  * - Given the default is DeepSeek's, when the owner saves a TokenDance key in the group settings
- *   and the server offers TokenDance's DeepSeek V4.1 Flash, then a question names the current
+ *   and the server offers TokenDance's DeepSeek Flash Latest, then a question names the current
  *   default and the offered model, and nothing is written yet: the list still marks DeepSeek's.
  * - When the owner switches, the offered model is written through the default route, the list
  *   marks it, and a notice says it saved.
@@ -72,11 +72,11 @@ const row = (provider: string, modelId: string, displayName: string): ModelInfo 
 });
 
 const DEEPSEEK: ModelRefDto = { provider: "deepseek", modelId: "deepseek-flash" };
-const TOKENDANCE: ModelRefDto = { provider: "tokendance", modelId: "deepseek-v4.1-flash" };
+const TOKENDANCE: ModelRefDto = { provider: "tokendance", modelId: "deepseek-flash-latest" };
 const PENGUIN_GO: ModelRefDto = { provider: "penguin-go", modelId: "deepseek-flash" };
 const ROWS = [
   row("deepseek", "deepseek-flash", "DeepSeek Flash"),
-  row("tokendance", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
+  row("tokendance", "deepseek-flash-latest", "DeepSeek Flash Latest"),
   row("penguin-go", "deepseek-flash", "Go Flash"),
 ];
 
@@ -90,7 +90,7 @@ function modelsServer(start: ModelRefDto | undefined, offers: (provider: string)
     models: ROWS,
     ...(start !== undefined ? { defaultModel: start } : {}),
   };
-  /** The group's key lands; the default stays, and the offer is answered where `offers` says. */
+  /** A first key sets the missing default and reports the previous choice. */
   const connect = (provider: string, model: ModelRefDto): DefaultModelOffer | undefined => {
     table = {
       ...table,
@@ -98,6 +98,7 @@ function modelsServer(start: ModelRefDto | undefined, offers: (provider: string)
     };
     if (!offers(provider)) return undefined;
     const current = table.defaultModel;
+    if (!current) table = { ...table, defaultModel: model };
     return { model, ...(current !== undefined ? { current } : {}) };
   };
   const fake = stubFetch((req) => {
@@ -121,7 +122,8 @@ function modelsServer(start: ModelRefDto | undefined, offers: (provider: string)
       return json({ ...table, ...(defaultOffer !== undefined ? { defaultOffer } : {}) });
     }
     if (req.path === "/api/projects/p1/models/default" && req.method === "PUT") {
-      table = { ...table, defaultModel: req.body as ModelRefDto };
+      const { provider, modelId } = req.body as ModelRefDto;
+      table = { ...table, defaultModel: { provider, modelId } };
       return json({ defaultModel: table.defaultModel });
     }
     if (req.path === "/api/projects/p1/model-oauth/start") {
@@ -195,16 +197,12 @@ const card = (name: string) =>
     ?.closest("button") ?? undefined;
 /** The names of the cards marked as the default. */
 const defaults = () =>
-  ["DeepSeek Flash", "DeepSeek V4.1 Flash", "Go Flash"].filter((name) =>
+  ["DeepSeek Flash", "DeepSeek Flash Latest", "Go Flash"].filter((name) =>
     card(name)?.textContent?.includes(en.models.default),
   );
 /** The question asked when DeepSeek's default meets TokenDance's offer. */
 const SWITCH_QUESTION = () =>
-  en.models.connectDefaultOffer(
-    "TokenDance",
-    "DeepSeek Flash (DeepSeek)",
-    "DeepSeek V4.1 Flash (TokenDance)",
-  );
+  en.models.connectDefaultOffer("DeepSeek Flash (DeepSeek)", "DeepSeek Flash Latest (TokenDance)");
 /** Presses the topmost dialog's button that reads `text`. */
 const pressInDialog = (text: string) =>
   click(
@@ -262,6 +260,7 @@ describe("the question after a connect offered a default model", () => {
     await saveTokenDanceKey();
     await waitFor(() => shows(SWITCH_QUESTION()));
 
+    expect(shows(en.models.connectDefaultTools("TokenDance"))).toBe(true);
     expect(dialogButtons()).toEqual([en.models.connectDefaultKeep, en.models.connectDefaultSwitch]);
     expect(server.writes()).toEqual([]);
     expect(server.pinWrites()).toEqual([]);
@@ -274,13 +273,13 @@ describe("the question after a connect offered a default model", () => {
     await waitFor(() => shows(SWITCH_QUESTION()));
 
     await pressInDialog(en.models.connectDefaultSwitch);
-    await waitFor(() => defaults()[0] === "DeepSeek V4.1 Flash");
+    await waitFor(() => defaults()[0] === "DeepSeek Flash Latest");
 
-    expect(server.writes()).toEqual([TOKENDANCE]);
+    expect(server.writes()).toEqual([{ ...TOKENDANCE, useConnectDefaults: true }]);
     expect(server.pinWrites()).toEqual([
       { pinnedBalance: { projectId: "p1", provider: "tokendance" } },
     ]);
-    expect(defaults()).toEqual(["DeepSeek V4.1 Flash"]);
+    expect(defaults()).toEqual(["DeepSeek Flash Latest"]);
     expect(notices()).toEqual([en.common.saved, en.common.saved]);
     expect(shows(SWITCH_QUESTION())).toBe(false);
   });
@@ -307,9 +306,12 @@ describe("the question after a connect offered a default model", () => {
       await waitFor(() => asked.mock.calls.length > 0);
 
       expect(
-        shows(en.models.connectDefaultOfferUnset("TokenDance", "DeepSeek V4.1 Flash (TokenDance)")),
+        shows(
+          en.models.connectDefaultOfferUnset("TokenDance", "DeepSeek Flash Latest (TokenDance)"),
+        ),
       ).toBe(false);
       expect(server.writes()).toEqual([]);
+      expect(defaults()).toEqual(["DeepSeek Flash Latest"]);
     } finally {
       stop();
     }
@@ -351,7 +353,6 @@ describe("the question after a connect offered a default model", () => {
     // are read once, when the page module loads, so they are not in the language set here.)
     await waitFor(() => dialogButtons().includes(en.common.close));
     const question = en.models.connectDefaultOffer(
-      "Penguin Go",
       "DeepSeek Flash (DeepSeek)",
       "Go Flash (Penguin Go)",
     );
@@ -365,12 +366,11 @@ describe("the question after a connect offered a default model", () => {
   it("formats the Chinese switch question with both models carrying their provider in parentheses", () => {
     expect(
       zh.models.connectDefaultOffer(
-        "Penguin Go",
         zh.models.modelInGroup("DeepSeek V4 Flash 0731", "TokenDance"),
-        zh.models.modelInGroup("DeepSeek V4.1 Flash", "Penguin Go"),
+        zh.models.modelInGroup("DeepSeek Flash Latest", "Penguin Go"),
       ),
     ).toBe(
-      "已连接 Penguin Go。当前默认模型 DeepSeek V4 Flash 0731（TokenDance） 不在这个分组里，要换成 DeepSeek V4.1 Flash（Penguin Go）吗？更换后，新建的 Session 将默认使用它。",
+      "新对话的默认模型要从 DeepSeek V4 Flash 0731（TokenDance）换成 DeepSeek Flash Latest（Penguin Go）吗？",
     );
   });
 });

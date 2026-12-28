@@ -25,7 +25,7 @@ import type {
   MachinesResponse,
   SshHostRequest,
   SshHostResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
   Button,
   FieldLabel,

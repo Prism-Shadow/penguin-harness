@@ -8,7 +8,8 @@
  * line naming what is open with its Download link, and how each kind of file is drawn —
  * Markdown in the Markdown reader (the shared pipeline, with an outline and a find — its outline
  * and find buttons sit in the header line beside Download, and an open find bar takes the path's
- * place there), text through the code block, an image and a PDF from their own URLs.
+ * place there), text through the code block, an image, a PDF, a video and an audio file from
+ * their own URLs (the last two in the browser's player, `MediaPreview`).
  *
  * What the host owns is where the files come from: how the rows are produced (the plugin
  * groups a listing it already holds, the case dialog lists one directory per level as it is
@@ -16,7 +17,7 @@
  * at. A row's `path` is the only identifier here — it is what the tree highlights, what
  * `onOpenFile` hands back and what the header prints — so a host whose paths are not unique
  * on their own (the case dialog's two materials) prefixes them itself. The words are the host's
- * too: the four this draws on its own arrive as props.
+ * too: the ones this draws on its own arrive as props.
  */
 import { useMemo } from "react";
 import type { CSSProperties, ReactNode } from "react";
@@ -32,6 +33,7 @@ import {
 import { bodyWithoutFrontmatter } from "../../content/prose/frontmatter";
 import { Waiting } from "../../feedback/waiting/waiting";
 import { FileTree } from "../file-tree/file-tree";
+import { MediaPreview } from "../media-preview/media-preview";
 import type { TreeToggle } from "../file-tree/file-tree";
 import type { FileTreeRow } from "../file-tree/tree-rows";
 
@@ -49,7 +51,8 @@ const DEFAULT_TREE_MAX_HEIGHT = 50;
 const DEFAULT_PREVIEW_HEIGHT = 50;
 
 /** How a read-only preview draws a file. */
-export type FileBrowserPreviewKind = "text" | "md" | "image" | "pdf" | "unsupported";
+export type FileBrowserPreviewKind =
+  "text" | "md" | "image" | "pdf" | "video" | "audio" | "unsupported";
 
 /** The file in the preview pane, and everything it takes to draw it. */
 export interface FileBrowserPreview {
@@ -63,11 +66,20 @@ export interface FileBrowserPreview {
   loading?: boolean;
   /** The read failed: its words, and 「[报告问题]」 for a failure. */
   error?: ReactNode;
-  /** Where an image / pdf is served from; absent for in-memory text. */
+  /** Where an image / pdf / video / audio file is served from; absent for in-memory text. */
   url?: string;
   /** A download link in the header when present. */
   downloadUrl?: string;
+  /**
+   * Downloads the file the caller's way (the app's downloader, which lists it with its
+   * progress): the header's download is then a button rather than the link above.
+   */
+  onDownload?: () => void;
 }
+
+/** The header's download, as a link or as a button. */
+const DOWNLOAD_LOOK =
+  "rounded-control px-2.5 py-1 text-xs font-medium text-fg-muted transition-colors duration-150 hover:bg-line-muted hover:text-fg";
 
 export interface FileBrowserProps<Row extends FileTreeRow> {
   rows: readonly Row[];
@@ -97,6 +109,8 @@ export interface FileBrowserProps<Row extends FileTreeRow> {
   truncatedLabel: string;
   /** The preview body for a file this browser cannot draw. */
   unsupportedLabel: string;
+  /** The preview body for a video or audio file the browser cannot play; omitted, `unsupportedLabel`. */
+  unplayableLabel?: string;
   /** The header's download link. */
   downloadLabel: string;
   /** Markdown: drop a leading frontmatter block before rendering. */
@@ -140,6 +154,7 @@ export function FileBrowser<Row extends FileTreeRow>({
   emptyDirLabel,
   truncatedLabel,
   unsupportedLabel,
+  unplayableLabel,
   downloadLabel,
   stripFrontmatter = false,
   isFindKey,
@@ -266,6 +281,16 @@ export function FileBrowser<Row extends FileTreeRow>({
         />
       );
     }
+    if ((preview.kind === "video" || preview.kind === "audio") && preview.url !== undefined) {
+      return (
+        <MediaPreview
+          kind={preview.kind}
+          src={preview.url}
+          title={preview.name}
+          unplayable={unplayableLabel ?? unsupportedLabel}
+        />
+      );
+    }
     if (preview.kind === "text") {
       const code = preview.content ?? "";
       return (
@@ -322,14 +347,17 @@ export function FileBrowser<Row extends FileTreeRow>({
           <div className={`min-w-0 flex-1 ${reader.findShown ? "md:hidden" : ""}`}>
             <p className="truncate font-mono text-xs text-fg-muted">{headerLine()}</p>
           </div>
-          {preview !== null && preview.downloadUrl !== undefined && (
-            <a
-              href={preview.downloadUrl}
-              download={preview.name}
-              className="rounded-control px-2.5 py-1 text-xs font-medium text-fg-muted transition-colors duration-150 hover:bg-line-muted hover:text-fg"
-            >
+          {preview !== null && preview.onDownload !== undefined ? (
+            <button type="button" onClick={preview.onDownload} className={DOWNLOAD_LOOK}>
               {downloadLabel}
-            </a>
+            </button>
+          ) : (
+            preview !== null &&
+            preview.downloadUrl !== undefined && (
+              <a href={preview.downloadUrl} download={preview.name} className={DOWNLOAD_LOOK}>
+                {downloadLabel}
+              </a>
+            )
           )}
           <ReaderTools reader={reader} />
           <ReaderFindBar

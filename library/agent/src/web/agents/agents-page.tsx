@@ -46,7 +46,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Link, useLocation, useNavigate } from "react-router";
-import type { AgentAuthor, AgentSummary } from "@prismshadow/penguin-server/api";
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
 import {
   AgentAvatar,
   Pill,
@@ -59,10 +60,10 @@ import {
   ICONS,
   ICON_GAP,
   ICON_SIZE,
-  Input,
   NoticeStrip,
   PageFrame,
   PageHeader,
+  PageSearch,
   RuledSection,
   Select,
   Skeleton,
@@ -872,14 +873,12 @@ export function AgentsPage() {
             {/* The search box and the grouping select share a line on a phone, the box taking
                 what the select leaves; the Plugins page header has the same pair. */}
             <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
-              <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
-                <Input
-                  size="sm"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={S.agent.searchPlaceholder}
-                />
-              </div>
+              <PageSearch
+                value={query}
+                onChange={setQuery}
+                placeholder={S.agent.searchPlaceholder}
+                aria-label={S.agent.searchPlaceholder}
+              />
               <div className="w-40 shrink-0">
                 <Select
                   size="sm"

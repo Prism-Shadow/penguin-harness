@@ -49,11 +49,11 @@ describe("PRFC-0045 automatic threshold derivation", () => {
   it("disables automatic compaction for -1 or legacy <= 0 and clamps manual caps below window", () => {
     expect(resolveCompactionThreshold(-1, 200_000)).toMatchObject({
       mode: "disabled",
-      threshold: -1,
+      threshold: null,
     });
     expect(resolveCompactionThreshold(0, 200_000)).toMatchObject({
       mode: "disabled",
-      threshold: -1,
+      threshold: null,
     });
     const manual = resolveCompactionThreshold(900_000, 128_000);
     expect(manual.mode).toBe("manual");

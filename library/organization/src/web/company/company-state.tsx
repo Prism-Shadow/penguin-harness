@@ -47,16 +47,14 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import type { CompanyServerEvent, ServerEvent, UiPrefs } from "@prismshadow/penguin-server/api";
+import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
-  CompanyServerEvent,
-  MessagingChannel,
   OrgChannelItem,
   OrgChartResponse,
   OrgSessionsResponse,
   OrganizationSummary,
-  ServerEvent,
-  UiPrefs,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import { toastAttention } from "@prismshadow/penguin-ui";

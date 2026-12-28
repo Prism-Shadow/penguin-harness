@@ -13,7 +13,7 @@ Implemented the two-layer flat compaction policy, fixed four-stage compaction pi
 ## Two-layer policy and strict/lenient validation
 
 - Added flat compaction policy support in `@prismshadow/penguin-core` across `.project_config.toml` (`[compaction]`) and `agent_state/system_config.yaml` (`compaction`) with independent per-field and sub-field precedence (`Agent override > Project default > built-in model-aware defaults`).
-- Added automatic model-aware threshold derivation (`max_context_length: "auto"`), `post_turn_ratio`, `max_session_turns`, `max_consecutive_failures`, `prune_tool_outputs`, `retain_tokens`, `summarize_model`, and `restore_state`, while omitting seeded `compaction` blocks from newly created Projects and Agents and advancing `kernel_version` to `2026-12-02` so kernel updates clear untouched legacy seeded blocks.
+- Added automatic model-aware threshold derivation (`max_context_length: "auto"`), `post_turn_ratio`, `max_session_turns`, `max_consecutive_failures`, `prune_tool_outputs`, `retain_tokens`, `summarize_model`, and `restore_state`, while omitting seeded `compaction` blocks from newly created Projects and Agents and advancing `kernel_version` to `2026-12-28` so kernel updates clear untouched legacy seeded blocks.
 - Enforced strict validation (`400` / exit `1`) on write paths (`penguin config compaction set`, `PUT /api/projects/:projectId/compaction`, Agent config `PUT`) and non-mutating lenient per-field parsing with warnings on runtime reads, `show`, and `--dry-run`.
 
 ## Four-stage pipeline, hooks, and durable Trace rotation

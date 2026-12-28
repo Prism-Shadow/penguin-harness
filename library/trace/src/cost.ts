@@ -9,6 +9,11 @@ import {
   offPeakAt,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import type { PricingRates, TieredRates } from "@prismshadow/penguin-library-model";
+import {
+  usageCostParts,
+  usageCostUsd,
+  type UsageCounts,
+} from "@prismshadow/penguin-core/usage-cost";
 
 export type { PricingRates, TieredRates };
 import type { CostParts } from "./trace.js";
@@ -24,35 +29,24 @@ export type PricingLookup = (
   modelId: string,
 ) => Promise<TieredRates | undefined>;
 
-/** The "model price" formula: the three buckets at the given rates (USD per million Tokens), in USD. */
-export function requestCostUsd(
-  counts: { cacheRead: number; cacheWrite: number; output: number },
-  rates: PricingRates,
-): number {
-  return (
-    (counts.cacheRead * rates.cacheRead +
-      counts.cacheWrite * rates.cacheWrite +
-      counts.output * rates.output) /
-    1e6
-  );
+/**
+ * The "model price" formula (core's usageCostUsd): each bucket's Tokens at their modality's rate
+ * (USD per million Tokens, a modality without its own price at the text price) plus each billed
+ * tool call at the per-call price, in USD. A count without a breakdown is all text.
+ */
+export function requestCostUsd(counts: UsageCounts, rates: PricingRates): number {
+  return usageCostUsd(counts, rates);
 }
 
 /** A cost split with nothing in any bucket: where a running sum of splits starts. */
 export const ZERO_COST_PARTS: CostParts = { cacheRead: 0, cacheWrite: 0, output: 0 };
 
 /**
- * {@link requestCostUsd} kept bucket by bucket: each bucket's Tokens at its own rate, in USD.
- * Given the rates a cost was priced at, the parts add up to that cost.
+ * {@link requestCostUsd} kept bucket by bucket: each bucket's Tokens at their rates, in USD, a
+ * tool call's cost in `output`. Given the rates a cost was priced at, the parts add up to that cost.
  */
-export function requestCostParts(
-  counts: { cacheRead: number; cacheWrite: number; output: number },
-  rates: PricingRates,
-): CostParts {
-  return {
-    cacheRead: (counts.cacheRead * rates.cacheRead) / 1e6,
-    cacheWrite: (counts.cacheWrite * rates.cacheWrite) / 1e6,
-    output: (counts.output * rates.output) / 1e6,
-  };
+export function requestCostParts(counts: UsageCounts, rates: PricingRates): CostParts {
+  return usageCostParts(counts, rates);
 }
 
 /** Two cost splits added bucket by bucket. */
@@ -66,10 +60,11 @@ export function sumCostParts(a: CostParts, b: CostParts): CostParts {
 
 /**
  * The rates one usage record is billed at, decided from the record's own timestamp: the
- * off-peak tier when the reference carries a catalog schedule and `at` falls outside its peak
- * windows, the peak tier otherwise. For a reference with no schedule, or whose stored price is
- * no longer the catalog's, the two tiers are the same figure (see project-config-service's
- * `tieredRates`), so the decision changes nothing there. `peakExpr` in the usage repo is this
+ * off-peak tier when `at` falls outside the peak windows of the schedule the rates came with
+ * (`tiered.schedule`: the platform's stored one, else the catalog's — see project-config-service's
+ * `tieredRates`), the peak tier otherwise. Rates without a schedule of their own fall back to the
+ * reference's catalog schedule; for a reference with none, or whose stored price is no longer
+ * the catalog's, the two tiers are the same figure, so the decision changes nothing there. `peakExpr` in the usage repo is this
  * rule written in SQL for the aggregations; the two must agree record for record, which is why
  * an unreadable timestamp — which the repo never stores — takes the peak tier rather than
  * inventing a discount.
@@ -80,7 +75,7 @@ export function ratesAt(
   modelId: string,
   at: Date,
 ): PricingRates {
-  const schedule = catalogEntryFor(provider, modelId)?.offPeakDiscount;
+  const schedule = tiered.schedule ?? catalogEntryFor(provider, modelId)?.offPeakDiscount;
   if (schedule === undefined || Number.isNaN(at.getTime())) return tiered.peak;
   return offPeakAt(schedule, at) ? tiered.offPeak : tiered.peak;
 }

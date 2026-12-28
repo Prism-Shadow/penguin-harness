@@ -31,7 +31,7 @@
  * draws which group is plugin-config-groups.ts, so each group is drawn in exactly one place.
  */
 import { useEffect, useRef, useState } from "react";
-import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
+import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -373,9 +373,13 @@ export function PluginsSection({
     {
       onProgress,
       onStage,
+      onRun,
+      signal,
     }: {
       onProgress: (received: number, total: number | null) => void;
       onStage: (stage: api.InstallStage) => void;
+      onRun?: (run: { cancellable: boolean }) => void;
+      signal?: AbortSignal;
     },
   ): Promise<{
     loadError?: string | undefined;
@@ -386,7 +390,19 @@ export function PluginsSection({
       throw new Error(S.settings.sandboxBackendPrompt.noProject);
     }
     const to = offer.machine ?? (await api.getInstalledPlugins(offer.projectId, null)).machineId;
-    const res = await api.installPluginStream(offer.projectId, pkg, to, onProgress, onStage);
+    const res = await api.installPluginStream(
+      offer.projectId,
+      pkg,
+      to,
+      onProgress,
+      onStage,
+      undefined,
+      {
+        run: api.newInstallRun(),
+        ...(onRun !== undefined ? { onRun } : {}),
+        ...(signal !== undefined ? { signal } : {}),
+      },
+    );
     if (offer.machine !== null) {
       return { queued: true };
     }

@@ -14,7 +14,7 @@ import type {
   OrgStatus,
   OrgTicketPriority,
   OrgTicketStatus,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Badge,
   FieldError,
@@ -28,6 +28,7 @@ import {
   Pill,
   ProgressBar,
   Ring,
+  UserAvatar,
   type BadgeStyle,
   type ToneName,
 } from "@prismshadow/penguin-ui";
@@ -212,14 +213,18 @@ export function SpendRing({
   ratio,
   currency,
   size = 64,
+  warnRatio,
+  pauseRatio,
 }: {
   cost: number;
   budget?: number;
   ratio?: number;
   currency: Currency;
   size?: number;
+  warnRatio?: number;
+  pauseRatio?: number;
 }) {
-  const tone = budgetTone(ratio);
+  const tone = budgetTone(ratio, warnRatio, pauseRatio);
   const share = ratio === undefined ? 0 : Math.min(1, Math.max(0, ratio));
   const label =
     budget === undefined
@@ -266,14 +271,18 @@ export function BudgetBar({
   ratio,
   currency,
   compact = false,
+  warnRatio,
+  pauseRatio,
 }: {
   cost: number;
   budget?: number;
   ratio?: number;
   currency: Currency;
   compact?: boolean;
+  warnRatio?: number;
+  pauseRatio?: number;
 }) {
-  const tone = budgetTone(ratio);
+  const tone = budgetTone(ratio, warnRatio, pauseRatio);
   const width = ratio === undefined ? 0 : Math.min(100, Math.max(0, ratio * 100));
   const label =
     budget === undefined
@@ -476,7 +485,7 @@ export function principalLabel(principal: string, names: ReadonlyMap<string, str
   }
 }
 
-/** A principal as an avatar plus its name (agents get their tile; people a plain initial disc). */
+/** A principal as an avatar plus its name (agents get their tile; people the default person disc). */
 export function PrincipalChip({
   principal,
   names,
@@ -493,13 +502,7 @@ export function PrincipalChip({
       {p.kind === "agent" ? (
         <EmployeeAvatar id={p.id} size={size} className="shrink-0 rounded" />
       ) : (
-        <span
-          aria-hidden
-          style={{ width: size, height: size, fontSize: Math.round(size * 0.6) }}
-          className="flex shrink-0 items-center justify-center rounded-full bg-gray-900 font-bold text-white dark:bg-gray-200 dark:text-gray-900"
-        >
-          {label.slice(0, 1).toUpperCase()}
-        </span>
+        <UserAvatar size={size} />
       )}
       <span className="truncate">{label}</span>
     </span>

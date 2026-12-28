@@ -14,6 +14,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import {
+  DEFAULT_COMPACTION_HANDOFF_NOTE,
+  DEFAULT_COMPACTION_MAX_ROUNDS,
+  DEFAULT_COMPACTION_PROMPT,
+  DEFAULT_COMPACTION_REMINDER,
   DEFAULT_AGENT_ID,
   DEFAULT_PROJECT_ID,
   KERNEL_DEFAULT_TAB_HASHES,
@@ -328,6 +332,63 @@ describe("applyKernelUpdate", () => {
     expect(written.compaction?.max_rounds).toBeUndefined();
     expect(written.compaction?.reminder).toBeUndefined();
     expect(written.compaction?.handoff_note).toBeUndefined();
+  });
+
+  /** The compaction block every Agent was seeded with until 2026-12-28. */
+  const seededCompaction = (): Record<string, unknown> => ({
+    max_context_length: 256000,
+    max_session_turns: -1,
+    mode: "summarize",
+    prompt: DEFAULT_COMPACTION_PROMPT,
+    max_rounds: DEFAULT_COMPACTION_MAX_ROUNDS,
+    reminder: DEFAULT_COMPACTION_REMINDER,
+    handoff_note: DEFAULT_COMPACTION_HANDOFF_NOTE,
+  });
+
+  it("takes the seeded compaction block out, with its threshold and without", async () => {
+    const { max_context_length: _threshold, ...withoutThreshold } = seededCompaction();
+    for (const compaction of [seededCompaction(), withoutThreshold]) {
+      await seedConfig({
+        ...mutableConfig(defaultSystemConfig()),
+        kernel_version: "2026-12-25",
+        compaction,
+      });
+      expect(await update()).toEqual({
+        advanced: ["runtime"],
+        kept: [],
+        kernelVersion: KERNEL_VERSION,
+      });
+      expect((await readConfig()).compaction).toBeUndefined();
+    }
+  });
+
+  it("applies the 32000 ceiling on explicit kernel update and preserves custom budgets", async () => {
+    const untouched = mutableConfig(defaultSystemConfig());
+    untouched.kernel_version = "2026-12-10";
+    (untouched.model as Record<string, unknown>).max_tokens = 128000;
+    untouched.compaction = seededCompaction();
+    await seedConfig(untouched);
+    expect((await readConfig()).model?.max_tokens).toBe(128000);
+
+    expect(await update()).toEqual({
+      advanced: ["runtime"],
+      kept: [],
+      kernelVersion: KERNEL_VERSION,
+    });
+    expect((await readConfig()).model?.max_tokens).toBe(32000);
+
+    // A value the user chose is not an old default: the tab is kept, the value with it.
+    const chosen = mutableConfig(defaultSystemConfig());
+    chosen.kernel_version = "2026-12-10";
+    (chosen.model as Record<string, unknown>).max_tokens = 64000;
+    await seedConfig(chosen);
+
+    expect(await update()).toEqual({
+      advanced: [],
+      kept: ["runtime"],
+      kernelVersion: KERNEL_VERSION,
+    });
+    expect((await readConfig()).model?.max_tokens).toBe(64000);
   });
 
   it("never touches name, description, version or mcpServers", async () => {

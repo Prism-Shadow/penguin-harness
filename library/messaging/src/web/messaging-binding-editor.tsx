@@ -66,7 +66,7 @@ import type {
   MessagingChannel,
   MessagingRuntimeStatus,
   MessagingUnreachableMachine,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import {
   Button,
   FieldLabel,

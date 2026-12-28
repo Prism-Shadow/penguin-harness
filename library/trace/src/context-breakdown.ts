@@ -466,7 +466,7 @@ export function compactionThresholdFor(
   contextWindow: number | undefined,
 ): number | null {
   const resolved = resolveCompactionThreshold(configured, contextWindow);
-  if (resolved.threshold <= 0) return null;
+  if (resolved.threshold === null) return null;
   return contextWindow !== undefined && resolved.threshold >= contextWindow
     ? null
     : resolved.threshold;

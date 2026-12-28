@@ -157,8 +157,10 @@ export type { RecallableFile };
  * Read recalled attachments back from the scratchpad into the `{fileName, dataUrl}` shape the
  * composer submits. Best effort: a file that disappeared meanwhile (Session deleted from
  * another tab, manual cleanup) is omitted rather than failing the whole recall — the text and
- * images still come back. The caller deletes the on-disk copies afterwards (removeAttachments);
- * reading first keeps the two steps safely ordered.
+ * images still come back. So is one that is no longer a regular file: the scratchpad is the
+ * Agent's to write, and a link it put in an attachment's place is not the attachment. The
+ * caller deletes the on-disk copies afterwards (removeAttachments); reading first keeps the two
+ * steps safely ordered.
  */
 export async function readRecalledFiles(
   files: RecallableFile[],
@@ -166,6 +168,7 @@ export async function readRecalledFiles(
   const read = await Promise.all(
     files.map(async (f) => {
       try {
+        if (!(await fs.lstat(f.path)).isFile()) return null;
         const bytes = await fs.readFile(f.path);
         const mime = f.mime || "application/octet-stream";
         return { fileName: f.fileName, dataUrl: `data:${mime};base64,${bytes.toString("base64")}` };
@@ -179,14 +182,19 @@ export async function readRecalledFiles(
 
 /**
  * Enforce the per-request caps against everything accepted so far. Called after **each** `file`
- * part rather than once at the end, so an oversized `input` stops at the part that crosses the
- * line instead of base64-decoding the whole array first. Both answer 413: the count reuses a
- * dedicated `too_many_files` code, the aggregate the `payload_too_large` the body cap already
- * uses — from the caller's side it is the same "this request is too big" outcome.
+ * and image part rather than once at the end, so an oversized `input` stops at the part that
+ * crosses the line instead of base64-decoding the whole array first. Both answer 413: the count
+ * reuses a dedicated `too_many_files` code, the aggregate the `payload_too_large` the body cap
+ * already uses — from the caller's side it is the same "this request is too big" outcome.
+ *
+ * `imageBytes` is the decoded size of the request's images so far: an image lands in the same
+ * Session scratchpad a file does (core writes it there and the Trace names it by reference), so
+ * it spends the same per-message total. The count stays the files' own.
  */
 export function assertAttachmentBudget(
   attachments: TaskAttachment[],
   limits: AttachmentLimits,
+  imageBytes = 0,
 ): void {
   if (attachments.length > limits.maxCount) {
     throw new HttpError(
@@ -195,13 +203,13 @@ export function assertAttachmentBudget(
       `A message may carry at most ${limits.maxCount} attached files.`,
     );
   }
-  let total = 0;
+  let total = imageBytes;
   for (const a of attachments) total += a.bytes.length;
   if (total > limits.totalBytes) {
     throw new HttpError(
       413,
       "payload_too_large",
-      `Attached files exceed the ${limits.totalBytes / (1024 * 1024)}MB total limit for one message.`,
+      `Attached files and images exceed the ${limits.totalBytes / (1024 * 1024)}MB total limit for one message.`,
     );
   }
 }

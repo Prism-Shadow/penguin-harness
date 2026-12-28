@@ -8,9 +8,10 @@ import path from "node:path";
 import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { openExistingDatabase } from "@prismshadow/penguin-library-db";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import { AuthSessionsRepo } from "./repos/auth-sessions.js";
 import type { SessionViaValue } from "./repos/auth-sessions.js";
-import { UsersRepo } from "./repos/users.js";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { liveServerLock } from "@prismshadow/penguin-library-cli/server-lock";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
@@ -28,15 +29,15 @@ export const CLI_TOKEN_MAX_TTL_MS = 30 * 24 * 60 * 60_000;
  *
  * `cli` is the default and what `penguin auth token` writes: a session that behaves like a
  * password one in every way. `desktop` is for the desktop shell signing its own window in
- * against a server it did not spawn, and says the same thing its one-shot claim token says —
- * with as much backing, since only an account that can write this file can mint at all.
+ * (and linking to the server) — whoever started that server; only an account that can write
+ * this file can mint at all.
  *
  * The distinction is not cosmetic: a desktop session may set a password without supplying the
  * current one, because the account the shell created has a password that was generated,
  * hashed and discarded unseen — there is nothing to supply, and whoever can write to this
  * data root can already reset that password offline (`penguin server reset-admin-password`).
- * That allowance is granted by a server running in desktop mode; against any other server the
- * value records what the session is without widening what it may do (routes/me.ts).
+ * Every server grants that allowance, and opens the desktop-only routes, to a `desktop` session
+ * and to nothing else (routes/me.ts, the setting library's desktop-routes.ts).
  */
 export type MintedVia = Extract<SessionViaValue, "cli" | "desktop">;
 
@@ -98,7 +99,7 @@ export interface SeedWait {
 }
 
 const REAL_WAIT: SeedWait = {
-  now: () => Date.now(),
+  now: () => systemClock.now().getTime(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 

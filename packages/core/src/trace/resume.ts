@@ -37,6 +37,7 @@ import {
   foldCircuitBreakerEvents,
   materializeShard,
 } from "../engine/compaction/canonical-turns.js";
+import { parseTraceFileName } from "./file-name.js";
 import { projectTurnsForModel } from "../engine/compaction/wire-projection.js";
 import type { CanonicalTurn, CompactionRuntimeState } from "../engine/compaction/types.js";
 import type {
@@ -159,9 +160,11 @@ export interface LocatedTraceFile {
   index: number;
 }
 
-const TRACE_FILE_RE = /^(.+)_(\d{3,})\.jsonl$/;
-
-/** Locate all Trace shard files for a Session sorted ascending by shard index. */
+/**
+ * Locate all Trace shard files for a Session sorted ascending by shard index
+ * (`<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl`, the index zero-padded to at least
+ * 3 digits: `001`..`999`, `1000`, …).
+ */
 export async function findSessionTraceFiles(
   tracesDir: string,
   sessionId: string,
@@ -169,9 +172,9 @@ export async function findSessionTraceFiles(
   const byIndex = new Map<number, LocatedTraceFile>();
   for (const dateDir of await listDirs(tracesDir)) {
     for (const file of await listFiles(join(tracesDir, dateDir))) {
-      const match = TRACE_FILE_RE.exec(file);
-      if (!match || match[1] !== sessionId) continue;
-      const index = Number(match[2]);
+      const parsed = parseTraceFileName(file);
+      if (!parsed || parsed.sessionId !== sessionId) continue;
+      const { index } = parsed;
       if (!Number.isSafeInteger(index) || index < 1) continue;
       byIndex.set(index, { path: join(tracesDir, dateDir, file), dateDir, index });
     }
@@ -193,18 +196,16 @@ export async function latestSessionId(tracesDir: string): Promise<string | null>
   const dateDirs = (await listDirs(tracesDir)).sort((a, b) => b.localeCompare(a));
   for (const dateDir of dateDirs) {
     const files = (await listFiles(join(tracesDir, dateDir))).sort((a, b) => {
-      const ma = TRACE_FILE_RE.exec(a);
-      const mb = TRACE_FILE_RE.exec(b);
-      if (ma && mb && ma[1] === mb[1]) {
-        return Number(mb[2]) - Number(ma[2]);
-      }
+      const pa = parseTraceFileName(a);
+      const pb = parseTraceFileName(b);
+      if (pa && pb && pa.sessionId === pb.sessionId) return pb.index - pa.index;
       return b.localeCompare(a);
     });
     for (const file of files) {
-      const match = TRACE_FILE_RE.exec(file);
-      if (!match) continue;
+      const parsed = parseTraceFileName(file);
+      if (!parsed) continue;
       if (await hasResumableTraceContent(join(tracesDir, dateDir, file))) {
-        return match[1]!;
+        return parsed.sessionId;
       }
     }
   }

@@ -831,7 +831,7 @@ export interface SettingsGroup {
 }
 
 /** What a module reads: the group it declared, and a watch on it. */
-@Interface("@prismshadow/penguin-server#PluginConfig")
+@Interface()
 export abstract class PluginConfig {
   /** The stored values merged onto the declared defaults; `{}` for a name no group answers to. */
   abstract get(name: string): Record<string, unknown>;
@@ -849,7 +849,7 @@ export interface PluginConfigSlots {
 }
 
 /** The entries as stored, before any live notice: what the page node builds on. */
-@Interface("@prismshadow/penguin-server#PluginConfigEntries")
+@Interface()
 export abstract class PluginConfigEntries {
   abstract describe(): PluginConfigEntry[];
   abstract set(name: string, update: Record<string, unknown>): PluginConfigEntry;

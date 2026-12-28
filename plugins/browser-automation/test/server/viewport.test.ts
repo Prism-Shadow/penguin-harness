@@ -26,7 +26,7 @@ import type {
   BuiltinBrowserViewportResult,
 } from "@prismshadow/penguin-server/api";
 import type { AppEnv } from "@prismshadow/penguin-server/plugin";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { handleError } from "./host.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser } from "../../src/server/service.js";
@@ -35,11 +35,11 @@ import { FakeShell, evaluated, expressionOf, tab } from "./fake-shell.js";
 const FAST = {
   helloTimeoutMs: 50,
   helloRetryMs: 60_000,
-  settleMs: 0,
+  quietMs: 0,
+  inputPace: 0,
   reloadWaitMs: 200,
   loadWaitMs: 500,
   popupClaimMs: 200,
-  clickGapMs: 0,
   openClaimMs: 300,
   closeWaitMs: 200,
   publishDelayMs: 0,

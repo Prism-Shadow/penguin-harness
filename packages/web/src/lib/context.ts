@@ -60,8 +60,7 @@ export function contextFillBasis(
   }
   if (compactionLimit === undefined) return windowTokens;
   if (compactionLimit === "auto") {
-    const resolved = resolveCompactionThreshold("auto", windowTokens);
-    return resolved.threshold > 0 ? resolved.threshold : windowTokens;
+    return resolveCompactionThreshold("auto", windowTokens).threshold ?? windowTokens;
   }
   const threshold = effectiveMaxContextLength(compactionLimit, windowTokens);
   return threshold > 0 ? threshold : windowTokens;

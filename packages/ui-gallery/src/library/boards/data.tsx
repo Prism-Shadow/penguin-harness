@@ -29,11 +29,13 @@ import {
   KeyValue,
   KeyValueRow,
   ListRow,
+  LogFold,
   LogView,
   MetaLine,
   Pill,
   SettingsList,
   StatusMark,
+  StepLine,
   Table,
   TableBody,
   TableCell,
@@ -530,6 +532,52 @@ export function DataBoard() {
       <BoardGroup title={t.log} aside={t.logHint}>
         <div className="lib-stack">
           <LogView lines={LOG} highlightLast label={t.logLabel} maxHeight="sm" />
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.steps} aside={t.stepsHint}>
+        <div className="lib-stack">
+          <StepLine
+            label={t.steps}
+            steps={t.stepNames.map((name, i) => ({
+              key: String(i),
+              name,
+              state: i === 0 ? "done" : i === 1 ? "current" : "pending",
+              ...(i === 0 ? { aside: "100%" } : {}),
+            }))}
+          />
+          <StepLine
+            label={t.steps}
+            steps={t.stepNames.map((name, i) => ({
+              key: String(i),
+              name,
+              state: i < 2 ? "done" : i === 2 ? "failed" : "pending",
+              ...(i === 2 ? { detail: t.stepFailed } : {}),
+            }))}
+          />
+          {/* A run cancelled at its second step: what it had done is undone, so the rest is
+              pending again, and the step it stopped at carries the quiet stop mark. */}
+          <StepLine
+            label={t.steps}
+            steps={t.stepNames.map((name, i) => ({
+              key: String(i),
+              name,
+              state: i === 1 ? "stopped" : "pending",
+            }))}
+          />
+          <LogFold
+            lines={LOG}
+            running
+            toggleLabel={t.showLog}
+            copyLabel={t.copyLog}
+            logLabel={t.logLabel}
+          />
+          <LogFold
+            lines={LOG}
+            defaultOpen
+            toggleLabel={t.showLog}
+            copyLabel={t.copyLog}
+            logLabel={t.logLabel}
+          />
         </div>
       </BoardGroup>
       <ReviewLists />

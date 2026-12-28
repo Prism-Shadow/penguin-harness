@@ -12,7 +12,7 @@ import { extractCarriedUserRequest, MARKER_TAGS } from "@prismshadow/amsp/marker
 import { isCompleteModelMessage } from "@prismshadow/amsp/records";
 import type { AmspRecord, CompactionMode } from "@prismshadow/amsp/records";
 import { scriptCompactionHook } from "../../hooks/script-hook.js";
-import type { EnvironmentInterface, SpawnConfiner } from "../../interfaces/index.js";
+import type { SpawnConfiner } from "../../interfaces/index.js";
 import { approximateTokens, resolveContextWindow } from "../../llm/context-limits.js";
 import {
   DEFAULT_POST_PRUNE_BUDGET_RATIO,
@@ -29,6 +29,7 @@ import { partitionRetainedTail } from "./keep-tail.js";
 import { approximateCanonicalTurnTokens, evaluateToolOutputPruning } from "./mask-observations.js";
 import { assembleOpeningMessage } from "./opening-assembly.js";
 import { collectRestoreState, isUnattendedReadAuthorized } from "./restore-state.js";
+import type { RestorationEnvironment } from "./restore-state.js";
 import type { CanonicalTurn, RestorationPolicy } from "./types.js";
 
 export interface PreviewHookEntryResult {
@@ -182,8 +183,8 @@ export interface EvaluateCompactionPreviewOptions {
    * When null/undefined, installed `compaction` hook scripts are NOT executed (`not_executed`).
    */
   readOnlyConfiner?: SpawnConfiner | null;
-  /** Optional `EnvironmentInterface` (for live background task inspection). */
-  env?: EnvironmentInterface;
+  /** What the live Session's Environment says of its tools and background tasks. */
+  env?: RestorationEnvironment;
   /** Confined restoration policy snapshot (`denyAll`, `interactiveApproval`, `maskPaths`, `protectedPaths`). */
   restorationPolicy?: RestorationPolicy;
   /**

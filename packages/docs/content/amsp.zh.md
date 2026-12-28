@@ -35,7 +35,7 @@ Web App 的服务器事件（运行状态、审批请求、标题、goal 进度�
 2. **先分片，后完整消息。** 一条流式消息依次是 `event_type: "start"` 的 `partial_*`、任意个 `delta`、一个 `stop`，随后的完整消息取代这些分片。两者从不对账。文本和思考的 delta 拼接起来与完整消息相同；工具调用的 delta 是供应商流式输出的原文，完整的 `tool_call.arguments` 则是引擎对解析后参数的再序列化，所以流里可能是 `{"command": "ls"}`，完整消息里是 `{"command":"ls"}`，两者解析为同一个对象。完整消息之前也可能没有任何分片；从流中途加入的读取方，丢弃没见过其 `start` 的 `delta` 即可。
 3. **同一来源的模型输出依次出现，工具结果不受此限。** 在同一 `origin` 内，思考、文本和工具调用依次出现。工具输出、审批决定和钩子记录可以落在一条消息的任意两条记录之间；工具并行执行时，输出彼此交错，按 `tool_call_id` 归属。不同来源之间可以任意交错，按 `origin` 归属。
 4. **Request 成对包住的是其模型输出，不是其工具执行。** 引擎在调用完整时就开始执行工具，此时 Request 尚未结束，所以调用的 `approval_decision` 和输出的开头通常在该 Request 的 `request_end` 之前，输出可能在它之后才结束。一次 Request 的全部调用输出都在同一来源的下一个 `request_begin` 之前到齐。重试的尝试是新的一对：先是 `status: "retryable"` 且带 `retry_in_ms` 的 `request_end`，再是新的 `request_begin`。`request_begin.thinking_level` 是这次 Request 发出时的思考等级。
-5. **每次 Request 都附带用量。** `token_usage` 在该 Request 的 `request_end` 之前：`request` 是这次 Request 的计数，`session` 是 Session 的累计值，两者都是 `{cache_read, cache_write, output, total}`。
+5. **每次 Request 都附带用量。** `token_usage` 在该 Request 的 `request_end` 之前：`request` 是这次 Request 的计数，`session` 是 Session 的累计值，两者都是 `{cache_read, cache_write, output, total}`，有非文本时另带按模态细分 `modalities`（见 [`token_usage`](/amsp-records)）。
 6. **流即 Trace，外加分片。** 主 Session 写入 Trace 的每条记录，都在写入之时、按 Trace 的顺序在流上出现恰好一次。例外如下：
    - 有两类记录只写 Trace、从不上流：压缩自身请求的 `request_begin` / `request_end`，以及 `subagent` 指针；
    - 子 Agent 的记录带 `origin`，只在父 Session 的流上出现，持久保存在子 Session 自己的 Trace 中；
@@ -71,7 +71,7 @@ Web App 的服务器事件（运行状态、审批请求、标题、goal 进度�
 
 1. `ping`；
 2. 新 Session 的第一条消息上，该 Session 的 `session_meta`；
-3. `task_begin`，然后是 Session 所记录的本次输入：每个文本项一条用户 `text`，其后每张图片一条 `image_url`；
+3. `task_begin`，然后是 Session 所记录的本次输入：每个文本项一条用户 `text`，其后每张图片一条 `image_url`，模型支持音频输入时再接每段音频一条 `inline_data`（每段音频也在文本中以一行 `[attached file: …]` 注明）；
 4. 本次运行的记录；
 5. `task_end`，在最后一个 Task 的 stop 钩子记录之后；
 6. `data: [DONE]`。
@@ -124,7 +124,7 @@ data: [DONE]
 - 没有哪个帧专门给出 Session 的 id：新 Session 由它的 `session_meta`（流的第一条记录）给出，延续 Session 的运行即请求所带的 `session_id`。
 - 服务器先订阅 Session、再启动 Task，所以这次运行的内容不会漏掉。被拒绝的请求（例如会话正忙或请求体有误）在流开始之前以 JSON 作答。
 - 流从本次运行的第一条主 Session 记录开始：Session 在此之前发布的内容（例如后台子 Agent 的输出）不在这条流上。
-- Session 回到空闲时写出 `[DONE]`。响应体在它之前就结束，意味着连接断了，运行的结局未知：`GET …/sessions/:sessionId` 给出它的状态，历史给出它的记录。
+- Session 回到空闲、且不再欠着后台工作的回报时写出 `[DONE]`。某个 Task 结束时，它在后台启动的工作（以 `run_in_background` 启动的命令或子智能体）还没有回报，运行就没有结束：回报开启 Session 的下一个 Task，流里也带着这个 Task，直到某个 Task 结束时已没有要回报的工作，才写出 `[DONE]`。Task 被中止或失败，运行立即结束。响应体在它之前就结束，意味着连接断了，运行的结局未知：`GET …/sessions/:sessionId` 给出它的状态，历史给出它的记录。
 - 服务器未能完成的运行，在 `[DONE]` 之前留下最后一个未闭合的 `task_begin`。
 - 断开连接即中止运行，并拒绝其待决的审批。`POST …/sessions/:sessionId/abort` 中止运行而保留流：记录以 `abort` 和 `task_end` 结束，流以 `[DONE]` 结束。
 
@@ -150,7 +150,7 @@ data: [DONE]
 - 带 `tailLimit=n` 时，返回最新的 n 个 Task；
 - 带 `before=<cursor>&limit=n` 时，返回游标之前的 n 个 Task，游标形如 `<file>:<ordinal>`，取自上一页的 `page.before`。`limit` 默认为 200，n 在 1 到 1000 之间。
 
-窗口从不切开 Task，大小不超过 4 MiB，且至少包含一个 Task。不属于任何 Task 的记录（例如手动压缩、模型切换）归入它之前的那个 Task。
+窗口在 Task 之间切分，大小不超过 4 MiB，窗口内展开的子会话记录一并计入。单独一个 Task 就超过 4 MiB 时改在步与步之间切分，切点是带着上一次请求的工具输出发出的请求，因此工具调用与其输出从不分开；这样的窗口带 `taskStartedAt`，即它所在的那个 Task 开始的时刻。子会话的记录会使窗口超过 4 MiB 时不展开：保留其 `subagent` 指针记录，其历史从它自己的 Session 读取。不属于任何 Task 的记录（例如手动压缩、模型切换）归入它之前的那个 Task。完整读取超过 256 MiB 时应答 `413` `history_too_large`，这样的历史请分窗读取。
 
 响应就是 Web App 自己的历史读取，两个入口共用，所以响应自身的字段为 camelCase，每条记录仍为 snake_case：
 
@@ -162,6 +162,7 @@ interface MessagesResponse {
     before?: string; // pass back as `before`; absent at the beginning
     earlierTurns: number;
     units: number; // 窗口按切分时的口径所含的 Task 数
+    taskStartedAt?: string; // 窗口从某个 Task 中途开始时出现
     prior: Record<string, number>;
     contextModel?: { provider: string; modelId: string };
     agentState?: string;
@@ -170,6 +171,8 @@ interface MessagesResponse {
 ```
 
 - 分窗读取带 `page`，其中的图片按引用下发：主 Session 记录里 PNG、JPEG、GIF 或 WebP 的 `data:` URL 会被替换为所在入口的 `…/sessions/:sessionId/trace-image?file=&ordinal=[&i=]`，由它返回图片。
+- Session 存入其 scratchpad 的用户图片记为 `penguin-file:<文件名>`，客户端无法解析这种形式，API 的任何应答与帧都不会携带它：全量读取、`live` 以及流上的每一帧都以所在入口的 `…/sessions/:sessionId/trace-image?name=<文件名>` 代替，分窗读取则给出上面的按位置地址。两种地址都返回该图片，请把它们当作不透明地址使用。`name` 形式的应答带 `Cache-Control: private, no-cache`。
+- Session 存下的用户音频记为 `data` 为 `penguin-file:<文件名>` 的 `inline_data`。全量读取、`live`、分窗读取的页以及流上的每一帧都以 `data: ""` 携带它，`mime_type` 不变；文件由消息文本中的 `[attached file: …]` 行指明。
 - Session 运行期间带 `live`，`before` 页除外。`cursor` 是读取历史时流的最后一个 id，`fragments` 把每条仍在流式产出的消息表示为一条 `partial_*` `start`，携带到此为止流出的全部内容。丢弃暂存的、id 不晚于 cursor（同一 epoch）的 `partial_*` 记录，以 `fragments` 代替，再交付其余记录。cursor 从不丢弃完整记录，完整记录与历史去重即可。cursor 的 epoch 与流不同时，跳过 `live`，交给 `resync_required` 之后的从头开始处理。
 
 ## 审批
@@ -191,7 +194,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 
 ## 运行的结果
 
-`[DONE]` 只说明运行结束了，运行的情况在记录里。客户端的 `RunResult` 从主 Session 的记录（不带 `origin` 的那些）中读出它，依次判定：
+`[DONE]` 只说明运行结束了，运行的情况在记录里。客户端的 `RunResult` 从主 Session 的记录（不带 `origin` 的那些）中读出它；运行包含多个 Task 时只读最后一个 Task，`usage` 与 `requests` 除外，它们计整个运行。状态依次判定：
 
 1. 最后一个 `task_begin` 没有 `task_end`，或没有任何 Task 开始：`fatal`，错误码 `internal`。服务器在驱动运行时出了故障。
 2. 有 `abort` 记录：`aborted`，带其错误。达到轮次上限的 Task 也这样结束，错误码为 `max_turns`。
@@ -217,6 +220,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 | --- | --- |
 | `user_abort` | 运行被中止：经 `POST …/abort`、运行流的调用方断开连接，或有人在 Web App 中中止 |
 | `backoff_interrupted`、`compaction_interrupted` | 中止发生在引擎等待重试期间，或压缩期间 |
+| `server_shutdown` | 运行进行中服务端关闭（重启、更新或停止）；不认识该错误码的读取方按普通中断显示，只带 `error_message`、不显示错误码 |
 | `max_turns` | Task 达到轮次上限；`error_message` 写明上限 |
 | `timeout` | 模型连接没有了动静 |
 | `network` | 连接中断、没有更具体错误码的供应商错误，或无法归类的故障 |

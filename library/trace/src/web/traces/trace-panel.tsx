@@ -27,7 +27,7 @@ import {
   Skeleton,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, formatBytes, failureNode } from "@prismshadow/penguin-web/internal";
+import { S, formatBytes, failureNode, startDownload } from "@prismshadow/penguin-web/internal";
 import { TraceFileView } from "./trace-file-view";
 import { TracePicker } from "./trace-picker";
 import {
@@ -166,22 +166,29 @@ export function TracePanel({
         </span>
       </span>
     );
-  // Raw-file download for the selected Trace file: a flat icon, named by its tooltip.
+  // Raw-file download for the selected Trace file: a flat icon, named by its tooltip, through the
+  // app's downloader (it is listed in the download panel with its progress).
   const exportControl = (
-    <a
-      href={api.agentTraceDownloadUrl(
-        session.projectId,
-        session.agentId,
-        session.sessionId,
-        activeFile.index,
-      )}
-      download
+    <button
+      type="button"
+      onClick={() =>
+        void startDownload({
+          url: api.agentTraceDownloadUrl(
+            session.projectId,
+            session.agentId,
+            session.sessionId,
+            activeFile.index,
+          ),
+          // The server's own name for it (routes.ts), which its Content-Disposition carries.
+          name: `${session.sessionId}_${String(activeFile.index).padStart(3, "0")}.jsonl`,
+        })
+      }
       aria-label={S.traces.exportFile}
       data-tooltip={S.traces.exportFile}
       className="flex shrink-0 items-center justify-center rounded-control p-1.5 text-fg-muted transition-colors duration-150 hover:bg-control-hover hover:text-fg"
     >
       <DownloadIcon size={ICON_SIZE.iconButton} />
-    </a>
+    </button>
   );
 
   // The scroll box is the toolbar's sticking container and the scroll the view's round-in-view

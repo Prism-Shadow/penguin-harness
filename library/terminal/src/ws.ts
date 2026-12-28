@@ -1,7 +1,10 @@
 /**
- * The runtime's two WebSocket upgrade routes: a terminal's stream,
- * `GET /api/terminals/:id/stream`, and the API socket, `GET /api/socket` (the whole API over
- * one socket, PRFC-0011 — api/types.ts's `API_SOCKET_PATH`).
+ * The runtime's WebSocket upgrade routes: a terminal's stream, `GET /api/terminals/:id/stream`,
+ * the API socket, `GET /api/socket` (the whole API over one socket, PRFC-0011 — api/types.ts's
+ * `API_SOCKET_PATH`), and the desktop link, `GET /api/desktop/link` (the setting library's
+ * `DESKTOP_LINK_PATH`): the socket a desktop shell opens to whichever server holds its data
+ * root, which only a session the shell minted (`via = desktop`) may open, and which the runtime
+ * hands to the process's DesktopLink rather than to the platform — the link outlives a swap.
  *
  * Runtime, and only the transport. A WebSocket cannot cross the platform seam — a seam
  * handler returns one whole Response — so the runtime keeps what an upgrade needs: the
@@ -28,6 +31,7 @@ import {
 } from "@prismshadow/penguin-library-http/public-origin";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { API_SOCKET_PATH } from "@prismshadow/penguin-library-machine/contract";
+import { DESKTOP_LINK_PATH } from "@prismshadow/penguin-library-setting/types";
 import { apiSocketRef, type AttachedStream } from "./socket-ref.js";
 import {
   API_SOCKET_DEFLATE,
@@ -62,9 +66,11 @@ export interface TerminalWebSocketDeps {
   hmr: TerminalUpgradeHost;
   /** PENGUIN_TRUST_PROXY=1 (OriginRule.trustProxy). */
   trustProxy?: boolean;
-  /** Desktop mode: the handshake also takes the request's own origin (OriginRule.acceptOwnOrigin). */
+  /** The Penguin Remote transition: the handshake also takes the request's own origin (OriginRule.acceptOwnOrigin). */
   acceptOwnOrigin?: boolean;
   authService: Auth;
+  /** The process's desktop link (the setting library's DesktopLink); absent, the path is not served. */
+  desktopLink?: { attach(ws: WebSocket): void };
   log: (line: string) => void;
 }
 
@@ -111,10 +117,11 @@ export function attachTerminalWebSocket(server: HttpServer, deps: TerminalWebSoc
     const url = upgradeTarget(req);
     const match = url === null ? null : STREAM_PATH.exec(url.pathname);
     const apiSocket = url?.pathname === API_SOCKET_PATH;
+    const desktopLink = url?.pathname === DESKTOP_LINK_PATH && deps.desktopLink !== undefined;
     // Not ours — another handler's path, or a request target that is no path at all: leave the
     // socket alone so another upgrade handler (or the default "no handler -> destroy"
     // behaviour) can deal with it.
-    if (url === null || (!match && !apiSocket)) return;
+    if (url === null || (!match && !apiSocket && !desktopLink)) return;
 
     let target: URL;
     let streamUrl: URL;
@@ -154,6 +161,12 @@ export function attachTerminalWebSocket(server: HttpServer, deps: TerminalWebSoc
         .find((a) => a.auth !== null) ?? null;
     if (!authed?.auth) return refuse(socket, 401, "Unauthorized");
     const userId = authed.auth.user.userId;
+    if (desktopLink) {
+      // The shell's own credential and nothing else: a browser's session — even an admin's —
+      // must not be able to stand in for the desktop app and receive what its window asks of it.
+      if (authed.auth.via !== "desktop") return refuse(socket, 403, "Forbidden");
+      return plain.handleUpgrade(req, socket, head, (ws) => deps.desktopLink?.attach(ws));
+    }
     // What the API socket re-asks of the handshake's login (socket/serve.ts).
     const sessionIsLive = () => deps.authService.sessionIsLive(authed.token);
 
@@ -210,5 +223,7 @@ export function upgradeTarget(req: IncomingMessage): URL | null {
  * offers them to a generation, so no module can take a terminal's stream or the API socket.
  */
 export function isRuntimeUpgradePath(pathname: string): boolean {
-  return pathname === API_SOCKET_PATH || STREAM_PATH.test(pathname);
+  return (
+    pathname === API_SOCKET_PATH || pathname === DESKTOP_LINK_PATH || STREAM_PATH.test(pathname)
+  );
 }

@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Environment } from "../src/environment/index.js";
 import { Session } from "../src/index.js";
 import { buildScheduledMessage } from "@prismshadow/amsp/markers";
-import { sessionMeta, userText } from "@prismshadow/amsp/records";
+import { sessionMeta, toolCallOutput, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { Writer, readTrace, resumeTrace } from "../src/trace/index.js";
 import type { CompactionSettings, TraceSink } from "../src/engine/context-engine.js";
@@ -63,7 +63,7 @@ import {
   toolTurn,
   wireMessage,
 } from "./helpers/prompt-cache/index.js";
-import type { RecordedRequest } from "./helpers/prompt-cache/index.js";
+import type { RecordedRequest, ScriptedReply } from "./helpers/prompt-cache/index.js";
 
 // ---------------------------------------------------------------------------
 // Scaffolding each scenario needs
@@ -443,6 +443,38 @@ describe("the prompt cache across a Session's lifecycle", () => {
     expect(explainMiss(order[1]!, order[2]!), report).toBe("no divergence");
   });
 
+  it("a session resumed after parallel tools finished out of order still hits the prompt cache", async () => {
+    // call_1 finishes only after call_2 has: the Trace holds their outputs in that order, while
+    // the live request answered them in the order they were called.
+    let releaseFirst!: () => void;
+    const firstMayFinish = new Promise<void>((resolve) => (releaseFirst = resolve));
+    const environment: EnvironmentInterface = {
+      ...fakeEnvironment,
+      async *executeTool({ toolCall: call }) {
+        const id = call.payload.tool_call_id;
+        if (id === "call_1") await firstMayFinish;
+        yield toolCallOutput({ output: `read for ${id}`, toolCallId: id, status: "completed" });
+        if (id === "call_2") releaseFirst();
+      },
+    };
+    const { order, onRequest } = ordering();
+    await driveResume(onRequest, {
+      reply: toolTurn({
+        toolCalls: [
+          { id: "call_1", name: "read_file", args: { path: "README.md" } },
+          { id: "call_2", name: "read_file", args: { path: "package.json" } },
+        ],
+      }),
+      environment,
+    });
+
+    expect(order).toHaveLength(3);
+    const usages = replay(order);
+    expectHits(order, usages);
+    const report = formatCacheReport(order, usages);
+    expect(explainMiss(order[1]!, order[2]!), report).toBe("no divergence");
+  });
+
   it("a thinking-level move reads 0 because nothing closed an entry at the system prompt, then hits again", async () => {
     const { order, onRequest } = ordering();
     await driveThinkingMove(onRequest);
@@ -760,23 +792,26 @@ async function* tagged(
  * One Session writing a Trace, then a fresh Session resuming from that Trace into a new model
  * object — the process restart, with the provider's cache untouched on the other side.
  */
-async function driveResume(onRequest: (request: RecordedRequest) => void): Promise<void> {
+async function driveResume(
+  onRequest: (request: RecordedRequest) => void,
+  firstTask: { reply: ScriptedReply; environment: EnvironmentInterface } = {
+    reply: toolTurn({
+      thinking: { text: "Read the README first.", signature: "sig-resume-1" },
+      toolCalls: [{ id: "call_1", name: "read_file", args: { path: "README.md" } }],
+    }),
+    environment: fakeEnvironment,
+  },
+): Promise<void> {
   const traces = await mkdtemp(path.join(tmpdir(), "penguin-prompt-cache-trace-"));
   cleanups.push(() => rm(traces, { recursive: true, force: true }));
 
   const live = recordingModel(
     modelConfig(),
-    [
-      toolTurn({
-        thinking: { text: "Read the README first.", signature: "sig-resume-1" },
-        toolCalls: [{ id: "call_1", name: "read_file", args: { path: "README.md" } }],
-      }),
-      { text: "The README explains the layout." },
-    ],
+    [firstTask.reply, { text: "The README explains the layout." }],
     { label: MAIN, onRequest },
   );
   const trace = new Writer({ tracesDir: traces, sessionId: SESSION_ID });
-  const session = makeSession({ llm: live.model, environment: fakeEnvironment, trace });
+  const session = makeSession({ llm: live.model, environment: firstTask.environment, trace });
   await collect(session.run([userText("read the README")], { approve: allowAll }));
 
   const resumed = resumeTrace(await readTrace(trace.currentPath()));

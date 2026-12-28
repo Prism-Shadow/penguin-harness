@@ -32,6 +32,7 @@ dependency is dropped.
 | Noto Sans SC Variable | `cjk.css`: fontsource's own sheet, 101 `unicode-range` slices | `@fontsource-variable/noto-sans-sc` | OFL-1.1 |
 | Shantell Sans Variable | `shantell-sans.css`: latin + latin-ext | `@fontsource-variable/shantell-sans` | OFL-1.1 |
 | LXGW WenKai GB Screen | `themes/doodle/fonts.css`: 400, the 48 `unicode-range` slices in `themes/doodle/fonts/` that hold any character of the GB2312 grid | vendored: `scripts/vendor-wenkai.mjs` copies them from the pinned `lxgw-wenkai-screen-web` 1.530.0 tarball | OFL-1.1, with the author's permission for web-delivery subsets to keep the font's name |
+| Sora | `sora/sora.css` (imported by `site.css`, not by `index.css`): 600, the letters of "PenguinHarness" — the public sites' brand name, no theme | vendored: `scripts/build-sora-brand.py` cuts it from the pinned google/fonts `Sora[wght].ttf` | OFL-1.1 |
 
 Why these faces: Mona Sans was Primer's face from W1a (2026-09-30) until 2026-10-02 and stays as a
 pairing option; Primer reads in the platform's own faces. MiSans gives Frost one family for Latin and
@@ -51,6 +52,17 @@ turn weight synthesis off, so Han in a bold title stays in it.
 Frost ships two MiSans weights and no more, so `themes/modern/recipes.css` turns off weight synthesis: a 600
 or 700 request renders in Medium instead of a synthesized bold, which smears Han strokes. Frost's
 own tokens stop at 500.
+
+## The sites' brand face
+
+The public sites' header (the landing page, the docs and the gallery) sets the product name in
+**Sora SemiBold**, as the logo kit does; the rest of those sites keeps the system font stack, and
+the Web App never loads it. `sora/sora-600-brand.woff2` holds only the glyphs of
+"PenguinHarness" (1,720 bytes), cut by `scripts/build-sora-brand.py` from Sora's variable font at a
+pinned google/fonts commit (SIL OFL 1.1; `sora/README.md` has the source, the instancing command and
+the checksums). `site.css` imports `sora/sora.css`, not `index.css`, so it never reaches the app's
+`fonts.css`. The landing page and the docs keep Vite's default `assetsInlineLimit`, so the face rides
+inside their stylesheet as a data URI; the gallery, which never inlines a font, emits it as a file.
 
 ## Loading
 

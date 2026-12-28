@@ -244,7 +244,9 @@ export function FileTree<Row extends FileTreeRow>({
         // resolve a row by this attribute, and neither may land on one that is on its way out.
         {...(retained ? {} : { "data-tree-path": row.path, "data-tree-kind": row.kind })}
         data-tooltip={rowTitle?.(row) ?? row.path}
-        data-tooltip-extra={rowTitle !== undefined || undefined}
+        // A caller's hint adds to the row unless it is only the row's name (a top-level folder's
+        // path): then it stays unmarked and shows only while the name is cut off.
+        data-tooltip-extra={(rowTitle !== undefined && rowTitle(row) !== row.name) || undefined}
         aria-label={rowLabel?.(row)}
         {...(retained ? {} : { onClick: () => activate(row), onFocus: () => setFocused(row.path) })}
         style={{ paddingLeft: TREE_PAD_PX + row.depth * TREE_INDENT_PX }}

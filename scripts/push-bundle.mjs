@@ -17,10 +17,14 @@
  * A module of its own so that a test compiles with exactly these options.
  */
 import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { buildGitDefine } from "./build-git-stamp.mjs";
 import { ESM_CJS_BANNER } from "./esm-cjs-banner.mjs";
+import { buildAppPluginsDefine } from "./lib/app-plugins.mjs";
 
 const require = createRequire(import.meta.url);
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
  * The esbuild options for one entry. The banner is load-bearing: bundled CJS deps reference
@@ -50,7 +54,10 @@ export function pushBundleOptions(entry, outfile) {
     // a hot-loaded CLI would otherwise report the bare version it was compiled from. This is
     // the same value the push records as `source`, reaching the target by a second route —
     // in the artifact itself rather than in harness.json.
-    define: buildGitDefine(),
+    define: {
+      ...buildGitDefine(),
+      ...buildAppPluginsDefine(REPO_ROOT),
+    },
   };
 }
 

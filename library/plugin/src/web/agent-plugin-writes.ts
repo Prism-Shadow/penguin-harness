@@ -24,7 +24,7 @@ import type {
   PluginItem,
   PluginModuleStatus,
   PluginUninstallResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import { toastAttention, toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -125,7 +125,12 @@ export function toastModuleAsked(title: string, outcome: ModuleOutcome): void {
 }
 
 export type UninstallOutcome =
-  | { kind: "removed"; failed: NonNullable<PluginUninstallResponse["failed"]> }
+  | {
+      kind: "removed";
+      failed: NonNullable<PluginUninstallResponse["failed"]>;
+      /** The workbench data folders the uninstall left in place. */
+      keptData: NonNullable<PluginUninstallResponse["keptData"]>;
+    }
   /** 404 `plugin_not_installed`: nothing of it was there, which is the state asked for. */
   | { kind: "nothing-left" };
 
@@ -134,18 +139,19 @@ const nothingInstalled = (e: unknown): boolean =>
   e instanceof ApiError && e.status === 404 && e.code === "plugin_not_installed";
 
 /**
- * One DELETE for the whole plugin. Afterwards the store drops the plugin's parts
- * (`withoutPlugin`, when the library entry is known) and the Agent is read again
- * (`rereadInstalls`). Throws anything else.
+ * One DELETE for the whole plugin; the workbenches' data stays unless `deleteData`. Afterwards the
+ * store drops the plugin's parts (`withoutPlugin`, when the library entry is known) and the Agent
+ * is read again (`rereadInstalls`). Throws anything else.
  */
 export async function uninstallFromAgent(
   target: AgentTarget,
   name: string,
   plugin: PluginItem | null,
+  deleteData = false,
 ): Promise<UninstallOutcome> {
   const { projectId, agentId, machineId } = target;
   const res = await api
-    .uninstallAgentPlugin(projectId, agentId, name, machineId)
+    .uninstallAgentPlugin(projectId, agentId, name, machineId, deleteData)
     .catch((e: unknown) => {
       if (nothingInstalled(e)) return null;
       throw e;
@@ -155,7 +161,9 @@ export async function uninstallFromAgent(
   const before = agentInstalls.get(key).value;
   if (before !== null && plugin !== null) agentInstalls.accept(key, withoutPlugin(before, plugin));
   rereadInstalls(projectId, machineId, agentId);
-  return res === null ? { kind: "nothing-left" } : { kind: "removed", failed: res.failed ?? [] };
+  return res === null
+    ? { kind: "nothing-left" }
+    : { kind: "removed", failed: res.failed ?? [], keptData: res.keptData ?? [] };
 }
 
 /** A 404 from a machine that is not `plugin_not_installed`: the machine is older than the request. */
@@ -167,4 +175,9 @@ export function isOutdatedMachine(e: unknown, machineId: string | null): boolean
 export function toastWriteError(e: unknown, machineId: string | null): void {
   if (isOutdatedMachine(e, machineId)) toastError(S.errors.byCode.machine_outdated);
   else toastApiError(e);
+}
+
+/** The same failure in words, for a surface that says it in place of a toast (the install guide). */
+export function writeErrorText(e: unknown, machineId: string | null): string {
+  return isOutdatedMachine(e, machineId) ? S.errors.byCode.machine_outdated : apiErrorText(e);
 }

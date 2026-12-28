@@ -12,7 +12,7 @@ import type {
   MachineInfo,
   MachinesResponse,
   SshHostSummary,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import { matchMachines, type MachineMatch } from "./machines-match";
 
 import { machinesInUse } from "./machines-view";

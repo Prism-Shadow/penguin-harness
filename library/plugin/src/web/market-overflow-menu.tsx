@@ -1,0 +1,144 @@
+/**
+ * The plugin market header's one quiet overflow menu (06 「插件库页」, 2026-12-08). What the page
+ * offers besides the search box, the list / cards switch, an admin's 「导入插件」 button and the
+ * category tabs lives behind it, so the main path is search, pick, Install:
+ *
+ * - **Show plugins from** (an admin with machines): all machines, this server, or one machine —
+ *   the machine picker that used to stand in the header.
+ * - **Incompatible plugins**: show or hide the ones this version cannot run, while any are hidden
+ *   or they are shown.
+ * - An admin's **batch download** and **plugin sources** (the Settings dialog's page). Import is
+ *   not here: it stands in the header beside the switch (2026-12-09).
+ *
+ * Choices take effect on the click and close the menu, as a menu's rows do.
+ */
+import { Fragment, useState, type ReactNode } from "react";
+import {
+  Button,
+  Dropdown,
+  GlyphIcon,
+  ICONS,
+  Menu,
+  MenuItem,
+  MenuLabel,
+  MenuRadioItem,
+  MenuSeparator,
+} from "@prismshadow/penguin-ui";
+import { S } from "@prismshadow/penguin-web/internal";
+
+/** One machine the menu offers. */
+export interface MarketMachineChoice {
+  value: string;
+  label: string;
+}
+
+export interface MarketOverflowMenuProps {
+  /** The machines to show plugins from, with the one on show; null without other machines. */
+  machines: {
+    choices: readonly MarketMachineChoice[];
+    value: string;
+    onPick: (value: string) => void;
+  } | null;
+  /** How many plugins the compatibility filter hides now, and whether it is on. */
+  incompatible: { hidden: number; on: boolean; onToggle: () => void };
+  /** An admin's batch download: whether it can start (or is on), and its toggle; null for none. */
+  batch: { active: boolean; onToggle: () => void } | null;
+  /** An admin's plugin sources; absent for a member. */
+  onOpenSources?: (() => void) | undefined;
+}
+
+export function MarketOverflowMenu(props: MarketOverflowMenuProps) {
+  const [open, setOpen] = useState(false);
+  const words = S.plugins.market;
+  const choose = (run: () => void) => () => {
+    setOpen(false);
+    run();
+  };
+  const { machines, incompatible, batch } = props;
+  const showIncompatibleRow = incompatible.hidden > 0 || !incompatible.on;
+  // The menu's groups, a separator between each: machines, the compatibility filter, the
+  // admin's actions. A menu with none is not offered at all.
+  const groups: ReactNode[] = [];
+  if (machines !== null) {
+    groups.push(
+      <Fragment key="machines">
+        <MenuLabel>{words.showFrom}</MenuLabel>
+        {machines.choices.map((choice) => (
+          <MenuRadioItem
+            key={choice.value}
+            label={choice.label}
+            checked={choice.value === machines.value}
+            onSelect={choose(() => machines.onPick(choice.value))}
+          />
+        ))}
+      </Fragment>,
+    );
+  }
+  if (showIncompatibleRow) {
+    groups.push(
+      <MenuItem
+        key="incompatible"
+        data-testid="compatibility-filter-toggle"
+        label={
+          incompatible.on ? words.showIncompatible(incompatible.hidden) : words.hideIncompatible
+        }
+        onSelect={choose(incompatible.onToggle)}
+      />,
+    );
+  }
+  if (batch !== null || props.onOpenSources !== undefined) {
+    groups.push(
+      <Fragment key="admin">
+        {batch !== null && (
+          <MenuItem
+            glyph={ICONS.download}
+            data-testid="batch-download-toggle"
+            label={
+              batch.active
+                ? S.plugins.installModel.batch.exitSelectMode
+                : S.plugins.installModel.batch.selectMode
+            }
+            onSelect={choose(batch.onToggle)}
+          />
+        )}
+        {props.onOpenSources !== undefined && (
+          <MenuItem
+            glyph={ICONS.gear}
+            label={S.plugins.openSettings}
+            onSelect={choose(props.onOpenSources)}
+          />
+        )}
+      </Fragment>,
+    );
+  }
+  if (groups.length === 0) return null;
+  return (
+    <Dropdown
+      open={open}
+      setOpen={setOpen}
+      portal={{ direction: "down", align: "right" }}
+      menuClass="w-60"
+      button={
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={words.more}
+          title={words.more}
+          data-market-more=""
+          onClick={() => setOpen(!open)}
+        >
+          <GlyphIcon d={ICONS.ellipsis} />
+        </Button>
+      }
+    >
+      <Menu label={words.more} density="sm" className="py-1">
+        {groups.map((group, i) => (
+          <Fragment key={i}>
+            {i > 0 && <MenuSeparator />}
+            {group}
+          </Fragment>
+        ))}
+      </Menu>
+    </Dropdown>
+  );
+}

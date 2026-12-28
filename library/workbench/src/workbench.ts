@@ -53,6 +53,11 @@ export interface WorkbenchInfo {
    */
   icon?: IconRef;
   /**
+   * The full-colour icon that declaration names (`appCenter.colorIcon`), shown in the App Center or
+   * not: the same `IconRef` its shortcut carries. Absent without one that holds up.
+   */
+  colorIcon?: IconRef;
+  /**
    * Its own switch: false while a `.disabled` marker sits in its folder. It runs only while this
    * and the Agent-wide switch (`WorkbenchesResponse.enabled`) are both on; a disabled one is not
    * loaded, serves nothing and shows no tab, but is still listed here. Absent from a server that
@@ -126,9 +131,15 @@ export interface WorkbenchAppCenter {
   /**
    * An image file under `ui/`, at most 256 KB: SVG, PNG, JPEG, WebP, GIF or AVIF, its extension
    * naming the format its bytes are, and an SVG holding no script, handler or outside reference.
-   * A letter tile when absent.
+   * The default app icon when absent.
    */
   icon?: string;
+  /**
+   * A full-colour square icon under `ui/`, in the formats and size `icon` takes but never a
+   * monochrome SVG: the App Center's tile and the sidebar's round mark draw it filling the shape.
+   * Kept only when it holds up; one that does not is dropped with a hint, and the shortcut stays.
+   */
+  colorIcon?: string;
   /** The key of the tab the shortcut opens; the first tab when absent. */
   tab?: string;
 }
@@ -148,6 +159,12 @@ export interface AppCenterShortcut {
    * is a monochrome SVG drawn in the text colour. Absent without a declared icon that reads clean.
    */
   icon?: IconRef;
+  /**
+   * The declared full-colour icon (`…/app-center/color-icon?rev=<hash>`, `tint` false): drawn
+   * filling the App Center's tile and the sidebar's round mark, before `icon`. Absent without a
+   * declared one that holds up.
+   */
+  colorIcon?: IconRef;
   /**
    * The library plugin that installed the workbench, by its name (the folder's `.plugin.json`
    * receipt); absent for one the Agent or a person wrote. The App Center links such a tile to its
@@ -283,18 +300,8 @@ export interface WorkbenchRecord {
   origin?: string[];
 }
 
-/**
- * An icon, as a listing sends one: where this server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on this server that carries the image's content
- * revision (`?rev=`), so it is cached for good; it serves SVG, PNG, JPEG, WebP, GIF or AVIF under
- * the type its bytes say, sandboxed (`Content-Security-Policy: …; sandbox`, `nosniff`). Draw it
- * with `<img>`, or — when `tint` is set — as a CSS mask filled with the text colour.
- */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
-}
+import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
+export type { IconRef };
 
 /**
  * The approval modes a workbench may open a Session with: two of a Session's existing modes,
@@ -317,29 +324,12 @@ export type WorkbenchApprovalMode = "allow-all" | "deny-all";
  * The shared levels belong to apps installed from a plugin: the plugin's name is what makes two
  * copies one app. Only the handler writes them; the Agent's sandboxed commands may not.
  */
-export type WorkbenchDataLevel = "agent" | "server" | "machine";
+import type {
+  WorkbenchDataLevel,
+  WorkbenchDataPaths,
+} from "@prismshadow/penguin-library-http/data-dirs";
 
-/**
- * Where a workbench's own folders are on the server's machine. The handler reads and writes them
- * with Node's own `fs` (`node:fs`, `node:path`, `node:net` are typed for it) and serves what its
- * page needs from its own routes; the host offers no file API.
- */
-export interface WorkbenchDataPaths {
-  /**
-   * Files kept for good: at the agent level what the handler and the Agent both write, the Agent
-   * with its own file tools (`<agentDir>/app/data/<id>`, exported with the workbench's data); at
-   * a shared level what every copy of the app reads, such as a model's weights.
-   */
-  dataDir: string;
-  /** Files that can be made again. Never exported. */
-  cacheDir: string;
-  /**
-   * Runtime-only files — Unix sockets, pipes, locks — at a short path, since a Unix socket path
-   * holds at most 103 bytes: name a socket with `socketPath`. Never exported; kept across
-   * restarts (unlink a stale socket before listening).
-   */
-  stateDir: string;
-}
+export type { WorkbenchDataLevel, WorkbenchDataPaths };
 
 /**
  * One viewer's arrangement of a Project's App Center: the grid in order, each item an app by its

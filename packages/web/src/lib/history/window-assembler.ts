@@ -26,6 +26,8 @@ export interface HistoryWindow {
   page?: MessagesPageInfo;
   live?: MessagesLiveTail;
   serverNowMs: number | null;
+  /** Bytes of the window's record lines, as its `page` said. */
+  bytes: number;
 }
 
 /** The stream broke its own rules (a gap, a record that is not JSON, a count that does not add up). */
@@ -92,6 +94,7 @@ export class WindowAssembler {
       ...(page.page !== undefined ? { page: page.page } : {}),
       ...(page.live !== undefined ? { live: page.live } : {}),
       serverNowMs: page.serverNowMs,
+      bytes: page.bytes,
     };
   }
 

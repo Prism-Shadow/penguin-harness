@@ -30,7 +30,7 @@ import type {
   SessionCreateResponse,
 } from "../src/api/types.js";
 import { getMessages } from "../src/cli/index.js";
-import { registerConfigCompactionCommand } from "../src/cli/commands/config-compaction.js";
+import { registerConfigCompactionCommand } from "@prismshadow/penguin-library-project/cli";
 import {
   apiClient,
   createTestApp,

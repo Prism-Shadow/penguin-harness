@@ -90,6 +90,7 @@ import {
   requestEnd,
   sessionMeta,
   sessionUpdate,
+  subagentEvent,
   taskBegin,
   taskEnd,
   thinkingMessage,
@@ -831,6 +832,65 @@ describe("approvals and events", () => {
       const row = items(m).find((i): i is CompactionItem => i.kind === "compaction")!;
       expect(row.handover).toBeUndefined();
       expect(row.summaryText).toBe(markerBlock(MARKER_TAGS.summary, "the plan"));
+    });
+
+    /** A degraded end that carries its hand-off, as cores that write the field record it. */
+    const recordedEnd = (text: string, tracePath?: string) =>
+      compactionEnd({
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+        errorCode: "malformed",
+        errorMessage: "the response contained no usable summary",
+        handoff: { text, ...(tracePath !== undefined ? { tracePath } : {}) },
+      });
+
+    it("an end that carries its hand-off gives the row its hand-over at once, with the Trace file the record names rather than one read out of the note", () => {
+      // A template that words no Trace line: only the record says where the history is.
+      const worded = buildContextSummaryText("No summary. Ask the user where to look.");
+      const m = createStreamModel();
+      pushMessage(m, meta("s1"));
+      pushMessage(m, userText("task 1"));
+      pushMessage(m, requestBegin());
+      pushMessage(m, assistantText("re: task 1"));
+      pushMessage(m, requestEnd("completed"));
+      pushMessage(
+        m,
+        compactionBegin({ reason: "manual", mode: "summarize", context: 1000, turns: 1 }),
+      );
+      pushMessage(m, recordedEnd(worded, TRACE));
+
+      // Live, nothing follows the end until the next message: the row has its section already.
+      const row = items(m).find((i): i is CompactionItem => i.kind === "compaction")!;
+      expect(row.handover).toEqual({ text: worded, tracePath: TRACE });
+      // A Session that writes no Trace names no file.
+      const bare = createStreamModel();
+      pushMessage(bare, recordedEnd(worded));
+      expect(items(bare)[0]).toMatchObject({ handover: { text: worded } });
+      expect((items(bare)[0] as CompactionItem).handover).not.toHaveProperty("tracePath");
+    });
+
+    it("the opening that follows an end carrying its hand-off adds neither a second row nor a bubble", () => {
+      const m = compacted(recordedEnd(note(TRACE), TRACE), userText(note(TRACE)));
+      const texts = items(m).flatMap((i) => (i.kind === "user_text" ? [i.text] : []));
+      expect(texts).toEqual(["task 1", "task 2"]);
+      const rows = items(m).filter((i): i is CompactionItem => i.kind === "compaction");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.handover).toEqual({ text: note(TRACE), tracePath: TRACE });
+    });
+
+    it("a switch's hand-off carried on its compaction's end keeps one row, and the block that follows still marks the divider as handed over by Trace", () => {
+      const block = buildModelSwitchMessage({
+        sessionId: "s1",
+        tracePath: TRACE,
+        prevModelId: "m",
+      });
+      const m = compacted(recordedEnd(block, TRACE), userText(block), "m2");
+      const rows = items(m).filter((i): i is CompactionItem => i.kind === "compaction");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.handover).toEqual({ text: block, tracePath: TRACE });
+      const marker = items(m).find((i): i is ModelChangeItem => i.kind === "model_change")!;
+      expect(marker.handover).toEqual({ tracePath: TRACE });
     });
 
     it("a note carried over a switch with nothing to compact still joins its compaction's row, and the marker stays unmarked", () => {
@@ -2309,6 +2369,65 @@ describe("approvals and events", () => {
   });
 });
 
+describe("a subagent the history page named only by its pointer", () => {
+  const spawned = (id: string, child: string) =>
+    `[subagent idle with subagent_id sa_${id}; Session ID: ${child}]`;
+
+  it("puts the child on its run_subagent card, so the card opens the child", () => {
+    const m = createStreamModel();
+    pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "t1" }));
+    pushMessage(m, approvalDecision("allow", "t1"));
+    pushMessage(m, subagentEvent("session-a"));
+    pushMessage(
+      m,
+      toolCallOutput({ output: spawned("1", "session-a"), toolCallId: "t1", status: "completed" }),
+    );
+    const card = items(m)[0] as ToolCallItem;
+    expect(card.subagentPointer).toBe("session-a");
+    expect(card.subagent).toBeUndefined();
+    expect(m.subagents.size).toBe(0);
+  });
+
+  it("calls running side by side trade children once each output names its own", () => {
+    const m = createStreamModel();
+    for (const id of ["t1", "t2"]) {
+      pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: id }));
+      pushMessage(m, approvalDecision("allow", id));
+    }
+    // By position both pointers bind newest-first, the wrong way round for t1 and t2.
+    pushMessage(m, subagentEvent("session-a"));
+    pushMessage(m, subagentEvent("session-b"));
+    pushMessage(
+      m,
+      toolCallOutput({ output: spawned("1", "session-a"), toolCallId: "t1", status: "completed" }),
+    );
+    pushMessage(
+      m,
+      toolCallOutput({ output: spawned("2", "session-b"), toolCallId: "t2", status: "completed" }),
+    );
+    const [first, second] = items(m) as ToolCallItem[];
+    expect(first!.subagentPointer).toBe("session-a");
+    expect(second!.subagentPointer).toBe("session-b");
+  });
+
+  it("a child whose records arrive after its pointer lands on the card the pointer named", () => {
+    const m = createStreamModel();
+    for (const id of ["t1", "t2"]) {
+      pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: id }));
+      pushMessage(m, approvalDecision("allow", id));
+    }
+    pushMessage(m, subagentEvent("session-a"));
+    pushMessage(m, withOrigin(meta("session-a"), "session-a"));
+    const named = (items(m) as ToolCallItem[]).find((c) => c.subagentPointer === "session-a")!;
+    expect(named.subagentSessionId).toBe("session-a");
+    expect(named.subagent).toBe(m.subagents.get("session-a"));
+    // The other card stays free for its own child.
+    pushMessage(m, withOrigin(meta("session-b"), "session-b"));
+    const other = (items(m) as ToolCallItem[]).find((c) => c !== named)!;
+    expect(other.subagentSessionId).toBe("session-b");
+  });
+});
+
 describe("origin nested routing", () => {
   it("child session_meta binds to the nearest approved, unfinished run_subagent tool card and renders recursively inside it", () => {
     const m = createStreamModel();
@@ -3135,7 +3254,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     expect(users.map((u) => u.text)).toEqual(["continue the task"]);
   });
 
-  it("[user_steering] user text renders as a steering chip inside the running Task — it never starts a new Task", () => {
+  it("[user_steering] user text renders as a steering message inside the running Task — it never starts a new Task", () => {
     // Mid-run steering is delivered as a standalone [user_steering] user message: it must
     // stay inside the current Task (one stats row, one task) but render in-flow, marker
     // stripped, as a user_steering item.
@@ -3153,7 +3272,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     ]);
     finalizeHistory(m);
     const kinds = items(m).map((i) => i.kind);
-    // One Task: user, assistant, steering chip, assistant, one stats row at the end.
+    // One Task: user, assistant, steering message, assistant, one stats row at the end.
     expect(kinds).toEqual([
       "user_text",
       "assistant_text",
@@ -3260,7 +3379,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
 
   it("a steered notice delivered during a wrap-up compaction reopens the continuation's own round", () => {
     // Notices drain before steering at the same boundary, so a notice alone can be what
-    // keeps the Task going past a wrap-up compaction — same reopen rule as the steering chip.
+    // keeps the Task going past a wrap-up compaction — same reopen rule as the steering message.
     const m = createStreamModel();
     pushMessages(m, [
       at(userText("Q"), "2026-07-05T00:00:00.000Z"),
@@ -3299,7 +3418,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     expect(rows[1]!.assistantText).toBe("noted");
   });
 
-  it("images sent with a steering message join its chip; a later standalone image still starts a Task", () => {
+  it("images sent with a steering message join it; a later standalone image still starts a Task", () => {
     // Core delivers a steering message's images as user image messages right behind its text.
     // They belong to that chip — no bubble of their own and, crucially, no new Task — while an
     // image arriving with anything in between is an ordinary Prompt again.
@@ -3321,7 +3440,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     ]);
     finalizeHistory(m);
     // The subagent gets its own card, but no `user_image` bubble appears before the last one:
-    // both of the steering message's images went into the chip across it.
+    // both of the steering message's images joined it, across the subagent's records.
     expect(items(m).map((i) => i.kind)).toEqual([
       "user_text",
       "assistant_text",
@@ -3338,7 +3457,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     expect(steering.images).toEqual(["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"]);
   });
 
-  it("an images-only steering message keeps an empty chip text (the images are the message)", () => {
+  it("an images-only steering message keeps an empty text (the images are the message)", () => {
     const m = createStreamModel();
     pushMessages(m, [
       at(userText("fix the bug"), "2026-07-05T00:00:00.000Z"),
@@ -3548,6 +3667,38 @@ describe("overlap dedup (contract §7.2)", () => {
     const page = buildDedupIndex([pageImage, pageShot]);
     expect(isDuplicate(page, userImage)).toBe(true);
     expect(isDuplicate(page, shot)).toBe(true);
+    // A user image the Session recorded as a scratchpad reference is the same record too.
+    const recorded = at(
+      imageUrlMessage("penguin-file:upload-0a1b2c3d.png"),
+      "2026-07-05T00:00:00.000Z",
+    );
+    expect(isDuplicate(page, recorded)).toBe(true);
+  });
+
+  it("an image the stream carries by link matches the history's copy of the same record, inline or by reference", () => {
+    const bytes = "data:image/png;base64,iVBORw0KGgo=";
+    const link = `/api/sessions/s1/stream-image/${"ab".repeat(32)}`;
+    const sent = at(imageUrlMessage(bytes), "2026-07-05T00:00:00.000Z");
+    const shot = at(
+      toolCallOutput({ output: "a shot", toolCallId: "c1", images: [bytes], status: "completed" }),
+      "2026-07-05T00:00:04.000Z",
+    );
+    // The stream's copies: the same records, each image written as its link.
+    const streamed = { ...sent, payload: { ...sent.payload, image_url: link } };
+    const streamedShot = { ...shot, payload: { ...shot.payload, images: [link] } };
+    const pageRef = {
+      ...sent,
+      payload: { ...sent.payload, image_url: "/api/sessions/s1/trace-image?file=1&ordinal=4" },
+      tracePosition: { fileIndex: 1, ordinal: 4 },
+    };
+
+    expect(isDuplicate(buildDedupIndex([sent, shot]), streamed)).toBe(true);
+    expect(isDuplicate(buildDedupIndex([sent, shot]), streamedShot)).toBe(true);
+    expect(isDuplicate(buildDedupIndex([pageRef]), streamed)).toBe(true);
+    // The same picture sent again later is still a new message.
+    expect(
+      isDuplicate(buildDedupIndex([sent]), { ...streamed, timestamp: "2026-07-05T00:01:00.000Z" }),
+    ).toBe(false);
   });
 
   it("an image the history does not hold is never taken for one it does", () => {

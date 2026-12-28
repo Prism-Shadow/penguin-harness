@@ -10,10 +10,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
+import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { HttpModule } from "../src/http/app.js";
 import { WebModule } from "../src/http/routes/contributions.js";
 import {
@@ -50,7 +51,7 @@ function assemble(groups: Group[]): {
   let authentications = 0;
   const http = wire(HttpModule, {
     config: { trustProxy: false },
-    log: { line: () => {} },
+    log: sinkLog(() => {}),
     auth: {
       sessionTtlMs: 1000,
       authenticateApiToken: (token: string) => {

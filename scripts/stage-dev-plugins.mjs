@@ -21,6 +21,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  APP_PLUGINS_DIR,
+  buildLibraryPlugin,
+  libraryPluginPackages,
+  stageAppPlugins,
+} from "./lib/app-plugins.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGINS = path.join(ROOT, "plugins");
@@ -33,6 +39,12 @@ const core = await import(
 );
 
 /** The code plugins this checkout stages under plugins/: `{ name, version, dir, files }`. */
+const builtinIndexNames = new Set(
+  JSON.parse(
+    fs.readFileSync(path.join(ROOT, "library", "plugin", "src", "builtin-index.json"), "utf8"),
+  ).map((e) => e.name),
+);
+
 function checkoutCodePlugins() {
   const out = [];
   for (const entry of fs.readdirSync(PLUGINS).sort()) {
@@ -40,15 +52,19 @@ function checkoutCodePlugins() {
     const manifestFile = path.join(dir, "package.json");
     if (!fs.existsSync(manifestFile)) continue;
     const pkg = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+    if (pkg.private === true) continue;
     if (pkg.main === undefined && pkg.exports === undefined) continue;
     if (Object.keys(pkg.dependencies ?? {}).length > 0) continue;
     const table = core.readPluginTable(dir);
     if (table === null) continue;
     const entryFile = core.packageEntry(dir);
     const preinstalled = core.libraryContributions(table, []).card?.preinstall === true;
-    if (!preinstalled && (!core.libraryParts(dir).modules || !core.hasLibraryContributions(table)))
-      continue;
+    const inBuiltinIndex = builtinIndexNames.has(pkg.name);
+    const required =
+      preinstalled || (core.libraryParts(dir).modules && core.hasLibraryContributions(table));
+    if (!required && !inBuiltinIndex) continue;
     if (entryFile === null || !fs.existsSync(entryFile)) {
+      if (!required) continue;
       throw new Error(`${pkg.name} is not built (no ${entryFile ?? "entry"}): run its build first`);
     }
     out.push({ name: pkg.name, version: pkg.version, dir, files: pkg.files ?? [] });
@@ -57,6 +73,11 @@ function checkoutCodePlugins() {
 }
 
 const plugins = checkoutCodePlugins();
+const appPlugins = libraryPluginPackages(ROOT);
+for (const plugin of appPlugins) {
+  const missing = plugin.files.some((rel) => !fs.existsSync(path.join(plugin.dir, rel)));
+  if (missing) buildLibraryPlugin(plugin.dir, ROOT);
+}
 fs.rmSync(PREFIX, { recursive: true, force: true });
 fs.mkdirSync(PREFIX, { recursive: true });
 for (const plugin of plugins) {
@@ -66,12 +87,20 @@ for (const plugin of plugins) {
     const from = path.join(plugin.dir, rel);
     if (fs.existsSync(from)) fs.cpSync(from, path.join(target, rel), { recursive: true });
   }
+  // If a developer built a local native addon (e.g. `pnpm --filter @penguinharness/agent-state-gix
+  // build:native`), carry `native/index.node` into the dev prefix so the staged facade can load it.
+  const localAddon = path.join(plugin.dir, "native", "index.node");
+  if (fs.existsSync(localAddon)) {
+    fs.mkdirSync(path.join(target, "native"), { recursive: true });
+    fs.copyFileSync(localAddon, path.join(target, "native", "index.node"));
+  }
+}
+if (appPlugins.length > 0) {
+  await stageAppPlugins(path.join(PREFIX, APP_PLUGINS_DIR), appPlugins);
 }
 const dependencies = Object.fromEntries(plugins.map((p) => [p.name, p.version]));
-fs.writeFileSync(
-  path.join(PREFIX, "package.json"),
-  `${JSON.stringify({ ...PREFIX_MANIFEST, dependencies }, null, 2)}\n`,
-);
+const manifest = { ...PREFIX_MANIFEST, dependencies };
+fs.writeFileSync(path.join(PREFIX, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(
-  `[stage-dev-plugins] ${plugins.map((p) => p.name).join(", ") || "no plugins"} -> ${path.relative(ROOT, PREFIX)}`,
+  `[stage-dev-plugins] ${[...plugins, ...appPlugins].map((p) => p.name).join(", ") || "no plugins"} -> ${path.relative(ROOT, PREFIX)}`,
 );

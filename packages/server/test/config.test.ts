@@ -8,7 +8,11 @@
  *   or empty leaves it out, so the link keeps the server's own port; a value takes effect;
  *   0, a non-integer or an out-of-range value throws rather than falling back silently.
  * - PENGUIN_SEED_ADMIN_PASSWORD: unset, empty or blank leaves the seed unpinned (null, so the
- *   seed generates its own); a value is kept trimmed; desktop mode changes neither.
+ *   seed generates its own); a value is kept trimmed.
+ * - PENGUIN_ACCEPT_OWN_ORIGIN=1 (what the desktop app sets when it starts a server) has the
+ *   origin check also take the request's own origin behind a trusted proxy; unset or any other
+ *   value does not. PENGUIN_DESKTOP_TOKEN is no longer read: it neither takes the transition nor
+ *   holds the server to a loopback HOST.
  * - PENGUIN_CLI_ENTRY: a value is kept trimmed; a blank one falls through to the checkout
  *   lookup like an unset one.
  * - PENGUIN_GO_ORIGIN accepts a loopback HTTP origin for integration work and refuses anything
@@ -18,6 +22,7 @@
  */
 import { describe, expect, it } from "vitest";
 import path from "node:path";
+import { acceptsOrigin, originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { resolveServerConfig } from "../src/config.js";
 
 const base = { PENGUIN_HOME: "/tmp/penguin-config-test" };
@@ -75,16 +80,33 @@ describe("resolveServerConfig: seed password", () => {
         .seedAdminPassword,
     ).toBe("penguin-9999");
   });
+});
 
-  it("desktop mode leaves the seed unpinned, and an explicit value still wins there", () => {
-    // Nothing pins it: the password the seed generates on its own is already unguessable, so
-    // supplying one here would just be a second way to say the same thing.
-    const desktop = { ...base, PENGUIN_DESKTOP_TOKEN: "tok" };
-    expect(resolveServerConfig(desktop).seedAdminPassword).toBeNull();
-    expect(
-      resolveServerConfig({ ...desktop, PENGUIN_SEED_ADMIN_PASSWORD: "penguin-2026" })
-        .seedAdminPassword,
-    ).toBe("penguin-2026");
+describe("resolveServerConfig: PENGUIN_ACCEPT_OWN_ORIGIN", () => {
+  /**
+   * A write from the page the relay rewrote to `http://` on a server behind a trusted
+   * proxy that says the request arrived over https — the case the transition is for.
+   */
+  const relayedWriteAccepted = (env: NodeJS.ProcessEnv): boolean =>
+    acceptsOrigin(
+      "http://penguin.test",
+      "http://penguin.test/api/me",
+      { proto: "https" },
+      originRule(resolveServerConfig({ ...base, PENGUIN_TRUST_PROXY: "1", ...env })),
+    );
+
+  it("takes the request's own origin only when set to 1", () => {
+    expect(relayedWriteAccepted({ PENGUIN_ACCEPT_OWN_ORIGIN: "1" })).toBe(true);
+    for (const value of [undefined, "", "0", "true"]) {
+      expect(relayedWriteAccepted({ PENGUIN_ACCEPT_OWN_ORIGIN: value }), String(value)).toBe(false);
+    }
+  });
+
+  it("is not taken from PENGUIN_DESKTOP_TOKEN, which no longer binds the server to loopback", () => {
+    expect(relayedWriteAccepted({ PENGUIN_DESKTOP_TOKEN: "tok" })).toBe(false);
+    const config = resolveServerConfig({ ...base, PENGUIN_DESKTOP_TOKEN: "tok", HOST: "0.0.0.0" });
+    expect(config.host).toBe("0.0.0.0");
+    expect(config.desktopToken).toBeNull();
   });
 });
 

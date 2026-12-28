@@ -29,7 +29,8 @@
  */
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { prependPathEnv } from "../environment/tools/command/path-prepend.js";
+import { appendPathEnv, prependPathEnv } from "../environment/tools/command/path-prepend.js";
+import { bundledRipgrepDir } from "../environment/tools/command/ripgrep.js";
 import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
 import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
@@ -134,7 +135,11 @@ export async function runHookScript(
     const baseEnv = opts.sanitizedEnv
       ? buildSanitizedHookEnv()
       : { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
-    const env = prependPathEnv(baseEnv, opts.pathPrepend ?? []);
+    const rgDir = bundledRipgrepDir();
+    const env = appendPathEnv(
+      prependPathEnv(baseEnv, opts.pathPrepend ?? []),
+      rgDir === null ? [] : [rgDir],
+    );
     const child = spawn(program, args, {
       cwd: opts.cwd ?? path.dirname(script),
       stdio: ["pipe", "pipe", "pipe"],

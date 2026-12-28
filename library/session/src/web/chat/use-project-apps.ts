@@ -14,7 +14,7 @@
  * 「[报告问题]」 when it was a failure rather than a refusal.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   api,
   failureNode,

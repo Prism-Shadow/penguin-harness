@@ -76,6 +76,14 @@ const testOnlyAliases = [
     find: /^@prismshadow\/penguin-web\/test\/machines$/,
     replacement: fileURLToPath(new URL("./src/state/machines.tsx", import.meta.url)),
   },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/ui-strings$/,
+    replacement: fileURLToPath(new URL("./src/lib/ui-strings.ts", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/plugin-host$/,
+    replacement: fileURLToPath(new URL("./src/web-app/plugin-host.ts", import.meta.url)),
+  },
 ];
 
 export default defineConfig({
@@ -95,11 +103,15 @@ export default defineConfig({
     // under a loaded CI runner (the import pass alone can take minutes) the default 5 s has let
     // a passing test time out. A larger deadline changes nothing for passing tests.
     testTimeout: 15_000,
+    // Dynamic `await import(...)` in `beforeAll` (e.g. dock-state.test.ts) shares the same
+    // cold-import load on hosted Windows runners, where the default 10 s hook deadline flakes.
+    hookTimeout: 30_000,
     include: [
       "test/**/*.test.ts",
       "src/features/*/test/**/*.test.ts",
       "../../library/terminal/src/web/test/**/*.test.ts",
       "../../library/*/src/web/test/**/*.test.ts",
+      "../../plugins/*/test/web/**/*.test.ts",
     ],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,

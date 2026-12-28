@@ -18,7 +18,8 @@
  * (lib/frame-context.ts), and it keeps a location of its own the same way (lib/frame-location.ts):
  * the host that shows it passes where it wants the page (`at`, the `src` fragment at first) and
  * hears the page's `penguin:location` and `penguin:navigate`. A page that posts neither is shown
- * as it always was.
+ * as it always was. Its sound counts for its app, and its app's mute reaches it
+ * (lib/frame-audio.ts).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -35,6 +36,8 @@ import {
   stampFrameContext,
   useFrameLocation,
   type FrameLocation,
+  locatedAppKey,
+  useFrameAudio,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
@@ -54,6 +57,8 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const src = useFrameLocation(frameRef, workbenchUiUrl(tab), location);
+  // The page says whether it sounds and hears the app's mute (lib/frame-audio.ts).
+  useFrameAudio(frameRef, projectId, locatedAppKey(agentId, tab.workbenchId, tab.machineId));
 
   // The app's dark class, theme, accent, fonts and root font size stop at the frame, so they are
   // copied in on load and on every appearance change, with the language and the Project. Past the

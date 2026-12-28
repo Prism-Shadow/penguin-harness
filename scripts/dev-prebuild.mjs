@@ -193,23 +193,21 @@ function ensureInstalled() {
 }
 
 /**
- * The pnpm filter arguments that select the server and CLI workspace dependency closure plus the
+ * The pnpm filter selectors that select the server and CLI workspace dependency closure plus the
  * content plugin packages for `dev-prebuild`, excluding `@prismshadow/penguin-ui` (read from
  * source in the workspace; only the production web bundle copies its build output) and the native
  * sandbox backends (staged by the hot push and the desktop build).
  */
-export const DEV_PREBUILD_FILTERS = [
-  "--filter",
+const DEV_PREBUILD_SELECTORS = [
   "@prismshadow/penguin-server...",
-  "--filter",
   "@prismshadow/penguin-cli...",
-  "--filter",
   "!@prismshadow/penguin-ui",
-  "--filter",
   "@penguinharness/*",
-  "--filter",
   "!@penguinharness/sandbox-*",
 ];
+
+/** The same selection as pnpm arguments: `--filter <selector>` for each selector. */
+export const DEV_PREBUILD_FILTERS = DEV_PREBUILD_SELECTORS.flatMap((f) => ["--filter", f]);
 
 if (
   process.argv[1] !== undefined &&
@@ -253,18 +251,19 @@ if (
         console.log(
           "[dev-prebuild] building the server and CLI workspace dependencies, the CLI, and the plugins' tables...",
         );
-        // One pnpm invocation over `@prismshadow/penguin-server...` and `@prismshadow/penguin-cli...`,
-        // so every workspace dependency they import (core, amsp, skills, library/*, a2ui, hmr,
-        // theme-pack) builds in dependency order before its consumer. theme-pack is TypeScript
-        // source the server reads through its injected copy; the build is what refreshes that copy,
-        // so a dev server sees an edit to the validator. Through each package's `build` script, not
-        // tsup directly: that is the script syncInjectedDepsAfterScripts names, so the CLI's
-        // injected copy of the server is refreshed with the output.
-        const res = spawnSync("pnpm", [...DEV_PREBUILD_FILTERS, "build"], {
+        // One build over `@prismshadow/penguin-server...` and `@prismshadow/penguin-cli...`, so
+        // every workspace dependency they import (core, amsp, skills, library/*, a2ui, hmr,
+        // theme-pack) builds in dependency order before its consumer: scripts/ci-build.mjs, which
+        // also builds each dependency cycle only after the cycles it imports, as pnpm's own order
+        // does not guarantee. theme-pack is TypeScript source the server reads through its injected
+        // copy; the build is what refreshes that copy, so a dev server sees an edit to the
+        // validator. Through each package's `build` script (ci-build runs pnpm's), not tsup
+        // directly: that is the script syncInjectedDepsAfterScripts names, so the CLI's injected
+        // copy of the server is refreshed with the output.
+        const ciBuild = path.join(ROOT, "scripts", "ci-build.mjs");
+        const res = spawnSync(process.execPath, [ciBuild, DEV_PREBUILD_SELECTORS.join(",")], {
           cwd: ROOT,
           stdio: "inherit",
-          // shell on Windows: pnpm is a .cmd shim there (see ensureInstalled).
-          shell: process.platform === "win32",
           // The server's declarations take most of its build and nothing at runtime reads
           // them; the other packages' configs ignore this. Core keeps its declarations even
           // in a runtime build: the packages built after it here (hmr, the CLI, the library)

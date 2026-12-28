@@ -123,7 +123,6 @@ beforeEach(async () => {
           bytes: measuring ? 0 : 6 * MB,
           categories: measuring ? ZERO : { ...ZERO, traces: 4 * MB, scratchpads: 2 * MB },
           projects: [],
-          reveal: false,
         };
         return answer(200, usage);
       }

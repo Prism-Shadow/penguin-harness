@@ -34,7 +34,7 @@ import type { Importer } from "../../src/server/service.js";
 import { handleError } from "./host.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { FakeChrome } from "./fake-chrome.js";
 import { FakeShell } from "./fake-shell.js";
 
@@ -91,7 +91,7 @@ function mount() {
     publish: () => {},
     log: () => {},
     sleep: async () => {},
-    timing: { settleMs: 0, publishDelayMs: 0 },
+    timing: { quietMs: 0, inputPace: 0, publishDelayMs: 0 },
     importer,
     chrome: { store, enabled: () => true, publishTo: () => {} },
   });

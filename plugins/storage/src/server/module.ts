@@ -25,7 +25,6 @@ import type {
   AppEnv,
   DataLayout,
   DeletingFolders,
-  Desktop,
   FileReveal,
   Log,
   ProjectConfigStore,
@@ -62,7 +61,6 @@ const STORAGE_FS_SLOTS = 2;
 })
 export class StorageModule {
   @Use() private readonly layout!: DataLayout;
-  @Use() private readonly desktop!: Desktop;
   @Use() private readonly log!: Log;
   @Use() private readonly access!: Access;
   @Use() private readonly projects!: Projects;
@@ -85,7 +83,7 @@ export class StorageModule {
     const limiter = new FsLimiter(STORAGE_FS_SLOTS);
     const signal = this.stopping.signal;
     const now = () => Date.now();
-    const log = (line: string) => this.log.line(line);
+    const log = (line: string) => this.log.warn(line);
     const access = this.access;
     const agentName = async (projectId: string, agentId: string) => {
       try {
@@ -138,7 +136,7 @@ export class StorageModule {
     // What an earlier process left in a server cache's deleting folder; a Project's
     // `agents/.deleting/` the host removes at every start.
     void cleanup.resumePurges().catch((err: unknown) => {
-      log(`[storage] resuming the cache purge failed: ${(err as Error).message}`);
+      log(`resuming the cache purge failed: ${(err as Error).message}`);
     });
     this.routes = storageRoutes({
       usage,
@@ -146,7 +144,6 @@ export class StorageModule {
       sessions,
       access,
       layout,
-      desktopMode: this.desktop.current() !== null,
       fileReveal: this.fileReveal,
     });
   }

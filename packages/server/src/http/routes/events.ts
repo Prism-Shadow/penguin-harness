@@ -5,11 +5,11 @@
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { sseEndpoint, streamRevocation } from "../sse.js";
-import type { ChannelHub } from "../../runtime/channel.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Channels } from "../../hmr/capabilities.js";
-import { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Auth } from "@prismshadow/penguin-library-auth";
 import { userChannelKey } from "../user-channel.js";
 

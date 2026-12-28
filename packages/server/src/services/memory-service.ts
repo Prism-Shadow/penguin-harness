@@ -8,8 +8,7 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
-import { AgentConfig } from "../mechanisms/agents.js";
-import { Memory } from "@prismshadow/penguin-library-agent/contract";
+import { AgentConfig, Memory } from "@prismshadow/penguin-library-agent/contract";
 import { MemoryService } from "@prismshadow/penguin-library-agent/memory-service";
 
 export { MemoryService } from "@prismshadow/penguin-library-agent/memory-service";

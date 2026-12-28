@@ -174,7 +174,10 @@ export function MenuRow({
     <>
       {lead}
       <span className="min-w-0 flex-1">
-        <span className="block truncate">{label}</span>
+        {/* Cut off, the label's whole text hangs beside the menu, never over the row below. */}
+        <span className="block truncate" data-tooltip-placement="right">
+          {label}
+        </span>
         {shown(description) && (
           <span className="mt-0.5 block text-xs text-fg-muted">{description}</span>
         )}

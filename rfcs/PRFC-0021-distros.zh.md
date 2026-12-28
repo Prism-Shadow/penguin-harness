@@ -4,6 +4,7 @@
 
 - Feature Name: `distro-channels`
 - Start Date: 2026-10-23
+- Category: Harness / Distribution
 
 ## Summary
 [summary]: #summary

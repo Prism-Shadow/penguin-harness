@@ -2,7 +2,7 @@
  * One plugin, as a product page: its cover beside its name, one line, tags and actions; its
  * screenshots when the curation gives it any; then what it does, how to start it, what it
  * installs, its README and its references, beside its package facts and the leaderboards that
- * measured it (an RSI toolkit's algorithm). A plugin without art wears the generated cover and
+ * measured it (an RSI toolkit's algorithm). Every plugin wears the same calm cover; one without art
  * has no Screenshots section; nothing else changes. A plugin the published index lists and this
  * repository does not bundle has only what its index row says — no README, parts or quick start —
  * and its Source is its repository.
@@ -47,7 +47,6 @@ import { pluginAssetUrl } from "../../lib/community-assets";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { formatDay, pick, plainText, titleOf } from "../../lib/hub/text";
 import type { PluginDetail } from "../../lib/hub/types";
-import { pluginTone } from "../../lib/hub/plugin-hue";
 import { S } from "../../lib/strings";
 
 export function PluginPage() {
@@ -111,15 +110,8 @@ function PluginView({ plugin }: { plugin: PluginDetail }) {
         <div className="site-ui mt-5">
           <div className="anim-rise">
             <ProductHero
-              cover={<PluginCover plugin={plugin} rendition="full" eager />}
-              lead={
-                <HubTile
-                  tone={pluginTone(plugin.id)}
-                  icon={pluginIcon(plugin)}
-                  glyph="puzzle"
-                  size="lg"
-                />
-              }
+              cover={<PluginCover plugin={plugin} full />}
+              lead={<HubTile tone="slate" icon={pluginIcon(plugin)} glyph="puzzle" size="lg" />}
               eyebrow={plugin.selected ? t.selected : undefined}
               title={title}
               subtitleCode={plugin.packageName}

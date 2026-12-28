@@ -73,7 +73,9 @@ runs:
 
     # Only the requested packages and their dependencies. A shard that tests core
     # alone does not pay for the desktop bundle, which is the slowest target here.
-    # verify-deps-before-run is off because it wants a TTY it does not have on a runner.
+    # scripts/ci-build.mjs resolves the selection with pnpm and builds each dependency cycle, and
+    # each other package, only once what it depends on has built: pnpm's own order started
+    # library/organization beside library/http on a narrow selection.
     #
     # The empty check is in the script, not a step-level `if`. A composite step whose `if`
     # reads `inputs` silently evaluated false here, so every job skipped its build and only
@@ -93,14 +95,8 @@ runs:
         if [ -z "$BUILD_FILTERS" ]; then
           echo "No build requested for this job."
         else
-          args=""
-          IFS=','
-          for f in $BUILD_FILTERS; do
-            args="$args --filter $f"
-          done
-          unset IFS
-          echo "pnpm$args --if-present build"
-          pnpm --config.verify-deps-before-run=false $args --if-present build
+          echo "Build: $BUILD_FILTERS"
+          node scripts/ci-build.mjs "$BUILD_FILTERS"
         fi
         if [ -n "$ALONGSIDE" ]; then
           wait "$alongside" || { cat "$RUNNER_TEMP/alongside.log"; exit 1; }

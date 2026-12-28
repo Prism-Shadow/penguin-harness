@@ -15,6 +15,7 @@ import {
   agentStateDir,
   buildCarriedUserRequestBlock,
   extractCarriedUserRequest,
+  formatTraceFileName,
   loadAgentVault,
   parseTraceLines,
   tracesDir,
@@ -229,8 +230,7 @@ export async function exportAgent(
   const taken = new Set(chosen.map((s) => s.sessionId));
   for (let s = chosen.shift(); s !== undefined; s = chosen.shift()) {
     for (const { date, index } of s.files) {
-      const padded = String(index).padStart(3, "0");
-      const name = `${s.sessionId}_${padded}.jsonl`;
+      const name = formatTraceFileName(s.sessionId, index);
       const text = scrubTraceJsonl(
         await fs.readFile(path.join(agentTracesDir, date, name), "utf8"),
       );

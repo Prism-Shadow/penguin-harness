@@ -115,36 +115,68 @@ export function formatAverage(total: number, count: number): string {
 
 /**
  * Cost display (converted to the selected currency; prices are stored in
- * USD): null/undefined → `—`; 1 USD ≈ 7 CNY; decimal places scale with
- * magnitude (≥100 rounds to an integer, ≥1 uses two places, otherwise four;
- * below 0.001, four significant digits, so a nonzero cost never reads as zero).
- * `compact` (narrow screens): sub-unit amounts keep 2 significant digits
- * instead of 4 fixed decimals (`$0.1234` → `$0.12`, `$0.0012` stays
- * `$0.0012`) — significant digits, not fixed decimals, so a nonzero cost is
- * never rounded down to zero; amounts ≥ 1 are already short and unchanged.
+ * USD): null/undefined → `—`; 1 USD ≈ 7 CNY; zero → `$0`. Decimal places
+ * scale with magnitude and never exceed three: ≥100 rounds to an integer, ≥1
+ * uses two places, otherwise three (`$0.123`, `$0.002`). A nonzero amount
+ * whose magnitude is below 0.001 after conversion reads `<$0.001` (a negative
+ * one `>-$0.001`), so a real charge never reads as zero and never carries
+ * more digits than the reader can use. The tier is chosen from the rounded
+ * figure, so `0.9996` carries into `$1.00` and `99.996` into `$100`.
  */
 export function formatMoney(
   usd: number | null | undefined,
   currency: "USD" | "CNY" = "USD",
-  opts?: { compact?: boolean },
 ): string {
   if (usd == null) return "—";
   const symbol = currency === "CNY" ? "¥" : "$";
   const v = currency === "CNY" ? usd * 7 : usd;
   if (v === 0) return `${symbol}0`;
   const abs = Math.abs(v);
-  if (opts?.compact && abs < 1) return `${symbol}${Number(v.toPrecision(2))}`;
-  // Below a tenth of a cent four fixed decimals would round a real charge (one search, a second of
-  // audio) to zero or to a tenth of a cent it is not: four significant digits instead.
-  if (abs < 0.001) {
-    const figure = Number(v.toPrecision(4)).toLocaleString("en-US", {
-      maximumSignificantDigits: 4,
-      useGrouping: false,
-    });
-    return `${symbol}${figure}`;
-  }
-  const digits = abs >= 100 ? 0 : abs >= 1 ? 2 : 4;
-  return `${symbol}${v.toFixed(digits)}`;
+  if (abs < 0.001) return v > 0 ? `<${symbol}0.001` : `>-${symbol}0.001`;
+  return `${symbol}${v.toFixed(moneyDigits(abs))}`;
+}
+
+/** More places than any money axis needs; a guard on the loop below, never reached by real ticks. */
+const MAX_AXIS_PLACES = 12;
+
+/**
+ * The labels of a money axis (the cost trend chart's y ticks), as a formatter for exactly these
+ * ticks (USD, converted like formatMoney). formatMoney would round the neighbouring ticks of a
+ * tiny range to one figure (`$0.002`, `$0.002`), so an axis takes as many decimal places as its
+ * tick step needs for every label to differ: `$0`, `$0.0005`, `$0.0010`, `$0.0015`, `$0.0020`. A
+ * tick keeps formatMoney's places where those already tell the ticks apart, so an axis from zero
+ * whose step is at least 0.001 is labelled exactly as formatMoney labels it. A nonzero tick below 0.001
+ * prints its figure, not `<$0.001`. Only the axis does this: the figures beside it (a point's
+ * bubble, the cards, the tables) keep formatMoney.
+ */
+export function formatMoneyAxis(
+  ticks: readonly number[],
+  currency: "USD" | "CNY" = "USD",
+): (usd: number) => string {
+  const symbol = currency === "CNY" ? "¥" : "$";
+  const rate = currency === "CNY" ? 7 : 1;
+  const label = (usd: number, places: number) => {
+    const v = usd * rate;
+    if (v === 0) return `${symbol}0`;
+    const abs = Math.abs(v);
+    return `${symbol}${v.toFixed(Math.max(abs < 0.001 ? 3 : moneyDigits(abs), places))}`;
+  };
+  // The places that resolve the smallest gap between two ticks; then more while rounding still
+  // lands two ticks on one label (a binary fraction can round either way at a tie).
+  const sorted = [...new Set(ticks.map((t) => t * rate))].sort((a, b) => a - b);
+  const gaps = sorted.slice(1).map((t, i) => t - sorted[i]!);
+  const step = Math.min(...gaps);
+  let places = Number.isFinite(step) ? Math.max(0, Math.ceil(-Math.log10(step))) : 0;
+  const distinct = () => new Set(ticks.map((t) => label(t, places))).size === sorted.length;
+  while (places < MAX_AXIS_PLACES && !distinct()) places++;
+  return (usd) => label(usd, places);
+}
+
+/** Decimal places for a money magnitude ≥ 0.001, picked from the rounded figure (see formatMoney). */
+function moneyDigits(abs: number): number {
+  if (Number(abs.toFixed(2)) >= 100) return 0;
+  if (Number(abs.toFixed(3)) >= 1) return 2;
+  return 3;
 }
 
 /** True while the one-decimal rendering of `v` still fits under `limit`: 1023.9 does, 1023.99 does not. */

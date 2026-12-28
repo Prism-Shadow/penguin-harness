@@ -7,7 +7,6 @@ import { isCompleteModelMessage, isEventMessage } from "@prismshadow/amsp/record
 import type {
   AmspRecord,
   CompactionEndPayload,
-  ErrorCode,
   RequestEndPayload,
   TextPayload,
   ToolCallOutputPayload,
@@ -86,12 +85,7 @@ export function lastCompletedReply(span: AmspRecord[]): string {
  */
 export function buildCompactionHandoff(
   file: AmspRecord[],
-  opts: {
-    tracePath?: string;
-    template?: string;
-    errorCode?: ErrorCode;
-    errorMessage?: string;
-  },
+  opts: { tracePath?: string; template?: string },
 ): string {
   const main = file.filter(isMainSession);
   const begin = lastCompactionBegin(main);
@@ -99,15 +93,8 @@ export function buildCompactionHandoff(
   const span = begin === -1 ? [] : closingSpan(main);
   const context = outsideCompactionSpans(before);
   const turn = lastCompletedTurn(context);
-  const spanError = errorLine(span, before);
-  const fallbackError =
-    spanError !== ""
-      ? spanError
-      : main.length > 0 && (opts.errorCode !== undefined || opts.errorMessage !== undefined)
-        ? transcribeRequestError(opts.errorCode, headOf(opts.errorMessage ?? "", QUOTE_CHARS))
-        : "";
   const values: Record<string, string> = {
-    ERROR: fallbackError,
+    ERROR: errorLine(span),
     USER_MESSAGES: userLines(context).join("\n"),
     LAST_TURN: turn === null ? "" : turnLines(turn, outputsById([...before, ...span])).join("\n"),
     TRACE_PATH: opts.tracePath ?? "",
@@ -120,37 +107,13 @@ export function buildCompactionHandoff(
   );
 }
 
-/**
- * The `[request_error]` line of the span's own `compaction_end` (or, while the closing span is
- * still being assembled before `compaction_end` commits, the failing `request_end` inside the
- * span or immediately preceding it); "" when there is no error pair.
- */
-function errorLine(span: readonly AmspRecord[], before: readonly AmspRecord[] = []): string {
+/** The `[request_error]` line of the span's own `compaction_end`, "" when it has no error pair. */
+function errorLine(span: readonly AmspRecord[]): string {
   const end = span.at(-1);
-  if (end !== undefined && isEvent(end, "compaction_end")) {
-    const p = end.payload as Partial<CompactionEndPayload>;
-    if (p.error_code === undefined && p.error_message === undefined) return "";
-    return transcribeRequestError(p.error_code, headOf(p.error_message ?? "", QUOTE_CHARS));
-  }
-  for (let i = span.length - 1; i >= 0; i--) {
-    const msg = span[i]!;
-    if (!isEvent(msg, "request_end")) continue;
-    const p = msg.payload as Partial<RequestEndPayload>;
-    if (p.status !== "completed" && (p.error_code !== undefined || p.error_message !== undefined)) {
-      return transcribeRequestError(p.error_code, headOf(p.error_message ?? "", QUOTE_CHARS));
-    }
-    break;
-  }
-  for (let i = before.length - 1; i >= 0; i--) {
-    const msg = before[i]!;
-    if (!isEvent(msg, "request_end")) continue;
-    const p = msg.payload as Partial<RequestEndPayload>;
-    if (p.status !== "completed" && (p.error_code !== undefined || p.error_message !== undefined)) {
-      return transcribeRequestError(p.error_code, headOf(p.error_message ?? "", QUOTE_CHARS));
-    }
-    break;
-  }
-  return "";
+  if (end === undefined || !isEvent(end, "compaction_end")) return "";
+  const p = end.payload as Partial<CompactionEndPayload>;
+  if (p.error_code === undefined && p.error_message === undefined) return "";
+  return transcribeRequestError(p.error_code, headOf(p.error_message ?? "", QUOTE_CHARS));
 }
 
 /** The records outside every compaction span (a span's begin and end are its own). */

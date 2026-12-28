@@ -62,9 +62,9 @@ const READING_LINE_PX = 96;
 const FLASH_MS = 1000;
 
 /**
- * Minimum free gutter (stream-container width minus the max-w-3xl column, halved) for the
- * rail to show: below this the ticks would sit on top of assistant text instead of blank
- * margin.
+ * Minimum free left gutter (the stream's left padding plus the margin the centred max-w-3xl
+ * column leaves) for the rail to show: below this the ticks would sit on top of assistant
+ * text instead of blank margin.
  */
 const GUTTER_MIN_PX = 56;
 
@@ -112,7 +112,13 @@ export function useOutlineRailFit(
       // browser font scaling (which widens the real column without touching the
       // container) can't leave the rail sitting on top of the prose.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const gutter = (el.clientWidth - COLUMN_MAX_REM * rem) / 2;
+      // The left margin the column actually has: the stream's padding plus half the room the
+      // column leaves inside it. The right padding is not always the left's — it grows to keep
+      // clear of the floating dock launcher — so the margin is not simply half the spare width.
+      const style = getComputedStyle(el);
+      const padLeft = parseFloat(style.paddingLeft) || 0;
+      const inner = el.clientWidth - padLeft - (parseFloat(style.paddingRight) || 0);
+      const gutter = padLeft + Math.max(0, inner - COLUMN_MAX_REM * rem) / 2;
       setFit({ gutterOk: gutter >= GUTTER_MIN_PX, height: el.clientHeight });
     };
     measure();

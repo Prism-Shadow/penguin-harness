@@ -629,6 +629,12 @@ export function isFileSliceSuppliedByRetainedTail(
   return false;
 }
 
+/** What `restore_state` reads from a Session's Environment. */
+export type RestorationEnvironment = Pick<
+  EnvironmentInterface,
+  "toolPermission" | "listBackgroundCommands" | "listBackgroundSubagents" | "fileSystem"
+>;
+
 export interface CollectRestoreStateOptions {
   config: ResolvedRestoreState;
   evictedPrefix: readonly CanonicalTurn[];
@@ -636,7 +642,8 @@ export interface CollectRestoreStateOptions {
   workspaceDir: string;
   sessionScratchpadDir?: string;
   sessionId?: string;
-  env?: EnvironmentInterface;
+  /** The live Environment, or the part of it a dry-run preview has (no `fileSystem`: see `sideEffectFreeRead`). */
+  env?: RestorationEnvironment;
   restorationPolicy?: RestorationPolicy;
   /**
    * When true (dry-run preview), uses the side-effect-free host reader instead of calling
@@ -655,7 +662,7 @@ export interface CollectRestoreStateOptions {
  * allows unattended reads.
  */
 export function isUnattendedReadAuthorized(opts: {
-  env?: EnvironmentInterface;
+  env?: Pick<EnvironmentInterface, "toolPermission">;
   restorationPolicy?: RestorationPolicy;
 }): boolean {
   const policy = opts.restorationPolicy;

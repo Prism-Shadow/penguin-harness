@@ -21,9 +21,10 @@ import {
   unwrapSyntheticBlock,
 } from "@prismshadow/amsp/markers";
 import type { CarriedUserRequestItem, ModelSwitchOrigin } from "@prismshadow/amsp/markers";
-import { isCompleteModelMessage, userText } from "@prismshadow/amsp/records";
+import { compactionEnd, isCompleteModelMessage, userText } from "@prismshadow/amsp/records";
 import type {
   AmspRecord,
+  CompactionEndPayload,
   CompactionMode,
   CompactionReason,
   ErrorCode,
@@ -104,6 +105,15 @@ export interface PipelineOpenedContext {
   onAbort?: () => void;
 }
 
+/** What a `compaction_end` carries beyond its reason, mode and status. */
+export interface CompactionEndDetail {
+  attempt?: number;
+  errorCode?: ErrorCode;
+  errorMessage?: string;
+  /** The text the next context opens with where no summary could be had. */
+  handoff?: { text: string; tracePath?: string };
+}
+
 export interface PipelineRunnerCallbacks {
   emitCompactionBegin(
     reason: CompactionReason,
@@ -113,19 +123,23 @@ export interface PipelineRunnerCallbacks {
     reason: CompactionReason,
     mode: CompactionMode,
     status: StopReason,
-    detail?: { attempt?: number; errorCode?: ErrorCode; errorMessage?: string },
+    detail?: CompactionEndDetail,
   ): AsyncGenerator<AmspRecord, void>;
   /** Strictly writes a record to Trace before `compaction_end` commits; returns false on write error. */
   writeTraceStrict?(msg: AmspRecord): Promise<boolean>;
   commitCompactionEndStrict?(
     reason: CompactionReason,
     mode: CompactionMode,
-    detail?: { attempt?: number; errorCode?: ErrorCode; errorMessage?: string },
+    detail?: CompactionEndDetail,
   ): Promise<AmspRecord | null>;
   writeTrace(msg: AmspRecord): Promise<void>;
+  /**
+   * One request on the running context's own client. `attempt` is its 1-based ordinal among the
+   * span's requests that are no tool round; `rung` is the reconnect wait that would follow it.
+   */
   runInBandTurn(
     input: AmspRecord[],
-    opts: { signal?: AbortSignal; attempt: number; stream: boolean; resend?: boolean },
+    opts: { signal?: AbortSignal; attempt: number; rung: number },
   ): AsyncGenerator<AmspRecord, CompactionTurnResult>;
   runIsolatedTurn(
     llm: LLMInterface,
@@ -149,8 +163,9 @@ export interface PipelineRunnerCallbacks {
   openNextContext(): Promise<PipelineOpenedContext>;
   buildLegacyHandoff(
     template: string | undefined,
-    tracePath?: string,
-    error?: { errorCode?: ErrorCode; errorMessage?: string },
+    tracePath: string | undefined,
+    /** The `compaction_end` about to be written: the note quotes its error pair. */
+    closing: AmspRecord<CompactionEndPayload>,
   ): AmspRecord | Promise<AmspRecord>;
   createIsolatedClient?(
     req: IsolatedCompactionClientRequest,
@@ -379,7 +394,8 @@ function extractPriorOpeningInnerBody(priorOpening: AmspRecord | null): string |
   return stripped !== "" ? stripped : undefined;
 }
 
-function ensureHarnessSender(msg: AmspRecord | null): AmspRecord | null {
+/** An opening, marked as the harness's own text: replay trusts only such a one. */
+export function ensureHarnessSender(msg: AmspRecord | null): AmspRecord | null {
   if (!msg || !isCompleteModelMessage(msg)) return msg;
   const p = msg.payload as { type?: string; role?: string; text?: string; sender?: string };
   if (p.type === "text" && p.role === "user" && p.sender !== "harness") {
@@ -1066,8 +1082,12 @@ async function* runStage2Through4(args: {
         evictedPrefix,
         retainedTail,
         foldedToolOutputs: opts.foldedToolOutputs,
+        // What an interrupted run left goes to the model with the Prompt, its `[turn_aborted]`
+        // block included: the summary that comes back stands for it too.
         foldedExtraInputs:
-          isManual && !opts.preservePendingHumanInputs ? opts.pendingHumanInputs : [],
+          isManual && !opts.preservePendingHumanInputs
+            ? [...opts.syntheticResiduals, ...opts.pendingHumanInputs]
+            : [],
         focus: opts.focus,
         signal: opts.signal,
         approve: opts.approve,
@@ -1081,7 +1101,7 @@ async function* runStage2Through4(args: {
       if (inBandRes.aborted || opts.signal?.aborted) {
         opened?.onAbort?.();
         yield* callbacks.emitCompactionEnd(reason, effectiveMode, "aborted", {
-          attempt: summarizeAttempts,
+          ...(summarizeAttempts > 0 ? { attempt: summarizeAttempts } : {}),
           ...(inBandRes.errorCode !== undefined ? { errorCode: inBandRes.errorCode } : {}),
           ...(inBandRes.errorMessage !== undefined ? { errorMessage: inBandRes.errorMessage } : {}),
         });
@@ -1394,7 +1414,11 @@ async function* runInBandSummarize(args: {
   let nextInput: AmspRecord[] = [...initialFolded, promptRecord];
   await callbacks.writeTrace(promptRecord);
 
-  let transportAttempts = 0;
+  // Two counts, both over the whole span: `requests` (less the tool rounds, the `attempt` the
+  // records carry) and `transport`, the rungs of the reconnect ladder used so far. The ladder
+  // never rewinds, so a provider that cannot produce the summary is given up on in bounded time.
+  let requests = 0;
+  let transport = 0;
   let roundsUsed = 0;
   let hadCommittedReply = false;
   let unconsumedOutputs: AmspRecord[] = [];
@@ -1406,19 +1430,29 @@ async function* runInBandSummarize(args: {
     hadCommittedReply ? unconsumedOutputs : undefined;
 
   while (true) {
-    transportAttempts += 1;
+    if (args.signal?.aborted) {
+      const rem = carryOverOnExit();
+      return {
+        summary: null,
+        attempts: requests - roundsUsed,
+        aborted: true,
+        overflowRejected: false,
+        ...(rem !== undefined ? { remainingCarryOver: rem } : {}),
+      };
+    }
+    requests += 1;
+    const attempt = requests - roundsUsed;
     const turnRes = yield* callbacks.runInBandTurn(nextInput, {
       ...(args.signal !== undefined ? { signal: args.signal } : {}),
-      attempt: transportAttempts,
-      stream: true,
-      resend: !imageStripped,
+      attempt,
+      rung: transport + 1,
     });
 
     if (turnRes.status === "aborted") {
       const rem = carryOverOnExit();
       return {
         summary: null,
-        attempts: transportAttempts,
+        attempts: attempt,
         aborted: true,
         overflowRejected: false,
         ...(turnRes.errorCode !== undefined ? { errorCode: turnRes.errorCode } : {}),
@@ -1437,7 +1471,7 @@ async function* runInBandSummarize(args: {
         const rem = carryOverOnExit();
         return {
           summary: null,
-          attempts: transportAttempts,
+          attempts: attempt,
           aborted: false,
           overflowRejected: false,
           errorCode: "output_truncated",
@@ -1447,14 +1481,15 @@ async function* runInBandSummarize(args: {
       }
       lastErrorCode = turnRes.errorCode;
       lastErrorMessage = turnRes.errorMessage;
-      const delay = callbacks.retryDelayMs(transportAttempts);
-      if (delay !== undefined && delay > 0) {
-        const waited = await callbacks.backoff(transportAttempts, args.signal);
+      const delay = callbacks.retryDelayMs(transport + 1);
+      if (delay !== undefined) {
+        transport += 1;
+        const waited = await callbacks.backoff(transport, args.signal);
         if (!waited) {
           const rem = carryOverOnExit();
           return {
             summary: null,
-            attempts: transportAttempts,
+            attempts: attempt,
             aborted: true,
             overflowRejected: false,
             errorCode: "compaction_interrupted",
@@ -1466,7 +1501,7 @@ async function* runInBandSummarize(args: {
       const rem = carryOverOnExit();
       return {
         summary: null,
-        attempts: transportAttempts,
+        attempts: attempt,
         aborted: false,
         overflowRejected: false,
         ...(lastErrorCode !== undefined ? { errorCode: lastErrorCode } : {}),
@@ -1479,7 +1514,7 @@ async function* runInBandSummarize(args: {
       const rem = carryOverOnExit();
       return {
         summary: null,
-        attempts: transportAttempts,
+        attempts: attempt,
         aborted: false,
         overflowRejected: isContextOverflowRejection(turnRes),
         ...(turnRes.errorCode !== undefined ? { errorCode: turnRes.errorCode } : {}),
@@ -1493,7 +1528,6 @@ async function* runInBandSummarize(args: {
     hadCommittedReply = true;
     unconsumedOutputs = [];
     imageStripped = false;
-    const roundAttempt = transportAttempts;
 
     const calledTools = turnRes.toolCalls.length > 0;
     if (calledTools) {
@@ -1514,9 +1548,10 @@ async function* runInBandSummarize(args: {
       });
 
       if (args.signal?.aborted) {
+        // The reply counts as a tool round, not as an attempt.
         return {
           summary: null,
-          attempts: roundAttempt,
+          attempts: attempt - 1,
           aborted: true,
           overflowRejected: false,
           errorCode: "compaction_interrupted",
@@ -1528,7 +1563,7 @@ async function* runInBandSummarize(args: {
       if (maybeSummary !== null) {
         return {
           summary: maybeSummary,
-          attempts: roundAttempt,
+          attempts: attempt,
           aborted: false,
           overflowRejected: false,
           remainingCarryOver: unconsumedOutputs,
@@ -1538,7 +1573,7 @@ async function* runInBandSummarize(args: {
       if (!allowRound) {
         return {
           summary: null,
-          attempts: roundAttempt,
+          attempts: attempt,
           aborted: false,
           overflowRejected: false,
           errorCode: "malformed",
@@ -1556,7 +1591,6 @@ async function* runInBandSummarize(args: {
       const reminderRecord = formattedReminder !== "" ? userText(formattedReminder) : undefined;
       if (reminderRecord) await callbacks.writeTrace(reminderRecord);
       nextInput = reminderRecord ? [...toolOutputs, reminderRecord] : [...toolOutputs];
-      transportAttempts = 0;
       continue;
     }
 
@@ -1572,7 +1606,7 @@ async function* runInBandSummarize(args: {
     if (summary !== null) {
       return {
         summary,
-        attempts: roundAttempt,
+        attempts: attempt,
         aborted: false,
         overflowRejected: false,
         remainingCarryOver: [],
@@ -1590,14 +1624,13 @@ async function* runInBandSummarize(args: {
         const reminderRecord = userText(formattedReminder);
         await callbacks.writeTrace(reminderRecord);
         nextInput = [reminderRecord];
-        transportAttempts = 0;
         continue;
       }
     }
 
     return {
       summary: null,
-      attempts: roundAttempt,
+      attempts: attempt,
       aborted: false,
       overflowRejected: false,
       errorCode: "malformed",
@@ -1716,9 +1749,21 @@ async function* runOverflowTrimRetry(args: {
   };
 }
 
+/** The hand-off a `compaction_end` without a summary carries: the text the next context opens with. */
+export function handoffOf(
+  opening: AmspRecord | null,
+  tracePath: string | undefined,
+): CompactionEndDetail["handoff"] {
+  const text = (opening?.payload as { text?: string } | undefined)?.text;
+  if (typeof text !== "string" || text === "") return undefined;
+  return { text, ...(tracePath !== undefined ? { tracePath } : {}) };
+}
+
 async function* commitClosingSpan(args: {
   reason: CompactionReason;
   mode: CompactionMode;
+  /** The closing file, named with the hand-off text on an end that carries an error pair. */
+  tracePath?: string;
   openingMessage: AmspRecord | null;
   carriedTurns: readonly CanonicalTurn[];
   attempt?: number;
@@ -1772,10 +1817,15 @@ async function* commitClosingSpan(args: {
       return yield* abortBeforeEnd();
     }
 
-    const detail = {
+    const handoff =
+      args.errorCode !== undefined || args.errorMessage !== undefined
+        ? handoffOf(args.openingMessage, args.tracePath)
+        : undefined;
+    const detail: CompactionEndDetail = {
       ...(args.attempt !== undefined ? { attempt: args.attempt } : {}),
       ...(args.errorCode !== undefined ? { errorCode: args.errorCode } : {}),
       ...(args.errorMessage !== undefined ? { errorMessage: args.errorMessage } : {}),
+      ...(handoff !== undefined ? { handoff } : {}),
     };
 
     if (callbacks.commitCompactionEndStrict) {
@@ -1913,10 +1963,18 @@ async function* finalizeOpenedContext(args: {
     // Pure fallback hand-off with no retained turns or restored working state: delegate to
     // `callbacks.buildLegacyHandoff`, then size against the actual destination limits.
     const legacyOpening = ensureHarnessSender(
-      await callbacks.buildLegacyHandoff(opts.rawHandoffTemplate, opts.closingTracePath, {
-        ...(args.errorCode !== undefined ? { errorCode: args.errorCode } : {}),
-        ...(args.errorMessage !== undefined ? { errorMessage: args.errorMessage } : {}),
-      }),
+      await callbacks.buildLegacyHandoff(
+        opts.rawHandoffTemplate,
+        opts.closingTracePath,
+        compactionEnd({
+          reason,
+          mode: effectiveMode,
+          status: "completed",
+          ...(args.summarizeAttempts !== undefined ? { attempt: args.summarizeAttempts } : {}),
+          ...(args.errorCode !== undefined ? { errorCode: args.errorCode } : {}),
+          ...(args.errorMessage !== undefined ? { errorMessage: args.errorMessage } : {}),
+        }),
+      ),
     );
     const legacyTotal = estimateFirstRequestTotalTokens({
       targetBaseTokens,
@@ -2096,6 +2154,7 @@ async function* finalizeOpenedContext(args: {
   const commitRes = yield* commitClosingSpan({
     reason,
     mode: effectiveMode,
+    ...(opts.closingTracePath !== undefined ? { tracePath: opts.closingTracePath } : {}),
     openingMessage: finalOpening,
     carriedTurns: finalCarriedTurns,
     ...(args.summarizeAttempts !== undefined ? { attempt: args.summarizeAttempts } : {}),

@@ -24,7 +24,11 @@
  * Pure, so the rail and its tests read the same rule: the dialog hands in what it has read and
  * the contributions it was booted with.
  */
-import type { IconRef, PluginConfigEntry, PluginItem } from "@prismshadow/penguin-server/api";
+import type {
+  IconRef,
+  PluginConfigEntry,
+  PluginItem,
+} from "@prismshadow/penguin-library-plugin/types";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
 import { apiUrl, localizedText } from "@prismshadow/penguin-web/internal";
 import type { ContributedSettingsKey } from "@prismshadow/penguin-web/internal";

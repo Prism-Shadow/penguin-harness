@@ -1,12 +1,13 @@
 /**
- * 对话框: Modal, ConfirmModal in both tones, PagedDialog (a page longer than the dialog, with its
+ * 对话框: Modal, ConfirmModal in both tones and busy with a live Cancel (then its
+ * 「正在完成…」 words), PagedDialog (a page longer than the dialog, with its
  * foot), Drawer, Sheet, the Lightbox and the
  * CommandPalette, each opened from a button (the lightbox from its thumbnail) and closed as the app
  * closes it. The palette's actions open the board's other dialogs, the way an app action opens its
  * own overlay once the palette has gone. Last, the UnfoldSurface: three folders in a short scroll
  * area, each unfolding in place from its icon, its apps travelling out of the previews.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AppIconShape,
   Button,
@@ -127,6 +128,14 @@ export function DialogsBoard() {
   const [modal, setModal] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [saveConfirm, setSaveConfirm] = useState(false);
+  /** The busy confirmation: closed, cancellable, or past the point where it can stop. */
+  const [busyConfirm, setBusyConfirm] = useState<"closed" | "cancellable" | "finishing">("closed");
+  // The update reaches the point where it can no longer stop a few seconds in.
+  useEffect(() => {
+    if (busyConfirm !== "cancellable") return;
+    const timer = setTimeout(() => setBusyConfirm("finishing"), 4000);
+    return () => clearTimeout(timer);
+  }, [busyConfirm]);
   const [paged, setPaged] = useState(false);
   const [page, setPage] = useState<Page>("general");
   const [drawer, setDrawer] = useState(false);
@@ -190,6 +199,7 @@ export function DialogsBoard() {
             {t.openConfirm}
           </Button>
           <Button onClick={() => setSaveConfirm(true)}>{t.openSaveConfirm}</Button>
+          <Button onClick={() => setBusyConfirm("cancellable")}>{t.openBusyConfirm}</Button>
         </div>
         <ConfirmModal
           open={confirm}
@@ -211,6 +221,23 @@ export function DialogsBoard() {
           onConfirm={() => setSaveConfirm(false)}
         >
           {t.saveConfirmBody}
+        </ConfirmModal>
+        <ConfirmModal
+          open={busyConfirm !== "closed"}
+          title={t.busyConfirmTitle}
+          tone="primary"
+          confirmLabel={t.busyConfirmLabel}
+          cancelLabel={t.cancel}
+          busy
+          busyCancel={
+            busyConfirm === "finishing"
+              ? { label: t.finishing }
+              : { label: t.cancel, onCancel: () => setBusyConfirm("closed") }
+          }
+          onClose={() => setBusyConfirm("closed")}
+          onConfirm={() => undefined}
+        >
+          {t.busyConfirmBody}
         </ConfirmModal>
       </BoardGroup>
       <BoardGroup title={t.paged}>

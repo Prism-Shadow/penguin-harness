@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-trace",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "description": "The traces domain: the TraceIndexStore mechanism and its reading interfaces, and the trace-index repo. A library package - the server imports it; nothing here imports the server. Its web half (./web, the trace panel and its dock panel) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
@@ -38,6 +38,10 @@
     "./trace": {
       "types": "./dist/trace.d.ts",
       "import": "./dist/trace.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
     },
     "./ports": {
       "types": "./dist/ports.d.ts",
@@ -119,6 +123,10 @@
       "types": "./dist/session-history.d.ts",
       "import": "./dist/session-history.js"
     },
+    "./stream-image": {
+      "types": "./dist/stream-image.d.ts",
+      "import": "./dist/stream-image.js"
+    },
     "./history-lines": {
       "types": "./dist/history-lines.d.ts",
       "import": "./dist/history-lines.js"
@@ -138,14 +146,16 @@
     "build": "tsup"
   },
   "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
-    "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
-    "hono": "^4.13.11",
+    "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
+    "hono": "^4.13.24",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0"

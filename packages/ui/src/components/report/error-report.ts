@@ -38,15 +38,16 @@ const INSTALL_LABEL: Readonly<Record<InstallKind, string>> = {
 };
 
 /**
- * How the server a window talks to was installed: a build from a source checkout says so
- * whatever started it; otherwise the desktop shell's server, or a server started by hand.
+ * How the PenguinHarness a window runs is installed: a build from a source checkout says so
+ * wherever it is shown; otherwise the desktop app when the report comes from the desktop shell's
+ * own window (`desktopShell`), a server otherwise.
  */
-export function installKindOf(server: {
+export function installKindOf(env: {
   channel: "release" | "source";
-  desktopMode: boolean;
+  desktopShell: boolean;
 }): InstallKind {
-  if (server.channel === "source") return "source";
-  return server.desktopMode ? "desktop" : "server";
+  if (env.channel === "source") return "source";
+  return env.desktopShell ? "desktop" : "server";
 }
 
 const PLATFORM_NAME: Readonly<Record<string, string>> = {

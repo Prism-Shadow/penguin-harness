@@ -923,18 +923,24 @@ export function materializeShard(
         idx === 0 && carriedUserInputs.length > 0
           ? [...carriedUserInputs, ...raw.userInputs]
           : [...raw.userInputs];
-      const toolOutputs: AmspRecord[] = raw.toolCallIds.map((callId) => {
+      // The order the live engine sends a turn's outputs in: those the tools wrote, in call
+      // order (tools finish in any order), then the placeholders of the calls that have none.
+      const persistedOutputs: AmspRecord[] = [];
+      const placeholders: AmspRecord[] = [];
+      for (const callId of raw.toolCallIds) {
         const persisted = raw.toolOutputs.get(callId);
-        if (persisted !== undefined) return persisted;
+        if (persisted !== undefined) {
+          persistedOutputs.push(persisted);
+          continue;
+        }
         const placeholderText = raw.abortedAfter
           ? USER_ABORT_TOOL_PLACEHOLDER
           : PROCESS_EXIT_TOOL_PLACEHOLDER;
-        return toolCallOutput({
-          toolCallId: callId,
-          output: placeholderText,
-          status: "aborted",
-        }) as CompleteModelMessage;
-      });
+        placeholders.push(
+          toolCallOutput({ toolCallId: callId, output: placeholderText, status: "aborted" }),
+        );
+      }
+      const toolOutputs = [...persistedOutputs, ...placeholders];
       return {
         shardFilename: opts.shardFilename,
         ordinal: idx,

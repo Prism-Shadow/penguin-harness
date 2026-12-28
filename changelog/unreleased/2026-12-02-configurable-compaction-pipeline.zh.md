@@ -13,7 +13,7 @@
 ## 两层策略与严格写入 / 宽容读取
 
 - 在 `@prismshadow/penguin-core` 中新增覆盖 `.project_config.toml`（`[compaction]`）与 `agent_state/system_config.yaml`（`compaction`）的扁平压缩策略解析，每个字段与子字段按「Agent 覆盖 > Project 默认 > 内置模型感知默认值」独立生效。
-- 新增模型感知自动阈值（`max_context_length: "auto"`）、`post_turn_ratio`、`max_session_turns`、`max_consecutive_failures`、`prune_tool_outputs`、`retain_tokens`、`summarize_model` 与 `restore_state`；新建 Project 与 Agent 默认省略 `compaction` 块，并将 `kernel_version` 推进至 `2026-12-02`，使内核更新自动清理未改动过的旧预置块。
+- 新增模型感知自动阈值（`max_context_length: "auto"`）、`post_turn_ratio`、`max_session_turns`、`max_consecutive_failures`、`prune_tool_outputs`、`retain_tokens`、`summarize_model` 与 `restore_state`；新建 Project 与 Agent 默认省略 `compaction` 块，并将 `kernel_version` 推进至 `2026-12-28`，使内核更新自动清理未改动过的旧预置块。
 - 写入路径（`penguin config compaction set`、`PUT /api/projects/:projectId/compaction`、Agent 配置 `PUT`）执行严格校验（返回 `400` / 退出码 `1`）；运行时读取、`show` 与 `--dry-run` 执行不回写磁盘的逐字段宽容解析并输出警告。
 
 ## 四阶段流水线、触发钩子与持久化分片轮转

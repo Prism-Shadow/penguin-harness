@@ -11,7 +11,8 @@
  * - `./model-balance`, `./model-modalities`, `./tool-binding-key`, `./tool-model-test`,
  *   `./tool-model-bindings` - the balance reader, the modality probe, the binding-key grammar,
  *   the tool model's connection test and the tool-model bindings module.
- * - `./repos/model-promotions`, `./repos/model-provider-auth-tokens` - the storing components.
+ * - `./repos/model-promotions`, `./repos/model-off-peak`, `./repos/model-provider-auth-tokens` -
+ *   the storing components.
  */
 export type {
   PricingRates,
@@ -25,6 +26,7 @@ export type {
   CredentialInfo,
   ConnectionSourceDto,
   ModelEffectiveConnection,
+  ModelThinkingDto,
   ModelsResponse,
   ModelUpdateEntry,
   ModelsUpdateRequest,
@@ -43,6 +45,8 @@ export type {
   ModelVisionOutcome,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelProtocolDetectRequest,
   ProtocolProbeOutcome,
   ModelProtocolProbeDto,
@@ -59,10 +63,18 @@ export type {
   ModelOAuthStartResult,
   ModelOAuthStatus,
   ModelPromotion,
+  ModelOffPeak,
   ModelProviderAuthToken,
 } from "./model.js";
-export { ModelPromotions, ModelProviderAuthTokens, ModelOAuth } from "./model.js";
+export {
+  ModelPromotions,
+  ModelOffPeakSchedules,
+  ModelProviderAuthTokens,
+  ModelOAuth,
+} from "./model.js";
 export { ModelPromotionsRepo } from "./repos/model-promotions.js";
+export { ModelOffPeakRepo } from "./repos/model-off-peak.js";
+export { offPeakScheduleOf, sameOffPeakSchedule } from "./off-peak-schedule.js";
 export { ModelProviderAuthTokensRepo } from "./repos/model-provider-auth-tokens.js";
 export { ModelBalances, microToDecimal, readBalance } from "./model-balance.js";
 export type { BalanceFigures, ModelBalanceDeps } from "./model-balance.js";
@@ -91,3 +103,5 @@ export type {
  * packages that speak the model plumbing name it from this package.
  */
 export type { UniEvent } from "@prismshadow/mmsp";
+
+export type { CredentialsUpdatedEvent, ToolBindingsChangedEvent } from "./ports.js";

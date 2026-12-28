@@ -24,7 +24,7 @@ import type { Json } from "./json.js";
 import type { IfaceDecl, TableLike } from "./sig.js";
 import { satisfies, tableOf } from "./sig.js";
 import type { Manifest } from "./manifest.js";
-import { ifaceKey, splitSlotKey } from "./manifest.js";
+import { formatIfaceKey, ifaceKey, splitSlotKey } from "./manifest.js";
 
 /** A manifest and its children, as the tree is declared. */
 export interface ManifestNode {
@@ -35,6 +35,7 @@ export interface ManifestNode {
 /** What the host publishes: modules with provided interfaces, no manifests of their own. */
 export type Published = Record<string /* module name */, Record<string /* alias */, IfaceDecl>>;
 
+/** Structural wiring or contribution error reported by {@link checkTree}. */
 export type Problem =
   | { path: string; kind: "unresolved"; alias: string; from: string; why: string }
   | { path: string; kind: "mismatch"; alias: string; from: string; method: string; why: string }
@@ -90,12 +91,14 @@ function locate(root: ManifestNode): Located[] {
   return out;
 }
 
+/** Output of {@link checkTree}: all detected wiring problems and the resolved per-module `provides` table. */
 export interface CheckResult {
   problems: Problem[];
   /** Module name → its provided interfaces by alias (the tree's own plus the published). */
   provides: Record<string, Record<string, IfaceDecl>>;
 }
 
+/** Statically validates a {@link ManifestNode} tree's requirements, interface signatures, exports, and slot contributions before booting. */
 export function checkTree(
   root: ManifestNode,
   table: TableLike,
@@ -281,6 +284,7 @@ export function inlineRefs(def: Json, types: Record<string, Json>, stack: string
   return def;
 }
 
+/** Formats a {@link Problem} from {@link checkTree} into a human-readable diagnostic line. */
 export function describeProblem(p: Problem): string {
   switch (p.kind) {
     case "unresolved":
@@ -288,7 +292,7 @@ export function describeProblem(p: Problem): string {
     case "mismatch":
       return `${p.path}: requires.${p.alias} from '${p.from}': ${p.method}: ${p.why}`;
     case "unknown-iface":
-      return `${p.path}: '${p.alias}' names interface '${p.ref}', which the table does not carry`;
+      return `${p.path}: '${p.alias}' names interface '${formatIfaceKey(p.ref)}', which the table does not carry`;
     case "no-such-slot":
       return `${p.path}: contributes to '${p.slotKey}', which no visible module declares`;
     case "bad-contribution":
