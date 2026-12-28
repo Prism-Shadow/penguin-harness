@@ -13,6 +13,7 @@
 import {
   effectiveConnection,
   groupKeyReaches,
+  groupKeyShared,
   type EffectiveConnection,
   type ProviderConnectionShape,
 } from "@prismshadow/penguin-core/model-connection";
@@ -22,6 +23,7 @@ import type {
   ProviderConnectionDto,
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-server/api";
+import { isCustomLikeGroup } from "./protocol-types";
 
 /** Every group's stored connection, keyed by provider id (`ModelsResponse.providers`). */
 export type ProviderConnections = Readonly<Record<string, ProviderConnectionDto>>;
@@ -70,6 +72,56 @@ export function groupKeyMissesRow(
   group: ProviderConnectionDto | undefined,
 ): boolean {
   return Boolean(group?.apiKeyMasked) && !groupKeyReaches(ownBaseUrl, group?.baseUrl);
+}
+
+/** Whose key the model dialog saves: the group's, used by all its models, or this model's alone. */
+export type KeyScope = "group" | "model";
+
+/**
+ * Whether a key typed on a model of `provider` with this base URL of its own may be the group's
+ * (core's groupKeyShared): not where the group's key would not reach the model, nor in a custom
+ * or user-defined group with no base URL, whose models each bring their own endpoint.
+ */
+export function keySharedWithGroup(
+  provider: string,
+  ownBaseUrl: string | undefined,
+  group: ProviderConnectionDto | undefined,
+): boolean {
+  return groupKeyShared(ownBaseUrl, group?.baseUrl, {
+    ownEndpoints: isCustomLikeGroup(provider),
+  });
+}
+
+/**
+ * Where a key typed on a model is saved: the group's, unless the group cannot share it with the
+ * model or the reader chose this model only (`picked`). A model that already has a key of its own
+ * starts on that choice, since that is the key on screen.
+ */
+export function keyScopeOf(
+  row: Pick<RowKeyLike, "provider" | "baseUrl" | "credential">,
+  group: ProviderConnectionDto | undefined,
+  picked: KeyScope | null,
+): KeyScope {
+  if (!keySharedWithGroup(row.provider, row.baseUrl, group)) return "model";
+  return picked ?? (row.credential?.apiKeyMasked ? "model" : "group");
+}
+
+/**
+ * A dialog's row with a key typed for the whole group, as the save writes it: the key goes into
+ * the group's connection, and the row keeps none of its own, so it uses the group's from then on.
+ * Any other row comes back as it is, with no group update.
+ */
+export function splitGroupKey<R extends RowKeyLike & { keyScope?: KeyScope | undefined }>(
+  row: R,
+  group: ProviderConnectionDto | undefined,
+): { row: R; update?: ProviderConnectionUpdate } {
+  const apiKey = row.apiKeyInput.trim();
+  if (apiKey === "" || row.keyScope !== "group") return { row };
+  if (!keySharedWithGroup(row.provider, row.baseUrl, group)) return { row };
+  return {
+    row: { ...row, apiKeyInput: "", clearApiKey: Boolean(row.credential?.apiKeyMasked) },
+    update: { apiKey },
+  };
 }
 
 /**

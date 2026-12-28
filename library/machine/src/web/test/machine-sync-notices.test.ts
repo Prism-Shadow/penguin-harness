@@ -23,6 +23,9 @@
  *   it closed for the same refusals.
  * - Given another refused model, or the same model refused for another reason, it comes back; a
  *   refusal that went away does not bring it back, and another Project's list is its own.
+ *
+ * The notice of the models that keep a key of their own on the machine, kept the same way: closed
+ * over the models it lists, and back when another model keeps one.
  */
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +33,7 @@ import type { UiPrefs } from "@prismshadow/penguin-server/api";
 import type {
   MachineEnvOnly,
   MachineInfo,
+  MachineOwnKey,
   MachineSkippedModel,
 } from "@prismshadow/penguin-library-machine/contract";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -76,6 +80,7 @@ const machine = (
   id: string,
   envOnly: MachineEnvOnly[],
   skipped: MachineSkippedModel[] = [HAND_ADDED],
+  ownKeys: MachineOwnKey[] = [],
 ): MachineInfo => ({
   id,
   alias: id.replace(/^ssh:/, ""),
@@ -93,6 +98,7 @@ const machine = (
     ok: true,
     envOnly,
     skipped,
+    ownKeys,
   },
 });
 
@@ -301,5 +307,29 @@ describe("the skipped-models notice", () => {
       ...closed,
       "machine-skipped:ssh:gpu-a100:p2": "p2/minimax/MiniMax-M3.1-Flash:model_not_addable:built-in",
     });
+  });
+});
+
+describe("the notice of models with a key of their own on the machine", () => {
+  const PRO: MachineOwnKey = { projectId: "p1", provider: "deepseek", modelId: "deepseek-v4-pro" };
+  const shown = () => document.querySelector("[data-own-keys]") !== null;
+
+  it("closes over the models it lists, and comes back when another keeps a key", async () => {
+    const srv = server({});
+    await page(machine("ssh:gpu-a100", [], [], [PRO]));
+    await waitFor(shown);
+    expect(document.querySelector("[data-own-keys]")?.textContent).toBe("deepseek/deepseek-v4-pro");
+    await click(crossOf("[data-own-keys]"));
+    expect(shown()).toBe(false);
+    await waitFor(() => srv.writes().length === 1);
+
+    await unmountAll();
+    const again = await page(machine("ssh:gpu-a100", [OPENAI], [], [PRO]));
+    await waitFor(again.notice);
+    expect(shown()).toBe(false);
+
+    await unmountAll();
+    await page(machine("ssh:gpu-a100", [], [], [PRO, { ...PRO, modelId: "deepseek-flash" }]));
+    await waitFor(shown);
   });
 });

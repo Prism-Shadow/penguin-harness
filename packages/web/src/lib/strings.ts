@@ -403,6 +403,9 @@ export const zh = {
         skippedModel: (model: string, reason: string) => `${model}：${reason}`,
         /** Why a built-in model of this server was refused: the machine's build does not list it yet. */
         notInMachineBuild: "这台机器的版本还没有这个内置模型；请先更新这台机器，再同步配置。",
+        /** The models that go on using a key of their own over there, whatever key is set here. */
+        ownKeysTitle: "这些模型在这台机器上使用自己的密钥，不使用这里设置的密钥：",
+        ownKeysHint: "如需改用这里的密钥，请在那台机器的模型页清除它们自己的密钥。",
       },
       /**
        * The one sentence under the toolbar while some of its verbs wait: why, said plainly. The
@@ -2763,7 +2766,7 @@ export const zh = {
     restoreDefaultsTitle: "恢复默认模型设置",
     /** The confirmation's body: what is kept, what is reset and deleted, and that it is final. */
     restoreDefaultsBody:
-      "只保留 API key，其他模型设置全部恢复为内置默认，你添加的模型和分组都会被删除。此操作不可撤销。",
+      "保留 API key，其他模型设置全部恢复为内置默认。非内置的模型和分组会连同它们的 key 一起删除；只有不会让其他已可用的模型改用它时，这样的 key 才会留作所属内置分组的密钥。此操作不可撤销。",
     restoredDefaults: "已恢复默认模型设置",
     /**
      * The header's "Create with AI" entry: the dialog's title and lead, the prompt box's
@@ -3016,6 +3019,18 @@ export const zh = {
     apiKeyEnterHint: "请填写 API key",
     /** The API key placeholder where a blank key is called without one: an open MMSP server or a vLLM server, with no stored key, group key or set variable. */
     apiKeyKeylessHint: "留空则不使用 API key",
+    /** Before the choice of whose key a typed one is saved as, under the model dialog's key field. */
+    keyScope: "用于",
+    keyScopeGroup: (group: string): string => `${group} 的所有模型`,
+    keyScopeModel: "仅此模型",
+    /** In that line's place where the key can only be the model's: it is not sent to the group's endpoint. */
+    keyThisModelOnly: "仅用于此模型",
+    /** After the choice, once a key is typed for a group that holds one (`mask`). */
+    keyReplacesGroup: (mask: string): string => `替换 ${mask}`,
+    /** The group's other models a new group key switches: off an environment variable, or off no key. */
+    keyReplacesEnv: (n: number, variable: string): string => `另 ${n} 个模型不再使用 ${variable}`,
+    keyReplacesNone: (n: number): string => `另 ${n} 个现在不用 key 的模型也会发送它`,
+    keyOthersKeepOwn: (n: number): string => `${n} 个模型仍用自己的 key`,
     keyConfigured: "已配置 key",
     clearApiKey: "清除已存 API key",
     baseUrl: "自定义 base URL",

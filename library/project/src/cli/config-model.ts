@@ -3,7 +3,7 @@
  * connection), default, vision, list, remove — the parts of the command that reach the config
  * file through core's model/group operations.
  */
-import type { Command } from "commander";
+import { type Command, Option } from "commander";
 import {
   DEFAULT_PROJECT_ID,
   type ModelPricing,
@@ -31,8 +31,12 @@ import type { ConfigMessages } from "./config.messages.js";
 import { resolveProjectRoot } from "@prismshadow/penguin-library-cli/root-option";
 import {
   type ConnectionFlags,
+  API_KEY_SCOPES,
+  type ApiKeyScope,
   addGroupConnection,
+  apiKeyScopeFor,
   connectionPatch,
+  groupKeySwitchLines,
   refuse,
   removeGroupConnection,
 } from "./config-group.js";
@@ -63,6 +67,9 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
     .requiredOption("--provider <group>", t.config.addProvider)
     .option("--api-key <key>", t.config.addApiKey)
     .option("--clear-api-key", t.config.addClearApiKey)
+    .addOption(
+      new Option("--api-key-scope <scope>", t.config.addApiKeyScope).choices(API_KEY_SCOPES),
+    )
     .option("--base-url <url>", t.config.addBaseUrl)
     .option("--clear-base-url", t.config.addClearBaseUrl)
     .option("--client-type <type>", t.config.addClientType)
@@ -177,6 +184,32 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
       if (opts.priceCacheRead !== undefined) pricing.cache_read = opts.priceCacheRead;
       if (opts.priceCacheWrite !== undefined) pricing.cache_write = opts.priceCacheWrite;
       if (opts.priceOutput !== undefined) pricing.output = opts.priceOutput;
+      // A key given for one model is stored on its group, so the group's other models need none
+      // of their own (config-group.ts's apiKeyScopeFor says when it stays on this one).
+      const typedKey = typeof patch.api_key === "string" ? patch.api_key : undefined;
+      if (opts.apiKeyScope !== undefined && typedKey === undefined) {
+        refuse(t, t.apiKeyScopeWithoutKey());
+        return;
+      }
+      const keyScope =
+        typedKey === undefined
+          ? undefined
+          : apiKeyScopeFor(opts.apiKeyScope as ApiKeyScope | undefined, {
+              provider,
+              apiKey: typedKey,
+              row: getModel(before, ref),
+              baseUrl: patch.base_url,
+              group: before.providers?.[provider],
+            });
+      if (keyScope === "unreachable") {
+        refuse(t, t.apiKeyScopeUnreachable(formatModelRef(ref), provider));
+        return;
+      }
+      if (keyScope === "provider") {
+        await setProviderConnection(root, opts.projectId, provider, { api_key: typedKey! });
+      }
+      // On the group, the model follows it: a key of its own goes.
+      const ownKey = keyScope === "provider" ? null : patch.api_key;
       const cfg = await addModel(
         root,
         opts.projectId,
@@ -189,7 +222,7 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
           ...(opts.vision !== undefined ? { vision: opts.vision } : {}),
           ...(opts.fastMode !== undefined ? { fast_mode: opts.fastMode } : {}),
           ...(Object.keys(pricing).length > 0 ? { pricing } : {}),
-          ...(patch.api_key !== undefined ? { api_key: patch.api_key } : {}),
+          ...(ownKey !== undefined ? { api_key: ownKey } : {}),
           ...(patch.base_url !== undefined ? { base_url: patch.base_url } : {}),
         },
         { setDefault: Boolean(opts.setDefault) },
@@ -199,6 +232,16 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
         ? t.modelUpdated(formatModelRef(ref), defaultRef)
         : t.modelAdded(formatModelRef(ref), defaultRef);
       process.stdout.write(`${line}\n`);
+      if (keyScope === "provider") {
+        for (const line of [
+          t.apiKeyOnProvider(provider),
+          ...groupKeySwitchLines(before, cfg, provider, modelId, t),
+        ]) {
+          process.stdout.write(`${line}\n`);
+        }
+      } else if (keyScope === "model") {
+        process.stdout.write(`${t.apiKeyOnModel(formatModelRef(ref))}\n`);
+      }
       // Fast mode on a model whose MMSP client cannot carry it makes every session
       // request fail. The Web dialog does not offer the switch there at all, so this flag is
       // the remaining way into that state: warn rather than silently write a config that only

@@ -4,6 +4,11 @@
  * auth — and drives `syncModelsToMachine` over a listening socket, so what lands is read back
  * through the app's own config. The sync's logic against a scripted machine stays with the
  * machines domain, in library/machine/test/machines-models-sync.test.ts.
+ *
+ * Given a key an earlier sync wrote on the machine's model, when it is replaced here by one for
+ * the whole group, then the machine's copy goes and the model runs on the new key there too. A
+ * key typed on the machine, or one this server no longer knows it wrote (after a restart), stays,
+ * and the sync names its model.
  */
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,7 +17,7 @@ import { serve } from "@hono/node-server";
 import type { ModelEntry } from "@prismshadow/penguin-core";
 import type { ModelsResponse, ModelsUpdateRequest } from "../src/api/types.js";
 import { syncModelsToMachine } from "@prismshadow/penguin-library-machine/models-sync";
-import type { LocalModels } from "@prismshadow/penguin-library-machine/models-sync";
+import type { LocalModels, SentKeys } from "@prismshadow/penguin-library-machine/models-sync";
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { machineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
@@ -115,6 +120,7 @@ describe("syncModelsToMachine, against a running server", () => {
         created: [],
         refused: [],
         skipped: [],
+        ownKeys: [],
       });
 
       const config = await machine.deps.projectConfigService.loadConfig("default_project");
@@ -155,6 +161,81 @@ describe("syncModelsToMachine, against a running server", () => {
         provider: "openrouter",
         model_id: "acme/hand-added",
       });
+    } finally {
+      server.close();
+      await machine.cleanup();
+    }
+  });
+
+  it("clears its own copy of a key replaced for the whole group, and keeps and names every other key", async () => {
+    const machine = await createTestApp();
+    const { server, port } = await listening(machine.app.fetch);
+    const service = machine.deps.projectConfigService;
+    const ids = ["deepseek-flash", "deepseek-v4-pro", "deepseek-search"] as const;
+    const rows = (...keys: (string | undefined)[]): ModelEntry[] =>
+      ids.map((model_id, i) => ({
+        provider: "deepseek",
+        model_id,
+        ...(keys[i] !== undefined ? { api_key: keys[i] } : {}),
+      }));
+    const keysThere = async () => {
+      const { models } = await service.loadConfig("keyed_project");
+      return ids.map((id) => models.find((m) => m.model_id === id)?.api_key);
+    };
+    try {
+      const login = await post(port, "/api/auth/login", {
+        userId: "admin",
+        password: machine.adminPassword,
+      });
+      const cookie = login.setCookie.map((line) => line.split(";")[0]?.trim() ?? "").join("; ");
+      const sync = (local: LocalModels, sentKeys: SentKeys) =>
+        syncModelsToMachine({
+          api: machineApi(new http.Agent(), port, cookie),
+          projects: ["keyed_project"],
+          loadLocal: async () => local,
+          sentKeys,
+        });
+      const old = { models: rows("sk-old-0123456789", "sk-old-0123456789") };
+      const replaced = {
+        models: rows(),
+        providers: { deepseek: { api_key: "sk-new-9876543210" } },
+      };
+      const named = (...modelIds: string[]) => ({
+        kind: "synced",
+        ownKeys: modelIds.map((modelId) => ({
+          projectId: "keyed_project",
+          provider: "deepseek",
+          modelId,
+        })),
+      });
+
+      const sent: SentKeys = new Map();
+      expect(await sync(old, sent)).toMatchObject(named());
+      expect(await keysThere()).toEqual(["sk-old-0123456789", "sk-old-0123456789", undefined]);
+      // Someone on the machine types the same old key again on one model, and another on a model
+      // that had none: both are theirs now.
+      const { models } = await service.getModels("keyed_project");
+      await service.updateModels("keyed_project", {
+        models: models.map(({ provider, modelId }) => ({
+          provider,
+          modelId,
+          ...(modelId === "deepseek-v4-pro" ? { apiKey: "sk-old-0123456789" } : {}),
+          ...(modelId === "deepseek-search" ? { apiKey: "sk-typed-there-01" } : {}),
+        })),
+      });
+      expect(await sync(replaced, sent)).toMatchObject(named("deepseek-v4-pro", "deepseek-search"));
+      expect(await keysThere()).toEqual([undefined, "sk-old-0123456789", "sk-typed-there-01"]);
+      const { providers } = await service.loadConfig("keyed_project");
+      expect(providers?.deepseek?.api_key).toBe("sk-new-9876543210");
+
+      // This server restarted between the two syncs: nothing says the copy is its own.
+      await sync(old, new Map());
+      expect(await sync(replaced, new Map())).toMatchObject(named(...ids));
+      expect(await keysThere()).toEqual([
+        "sk-old-0123456789",
+        "sk-old-0123456789",
+        "sk-typed-there-01",
+      ]);
     } finally {
       server.close();
       await machine.cleanup();
@@ -288,6 +369,7 @@ describe("syncModelsToMachine, against a running server", () => {
         created: ["field_work"],
         refused: [],
         skipped: [],
+        ownKeys: [],
       });
 
       const listed = await machine.deps.projectService.listProjects("admin");

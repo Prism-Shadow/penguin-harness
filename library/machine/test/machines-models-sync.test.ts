@@ -8,6 +8,9 @@
  * credential with `sk-1…abcd`. Neither failure says anything at the time; both are found
  * later, by the machine, as an auth error.
  *
+ * A key that moved here from a model to its group leaves the copy on the machine's model too. One
+ * the machine reports with nothing readable (`***`) proves nothing and stays.
+ *
  * The groups' connections (`[providers.<id>]`) travel in the same PUT: our values, keys in
  * plaintext, merged into theirs per field — a field we do not hold is left alone there. The
  * tool-model bindings (`[tools]`) travel in it too, as a whole table: the machine's follow ours.
@@ -120,6 +123,41 @@ describe("planModelSync", () => {
     expect(plan.models[0]?.baseUrl).toBe("https://gw.example");
   });
 
+  it("clears the copy a machine's model keeps of the key our group now holds, and no other key", () => {
+    const row = (modelId: string, apiKeyMasked: string, baseUrl?: string) => ({
+      provider: "deepseek",
+      modelId,
+      isDefault: false,
+      credential: { apiKeyMasked, ...(baseUrl !== undefined ? { baseUrl } : {}) },
+      effective: followsNothing,
+    });
+    const plan = planModelSync(
+      {
+        models: ["copy", "other", "elsewhere"].map((model_id) =>
+          local({ model_id, api_key: undefined }),
+        ),
+        providers: { deepseek: { api_key: "sk-local-0123456789" } },
+      },
+      remoteTable({
+        models: [
+          row("copy", "sk-l…6789"),
+          row("other", "sk-t…heir"),
+          row("elsewhere", "sk-l…6789", "https://elsewhere.example/v1"),
+        ],
+      }),
+    );
+    expect(plan.models.filter((m) => m.clearApiKey).map((m) => m.modelId)).toEqual(["copy"]);
+
+    const short = planModelSync(
+      {
+        models: [local({ model_id: "copy", api_key: undefined })],
+        providers: { deepseek: { api_key: "short" } },
+      },
+      remoteTable({ models: [row("copy", "***")] }),
+    );
+    expect(short.models[0]).not.toHaveProperty("clearApiKey");
+  });
+
   it("points the machine's default at ours, even when it already had one", () => {
     const mine: LocalModels = {
       models: [local()],
@@ -215,6 +253,7 @@ describe("syncModelsToMachine, against a scripted machine", () => {
         { projectId: "alice-lab", detail: expect.stringContaining("refused to create alice-lab") },
       ],
       skipped: [],
+      ownKeys: [],
     });
     expect(machine.puts.map((p) => p.path)).toEqual(["/api/projects/default_project/models"]);
   });

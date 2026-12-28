@@ -72,6 +72,7 @@ import {
   api,
   dismissNotice,
   envOnlyNoticeId,
+  ownKeysNoticeId,
   skippedNoticeId,
   useNoticeDismissed,
   formatDateTime,
@@ -93,6 +94,7 @@ import {
   machineFacts,
   machineToolbar,
   reconnectView,
+  ownKeyItems,
   skippedItems,
   type CheckLine,
   type ConfigSyncView,
@@ -156,6 +158,10 @@ export interface MachineDetailBodyProps {
   skippedDismissed?: boolean | null;
   /** Closes that notice; without it the notice has no close cross. */
   onDismissSkipped?: () => void;
+  /** The same for the "models with a key of their own" notice, over the models it lists. */
+  ownKeysDismissed?: boolean | null;
+  /** Closes that notice; without it the notice has no close cross. */
+  onDismissOwnKeys?: () => void;
   /**
    * Asks the page for a verb. The page may answer with the request's promise (the reconnect's
    * Retry does), which rejects when the server refused it.
@@ -415,10 +421,11 @@ function ReconnectFailure({
 
 /**
  * The last config sync: one quiet line — a check, or the danger cross on a failure, beside the
- * words — and, when the sync left anything behind, attention notices saying what and why, both
+ * words — and, when the sync left anything behind, attention notices saying what and why, each
  * the shared notice the person may close (as the initial-password banner can be): the model keys
- * only this server's environment holds, back when another such key appears, and the models the
- * machine would not take, back when another model is refused or one is refused for another reason.
+ * only this server's environment holds, back when another such key appears; the models the
+ * machine would not take, back when another model is refused or one is refused for another reason;
+ * and the models that go on using a key of their own over there, back when there is another.
  */
 function ConfigSync({
   view,
@@ -427,6 +434,8 @@ function ConfigSync({
   onDismissEnvOnly,
   skippedDismissed = false,
   onDismissSkipped,
+  ownKeysDismissed = false,
+  onDismissOwnKeys,
 }: {
   view: ConfigSyncView;
   /** What a failed sync's report holds; null when it went through. */
@@ -435,6 +444,8 @@ function ConfigSync({
   onDismissEnvOnly?: () => void;
   skippedDismissed?: boolean | null;
   onDismissSkipped?: () => void;
+  ownKeysDismissed?: boolean | null;
+  onDismissOwnKeys?: () => void;
 }) {
   const c = S.machines.detail.configSync;
   return (
@@ -475,6 +486,21 @@ function ConfigSync({
           </ul>
         </Notice>
       )}
+      {view.ownKeys.length > 0 && ownKeysDismissed === false && (
+        <Notice
+          tone="attention"
+          className="mt-3"
+          title={c.ownKeysTitle}
+          {...(onDismissOwnKeys !== undefined ? { dismiss: { onClick: onDismissOwnKeys } } : {})}
+        >
+          <ul data-own-keys="" className="mt-1 list-disc space-y-1 pl-5 break-words">
+            {view.ownKeys.map((model) => (
+              <li key={model}>{model}</li>
+            ))}
+          </ul>
+          <p className="mt-1">{c.ownKeysHint}</p>
+        </Notice>
+      )}
     </>
   );
 }
@@ -493,6 +519,8 @@ export function MachineDetailBody({
   onDismissEnvOnly,
   skippedDismissed = false,
   onDismissSkipped,
+  ownKeysDismissed = false,
+  onDismissOwnKeys,
   onAct,
 }: MachineDetailBodyProps) {
   const m = S.machines;
@@ -548,6 +576,8 @@ export function MachineDetailBody({
                 {...(onDismissEnvOnly !== undefined ? { onDismissEnvOnly } : {})}
                 skippedDismissed={skippedDismissed}
                 {...(onDismissSkipped !== undefined ? { onDismissSkipped } : {})}
+                ownKeysDismissed={ownKeysDismissed}
+                {...(onDismissOwnKeys !== undefined ? { onDismissOwnKeys } : {})}
               />
             )}
           </div>
@@ -717,14 +747,17 @@ export function MachineDetailDialog({
   const { alias, local } = body.machine;
   const [host, setHost] = useState<SshHostResponse | null>(null);
   // The "keys from this server's environment" notice, closed per account and per machine over
-  // the keys it names, and the "models not synced" one, per account, machine and Project over
-  // the refusals it lists (lib/notice-dismissals.ts).
+  // the keys it names; the "models not synced" one and the "key of their own" one, per account,
+  // machine and Project over the models they list (lib/notice-dismissals.ts).
   const envOnly = envOnlyItems(body.machine);
   const envOnlyId = envOnlyNoticeId(body.machine.id);
   const envOnlyDismissed = useNoticeDismissed(envOnlyId, envOnly);
   const skipped = skippedItems(body.machine);
   const skippedId = skippedNoticeId(body.machine.id, projectId);
   const skippedDismissed = useNoticeDismissed(skippedId, skipped);
+  const ownKeys = ownKeyItems(body.machine);
+  const ownKeysId = ownKeysNoticeId(body.machine.id, projectId);
+  const ownKeysDismissed = useNoticeDismissed(ownKeysId, ownKeys);
   useEffect(() => {
     setHost(null);
     if (local) return;
@@ -758,6 +791,8 @@ export function MachineDetailDialog({
         onDismissEnvOnly={() => dismissNotice(envOnlyId, envOnly)}
         skippedDismissed={skippedDismissed}
         onDismissSkipped={() => dismissNotice(skippedId, skipped)}
+        ownKeysDismissed={ownKeysDismissed}
+        onDismissOwnKeys={() => dismissNotice(ownKeysId, ownKeys)}
       />
     </Modal>
   );

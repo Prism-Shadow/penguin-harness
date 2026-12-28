@@ -111,6 +111,10 @@
       "types": "./dist/max-output-tokens-migration.d.ts",
       "import": "./dist/max-output-tokens-migration.js"
     },
+    "./provider-key-migration": {
+      "types": "./dist/provider-key-migration.d.ts",
+      "import": "./dist/provider-key-migration.js"
+    },
     "./penguin-go-off-peak-migration": {
       "types": "./dist/penguin-go-off-peak-migration.d.ts",
       "import": "./dist/penguin-go-off-peak-migration.js"

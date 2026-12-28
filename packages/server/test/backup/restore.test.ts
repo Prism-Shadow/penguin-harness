@@ -9,7 +9,7 @@
  *   from Archived chats.
  * - Given the conversations restored twice, the second adds nothing.
  * - Given Replace on a Project that is here, its models are replaced and the key entered here and
- *   its plugin table stay; a default Workspace folder this computer lacks is dropped as a to-do.
+ *   its plugin table stay, a group's key among them when the backup knew none; a default Workspace folder this computer lacks is dropped as a to-do.
  * - Given Replace on an Agent that is here, its conversations and vault stay, and its State before
  *   is kept as a snapshot.
  * - Given an Agent whose Project is not here, or conversations whose Agent is not, they are
@@ -179,7 +179,10 @@ describe("Backup & move: restoring", () => {
     const here = await b.deps.projectConfigService.readRaw(PROJECT);
     await b.deps.projectConfigService.writeRaw(PROJECT, {
       ...here,
-      providers: { deepseek: { api_key: "sk-entered-on-b" } },
+      providers: {
+        deepseek: { api_key: "sk-entered-on-b" },
+        openrouter: { api_key: "sk-openrouter-on-b" },
+      },
       plugins: { shared: { "@acme/tool": "^1.0.0" } },
       default_chat: { workspace: "/no/such/folder/on/this/computer" },
     });
@@ -197,6 +200,8 @@ describe("Backup & move: restoring", () => {
           context_window: 1000,
           base_url: "http://localhost:9/v1",
         },
+        // Its key was its own when A was backed up; B holds one for the whole group.
+        { provider: "openrouter", model_id: "or-1", api_key: "sk-openrouter-on-a" },
       ],
     });
 
@@ -212,6 +217,8 @@ describe("Backup & move: restoring", () => {
     const after = await b.deps.projectConfigService.readRaw(PROJECT);
     expect((after.models as Row[]).map((m) => m.model_id)).toContain("m2");
     expect((after.providers as Record<string, Row>).deepseek?.api_key).toBe("sk-entered-on-b");
+    expect((after.providers as Record<string, Row>).openrouter?.api_key).toBe("sk-openrouter-on-b");
+    expect(JSON.stringify(replaced.result.todo)).not.toContain("openrouter");
     expect(after.plugins).toEqual({ shared: { "@acme/tool": "^1.0.0" } });
     expect((after.default_chat as Row | undefined)?.workspace).toBeUndefined();
     expect(replaced.result.todo).toContainEqual({ kind: "default_workspace", projectId: PROJECT });

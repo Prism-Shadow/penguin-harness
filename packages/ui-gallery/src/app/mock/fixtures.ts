@@ -1596,7 +1596,8 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         status: { state: "running", checkedAt: iso(ago(0, 3)), port: 7364 },
         root: "/home/ubuntu/.penguin/data",
         // The last sync could not carry a key this server reads from its environment, and the
-        // machine would not take one hand-added model: the dialog's two notices.
+        // machine would not take one hand-added model, and one keeps its own key: the dialog's three
+        // notices.
         configSync: {
           at: iso(ago(0, 3)),
           ok: true,
@@ -1626,6 +1627,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
               builtInHere: true,
             },
           ],
+          ownKeys: [{ projectId: IDS.project, provider: "deepseek", modelId: "deepseek-v4-pro" }],
         },
       },
       {

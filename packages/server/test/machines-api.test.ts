@@ -2119,6 +2119,7 @@ describe("machines API", () => {
             },
           ],
           skipped: [],
+          ownKeys: [],
         });
       } finally {
         remote.close();

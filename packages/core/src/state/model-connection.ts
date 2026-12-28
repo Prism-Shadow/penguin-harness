@@ -122,6 +122,21 @@ export function groupKeyReaches(
 }
 
 /**
+ * Whether a key entered for one row may be stored as its group's instead: the group's key reaches
+ * the row (groupKeyReaches), and the group has an endpoint the key belongs to. A group whose rows
+ * each bring their own endpoint (`custom` and user-defined groups, `ownEndpoints`) has one only
+ * with a base URL of its own; every other group has its vendor's.
+ */
+export function groupKeyShared(
+  rowBaseUrl: string | undefined,
+  groupBaseUrl: string | undefined,
+  { ownEndpoints }: { ownEndpoints: boolean },
+): boolean {
+  if (ownEndpoints && !groupBaseUrl?.trim()) return false;
+  return groupKeyReaches(rowBaseUrl, groupBaseUrl);
+}
+
+/**
  * The connection a row is actually used with — the file's values and nothing else: per field,
  * the first non-blank value of
  *

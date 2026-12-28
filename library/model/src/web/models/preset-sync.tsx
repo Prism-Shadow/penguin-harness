@@ -173,7 +173,8 @@ export function RestoreDefaultsConfirm({
 
 /**
  * The body of the "Restore defaults" confirmation: API keys are kept, everything else goes back
- * to the built-in defaults, the user's own models and groups are deleted, and it is final.
+ * to the built-in defaults, the models and groups that are not built in are deleted, when their
+ * keys go with them, and that it is final.
  */
 export function RestoreDefaultsBody() {
   return <p className="text-sm text-gray-700 dark:text-gray-300">{S.models.restoreDefaultsBody}</p>;
