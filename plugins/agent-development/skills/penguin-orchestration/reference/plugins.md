@@ -43,7 +43,7 @@ penguin plugin list --json                    # verify: "modules" with their sta
 - **Ask the user first, naming the source.** The package's install scripts run on the server as the server's user, before anything checks what it is.
 - Write the full package name. A bare name such as `data-analysis` is a stranger's npm package, not the library's plugin.
 - `--overwrite` replaces another version already there (directory or `.tgz` only).
-- Then add it to an Agent as above, unless it holds only server modules: those load at once for the Project.
+- Then add it to an Agent as above, unless it holds only server modules: those load at once for the Project. One that stays at `waits for a restart` may not fit this version: `unsatisfied.reason` in the `--json` answer says so.
 - Without npm on the machine, a link, or a package with dependencies or install scripts, is refused with the reason.
 
 ## Remove
