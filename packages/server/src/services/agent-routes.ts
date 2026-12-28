@@ -127,7 +127,7 @@ export class AgentRoutes {
       agentConfigService,
       access,
       settings: this.settings,
-      now: () => clock.now(),
+      clock,
       mint: mintAgentApiKey,
       approvalModes: APPROVAL_MODES,
     });
@@ -147,7 +147,7 @@ export class AgentRoutes {
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
       sessions: this.sessions,
-      now: () => clock.now(),
+      clock,
       migrateWorkbenches: (dir) => migrateWorkbenches(dir, () => this.engines.current()),
       serializeAgentWorkbenches,
       ensureWorkbenchLinkTarget,

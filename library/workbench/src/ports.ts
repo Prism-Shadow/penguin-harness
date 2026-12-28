@@ -169,19 +169,4 @@ export function userChannelKey(userId: string): string {
   return `user:${userId}`;
 }
 
-/**
- * The server events the workbench service publishes into the Project's members' streams.
- * The server's `ServerEvent` union carries these three members among the rest of the app's;
- * this is the workbench-shaped slice of it, typed locally so the service needs no import
- * from the Project's package.
- */
-export type WorkbenchServerEvent =
-  /** A load of a workbench's files has started (the watcher saw an edit, or a list or reload asked for it). */
-  | { type: "workbench_building"; projectId: string; agentId: string; workbenchId: string }
-  /**
-   * A workbench of the Agent was (re)loaded — its folder changed, a reload was requested, or
-   * a version was restored — or switched on or off, by its own switch or the Agent's.
-   */
-  | { type: "workbench_updated"; projectId: string; agentId: string; workbench: WorkbenchInfo }
-  /** A workbench's folder is gone — removed from the Web App or deleted on disk. */
-  | { type: "workbench_removed"; projectId: string; agentId: string; workbenchId: string };
+export type { WorkbenchServerEvent } from "./api-types.js";
