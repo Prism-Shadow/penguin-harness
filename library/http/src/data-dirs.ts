@@ -180,6 +180,24 @@ function refuseProjectLink(root: string, dir: string, call: string): void {
   }
 }
 
+function serverPaths(root: string, owner: string, id: string, call: string): WorkbenchDataPaths {
+  refuseProjectLink(root, runDir(root), call);
+  refuseProjectLink(root, serverAppDir(root), call);
+  return sharedWorkbenchDirs(serverAppDir(root), path.join(runDir(root), "server"), owner, id);
+}
+
+/** A trusted plugin owns one server-wide namespace, with a separate folder per instance. */
+export function pluginDataPaths(root: string, owner: string, id: string): WorkbenchDataPaths {
+  for (const name of [owner, id]) {
+    if (typeof name !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name) || name.endsWith(".")) {
+      throw new WorkbenchDirError("pluginDataPaths: expected a single owner and instance name");
+    }
+  }
+  const paths = serverPaths(root, owner, id, "pluginDataPaths");
+  for (const dir of Object.values(paths)) ensureDir(root, dir, "pluginDataPaths");
+  return paths;
+}
+
 /**
  * A level's three folders for one workbench, and the trusted base each is made below. Throws for
  * a level that is none of the three, for a shared level of a workbench made in place, and where
@@ -199,9 +217,8 @@ export function levelFolders(
   const { root, projectId, agentId, workbenchId, plugin } = at;
   // The agent and server levels keep their state under `<root>/run`, the server level its data
   // and cache under `<root>/app`; the machine level is outside the data root.
-  if (chosen !== "machine") refuseProjectLink(root, runDir(root), call);
-  if (chosen === "server") refuseProjectLink(root, serverAppDir(root), call);
   if (chosen === "agent") {
+    refuseProjectLink(root, runDir(root), call);
     const agent = agentDir(root, projectId, agentId);
     return {
       paths: {
@@ -220,12 +237,7 @@ export function levelFolders(
   }
   if (chosen === "server") {
     return {
-      paths: sharedWorkbenchDirs(
-        serverAppDir(root),
-        path.join(runDir(root), "server"),
-        plugin,
-        workbenchId,
-      ),
+      paths: serverPaths(root, plugin, workbenchId, call),
       bases: { dataDir: root, cacheDir: root, stateDir: root },
     };
   }

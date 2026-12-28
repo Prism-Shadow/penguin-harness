@@ -169,6 +169,18 @@ describe("a workbench's levels", () => {
     else process.env.PENGUIN_MACHINE_HOME = machineBefore;
   });
 
+  it("lets a plugin allocate its own server folders without an Agent", async () => {
+    const { pluginDataPaths } = await import("@prismshadow/penguin-library-http/data-dirs");
+    const dev = pluginDataPaths(base, "kit", "slides-dev");
+    expect(dev.dataDir).toBe(path.join(base, "app", "data", "kit", "slides-dev"));
+    const release = pluginDataPaths(base, "kit", "slides");
+    for (const key of ["dataDir", "cacheDir", "stateDir"] as const) {
+      expect(dev[key]).not.toBe(release[key]);
+      expect((await fs.stat(dev[key])).isDirectory()).toBe(true);
+    }
+    expect(() => pluginDataPaths(base, "kit", "../slides")).toThrow(WorkbenchDirError);
+  });
+
   it("answer the agent level when none is named, and each level its own folders and base", () => {
     const at = place("voice-kit");
     const root = at.root;
