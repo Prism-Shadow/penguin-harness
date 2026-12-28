@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlas, loadContent } from "../../docs/map/src/atlas";
 import type { Atlas, NodeSummary } from "../../docs/map/src/types";
-import { DOC_KINDS, VERSION_RULE, VERSIONS } from "../src/lib/map/know";
+import { DOC_KINDS, VERSION_RULE, VERSIONS } from "../src/lib/map/tables";
 import { MAP_ITEMS } from "../src/lib/map/items";
 import { RELEASE_RUNS } from "../src/lib/map/release";
 import { arrange, featureGroups, Wiring } from "../src/lib/map/wiring";
@@ -39,7 +39,7 @@ describe("the page of the Harness Map", () => {
       ...Object.values(MAP_ITEMS).flatMap(({ places }) => places ?? []),
       ...RELEASE_RUNS.flatMap(({ steps }) => steps.flat()).filter((id) => !(id in MAP_ITEMS)),
       ...VERSIONS.map(({ id }) => id),
-      ...DOC_KINDS.map(({ id }) => id),
+      ...DOC_KINDS,
       VERSION_RULE,
       ...(atlas.repositories?.groups.flatMap(({ repositories }) => repositories) ?? []),
       ...atlas.guide.flatMap(({ skills }) => skills.flatMap(({ id }) => id ?? [])),
