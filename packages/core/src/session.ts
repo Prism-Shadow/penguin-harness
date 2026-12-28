@@ -74,6 +74,7 @@ import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
 import { reportLabel, tailForReport } from "./environment/tools/background/limits.js";
+import { runTimeText } from "./environment/tools/background/run-time.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
 import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
 import type {
@@ -343,7 +344,9 @@ function backgroundDoneNotice(event: BackgroundTaskDoneEvent, delivery?: "steeri
   const idField = event.kind === "command" ? "process_id" : "subagent_id";
   const verb =
     event.status === "completed" ? "finished" : event.status === "stopped" ? "stopped" : "failed";
-  const detail = event.detail ? ` — ${event.detail}` : "";
+  const ran = event.ranMs === undefined ? "" : `ran ${runTimeText(event.ranMs)}`;
+  const facts = [event.detail, ran].filter(Boolean).join(", ");
+  const detail = facts ? ` — ${facts}` : "";
   const head = `${what} ${verb}: \`${event.label}\` (${idField} ${event.id})${detail}`;
   const report = event.output.trim() ? `${head}\n\n${event.output}` : head;
   // A completed subagent round points at continuing that same session (see subagentReuseHint).
@@ -1739,9 +1742,10 @@ export class Session {
    * Whether this Session is still owed background results: a completion notice not yet
    * delivered, or a command or subagent round still running whose completion will be reported
    * (see EnvironmentInterface.hasReportingBackgroundWork). False means quiescent once no Task
-   * runs: a caller that takes a single final answer has it. Work that never reports — a
-   * command promoted at its yield deadline (a dev server), a round the host started — does
-   * not count. Hosts re-read it on every background-state ping and at every Task's end.
+   * runs: a caller that takes a single final answer has it. A command that only outlived its
+   * window does not count although it reports, since it may be a dev server meant to stay; a
+   * round the host started never reports and does not count either. Hosts re-read it on every
+   * background-state ping and at every Task's end.
    *
    * @internal Not SDK surface: the platform's session manager reads it through its own runtime
    * port (`RuntimeSession.hasOutstandingBackgroundWork`), and the method is stripped from the

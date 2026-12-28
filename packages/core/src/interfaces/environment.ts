@@ -302,6 +302,8 @@ export interface BackgroundTaskDoneEvent {
   status: "completed" | "failed" | "stopped";
   /** One-line terminal detail (exit code / signal / subagent note); empty when there is none. */
   detail: string;
+  /** How long the command or the round ran (ms); absent when nobody measured it (a report recovered from a Trace). */
+  ranMs?: number;
   /** Tail of the yet-undelivered output at settle time (capped by the producer); empty when nothing was pending. */
   output: string;
 }
@@ -601,10 +603,11 @@ export interface EnvironmentInterface {
    */
   hasRunningBackgroundSubagents?(): boolean;
   /**
-   * Whether background work that will report back is still running: a command whose
-   * completion report is armed, or a child whose round in flight reports its completion.
-   * Work that never reports (a command promoted at its yield deadline, such as a dev server;
-   * a host-started child round) does not count. Session.hasOutstandingBackgroundWork reads it.
+   * Whether background work whose report is awaited is still running: a command started or
+   * moved to the background on purpose, or a child whose round in flight reports its
+   * completion. A command that only outlived its window does not count although it reports,
+   * since it may be a server meant to stay; nor does a host-started child round, which never
+   * reports. Session.hasOutstandingBackgroundWork reads it.
    * Optional, like listBackgroundCommands.
    */
   hasReportingBackgroundWork?(): boolean;

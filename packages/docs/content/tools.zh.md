@@ -138,7 +138,7 @@ Trace 不会再存一份这些内容，但会记录展示给模型、Web App 和
 
 ### 命令会话
 
-`exec_command` 先在前台等待。如果命令在 `yield_time_ms` 内没有结束，就转入后台，调用返回目前的输出和一个 `process_id`；此后由 `input_command` 操控。设置 `run_in_background: true` 后，`exec_command` 跳过前台等待：调用立即返回 `process_id`；进程退出时，结果会以一条自动用户消息的形式送达（参见[后台完成回报](#后台完成回报)）。
+`exec_command` 先在前台等待。如果命令在 `yield_time_ms` 内没有结束，就转入后台，调用返回目前的输出和一个 `process_id`；此后由 `input_command` 操控。设置 `run_in_background: true` 后，`exec_command` 跳过前台等待，立即返回 `process_id`。无论哪种方式，进程退出时，结果都会以一条自动用户消息的形式送达（参见[后台完成回报](#后台完成回报)）。
 
 带 `kill: true` 的 `input_command` 可以终止以任一方式启动的会话。进程是真实的操作系统对象，终止就是真的销毁，因此「终止」是访问工具的一个参数，而不是一个独立的工具：
 
@@ -147,7 +147,7 @@ exec_command(cmd)
   ├─ finishes within the foreground window (yield_time_ms, default 60000)
   │        ──► full output (+ an exit-code or signal note when it failed)
   ├─ still running ──► backgrounds, returns output so far + process_id
-  │                  │
+  │                  ├─ on exit: completion report, unless a poll returned the end
   │  input_command(process_id[, chars]) ──► write stdin / send Ctrl-C / poll
   │                  └─ loop until the command exits
   └─ run_in_background: true ──► returns process_id immediately
@@ -155,7 +155,7 @@ exec_command(cmd)
      input_command(process_id, kill: true) ──► SIGTERM the process group (SIGKILL after a grace period)
 ```
 
-正常退出的命令不附加任何注记。非零退出会附加 `[exit code: N]`，因信号终止会附加 `[terminated by signal S]`；两种情况都以 `completed` 结束调用，因为退出状态是命令的结果，不是工具的失败。`fatal` 留给工具自身的失败：超时、spawn 出错、抛出异常。
+10 秒内正常退出的命令不附加任何注记。非零退出会附加 `[exit code: N]`，因信号终止会附加 `[terminated by signal S]`；两种情况都以 `completed` 结束调用，因为退出状态是命令的结果，不是工具的失败。运行满 10 秒后，注记还会写明运行时长，例如 `[exit code: 0 after 1 min 24 s]`。看到命令结束的轮询总会写明退出码。`fatal` 留给工具自身的失败：超时、spawn 出错、抛出异常。
 
 工具参数（显式键）：
 
@@ -164,7 +164,7 @@ exec_command(cmd)
 {
   cmd: string;             // required: the shell command to run (also accepted as `command`; the schema names only `cmd`)
   workdir?: string;        // working directory; defaults to the Workspace root, relative paths resolve against it
-  yield_time_ms?: number;  // foreground wait; default 60000, minimum 250, capped below the tool timeout
+  yield_time_ms?: number;  // foreground wait; default 60000, minimum 250, maximum 119000 (the tool timeout less 1000)
   run_in_background?: boolean; // true = return process_id immediately; completion arrives as a user message
   description: string;     // required while call_description is on: one sentence shown to the user while the call runs, emitted first
 }
@@ -301,11 +301,11 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 
 ### 后台完成回报
 
-用 `run_in_background: true` 启动的任务、前台窗口结束时仍在运行的 `run_subagent`，以及用户在 Web App 中从调用卡片[转入后台](/chat#把工具调用转入后台)的运行中调用，完成时都会以一条**由 harness 注入的用户消息**报告。模型无需轮询。
+用 `run_in_background: true` 启动的任务、前台窗口结束时仍在运行的 `exec_command` 或 `run_subagent`，以及用户在 Web App 中从调用卡片[转入后台](/chat#把工具调用转入后台)的运行中调用，完成时都会以一条**由 harness 注入的用户消息**报告。模型无需轮询。
 
 用户转入后台的调用，会在自己的结果里说明这一点。这条提示告诉模型不要再过问这项工作（不要轮询、不要输入），转去做别的工作或结束本轮。用户把它转入后台，正是为了让模型别再跟进；完成通知会自行送达。
 
-消息以一个 `[background_task_done]` 标记块开头（包含 kind、id、status 和一行细节），随后是执行的内容和输出，上限 4000 字符：命令取尚未送达输出的末尾；子 Agent 则取它最近一次完整回复的结尾。成功完成的子 Agent 的报告末尾附有复用提示：相关的后续工作用 `input_subagent(subagent_id="…", prompt=...)` 交给同一个 Session，以保留它的对话历史；在窗口内跑完的 `run_subagent` 结果、以及看到运行完成的轮询，也附有同样的提示。Web App 把这个块显示为可折叠的通知。消息的 `text` 载荷带有 `sender: "harness"`，在 Trace 中以此与真人输入区分（参见 [AMSP 记录](/amsp-records)）。
+消息以一个 `[background_task_done]` 标记块开头（包含 kind、id、status 和一行细节），随后是执行的内容、运行时长和输出，上限 4000 字符：命令取尚未送达输出的末尾；子 Agent 则取它最近一次完整回复的结尾。成功完成的子 Agent 的报告末尾附有复用提示：相关的后续工作用 `input_subagent(subagent_id="…", prompt=...)` 交给同一个 Session，以保留它的对话历史；在窗口内跑完的 `run_subagent` 结果、以及看到运行完成的轮询，也附有同样的提示。Web App 把这个块显示为可折叠的通知。消息的 `text` 载荷带有 `sender: "harness"`，在 Trace 中以此与真人输入区分（参见 [AMSP 记录](/amsp-records)）。
 
 报告何时送达取决于 Session 的状态：
 
@@ -315,6 +315,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 以下情况不发送报告：
 
 - 通过 `input_command` 的 `kill` 终止的命令：那次调用自身的结果已经说明了结局；
+- 已由 `input_command` 轮询返回结局的命令；
 - 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局；
 - 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_subagent` 的那一轮（直接在后台启动，或窗口结束时转入后台），以及 `input_subagent` 的消息开启或插话的轮次。
 

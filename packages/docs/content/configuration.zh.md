@@ -469,7 +469,7 @@ harness 填入以下占位符：
 | --- | --- | --- |
 | `{{SCRATCHPAD_DIR}}` | 三者 | 本 Session scratchpad 的绝对路径，在读取这一节时填入 |
 | `{{ROUNDS_USED}}` | `reminder` | 已用的轮数，含刚应答的这一轮 |
-| `{{ROUNDS_LEFT}}` | `reminder` | `max_rounds` 减去已用的轮数（默认值不用） |
+| `{{ROUNDS_LEFT}}` | `reminder` | `max_rounds` 减去已用的轮数 |
 | `{{ERROR}}` | `handoff_note` | 没有摘要的原因：压缩结束时的统一错误对，一行 `[request_error code="…"]…[/request_error]`，报文至多 500 字符 |
 | `{{USER_MESSAGES}}` | `handoff_note` | 被压缩上下文的第一条与最后三条用户消息，每条一行 `[user_input]`、至多 1,500 字符，其间一行注明舍去的条数 |
 | `{{LAST_TURN}}` | `handoff_note` | 压缩之前最后完成的一次请求：它的文本与最后四个工具调用及其输出，每项至多 500 字符 |

@@ -41,7 +41,7 @@ import {
 } from "./subagent/index.js";
 import { approvalHint, leaveSubagentUnattended } from "./run-subagent.js";
 import { collectWindow } from "./subagent/collect.js";
-import { clampYield, collectUntil } from "./background/index.js";
+import { afterRunTime, clampYield, collectUntil, runTimeText } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import { subagentReuseHint } from "../../internal/subagent-reuse-hint.js";
 
@@ -306,13 +306,19 @@ export function createInputSubagentTool(
       if (session.running) {
         return {
           status: "completed",
-          note: `[subagent still running with subagent_id ${subagentId}]` + approvalHint(session),
+          note:
+            `[subagent still running with subagent_id ${subagentId}; it has run for ` +
+            `${runTimeText(session.roundMs)}]` +
+            approvalHint(session),
         };
       }
       // This round of work has ended: report the end state; the session is kept (can be resumed), not removed from the registry.
       const result = resultForSubagentExit(session.exit);
       // Byte-stable prefix: the web chip and Trace readers parse `[subagent idle with subagent_id X;`.
-      const idleHint = `[subagent idle with subagent_id ${subagentId}; send a follow-up prompt to continue]`;
+      const after = afterRunTime(session.roundMs);
+      const idleHint =
+        `[subagent idle with subagent_id ${subagentId}; ${after ? `finished${after}; ` : ""}` +
+        `send a follow-up prompt to continue]`;
       const note = result.note !== undefined ? `${result.note} ${idleHint}` : idleHint;
       return {
         ...result,

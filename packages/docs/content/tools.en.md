@@ -138,7 +138,7 @@ The file tools do not take the argument, because their `file_path` already says 
 
 ### Command sessions
 
-`exec_command` waits in the foreground first. If the command outlasts `yield_time_ms`, it moves to the background, and the call returns the output so far plus a `process_id`; from then on `input_command` drives it. With `run_in_background: true`, `exec_command` skips the foreground window: the call returns the `process_id` at once, and when the process exits, its result arrives as an automatic user message (see [Background completion reports](#background-completion-reports)).
+`exec_command` waits in the foreground first. If the command outlasts `yield_time_ms`, it moves to the background, and the call returns the output so far plus a `process_id`; from then on `input_command` drives it. With `run_in_background: true`, `exec_command` skips the foreground window and returns the `process_id` at once. Either way, when the process exits, its result arrives as an automatic user message (see [Background completion reports](#background-completion-reports)).
 
 `input_command` with `kill: true` terminates a session started either way. A process is a real OS object that does get destroyed, so termination is a parameter of the access tool rather than a tool of its own:
 
@@ -147,7 +147,7 @@ exec_command(cmd)
   ├─ finishes within the foreground window (yield_time_ms, default 60000)
   │        ──► full output (+ an exit-code or signal note when it failed)
   ├─ still running ──► backgrounds, returns output so far + process_id
-  │                  │
+  │                  ├─ on exit: completion report, unless a poll returned the end
   │  input_command(process_id[, chars]) ──► write stdin / send Ctrl-C / poll
   │                  └─ loop until the command exits
   └─ run_in_background: true ──► returns process_id immediately
@@ -155,7 +155,7 @@ exec_command(cmd)
      input_command(process_id, kill: true) ──► SIGTERM the process group (SIGKILL after a grace period)
 ```
 
-A command that exits cleanly adds no note. A non-zero exit adds `[exit code: N]` and a signal adds `[terminated by signal S]`; either way the call ends `completed`, because the exit status is the command's result, not the tool's failure. `fatal` is kept for the tool's own failures: a timeout, a spawn error, a throw.
+A command that exits cleanly within 10 seconds adds no note. A non-zero exit adds `[exit code: N]` and a signal adds `[terminated by signal S]`; either way the call ends `completed`, because the exit status is the command's result, not the tool's failure. From 10 seconds on, the note also gives the run time, for example `[exit code: 0 after 1 min 24 s]`. A poll that sees the end always names the exit code. `fatal` is kept for the tool's own failures: a timeout, a spawn error, a throw.
 
 The tools' arguments (explicit keys):
 
@@ -164,7 +164,7 @@ The tools' arguments (explicit keys):
 {
   cmd: string;             // required: the shell command to run (also accepted as `command`; the schema names only `cmd`)
   workdir?: string;        // working directory; defaults to the Workspace root, relative paths resolve against it
-  yield_time_ms?: number;  // foreground wait; default 60000, minimum 250, capped below the tool timeout
+  yield_time_ms?: number;  // foreground wait; default 60000, minimum 250, maximum 119000 (the tool timeout less 1000)
   run_in_background?: boolean; // true = return process_id immediately; completion arrives as a user message
   description: string;     // required while call_description is on: one sentence shown to the user while the call runs, emitted first
 }
@@ -301,11 +301,11 @@ A message is a user input to the child, whatever its state: steering while it ru
 
 ### Background completion reports
 
-A task launched with `run_in_background: true`, a `run_subagent` still running when its foreground window ends, and a running call the user [moved to the background](/chat#send-a-tool-call-to-the-background) from its card in the Web App, both report their completion as a **user message injected by the harness**. The model does not need to poll.
+A task launched with `run_in_background: true`, an `exec_command` or `run_subagent` still running when its foreground window ends, and a running call the user [moved to the background](/chat#send-a-tool-call-to-the-background) from its card in the Web App all report their completion as a **user message injected by the harness**. The model does not need to poll.
 
 A call the user moved to the background says so in its own result. The note tells the model to leave the work alone (no polling, no input) and to move on to other work or end the turn. The user moved it precisely so the model would not follow it up, and the completion arrives on its own.
 
-The message opens with a `[background_task_done]` marker block (kind, id, status and a one-line detail), followed by what ran and the output, capped at 4000 characters: for a command, the tail of its not-yet-delivered output; for a subagent, the end of the child's latest complete reply. A completed subagent's report ends with a hint to reuse that session for related follow-up work, `input_subagent(subagent_id="…", prompt=...)`, which keeps its conversation history; a `run_subagent` result that finished in its window and a poll that sees a run complete carry the same hint. The Web App shows the block as a collapsible notice. The message's `text` payload carries `sender: "harness"`, which distinguishes it from human input in the Trace (see [AMSP Records](/amsp-records)).
+The message opens with a `[background_task_done]` marker block (kind, id, status and a one-line detail), followed by what ran, how long it ran and the output, capped at 4000 characters: for a command, the tail of its not-yet-delivered output; for a subagent, the end of the child's latest complete reply. A completed subagent's report ends with a hint to reuse that session for related follow-up work, `input_subagent(subagent_id="…", prompt=...)`, which keeps its conversation history; a `run_subagent` result that finished in its window and a poll that sees a run complete carry the same hint. The Web App shows the block as a collapsible notice. The message's `text` payload carries `sender: "harness"`, which distinguishes it from human input in the Trace (see [AMSP Records](/amsp-records)).
 
 When the report is delivered depends on the Session:
 
@@ -315,6 +315,7 @@ When the report is delivered depends on the Session:
 No report is sent for:
 
 - a command terminated through `input_command`'s `kill`, because that call's own result already carries the outcome;
+- a command whose end an `input_command` poll returned;
 - a subagent round ended by an explicit `abort`, because the caller that aborted it reads the outcome directly;
 - a round the user starts from the subagents panel, which is the user's own conversation with the child. Its answer text stays in the model-facing buffer for the next poll. Reports cover **model-initiated rounds only**: the `run_subagent` round (launched in the background or moved there when its window ended) and the rounds `input_subagent` messages start or steer.
 

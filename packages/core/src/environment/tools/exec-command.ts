@@ -26,7 +26,13 @@ import type { EnvironmentServices, ToolDefinitionConfig } from "../../interfaces
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import { DEFAULT_EXEC_YIELD_MS, isStopSignal, resultForExit } from "./command/index.js";
 import type { ManagedSession } from "./command/index.js";
-import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
+import {
+  clampYield,
+  collectUntil,
+  reportLabel,
+  runTimeText,
+  tailForReport,
+} from "./background/index.js";
 import { describeArgumentError, stringArgument } from "./tool-arguments.js";
 
 /** Tool name constant (used only inside this tool module, not exposed to Environment). */
@@ -169,9 +175,14 @@ export function createExecCommandTool(
                 `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
             };
           }
+          armCommandDoneReport(session, id, services, { awaited: false });
           return {
             status: "completed",
-            note: `[process running with process_id ${id}; use input_command to send input or poll for output]`,
+            note:
+              `[process running with process_id ${id}; it has run for ${runTimeText(session.ranMs)} and ` +
+              `goes on in the background; its completion will arrive as a user message. Use ` +
+              `input_command to send input, to read its output or to wait for it now (kill: true ` +
+              `stops it)]`,
           };
         }
         // Already exited: report exit status; process group cleanup (reaping any leftover
@@ -179,7 +190,7 @@ export function createExecCommandTool(
         if (session.error) {
           return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
         }
-        return resultForExit(session.exit);
+        return resultForExit(session.exit, session.ranMs);
       } finally {
         signal?.removeEventListener("abort", onAbort);
         if (!registered) session.kill();
@@ -189,9 +200,11 @@ export function createExecCommandTool(
 }
 
 /**
- * Arms the completion report of a background-launched command: when the foreground process
- * reaches a terminal state, the report (id, exit facts, tail of the yet-undelivered output)
- * goes to `services.backgroundDone` — the Session turns it into a harness user message.
+ * Arms the completion report of a command that goes on in the background, launched there or left
+ * there when its window ended: when the foreground process reaches a terminal state, the report
+ * (id, exit facts, run time, tail of the yet-undelivered output) goes to
+ * `services.backgroundDone` — the Session turns it into a harness user message. A poll that sees
+ * the exit first answers for it instead (see ManagedSession.suspendExitWatchers).
  * input_command's kill disarms it first (a deliberate kill reports its outcome synchronously), and a
  * disposed Environment drops the event (see Environment.emitBackgroundDone).
  *
@@ -210,9 +223,11 @@ export function armCommandDoneReport(
   session: ManagedSession,
   processId: string,
   services?: EnvironmentServices,
+  opts: { awaited: boolean } = { awaited: true },
 ): void {
   const notify = services?.backgroundDone;
   if (!notify) return;
+  session.reportAwaited = opts.awaited;
   session.onceExited(() => {
     const exit = session.exit;
     const stopped = session.error === null && (session.stopRequested || isStopSignal(exit?.signal));
@@ -224,12 +239,14 @@ export function armCommandDoneReport(
       : exit?.signal != null
         ? `${stopped ? "stopped by" : "terminated by signal"} ${exit.signal}`
         : `exit code ${exit?.code ?? "unknown"}`;
+    session.reportSent = true;
     notify({
       kind: "command",
       id: processId,
       label: reportLabel(session.cmd),
       status: stopped ? "stopped" : failed ? "failed" : "completed",
       detail,
+      ranMs: session.ranMs,
       output: tailForReport(session.drainPending()),
     });
   });

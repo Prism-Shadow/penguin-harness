@@ -29,7 +29,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import type { ToolResult } from "../types.js";
 import type { ConfinedSpawn } from "../../../interfaces/index.js";
 import { runnerLineFilter } from "./runner-lines.js";
-import { CappedTextBuffer, WakeSignal } from "../background/index.js";
+import { CappedTextBuffer, WakeSignal, afterRunTime } from "../background/index.js";
 import { sessionShell } from "./shell.js";
 import {
   appendPathEnv,
@@ -116,6 +116,8 @@ export class ManagedSession {
   readonly cwd: string;
   /** Spawn timestamp (epoch ms). */
   readonly startedAt: number = Date.now();
+  /** When the process ended (epoch ms); null while it runs. */
+  private endedAt: number | null = null;
 
   private readonly child: ChildProcess;
   private readonly buffer = new CappedTextBuffer(OUTPUT_BUFFER_CAP, "earlier output");
@@ -257,6 +259,7 @@ export class ManagedSession {
   private handleExit(exit: ProcessExit): void {
     if (this.exited) return;
     this.exited = true;
+    this.endedAt = Date.now();
     this.exitInfo = exit;
     this.wakeSignal.notify();
     this.fireExitWatchers();
@@ -265,6 +268,7 @@ export class ManagedSession {
     if (this.exited) return;
     this.spawnError = err;
     this.exited = true; // A spawn failure is also treated as a terminal state
+    this.endedAt = Date.now();
     this.wakeSignal.notify();
     this.fireExitWatchers();
   }
@@ -293,6 +297,30 @@ export class ManagedSession {
   /** Whether a completion report is armed for the foreground process's exit (see onceExited). */
   get hasExitReport(): boolean {
     return this.exitWatchers.length > 0;
+  }
+
+  /**
+   * Whether a caller that takes a single final answer waits for the armed report (see
+   * Session.hasOutstandingBackgroundWork): the model asked for it, or the user moved the call to
+   * the background. False for a command that only outlived its window, which may be a server
+   * meant to stay.
+   */
+  reportAwaited = false;
+
+  /** Whether the completion report was sent; it carries the output that was undelivered then. */
+  reportSent = false;
+
+  /**
+   * Takes the armed exit watchers off while a call waits on the process itself, which then
+   * answers for the exit. The returned function puts them back for a call that did not see it:
+   * they fire at once when the process has ended meanwhile.
+   */
+  suspendExitWatchers(): () => void {
+    const taken = this.exitWatchers;
+    this.exitWatchers = [];
+    return () => {
+      for (const cb of taken) this.onceExited(cb);
+    };
   }
 
   /** Clears armed exit watchers (a deliberate kill already reports its outcome synchronously, so the completion report is disarmed first). */
@@ -374,6 +402,10 @@ export class ManagedSession {
   /** OS pid of the shell leading the process group; null when the spawn itself failed. */
   get pid(): number | null {
     return typeof this.child.pid === "number" ? this.child.pid : null;
+  }
+  /** How long the process has run, or ran (ms). */
+  get ranMs(): number {
+    return (this.endedAt ?? Date.now()) - this.startedAt;
   }
   get exit(): ProcessExit | null {
     return this.exitInfo;
@@ -486,13 +518,21 @@ export function isStopSignal(signal: NodeJS.Signals | null | undefined): boolean
  * exit status: the status is the command's result, not the tool's failure — `grep` exits 1 when
  * nothing matches, `test -f` when the file is absent, and a process killed by a signal still ran.
  * The status reaches the model and the reader as a note on the output's last line (appended via
- * `note`, outside the truncation, so it isn't lost with long output). `fatal` belongs to the
+ * `note`, outside the truncation, so it isn't lost with long output), with the run time behind it
+ * unless the run was short. A short run that exits 0 needs no note, except where the reader waits
+ * to hear whether the process has ended (`nameCleanExit`, a poll). `fatal` belongs to the
  * Environment's own failures — a timeout, a throw, a spawn error — and never comes from here.
  */
-export function resultForExit(exit: ProcessExit | null): ToolResult {
+export function resultForExit(
+  exit: ProcessExit | null,
+  ranMs: number,
+  opts?: { nameCleanExit?: boolean },
+): ToolResult {
   if (!exit) return { status: "completed" };
-  if (exit.signal) return { status: "completed", note: `[terminated by signal ${exit.signal}]` };
-  if (exit.code !== 0)
-    return { status: "completed", note: `[exit code: ${exit.code ?? "unknown"}]` };
+  const after = afterRunTime(ranMs);
+  if (exit.signal)
+    return { status: "completed", note: `[terminated by signal ${exit.signal}${after}]` };
+  if (exit.code !== 0 || after !== "" || opts?.nameCleanExit === true)
+    return { status: "completed", note: `[exit code: ${exit.code ?? "unknown"}${after}]` };
   return { status: "completed" };
 }

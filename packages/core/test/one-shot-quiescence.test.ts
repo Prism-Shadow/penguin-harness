@@ -11,7 +11,7 @@
  *   child's round reports, and the answer carries what the child found.
  * - Given no background work, the run is exactly `run`: the same records, one request.
  * - Given a command left running past its yield deadline (a dev server), the run does not wait
- *   for it: such work never reports.
+ *   for it, although its exit would be reported.
  * - Given an abort while the run waits, it ends with an abort cutoff and starts no Task.
  * - Given steering sent while the run waits, the message opens the next Task, and the run
  *   still waits for the work afterwards.
@@ -227,7 +227,7 @@ describe("A one-shot run waits for the background work it started", () => {
     expect(oneShot.inputs).toHaveLength(1);
   });
 
-  it("does not wait for a command left running past its yield deadline, which never reports", async () => {
+  it("does not wait for a command left running past its yield deadline, which may be a server meant to stay", async () => {
     const llm = new ScriptedLLM([
       () => [
         toolCall({

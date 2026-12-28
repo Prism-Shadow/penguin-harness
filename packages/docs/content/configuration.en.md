@@ -468,7 +468,7 @@ The harness fills these placeholders:
 | --- | --- | --- |
 | `{{SCRATCHPAD_DIR}}` | all three | The Session's scratchpad, absolute, when the section is read |
 | `{{ROUNDS_USED}}` | `reminder` | The rounds used, the one just answered included |
-| `{{ROUNDS_LEFT}}` | `reminder` | `max_rounds` minus the rounds used (the default does not use it) |
+| `{{ROUNDS_LEFT}}` | `reminder` | `max_rounds` minus the rounds used |
 | `{{ERROR}}` | `handoff_note` | Why there is no summary: the error pair the compaction ended with, as one `[request_error code="…"]…[/request_error]` line, the message cut at 500 characters |
 | `{{USER_MESSAGES}}` | `handoff_note` | The compacted context's first user message and its last three, one `[user_input]` line each, cut at 1,500 characters, with a line saying how many were left out between |
 | `{{LAST_TURN}}` | `handoff_note` | The last completed request before the compaction: its text and its last four tool calls with their outputs, each cut at 500 characters |

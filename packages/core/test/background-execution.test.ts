@@ -399,6 +399,109 @@ describe("exec_command run_in_background", () => {
 // Detaching an executing call (the Web App's per-card button)
 // ---------------------------------------------------------------------------
 
+/**
+ * A command that outlives its window goes on in the background, and its end reaches the
+ * conversation once: in the poll that sees it, or as a report when no poll does.
+ */
+describe("a foreground command that outlives its window", () => {
+  const setup = async (): Promise<{ env: Environment; events: BackgroundTaskDoneEvent[] }> => {
+    const { env } = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    return { env, events };
+  };
+  /** Long enough for a second report to have arrived. */
+  const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 150));
+
+  it("reports its end once, with its status, its output and how long it ran", async () => {
+    const { env, events } = await setup();
+    const launched = await runTool(env, "exec_command", {
+      cmd: "printf 'start\\n'; sleep 0.6; printf 'broken\\n'; exit 3",
+      yield_time_ms: 250,
+    });
+    const id = extractProcessId(launched.output);
+    expect(launched.output).toContain("start");
+    expect(events).toEqual([]);
+
+    await waitFor(() => events.length > 0);
+    await settle();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ kind: "command", id, status: "failed" });
+    expect(events[0]!.output).toContain("broken");
+    expect(events[0]!.ranMs).toBeGreaterThanOrEqual(600);
+  });
+
+  it("reports nothing when it ends inside its window", async () => {
+    const { env, events } = await setup();
+    const res = await runTool(env, "exec_command", { cmd: "printf 'quick\\n'" });
+    expect(res.output).toContain("quick");
+    await settle();
+    expect(events).toEqual([]);
+  });
+
+  it.each([
+    ["outlived its window", { yield_time_ms: 250 }],
+    ["was started in the background", { run_in_background: true }],
+  ])("is not reported again when a poll returned the end (it %s)", async (_how, launch) => {
+    const { env, events } = await setup();
+    const launched = await runTool(env, "exec_command", {
+      cmd: "sleep 0.8; printf 'finished\\n'; exit 4",
+      ...launch,
+    });
+    const id = extractProcessId(launched.output);
+    const polled = await runTool(env, "input_command", { process_id: id, yield_time_ms: 30_000 });
+    expect(polled.output).toContain("finished");
+    expect(polled.output).toContain("exit code: 4");
+    await settle();
+    expect(events).toEqual([]);
+  });
+
+  it("is still reported after a poll that gave up before the end", async () => {
+    const { env, events } = await setup();
+    const launched = await runTool(env, "exec_command", {
+      cmd: "sleep 1; printf 'finished\\n'",
+      yield_time_ms: 250,
+    });
+    const id = extractProcessId(launched.output);
+    const polled = await runTool(env, "input_command", { process_id: id, yield_time_ms: 250 });
+    expect(polled.output).toContain(`still running with process_id ${id}`);
+
+    await waitFor(() => events.length > 0);
+    await settle();
+    expect(events).toHaveLength(1);
+    expect(events[0]!.output).toContain("finished");
+  });
+
+  it("a poll after the report says the process is over and where its output went", async () => {
+    const { env, events } = await setup();
+    const launched = await runTool(env, "exec_command", {
+      cmd: "sleep 0.4; printf 'finished\\n'",
+      yield_time_ms: 250,
+    });
+    const id = extractProcessId(launched.output);
+    await waitFor(() => events.length === 1);
+    const polled = await runTool(env, "input_command", { process_id: id });
+    expect(polled.output).toContain(id);
+    expect(polled.output).toContain("[background_task_done]");
+    expect(events).toHaveLength(1);
+  });
+
+  it("a poll that waits while the user stops the process says it was a stop, not a crash", async () => {
+    const { env, events } = await setup();
+    const launched = await runTool(env, "exec_command", {
+      cmd: "printf 'serving\\n'; sleep 30",
+      yield_time_ms: 250,
+    });
+    const id = extractProcessId(launched.output);
+    const poll = runTool(env, "input_command", { process_id: id, yield_time_ms: 20_000 });
+    await settle();
+    env.killBackgroundCommand(id);
+    expect((await poll).output).toContain("on purpose");
+    await settle();
+    expect(events).toEqual([]);
+  });
+});
+
 describe("detaching an executing tool call", () => {
   it("ends the call as completed with a process_id, kills nothing, and closes out exactly once", async () => {
     const { env } = await makeEnv();
@@ -447,7 +550,6 @@ describe("detaching an executing tool call", () => {
     const { env } = await makeEnv();
     const events: BackgroundTaskDoneEvent[] = [];
     env.setBackgroundTaskListener((e) => events.push(e));
-    // Promoted by its yield deadline, so nothing reports its exit yet: the model was polling.
     const launched = await runTool(env, "exec_command", {
       cmd: "printf 'start\\n'; sleep 0.3; printf 'poll me\\n'; sleep 0.8; printf 'finished\\n'",
       yield_time_ms: 100,

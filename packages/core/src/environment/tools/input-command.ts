@@ -38,7 +38,8 @@ import {
   isStopSignal,
   resultForExit,
 } from "./command/index.js";
-import { clampYield, collectUntil } from "./background/index.js";
+import type { ManagedSession } from "./command/index.js";
+import { afterRunTime, clampYield, collectUntil, runTimeText } from "./background/index.js";
 import { armCommandDoneReport } from "./exec-command.js";
 import { describeArgumentError } from "./tool-arguments.js";
 
@@ -91,7 +92,6 @@ export function createInputCommandTool(
         const pending = session.drainPending();
         if (pending) yield delta(pending);
         const wasRunning = session.running;
-        const exit = session.exit;
         manager.kill(processId);
         if (wasRunning) {
           return {
@@ -99,16 +99,9 @@ export function createInputCommandTool(
             note: `[process ${processId} killed (SIGTERM to the process group, SIGKILL after a grace period)]`,
           };
         }
-        // Same vocabulary the completion report uses: a stop signal ended it on purpose,
-        // anything else broke it.
-        const status = session.error
-          ? `spawn error: ${session.error.message}`
-          : exit?.signal != null
-            ? `${isStopSignal(exit.signal) ? "stopped by" : "terminated by signal"} ${exit.signal}`
-            : `exit code ${exit?.code ?? "unknown"}`;
         return {
           status: "completed",
-          note: `[process ${processId} had already exited (${status}); session removed]`,
+          note: `[process ${processId} had already exited (${endedAs(session)}); session removed]`,
         };
       }
 
@@ -136,9 +129,18 @@ export function createInputCommandTool(
         } else session.write(chars);
       }
 
-      // Either an interruption or a detach ends the wait; which one fired is read below.
-      for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
-        yield delta(chunk);
+      // An exit this call sees is its own result, so a completion report armed for it is off
+      // while it waits and comes back when it gives up first.
+      const rearm = session.suspendExitWatchers();
+      let sawExit = false;
+      try {
+        // Either an interruption or a detach ends the wait; which one fired is read below.
+        for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
+          yield delta(chunk);
+        }
+        sawExit = !session.running && signal?.aborted !== true;
+      } finally {
+        if (!sawExit) rearm();
       }
 
       if (signal?.aborted) return { status: "aborted" };
@@ -147,6 +149,7 @@ export function createInputCommandTool(
         // exit has to report itself. A process that already carries a report keeps it — a
         // second one would announce the same exit twice.
         if (!session.hasExitReport) armCommandDoneReport(session, processId, services);
+        session.reportAwaited = true;
         return {
           status: "completed",
           note:
@@ -159,15 +162,46 @@ export function createInputCommandTool(
       if (session.running) {
         return {
           status: "completed",
-          note: `[process still running with process_id ${processId}]`,
+          note: `[process still running with process_id ${processId}; it has run for ${runTimeText(session.ranMs)}]`,
         };
       }
-      // Already exited: clean up the registry and report the exit status.
+      // Already exited: clean up the registry (which kills what is left of the process group, so
+      // whether somebody stopped the command is read first) and report the exit status.
+      const stopped = session.stopRequested;
       manager.remove(processId);
       if (session.error) {
         return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
       }
-      return resultForExit(session.exit);
+      if (session.reportSent) {
+        // It ended before this call, and its report left with the output: point there instead of
+        // giving the end a second time without it.
+        return {
+          status: "completed",
+          note:
+            `[process ${processId} had already exited (${endedAs(session)}); its ` +
+            `[background_task_done] message has its output]`,
+        };
+      }
+      if (stopped) {
+        // Ended from outside while this call waited; the report that would have said so is off.
+        return {
+          status: "completed",
+          note:
+            `[process ${processId} ended (${endedAs(session)}): someone stopped it on purpose, it ` +
+            `did not crash. Do not restart it unless you are asked to]`,
+        };
+      }
+      return resultForExit(session.exit, session.ranMs, { nameCleanExit: true });
     },
   };
+}
+
+/** How a process that is over ended, in the vocabulary of its completion report: a stop signal ended it on purpose, anything else broke it. */
+function endedAs({ error, exit, ranMs }: ManagedSession): string {
+  if (error) return `spawn error: ${error.message}`;
+  const how =
+    exit?.signal != null
+      ? `${isStopSignal(exit.signal) ? "stopped by" : "terminated by signal"} ${exit.signal}`
+      : `exit code ${exit?.code ?? "unknown"}`;
+  return how + afterRunTime(ranMs);
 }
