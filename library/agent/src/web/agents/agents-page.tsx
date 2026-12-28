@@ -43,7 +43,7 @@
  * Agent has left every list; its files are removed in the background, on a progress card that
  * appears when that takes a while (agent-deletion-progress.ts).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Link, useLocation, useNavigate } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -94,6 +94,7 @@ import {
   useLocale,
   agentDisplayName,
   useProject,
+  useReadAgainOnReturn,
   STAT_ICONS,
   agentKey,
   agentSettingsPath,
@@ -336,8 +337,22 @@ export function AgentsPage() {
   const [deleteError, setDeleteError] = useState<ReactNode>(null);
 
   const projectId = currentProject?.projectId;
-  /** Each installed machine's own Agents, mixed into this server's list (lib/machine-agent-lists.ts). */
-  const { lists: machineLists, reload: reloadMachine } = useMachineAgents(projectId ?? null);
+  // The CLI or another window can change this list. The Project already reads it on cold entry.
+  const cachedOnEntry = useRef(!agentsLoading);
+  useEffect(() => {
+    if (cachedOnEntry.current) void reloadAgents().catch(() => undefined);
+  }, [reloadAgents]);
+
+  const {
+    lists: machineLists,
+    refresh: refreshMachines,
+    reload: reloadMachine,
+  } = useMachineAgents(projectId ?? null);
+  const refresh = useCallback(() => {
+    void reloadAgents().catch(() => undefined);
+    refreshMachines();
+  }, [reloadAgents, refreshMachines]);
+  useReadAgainOnReturn(refresh, projectId !== undefined);
 
   /**
    * The dialog created an Agent: close it, and land on the new Agent's settings — on the machine

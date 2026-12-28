@@ -14,8 +14,8 @@
  * - Given a machine whose read fails, its remembered cards stay, with its failure on the plug.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
-import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { act, createElement as h } from "react";
+import { createAgent, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
 import {
   PROJECT_ID,
@@ -26,6 +26,8 @@ import type { AgentServer, FakeMachine } from "@prismshadow/penguin-web/test-hel
 import {
   button,
   click,
+  field,
+  type,
   run,
   unmountAll,
   waitFor,
@@ -95,6 +97,28 @@ describe("the Agents page while machines answer", () => {
     await unmountAll();
     localStorage.clear();
     vi.useRealTimers();
+  });
+
+  it("finds the typed id here and on a connected machine when the window returns", async () => {
+    const server = agentServer(undefined, { machines: [GPU] });
+    await openPage();
+    await waitFor(gpuCardActs);
+    await type(field(en.agent.searchPlaceholder), "helper_two");
+    expect(cards()).toHaveLength(0);
+
+    await createAgent(PROJECT_ID, { agentId: "helper_two", name: "Helper" }, null);
+    await createAgent(PROJECT_ID, { agentId: "helper_two", name: "Helper" }, "gpu1");
+    vi.useFakeTimers();
+    window.dispatchEvent(new Event("focus"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    vi.useRealTimers();
+
+    expect(field(en.agent.searchPlaceholder).value).toBe("helper_two");
+    const links = cards().map((card) => card.querySelector("a")?.getAttribute("href"));
+    expect(links.sort()).toEqual(["/agents/helper_two", "/agents/helper_two?machine=gpu1"]);
+    expect(listReads(server)).toBe(2);
   });
 
   it("offers the owner the normal delete confirmation for Support", async () => {

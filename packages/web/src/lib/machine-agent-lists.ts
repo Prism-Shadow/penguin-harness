@@ -257,6 +257,8 @@ function listOf(
  */
 export function useMachineAgents(projectId: string | null): {
   lists: MachineAgents[];
+  /** Re-read connected machines in this Project without announcing a write. */
+  refresh: () => void;
   /**
    * Asks the machine again, or every connected machine when none is named — and tells every
    * other reader of it to (see {@link publishMachineAgentsChanged}).
@@ -284,6 +286,17 @@ export function useMachineAgents(projectId: string | null): {
           enabled: machine.link === "connected",
         })),
   );
+
+  // Drop any pre-return request, then read even if the list was already stale.
+  const refresh = useCallback(() => {
+    if (projectId === null) return;
+    for (const { machineId, link } of lastInfos.current) {
+      if (link !== "connected") continue;
+      const key = agentListKey(projectId, machineId);
+      agentLists.invalidate(key);
+      void agentLists.read(key, () => fetchMachineAgents(projectId, machineId));
+    }
+  }, [projectId]);
 
   /** The lists as last handed out, for the same reason as the machines. */
   const lastLists = useRef<MachineAgents[]>(NO_LISTS);
@@ -324,7 +337,7 @@ export function useMachineAgents(projectId: string | null): {
     [connectedKey],
   );
 
-  return { lists, reload };
+  return { lists, refresh, reload };
 }
 
 /**
