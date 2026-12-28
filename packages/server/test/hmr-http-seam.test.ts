@@ -18,6 +18,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hmr } from "@prismshadow/penguin-hmr";
 import { platformHttpSeam } from "../src/hmr/http-seam.js";
 import type { PlatformApi } from "../src/hmr/platform.js";
+import { OWN_503_HEADER } from "../src/hmr/starting-page.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -338,6 +339,19 @@ describe("platform HTTP seam: a request racing an in-flight swap", () => {
     expect(raced.status).toBe(200);
     expect(await raced.json()).toEqual({ impl: "v2" });
   });
+});
+
+it("marks the App's own 503, which a starting page tells from a proxy's by it", async () => {
+  const t = await createTestApp();
+  try {
+    const { cookie } = await loginAdmin(t.app);
+    const busy = platformServing(["/api/demo/x"]).replace("status: 200", "status: 503");
+    expect((await pushPlatform(t.app, cookie, busy)).status).toBe(200);
+    const res = await apiClient(t.app, cookie).get("/api/demo/x");
+    expect([res.status, res.headers.has(OWN_503_HEADER)]).toEqual([503, true]);
+  } finally {
+    await t.cleanup();
+  }
 });
 
 describe("no generation is current: the seam answers, it does not fall through", () => {
