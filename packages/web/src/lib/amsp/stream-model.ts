@@ -81,6 +81,7 @@ import type {
   StopReason,
   TokenUsagePayload,
   ToolStatus,
+  SummarizeModelFailure,
 } from "@prismshadow/amsp";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { ElidedBody, HistoryRecordLike } from "@prismshadow/penguin-core/interfaces";
@@ -428,6 +429,8 @@ export interface CompactionItem extends RequestFailureFacts {
   errorCode?: string;
   /** Last failure detail from compaction_end.error_message (its share of the RetryDetail block; present on failed ends from new cores). */
   errorMessage?: string;
+  /** compaction_end.summarize_model_failure: the model set for summaries wrote none, and the running one was asked. */
+  summarizeModelFailure?: SummarizeModelFailure;
   /** The begin message's timestamp (ms); ticks the running row and anchors durationMs. */
   beginTsMs?: number;
   /** Wall time derived from the begin/end message timestamps (absent on a mid-stream join). */
@@ -2195,6 +2198,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
         if (p.error_code !== undefined) item.errorCode = p.error_code;
         if (p.error_message !== undefined) item.errorMessage = p.error_message;
         if (handover) item.handover = handover;
+        if (p.summarize_model_failure) item.summarizeModelFailure = p.summarize_model_failure;
         Object.assign(item, facts);
         if (tsMs !== undefined && item.beginTsMs !== undefined) {
           item.durationMs = Math.max(0, tsMs - item.beginTsMs);
@@ -2241,6 +2245,9 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
           ...(p.error_code !== undefined ? { errorCode: p.error_code } : {}),
           ...(p.error_message !== undefined ? { errorMessage: p.error_message } : {}),
           ...(handover ? { handover } : {}),
+          ...(p.summarize_model_failure
+            ? { summarizeModelFailure: p.summarize_model_failure }
+            : {}),
           ...facts,
         };
         model.items.push(created);

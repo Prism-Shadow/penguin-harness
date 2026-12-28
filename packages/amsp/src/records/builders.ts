@@ -11,6 +11,7 @@ import type {
   ApprovalDecisionPayload,
   CompactionBeginPayload,
   CompactionEndPayload,
+  SummarizeModelFailure,
   CompactionMode,
   CompactionReason,
   EventMessage,
@@ -342,6 +343,7 @@ export function compactionEnd(args: {
   errorCode?: ErrorCode;
   errorMessage?: string;
   handoff?: { text: string; tracePath?: string };
+  summarizeModelFailure?: SummarizeModelFailure;
 }): AmspRecord<CompactionEndPayload> {
   return event({
     type: "compaction_end",
@@ -358,6 +360,9 @@ export function compactionEnd(args: {
             ...(args.handoff.tracePath !== undefined ? { trace_path: args.handoff.tracePath } : {}),
           },
         }
+      : {}),
+    ...(args.summarizeModelFailure !== undefined
+      ? { summarize_model_failure: args.summarizeModelFailure }
       : {}),
   });
 }

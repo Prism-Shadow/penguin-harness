@@ -519,6 +519,11 @@ describe("Stage 2: summarize_model single-shot + fallback & model-switch warm-pr
     );
     expect((compEnd!.payload as CompactionEndPayload).status).toBe("completed");
     expect((compEnd!.payload as CompactionEndPayload).error_code).toBeUndefined();
+    expect((compEnd!.payload as CompactionEndPayload).summarize_model_failure).toEqual({
+      provider: "aux",
+      model_id: "fast-mini",
+      error_message: "aux unavailable",
+    });
   });
 
   it("preserves outgoing warm-prefix summarization on explicit model switch even under mode: 'discard'", async () => {
@@ -1967,6 +1972,23 @@ describe("input nobody answered survives every compaction and restart, once", ()
     await run(ASK);
     await run("carry on");
     expect(timesSaid([...aux.seededHistories[0]!, ...aux.calls[0]!], ASK)).toBe(1);
+  });
+
+  it("a summarize_model that is not configured is named on the end, and the running model asked", async () => {
+    await start(
+      [
+        { messages: [assistantText("one")], requestTotal: 8000 },
+        { messages: [assistantText("[summary]sum[/summary]")] },
+      ],
+      { max_context_length: 7500, summarize_model: { provider: "a", model_id: "b" } },
+      { createIsolatedCompactionClient: async () => null },
+    );
+    const end = eventOf(await run("q1"), "compaction_end");
+    const failure = { provider: "a", model_id: "b", error_message: expect.any(String) };
+    expect(end).toMatchObject({ status: "completed", summarize_model_failure: failure });
+    expect(end).not.toHaveProperty("error_code");
+    const file = await readTrace(trace.currentPath());
+    expect(eventOf(file, "compaction_end")).toMatchObject({ summarize_model_failure: failure });
   });
 
   it.each([

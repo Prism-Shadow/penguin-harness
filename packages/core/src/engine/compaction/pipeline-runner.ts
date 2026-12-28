@@ -44,6 +44,7 @@ import {
   DEFAULT_ZERO_LLM_HANDOFF_NOTE,
 } from "../../state/compaction-config.js";
 import type { ResolvedCompactionPolicy } from "../../state/compaction-config.js";
+import type { ModelRef } from "../../state/project-config.js";
 import { COMPACTION_SCRATCHPAD_PLACEHOLDER } from "../../state/default-config.js";
 import {
   applyCircuitBreakerTransition,
@@ -179,7 +180,8 @@ export interface PipelineRunnerCallbacks {
   ): Promise<IsolatedCompactionClientHandle | null>;
   /** Optional hook invoked right before `opened.onCommit()` (e.g. persisting `session_update` before adopting a switched model). */
   beforeCommit?(): Promise<void>;
-  onWarning?(message: string): void;
+  /** `summarize_model` wrote no summary; the running model is asked next. */
+  onSummarizeModelFailed?(model: ModelRef, errorMessage: string): void;
 }
 
 export interface ExecutePipelineOptions {
@@ -946,30 +948,19 @@ async function* runStage2Through4(args: {
     if (useAuxiliaryModel) {
       const auxRef = policy.summarizeModel!;
       let auxHandle: IsolatedCompactionClientHandle | null = null;
-      if (callbacks.createIsolatedClient) {
-        try {
-          auxHandle = await callbacks.createIsolatedClient({
+      let unavailable = "it is not configured in this Project, or has no key";
+      try {
+        auxHandle =
+          (await callbacks.createIsolatedClient?.({
             model: { provider: auxRef.provider, modelId: auxRef.model_id },
             tools: [],
-          });
-        } catch (err) {
-          callbacks.onWarning?.(
-            `compaction.summarize_model (${auxRef.provider}/${auxRef.model_id}) unavailable: ${messageOf(err)}; falling back to active model.`,
-          );
-          auxHandle = null;
-        }
-      } else {
-        callbacks.onWarning?.(
-          `compaction.summarize_model (${auxRef.provider}/${auxRef.model_id}) unavailable: isolated client factory not provided; falling back to active model.`,
-        );
+          })) ?? null;
+      } catch (err) {
+        unavailable = messageOf(err);
       }
 
       if (auxHandle === null) {
-        if (callbacks.createIsolatedClient) {
-          callbacks.onWarning?.(
-            `compaction.summarize_model (${auxRef.provider}/${auxRef.model_id}) not configured or missing credentials; falling back to active model.`,
-          );
-        }
+        callbacks.onSummarizeModelFailed?.(auxRef, unavailable);
       } else {
         const auxResult = yield* runIsolatedSingleShotSummarize({
           handle: auxHandle,
@@ -1000,8 +991,9 @@ async function* runStage2Through4(args: {
           summarizeRanOnEvicted = true;
           auxHandled = true;
         } else {
-          callbacks.onWarning?.(
-            `compaction.summarize_model (${auxRef.provider}/${auxRef.model_id}) failed (${auxResult.errorMessage ?? auxResult.errorCode ?? "unknown error"}); falling back to active model.`,
+          callbacks.onSummarizeModelFailed?.(
+            auxRef,
+            auxResult.errorMessage ?? auxResult.errorCode ?? "it wrote no summary",
           );
         }
       }

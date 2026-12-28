@@ -684,6 +684,28 @@ describe("StreamRenderer", () => {
     );
   });
 
+  it("a summarize_model that failed gets a line of its own behind the completion", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    r.handle(compactionBegin({ reason: "context", mode: "summarize", context: 150, turns: 3 }));
+    r.handle(
+      compactionEnd({
+        reason: "context",
+        mode: "summarize",
+        status: "completed",
+        summarizeModelFailure: { provider: "anthropic", model_id: "mini", error_message: "401" },
+      }),
+    );
+    expect(stripAnsi(text())).toBe(
+      [
+        "[compaction] summarizing context (context)…",
+        "[compaction] done; continuing with the summarized context",
+        "[compaction] summarize_model anthropic/mini could not write the summary (401); the running model was asked instead",
+        "",
+      ].join("\n"),
+    );
+  });
+
   it("a completion without a full summary says so on its completion line, and what to correct when the provider refused it; nothing from inside the span prints", () => {
     const { stream, text } = collector();
     const r = new StreamRenderer(stream, t);

@@ -5331,6 +5331,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
         .filter((line) => line !== undefined)
         .join("\n");
     },
+    compactionSummarizeModelFailed: (model: string, error: string): string =>
+      `${model}, set to write the summaries, could not write this one (${error}). The running model was asked instead.`,
     compactionFailed: (status: string, errorMessage?: string): string => {
       if (status === "aborted") return "aborted, keeping current context";
       const detail = errorMessage !== undefined ? ` (${errorMessage})` : "";

@@ -5598,6 +5598,9 @@ export const zh = {
       ]
         .filter((line) => line !== undefined)
         .join("\n"),
+    /** The same mark's line when `compaction.summarize_model` wrote no summary; the row may still have a full one. */
+    compactionSummarizeModelFailed: (model: string, error: string): string =>
+      `设置的摘要模型 ${model} 没能写出摘要（${error}），改由当前模型来写。`,
     compactionFailed: (status: string, errorMessage?: string): string => {
       if (status === "aborted") return "已中断，保留当前上下文";
       const detail = errorMessage !== undefined ? `（${errorMessage}）` : "";

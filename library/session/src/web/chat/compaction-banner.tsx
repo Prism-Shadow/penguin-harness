@@ -157,7 +157,19 @@ function compactionHead(item: CompactionItem): StepGroupHead {
   // the attention ink, its tooltip and accessible name saying why first — the cause in the retry
   // line's words, with the HTTP status, and the error's own words, or that a switch asked the model
   // it left for nothing — then what was done, and, short of room, what to correct.
-  const degradedHint = compactionDegraded(item) ? compactionDegradedText(item) : undefined;
+  // The mark says it too when the model set to write the summaries did not write this one.
+  const failure = ok ? item.summarizeModelFailure : undefined;
+  const hint = [
+    ...(compactionDegraded(item) ? [compactionDegradedText(item)] : []),
+    ...(failure
+      ? [
+          S.chat.compactionSummarizeModelFailed(
+            `${failure.provider}/${failure.model_id}`,
+            failure.error_message,
+          ),
+        ]
+      : []),
+  ].join("\n");
   return {
     kind: "event",
     state: ok ? "done" : "failed",
@@ -166,15 +178,15 @@ function compactionHead(item: CompactionItem): StepGroupHead {
     // the part a title cannot carry.
     title: ok ? S.chat.compactionDone(item.mode) : S.chat.compactionTitle(item.mode),
     ...(ok ? {} : { detail: S.chat.compactionFailed(item.status ?? "failed", item.errorMessage) }),
-    ...(degradedHint !== undefined
+    ...(hint !== ""
       ? {
           // The mark is the only place that says why, so a theme without status marks keeps it.
           attention: true,
           mark: (
             <span
               role="img"
-              aria-label={degradedHint}
-              data-tooltip={degradedHint}
+              aria-label={hint}
+              data-tooltip={hint}
               // Prose: wraps at words, an unbroken token included, and keeps one line per part.
               data-tooltip-content="text"
               className="flex shrink-0 text-tone-attention-fg"

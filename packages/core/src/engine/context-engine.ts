@@ -74,6 +74,7 @@ import type {
   CompactionReason,
   SessionMetaPayload,
   StopReason,
+  SummarizeModelFailure,
   TokenCounts,
   TokenUsagePayload,
   ToolCallPayload,
@@ -1881,10 +1882,10 @@ export class ContextEngine {
    * With turns kept verbatim between the two, or with `folded` about to be sent, it rides on
    * behind a summary as well. What rides on of the user's is named in the opening, so that the
    * next context's file has it too. Tool outputs never cross otherwise than with a kept turn: they
-   * pair with calls of the closed context. A compaction that was stopped, or
-   * could not open a next context, keeps the running one: it is then owed `folded` still, or
-   * what the latest committed reply left to answer (issue #85) — `folded` then lives in the LLM
-   * object's history, and strict providers reject the duplicates as stale tool_results.
+   * pair with calls of the closed context. A compaction that was stopped, or could not open a next
+   * context, keeps the running one: it is then owed `folded` still, or what the latest committed
+   * reply left to answer (issue #85) — `folded` then lives in the LLM object's history, and strict
+   * providers reject the duplicates as stale tool_results.
    */
   private async *runCompaction(
     reason: CompactionReason,
@@ -1901,6 +1902,7 @@ export class ContextEngine {
     const meta = this.metaOfContext();
     const published: AmspRecord[] = [];
     let next: OpenedContext | undefined;
+    let summarizeModelFailed: { summarizeModelFailure?: SummarizeModelFailure } = {};
 
     const result = yield* executeCompactionPipeline({
       reason,
@@ -1934,7 +1936,9 @@ export class ContextEngine {
       callbacks: {
         emitCompactionBegin: (r, m) => this.emitCompactionBegin(r, m),
         emitCompactionEnd: (r, m, status, detail) =>
-          this.emit(compactionEnd({ reason: r, mode: m, status, ...detail })),
+          this.emit(
+            compactionEnd({ reason: r, mode: m, status, ...detail, ...summarizeModelFailed }),
+          ),
         ...(trace !== undefined
           ? {
               writeTraceStrict: (record: AmspRecord) => this.writeStrict(record),
@@ -1943,7 +1947,13 @@ export class ContextEngine {
                 m: CompactionMode,
                 detail?: CompactionEndDetail,
               ) => {
-                const end = compactionEnd({ reason: r, mode: m, status: "completed", ...detail });
+                const end = compactionEnd({
+                  reason: r,
+                  mode: m,
+                  status: "completed",
+                  ...detail,
+                  ...summarizeModelFailed,
+                });
                 return (await this.writeStrict(end)) ? end : null;
               },
             }
@@ -1971,8 +1981,11 @@ export class ContextEngine {
           ? { createIsolatedClient: this.deps.createIsolatedCompactionClient }
           : {}),
         ...(plan.beforeCommit !== undefined ? { beforeCommit: plan.beforeCommit } : {}),
-        onWarning: (message) => {
-          process.stderr.write(`[penguin] ${message}\n`);
+        onSummarizeModelFailed: (model, error) => {
+          summarizeModelFailed = { summarizeModelFailure: { ...model, error_message: error } };
+          process.stderr.write(
+            `[penguin] compaction.summarize_model (${model.provider}/${model.model_id}) failed: ${error}; falling back to active model.\n`,
+          );
         },
       },
     });

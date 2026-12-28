@@ -59,6 +59,9 @@ export interface RenderText {
     degraded?: { room: boolean },
   ): string;
 
+  /** The line behind it when `compaction.summarize_model` wrote no summary and the running model was asked. */
+  summarizeModelFailed(model: string, error: string): string;
+
   /** mcp_connect_begin event: the configured MCP servers are being connected (the first run, or a new context after compaction). */
   mcpConnectStart(servers: string[]): string;
 
@@ -163,6 +166,9 @@ export const renderEn: RenderText = {
       : "") +
     (tokens ? ` · tokens ${tokens.total} (${tokens.delta})` : ""),
 
+  summarizeModelFailed: (model, error) =>
+    `[compaction] summarize_model ${model} could not write the summary (${error}); the running model was asked instead`,
+
   mcpConnectStart: (servers) => `[mcp] connecting MCP servers (${servers.join(", ")})…`,
 
   mcpConnectStop: (durationMs, failures, aborted) =>
@@ -264,6 +270,9 @@ export const renderZh: RenderText = {
         }）`
       : "") +
     (tokens ? ` · tokens ${tokens.total} (${tokens.delta})` : ""),
+
+  summarizeModelFailed: (model, error) =>
+    `[压缩] summarize_model ${model} 没能写出摘要（${error}），改由当前模型来写`,
 
   mcpConnectStart: (servers) => `[mcp] 正在连接 MCP Server（${servers.join("、")}）……`,
 

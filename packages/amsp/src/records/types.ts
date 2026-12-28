@@ -669,6 +669,20 @@ export interface CompactionEndPayload extends RetryDetail {
    * replay never reads it.
    */
   handoff?: CompactionHandoff;
+  /**
+   * The Agent's `summarize_model` could not write the summary, and why: the running model was
+   * asked in its place, so a compaction with a full summary carries this too. A model that is
+   * not configured or has no key is never sent a request, so no other record says it. For
+   * display only.
+   */
+  summarize_model_failure?: SummarizeModelFailure;
+}
+
+/** The model a compaction was to be summarized by, and what kept it from that. */
+export interface SummarizeModelFailure {
+  provider: string;
+  model_id: string;
+  error_message: string;
 }
 
 /** A hook's decision: at the stop point `continue` keeps the run going (its injected input follows as the next user message) and `stop` lets the run end; at the pre_tool_use point `allow` approves the call without asking and `deny` refuses it; at the compaction point `compact` triggers compaction. */

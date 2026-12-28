@@ -221,7 +221,7 @@ partial_text(start) → partial_text(delta) → … → partial_text(stop) → t
 | `subagent` | 父 Trace 中指向直接子 Session 的指针 |
 | `hook` | 一次钩子回答：钩子点、名称、决策，以及钩子自己的记录 |
 
-这套词汇是封闭的：只有当既有记录都不承载某个事实、读端也推导不出来时，才新增记录或字段。`task_begin` / `task_end` 是四处明示例外之一（另三处是 `request_begin.thinking_level`、`session_update` 与 `compaction_end.handoff`）：此前没有任何记录说明一个 Task 从哪里开始、是否走到终点，各读端只能从用户的 Prompt 推导。
+这套词汇是封闭的：只有当既有记录都不承载某个事实、读端也推导不出来时，才新增记录或字段。`task_begin` / `task_end` 是五处明示例外之一（另四处是 `request_begin.thinking_level`、`session_update`、`compaction_end.handoff` 与 `compaction_end.summarize_model_failure`）：此前没有任何记录说明一个 Task 从哪里开始、是否走到终点，各读端只能从用户的 Prompt 推导。
 
 Session 在每个 Task 两侧各写一条：一次 Prompt 的执行，加上随后 stop 钩子留下的 `hook` 记录。stop 钩子以 `continue` 续出的 Task（例如 goal 的一轮）各成一对。手动压缩与模型切换不是 Task，不写这对记录。载荷只有类型：Task 如何结束，由这对记录之间的记录读出（`abort`、终局的 `request_end` 或 `compaction_end`）；由谁发起，由输入本身读出。开始的 Task 一律闭合：抛出异常的 Task 在异常传出之前写一条携带异常信息的 `abort` 与一条 `task_end`，因此只有进程退出才会留下未闭合的 `task_begin`。Session 是否在运行也这样读：最后一条 `task_begin` 之后没有 `task_end` 或 `abort` 即在运行（`@prismshadow/amsp` 的 `taskRunState(records)`，另返回 `taskBeganAt` 与 `lastTaskEnd`）。进程退出留下的未闭合 Task，由下一次装载该 Session 的服务端追加一条 `error_code` 为 `server_shutdown` 的 `abort` 与一条 `task_end` 闭合。这对记录在 Trace 中的位置见 [Trace 设计](/sessions-and-traces#trace-设计)。
 
@@ -413,6 +413,11 @@ interface CompactionEndPayload {
                               // switch's [model_switch_from] block)
     trace_path?: string;      // the closed Trace file's absolute path; absent when the
                               // Session writes no Trace
+  };
+  summarize_model_failure?: { // compaction.summarize_model wrote no summary, and the running
+    provider: string;         // model was asked instead: also on an end with a full summary
+    model_id: string;
+    error_message: string;    // why: not configured, no key, or its request's failure
   };
 }
 

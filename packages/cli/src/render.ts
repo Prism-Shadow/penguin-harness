@@ -1080,6 +1080,13 @@ export class StreamRenderer {
         this.out.write(
           `${dim(this.t.compactionStop(p.mode, p.status, tokens, p.error_message, degraded), this.c)}\n`,
         );
+        const failure = p.status === "completed" ? p.summarize_model_failure : undefined;
+        if (failure) {
+          const model = `${failure.provider}/${failure.model_id}`;
+          this.out.write(
+            `${dim(this.t.summarizeModelFailed(model, failure.error_message), this.c)}\n`,
+          );
+        }
         this.lastLineKey = null;
       } else if (payload.type === "mcp_connect_begin") {
         // Paired MCP connect events (the first run, and every context a compaction opens):

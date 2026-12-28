@@ -16,7 +16,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildCarriedUserRequestBlock } from "@prismshadow/amsp/markers";
-import { compactionBegin, compactionEnd, userText } from "@prismshadow/amsp/records";
+import { assistantText, compactionBegin, compactionEnd, userText } from "@prismshadow/amsp/records";
 import { CompactionBanner } from "@prismshadow/penguin-library-session/web/chat/compaction-banner";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -90,6 +90,29 @@ describe("Web compaction banner folding and PRFC-0046 auto-threshold helpers", (
     const carried = buildCarriedUserRequestBlock([{ text: "never touch billing.ts" }]);
     const note = `[context_summary]\nread the Trace file\n\n${carried}\n[/context_summary]`;
     expect(handoverNoteText(note)).toBe("read the Trace file");
+  });
+
+  it.each([
+    [en, "anthropic/mini, set to write the summaries, could not write this one (401)."],
+    [zh, "设置的摘要模型 anthropic/mini 没能写出摘要（401）"],
+  ])("marks a compaction whose summarize_model failed, and says why", (strings, line) => {
+    setActiveStrings(strings);
+    const model = createStreamModel();
+    pushMessages(model, [
+      compactionBegin({ reason: "context", mode: "summarize", context: 12_000, turns: 4 }),
+      assistantText("[summary]the summary[/summary]"),
+      compactionEnd({
+        reason: "context",
+        mode: "summarize",
+        status: "completed",
+        summarizeModelFailure: { provider: "anthropic", model_id: "mini", error_message: "401" },
+      }),
+    ]);
+    const item = model.items[0] as CompactionItem;
+    expect(compactionDegraded(item)).toBe(false);
+    const html = renderToStaticMarkup(createElement(CompactionBanner, { item, ctx: renderCtx }));
+    expect(html).toContain('role="img"');
+    expect(html).toContain(line);
   });
 
   it("resolves 'auto' compaction limits via model-aware derivation without triggering small-window warnings", () => {
