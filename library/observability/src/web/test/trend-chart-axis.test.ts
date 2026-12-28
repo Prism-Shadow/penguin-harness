@@ -7,6 +7,8 @@
  * - Given a range whose highest cost is below a few tenths of a cent, every y-axis tick reads a
  *   different figure, its decimals following the tick step, in dollars and in yuan.
  * - Given an ordinary range, the ticks read as every other amount does (at most three decimals).
+ * - Given long amounts, small or large, in dollars or in yuan, the axis has room for its longest
+ *   label whole.
  * - Given the keyboard on a tiny range, a point's bubble keeps the amounts' format, not the axis's.
  * - Given a range that cost nothing, the axis is a single plain zero, in dollars and in yuan.
  * - Given a cost line, the ground under it is as faint as Recharts' own area: 60 % of its gradient.
@@ -20,12 +22,19 @@ import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/do
 
 const CARD = { width: 480, height: 240 };
 const LABEL = { width: 24, height: 12 };
+const LETTER = 7;
 
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "en");
-  // Recharts (the kit's Chart) measures a tick label in a span; everything else is the card.
+  // Recharts (the kit's Chart) measures a tick label in a span and, for the axis's width, as it is
+  // drawn: as wide as its letters. Everything else is the card.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const { width, height } = this.tagName === "SPAN" ? LABEL : CARD;
+    const { width, height } =
+      this.tagName === "text"
+        ? { width: LETTER * this.textContent!.length, height: LABEL.height }
+        : this.tagName === "SPAN"
+          ? LABEL
+          : CARD;
     return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height } as DOMRect;
   });
   vi.stubGlobal(
@@ -112,6 +121,19 @@ describe("the cost trend chart's y axis", () => {
       "$0.800",
     ]);
     expect(yLabels(await chart([150, 400]))).toEqual(["$0", "$100", "$200", "$300", "$400"]);
+  });
+
+  it.each([
+    ["small", [0.0002, 0.00125], "USD"],
+    ["small", [0.00001, 0.00006], "CNY"],
+    ["large", [300_000, 1_200_000], "USD"],
+    ["large", [300_000, 1_200_000], "CNY"],
+  ] as const)("has room for its longest label: %s amounts, %j %s", async (_, costs, currency) => {
+    const root = await chart([...costs], currency);
+    const longest = Math.max(...yLabels(root).map((label) => label.length));
+    expect(longest).toBeGreaterThanOrEqual(7);
+    const plot = root.querySelector(".recharts-cartesian-grid-horizontal line")!;
+    expect(Number(plot.getAttribute("x1"))).toBeGreaterThan(longest * LETTER);
   });
 
   it("keeps the amounts' format in a point's bubble", async () => {

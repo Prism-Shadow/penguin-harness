@@ -402,6 +402,7 @@ export function AppCenterPage() {
     return {
       note: note?.text ?? null,
       waiting: note && noteLabel(note),
+      count: note && note.count,
       tone: note?.updates ? ("updates" as const) : ("waiting" as const),
     };
   };
@@ -1038,7 +1039,7 @@ export function AppCenterPage() {
             onKeyDown={onCardKey}
             {...dragProps}
             className={cn(
-              "relative flex flex-1 flex-col",
+              "@container/apps relative flex flex-1 flex-col",
               !iconsSettled && "invisible h-0 overflow-hidden",
             )}
           >

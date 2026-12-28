@@ -9,6 +9,7 @@
  *   conversation of another Project, which a switch of the Project leaves behind, and the page of
  *   an archived one that is deleted there. On the way it never says that there are no conversations,
  *   on the first visit or a later one, nor on the way to a new one where there is none.
+ * - It warns of an Agent that this server's list lacks, and never while that list is being read.
  * - What stands behind `/chat` in the address stays there on the way: it names an open dialog.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -229,4 +230,37 @@ it("goes on to the last conversation from an archived one that is deleted on its
   await click(button(S.common.delete)!);
   await waitFor(() => address() !== "/chat/old");
   expect(address()).toBe("/chat/session-2");
+});
+
+it("warns of an Agent the server doesn't list, but not while the list is being read", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const missing = () =>
+    warn.mock.calls.filter(([words]) => String(words).includes("not in this server's Agent list"));
+  const server = globalThis.fetch;
+  let list = () => {};
+  const read = new Promise<void>((resolve) => (list = resolve));
+  vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+    if (String(asked[0]).split("?")[0] === `/api/projects/${PROJECT_ID}/agents`) await read;
+    return server(...asked);
+  });
+  await open("/chat/session-1");
+  await waitFor(() => box() !== null);
+  await frames();
+  expect(missing()).toEqual([]);
+  await run(() => list());
+  await waitFor(() => store.getState().sessions.length === 2);
+  await frames();
+  expect(missing()).toEqual([]);
+
+  const stray = { ...row("session-1")!, sessionId: "stray", agentId: "gone" };
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", (...asked: Parameters<typeof fetch>) =>
+    String(asked[0]) === "/api/sessions/stray"
+      ? Promise.resolve(json({ session: stray }))
+      : answer(...asked),
+  );
+  await run(() => navigate("/chat/stray"));
+  await waitFor(() => missing().length > 0);
+  expect(missing()).toHaveLength(1);
+  warn.mockRestore();
 });

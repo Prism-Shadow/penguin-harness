@@ -244,9 +244,10 @@ function NewFolderForm({
                   })}
                 </FieldGroup>
               ))}
-              {appsError !== undefined && <FieldError>{appsError}</FieldError>}
             </FieldSet>
           </DialogBody>
+          {/* Not at the end of the apps, which a long list has scrolled out of sight. */}
+          <FieldError>{appsError}</FieldError>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={requestClose}>
               {S.common.cancel}

@@ -2345,8 +2345,10 @@ export const en: Strings = {
     logoutConfirmBody: (unsaved: boolean): string =>
       `This ends your session here and returns to the login page. Running conversations keep going on the server.${unsaved ? " Some changes aren't saved and will be lost." : ""}`,
     admin: "Admin",
-    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
+    /** Login footer: the offline rescue for a forgotten admin password; the command follows on a line of its own. */
     forgotAdminNote: "Forgot the admin password? Stop the server, then run:",
+    /** Login footer, after the command: the way back in for everyone but the admin. */
+    forgotOtherAccounts: "Other accounts: ask the admin to reset the password.",
     /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
     firstLoginHelp: "Signing in for the first time",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
@@ -2826,11 +2828,11 @@ export const en: Strings = {
     mcpPermissionAutoDescription:
       "Each tool gets the level its own readOnlyHint annotation implies: read-only when it declares one, read & write otherwise.",
     mcpPermissionReadDescription:
-      "Treat every tool of this server as read-only, whatever it declares. Auto-approved when the approval mode is read-only.",
+      "Treat every tool of this server as read-only, whatever it declares. Approved automatically in the approval mode “Allow reads”.",
     mcpPermissionReadWriteDescription:
-      "Treat every tool of this server as read & write, whatever it declares. Needs manual confirmation when the approval mode is read-only.",
+      "Treat every tool of this server as read & write, whatever it declares. Needs your approval in the approval mode “Allow reads”.",
     mcpPermissionHint:
-      "Only the read-only approval mode reads this level; it never limits what the server can do.",
+      "Only the approval mode “Allow reads” looks at this level; it never limits what the server can do.",
     mcpPermissionDocs: "How approval modes use it",
     mcpConnectTimeout: "Connect timeout (ms)",
     mcpBudgetsHint:
@@ -2949,7 +2951,7 @@ export const en: Strings = {
       copyFolder: "Copy path",
       copyId: "Copy id",
       toolsFootnote:
-        "With the approval mode “Read-only”, a read-only tool runs at once and a read-write one asks first.",
+        "With the approval mode “Allow reads”, a read-only tool runs at once and a read-write one asks first.",
       builtinTools: "Built-in tools",
       noTools: "No built-in tools",
       toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
@@ -3282,12 +3284,12 @@ export const en: Strings = {
     groupImportListing: "Fetching model list…",
     groupImportSaving: (n: number): string =>
       n === 1 ? "Importing 1 model…" : `Importing ${n} models…`,
-    groupImportUnsupported: "This protocol cannot list models — type the model IDs below",
+    groupImportUnsupported: "This protocol cannot list models — type the model IDs above",
     groupImportFailed: (reason: string | null): string =>
       reason
-        ? `Fetching the model list failed (${reason}) — type the model IDs below`
-        : "Fetching the model list failed — type the model IDs below",
-    groupImportEmpty: "No models to import from this endpoint — type the model IDs below",
+        ? `Fetching the model list failed (${reason}) — type the model IDs above`
+        : "Fetching the model list failed — type the model IDs above",
+    groupImportEmpty: "No models to import from this endpoint — type the model IDs above",
     groupImported: (added: number, skipped: number): string => {
       const models = added === 1 ? "1 model" : `${added} models`;
       if (skipped === 0) return `Imported ${models}`;
@@ -7262,6 +7264,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Soft-wrap toggle, shared by the source view and the editor: off means long lines scroll sideways. */
     wrapLines: "Wrap",
     unsaved: "Unsaved changes",
+    unsavedShort: "Unsaved",
     /** The editor's ✓: writes the draft and goes back to the preview (the save shortcut saves and stays). */
     saveAndClose: "Save and close",
     editTooLarge: (kb: number): string =>
@@ -7662,7 +7665,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "How tool calls in desk and ticket sessions are approved. Unattended runs never stop to ask a person, so there is no always-ask here.",
     approvalModes: {
       "allow-all": "Allow all",
-      "read-only": "Read only",
+      "read-only": "Allow reads",
       "deny-all": "Deny all",
     } as Record<string, string>,
     status: "Status",

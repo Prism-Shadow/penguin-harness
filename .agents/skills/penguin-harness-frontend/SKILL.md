@@ -174,7 +174,7 @@ before any request. The helpers decide, so a call site never does:
   dialog is dimmed. `packages/web/test/no-backdrop-blur.test.ts` holds it.
 - A z-index is a layer with a name, never a number: `z-sticky`, `z-raised`, `z-handle`.
   `packages/kit/src/themes/layers.css` lists them with what each is for. Pick by what the element is for, not by
-  what it should beat. The kit's own dialogs, sheets, menus and popovers stand at 50, outside that list:
+  what it should beat. The kit's own dialogs, sheets and popovers stand at 50, its toasts, menus, lists and hints at 60, outside that list:
   what you fix over the whole app and a dialog must cover takes `z-handle` or a lower layer, never
   `z-menu`.
 - The chat and each Workbench window are their own stacking contexts, so nothing inside one rises over

@@ -2530,8 +2530,10 @@ export const zh = {
     logoutConfirmBody: (unsaved: boolean): string =>
       `将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。${unsaved ? "有内容还没保存，登出后将丢失。" : ""}`,
     admin: "管理员",
-    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
+    /** Login footer: the offline rescue for a forgotten admin password; the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
+    /** Login footer, after the command: the way back in for everyone but the admin. */
+    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
     /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
     firstLoginHelp: "首次登录说明",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
@@ -3007,10 +3009,10 @@ export const zh = {
     mcpPermissionAutoDescription:
       "每个工具按自己的 readOnlyHint 注解取值：声明了就是只读，否则为读写。",
     mcpPermissionReadDescription:
-      "该 Server 的全部工具一律视为只读，无论其自身声明。审批模式为「只读」时自动放行。",
+      "该 Server 的全部工具一律视为只读，无论其自身声明。审批模式为「放行只读」时自动放行。",
     mcpPermissionReadWriteDescription:
-      "该 Server 的全部工具一律视为读写，无论其自身声明。审批模式为「只读」时需人工确认。",
-    mcpPermissionHint: "只有「只读」审批模式会读这个等级；它不限制 Server 本身能做什么。",
+      "该 Server 的全部工具一律视为读写，无论其自身声明。审批模式为「放行只读」时需人工确认。",
+    mcpPermissionHint: "只有「放行只读」审批模式会读这个等级；它不限制 Server 本身能做什么。",
     mcpPermissionDocs: "审批模式如何使用它",
     mcpConnectTimeout: "连接超时（毫秒）",
     mcpBudgetsHint:
@@ -3179,7 +3181,7 @@ export const zh = {
       folder: "文件夹",
       copyFolder: "复制路径",
       copyId: "复制 id",
-      toolsFootnote: "审批模式为「只读」时，只读的工具直接运行，可读写的先询问。",
+      toolsFootnote: "审批模式为「放行只读」时，只读的工具直接运行，可读写的先询问。",
       builtinTools: "内置工具",
       noTools: "没有内置工具",
       toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
@@ -3502,13 +3504,13 @@ export const zh = {
     groupImportKeyHint: "使用厂商官方地址时可以留空",
     groupImportListing: "正在获取模型列表…",
     groupImportSaving: (n: number): string => `正在导入 ${n} 个模型…`,
-    /** The three ways a listing comes to nothing; each points at the model-ID box it opens below. */
-    groupImportUnsupported: "该协议不支持列出模型，请在下方填写模型 ID",
+    /** The three ways a listing comes to nothing; each points at the model-ID box it opens above. */
+    groupImportUnsupported: "该协议不支持列出模型，请在上方填写模型 ID",
     groupImportFailed: (reason: string | null): string =>
       reason
-        ? `获取模型列表失败（${reason}），请在下方填写模型 ID`
-        : "获取模型列表失败，请在下方填写模型 ID",
-    groupImportEmpty: "该端点没有可导入的模型，请在下方填写模型 ID",
+        ? `获取模型列表失败（${reason}），请在上方填写模型 ID`
+        : "获取模型列表失败，请在上方填写模型 ID",
+    groupImportEmpty: "该端点没有可导入的模型，请在上方填写模型 ID",
     groupImported: (added: number, skipped: number): string =>
       skipped > 0 ? `已导入 ${added} 个模型，跳过 ${skipped} 个条目` : `已导入 ${added} 个模型`,
     /** The model-ID box a failed listing opens: its label, and the rule under it. */
@@ -7666,6 +7668,8 @@ export const zh = {
     /** Soft-wrap toggle, shared by the source view and the editor: off means long lines scroll sideways. */
     wrapLines: "自动换行",
     unsaved: "有未保存的修改",
+    /** The same where the file's name needs the room. */
+    unsavedShort: "未保存",
     /** The editor's ✓: writes the draft and goes back to the preview (the save shortcut saves and stays). */
     saveAndClose: "保存并退出",
     editTooLarge: (kb: number): string => `文件超过 ${kb}KB，无法在此编辑，请下载后编辑`,
@@ -8065,7 +8069,7 @@ export const zh = {
       "工位会话与工单会话的工具审批口径。无人值守的运行不会停下来等人拍板，所以这里没有「总是询问」。",
     approvalModes: {
       "allow-all": "全部放行",
-      "read-only": "只读",
+      "read-only": "放行只读",
       "deny-all": "全部拒绝",
     } as Record<string, string>,
     status: "状态",

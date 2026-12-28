@@ -2780,13 +2780,7 @@ function AddGroupDialog({
                   )}
                 </>
               )}
-              {error !== null && (
-                <Alert variant="destructive">
-                  <CircleAlertIcon />
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-              {/* The manual path, under the failed listing's words that point down to it: one model
+              {/* The manual path, over the failed listing's words that point up to it: one model
                   id per line, with the connection test on the first id beside its label. */}
               {mode === "import" && list === null && manualOpen && (
                 <Field>
@@ -2817,6 +2811,13 @@ function AddGroupDialog({
               )}
             </FieldGroup>
           </DialogBody>
+          {/* Over the buttons, in sight wherever the fields are scrolled to. */}
+          {error !== null && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>
               {S.common.cancel}

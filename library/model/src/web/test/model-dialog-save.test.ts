@@ -1126,7 +1126,7 @@ describe("the model config dialog", () => {
       await waitFor(() => dialogs()[0]!.textContent!.includes(said));
 
       // Every one of these failures names the manual path, and the path is there.
-      expect(dialogs()[0]!.textContent).toContain("type the model IDs below");
+      expect(dialogs()[0]!.textContent).toContain("type the model IDs above");
       expect(field(en.models.groupManualIds).tagName).toBe("TEXTAREA");
       expect(button(en.models.groupManualAdd(0)).disabled).toBe(true);
       expect(pickRows()).toEqual([]);

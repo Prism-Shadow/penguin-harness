@@ -2935,13 +2935,17 @@ export function WorkspaceBrowser({
                 }
               >
                 <TriangleAlertIcon aria-hidden className="size-3.5 text-warning-mark" />
-                {S.files.changedOnDisk}
+                {/* A narrow bar keeps the sign: the words would leave the file's name one letter. */}
+                <span className="@max-3xl/files-bar:sr-only">{S.files.changedOnDisk}</span>
               </TooltipTrigger>
               <TooltipContent className="max-w-xs">{S.files.changedOnDiskHint}</TooltipContent>
             </Tooltip>
           )}
           {dirty && (
-            <span className="shrink-0 text-xs text-muted-foreground">{S.files.unsaved}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              <span className={reservedSlot}>{S.files.unsaved}</span>
+              <span className="@3xl/files-bar:hidden">{S.files.unsavedShort}</span>
+            </span>
           )}
         </span>
       )}

@@ -19,3 +19,5 @@
 **Keyboard.** The search box has the keyboard. Up and Down go through the models, Left at the start of the box goes to the providers, Right or Enter comes back, Enter chooses, Escape empties the search and then closes. Option and a digit (Alt off macOS) still go to a provider.
 
 **Marks.** Models carry the mark of their maker, whichever provider serves them. New are the marks of Z.ai, ModelScope, Claude, Kimi, Tencent Hy, Xiaomi, ByteDance, Meituan, NVIDIA, Meta, Xiaohongshu, Mistral and OpenAI (from Simple Icons 15.22.0). A mark whose colour is too faint is shifted until it reads, in light and in dark.
+
+**Screen readers.** While no model is chosen, the button is called "Choose model", once and without a thinking level.

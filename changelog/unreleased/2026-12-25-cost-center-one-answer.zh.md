@@ -20,3 +20,4 @@
 - 有异常时才显示异常。
 - 顶部不再有「累计」：它其实就是所选的时间范围，只是换了个名字。
 - `GET /api/projects/:projectId/usage`：`byAgentSeries` 和 `byModelSeries` 的每一项新增 `tokens`、`cost` 和 `hasUncosted`；`summary` 新增 `before`，即所选范围之前的同样一段时间。
+- 图表旁的金额不论大小、不论文字多大都完整显示，组织的「财务」页也一样。以前「$0.00125」会缺掉第一个字符。

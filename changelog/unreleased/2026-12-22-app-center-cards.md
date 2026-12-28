@@ -20,3 +20,4 @@ A long app name takes two lines and is then cut with an ellipsis. It no longer r
 - The cards under "All apps" keep the section's distance from its line, and the page stays centred beside its scrollbar.
 - The tooltip of a menu button closes when its menu opens.
 - In the kit, `DestinationCard` takes a `hint`, `DestinationGrid` shows a cut name whole and handles the arrow keys (`moveFocusInGrid` does it for other grids), and `AppIcon` sizes follow the text size.
+- Where a card has no room for "1 update", as on a phone at the largest text size or in a folder, it shows the number alone. The words used to be cut.

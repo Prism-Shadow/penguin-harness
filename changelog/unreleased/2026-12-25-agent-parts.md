@@ -16,3 +16,4 @@ Memory, keys, schedules, the API and plugins are cards of rows now, as in Settin
 - **MCP servers:** the fields of the dialog are locked while it saves.
 - **Costs:** the row "last 30 days" opens the Cost Center at 30 days.
 - **Conversations:** one without a message is left out, as in the sidebar.
+- **Approval mode:** the texts about tools and MCP servers, and an organization's settings, call the mode "Allow reads", as the menu does. They used to say "Read-only".

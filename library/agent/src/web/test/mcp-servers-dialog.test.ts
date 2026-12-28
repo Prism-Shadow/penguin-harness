@@ -14,7 +14,7 @@
  * - Back on the Agent's own page the new entry is counted, and the next one is written beside it.
  * - A plugin's server is there after its install, and gone after its uninstall, when the next one is
  *   written, also when the page's own read answers after the Tools part was opened.
- * - A refused save keeps the dialog open with the reason at its foot, still unsaved.
+ * - A refused save keeps the dialog open with the reason over its footer, still unsaved.
  * - While it saves its fields take nothing: it closes on the answer.
  * - An edit typed back to the stored entry is no change: Save stays held, and Cancel asks
  *   nothing.
@@ -161,6 +161,10 @@ async function openTools() {
   await waitFor(() => hasButton(en.agent.mcpAdd));
 }
 
+/** The announced answer over the open dialog's footer, outside the fields that scroll. */
+const answerInSight = () =>
+  topDialog().querySelector('[role="alert"]:not([data-slot="dialog-body"] *)')?.textContent;
+
 describe("the MCP Server dialog", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -303,12 +307,12 @@ describe("the MCP Server dialog", () => {
     expect(server.config().config.mcpServers.map((entry) => entry.name)).toEqual(["files"]);
   });
 
-  it("keeps a refused save open with the reason at its foot, still unsaved", async () => {
+  it("keeps a refused save open with the reason over its footer, still unsaved", async () => {
     const server = await openSection();
     server.refuseNext(400, "invalid_config", "the transport refused it");
     await addOne();
     await click(dialogSave());
-    await waitFor(() => topDialog().textContent?.includes("the transport refused it") === true);
+    await waitFor(() => answerInSight()?.includes("the transport refused it") === true);
     expect(hasUnsaved()).toBe(true);
     await click(buttonIn(topDialog(), en.common.cancel));
     expect(promptOpen()).toBe(true);
@@ -351,7 +355,7 @@ describe("the MCP Server dialog", () => {
 
     await type(inDialog(en.agent.mcpUrl), "https://search.example/v2");
     await click(buttonIn(topDialog(), en.agent.mcpTest));
-    expect(topDialog().textContent).toContain(en.agent.mcpTestSaveFirst);
+    expect(answerInSight()).toContain(en.agent.mcpTestSaveFirst);
     await type(inDialog(en.agent.mcpUrl), "https://search.example/v3");
     expect(topDialog().textContent).not.toContain(en.agent.mcpTestSaveFirst);
   });

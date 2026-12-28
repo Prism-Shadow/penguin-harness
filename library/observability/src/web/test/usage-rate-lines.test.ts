@@ -39,8 +39,8 @@ beforeEach(() => {
   // The provider reads the language from here; the bubble's head is asserted in English.
   localStorage.setItem("penguin.lang", "en");
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    // Recharts measures a tick label in a span; everything else is the card.
-    const { width, height } = this.tagName === "SPAN" ? LABEL : CARD;
+    // Recharts measures a tick label in a span and as it is drawn; everything else is the card.
+    const { width, height } = /^(span|text)$/i.test(this.tagName) ? LABEL : CARD;
     return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height } as DOMRect;
   });
   vi.stubGlobal(

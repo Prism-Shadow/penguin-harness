@@ -24,6 +24,7 @@ import {
   DropdownMenuSeparator,
 } from "@prismshadow/penguin-kit";
 import {
+  CalendarIcon,
   ChevronDownIcon,
   FileTextIcon,
   FolderIcon,
@@ -189,6 +190,7 @@ const LOCAL_ROWS = 60;
 const CONVERSATION_MARK = glyph(MessageSquareIcon);
 const FOLDER_MARK = glyph(FolderIcon);
 const FILE_MARK = glyph(FileTextIcon);
+const SCHEDULES_MARK = glyph(CalendarIcon);
 
 /** A conversation as it is matched: the words its row will show. */
 interface NamedSession {
@@ -855,9 +857,21 @@ const TOGGLES: ReadonlyArray<{ id: CommandId; words: string[] }> = [
   { id: "appearance.reset", words: ["theme", "font", "主题", "字体", "外观"] },
 ];
 
+/** Scheduled tasks have no page of their own: they are one of the Agent's. */
+export const schedulesItem = (agent: AgentSummary, go: (path: string) => void): PaletteItem => ({
+  id: "cmd:schedules",
+  title: S.commandPalette.goTo(S.agent.tabSchedules),
+  name: S.agent.tabSchedules,
+  detail: agentDisplayName(agent),
+  keywords: ["schedule", "scheduled tasks", "cron", "timer", "定时任务", "计划任务"],
+  icon: SCHEDULES_MARK,
+  run: () => go(agentSettingsPath(agent.agentId, null, "schedules")),
+});
+
 function useShellCommands(actions: ShellActions): PaletteItem[] {
   const keymap = useKeymap();
   const standing = usePaletteCommands();
+  const { currentAgent } = useProject();
   return useMemo(() => {
     // A toggle is offered while a surface answers it (a page without a dock has no dock toggle).
     const offered = TOGGLES.filter((t) => hasCommandHandler(t.id));
@@ -880,6 +894,7 @@ function useShellCommands(actions: ShellActions): PaletteItem[] {
         shortcut: displayedBinding("settings.open"),
         run: () => requestSettings(),
       },
+      ...(currentAgent === null ? [] : [schedulesItem(currentAgent, actions.go)]),
       ...offered.map((t): PaletteItem => ({
         id: `cmd:${t.id}`,
         title: S.shortcuts.commands[t.id],
@@ -890,7 +905,7 @@ function useShellCommands(actions: ShellActions): PaletteItem[] {
       })),
       ...standing,
     ];
-  }, [keymap, standing, actions]);
+  }, [keymap, standing, currentAgent, actions]);
 }
 
 function usePages(actions: ShellActions): PaletteItem[] {

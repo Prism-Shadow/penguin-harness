@@ -114,7 +114,8 @@ function SelectContent({
         alignItemWithTrigger={alignItemWithTrigger}
         collisionPadding={position.collisionPadding}
         anchor={position.anchor}
-        className="isolate z-50"
+        // Over the toasts: a list is what the person opened last.
+        className="isolate z-60"
       >
         {/* A list aligned over its trigger only fades: scaling or sliding it would move the
             selected item away from the trigger it sits on. The fade is effects.fast (153ms,
@@ -129,7 +130,7 @@ function SelectContent({
           data-align-trigger={alignItemWithTrigger}
           data-anchor-footprint={position.footprint}
           className={cn(
-            "pk-select-content pk-menu-target relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:[--motion-from-scale:1]",
+            "pk-select-content pk-menu-target relative isolate z-60 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:[--motion-from-scale:1]",
             className
           )}
           {...focus}
