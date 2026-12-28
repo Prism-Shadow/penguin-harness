@@ -1,0 +1,188 @@
+/**
+ * Shortens the JSON Schema of a tool's arguments until it fits a limit. Each step takes away what
+ * a model needs least: first annotations, last what lies deep inside. Names, types and what is
+ * required at the top stay to the end. The server's own schema still checks the arguments, so a
+ * shortened one can cost a turn, never let a wrong call through.
+ */
+type Schema = Record<string, unknown>;
+
+export interface CompactedSchema {
+  text: string;
+  /** Something was left out. */
+  shortened: boolean;
+}
+
+/** `schema` as JSON of at most `limit` characters, or `null` when not even its outline fits. */
+export function compactSchema(schema: Schema, limit: number): CompactedSchema | null {
+  let current: unknown = schema;
+  const text = JSON.stringify(current);
+  if (text.length <= limit) return { text, shortened: false };
+  for (const step of STEPS) {
+    current = pruneDefinitions(step(current));
+    const shorter = JSON.stringify(current);
+    if (shorter.length <= limit) return { text: shorter, shortened: true };
+  }
+  return null;
+}
+
+const STEPS: ((schema: unknown) => unknown)[] = [
+  (schema) => walk(schema, (node) => omit(node, ANNOTATIONS)),
+  (schema) => walk(schema, (node) => clipTexts(node, 200, 30)),
+  (schema) => walk(schema, (node, depth) => (depth > 1 ? omit(node, ["description"]) : node)),
+  (schema) => walk(schema, (node, depth) => (depth >= 3 ? outline(node) : node)),
+  (schema) => walk(schema, (node, depth) => (depth >= 1 ? clipTexts(outline(node), 80, 10) : node)),
+  (schema) => walk(schema, (node, depth) => (depth >= 1 ? omit(node, ["description"]) : node)),
+  requiredOnly,
+];
+
+const ANNOTATIONS = [
+  "$schema",
+  "$id",
+  "$comment",
+  "title",
+  "examples",
+  "example",
+  "deprecated",
+  "readOnly",
+  "writeOnly",
+];
+
+/** Keywords holding one schema, a list of them, and a map of them. */
+const ONE = [
+  "items",
+  "additionalProperties",
+  "contains",
+  "propertyNames",
+  "unevaluatedItems",
+  "unevaluatedProperties",
+  "not",
+  "if",
+  "then",
+  "else",
+];
+const MANY = ["anyOf", "oneOf", "allOf", "prefixItems"];
+const NAMED = ["properties", "patternProperties", "dependentSchemas", "$defs", "definitions"];
+
+function isSchema(value: unknown): value is Schema {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * `schema` with `change` applied to it and to every schema inside it. Knows which keys hold
+ * schemas: a parameter may well be called `title` or `description`. `depth` counts the levels of
+ * parameters above; the branches of a composition are on the level of the whole.
+ */
+function walk(
+  schema: unknown,
+  change: (node: Schema, depth: number) => Schema,
+  depth = 0,
+): unknown {
+  if (!isSchema(schema)) return schema;
+  const node: Schema = { ...change(schema, depth) };
+  for (const key of ONE) if (key in node) node[key] = walk(node[key], change, depth + 1);
+  for (const key of MANY) {
+    const branches = node[key];
+    if (Array.isArray(branches)) node[key] = branches.map((b) => walk(b, change, depth));
+  }
+  for (const key of NAMED) {
+    const map = node[key];
+    if (!isSchema(map)) continue;
+    node[key] = Object.fromEntries(
+      Object.entries(map).map(([name, value]) => [name, walk(value, change, depth + 1)]),
+    );
+  }
+  return node;
+}
+
+function omit(node: Schema, keys: readonly string[]): Schema {
+  return Object.fromEntries(Object.entries(node).filter(([key]) => !keys.includes(key)));
+}
+
+function clipTexts(node: Schema, length: number, values: number): Schema {
+  const { description, enum: choices } = node;
+  return {
+    ...node,
+    ...(typeof description === "string" && description.length > length
+      ? { description: clip(description, length) }
+      : {}),
+    // Without its choices rather than with a few of them, which would read as all there are.
+    ...(Array.isArray(choices) && choices.length > values
+      ? {
+          enum: undefined,
+          description: `One of ${choices.length} values, such as ${choices
+            .slice(0, 5)
+            .map((c) => JSON.stringify(c))
+            .join(", ")}`,
+        }
+      : {}),
+  };
+}
+
+/** What a node is, without what is in it. */
+function outline(node: Schema): Schema {
+  const { type, enum: choices, const: value, format, description } = node;
+  const branches = [node["anyOf"], node["oneOf"]].find((list) => Array.isArray(list)) ?? [];
+  const types = (branches as unknown[]).map((branch) => (isSchema(branch) ? branch["type"] : null));
+  const kind =
+    type ??
+    ("properties" in node
+      ? "object"
+      : types.length > 0 && types.every((t) => typeof t === "string")
+        ? [...new Set(types)]
+        : undefined);
+  return JSON.parse(
+    JSON.stringify({ type: kind, enum: choices, const: value, format, description }),
+  );
+}
+
+/** The parameters a call can't do without; `additionalProperties` says that there are others. */
+function requiredOnly(schema: unknown): unknown {
+  if (!isSchema(schema)) return schema;
+  const { type, required, properties } = schema;
+  const names = Array.isArray(required) ? required : [];
+  return {
+    type,
+    required,
+    properties: Object.fromEntries(
+      Object.entries(isSchema(properties) ? properties : {}).filter(([name]) =>
+        names.includes(name),
+      ),
+    ),
+    additionalProperties: true,
+  };
+}
+
+/** Drops the definitions nothing refers to any more. */
+function pruneDefinitions(schema: unknown): unknown {
+  if (!isSchema(schema)) return schema;
+  let node = schema;
+  for (const key of ["$defs", "definitions"]) {
+    const definitions = node[key];
+    if (!isSchema(definitions)) continue;
+    const used = new Set<string>();
+    const visit = (value: unknown): void => {
+      for (const [, name] of JSON.stringify(value).matchAll(
+        /"\$ref":"#\/(?:\$defs|definitions)\/([^"/]+)/g,
+      )) {
+        const at = decodeURIComponent(name!).replaceAll("~1", "/").replaceAll("~0", "~");
+        if (used.has(at) || !(at in definitions)) continue;
+        used.add(at);
+        visit(definitions[at]);
+      }
+    };
+    const rest = omit(node, [key]);
+    visit(rest);
+    const kept = Object.entries(definitions).filter(([name]) => used.has(name));
+    node = kept.length > 0 ? { ...rest, [key]: Object.fromEntries(kept) } : rest;
+  }
+  return node;
+}
+
+/** `text` cut to `length` characters, the ellipsis included, never through a surrogate pair. */
+export function clip(text: string, length: number): string {
+  if (text.length <= length) return text;
+  return `${text
+    .slice(0, Math.max(0, length - 1))
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trimEnd()}…`;
+}
