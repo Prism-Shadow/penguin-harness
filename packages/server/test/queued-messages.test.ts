@@ -43,6 +43,7 @@
  * - Given a Session that is deleted, its queued messages go with it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { copyFileSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -108,9 +109,11 @@ describe("messages no run has recorded, across the end of the server", () => {
   const afterCrash = async (): Promise<{ app: TestApp; api: ReturnType<typeof apiClient> }> => {
     const root = await mkdtemp(path.join(os.tmpdir(), "penguin-queued-"));
     // The database first: the copy takes a while, and the Trace may be ahead of the database, as
-    // after a crash, but never behind it.
+    // after a crash, but never behind it. In one step, and with nothing left in the -wal: a
+    // checkpoint between the two files would lose its rows in the copy.
+    t.deps.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     const database = (await readdir(t.root)).filter((name) => name.startsWith("web.db"));
-    for (const name of database) await cp(path.join(t.root, name), path.join(root, name));
+    for (const name of database) copyFileSync(path.join(t.root, name), path.join(root, name));
     // Without the reference documents, which a server that has just started is still writing.
     const left = [...database, "docs"].map((name) => path.join(t.root, name));
     await cp(t.root, root, { recursive: true, filter: (from) => !left.includes(from) });
