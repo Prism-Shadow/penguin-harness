@@ -34,4 +34,9 @@ describe("the map as text for an Agent", () => {
     const text = mapMarkdown(fixtureAtlas, "en");
     for (const { title } of planned) expect(text).toContain(`**${title.en}** (planned)`);
   });
+
+  it("says how far a scenario works, and what is missing", () => {
+    const text = mapMarkdown(fixtureAtlas, "en");
+    expect(text).toContain("The way through: Send a picture → Hear the answer (missing: Some apps");
+  });
 });

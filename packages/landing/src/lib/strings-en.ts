@@ -813,6 +813,13 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     description:
       "The technical map of PenguinHarness: what it does, how it runs, what it is made of, and how to take part. Let your Agent know the whole project in minutes.",
     lead: "The technical map of PenguinHarness. Let your Agent know the whole project in minutes",
+    about:
+      "Made from the code, and as old as this version. Select anything to see what it does and where its code is.",
+    world: {
+      title: "World map",
+      views: "Choose a picture",
+      tabs: { features: "Product", architecture: "Code", repositories: "Repositories" },
+    },
     forAgent: {
       copy: "Copy for your Agent",
       prompt: (url) =>
@@ -890,8 +897,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         cli: "commands",
         data: "entries",
         person: "words",
-        developer: "characters",
-        agent: "characters",
+        developer: "chars",
+        agent: "chars",
+      },
+      count: {
+        cli: (n) => (n === 1 ? "1 command" : `${n} commands`),
+        data: (n) => (n === 1 ? "1 data entry" : `${n} data entries`),
       },
       guideOf: (component, reader) => `${component}: ${reader}`,
       made: "Made of",
@@ -908,10 +919,21 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       skill: (always, used, further) =>
         `always ${always}, when used ${used}${further ? `, extra files ${further}` : ""} characters`,
       shared: "Shared by all",
-      counted: "in Multimodal",
+      counted: "see below",
     },
-    goals: {
-      title: "Quality, cost, speed",
+    scenarios: {
+      title: "Scenarios",
+      done: (done: number, all: number) =>
+        done === all ? "Works from end to end" : `${done} of ${all} steps work`,
+      tested: "checked on every change",
+      untested: "no automatic check yet",
+      missing: "Missing: ",
+    },
+    lessons: {
+      title: "What we learned",
+      principles: "Design principles",
+      goals: "What good means",
+      research: "Try it, then decide",
       of: {
         quality: {
           title: "Quality",
@@ -921,16 +943,19 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         cost: {
           title: "Cost",
           aim: "Pay only for what is used",
-          measured: {
-            value: "80% less",
-            of: "for input, with the cache (estimated)",
-          },
+          measured: { value: "80% less", of: "for input, with the cache (estimated)" },
         },
         speed: { title: "Speed", aim: "What can run at once does", measured: null },
       },
+      steps: [
+        { title: "A new idea", note: "written as a guess that can fail" },
+        { title: "Principles and goals", note: "where they are clear, decide" },
+        { title: "The smallest experiment", note: "the same tasks, old and new, a few times" },
+        { title: "Keep it or drop it", note: "write back what was learned" },
+      ],
     },
     lists: {
-      title: "The lists",
+      title: "In numbers",
       numbers: {
         features: "components",
         lines: "lines of code",
@@ -940,6 +965,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       },
       views: "Choose a list",
       tabs: {
+        features: "Components",
         code: "Code",
         cli: "CLI",
         data: "Data folder",

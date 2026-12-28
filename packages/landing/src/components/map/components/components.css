@@ -147,6 +147,10 @@
   border-radius: 0 3px 3px 0;
   background: var(--dg-line);
 }
+.sf-code small {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
 .sf-feature[data-open] .sf-code i {
   background: var(--dg-accent);
 }
@@ -287,6 +291,9 @@
     display: block;
     text-align: left;
   }
+  .sf .sf-wide {
+    display: none;
+  }
   .sf .sf-label {
     display: inline;
     color: var(--map-muted);
@@ -294,6 +301,19 @@
   }
   .sf .sf-guide .sf-label:first-child {
     display: block;
+  }
+  /* The counts that are there in one row, the guides below them, each in its own column. */
+  .sf .sf-feature > .sf-guide {
+    grid-row: 3;
+  }
+  .sf .sf-feature > .sf-guide[data-reader="person"] {
+    grid-column: 1;
+  }
+  .sf .sf-feature > .sf-guide[data-reader="developer"] {
+    grid-column: 2;
+  }
+  .sf .sf-feature > .sf-guide[data-reader="agent"] {
+    grid-column: 3;
   }
   .sf .sf-detail > td {
     padding: 0.75rem;

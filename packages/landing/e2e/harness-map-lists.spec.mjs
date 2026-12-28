@@ -154,17 +154,15 @@ test("the whole code tree and the whole CLI tree fit on one screen", async ({ pa
 
 test("shows one tree at a time, and the address says which", async ({ page }) => {
   await open(page, "/map/");
-  await expect(tab(page, "By feature")).toHaveAttribute("aria-selected", "true");
-  await expect(table(page)).toBeVisible();
+  await expect(tab(page, "Code")).toHaveAttribute("aria-selected", "true");
   await tab(page, "CLI").click();
-  await expect(table(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/map\/\?tree=cli$/);
   await expect(part(page).locator("[data-tree]")).toHaveCount(1);
   await expect(entry(page, "entrances/cli/run")).toBeVisible();
   await page.reload();
   await expect(tab(page, "CLI")).toHaveAttribute("aria-selected", "true");
   await page.goBack();
-  await expect(tab(page, "By feature")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "Code")).toHaveAttribute("aria-selected", "true");
 });
 
 test("choosing a feature marks what is made for it, says how much, and moves nothing", async ({
@@ -280,9 +278,7 @@ test("works from the keyboard: tabs, features and tree are one stop each", async
   await expect(tab(page, "CLI")).toBeFocused();
   await expect(tab(page, "CLI")).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("End");
-  await expect(tab(page, "Documents")).toBeFocused();
-  await page.keyboard.press("ArrowRight");
-  await expect(tab(page, "By feature")).toBeFocused();
+  await expect(tab(page, "Versions")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(tab(page, "Code")).toBeFocused();
   await page.keyboard.press("ArrowRight");

@@ -294,7 +294,7 @@ for (const locale of ["zh", "en"])
 test("each table of what to know is tidy; a default opens its reasons", async ({ page }) => {
   await open(page);
   const part = page.locator("#lists");
-  for (const name of ["Versions", "Documents", "Defaults"]) {
+  for (const name of ["Versions", "Defaults"]) {
     await part.getByRole("tab", { name }).click();
     await expect(part.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
     expect(await untidy(page)).toEqual([]);

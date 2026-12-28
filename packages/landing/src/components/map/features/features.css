@@ -260,6 +260,8 @@
   flex-shrink: 0;
 }
 .ft-tools {
+  display: flex;
+  flex-direction: column;
   padding: 0.5rem 0.75rem 0.75rem;
   border: 1.5px solid var(--dg-line);
   border-radius: 12px;
@@ -287,15 +289,13 @@
   height: 1rem;
   color: var(--dg-ink);
 }
-/* The box around it has the same name already. */
-.ft [data-group="tools"] > h3 {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
+.ft-tools > .ft-group {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
 [data-group="tools"] > ul {
+  flex: 1;
   gap: 0.5rem;
   grid-template-columns: minmax(0, 1fr);
 }

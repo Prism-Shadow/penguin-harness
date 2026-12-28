@@ -117,7 +117,7 @@ test("in each column the numbers end, and the bars begin, on one line", async ({
         return range.getBoundingClientRect().right;
       };
       const numbers = [2, 3, 4, 5, 6].map((at) =>
-        wide(rows.map((cells) => right(cells.children[at]))),
+        wide(rows.map((cells) => right(cells.children[at].querySelector(".sf-wide, a")))),
       );
       const bars = [...one.querySelectorAll(".sf-code i")];
       return [...numbers, wide(bars.map((bar) => bar.getBoundingClientRect().left))];
