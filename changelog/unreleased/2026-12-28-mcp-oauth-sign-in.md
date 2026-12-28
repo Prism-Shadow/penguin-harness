@@ -1,0 +1,20 @@
+# Sign in to MCP servers with OAuth
+
+- **Date:** 2026-12-28
+- **Type:** feature
+- **Scope:** `library/mcp`, `library/agent`, `packages/core`, `packages/server`, `packages/web`
+
+[中文版](2026-12-28-mcp-oauth-sign-in.zh.md)
+
+An agent can sign in to `http` and `sse` MCP servers that require OAuth. The Project owner selects **Sign in** on the server's row on the agent's **Tools** tab, or runs `penguin agent mcp login <server>`. Before, such servers were skipped.
+
+## Details
+
+- The sign-in belongs to the agent: everyone who uses it acts on the server with that account.
+- The dialog names the host that asks for the approval before it opens the page.
+- Where the browser can't come back to PenguinHarness, the owner pastes the address it ended on.
+- Access is renewed on its own. The row says when a new sign-in or more access is needed.
+- `penguin agent mcp ls` and `logout` list the sign-ins and end one.
+- Changing a server's URL, or removing the server, signs the agent out of it.
+- Tokens are kept in the server's database. They are not in exports, API answers, Traces or tool results.
+- `read_file` refuses the server's database, `web.db`. An agent whose shell runs without a sandbox can still read it.

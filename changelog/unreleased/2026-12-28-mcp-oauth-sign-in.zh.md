@@ -1,0 +1,20 @@
+# 用 OAuth 登录 MCP Server
+
+- **Date:** 2026-12-28
+- **Type:** feature
+- **Scope:** `library/mcp`, `library/agent`, `packages/core`, `packages/server`, `packages/web`
+
+[English](2026-12-28-mcp-oauth-sign-in.md)
+
+Agent 可以登录需要 OAuth 的 `http` 与 `sse` MCP Server。Project owner 在 Agent **工具**标签页中该 Server 的行上选择**登录**，或运行 `penguin agent mcp login <server>`。此前这类 Server 会被跳过。
+
+## 细节
+
+- 登录属于 Agent：所有使用它的人都以该账户访问这个 Server。
+- 对话框在打开授权页之前，先写明要求授权的主机。
+- 浏览器跳不回 PenguinHarness 时，owner 粘贴它最后停留的地址。
+- 访问权限会自动续期。需要重新登录或更多权限时，行上会显示。
+- `penguin agent mcp ls` 与 `logout` 列出登录状态和退出登录。
+- 修改 Server 的 URL 或移除 Server，会让 Agent 退出登录。
+- token 保存在服务器的数据库中，不出现在导出文件、API 响应、Trace 或工具结果里。
+- `read_file` 拒绝读取服务器的数据库 `web.db`。shell 不在沙箱中运行的 Agent 仍能读到它。
