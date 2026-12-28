@@ -147,6 +147,9 @@ for (const width of [1920, 1440, 1024, 390])
       await open(page, "/map/?tree=features", { locale, width });
       expect(await untidy(page)).toEqual([]);
       await unfold(page);
+      // At the top, where the heads lie over no row.
+      const toTop = () => page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await toTop();
       expect(await untidy(page)).toEqual([]);
       // Each row, open with all it folds.
       const names = table(page).locator("[data-row] button");
@@ -155,7 +158,7 @@ for (const width of [1920, 1440, 1024, 390])
         await expect(names.nth(at)).toHaveAttribute("aria-expanded", "true");
         const folds = table(page).locator('.sf-fold[aria-expanded="false"]');
         while ((await folds.count()) > 0) await folds.first().click();
-        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        await toTop();
         expect(await untidy(page), await names.nth(at).innerText()).toEqual([]);
       }
     });
