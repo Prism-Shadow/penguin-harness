@@ -334,6 +334,14 @@ describe("applyKernelUpdate", () => {
     const untouched = mutableConfig(defaultSystemConfig());
     untouched.kernel_version = "2026-12-10";
     (untouched.model as Record<string, unknown>).max_tokens = 128000;
+    // That generation's reminder and prompt did not say how many tool rounds are left.
+    const compaction = untouched.compaction as { prompt: string; reminder: string };
+    compaction.reminder =
+      "Tool round {{ROUNDS_USED}} done. Reply with the summary as soon as the hand-off files are written.";
+    compaction.prompt = compaction.prompt.replace(
+      "You do not have to count rounds: after each one the harness says how many are left.",
+      "You do not have to count rounds. After each one the harness says how many you have used, and it stops running tool calls when the compaction has gone on too long.",
+    );
     await seedConfig(untouched);
     expect((await readConfig()).model?.max_tokens).toBe(128000);
 

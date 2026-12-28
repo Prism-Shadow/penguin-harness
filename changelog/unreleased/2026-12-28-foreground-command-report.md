@@ -3,6 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** fix
 - **Scope:** `core`, `docs`
+- **PR:** [#2575](https://github.com/Prism-Shadow/penguin-harness/pull/2575)
 
 [中文版](2026-12-28-foreground-command-report.zh.md)
 
