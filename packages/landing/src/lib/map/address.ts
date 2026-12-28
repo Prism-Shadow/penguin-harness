@@ -53,15 +53,18 @@ export function readAddress(pathname: string, search: string): Address {
   const asked = id === "" && at === null ? query.get("tree") : null;
   const tree = LISTED.find((name) => name === asked) ?? null;
   const marked = takesMark(tree) ? query.get("mark") : null;
-  // A component that is marked, and no list to mark it in: it is the code's picture.
-  const lit = id === "" && at === null && tree === null && query.has("mark");
-  const view = VIEWS.find((name) => name === query.get("view")) ?? null;
+  const inPicture = (): ViewName | null => {
+    if (id !== "") return id.split("/")[0] === REPOSITORIES ? REPOSITORIES : null;
+    // A component that is marked, and nothing to mark it in: it is the picture of the code.
+    if ([...query.keys()].join() === "mark") return "architecture";
+    return VIEWS.find((name) => name === query.get("view")) ?? null;
+  };
   return {
     id: id === "" ? null : id,
     at,
     tree,
     mark: marked,
-    view: id.split("/")[0] === REPOSITORIES ? REPOSITORIES : lit ? "architecture" : view,
+    view: inPicture(),
   };
 }
 

@@ -153,7 +153,7 @@ test("the whole code tree and the whole CLI tree fit on one screen", async ({ pa
 
 test("shows one tree at a time, and the address says which", async ({ page }) => {
   await open(page, "/map/");
-  await expect(tab(page, "Code")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "Components")).toHaveAttribute("aria-selected", "true");
   await tab(page, "CLI").click();
   await expect(page).toHaveURL(/\/map\/\?tree=cli$/);
   await expect(part(page).locator("[data-tree]")).toHaveCount(1);
@@ -161,7 +161,7 @@ test("shows one tree at a time, and the address says which", async ({ page }) =>
   await page.reload();
   await expect(tab(page, "CLI")).toHaveAttribute("aria-selected", "true");
   await page.goBack();
-  await expect(tab(page, "Code")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "Components")).toHaveAttribute("aria-selected", "true");
 });
 
 test("choosing a feature marks what is made for it, says how much, and moves nothing", async ({
