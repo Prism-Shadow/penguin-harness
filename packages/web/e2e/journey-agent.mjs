@@ -1,9 +1,9 @@
 /**
  * What the scripted Agent of the journey specs does in its shell: the file and server work a real
- * model does for the home page's three examples, without the model. mock-llm.mjs answers those
- * requests with a command that runs this script in the conversation's Workspace, so everything
- * around the model is real — the shell tool, the server the Agent finds in its environment, the
- * plugin library, the workbench host.
+ * model does for the journeys, without the model. mock-llm.mjs answers their requests with a
+ * command that runs this script in the conversation's Workspace, so everything around the model is
+ * real — the shell tool, the server the Agent finds in its environment, the plugin library, the
+ * workbench host.
  *
  *   build-app                          write a plugin package with one workbench into the
  *                                      Workspace, link it into the server and install it on the
@@ -11,9 +11,17 @@
  *   update-app                         edit that package and install it again
  *   evaluate <benchmark dir> <model>   append the tested Agent's first evaluation
  *   optimize <benchmark dir> <model>   change the tested Agent and append its better evaluation
+ *   draw [<picture>]                   have the Project's image model draw, from the picture when
+ *                                      there is one, and write down what was drawn
+ *   file-report <site>                 add up the shop's orders and file the day's report there
+ *
+ * The last two work through `penguin`, as the multimodal-tools and browser-automation Skills say
+ * to, and print the sentence the Agent answers with as `reply: …`.
  */
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 
 const APP = "expense-log";
 const [action, ...args] = process.argv.slice(2);
@@ -203,6 +211,48 @@ async function appendEvaluation(benchmark, modelId, { version, scores, title }) 
   await fs.appendFile(path.join(benchmark, "scoreboard.yaml"), `${lines.join("\n")}\n`);
 }
 
+const run = promisify(execFile);
+const browser = async (...command) => (await run("penguin", ["browser", ...command])).stdout;
+/** What a script returned in the page: the value on the `return:` line. */
+const inPage = async (script) => /^return: (.*)$/m.exec(await browser("exec", script))[1];
+
+async function draw(picture) {
+  const [prompt, reference] =
+    picture === undefined
+      ? ["The same hill at sunrise", []]
+      : ["The same hill on a clear night, with the moon out", ["--ref", picture]];
+  const { stdout } = await run("penguin", ["tools", "t2i", prompt, ...reference, "--json"]);
+  const [file] = JSON.parse(stdout).files;
+  await fs.writeFile("notes.md", `# What I drew\n\n${prompt}.\n`);
+  return `I drew ${file.name} and wrote notes.md about it.`;
+}
+
+async function fileReport(site) {
+  // Without a browser `status` prints the same answer and exits with an error.
+  const status = await browser("status", "--json").catch((err) => {
+    if (err.stdout) return err.stdout;
+    throw err;
+  });
+  if (!JSON.parse(status).available) {
+    return "I have no browser yet. Open the Browser panel and connect your Chrome, then ask again.";
+  }
+  await browser("open", `${site}/orders`);
+  const totals = JSON.parse(
+    await inPage(
+      "return JSON.stringify([...document.querySelectorAll('.total')].map((cell) => Number(cell.textContent)))",
+    ),
+  );
+  if (totals.length === 0) return "The shop asks for a sign-in. Sign in there, then ask again.";
+  const total = totals.reduce((sum, value) => sum + value, 0);
+  await browser("open", `${site}/report`);
+  await browser("type", String(totals.length), "--selector", "[name=orders]");
+  await browser("type", String(total), "--selector", "[name=total]");
+  await browser("click", "form button");
+  const filed = await inPage("return document.querySelector('ul').lastElementChild.textContent");
+  await browser("close");
+  return `Filed the daily report. It reads ${filed}.`;
+}
+
 if (action === "build-app") {
   await writeApp({ version: "2026.12.22.1", budget: false });
   await post("/plugins/installed/link", { dir: path.resolve(APP), overwrite: true });
@@ -224,6 +274,10 @@ if (action === "build-app") {
     "\nCheck every file you wrote against the request.\n",
   );
   await appendEvaluation(benchmark, model, { version: 2, scores: [80, 90], title: "Checks files" });
+} else if (action === "draw") {
+  console.log(`reply: ${await draw(args[0])}`);
+} else if (action === "file-report") {
+  console.log(`reply: ${await fileReport(args[0])}`);
 } else {
   throw new Error(`unknown action: ${action}`);
 }

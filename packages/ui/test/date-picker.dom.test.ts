@@ -36,6 +36,7 @@
  * - Given a mouse wheel, one notch moves one row; a trackpad's small deltas move a row once they
  *   add up to its height; the event is the wheel's, so nothing behind it scrolls.
  * - Given a scroll, the wheel writes the row in the band only once it has been still.
+ * - Given a value typed while the wheel is still coming to rest from opening, the value stays.
  *
  * Date and time
  * - Given an empty field, a day pressed is written with the clock now on the minute step and the
@@ -467,6 +468,22 @@ describe("a time field", () => {
       vi.advanceTimersByTime(200);
     });
     expect(field.writes).toEqual([["09:45"]]);
+  });
+
+  it("keeps a minute typed before the wheel has come to rest from opening", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: NOW });
+    const field = timeField("09:05", { hourCycle: "h23" });
+    await mount(field.element);
+    await press(trigger());
+    const minute = wheel(EN.minute)!;
+    // A browser glides to a new value: for now the column still stands at the old one.
+    minute.scrollTo = () => {};
+    await fire(minute, new Event("scroll"));
+    await type(minute, "45");
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(field.writes.at(-1)).toEqual(["09:45"]);
   });
 });
 

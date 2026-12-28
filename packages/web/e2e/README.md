@@ -49,6 +49,13 @@ whole suite. The model is scripted, the Agent's work is not: the mock answers wi
 runs `journey-agent.mjs` in the conversation's shell, which writes the files and calls the server
 as a real Agent does.
 
+`journey-chat-robot.spec.mjs` and `journey-web-operations.spec.mjs` walk two more, each up to the
+scheduled task that repeats it, so they wait for the next full minute and take one to two
+minutes. The first connects a Feishu bot to `journey-feishu.mjs`, which speaks the platform's wire
+format, and draws with `penguin tools`; the second pairs the Chrome extension of
+`packages/browser-extension` with the server and drives that Chromium with `penguin browser` on the
+site of `journey-shop.mjs`. The runner builds the extension and the CLI even with `SKIP_BUILD=1`.
+
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
 ⌘C on the conversation, its menu's Copy row, the Files panel's Markdown preview — writes the
 selection's text as `text/plain` alone, and a selection in the composer still copies the

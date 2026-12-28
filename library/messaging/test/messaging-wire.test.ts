@@ -169,6 +169,37 @@ describe("feishu adapter against the SDK's HTTP boundary", () => {
     expect(call.params).toEqual({ type: "file" });
   });
 
+  it("reaches an API domain with a port for every kind of call", async () => {
+    const { http, calls } = larkHttp((url) => {
+      if (url.includes("tenant_access_token")) return TOKEN_ANSWER;
+      if (url.includes("/resources/")) return { stream: PNG };
+      return { body: { code: 0, data: { image_key: "img_1", file_key: "file_1" } } };
+    });
+    const client = await createLarkSdk({ httpInstance: http }).createClient({
+      ...CREDS,
+      baseDomain: "https://feishu.example.com:8443",
+    });
+    const file = { fileName: "a.png", data: PNG };
+    await client.checkCredentials();
+    await client.fetchMessageImage({ messageId: "om_1", fileKey: "img_1", maxBytes: 1024 });
+    await client.sendText("oc_1", "hi");
+    await client.replyText("om_1", "hi");
+    await client.sendImage("oc_1", file);
+    await client.sendFile("oc_1", file);
+    expect(new Set(calls.map((call) => call.url))).toEqual(
+      new Set(
+        [
+          "auth/v3/tenant_access_token/internal",
+          "im/v1/messages/om_1/resources/img_1",
+          "im/v1/messages",
+          "im/v1/messages/om_1/reply",
+          "im/v1/images",
+          "im/v1/files",
+        ].map((path) => `https://feishu.example.com:8443/open-apis/${path}`),
+      ),
+    );
+  });
+
   it("reports the API's own refusal reason, which arrives as a STREAM (the shipped bug)", async () => {
     // A Feishu app that receives messages happily is still refused here until the resource
     // read scope is granted. Because the request asks for a stream, the ERROR body is a

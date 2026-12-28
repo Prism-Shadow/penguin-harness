@@ -26,6 +26,7 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
     && pnpm --filter @prismshadow/penguin-server build \
     && pnpm --filter @penguinharness/browser-automation build \
     && pnpm --filter @penguinharness/computer-use build \
+    && pnpm --filter @penguinharness/multimodal-tools build \
     && pnpm --filter @penguinharness/storage build \
     && pnpm --filter @penguinharness/backup build \
     && pnpm --filter @prismshadow/penguin-web build) || { echo "BUILD FAILED"; exit 1; }
@@ -34,6 +35,14 @@ fi
 # The preinstalled plugins' server modules (the agent browser's among them) load from the builtin
 # prefix beside the server's entry, which an installed server ships and this checkout stages.
 node "$ROOT/scripts/stage-dev-plugins.mjs" || { echo "STAGING THE BUILTIN PLUGINS FAILED"; exit 1; }
+
+# The Chrome extension, for the spec that drives a Chromium of the person's own. It bundles its
+# own sources alone, in under a second, so it is built here whatever SKIP_BUILD says.
+node "$ROOT/packages/browser-extension/scripts/build.mjs" || { echo "BUILDING THE EXTENSION FAILED"; exit 1; }
+
+# The `penguin` in the Agents' shells: a bundle of the CLI's sources, made in a few seconds. Without
+# it the server runs them through tsx, twice as slow a start for each command.
+(cd "$ROOT/packages/cli" && pnpm gen:ifaces && pnpm exec tsup) || { echo "BUILDING THE CLI FAILED"; exit 1; }
 
 echo "== start mock LLM =="
 MOCK_PORT=$MOCK_PORT node "$HERE/mock-llm.mjs" &
