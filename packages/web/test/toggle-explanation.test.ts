@@ -27,13 +27,16 @@ import { describe, expect, it } from "vitest";
 import { scanSourceRoots } from "../../ui/src/testing/source-roots";
 import { expectEveryRootScanned, expectSingleHome, REPO_ROOT, SOURCE_ROOTS } from "./helpers/roots";
 
-/** The app's roots, plus the gallery: its boards are where the shared rows are learned from. */
+/**
+ * The app's roots, plus the gallery: its boards are where the shared rows are learned from. `.ts`
+ * counts too: a web half may hold no JSX of its own, and a root that yields nothing fails below.
+ */
 const SCAN = scanSourceRoots(
   {
     ...SOURCE_ROOTS,
     gallery: fileURLToPath(new URL("../../ui-gallery/src", import.meta.url)),
   },
-  { repoRoot: REPO_ROOT, extensions: [".tsx"] },
+  { repoRoot: REPO_ROOT, extensions: [".ts", ".tsx"] },
 );
 
 /** The shared toggle rows: the one place a switch is set beside its name by design. */

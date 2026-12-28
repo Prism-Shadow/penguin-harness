@@ -254,6 +254,7 @@ Agent 可以在 Task 中重写自己的 `SKILL.md`。结合 Benchmark 评估和�
 | | `trace-rsi-toolkit` | TRACE，出自 [TRACE](https://arxiv.org/abs/2608.22793)（Wu 等，2026）：按技能汇总成功与失败轨迹，修订模块化技能库并测量重复运行的一致性。通过指令选择技能，自带 Benchmark、初始化、训练、评测与源码运行包参考，并说明上下文保留等适配 |
 | | `rrsi-rsi-toolkit` | RRSI，出自 [Regularized Recursive Self-Improvement of Agent Harnesses](https://arxiv.org/abs/2609.24972)（Xia 等，2026）：余弦退火的 L0 修改预算限定每个提案能捆绑多少处独立改动，停滞时转向从未被检验的组件；防基准过拟合的 Critic 在花费任何测量之前筛掉任务特化的候选；Pruner 把近期最佳增益非正的组件报为删除目标；算法 2 只在越过标定噪声下限且满足 token 成本规则时接纳候选。自成一体：自带初始化、提案、评审、训练、评测与演示任务参考 |
 | 办公效率 | `a2ui` | 让回复更易读的富文本组件——选项、表单、分步操作、提示框、Mermaid 图、由数据绘制的统计图（折线、面积、柱状、饼图、散点、直方图或仪表），以及天气、时钟、倒计时、指标和系统资源小组件，以围栏代码块写在普通 Markdown 里，Web App 用自己的组件渲染（用户的选择以普通文字填入输入框），其他界面显示为可读文本——附带中英文 STE 风格写作规则、把天气查询和系统快照直接生成组件块的脚本，以及一个发送前校验、打分的检查脚本（预装） |
+| 办公效率 | `floe` | 回复里的原生界面，用标签写在普通 Markdown 里：带变化和来源的数字、图表、步骤、时间线、选项、表单，以及数字跟着滑块变化的小计算器。Web App 边接收边按当前主题绘制，其他界面显示为可读文本，不运行模型写的任何代码（预装，新建 Agent 时默认勾选） |
 | | `data-analysis` | 完成数据分析任务：有限度地检查证据，明确决定是否修改答案，原生处理产出文件，并核验最终输出 |
 | | `use-firecrawl` | 通过 Firecrawl API 搜索网页、抓取页面，输出干净的 markdown |
 | | `use-keenable` | 通过 Keenable 搜索网页、以 markdown 读取页面：无需 key 的 MCP 服务器加一个 curl Skill，可选在 Vault 中放 key 以提高限额（不预装：由 [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps) 仓库发布，需要时从插件市场安装） |

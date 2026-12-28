@@ -392,6 +392,9 @@ importers:
       '@prismshadow/a2ui':
         specifier: workspace:*
         version: link:../../packages/a2ui
+      '@prismshadow/floe':
+        specifier: workspace:*
+        version: link:../../packages/floe
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
@@ -1446,6 +1449,9 @@ importers:
       '@penguinharness/data-analysis':
         specifier: workspace:*
         version: link:../../plugins/data-analysis
+      '@penguinharness/floe':
+        specifier: workspace:*
+        version: link:../../plugins/floe
       '@penguinharness/goal':
         specifier: workspace:*
         version: link:../../plugins/goal
@@ -1479,6 +1485,9 @@ importers:
       '@prismshadow/a2ui':
         specifier: workspace:*
         version: link:../a2ui
+      '@prismshadow/floe':
+        specifier: workspace:*
+        version: link:../floe
       '@prismshadow/mmsp':
         specifier: ^0.6.1
         version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -1649,6 +1658,9 @@ importers:
       '@penguinharness/data-analysis':
         specifier: workspace:*
         version: link:../../plugins/data-analysis
+      '@penguinharness/floe':
+        specifier: workspace:*
+        version: link:../../plugins/floe
       '@penguinharness/goal':
         specifier: workspace:*
         version: link:../../plugins/goal
@@ -1817,6 +1829,21 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
 
+  packages/floe:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
   packages/hmr:
     dependencies:
       '@prismshadow/penguin-core':
@@ -1899,6 +1926,9 @@ importers:
       '@penguinharness/default-rsi-toolkit':
         specifier: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz
+      '@penguinharness/floe':
+        specifier: workspace:*
+        version: link:../../plugins/floe
       '@penguinharness/goal':
         specifier: workspace:*
         version: link:../../plugins/goal
@@ -2040,6 +2070,9 @@ importers:
       '@penguinharness/data-analysis':
         specifier: workspace:*
         version: link:../../plugins/data-analysis
+      '@penguinharness/floe':
+        specifier: workspace:*
+        version: link:../../plugins/floe
       '@penguinharness/goal':
         specifier: workspace:*
         version: link:../../plugins/goal
@@ -2076,6 +2109,9 @@ importers:
       '@prismshadow/amsp':
         specifier: workspace:*
         version: link:../amsp
+      '@prismshadow/floe':
+        specifier: workspace:*
+        version: link:../floe
       '@prismshadow/mmsp':
         specifier: ^0.6.1
         version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -2507,6 +2543,9 @@ importers:
       '@penguinharness/default-rsi-toolkit':
         specifier: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz
+      '@penguinharness/floe':
+        specifier: workspace:*
+        version: link:../../plugins/floe
       '@penguinharness/humanizer':
         specifier: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/humanizer-0.2.19-rc.1.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/humanizer-0.2.19-rc.1.tgz
@@ -2552,6 +2591,9 @@ importers:
       '@prismshadow/amsp':
         specifier: workspace:*
         version: link:../amsp
+      '@prismshadow/floe':
+        specifier: workspace:*
+        version: link:../floe
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
@@ -2609,6 +2651,9 @@ importers:
       '@penguinharness/browser-automation':
         specifier: workspace:*
         version: link:../../plugins/browser-automation
+      '@penguinharness/floe':
+        specifier: workspace:*
+        version: link:../../plugins/floe
       '@penguinharness/storage':
         specifier: workspace:*
         version: link:../../plugins/storage
@@ -2961,6 +3006,48 @@ importers:
       '@prismshadow/skills':
         specifier: workspace:*
         version: link:../../packages/skills
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  plugins/floe:
+    devDependencies:
+      '@prismshadow/floe':
+        specifier: workspace:*
+        version: link:../../packages/floe
+      '@prismshadow/penguin-core':
+        specifier: workspace:*
+        version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@prismshadow/penguin-web-plugin':
+        specifier: workspace:*
+        version: link:../../packages/web-plugin
+      '@prismshadow/skills':
+        specifier: workspace:*
+        version: link:../../packages/skills
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      '@types/react':
+        specifier: ^19.1.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.1.0
+        version: 19.2.3(@types/react@19.2.17)
+      react:
+        specifier: ^19.1.0
+        version: 19.2.7
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.7(react@19.2.7)
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
@@ -4256,6 +4343,10 @@ packages:
     resolution: {integrity: sha512-4MYBSQDxCH4HllEMh3OH3YRq3Lm028AqjHGuU+H7o9q7JpGZjC9j4jER9DM7vPilZgyCr8x4htO4jUUNSbOikQ==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz}
     version: 0.2.20
 
+  '@penguinharness/floe@file:plugins/floe':
+    resolution: {directory: plugins/floe, type: directory}
+    engines: {node: '>=24'}
+
   '@penguinharness/goal@file:plugins/goal':
     resolution: {directory: plugins/goal, type: directory}
 
@@ -4349,6 +4440,10 @@ packages:
 
   '@prismshadow/amsp@file:packages/amsp':
     resolution: {directory: packages/amsp, type: directory}
+    engines: {node: '>=24'}
+
+  '@prismshadow/floe@file:packages/floe':
+    resolution: {directory: packages/floe, type: directory}
     engines: {node: '>=24'}
 
   '@prismshadow/mmsp@0.6.1':
@@ -5431,23 +5526,6 @@ packages:
     resolution: {integrity: sha512-77owW16RX6YgdOzddHtM0oGz8wsd0/F9k/0coz6TPmjUHnr/9FwWODVMNKwyYWM/a/ESdTum855nfQxnsKUygA==}
     engines: {bare: '>=1.20.0'}
 
-  bare-events@2.9.2:
-    resolution: {integrity: sha512-AIPKioV7/Y/8KfZ3AAhjPJxLLbY49S64Ym5DakZlUg75qQiTgUq9hEJoEwa4eUezPUlXRy/i5NpsKvo9jgKmoA==}
-    peerDependencies:
-      bare-abort-controller: '*'
-    peerDependenciesMeta:
-      bare-abort-controller:
-        optional: true
-
-  bare-fs@4.8.4:
-    resolution: {integrity: sha512-MPC2eyrpbk3A873sK4y6rk+Iv4o2enxTjHZ8zH3HO0mjrpm5XjnguY2XmfidIsDV6vnjpbMBKUAJpV0ISD2SsQ==}
-    engines: {bare: '>=1.28.0'}
-    peerDependencies:
-      bare-buffer: '*'
-    peerDependenciesMeta:
-      bare-buffer:
-        optional: true
-
   bare-host-parser@1.0.0:
     resolution: {integrity: sha512-Tzb/ty4aliZzZmMETMzQQUYhVs8s8cLSIweoJEA03xkrDfpLUvEyOkaGWunAxRaDBXMskP0HFvjpxMPCuNh7Nw==}
 
@@ -5464,20 +5542,6 @@ packages:
 
   bare-semver@1.1.0:
     resolution: {integrity: sha512-1Hw5qJ7hXdVt3uPUqjeFTuxyvBUJauvz5A1I2jk8gzjZMHp04n//6nV9MDbG9CMw78JHY2lGV0w6s//LrASm2w==}
-
-  bare-stream@2.13.4:
-    resolution: {integrity: sha512-PcrQ8lVLbiJscNm1Kez+Yp4Gy4AHGcN1lzwjvf5NybWen7VvEgUfyfnXYJ2zNqWnzOfCb1Abq6lH8ti0syQszA==}
-    peerDependencies:
-      bare-abort-controller: '*'
-      bare-buffer: '*'
-      bare-events: '*'
-    peerDependenciesMeta:
-      bare-abort-controller:
-        optional: true
-      bare-buffer:
-        optional: true
-      bare-events:
-        optional: true
 
   bare-url@2.5.8:
     resolution: {integrity: sha512-G5KTe5Bj6z5pqIxcn3lWlIFIv0rkXbccx0T0Xuf7t4RapfSWvFlcVbrwYXxFZ00PC4lp57OCIk6uXP/r3GbpDw==}
@@ -9280,6 +9344,8 @@ snapshots:
 
   '@penguinharness/default-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz': {}
 
+  '@penguinharness/floe@file:plugins/floe': {}
+
   '@penguinharness/goal@file:plugins/goal': {}
 
   '@penguinharness/humanizer@https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/humanizer-0.2.19-rc.1.tgz': {}
@@ -9331,6 +9397,8 @@ snapshots:
   '@prismshadow/a2ui@file:packages/a2ui': {}
 
   '@prismshadow/amsp@file:packages/amsp': {}
+
+  '@prismshadow/floe@file:packages/floe': {}
 
   '@prismshadow/mmsp@0.6.1(supports-color@10.2.2)(ws@8.23.1)':
     dependencies:
@@ -9388,6 +9456,7 @@ snapshots:
       '@penguinharness/browser-automation': file:plugins/browser-automation
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
+      '@penguinharness/floe': file:plugins/floe
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
@@ -9399,6 +9468,7 @@ snapshots:
       '@penguinharness/trace-lookup': file:plugins/trace-lookup
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
       '@prismshadow/a2ui': file:packages/a2ui
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/mmsp': 0.6.1(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(ws@8.23.1)
       '@prismshadow/penguin-server': file:packages/server
@@ -9433,6 +9503,7 @@ snapshots:
       '@penguinharness/browser-automation': file:plugins/browser-automation
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
+      '@penguinharness/floe': file:plugins/floe
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
@@ -9444,6 +9515,7 @@ snapshots:
       '@penguinharness/trace-lookup': file:plugins/trace-lookup
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
       '@prismshadow/a2ui': file:packages/a2ui
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-server': file:packages/server(bare-url@2.5.8)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)
@@ -10571,6 +10643,7 @@ snapshots:
     dependencies:
       '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@prismshadow/a2ui': file:packages/a2ui
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http': file:library/http(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -10605,6 +10678,7 @@ snapshots:
     dependencies:
       '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@prismshadow/a2ui': file:packages/a2ui
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)
@@ -10639,6 +10713,7 @@ snapshots:
     dependencies:
       '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@prismshadow/a2ui': file:packages/a2ui
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(supports-color@10.2.2)
@@ -10673,6 +10748,7 @@ snapshots:
     dependencies:
       '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@prismshadow/a2ui': file:packages/a2ui
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)
@@ -10707,6 +10783,7 @@ snapshots:
     dependencies:
       '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@prismshadow/a2ui': file:packages/a2ui
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
@@ -12696,6 +12773,7 @@ snapshots:
       '@penguinharness/browser-automation': file:plugins/browser-automation
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
+      '@penguinharness/floe': file:plugins/floe
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
@@ -12708,6 +12786,7 @@ snapshots:
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/mmsp': 0.6.1(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(ws@8.23.1)
       '@types/node': 24.13.3
@@ -12762,6 +12841,7 @@ snapshots:
       '@penguinharness/browser-automation': file:plugins/browser-automation
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
+      '@penguinharness/floe': file:plugins/floe
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
@@ -12774,6 +12854,7 @@ snapshots:
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@types/node': 24.13.3
@@ -12828,6 +12909,7 @@ snapshots:
       '@penguinharness/browser-automation': file:plugins/browser-automation
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
+      '@penguinharness/floe': file:plugins/floe
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
@@ -12840,6 +12922,7 @@ snapshots:
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/floe': file:packages/floe
       '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@types/node': 24.13.3
@@ -14042,22 +14125,8 @@ snapshots:
     optionalDependencies:
       bare-url: 2.5.8
 
-  bare-buffer@3.7.3: {}
-
-  bare-events@2.9.2: {}
-
-  bare-fs@4.8.4(bare-buffer@3.7.3):
-    dependencies:
-      bare-events: 2.9.2
-      bare-path: 3.1.3
-      bare-stream: 2.13.4(bare-buffer@3.7.3)(bare-events@2.9.2)
-      bare-url: 2.5.8
-      fast-fifo: 1.3.2
-    optionalDependencies:
-      bare-buffer: 3.7.3
-    transitivePeerDependencies:
-      - bare-abort-controller
-      - react-native-b4a
+  bare-buffer@3.7.3:
+    optional: true
 
   bare-host-parser@1.0.0: {}
 
@@ -14067,25 +14136,16 @@ snapshots:
     optionalDependencies:
       bare-url: 2.5.8
 
-  bare-path@3.1.3: {}
+  bare-path@3.1.3:
+    optional: true
 
   bare-semver@1.1.0: {}
-
-  bare-stream@2.13.4(bare-buffer@3.7.3)(bare-events@2.9.2):
-    dependencies:
-      b4a: 1.9.0
-      streamx: 2.28.1
-      teex: 1.0.1
-    optionalDependencies:
-      bare-buffer: 3.7.3
-      bare-events: 2.9.2
-    transitivePeerDependencies:
-      - react-native-b4a
 
   bare-url@2.5.8:
     dependencies:
       bare-buffer: 3.7.3
       bare-path: 3.1.3
+    optional: true
 
   base64-js@1.5.1: {}
 

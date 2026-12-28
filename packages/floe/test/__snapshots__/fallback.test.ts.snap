@@ -1,0 +1,97 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a reply where blocks cannot be drawn > gives a self-evolution run as a sentence and a table 1`] = `
+"**It scored higher this time: the total went 60 → 100 / 100 (+40). The Agent moved up from v4 to v5.**
+
+All points are the judges' opinion
+
+| Criterion | v4 | v5 | Change |
+| --- | --- | --- | --- |
+| **Total** | 60 / 100 | 100 / 100 | +40 |
+| Amount owed | 0 / 40 | 40 / 40 | +40 |
+
+The judges scored without knowing which answer was the new one.
+
+Another task of the same kind (Severance for a clerk): 70 → 85 / 100 (higher)
+
+Why points were lost:
+
+- Used the statewide floor where a local rule sets a higher one
+
+Saved as the Skill \`noncompete-settlement\`: How to settle a non-compete.
+
+- **Add to the standard**: Reply “The standard missed:”
+- **Undo this upgrade**: Reply “Undo this upgrade”"
+`;
+
+exports[`a reply where blocks cannot be drawn > reads as text, with every figure 1`] = `
+"Here is how $500 a month grows. Move the sliders to try your own numbers.
+
+**Savings plan**
+
+- **After 20 years**: $178,668
+- **You put in**: $120,000 (was $100,000, +$20,000)
+- **Monthly amount**: $500 ($100–$2,000)
+- **Years**: 20 (1–40)
+
+**Balance by year**
+
+|  | Balance |
+| --- | --- |
+| 1 | 6,000 |
+| 2 | 12,240 |
+| 3 | 18,730 |
+| 4 | 25,479 |
+| 5 | 32,498 |
+| 6 | 39,798 |
+| 7 | 47,390 |
+| 8 | 55,285 |
+| 9 | 63,497 |
+| 10 | 72,037 |
+| 11 | 80,918 |
+| 12 | 90,155 |
+| 13 | 99,761 |
+| 14 | 109,751 |
+| 15 | 120,142 |
+| 16 | 130,947 |
+| 17 | 142,185 |
+| 18 | 153,872 |
+| 19 | 166,027 |
+| 20 | 178,668 |
+
+Source: Fidelity, 2026-12-01
+
+The estimate leaves out tax."
+`;
+
+exports[`a reply where blocks cannot be drawn > speaks the language of the reply 1`] = `
+"周六去千岛湖，一天够用。
+
+**一日安排**
+
+- **08:00** 从杭州出发
+
+  走 \`G60\` 高速，约 2 小时。
+- **10:30** 中心湖区
+
+  先坐船看梅峰岛。
+
+  - 船票 130 元
+  - 每 30 分钟一班
+
+| 项目 | 花费 |
+| ---- | ---- |
+| 船票 | 130  |
+
+**确认安排**
+
+- **出行方式**：—（自驾 / 高铁，必填）
+- **人数**：2
+- **需要午餐**：是
+
+请逐行回答。
+
+\`\`\`tsx
+<Card title="this is code">
+\`\`\`"
+`;

@@ -204,6 +204,7 @@
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
+    "@prismshadow/floe": "workspace:*",
     "hono": "4.13.24",
     "undici": "^7.29.1",
     "remark-parse": "^11.0.0",

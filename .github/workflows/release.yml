@@ -23,7 +23,7 @@
 #   what they ship with scripts/check-native-glibc.mjs (a Linux native module needing glibc newer
 #   than 2.28 fails the run).
 # - publish-npm: publish the whole chain (the @penguinharness/* plugin packages -> @prismshadow/amsp
-#   -> @prismshadow/a2ui -> @prismshadow/penguin-core ->
+#   -> @prismshadow/a2ui -> @prismshadow/floe -> @prismshadow/penguin-core ->
 #   @prismshadow/penguin-server -> @prismshadow/penguin-cli) to npm at the tag version.
 #   core serves the penguin-sdk Skill's `npm install`; server ships the built web assets inside
 #   the package (web-dist/, its default web dir falls back to it), so `npm install -g
@@ -858,6 +858,7 @@ jobs:
           V="${TAG#v}"
           cp LICENSE packages/amsp/LICENSE
           cp LICENSE packages/a2ui/LICENSE
+          cp LICENSE packages/floe/LICENSE
           cp LICENSE packages/core/LICENSE
           cp LICENSE packages/ui/LICENSE
           cp LICENSE packages/server/LICENSE
@@ -893,13 +894,13 @@ jobs:
             fi
             pnpm --filter "$name" publish --access public --no-git-checks
           done
-          # Full names, in dependency order: @prismshadow/amsp and @prismshadow/a2ui
+          # Full names, in dependency order: @prismshadow/amsp, @prismshadow/a2ui and @prismshadow/floe
           # are not penguin-* names, and the server and the CLI depend on
           # them, so they go first. penguin-ui depends on none of them at run time (it bundles the
           # A2UI grammar and the chat dialect); it goes before the server, which carries its
           # Workbench runtime inside web-dist/. Only pnpm applies its publishConfig, which points
           # its exports at dist/ instead of src/.
-          for name in @prismshadow/amsp @prismshadow/a2ui @prismshadow/penguin-core @prismshadow/penguin-ui @prismshadow/penguin-server @prismshadow/penguin-cli; do
+          for name in @prismshadow/amsp @prismshadow/a2ui @prismshadow/floe @prismshadow/penguin-core @prismshadow/penguin-ui @prismshadow/penguin-server @prismshadow/penguin-cli; do
             if [ -n "$(npm view "$name@$V" version 2>/dev/null || true)" ]; then
               echo "$name@$V already on the registry, skipping."
               continue

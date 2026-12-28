@@ -124,16 +124,16 @@ function readText(file) {
 }
 
 /**
- * Content fingerprint of the injected workspace deps' build output (plugins and the core and A2UI dists):
+ * Content fingerprint of the injected workspace deps' build output (plugins and the core, A2UI and Floe dists):
  * every file's bytes are hashed — chunk renames alone would not do, because tsup's entry
  * outputs keep stable filenames and hold entry-resident code, so an equal-length change
  * there would slip past a path+size check. mtimes are deliberately excluded (tsup runs
- * with clean:true, so every rebuild rewrites them even when nothing changed). The two
+ * with clean:true, so every rebuild rewrites them even when nothing changed). The three
  * dist trees are a few MB, so this stays well under the cost of anything else here.
  */
 function injectedDistFingerprint() {
   const parts = [];
-  for (const rel of ["packages/core/dist", "packages/a2ui/dist"]) {
+  for (const rel of ["packages/core/dist", "packages/a2ui/dist", "packages/floe/dist"]) {
     const base = path.join(ROOT, rel);
     try {
       for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
@@ -252,7 +252,7 @@ if (
           "[dev-prebuild] building the server and CLI workspace dependencies, the CLI, and the plugins' tables...",
         );
         // One build over `@prismshadow/penguin-server...` and `@prismshadow/penguin-cli...`, so
-        // every workspace dependency they import (core, amsp, skills, library/*, a2ui, hmr,
+        // every workspace dependency they import (core, amsp, skills, library/*, a2ui, floe, hmr,
         // theme-pack) builds in dependency order before its consumer: scripts/ci-build.mjs, which
         // also builds each dependency cycle only after the cycles it imports, as pnpm's own order
         // does not guarantee. theme-pack is TypeScript source the server reads through its injected
