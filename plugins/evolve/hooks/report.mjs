@@ -6,10 +6,24 @@ import { readText } from "./files.mjs";
 import { isMeasured, wishesFor } from "./cases.mjs";
 import { AHEAD, FULL, LITTLE, trialsPassed } from "./score.mjs";
 import { hasProgram } from "./lines.mjs";
+import { lengthTold } from "./try-lines.mjs";
 import { wrongIn } from "./mend.mjs";
 import { programAnswer } from "./shown.mjs";
 import { doneJob, frozenDir, frozenWork, resultOf } from "./steps.mjs";
 import { proven } from "./tally.mjs";
+
+const UNITS_ZH = { lines: "行", words: "个词", characters: "个字符" };
+/** How long the programs of another task got, as `lengthTold` gives it. */
+const tooLong = {
+  en: ({ from, to, longest, limit }) =>
+    longest
+      ? `one of the programs for another task had ${longest} ${limit.what}`
+      : `the programs for another task had ${to} lines on average instead of ${from}`,
+  zh: ({ from, to, longest, limit }) =>
+    longest
+      ? `另一道题的一个程序有 ${longest} ${UNITS_ZH[limit.what]}`
+      : `另一道题的程序平均从 ${from} 行变成 ${to} 行`,
+};
 
 const TEXT = {
   en: {
@@ -25,7 +39,22 @@ const TEXT = {
     stands: (files) =>
       `The first result I showed you above stands.${files.length > 0 ? ` Its files are in your Workspace: ${files.join(", ")}.` : ""}`,
     started:
-      "RSI Loop has started: the first try is being done in the background, then it is scored, improved and tested again. This may take more than half an hour. You can keep talking, or stop it at any time.",
+      "RSI Loop has started: the first try is being done in the background, then it is scored, improved and tested again. This may take more than half an hour and costs many times a normal answer. You can keep talking, or stop it at any time.",
+    goesOn: () => "The run goes on where it ended.",
+    /** Below a card or a line that came out wrong in the message before. */
+    replaces: () => "This card replaces the one above.",
+    ignore: (lines) =>
+      `Please ignore this in the message above, it does not come from the run: ${lines.map((l) => `“${l}”`).join(" ")}`,
+    again: (lines) =>
+      `This stands in the message above more than once and counts once: ${lines.map((l) => `“${l}”`).join(" ")}`,
+    instead: (lines) =>
+      `In the message above this came out wrong. It should read: ${lines.join(" ")}`,
+    /** Where the report itself cannot be written. */
+    noReport: (from, to) =>
+      from === to
+        ? "The run ended early through a fault of its own, and the Agent was not changed."
+        : `The run is over and the Agent is at version ${to} now, but the report could not be written, through a fault of its own.`,
+    keepsBetter: () => "You keep the better result above.",
     wishes: (list) =>
       `What you asked of the form comes before any gain: ${list.map((w) => `“${w}”`).join(", ")}.`,
     first: ({ total, causes, begins }) =>
@@ -73,6 +102,15 @@ const TEXT = {
       `The Agent stays at version ${v}: too few tests of the other task held up to tell whether what worked here helps. You keep the better result above.`,
     keepsLonger: (v, l) =>
       `The Agent stays at version ${v}: with what worked here, answers to another task only got longer (${l.from} → ${l.to} characters). You keep the better result above.`,
+    keepsTooLong: (v, l) =>
+      `The Agent stays at version ${v}: with what worked here, ${tooLong.en(l)}, and you had asked: “${l.asked}”. You keep the better result above.`,
+    keepsUnkept: (v, why) =>
+      `The Agent stays at version ${v}: the better program could not be kept as a Skill${why === "private" ? " without something private in it" : ""}. You keep the better result above.`,
+    /** What an example holds of the user's, where it is, and that it is his to delete. */
+    keptAs: (name, own) =>
+      `Kept in this Agent, as the Skill \`${name}\`: ${own ? "your request" : "a practice task"}, the better program and some of its tests. You can delete it in the Agent's settings at any time.`,
+    unkept: (why) =>
+      `the better program could not be kept as a Skill${why === "private" ? " without something private in it" : ""}`,
     keepsAfterConflict: () =>
       "The Agent's files were changed during the run and not overwritten; you keep the better result above.",
     keepsAfterFault: (v) =>
@@ -108,6 +146,7 @@ const TEXT = {
     few: () => "too few tests of another task held up to tell whether what worked here helps",
     longer: (l) =>
       `with what worked here, answers to another task only got longer (${l.from} → ${l.to} characters)`,
+    tooLong: (l) => `with what worked here, ${tooLong.en(l)}, and you had asked for less`,
     conflict: () => "its files were changed during the run, and nothing was overwritten",
     cut: (byUser) =>
       byUser
@@ -203,7 +242,19 @@ const TEXT = {
     judgement: "评委",
     must: "必须满足",
     started:
-      "RSI Loop（自进化）已经开始：初版正在后台做，之后打分、改进、重考。可能要半小时以上，你可以继续聊别的，也可以随时停止。",
+      "RSI Loop（自进化）已经开始：初版正在后台做，之后打分、改进、重考。可能要半小时以上，花费是普通回答的许多倍。你可以继续聊别的，也可以随时停止。",
+    goesOn: () => "这次运行从停下的地方接着做。",
+    replaces: () => "以这张卡片为准，它替换上面那张。",
+    ignore: (lines) =>
+      `请忽略上一条消息里的这些内容，它们不是这次运行给出的：${lines.map((l) => `「${l}」`).join("")}`,
+    again: (lines) =>
+      `上一条消息里这些话重复了，只算一次：${lines.map((l) => `「${l}」`).join("")}`,
+    instead: (lines) => `上一条消息里有一处写错了，正确的是：${lines.join(" ")}`,
+    noReport: (from, to) =>
+      from === to
+        ? "这次运行自己出了故障，提前结束了，Agent 没有改动。"
+        : `这次运行已经结束，Agent 现在是版本 ${to}，但报告因为它自己的故障没能写出来。`,
+    keepsBetter: () => "上面更好的结果归你。",
     wishes: (list) => `你对形式的要求优先于任何提高：${list.map((w) => `「${w}」`).join("、")}。`,
     shown: ({ files, taken }) =>
       `这是初版结果，还没有人核对过，请先不要据此行动。后台正在检查和改进它，最终的一版稍后随报告一起给出。${taken ? "它的文件会随最终结果放进你的 Workspace。" : files.length > 0 ? `它的文件已经在你的 Workspace 里，同样没有人核对过：${files.join("、")}。最终的文件会替换它们，除非你在此之前改动过。` : ""}`,
@@ -250,6 +301,13 @@ const TEXT = {
       `Agent 保持版本 ${v}：另一道题站得住脚的测试太少，看不出这次的做法有没有帮助。上面更好的结果归你。`,
     keepsLonger: (v, l) =>
       `Agent 保持版本 ${v}：用上这次的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字）。上面更好的结果归你。`,
+    keepsTooLong: (v, l) =>
+      `Agent 保持版本 ${v}：用上这次的做法，${tooLong.zh(l)}，而你要求过「${l.asked}」。上面更好的结果归你。`,
+    keepsUnkept: (v, why) =>
+      `Agent 保持版本 ${v}：更好的程序没能留成 Skill${why === "private" ? "，因为去不掉其中的私人信息" : ""}。上面更好的结果归你。`,
+    keptAs: (name, own) =>
+      `留在这个 Agent 里的 Skill \`${name}\`：${own ? "你的要求" : "一道练习题"}、更好的程序和一部分试题。随时可以在 Agent 设置里删除。`,
+    unkept: (why) => `更好的程序没能留成 Skill${why === "private" ? "，去不掉其中的私人信息" : ""}`,
     keepsAfterConflict: () => "Agent 的文件在运行期间被改动过，没有覆盖；上面更好的结果归你使用。",
     keepsAfterFault: (v) =>
       `这次运行自己出了故障，提前结束了，所以 Agent 保持版本 ${v}；上面更好的结果归你使用。`,
@@ -278,6 +336,7 @@ const TEXT = {
     filesAt: (files) => `它的文件在你的 Workspace 里：${files.join("、")}。`,
     takeUp: () => "点「继续改进」可以从停下的地方接着做。",
     longer: (l) => `用上这次的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字）`,
+    tooLong: (l) => `用上这次的做法，${tooLong.zh(l)}，超出了你的要求`,
     harm: (c) =>
       `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}${c.missed ? "答对关键结论的次数反而少了" : `没有提高 ${AHEAD} 分以上`}（${c.from} → ${c.to}）`,
     few: () => "另一道题站得住脚的测试太少，看不出这次的做法有没有帮助",
@@ -607,7 +666,7 @@ export function evolutionOf(run, part = "whole") {
             kind: run.check.kind,
           }
         : undefined,
-    lesson: run.outcome === "improved" ? run.adopted.lesson : undefined,
+    lesson: run.outcome === "improved" ? learnedOf(run.adopted.lesson) : undefined,
     untested: run.untested_edits > 0 ? run.untested_edits : undefined,
   };
   // The scores and what is better stand in the message before this one.
@@ -674,6 +733,9 @@ const PHASES = {
   lesson: "verify",
   try: "verify",
 };
+
+/** What the card says of a lesson; that it came with an example stands beside the card. */
+const learnedOf = ({ example: _, ...lesson }) => lesson;
 
 /** The `<Evolution>` block. */
 export function evolutionBlock(run, part) {
@@ -746,7 +808,7 @@ function detailsOf(run, c, t, part) {
         kept: handed(run, c) === c.base,
       }),
     asked.length > 0 ? t.asked(asked) : c.gain && t.again(),
-    part === "whole" && run.outcome === "improved" && t.effect(),
+    part === "whole" && run.outcome === "improved" && effectOf(run, t),
   ].filter(Boolean);
 }
 
@@ -811,7 +873,9 @@ function whyStays(run, t) {
   if (run.conflict) return t.conflict();
   if (run.broken) return t.broken();
   if (run.cut) return t.cut(stoppedByUser(run));
+  if (run.unkept) return t.unkept(run.unkept);
   if (run.check.longer) return t.longer(run.check.length);
+  if (run.check.too_long) return t.tooLong(lengthTold(run.check.lines));
   return run.check.few ? t.few() : t.harm(run.check);
 }
 
@@ -834,15 +898,24 @@ function headline(run, c, t, part) {
   return t.rolled_back({ ...facts, minutes: c.late ? Math.ceil(run.duration_s / 60) : 0 });
 }
 
+/** From when the new version is used, and what of the user's task the Agent has kept. */
+function effectOf(run, t) {
+  const { example, name } = run.adopted.lesson;
+  const own = caseIn(run) === run.cases[0];
+  return [t.effect(), example && t.keptAs(name, own)].filter(Boolean).join(t.join);
+}
+
 /** What the second card cannot say: from when the new version is used, or why there is none. */
 function besideCard(run, t) {
-  if (run.outcome === "improved") return t.effect();
+  if (run.outcome === "improved") return effectOf(run, t);
   if (run.conflict) return t.keepsAfterConflict();
   if (run.broken) return t.keepsAfterFault(run.agent.from);
   if (stoppedByUser(run)) return t.keepsAfterStop();
   const { from } = run.agent;
+  if (run.unkept) return t.keepsUnkept(from, run.unkept);
   if (!run.check) return t.keepsAfterCut(from);
   if (run.check.longer) return t.keepsLonger(from, run.check.length);
+  if (run.check.too_long) return t.keepsTooLong(from, lengthTold(run.check.lines));
   return run.check.few ? t.keepsFew(from) : t.keeps(from, run.check);
 }
 
@@ -850,7 +923,7 @@ function besideCard(run, t) {
  * The report, or a part of it: what the user has from the run in two sentences, the card, and
  * behind a fold how it was checked. Whoever reads it knows nothing of baselines, keys and rounds.
  */
-export function reportText(run, part = lastPart(run)) {
+export function reportParts(run, part = lastPart(run)) {
   const t = TEXT[run.language];
   const c = caseIn(run);
   const after = part === "after";
@@ -884,7 +957,23 @@ export function reportText(run, part = lastPart(run)) {
       ? [[`<Details title={${title}}>`, "", ...details, "", "</Details>"].join("\n")]
       : []),
     ...buttons,
-  ].join("\n\n");
+  ];
+}
+export const reportText = (run, part) => reportParts(run, part).join("\n\n");
+
+/** The words around a message that has to be sent again, or that nobody was to read. */
+export const goesOnText = (run) => TEXT[run.language].goesOn();
+export const replacesText = (run) => TEXT[run.language].replaces();
+export const ignoreText = (run, lines) => TEXT[run.language].ignore(lines);
+export const againText = (run, lines) => TEXT[run.language].again(lines);
+export const insteadText = (run, lines) => TEXT[run.language].instead(lines);
+/** The last words of a run whose report cannot be written; they rest on as little as can be. */
+export function noReportText(run) {
+  const t = TEXT[run.language] ?? TEXT.en;
+  const { from, to } = run.agent ?? {};
+  return [t.noReport(from, to), run.handover?.shown && t.keepsBetter()]
+    .filter(Boolean)
+    .join(t.join);
 }
 
 /** What spoke against a gain: the sealed trials where a program did not get enough more of them right, else the judges. */

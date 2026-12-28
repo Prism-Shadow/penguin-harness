@@ -42,6 +42,7 @@ import {
   overText,
   plainText,
   startTurn,
+  strayTurn,
 } from "./turns.mjs";
 import { subagentWorkspace } from "./workspace.mjs";
 
@@ -125,22 +126,45 @@ const countAnew = () => (run.awake_from = new Date().toISOString());
  */
 function lastTurnOf(records) {
   const { saying } = run;
-  // The first turn of a run is opened by the user and starts subagents without this hook.
-  if (!saying?.text) return { cut: brokenOff(endOf(lastTask(records))), said: "" };
+  // The first turn of a run is opened by the user, and the run's command says what to write in it.
+  if (!saying?.text) {
+    const task = before || woken ? [] : lastTask(records);
+    const turn = toolCalls(task)
+      .flatMap((c) => /^RSI Loop:[^]*/m.exec(c.output) ?? [])
+      .join("\n");
+    return { cut: brokenOff(endOf(task)), said: "", printed: turn, words: saidIn(task) };
+  }
   delete run.saying;
   const task = taskWith(records, saying.text, saying.at);
   const end = task ? endOf(task) : "shutdown";
   const said = saidIn(task ?? []);
   if (end === "shutdown") countAnew();
   const cut = brokenOff(end);
-  const { news = [], mark, handover } = saying;
+  const { news = [], mark, handover, putsRight } = saying;
   if (cut && !saidIn(answeredIn(task ?? []))) {
     run.told = run.told?.filter((id) => !news.includes(id));
     if (mark) delete run[mark];
     if (handover && !said) run.handover.asked -= 1;
   }
+  if (cut && handover) run.handover.cut = true;
   if (run.asked_report) run.passed_on = `${run.passed_on ?? ""}\n${said}`;
-  return { cut, said };
+  const turn = harnessTexts(task ?? []).find((text) => text.startsWith(saying.text));
+  // What puts another message right is not put right itself.
+  return { cut, said, ...(turn && !cut && !putsRight ? { turn, words: said } : {}) };
+}
+
+/** Looks for what the last message had beside its text; `run.untidy` is the turn that puts it right. */
+function lookOver({ turn, printed, words }) {
+  const given = turn || printed;
+  if (!given || !words) return;
+  run.untidy ??= strayTurn(run, given, words, !turn) ?? undefined;
+}
+/** Has the user told so, once what is missing in that message is there. */
+function tidyUp() {
+  const text = run.untidy;
+  delete run.untidy;
+  if (text)
+    goOn(text, "stray lines", { last: run.status !== "running", says: { putsRight: true } });
 }
 
 /** The one event of a finished run. */
@@ -240,9 +264,11 @@ function goFurther() {
   }
   // The timer asks again.
   if (silent(end)) answer();
+  lookOver(ours);
   const missed = handoverFault(run, (at) => saidIn(records.filter((r) => r?.timestamp >= at)));
   if (run.status === "running") {
     if (missed) goOn(missed, "handover", { says: { handover: true } });
+    tidyUp();
     // Those who can begin do so first; what there is to tell comes with a turn of its own.
     const starts = startTurn(run);
     if (starts) goOn(starts, run.phase, { silent: true });
@@ -269,14 +295,13 @@ function goFurther() {
     if (fault && !run.corrected) {
       run.corrected = true;
       run.fault = fault;
-      goOn(`RSI Loop: in your last message ${fault}`, "correction", {
-        says: { mark: "corrected" },
-      });
+      goOn(fault, "correction", { says: { mark: "corrected" } });
     }
   } else if (!run.explained) {
     run.explained = true;
     goOn(overText(run), run.status, { last: true, says: { mark: "explained" } });
   }
+  tidyUp();
   conclude();
 }
 

@@ -116,6 +116,8 @@ export interface Script {
   objects?: { stdin: string; right: string[] | null }[];
   /** What somebody else works out for an input; null when the words do not decide it. */
   solve?: (stdin: string[], proposed: string[] | undefined) => string | null;
+  /** Whether that somebody holds a value, by what it is, for one the task asks for; as a rule he does. */
+  asked?: (what: string) => boolean;
   /** What the two find for the key conclusion, nothing when it is a matter of taste; `null` never comes back. */
   key?: (Finding[] | null)[];
   /** The same for the next task of the kind. */
@@ -131,6 +133,8 @@ export interface Script {
   /** Where a reviewer or a judge says it has its facts from. */
   source?: { source: string; ref: string };
   lesson?: { meta: Record<string, unknown>; text: string };
+  /** What is named as private in a program that is kept: by the author of its page, by its first reader. */
+  names?: { author?: Private[]; reader?: Private[] };
   /** What a fresh reader says he cannot carry out of a lesson, one list for each he is given. */
   cannot?: { step: string; why: string }[][];
   /** Files an answer comes with, by who wrote it (`with`: who had the lesson) and how many came before. */
@@ -176,9 +180,31 @@ export const skillLesson = (name = "refund-dates", text = LESSON) => ({
   text,
 });
 
+/** Whether some words are in the example an author was given: a second one finds them replaced. */
+const stands = (dir: string, words: string) =>
+  fs
+    .readdirSync(path.join(dir, "example"), { recursive: true, withFileTypes: true })
+    .some((e) => e.isFile() && read(path.join(e.parentPath, e.name))!.includes(words));
+
+type Private = { words: string; instead: string };
+/** The page beside a program that is kept as an example. */
+export const examplePage = (named: Private[] = [], more = "") => ({
+  meta: {
+    kind: "skill",
+    name: "small-calculators",
+    description: "Use when a small program works something out by a rule with a limit.",
+    summary: "Start from the calculator that is there.",
+    private: named,
+  } as Record<string, unknown>,
+  text: `1. Start from \`example/\` when the task is a program that reads one number and multiplies it. Leave it alone otherwise.
+2. Copy \`example/files/calc.awk\`. Replace the limit and both factors in its last line; the reading of the input can stay.
+3. Write the kinds of input in \`example/tests.json\` again; their values follow the old rule.
+4. Inputs above the limit came out with the wrong factor; the last line deals with that.${more}`,
+});
+
 /** A lesson as its author hands it in: what is better rests on the first line of the better answer. */
 export function lessonMeta(dir: string, meta: { better?: object[] }) {
-  const [words] = read(path.join(dir, "after/answer.md"))!.trim().split("\n");
+  const [words] = (read(path.join(dir, "after/answer.md")) ?? "").trim().split("\n");
   return JSON.stringify({ ...meta, better: meta.better?.map((b) => ({ words, ...b })) });
 }
 
@@ -376,8 +402,13 @@ export class Stage {
     } else if (kind === "count") {
       // Its command does all of it.
     } else if (kind === "read") {
-      const cannot = script.cannot?.[this.counts.readers++] ?? [];
-      write(path.join(dir, "read.json"), JSON.stringify({ cannot }));
+      const nth = this.counts.readers++;
+      const cannot = script.cannot?.[nth] ?? [];
+      const found = fs.existsSync(path.join(dir, "skill")) && {
+        private: script.names?.reader ?? [],
+        cannot_replace: false,
+      };
+      write(path.join(dir, "read.json"), JSON.stringify({ cannot, ...found }));
     } else if (kind === "trials" && !script.trials) {
       write(
         path.join(dir, "trials.json"),
@@ -397,6 +428,7 @@ export class Stage {
           row.holds = true;
           continue;
         }
+        for (const x of row.expect) if ("asked" in x) x.asked = script.asked?.(x.what) ?? true;
         const value = script.solve!(row.stdin, row.expect[0].proposed);
         if (value === null) row.undecided = true;
         else row.expect[0].value = value;
@@ -449,7 +481,11 @@ export class Stage {
       }
       write(file, JSON.stringify(sheet));
     } else if (kind === "lesson") {
-      const { meta, text } = script.lesson ?? skillLesson();
+      const { meta, text } =
+        script.lesson ??
+        (fs.existsSync(path.join(dir, "example"))
+          ? examplePage(script.names?.author?.filter(({ words }) => stands(dir, words)))
+          : skillLesson());
       write(path.join(dir, "lesson.json"), lessonMeta(dir, meta));
       write(path.join(dir, "lesson.md"), text);
     } else {

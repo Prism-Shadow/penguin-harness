@@ -12,10 +12,11 @@ describe("the main Agent's part in a run", () => {
   it("is to speak once for every new score, with whatever else has happened by then", () => {
     const chat = stage.session();
     const told: string[] = [];
+    const words = chat.words;
     chat.words = (input) => {
-      const news = /^Tell the user[^\n]*\n(.*)$/m.exec(input)?.[1];
-      if (news) told.push(news);
-      return news ?? "";
+      const text = words(input);
+      if (/scored|Round/.test(text) && !text.includes("<Evolution")) told.push(text);
+      return text;
     };
     chat.evolve(TASK, { ...BETTER, first: 4, rounds: [4, 12] });
     expect(told).toEqual([
@@ -62,7 +63,9 @@ describe("the main Agent's part in a run", () => {
   it("begins with telling the user how long it may take and that he can go on talking or stop it", () => {
     const chat = stage.session();
     chat.send(TASK);
-    expect(chat.begin()).toMatch(/more than half an hour\. You can keep talking, or stop it/);
+    expect(chat.begin()).toMatch(
+      /more than half an hour and costs many times a normal answer\. You can keep talking, or stop it/,
+    );
   });
 
   it.each([
@@ -218,7 +221,7 @@ describe("the figures of the report", () => {
     chat.words = (input) => {
       const said = words(input);
       return said.includes("<Evolution") || input.includes("in your last message")
-        ? retell(said || (/<Evolution[^]*?\n\/>/.exec(input)?.[0] ?? input), ++nth)
+        ? retell(said || input, ++nth)
         : said;
     };
     chat.evolve(TASK, BETTER);
@@ -226,7 +229,7 @@ describe("the figures of the report", () => {
   };
 
   it("are right when the main Agent passes them on in other words around them", () => {
-    const { chat, nth } = evolve((text) => `Here it is!\n\n${text}\n\nAnything else?`);
+    const { chat, nth } = evolve((text) => `Here it is!\n\n${text}\n\nFeel free to go on talking.`);
     expect(nth).toBe(2);
     expect(chat.current().handover.check).toBe("right");
     expect(chat.current().report_check).toBe("right");

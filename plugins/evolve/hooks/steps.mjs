@@ -2,6 +2,7 @@
 // started again once when it comes back without a result, and leaves a frozen result behind.
 import fs from "node:fs";
 import path from "node:path";
+import { stateDir } from "./agent-state.mjs";
 import { createJob, copyWork, passedResult, unverified } from "./jobs.mjs";
 import {
   hashTree,
@@ -112,9 +113,22 @@ export function need(run, step, ...rest) {
   }
 }
 
+/** The files of the Skill a job was given, and of those the Agent has: whoever works here may read them. */
+const skillsOf = (run, job) =>
+  [
+    path.join(job.kind === "work" ? taskDir(run, job.id) : job.dir, "skill"),
+    path.join(stateDir(run.agent_dir), "skills"),
+  ].flatMap((dir) => listFiles(dir).map((rel) => path.join(dir, rel)));
+
 /** The files this run has put into the Workspace, as it froze them: of the first result, then of a better one. */
 const deliveredFiles = (run) => {
-  const from = (step, files) => files.map((rel) => path.join(frozenWork(run, step), "files", rel));
+  const from = (step, files) =>
+    files.map((name) => ({
+      file: path.join(frozenWork(run, step), "files", name),
+      at: run.workspace,
+      name,
+      apart: Boolean(run.copy),
+    }));
   return [
     ...(run.first && !run.first.taken ? from("base", run.first.files) : []),
     ...(run.best && run.best !== "base" && run.delivered
@@ -123,11 +137,46 @@ const deliveredFiles = (run) => {
   ];
 };
 
+/**
+ * The folders a result was put into by mistake, as the beginning of a path, or "". Told to put his
+ * files into a folder, one may build the path of the Workspace again inside it; whoever runs the
+ * result then finds nothing. It is one only when everything handed in lies in it, it ends with the
+ * Workspace's own folder, and neither the Workspace nor the task knows of it.
+ */
+function byMistake(run, dir) {
+  const names = [run.workspace, run.copy].filter(Boolean).map((at) => path.basename(at));
+  const down = [];
+  for (;;) {
+    const at = path.join(dir, ...down);
+    const [only, more] = fs.existsSync(at) ? fs.readdirSync(at, { withFileTypes: true }) : [];
+    if (!only?.isDirectory() || more) return "";
+    down.push(only.name);
+    if (names.includes(only.name)) break;
+  }
+  const known =
+    fs.existsSync(path.join(run.workspace, down[0])) ||
+    run.cases.some((c) => `${c.task?.request}\n${c.task?.context}`.includes(`${down[0]}/`));
+  return known ? "" : `${down.join("/")}/`;
+}
+
 /** Whoever does the task answers as he always does: with his last message, and the files he made. */
 function takeHome(run, job) {
-  copyWork(taskDir(run, job.id), job.dir);
+  const from = taskDir(run, job.id);
+  const files = path.join(from, "files");
+  const over = byMistake(run, files);
+  if (over) {
+    const lifted = path.join(from, "lifted");
+    fs.renameSync(path.join(files, over), lifted);
+    removeFolder(files);
+    fs.renameSync(lifted, files);
+  }
+  copyWork(from, job.dir);
   const said = lastSaid(readSession(run.agent_dir, job.session));
-  if (said) writeText(path.join(job.dir, "answer.md"), `${said}\n`);
+  const clean = listFiles(files).reduce(
+    (text, file) => (over ? text.replaceAll(`${over}${file}`, file) : text),
+    said ?? "",
+  );
+  if (clean) writeText(path.join(job.dir, "answer.md"), `${clean}\n`);
 }
 
 /** An answer without the folder its files were handed in with, which its reader never sees. */
@@ -152,7 +201,8 @@ export function collect(run) {
     const final = job.ended || job.silent || Date.now() > settledAt(run, passed?.at);
     if (passed && !final) continue;
     if (passed && job.state === "started") {
-      if (trespassed(run, job, jobsDir(run), () => [...deliveredFiles(run), ...strays()])) {
+      const closed = () => [...deliveredFiles(run), ...strays()];
+      if (trespassed(run, job, jobsDir(run), closed, () => skillsOf(run, job))) {
         Object.assign(job, { state: "void", why: "opened what was closed to it" });
         continue;
       }

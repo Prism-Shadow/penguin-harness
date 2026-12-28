@@ -384,7 +384,7 @@ describe("store image consumers", () => {
       path.join(root, "release-image"),
       "0.2.16",
       store,
-      () => new Date(),
+      { now: () => new Date() },
       writePushedBuild,
     );
     const ready = await image.ready();

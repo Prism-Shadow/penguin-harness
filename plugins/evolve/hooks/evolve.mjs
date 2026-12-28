@@ -70,7 +70,7 @@ function runCommand(scratchpad, command, id) {
   if (command === "more") {
     goOn(run);
     tick(run);
-    const { text } = messageTurn(run, "The run goes on where it ended.");
+    const { text } = messageTurn(run, true);
     saveRun(run);
     return text;
   }

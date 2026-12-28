@@ -150,7 +150,10 @@ describe("app-root settings plugin", () => {
     };
 
     const badDir = path.join(workDir, "bad-app-plugins");
-    await fsp.mkdir(badDir, { recursive: true });
+    await stageAppPlugins(
+      badDir,
+      REQUIRED_PLUGINS.filter((pkg) => pkg.name !== SETTING_PKG.name),
+    );
     await expect(
       createTestApp({ appPluginsDir: badDir, beforeSeed: plantUserCopy }),
     ).rejects.toThrow(/@prismshadow\/penguin-library-setting/);

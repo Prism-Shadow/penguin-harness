@@ -115,7 +115,7 @@ describe("a start that is refused", () => {
     chat.pass(600);
     expect(chat.current()).toMatchObject({ status: "failed", why: "starts" });
     expect(chat.heard).toMatch(
-      /because its subagents could not be started, before there was a result\.[^]*do his task yourself/,
+      /do his task yourself[^]*because its subagents could not be started, before there was a result\./,
     );
     // The waits get longer from one to the next.
     expect(chat.asked - asked).toBeLessThan(8);

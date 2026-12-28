@@ -267,22 +267,10 @@ export abstract class ResourceGroups {
   abstract adoptable(group: string): boolean;
 }
 
-/** A clock every node reads time through; a test replaces it with a frozen one. */
-@Interface()
-export abstract class Clock {
-  abstract now(): Date;
-}
-
 /** Where the data lives — what most nodes actually want from the config. */
 @Interface()
 export abstract class Paths {
   abstract root: string;
-}
-
-/** The process log; a test replaces it with a sink. */
-@Interface()
-export abstract class Log {
-  abstract line(text: string): void;
 }
 
 export type StreamControlEvent =

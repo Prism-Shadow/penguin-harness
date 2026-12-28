@@ -28,7 +28,7 @@ import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members"
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import {
   parseChannelConfig,
@@ -274,7 +274,7 @@ describe("organization runtime", () => {
       errors: { record: (e) => void errors.push(e) },
       notifyProject: (_p, event) => void events.push(event),
       companyModeEnabled: () => companyMode,
-      now: () => nowMs,
+      clock: { now: () => new Date(nowMs) },
       log: (line: string) => logs.push(line),
       // The semantic-id vocabulary is the server's own; bound exactly as the boot binds it
       // (src/runtime/organization/module.ts), with the test's completion queue feeding it.

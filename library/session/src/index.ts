@@ -51,6 +51,7 @@ export type {
   RunStart,
   RuntimeEntry,
   RuntimeSession,
+  RuntimeSubagentResolution,
   SessionBackgroundTasks,
   SwitchModelOpts,
 } from "./session.js";

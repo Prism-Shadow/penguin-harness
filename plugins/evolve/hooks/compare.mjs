@@ -3,7 +3,8 @@
 // task and decides nothing: it only picks the inputs somebody then works out from the user's
 // words (apart.mjs). What counts is the numbers a version prints that its input does not hold,
 // because two programs put the same result into different words.
-import { numbersIn, says, wordsOnly } from "./trials.mjs";
+import { numbersIn, says } from "./answers.mjs";
+import { wordsOnly } from "./trials.mjs";
 
 /**
  * The most inputs that are worked out: so many on which the first version and the chosen one part,
@@ -134,11 +135,11 @@ export function readApart(sheet, given) {
       errors.push(`"${id}": \`because\` is empty: the words of the task that decide it`);
     else if (stdin.length > 1 && typeof row.last_line_only !== "boolean")
       errors.push(`"${id}": \`last_line_only\` must be true or false`);
-    else if (expect.every((x) => says([command, ...stdin].join("\n"), x.value)))
+    else if (expect.every((x) => says([command, ...stdin].join("\n"), x.value, x.what)))
       errors.push(
         `"${id}": every value already stands in the input, so a program that only repeats it would pass`,
       );
-    else if (printed.every((said) => expect.every((x) => says(said, x.value))))
+    else if (printed.every((said) => expect.every((x) => says(said, x.value, x.what))))
       errors.push(
         `"${id}": all that was printed holds these values. Give the value on which they part, or set \`same\` to true when they say the same in other words`,
       );
@@ -153,4 +154,4 @@ export function readApart(sheet, given) {
 
 /** Whether one of the versions printed what somebody else worked out: then two arrived at it. */
 export const confirmed = ({ printed }, { expect }) =>
-  printed.some((said) => expect.every((x) => says(said, x.value)));
+  printed.some((said) => expect.every((x) => says(said, x.value, x.what)));

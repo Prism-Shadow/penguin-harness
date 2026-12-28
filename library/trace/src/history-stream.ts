@@ -21,6 +21,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { BodySource } from "@prismshadow/penguin-core/interfaces";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { FRAME_TEXT_BUDGET } from "@prismshadow/penguin-library-http/socket-line-frames";
@@ -340,13 +341,18 @@ interface HeldWindow {
 export class HeldWindows {
   readonly #held = new Map<string, HeldWindow>();
 
-  constructor(private readonly now: () => number = () => Date.now()) {}
+  constructor(private readonly clock: Clock = systemClock) {}
 
   hold(window: HistoryWindow, owner: WindowOwner): void {
     this.#sweep();
     const bytes = window.page.bytes;
     if (bytes > HELD_BYTES_PER_USER) return;
-    this.#held.set(window.windowId, { window, owner, bytes, until: this.now() + HELD_WINDOW_MS });
+    this.#held.set(window.windowId, {
+      window,
+      owner,
+      bytes,
+      until: this.clock.now().getTime() + HELD_WINDOW_MS,
+    });
     // Per reader, oldest first: at most HELD_WINDOWS_PER_USER windows within HELD_BYTES_PER_USER.
     const mine = [...this.#held.values()].filter((entry) => entry.owner.userId === owner.userId);
     let count = mine.length;
@@ -381,7 +387,7 @@ export class HeldWindows {
   }
 
   #sweep(): void {
-    const now = this.now();
+    const now = this.clock.now().getTime();
     for (const [id, entry] of this.#held) if (entry.until <= now) this.#held.delete(id);
   }
 }
@@ -529,7 +535,7 @@ export class ProgressOut {
 
   constructor(
     private readonly out: HistoryOut,
-    private readonly now: () => number = () => Date.now(),
+    private readonly clock: Clock = systemClock,
   ) {
     out.signal.addEventListener("abort", () => this.#cancel(), { once: true });
   }
@@ -537,7 +543,7 @@ export class ProgressOut {
   report(progress: HistoryProgress): void {
     if (JSON.stringify(progress) === this.#last) return;
     this.#pending = progress;
-    const wait = this.#sentAt + PROGRESS_EVERY_MS - this.now();
+    const wait = this.#sentAt + PROGRESS_EVERY_MS - this.clock.now().getTime();
     if (wait <= 0) {
       this.#flushNow();
       return;
@@ -564,7 +570,7 @@ export class ProgressOut {
     const data = JSON.stringify(progress);
     if (data === this.#last) return Promise.resolve();
     this.#last = data;
-    this.#sentAt = this.now();
+    this.#sentAt = this.clock.now().getTime();
     return this.out.send("progress", null, data).catch(() => undefined);
   }
 
