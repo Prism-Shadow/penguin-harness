@@ -129,6 +129,7 @@ import {
   HttpError,
   isMissingCredential,
   modelCredentialMissing,
+  refusedByDisk,
 } from "@prismshadow/penguin-library-http/errors";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { stricterMode } from "@prismshadow/penguin-library-session/approval-order";
@@ -596,15 +597,6 @@ const TAKING_MS = 3 * 60 * 1000;
 
 /** How often the rows of subagents that the database's disk refused are written again. */
 const REFUSED_ROWS_RETRY_MS = 3000;
-
-/** SQLite's codes for a disk that takes nothing: read-only, an I/O error, full, not to be opened. */
-const DISK_REFUSALS = new Set([8, 10, 13, 14]);
-
-/** Whether the database refused a write for its disk's sake, so that the same write can go through later. */
-function refusedByDisk(err: unknown): boolean {
-  const code = (err as { errcode?: unknown } | null)?.errcode;
-  return typeof code === "number" && DISK_REFUSALS.has(code & 0xff);
-}
 
 /**
  * Queue depth cap per session. Every queued follow-up is a full model run waiting to
@@ -1666,6 +1658,8 @@ export class SessionManager {
    * it stores an empty parent, and the Session asks, as it is listed until then
    * (SessionService.toInfo). Remove it, and the callers' use of it, once no supported data root can
    * hold a subagent's row without a parent.
+   *
+   * A disk that takes no writes fails it: the row alone would let the Session run unasked.
    *
    * One lookup at a time: many Sessions opened at once still read one Trace at a time, and the
    * second to ask about a Session finds the answer written.

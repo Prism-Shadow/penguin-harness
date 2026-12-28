@@ -106,7 +106,7 @@ import {
   archiveWorkspaceGroup,
   countWorkspaceGroup,
 } from "@prismshadow/penguin-library-workspace/workspace-archive";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, refusedByDisk } from "@prismshadow/penguin-library-http/errors";
 import { assertStillWanted } from "@prismshadow/penguin-library-http/given-up";
 import { SentMessages, messageIdOf } from "../../services/sent-messages.js";
 import { sseEndpoint, streamRevocation } from "../sse.js";
@@ -1063,7 +1063,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     );
 
   app.get("/:sessionId", async (c) => {
-    const row = await deps.manager.withParent(resolveSession(c));
+    const stored = resolveSession(c);
+    const row = await deps.manager.withParent(stored).catch((err: unknown) => {
+      // A full disk keeps no parent: the Session opens all the same, shown as asking (toInfo).
+      if (!refusedByDisk(err)) throw err;
+      return stored;
+    });
     const hasTrace = await deps.sessionService.hasTrace(row);
     const info = await deps.sessionService.toInfo(
       row,
