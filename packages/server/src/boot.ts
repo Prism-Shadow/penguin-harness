@@ -12,18 +12,14 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { HmrHost, hmrMain, type Hmr } from "@prismshadow/penguin-hmr";
-import { readManifest } from "@prismshadow/penguin-hmr/manifest";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { openExistingDatabase } from "@prismshadow/penguin-library-db";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
-import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { loadRootPluginHost } from "@prismshadow/penguin-library-plugin/loader";
-import { readPluginsLock } from "@prismshadow/penguin-library-plugin/plugins-lock";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
-import { bootAppDeps, createApp, defaultAppPluginsDir, type ServerBoot } from "./app.js";
+import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
 import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
 import type { BoundServer } from "./hmr/listener.js";
@@ -42,8 +38,6 @@ import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
-import { ensurePluginPlatformPorts } from "./plugin/platform-ports.js";
-import { registerPlatformHostSharedModules } from "./hmr/host-shared.js";
 import { docsSyncSettled } from "./services/docs-sync.js";
 import type { StartProgress } from "./start-progress.js";
 
@@ -84,7 +78,6 @@ class PenguinProduct {
   private pendingFirstLoginNotice = false;
   private announcedPortFile = false;
   private config!: ServerConfig;
-  private plugins: PluginHost | undefined;
   private host: ServerHmrHost | undefined;
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
@@ -176,8 +169,6 @@ class PenguinProduct {
           (instance) => this.replace(instance),
           async (hmr) => {
             this.checkOpen();
-            await this.loadPlugins(host);
-            this.checkOpen();
             await this.buildDeps(hmr);
             this.checkOpen();
             this.applyPersistedProxy();
@@ -268,37 +259,12 @@ class PenguinProduct {
     process.exit(EXIT_LAYOUT_MIGRATION);
   }
 
-  private async loadPlugins(host: ServerHmrHost): Promise<void> {
-    this.progress.step("load-plugins");
-    this.host = host;
-    ensurePluginPlatformPorts();
-    // A pushed platform or a pending release supplies its own plugin selection.
-    const manifest = await readManifest(this.config.root);
-    if (manifest?.platform !== undefined || this.release?.update) return;
-    registerPlatformHostSharedModules();
-    const lock = await readPluginsLock(this.config.root);
-    if (lock !== null) {
-      const activeAppPluginsDir = this.release?.dir ?? defaultAppPluginsDir();
-      let requiredSet: ReadonlySet<string> = new Set();
-      try {
-        requiredSet = new Set(readAppPluginNames(activeAppPluginsDir));
-      } catch {
-        // Fallback when running without staged app-plugins.
-      }
-      const optional = lock.plugins.map((p) => p.name).filter((name) => !requiredSet.has(name));
-      if (optional.length > 0) {
-        this.plugins = await loadRootPluginHost(host.resources, this.config.root, optional);
-      }
-    }
-  }
-
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
     this.progress.step("build-platform");
     const dir = this.release?.dir;
     this.deps = await bootAppDeps(
       this.config,
       [],
-      this.plugins,
       undefined,
       this.host,
       hmr,
@@ -407,7 +373,7 @@ class PenguinProduct {
   /**
    * Single idempotent product teardown invoked inside `server.close(...)` after listeners close
    * and before root ownership is released: disposes `HmrHost` once first, then tears down
-   * channels, docs sync, SQLite DB, and plugins.
+   * channels, docs sync, and the SQLite DB.
    */
   private async teardown(): Promise<void> {
     await this.closeRelease();
@@ -440,18 +406,6 @@ class PenguinProduct {
         deps.db.close();
       } catch (err) {
         logTeardownError("db close", err);
-      }
-    }
-    const plugins = this.plugins;
-    this.plugins = undefined;
-    if (plugins !== undefined) {
-      try {
-        await Promise.race([
-          plugins.dispose(),
-          new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
-        ]);
-      } catch (err) {
-        logTeardownError("plugin dispose", err);
       }
     }
   }

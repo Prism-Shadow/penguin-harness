@@ -871,6 +871,8 @@ function npmReason(stderr: string | undefined, err: Error): string {
 
 /** The prefix's package-lock.json, the record npm keeps of what it actually installed. */
 interface LockEntry {
+  version?: unknown;
+  dependencies?: Record<string, string>;
   resolved?: unknown;
   integrity?: unknown;
 }
@@ -885,6 +887,29 @@ async function readLockfile(prefix: string): Promise<Record<string, LockEntry> |
   } catch {
     return null;
   }
+}
+
+/** Direct installs can leave npm's previous lock behind. Never borrow its digest for a different spec or version. */
+export async function installedPluginEntries(root: string, names: readonly string[]) {
+  const prefix = pluginsPrefix(root);
+  const [deps, lock] = await Promise.all([prefixDependencies(prefix), readLockfile(prefix)]);
+  return Promise.all(
+    names.map(async (name) => {
+      const version = PACKAGE_NAME.test(name)
+        ? ((await readInstalledVersion(prefix, name)) ?? "")
+        : "";
+      const entry = lock?.[`node_modules/${name}`];
+      const integrity =
+        version &&
+        deps[name] &&
+        deps[name] === lock?.[""]?.dependencies?.[name] &&
+        entry?.version === version &&
+        typeof entry.integrity === "string"
+          ? entry.integrity
+          : "";
+      return { name, version, integrity };
+    }),
+  );
 }
 
 /**

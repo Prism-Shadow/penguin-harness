@@ -678,15 +678,7 @@ describe(
           },
         },
       });
-      const deps = await bootAppDeps(
-        config,
-        [],
-        undefined,
-        undefined,
-        host,
-        undefined,
-        appPluginsDir,
-      );
+      const deps = await bootAppDeps(config, [], undefined, host, undefined, appPluginsDir);
       const app = createApp(deps);
       return {
         host,

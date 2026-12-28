@@ -21,12 +21,14 @@ it("stages the published Setting package from its exact pin without installing n
     await expect(
       unpackReleasePin(registry, { ...setting, name: "@prismshadow/penguin-library-db" }, dest),
     ).rejects.toThrow("package.json");
-    await unpackReleasePin(registry, setting, dest);
+    await unpackReleasePin(registry, { ...setting, role: "library" }, dest);
     expect(JSON.parse(await fs.readFile(path.join(dest, "package.json"), "utf8"))).toMatchObject({
       name: setting.name,
       version: setting.version,
     });
-    await fs.access(path.join(dest, "dist/app-plugin.js"));
+    expect(await fs.readFile(path.join(dest, "dist/index.js"))).toEqual(
+      await fs.readFile(path.resolve(import.meta.dirname, "../../setting/dist/app-plugin.js")),
+    );
   } finally {
     vi.unstubAllGlobals();
     await fs.rm(homeDir, { recursive: true, force: true });

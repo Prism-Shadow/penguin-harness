@@ -22,7 +22,6 @@
  * ones it does not own. A pushed bundle therefore replaces the business wholesale:
  * adding or changing an endpoint or a service needs no runtime change.
  */
-import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -97,21 +96,15 @@ import {
   loadRootPluginHost,
   pluginBases,
   readPluginClosure,
+  readBootPlugins,
+  rememberBootPlugins,
   resolvePluginPackage,
   type PluginBase,
 } from "@prismshadow/penguin-library-plugin/loader";
 import {
-  PLUGINS_LOCK_FILE,
-  PLUGINS_LOCK_VERSION,
   installActiveBuiltins,
   installBuiltinPackage,
-  readPluginsLock,
-  refreshStagedBuiltins,
-  resolvePluginsLockEntries,
-  samePluginsLock,
-  writePluginsLock,
-  type PluginsLock,
-} from "@prismshadow/penguin-library-plugin/plugins-lock";
+} from "@prismshadow/penguin-library-plugin/builtins";
 import {
   UnsatisfiedPluginsError,
   bootWithoutUnsatisfied,
@@ -134,15 +127,10 @@ import {
   usePushedPluginLibrary,
   userText,
 } from "@prismshadow/penguin-core";
-import { pluginsPrefix, withPrefixLock } from "@prismshadow/penguin-library-plugin/install";
-import {
-  beginInstallTransaction,
-  recoverInterruptedInstalls,
-  type InstallTransaction,
-} from "@prismshadow/penguin-library-plugin/install-transaction";
+import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { pushedLibraryDir, unpackedAssetsDir } from "./asset-archives.js";
-import { registerPlatformHostSharedModules } from "./host-shared.js";
+import { PLATFORM_HOST_SHARED_MODULES } from "./host-shared.js";
 import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -507,40 +495,11 @@ function resolveAppPluginsSelection(
         : 0;
     coreOnly = presentCount < required.length;
   }
-  const onboardingPlugins =
-    typeof pinned !== "string" && pinned?.onboardingPlugins !== undefined
-      ? pinned.onboardingPlugins
-      : [];
+  const onboardingPlugins = typeof pinned === "string" ? [] : (pinned?.onboardingPlugins ?? []);
   return { required, selectedDir, coreOnly, onboardingPlugins };
 }
 
-async function writeLockIfChanged(
-  root: string,
-  specifiers: readonly string[],
-): Promise<readonly string[]> {
-  const resolvedEntries = await resolvePluginsLockEntries(root, specifiers);
-  const nextLock: PluginsLock = { version: PLUGINS_LOCK_VERSION, plugins: resolvedEntries };
-  const current = await readPluginsLock(root);
-  if (!samePluginsLock(current, nextLock)) {
-    await writePluginsLock(root, nextLock).catch((err) => {
-      console.warn(
-        `[plugins] could not write ${PLUGINS_LOCK_FILE}: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    });
-  }
-  return resolvedEntries.map((p) => p.name);
-}
-
-/**
- * Reconciles preinstalled/system-app listings and `<root>/plugins.lock` once a full `PlatformModule`
- * tree is live (so `web.db` is never touched before `bootModules`, and `CorePlatformModule` stays
- * untouched until promotion). Returns the desired optional plugin specifiers (excluding required
- * app plugins), or null for a bare kernel or `CorePlatformModule`.
- */
-async function reconcilePluginsLock(
-  resources: PlatformResources,
-  tree: ModuleTree | null,
-): Promise<readonly string[] | null> {
+async function listProjectPlugins(resources: PlatformResources, tree: ModuleTree | null) {
   const claim = claimHmrCapabilities(resources);
   if (claim.kind !== "claimed") return null;
   const { caps } = claim;
@@ -565,7 +524,6 @@ async function reconcilePluginsLock(
   const machineId = new MachinesRepo(caps.db).ownId();
   const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
   if (ledger !== null && preinstalls !== null) {
-    await refreshStagedBuiltins(caps.config.root, bases);
     const now = () => new Date().toISOString();
     const log = (line: string) => console.log(line);
     await listPreinstalledOnce({
@@ -582,9 +540,7 @@ async function reconcilePluginsLock(
   const desired = (await readPluginClosure(caps.config.root, machineId)).filter(
     (name) => !requiredSet.has(name),
   );
-  await installActiveBuiltins(caps.config.root, desired, bases);
-  const written = await writeLockIfChanged(caps.config.root, [...required, ...desired]);
-  return written.filter((name) => !requiredSet.has(name));
+  return { machineId, desired, root: caps.config.root, names: [...required, ...desired] };
 }
 
 function attemptedOptionalSpecifiers(resources: PlatformResources): string[] {
@@ -608,11 +564,8 @@ async function createInner(
   context: PlatformCtx,
   reassemble: (change?: ReassemblyChange) => Promise<boolean>,
   /** The slip of the push this boot belongs to (push-plugins.ts); null for every other boot. */
-  push: PushSlip | null = null,
-  /** Pinned host-shared generation for this platform instance. */
-  hostSharedGen?: number,
-  /** True when the caller already wraps this boot in a prefix transaction. */
-  managedPrefixTx = false,
+  push: PushSlip | null,
+  machineId: string | null,
 ): Promise<PlatformApi> {
   // The claim comes FIRST, before a single registry read is acted on, and "refused" is a
   // throw — what each outcome means and why lives on HmrClaim (capabilities.ts).
@@ -717,487 +670,426 @@ async function createInner(
   // And it lists what an admin installed on this server: the packages of Skills, hooks or MCP
   // servers in the data root's plugin prefix, beside the ones the build ships.
   if (caps !== null) {
-    if (!managedPrefixTx) {
-      // An install the previous process was in the middle of left the prefix half-changed: it is
-      // put back from its snapshot before anything reads the prefix (05 「中途取消」 重启后清理).
-      for (const { run, report } of await recoverInterruptedInstalls(caps.config.root)) {
-        const undone = report === null ? [] : [...report.removed, ...report.restored];
-        console.log(
-          `[plugins] an interrupted install (${run}) was rolled back${undone.length > 0 ? `: ${undone.join(", ")}` : ""}`,
-        );
-      }
-    }
     useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
   }
 
-  const runBoot = async (localPrefixTx: InstallTransaction | null): Promise<PlatformApi> => {
-    try {
-      // Required platform library plugins and optional active plugins share ONE loading pipeline,
-      // ONE `<root>/plugins/node_modules/` prefix, ONE `PluginHost`, and ONE cross-generation reuse
-      // map — differing by policy only (required plugins fail closed, forbid `replaces`, overwrite
-      // user copies, and stay out of the optional Plugins UI).
-      let coreOnly = false;
-      let toLoad: readonly string[] = [];
-      let onboardingPlugins: readonly LoadedPlugin[] = [];
-      let pendingInitialProject: Awaited<ReturnType<typeof readPendingInitialProject>> = null;
-      let requestedSpecifiers: string[] = [];
-      if (caps !== null) {
-        const assetsDir = caps.hmr.assetsDir();
-        const selection = resolveAppPluginsSelection(ctx.resources, assetsDir);
-        const requiredAppPlugins = selection.required;
-        coreOnly = selection.coreOnly;
-        onboardingPlugins = selection.onboardingPlugins;
-        if (requiredAppPlugins.length === 0) {
-          throw new Error("App plugin manifest declares no required plugins");
-        }
-        const appBases: PluginBase[] =
-          selection.selectedDir !== undefined
-            ? [
-                {
-                  file: path.join(selection.selectedDir, "package.json"),
-                  builtin: true,
-                  flat: true,
-                },
-              ]
-            : [];
-        toLoad = coreOnly ? [CORE_APP_PLUGIN] : requiredAppPlugins;
-        // Validate every active app plugin from the trusted source BEFORE touching `<root>/plugins/`.
-        const resolvedAppSources = toLoad.map((name) => {
-          const found = resolvePluginPackage(name, appBases);
-          if (found === null) {
-            throw new Error(
-              `App plugin failed to load: '${name}': cannot resolve from ${APP_PLUGINS_DIR}`,
-            );
-          }
-          return { name, dir: found.dir };
-        });
-        const installResults = await Promise.allSettled(
-          resolvedAppSources.map(({ name, dir }) =>
-            installBuiltinPackage(caps.config.root, name, dir, {
-              overwriteUser: true,
-              lockHeld: true,
-            }),
-          ),
+  let coreOnly = false;
+  let toLoad: readonly string[] = [];
+  let onboardingPlugins: readonly LoadedPlugin[] = [];
+  let pendingInitialProject: Awaited<ReturnType<typeof readPendingInitialProject>> = null;
+  let requestedSpecifiers: string[] = [];
+  if (caps !== null) {
+    const assetsDir = caps.hmr.assetsDir();
+    const selection = resolveAppPluginsSelection(ctx.resources, assetsDir);
+    const requiredAppPlugins = selection.required;
+    coreOnly = selection.coreOnly;
+    onboardingPlugins = selection.onboardingPlugins;
+    if (requiredAppPlugins.length === 0) {
+      throw new Error("App plugin manifest declares no required plugins");
+    }
+    const appBases: PluginBase[] =
+      selection.selectedDir !== undefined
+        ? [
+            {
+              file: path.join(selection.selectedDir, "package.json"),
+              builtin: true,
+              flat: true,
+            },
+          ]
+        : [];
+    toLoad = coreOnly ? [CORE_APP_PLUGIN] : requiredAppPlugins;
+    // Validate every active app plugin from the trusted source BEFORE touching `<root>/plugins/`.
+    const resolvedAppSources = toLoad.map((name) => {
+      const found = resolvePluginPackage(name, appBases);
+      if (found === null) {
+        throw new Error(
+          `App plugin failed to load: '${name}': cannot resolve from ${APP_PLUGINS_DIR}`,
         );
-        const failedInstall = installResults.find((r) => r.status === "rejected");
-        if (failedInstall !== undefined) throw failedInstall.reason;
-
-        // When Core seeded the built-in admin and wrote pending-initial-project.json (before
-        // ProjectsModule existed), include eligible preinstalled and system-app built-in modules in
-        // requestedSpecifiers up front so provisionInitialProject() below can list them directly
-        // instead of re-entering reassemble() while this boot holds `op`.
-        pendingInitialProject = !coreOnly
-          ? await readPendingInitialProject(caps.config.root)
-          : null;
-        let initialPreinstalls: string[] = [];
-        if (pendingInitialProject !== null) {
-          const hasProject =
-            hasTable(caps.db, "projects") &&
-            caps.db.prepare("SELECT 1 FROM projects LIMIT 1").get() !== undefined;
-          if (!hasProject) {
-            const declined = new Set<string>();
-            if (hasTable(caps.db, "plugin_module_requests")) {
-              const rows = caps.db
-                .prepare("SELECT package FROM plugin_module_requests WHERE decision = 'declined'")
-                .all() as Array<{ package: string }>;
-              for (const row of rows) declined.add(row.package);
-            }
-            const bases = pluginBases(caps.config.root, assetsDir);
-            const preinstalled = (await preinstalledModules(bases, false))
-              .map((m) => m.package)
-              .filter((pkg) => !declined.has(pkg));
-            const systemApps = (await systemAppModules(bases)).map((m) => m.package);
-            initialPreinstalls = [...new Set([...preinstalled, ...systemApps])];
-          }
+      }
+      return { name, dir: found.dir };
+    });
+    const installResults = await Promise.allSettled(
+      resolvedAppSources.map(({ name, dir }) =>
+        installBuiltinPackage(caps.config.root, name, dir, {
+          required: true,
+        }),
+      ),
+    );
+    const failedInstall = installResults.find((r) => r.status === "rejected");
+    if (failedInstall !== undefined) throw failedInstall.reason;
+    // When Core seeded the built-in admin and wrote pending-initial-project.json (before
+    // ProjectsModule existed), include eligible preinstalled and system-app built-in modules in
+    // requestedSpecifiers up front so provisionInitialProject() below can list them directly
+    // instead of re-entering reassemble() while this boot holds `op`.
+    pendingInitialProject = !coreOnly ? await readPendingInitialProject(caps.config.root) : null;
+    let initialPreinstalls: string[] = [];
+    if (pendingInitialProject !== null) {
+      const hasProject =
+        hasTable(caps.db, "projects") &&
+        caps.db.prepare("SELECT 1 FROM projects LIMIT 1").get() !== undefined;
+      if (!hasProject) {
+        const declined = new Set<string>();
+        if (hasTable(caps.db, "plugin_module_requests")) {
+          const rows = caps.db
+            .prepare("SELECT package FROM plugin_module_requests WHERE decision = 'declined'")
+            .all() as Array<{ package: string }>;
+          for (const row of rows) declined.add(row.package);
         }
-
-        // Boot-time optional plugin resolution mechanically reads `<root>/plugins.lock` (TOML)
-        // without querying `web.db`, installs only active built-ins into `<root>/plugins/`, and
-        // loads both required and optional plugins strictly from `<root>/plugins/node_modules/`.
-        const lock = await readPluginsLock(caps.config.root, (line) => console.warn(line));
-        const requiredSet = new Set(requiredAppPlugins);
-        const baseRequested =
-          lock !== null
-            ? lock.plugins.map((p) => p.name).filter((name) => !requiredSet.has(name))
-            : (await readPluginClosure(caps.config.root, null)).filter(
-                (name) => !requiredSet.has(name),
-              );
-        requestedSpecifiers =
-          initialPreinstalls.length > 0
-            ? [...new Set([...baseRequested, ...initialPreinstalls])].sort()
-            : baseRequested;
-        await installActiveBuiltins(
+        const bases = pluginBases(caps.config.root, assetsDir);
+        const preinstalled = (await preinstalledModules(bases, false))
+          .map((m) => m.package)
+          .filter((pkg) => !declined.has(pkg));
+        const systemApps = (await systemAppModules(bases)).map((m) => m.package);
+        initialPreinstalls = [...new Set([...preinstalled, ...systemApps])];
+      }
+    }
+    const requiredSet = new Set(requiredAppPlugins);
+    const baseRequested = coreOnly
+      ? []
+      : (machineId === null
+          ? await readBootPlugins(caps.config.root)
+          : await readPluginClosure(caps.config.root, machineId)
+        ).filter((name) => !requiredSet.has(name));
+    requestedSpecifiers =
+      initialPreinstalls.length > 0
+        ? [...new Set([...baseRequested, ...initialPreinstalls])].sort()
+        : baseRequested;
+    await installActiveBuiltins(
+      caps.config.root,
+      requestedSpecifiers,
+      pluginBases(caps.config.root, caps.hmr.assetsDir()),
+    );
+  }
+  const plugins =
+    caps === null
+      ? pluginHostFrom(ctx.resources)
+      : await loadRootPluginHost(
+          ctx.resources,
           caps.config.root,
           requestedSpecifiers,
-          pluginBases(caps.config.root, assetsDir),
-          { lockHeld: true },
+          caps.hmr.assetsDir(),
+          { required: toLoad, dependencies: PLATFORM_HOST_SHARED_MODULES },
         );
-      }
-      const plugins =
-        caps === null
-          ? pluginHostFrom(ctx.resources)
-          : await loadRootPluginHost(
-              ctx.resources,
-              caps.config.root,
-              requestedSpecifiers,
-              caps.hmr.assetsDir(),
-              { required: toLoad, hostSharedGen },
-            );
-      if (coreOnly && onboardingPlugins.length > 0) {
-        for (const entry of onboardingPlugins) {
-          plugins.use(entry.required === true ? entry : { ...entry, required: true });
-        }
-      }
-      // Plus whatever a test stood up in process, which no closure could name (see the id).
-      const injected = ctx.resources.claim<PluginHost | null>(HMR_TEST_PLUGINS_RESOURCE_ID);
-      if (injected != null && typeof injected.entries === "function") {
-        for (const entry of injected.entries().values()) plugins.use(entry);
-      }
-
-      // Installed plugins this platform cannot satisfy are left out of this generation
-      // (plugin/unsatisfied.ts); the host keeps them for the next one. Whether to boot that way
-      // is asked of a person only where one is waiting: a push whose pusher has not accepted it
-      // is refused with the list written back for them (push-plugins.ts); every other boot — a
-      // cold start, a re-assembly, a restore — goes ahead, since refusing would keep the server
-      // down with nobody to answer.
-
-      const loaded = [...plugins.entries().values()];
-      const bootKept = async (boot: (kept: PluginSelection) => Promise<ModuleTree>) => {
-        try {
-          return await bootWithoutUnsatisfied(
-            loaded,
-            boot,
-            push !== null && !push.leaveOut ? "refuse" : "leave-out",
-          );
-        } catch (err) {
-          if (push !== null && err instanceof UnsatisfiedPluginsError) {
-            push.refused = true;
-            push.unsatisfied = err.plugins;
-          }
-          throw err;
-        }
-      };
-      let unsatisfied: UnsatisfiedPlugin[];
-      let tree: ModuleTree;
-      let business: ModuleTree | null = null;
-      let terminals: TerminalManager;
-      let manager: SessionManager | null = null;
-      if (caps === null) {
-        // A declared bare kernel: terminals only, no business surface. The module tree is
-        // reduced to what needs no runtime capability — the sandbox floor and the backends
-        // registered into it — so confinement settings still park and restore.
-        console.warn("[platform] bare kernel: terminals only, no business surface");
-        terminals = new TerminalManager(ctx.resources, { assets: () => null });
-        terminals.adopt(adoptable("TerminalModule") ? (context.terminals ?? []) : []);
-        ({ tree, unsatisfied } = await bootKept((kept) =>
-          bootModules(bareTree(kept.modules, kept.replacements), {
-            ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
-            resources: ctx.resources,
-            parked: parkedModules(context),
-          }),
-        ));
-        ctx.effect(() => {
-          tree.dispose();
-          terminals.quiesce();
-        });
-      } else {
-        // THE MODULE TREE (see ../platform.ts): every business service, every route
-        // group and the terminal manager are modules wired by their manifests — checked as
-        // data before any create() runs, created in dependency order. Sandbox backends the
-        // plugin host registered enter the same tree as one contributing module.
-        // COMPAT(0.3.0): pre-boot 0.2.x DB compatibility (see ./compat.ts).
-        runPreBootDbCompat(caps.db);
-        const isSwap = inherited !== undefined;
-        ({ tree, unsatisfied } = await bootKept((kept) =>
-          bootModules(
-            platformDef(
-              caps,
-              adoptable,
-              [
-                ...applyModuleReplacements(plugins.requiredModules(), kept.replacements),
-                ...kept.modules,
-              ],
-              kept.replacements,
-              reassemble,
-              // The predecessor's state boots in place of a fresh AgentState node: this App's
-              // SessionManager is built over it, running Tasks and all.
-              takenOver ? new Map([[AgentStateStore, handed.state]]) : new Map(),
-              coreOnly,
-            ),
-            {
-              ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
-              resources: ctx.resources,
-              parked: parkedModules(context),
-            },
-          ),
-        ));
-        // Register tree teardown immediately after `bootModules` succeeds so a failure in
-        // `migrate()` or any subsequent boot step disposes timers/schedulers cleanly instead of
-        // leaking a live tree on cold-boot close or HMR rollback. Held machine sessions are
-        // DELIVERED, not suspended, and `manager?.detach()` leaves adopted runs untouched.
-        let coreTerminals: TerminalManager | null = null;
-        ctx.effect(() => {
-          manager?.detach();
-          tree.dispose();
-          coreTerminals?.quiesce();
-        });
-        business = tree;
-        if (coreOnly) {
-          coreTerminals = new TerminalManager(ctx.resources, { assets: () => null });
-          terminals = coreTerminals;
-        } else {
-          terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
-          manager = tree.api<SessionManager>("SessionRuntimeModule", "Sessions");
-        }
-        // COMPAT(0.3.0): post-boot 0.2.x DB compatibility (see ./compat.ts).
-        const { deferred } = runPostBootDbCompat(caps.db, { swapPath: isSwap });
-        if (deferred.length > 0) {
-          console.log(`[platform] left for the runtime's next restart: ${deferred.join(", ")}`);
-        }
-      }
-      // THE APP-WIDE STARTUP, once the whole tree is up: every domain and every dynamic plugin
-      // module contributed its callbacks to `AppInitializersModule.init` / `ready`; the boot runs
-      // them here — after the plugins mounted, so a plugin's initializers are included, and a late
-      // plugin that fails the boot does so before any initializer has started anything.
-      // A failing pass is logged and left to its own callback; the boot itself is done.
-      // Publish this generation's plugin host before fulfilling Core's deferred initial Project and
-      // running appInitializers (restoring previousPlugins on throw) so preinstall() sees loaded
-      // optional modules without re-entering reassemble() while this boot holds `op`.
-      if (typeof plugins.setUnsatisfied === "function") {
-        plugins.setUnsatisfied([...unsatisfied]);
-      }
-      const previousPlugins = ctx.resources.claim<PluginHost>(PLUGINS_RESOURCE_ID);
-      ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
-      const appInitializers: AppInitializers | null =
-        business === null
-          ? null
-          : tree.api<AppInitializers>("AppInitializersModule", "appInitializers");
-      try {
-        if (caps !== null && pendingInitialProject !== null && business !== null) {
-          const users = business.api<Users>("IdentityModule", "Users");
-          const admin = users.findById(pendingInitialProject.userId);
-          if (
-            admin === null ||
-            !admin.isAdmin ||
-            admin.createdAt !== pendingInitialProject.createdAt
-          ) {
-            throw new Error(
-              `Pending initial Project marker does not match seeded admin '${pendingInitialProject.userId}'`,
-            );
-          }
-          const hasDefaultProject =
-            caps.db.prepare("SELECT 1 FROM projects WHERE project_id = 'default_project'").get() !==
-            undefined;
-          if (!hasDefaultProject) {
-            const projectService = business.api<ProjectLifecycle>(
-              "ProjectsModule",
-              "ProjectLifecycle",
-            );
-            await projectService.provisionInitialProject(admin, true);
-          }
-        }
-        await appInitializers?.run();
-        if (caps !== null && pendingInitialProject !== null) {
-          await clearPendingInitialProject(caps.config.root);
-        }
-      } catch (err) {
-        ctx.resources.register(PLUGINS_RESOURCE_ID, previousPlugins ?? new PluginHost());
-        throw err;
-      }
-      // Said in the three places someone looks: the log, the error record an admin sees in every
-      // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own
-      // row on the installed-plugins page. One record per plugin: the code carries the specifier,
-      // or the recorder's short-window dedup would keep only the first of a boot.
-      for (const { specifier, disabled, reason } of unsatisfied) {
-        const what = disabled
-          ? `left out of this generation: ${reason}`
-          : `runs without the contributions this platform has no slot for: ${reason}`;
-        if (disabled) console.error(`[platform] plugin '${specifier}' ${what}`);
-        else console.log(`[platform] plugin '${specifier}' ${what}`);
-      }
-      const errors = tryTreeApi<Errors>(business, "ObservabilityModule", "Errors");
-      for (const { specifier, disabled, reason } of unsatisfied) {
-        errors?.record({
-          source: "plugin",
-          code: `unsatisfied:${specifier}`,
-          kind: "unexpected",
-          err: disabled
-            ? `Disabled on this build: ${reason}`
-            : `Runs without part of itself on this build: ${reason}`,
-        });
-      }
-      // Ordinary code over this App's own auth: the same object the business routes
-      // authenticate with. A bare kernel has none — terminals stay fail-closed.
-      const auth = tryTreeApi<Auth>(business, "IdentityModule", "Auth");
-      const identity = identityFrom(auth);
-      // A pty on a machine, served through this server's own stream (machines/terminal-relay.ts).
-      // A bare kernel reaches no machines and serves only its own ptys.
-      const remote = tryTreeApi<RemoteTerminals>(business, "TerminalRelay", "TerminalRelay");
-      // The runtime's one mid-request need of the CURRENT App is a hook installed over a
-      // claimed capability — overwrite-only across swaps, so a dead generation's hook is
-      // replaced and never removed: "is this session busy" for the channel sweep.
-      if (caps !== null && manager !== null) {
-        caps.channels.setActivityProbe((key) => manager.statusOf(key) !== "idle");
-      }
-      // PARK — the App's resource inventory, split by fate:
-      //
-      // DELIVERED (survives the swap; the successor adopts it at load):
-      //   - pty sessions        registry `terminal:*` + the terminal module's parked ids
-      //   - machine sessions    held ssh children claimed by the successor through the registry
-      //   - runtime singletons  db / auth-state / channels / config / proxy / desktop —
-      //                         runtime-owned, re-claimed by every App
-      //   - the Agent state     registry `agent:state` (PRFC-0015): running Tasks, pending
-      //                         approvals, queued follow-ups, loaded Sessions and their
-      //                         environments, all left as they are. A successor whose
-      //                         AgentState has the same closed shape boots over it; any other
-      //                         disposes the group, which stops the runs with THIS App's logic,
-      //                         and starts the parked ones again with its own
-      // SUSPENDED (stopped here; the successor rebuilds it fresh at load):
-      //   - scheduler, messaging bridge   their modules dispose; successors start from the record
-      //   - reap timers         the terminal module's effect quiesces them
-      // DETACHED (the object survives, this App's grip on it does not):
-      //   - pty exit listeners  unsubscribed, so a dead generation never releases a
-      //                         registry id the successor owns
-      // Known exceptions, accepted with reasons: an in-flight self-update child (rare,
-      // bounded by its own 10-minute cap, and a successful update restarts the process
-      // anyway); an in-flight machines install (same shape — its ssh children run to their
-      // own timeouts, the far side's installer stages-and-swaps or rolls back on its own,
-      // and the progress log is simply lost, which re-running recovers); and SSE subscriber
-      // closures (they serve the old generation's stream until the client reloads on
-      // web_updated — the channel hub itself is runtime-owned).
-      // A module with state of its own (sandbox settings, workbench refs, ssh tunnels, an
-      // in-flight job) belongs in the right list here — the list is the contract, not a
-      // description of today's modules.
-      // The tree's dispose runs every module's effects in reverse creation order. It leaves
-      // no asynchronous tail any more — the one it had was waiting for aborted runs to end, and
-      // a swap aborts none — so api.drained(), which the KERNEL awaits between dispose and the
-      // successor's boot (kernel/upgrade.ts), has nothing to report.
-
-      // COMMIT: from here the App is built and nothing below throws, so the irreversible
-      // half of the resource reconciliation runs — the groups this build cannot speak for
-      // are disposed, and the declaration is overwritten (never released — see the ID's
-      // doc) so the NEXT App reads this build's.
-      for (const group of doomedGroups) ctx.resources.disposeGroup?.(group);
-      ctx.resources.register(RESOURCE_IFACES_RESOURCE_ID, DECLARED_RESOURCES);
-      // What THIS build's machine sessions look like, for the next build to compare against —
-      // in the sessions' own group, so it is disposed with them. The sessions themselves are
-      // registered by the transport as each is held.
-      ctx.resources.register(SESSION_SHAPE_ID, sessionShape);
-      // The Agent state changes hands here and not a line earlier, for the reason the plugin
-      // host below does: a create() that threw leaves the previous App's entry, and the runs
-      // behind it, exactly as they were. The disposer is THIS App's way of stopping — it runs
-      // when a successor cannot take the state over, and at process exit.
-      if (business !== null && manager !== null) {
-        const envelope: HandedAgentState = {
-          state: business.api<object>("SessionRuntimeModule", "AgentState"),
-          shape: agentStateShape,
-        };
-        ctx.resources.register(AGENT_STATE_RESOURCE_ID, envelope, () => {
-          envelope.stopped = manager.shutdown(DRAIN_GRACE_MS);
-        });
-        // A predecessor's state this build could not take over: the group's disposal above
-        // stopped its runs with the predecessor's own logic; what was running is started again
-        // with this one's, from the Trace, once those runs have ended.
-        if (handed !== undefined && !takenOver) {
-          const running = parkedSelf(parkedModules(context), "SessionsModule")?.running;
-          void resumeStopped(manager, handed, Array.isArray(running) ? running : []);
-        }
-      }
-      // The imported plugin objects and push outcome, handed to whoever boots next — parked state,
-      // registered above before startup hooks ran (and restored on throw).
-      if (push !== null) push.unsatisfied = [...unsatisfied];
-      // Align the runtime proxy dispatcher with persisted Settings only after COMMIT (so a failed
-      // activation never mutates proxy state, pre-Settings CorePlatformModule stays on ambient env,
-      // and the first committed post-Onboarding generation applies persisted settings once).
-      const settings = tryTreeApi<Settings>(business, "SettingsModule", "Settings");
-      if (caps !== null && settings !== null) {
-        caps.proxyControl({
-          proxyForApp: settings.getProxyForApp(),
-          proxyUrl: settings.getProxyUrl(),
-        });
-      }
-      // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
-      const docsSync = tryTreeApi<DocsSync>(business, "DocsModule", "docsSync");
-      if (docsSync !== null) {
-        void docsSync.sync().catch((err) => {
-          console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
-        });
-      }
-
-      const httpApi = business?.api<{
-        fetch(request: Request): Promise<Response>;
-        fetchAs(userId: string, request: Request): Promise<Response>;
-      }>("HttpModule", "http");
-      const http =
-        httpApi !== undefined ? seamHttp(httpApi) : seamHttp(bareApp(terminals, identity));
-      const logNode = business?.api<Log>("RuntimeModule", "Log") ?? null;
-
-      await localPrefixTx?.commit();
-      return {
-        log: (line) => (logNode !== null ? logNode.line(line) : console.log(line)),
-        park: () => {
-          const modules = tree.park();
-          // The top-level fields are written for every platform that reads them: a bare
-          // kernel's own ptys, and the two parking modules' state in the form the first
-          // platforms parked it — so a rollback to any of them keeps terminals and confinement.
-          const terminalIds =
-            business === null || coreOnly
-              ? terminals.handleIds()
-              : (parkedSelf(modules, "TerminalModule")?.terminals as string[] | undefined);
-          const sandbox = parkedSelf(modules, "SandboxModule")?.settings;
-          return {
-            motd: context.motd,
-            modules,
-            ...(terminalIds !== undefined ? { terminals: terminalIds } : {}),
-            ...(sandbox !== undefined ? { sandbox } : {}),
-          };
-        },
-        info: () => ({
-          impl: "packaged",
-          ifaceVersion: PlatformIface.version,
-          motd: context.motd,
-          terminals: terminals.handleIds().length,
-        }),
-        http,
-        terminals: () => terminals,
-        attachStream: (ws, ref, url, log) => {
-          // The runtime handed the socket over with the reference it authenticated. Three things
-          // it can be: the API socket (served as the user its cookie named at the handshake), a
-          // reference to a machine's pty (the relay takes it), or a local pty. The API socket is
-          // the shell's (platformImpl below): it outlives this App, so its calls must resolve the
-          // App of the moment, which only the shell knows.
-          if (isApiSocketRef(ref)) return ws.close(1013, "served by the platform shell");
-          if (remote?.attach(ws, ref, url, log) === true) return;
-          bindTerminalStream(ws, ref, url, log);
-        },
-        business: () => business,
-        // Process exit wants the manager's graceful ≤5s drain, which a synchronous dispose
-        // effect cannot await — exposed for index.ts's shutdown to call before disposing.
-        shutdown: async () => {
-          if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
-        },
-        drained: () => undefined,
-      };
+  if (coreOnly && onboardingPlugins.length > 0) {
+    for (const entry of onboardingPlugins) {
+      plugins.use(entry.required === true ? entry : { ...entry, required: true });
+    }
+  }
+  // Plus whatever a test stood up in process, which no closure could name (see the id).
+  const injected = ctx.resources.claim<PluginHost | null>(HMR_TEST_PLUGINS_RESOURCE_ID);
+  if (injected != null && typeof injected.entries === "function") {
+    for (const entry of injected.entries().values()) plugins.use(entry);
+  }
+  // Installed plugins this platform cannot satisfy are left out of this generation
+  // (plugin/unsatisfied.ts); the host keeps them for the next one. Whether to boot that way
+  // is asked of a person only where one is waiting: a push whose pusher has not accepted it
+  // is refused with the list written back for them (push-plugins.ts); every other boot — a
+  // cold start, a re-assembly, a restore — goes ahead, since refusing would keep the server
+  // down with nobody to answer.
+  const loaded = [...plugins.entries().values()];
+  const bootKept = async (boot: (kept: PluginSelection) => Promise<ModuleTree>) => {
+    try {
+      return await bootWithoutUnsatisfied(
+        loaded,
+        boot,
+        push !== null && !push.leaveOut ? "refuse" : "leave-out",
+      );
     } catch (err) {
-      if (localPrefixTx !== null) {
-        await localPrefixTx
-          .rollback()
-          .catch((rollbackErr) =>
-            console.warn(
-              `[plugins] prefix rollback failed after boot error: ${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}`,
-            ),
-          );
+      if (push !== null && err instanceof UnsatisfiedPluginsError) {
+        push.refused = true;
+        push.unsatisfied = err.plugins;
       }
       throw err;
     }
   };
-  if (caps !== null && !managedPrefixTx) {
-    return withPrefixLock(pluginsPrefix(caps.config.root), async () => {
-      const localPrefixTx = await beginInstallTransaction(caps.config.root, `boot-${randomUUID()}`);
-      return runBoot(localPrefixTx);
+  let unsatisfied: UnsatisfiedPlugin[];
+  let tree: ModuleTree;
+  let business: ModuleTree | null = null;
+  let terminals: TerminalManager;
+  let manager: SessionManager | null = null;
+  if (caps === null) {
+    // A declared bare kernel: terminals only, no business surface. The module tree is
+    // reduced to what needs no runtime capability — the sandbox floor and the backends
+    // registered into it — so confinement settings still park and restore.
+    console.warn("[platform] bare kernel: terminals only, no business surface");
+    terminals = new TerminalManager(ctx.resources, { assets: () => null });
+    terminals.adopt(adoptable("TerminalModule") ? (context.terminals ?? []) : []);
+    ({ tree, unsatisfied } = await bootKept((kept) =>
+      bootModules(bareTree(kept.modules, kept.replacements), {
+        ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
+        resources: ctx.resources,
+        parked: parkedModules(context),
+      }),
+    ));
+    ctx.effect(() => {
+      tree.dispose();
+      terminals.quiesce();
+    });
+  } else {
+    // THE MODULE TREE (see ../platform.ts): every business service, every route
+    // group and the terminal manager are modules wired by their manifests — checked as
+    // data before any create() runs, created in dependency order. Sandbox backends the
+    // plugin host registered enter the same tree as one contributing module.
+    // COMPAT(0.3.0): pre-boot 0.2.x DB compatibility (see ./compat.ts).
+    runPreBootDbCompat(caps.db);
+    const isSwap = inherited !== undefined;
+    ({ tree, unsatisfied } = await bootKept((kept) =>
+      bootModules(
+        platformDef(
+          caps,
+          adoptable,
+          [
+            ...applyModuleReplacements(plugins.requiredModules(), kept.replacements),
+            ...kept.modules,
+          ],
+          kept.replacements,
+          reassemble,
+          // The predecessor's state boots in place of a fresh AgentState node: this App's
+          // SessionManager is built over it, running Tasks and all.
+          takenOver ? new Map([[AgentStateStore, handed.state]]) : new Map(),
+          coreOnly,
+        ),
+        {
+          ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
+          resources: ctx.resources,
+          parked: parkedModules(context),
+        },
+      ),
+    ));
+    // Register tree teardown immediately after `bootModules` succeeds so a failure in
+    // `migrate()` or any subsequent boot step disposes timers/schedulers cleanly instead of
+    // leaking a live tree on cold-boot close or HMR rollback. Held machine sessions are
+    // DELIVERED, not suspended, and the session module detaches without stopping adopted runs.
+    let coreTerminals: TerminalManager | null = null;
+    ctx.effect(() => {
+      tree.dispose();
+      coreTerminals?.quiesce();
+    });
+    business = tree;
+    if (coreOnly) {
+      coreTerminals = new TerminalManager(ctx.resources, { assets: () => null });
+      terminals = coreTerminals;
+    } else {
+      terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
+      manager = tree.api<SessionManager>("SessionRuntimeModule", "Sessions");
+    }
+    // COMPAT(0.3.0): post-boot 0.2.x DB compatibility (see ./compat.ts).
+    const { deferred } = runPostBootDbCompat(caps.db, { swapPath: isSwap });
+    if (deferred.length > 0) {
+      console.log(`[platform] left for the runtime's next restart: ${deferred.join(", ")}`);
+    }
+  }
+  // THE APP-WIDE STARTUP, once the whole tree is up: every domain and every dynamic plugin
+  // module contributed its callbacks to `AppInitializersModule.init` / `ready`; the boot runs
+  // them here — after the plugins mounted, so a plugin's initializers are included, and a late
+  // plugin that fails the boot does so before any initializer has started anything.
+  // A failing pass is logged and left to its own callback; the boot itself is done.
+  // Publish this generation's plugin host before fulfilling Core's deferred initial Project and
+  // running appInitializers (restoring previousPlugins on throw) so preinstall() sees loaded
+  // optional modules without re-entering reassemble() while this boot holds `op`.
+  if (typeof plugins.setUnsatisfied === "function") {
+    plugins.setUnsatisfied([...unsatisfied]);
+  }
+  const previousPlugins = ctx.resources.claim<PluginHost>(PLUGINS_RESOURCE_ID);
+  ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
+  const appInitializers: AppInitializers | null =
+    business === null
+      ? null
+      : tree.api<AppInitializers>("AppInitializersModule", "appInitializers");
+  try {
+    if (caps !== null && pendingInitialProject !== null && business !== null) {
+      const users = business.api<Users>("IdentityModule", "Users");
+      const admin = users.findById(pendingInitialProject.userId);
+      if (admin === null || !admin.isAdmin || admin.createdAt !== pendingInitialProject.createdAt) {
+        throw new Error(
+          `Pending initial Project marker does not match seeded admin '${pendingInitialProject.userId}'`,
+        );
+      }
+      const hasDefaultProject =
+        caps.db.prepare("SELECT 1 FROM projects WHERE project_id = 'default_project'").get() !==
+        undefined;
+      if (!hasDefaultProject) {
+        const projectService = business.api<ProjectLifecycle>("ProjectsModule", "ProjectLifecycle");
+        await projectService.provisionInitialProject(admin, true);
+      }
+    }
+    await appInitializers?.run();
+    if (caps !== null && pendingInitialProject !== null) {
+      await clearPendingInitialProject(caps.config.root);
+    }
+  } catch (err) {
+    ctx.resources.register(PLUGINS_RESOURCE_ID, previousPlugins ?? new PluginHost());
+    throw err;
+  }
+  // Said in the three places someone looks: the log, the error record an admin sees in every
+  // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own
+  // row on the installed-plugins page. One record per plugin: the code carries the specifier,
+  // or the recorder's short-window dedup would keep only the first of a boot.
+  for (const { specifier, disabled, reason } of unsatisfied) {
+    const what = disabled
+      ? `left out of this generation: ${reason}`
+      : `runs without the contributions this platform has no slot for: ${reason}`;
+    if (disabled) console.error(`[platform] plugin '${specifier}' ${what}`);
+    else console.log(`[platform] plugin '${specifier}' ${what}`);
+  }
+  const errors = tryTreeApi<Errors>(business, "ObservabilityModule", "Errors");
+  for (const { specifier, disabled, reason } of unsatisfied) {
+    errors?.record({
+      source: "plugin",
+      code: `unsatisfied:${specifier}`,
+      kind: "unexpected",
+      err: disabled
+        ? `Disabled on this build: ${reason}`
+        : `Runs without part of itself on this build: ${reason}`,
     });
   }
-  return runBoot(null);
+  // Ordinary code over this App's own auth: the same object the business routes
+  // authenticate with. A bare kernel has none — terminals stay fail-closed.
+  const auth = tryTreeApi<Auth>(business, "IdentityModule", "Auth");
+  const identity = identityFrom(auth);
+  // A pty on a machine, served through this server's own stream (machines/terminal-relay.ts).
+  // A bare kernel reaches no machines and serves only its own ptys.
+  const remote = tryTreeApi<RemoteTerminals>(business, "TerminalRelay", "TerminalRelay");
+  // The runtime's one mid-request need of the CURRENT App is a hook installed over a
+  // claimed capability — overwrite-only across swaps, so a dead generation's hook is
+  // replaced and never removed: "is this session busy" for the channel sweep.
+  if (caps !== null && manager !== null) {
+    caps.channels.setActivityProbe((key) => manager.statusOf(key) !== "idle");
+  }
+  // PARK — the App's resource inventory, split by fate:
+  //
+  // DELIVERED (survives the swap; the successor adopts it at load):
+  //   - pty sessions        registry `terminal:*` + the terminal module's parked ids
+  //   - machine sessions    held ssh children claimed by the successor through the registry
+  //   - runtime singletons  db / auth-state / channels / config / proxy / desktop —
+  //                         runtime-owned, re-claimed by every App
+  //   - the Agent state     registry `agent:state` (PRFC-0015): running Tasks, pending
+  //                         approvals, queued follow-ups, loaded Sessions and their
+  //                         environments, all left as they are. A successor whose
+  //                         AgentState has the same closed shape boots over it; any other
+  //                         disposes the group, which stops the runs with THIS App's logic,
+  //                         and starts the parked ones again with its own
+  // SUSPENDED (stopped here; the successor rebuilds it fresh at load):
+  //   - scheduler, messaging bridge   their modules dispose; successors start from the record
+  //   - reap timers         the terminal module's effect quiesces them
+  // DETACHED (the object survives, this App's grip on it does not):
+  //   - pty exit listeners  unsubscribed, so a dead generation never releases a
+  //                         registry id the successor owns
+  // Known exceptions, accepted with reasons: an in-flight self-update child (rare,
+  // bounded by its own 10-minute cap, and a successful update restarts the process
+  // anyway); an in-flight machines install (same shape — its ssh children run to their
+  // own timeouts, the far side's installer stages-and-swaps or rolls back on its own,
+  // and the progress log is simply lost, which re-running recovers); and SSE subscriber
+  // closures (they serve the old generation's stream until the client reloads on
+  // web_updated — the channel hub itself is runtime-owned).
+  // A module with state of its own (sandbox settings, workbench refs, ssh tunnels, an
+  // in-flight job) belongs in the right list here — the list is the contract, not a
+  // description of today's modules.
+  // The tree's dispose runs every module's effects in reverse creation order. It leaves
+  // no asynchronous tail any more — the one it had was waiting for aborted runs to end, and
+  // a swap aborts none — so api.drained(), which the KERNEL awaits between dispose and the
+  // successor's boot (kernel/upgrade.ts), has nothing to report.
+  // COMMIT: from here the App is built and nothing below throws, so the irreversible
+  // half of the resource reconciliation runs — the groups this build cannot speak for
+  // are disposed, and the declaration is overwritten (never released — see the ID's
+  // doc) so the NEXT App reads this build's.
+  for (const group of doomedGroups) ctx.resources.disposeGroup?.(group);
+  ctx.resources.register(RESOURCE_IFACES_RESOURCE_ID, DECLARED_RESOURCES);
+  // What THIS build's machine sessions look like, for the next build to compare against —
+  // in the sessions' own group, so it is disposed with them. The sessions themselves are
+  // registered by the transport as each is held.
+  ctx.resources.register(SESSION_SHAPE_ID, sessionShape);
+  // The Agent state changes hands here and not a line earlier, for the reason the plugin
+  // host below does: a create() that threw leaves the previous App's entry, and the runs
+  // behind it, exactly as they were. The disposer is THIS App's way of stopping — it runs
+  // when a successor cannot take the state over, and at process exit.
+  if (business !== null && manager !== null) {
+    const envelope: HandedAgentState = {
+      state: business.api<object>("SessionRuntimeModule", "AgentState"),
+      shape: agentStateShape,
+    };
+    ctx.resources.register(AGENT_STATE_RESOURCE_ID, envelope, () => {
+      envelope.stopped = manager.shutdown(DRAIN_GRACE_MS);
+    });
+    // A predecessor's state this build could not take over: the group's disposal above
+    // stopped its runs with the predecessor's own logic; what was running is started again
+    // with this one's, from the Trace, once those runs have ended.
+    if (handed !== undefined && !takenOver) {
+      const running = parkedSelf(parkedModules(context), "SessionsModule")?.running;
+      void resumeStopped(manager, handed, Array.isArray(running) ? running : []);
+    }
+  }
+  // The imported plugin objects and push outcome, handed to whoever boots next — parked state,
+  // registered above before startup hooks ran (and restored on throw).
+  if (push !== null) push.unsatisfied = [...unsatisfied];
+  // Align the runtime proxy dispatcher with persisted Settings only after COMMIT (so a failed
+  // activation never mutates proxy state, pre-Settings CorePlatformModule stays on ambient env,
+  // and the first committed post-Onboarding generation applies persisted settings once).
+  const settings = tryTreeApi<Settings>(business, "SettingsModule", "Settings");
+  if (caps !== null && settings !== null) {
+    caps.proxyControl({
+      proxyForApp: settings.getProxyForApp(),
+      proxyUrl: settings.getProxyUrl(),
+    });
+  }
+  // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
+  const docsSync = tryTreeApi<DocsSync>(business, "DocsModule", "docsSync");
+  if (docsSync !== null) {
+    void docsSync.sync().catch((err) => {
+      console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  }
+  const httpApi = business?.api<{
+    fetch(request: Request): Promise<Response>;
+    fetchAs(userId: string, request: Request): Promise<Response>;
+  }>("HttpModule", "http");
+  const http = httpApi !== undefined ? seamHttp(httpApi) : seamHttp(bareApp(terminals, identity));
+  const logNode = business?.api<Log>("RuntimeModule", "Log") ?? null;
+  return {
+    log: (line) => (logNode !== null ? logNode.line(line) : console.log(line)),
+    park: () => {
+      const modules = tree.park();
+      // The top-level fields are written for every platform that reads them: a bare
+      // kernel's own ptys, and the two parking modules' state in the form the first
+      // platforms parked it — so a rollback to any of them keeps terminals and confinement.
+      const terminalIds =
+        business === null || coreOnly
+          ? terminals.handleIds()
+          : (parkedSelf(modules, "TerminalModule")?.terminals as string[] | undefined);
+      const sandbox = parkedSelf(modules, "SandboxModule")?.settings;
+      return {
+        motd: context.motd,
+        modules,
+        ...(terminalIds !== undefined ? { terminals: terminalIds } : {}),
+        ...(sandbox !== undefined ? { sandbox } : {}),
+      };
+    },
+    info: () => ({
+      impl: "packaged",
+      ifaceVersion: PlatformIface.version,
+      motd: context.motd,
+      terminals: terminals.handleIds().length,
+    }),
+    http,
+    terminals: () => terminals,
+    attachStream: (ws, ref, url, log) => {
+      // The runtime handed the socket over with the reference it authenticated. Three things
+      // it can be: the API socket (served as the user its cookie named at the handshake), a
+      // reference to a machine's pty (the relay takes it), or a local pty. The API socket is
+      // the shell's (platformImpl below): it outlives this App, so its calls must resolve the
+      // App of the moment, which only the shell knows.
+      if (isApiSocketRef(ref)) return ws.close(1013, "served by the platform shell");
+      if (remote?.attach(ws, ref, url, log) === true) return;
+      bindTerminalStream(ws, ref, url, log);
+    },
+    business: () => business,
+    // Process exit wants the manager's graceful ≤5s drain, which a synchronous dispose
+    // effect cannot await — exposed for index.ts's shutdown to call before disposing.
+    shutdown: async () => {
+      if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
+    },
+    drained: () => undefined,
+  };
 }
 
 /** Starts the Sessions a swap had to stop again — after the stop has settled, one by one, a failure logged and passed over. */
@@ -1244,19 +1136,16 @@ export const platformImpl = {
     _children,
     onReady?: (reload: (change?: ReassemblyChange) => Promise<boolean>) => void,
   ): Promise<PlatformApi> {
-    // A pushed platform has its own copy of the plugin library and host-shared runtime base.
     ensurePluginPlatformPorts();
-    const hostSharedGen = registerPlatformHostSharedModules();
-    // Taken HERE, once: this create() is what a push boots, and only its initial boot (plus a
-    // single plugin-lock reconciliation pass if the lockfile was missing or a build added a
-    // preinstalled/system-app module) belongs to the push. Later re-assemblies have no push slip.
+    // The DB supplies the machine ID after the first tree starts.
+    let machineId: string | null = null;
     let push = takePushSlip(ctx.resources);
-    let managedPrefixTx = true;
+
     const innerImpl: Impl<PlatformApi, PlatformCtx> = {
       create: (innerCtx, innerContext) =>
-        createInner(innerCtx, innerContext, reassemble, push, hostSharedGen, managedPrefixTx),
+        createInner(innerCtx, innerContext, reassemble, push, machineId),
     };
-    let inner: Instance<PlatformApi>;
+    let inner!: Instance<PlatformApi>;
     let op: Promise<unknown> = Promise.resolve();
     /**
      * Tells every signed-in tab to re-read GET /api/contributions: a re-assembly changes which
@@ -1278,7 +1167,7 @@ export const platformImpl = {
         // The change is written HERE, in the queue: two edits of one Project's file never
         // interleave, and each re-assembly reads exactly what was written for it.
         await change?.write();
-        const preReconciled = await reconcilePluginsLock(ctx.resources, inner.api.business());
+        const selection = await listProjectPlugins(ctx.resources, inner.api.business());
         swapping = true;
         try {
           const result = await upgrade({
@@ -1289,23 +1178,11 @@ export const platformImpl = {
           });
           if (result.status === "ok") {
             inner = result.instance;
-            if (preReconciled === null) {
-              const desired = await reconcilePluginsLock(ctx.resources, inner.api.business());
-              if (
-                desired !== null &&
-                !sameSpecifiers(attemptedOptionalSpecifiers(ctx.resources), desired)
-              ) {
-                const settled = await upgrade({
-                  current: inner,
-                  impl: innerImpl,
-                  iface: PlatformIface,
-                  resources: ctx.resources,
-                });
-                if (settled.status === "ok") inner = settled.instance;
-              }
-            } else {
-              // Refresh lock metadata if `upgrade()` staged updated required app-plugin bytes.
-              await reconcilePluginsLock(ctx.resources, null);
+            const active =
+              selection ?? (await listProjectPlugins(ctx.resources, inner.api.business()));
+            if (active) {
+              machineId = active.machineId;
+              await rememberBootPlugins(active.root, active.names);
             }
             announceContributions();
             return true;
@@ -1321,7 +1198,6 @@ export const platformImpl = {
             const reason =
               result.error instanceof Error ? result.error.message : String(result.error);
             await change?.undo();
-            await reconcilePluginsLock(ctx.resources, null);
             inner = await boot(innerImpl, PlatformIface, result.doc, ctx.resources);
             console.warn(
               `[platform] the App failed to boot after a plugin change; the change was undone and the previous App restored: ${reason}`,
@@ -1343,81 +1219,46 @@ export const platformImpl = {
     // is that document wrapped once.
     // The predecessor shell's open sockets, read BEFORE the boot below overwrites the entry.
     const previousSockets = ctx.resources.claim<{ close(): void }>(API_SOCKETS_RESOURCE_ID);
-    const initialClaim = claimHmrCapabilities(ctx.resources);
-    const bootRoot = initialClaim.kind === "claimed" ? initialClaim.caps.config.root : null;
-    const runInitialBoot = async (bootPrefixTx: InstallTransaction | null): Promise<void> => {
-      const lockFile = bootRoot !== null ? path.join(bootRoot, PLUGINS_LOCK_FILE) : null;
-      const previousLock =
-        lockFile !== null && fs.existsSync(lockFile) ? fs.readFileSync(lockFile) : null;
-      let bootInner: Instance<PlatformApi> | null = null;
-      try {
-        bootInner = await boot(
-          innerImpl,
-          PlatformIface,
-          initialDoc(PlatformIface, context),
-          ctx.resources,
-        );
-        inner = bootInner;
-        const desired = await reconcilePluginsLock(ctx.resources, inner.api.business());
-        if (
-          desired !== null &&
-          !sameSpecifiers(attemptedOptionalSpecifiers(ctx.resources), desired)
-        ) {
-          const settled = await upgrade({
-            current: inner,
-            impl: innerImpl,
-            iface: PlatformIface,
-            resources: ctx.resources,
-          });
-          if (settled.status === "ok") {
-            bootInner = settled.instance;
-            inner = settled.instance;
-          } else if (settled.status === "failed") {
-            bootInner = null;
-            throw settled.error;
-          }
-        }
-        await bootPrefixTx?.commit();
-      } catch (err) {
-        bootInner?.dispose();
-        if (bootPrefixTx !== null) {
-          await bootPrefixTx
-            .rollback()
-            .catch((rollbackErr) =>
-              console.warn(
-                `[plugins] prefix rollback failed after platform boot error: ${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}`,
-              ),
-            );
-        }
-        if (lockFile !== null) {
-          try {
-            if (previousLock !== null) fs.writeFileSync(lockFile, previousLock);
-            else if (fs.existsSync(lockFile)) fs.rmSync(lockFile, { force: true });
-          } catch (lockErr) {
-            console.warn(
-              `[plugins] plugins.lock rollback failed after platform boot error: ${lockErr instanceof Error ? lockErr.message : String(lockErr)}`,
-            );
-          }
-        }
-        throw err;
-      } finally {
-        push = null;
-        managedPrefixTx = false;
+    let bootInner: Instance<PlatformApi> | null = null;
+    const disposeBoot = () => bootInner?.dispose();
+    const start = async () => {
+      bootInner = await boot(
+        innerImpl,
+        PlatformIface,
+        initialDoc(PlatformIface, context),
+        ctx.resources,
+      );
+      inner = bootInner;
+      const selection = await listProjectPlugins(ctx.resources, inner.api.business());
+      machineId = selection?.machineId ?? null;
+      if (
+        selection !== null &&
+        !sameSpecifiers(attemptedOptionalSpecifiers(ctx.resources), selection.desired)
+      ) {
+        const settled = await upgrade({
+          current: inner,
+          impl: innerImpl,
+          iface: PlatformIface,
+          resources: ctx.resources,
+        });
+        if (settled.status === "ok") {
+          bootInner = settled.instance;
+          inner = settled.instance;
+        } else if (settled.status === "failed") {
+          bootInner = null;
+          throw settled.error;
+        } else throw new Error("Plugin selection was not applied");
       }
+      if (selection) await rememberBootPlugins(selection.root, selection.names);
     };
-    if (bootRoot !== null) {
-      await withPrefixLock(pluginsPrefix(bootRoot), async () => {
-        for (const { run, report } of await recoverInterruptedInstalls(bootRoot)) {
-          const undone = report === null ? [] : [...report.removed, ...report.restored];
-          console.log(
-            `[plugins] an interrupted install (${run}) was rolled back${undone.length > 0 ? `: ${undone.join(", ")}` : ""}`,
-          );
-        }
-        const bootPrefixTx = await beginInstallTransaction(bootRoot, `platform-${randomUUID()}`);
-        await runInitialBoot(bootPrefixTx);
-      });
-    } else {
-      await runInitialBoot(null);
+    try {
+      await start();
+      bootInner = null;
+    } catch (err) {
+      disposeBoot();
+      throw err;
+    } finally {
+      push = null;
     }
 
     /** The API sockets this shell serves; each call on them resolves the inner App of the moment. */

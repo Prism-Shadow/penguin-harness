@@ -15,7 +15,6 @@ import valid from "semver/functions/valid.js";
 import type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
 import { beginPrefixTransaction, recoverPrefixTransactions } from "./install-transaction.js";
 import { withInstallSignal } from "./install-cancel.js";
-import { pluginsLockPath } from "./plugins-lock.js";
 import { takeSnapshot, topPackages } from "./prefix-snapshot.js";
 
 const pin = type({
@@ -147,9 +146,7 @@ export async function openRelease(
   pushed: boolean,
 ): Promise<HomeRelease | undefined> {
   const prefix = path.join(home, "install");
-  // A crash can leave the derived lock ahead of the release. Invalidate it
-  // while the journal is still open so boot rebuilds it from the restored selection.
-  await recoverPrefixTransactions(prefix, () => fsp.rm(pluginsLockPath(home), { force: true }));
+  await recoverPrefixTransactions(prefix);
   const dir = path.join(prefix, "app-plugins");
   const web = path.join(prefix, "web");
   const webDist = path.join(web, "dist");

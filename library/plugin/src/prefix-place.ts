@@ -84,7 +84,11 @@ const said = (err: unknown): string => {
 };
 
 /** A rename, tried again while Windows answers that something holds the file (see the header). */
-async function renameEventually(from: string, to: string, ops: PrefixOps): Promise<void> {
+export async function renameEventually(
+  from: string,
+  to: string,
+  ops: PrefixOps = SYSTEM_OPS,
+): Promise<void> {
   const deadline = ops.now() + RENAME_RETRY_MS;
   let wait = 10;
   for (;;) {

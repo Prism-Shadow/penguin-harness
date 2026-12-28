@@ -110,8 +110,7 @@ import {
   resolvePluginPackage,
   type PluginBase,
 } from "../loader.js";
-import { installedPackageDir, prefixDependencies } from "../install.js";
-import { isBuiltinArchiveSpec } from "../plugins-lock.js";
+import { isBuiltinArchiveSpec, installedPackageDir, prefixDependencies } from "../install.js";
 import { pluginArchiveResponse, unscopedName, zipPluginPackage } from "../plugin-archive.js";
 import {
   migrateWorkbenches,

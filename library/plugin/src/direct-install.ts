@@ -191,7 +191,7 @@ async function downloadVerifiedTarball(
 /** Stage a built release package outside Home/plugins using the same verified tarball path. */
 export async function unpackReleasePin(
   registry: string,
-  pin: { name: string; version: string; integrity: string },
+  pin: { role: string; name: string; version: string; integrity: string },
   dest: string,
 ) {
   const { name, version, integrity } = pin;
@@ -209,6 +209,10 @@ export async function unpackReleasePin(
   });
   try {
     await extractAndVetTarball(name + "@" + version, archive, dest, name, version, "release");
+    // Match stageAppPlugins: the npm entry imports dependencies absent from a standalone Home.
+    if (pin.role === "library") {
+      await fs.rename(path.join(dest, "dist/app-plugin.js"), path.join(dest, "dist/index.js"));
+    }
   } catch (error) {
     await fs.rm(dest, { recursive: true, force: true });
     throw error;

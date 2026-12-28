@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { readPluginsLock } from "@prismshadow/penguin-library-plugin/plugins-lock";
+import { readBootPlugins } from "@prismshadow/penguin-library-plugin/loader";
 import { applySchemas } from "@prismshadow/penguin-library-db";
 import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
 import type { Auth, Users } from "@prismshadow/penguin-library-auth";
@@ -108,7 +108,7 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
             }),
         },
       });
-      deps = await bootAppDeps(config, [], undefined, pluginHost, host, undefined, appPluginsDir);
+      deps = await bootAppDeps(config, [], pluginHost, host, undefined, appPluginsDir);
       const app = createApp(deps);
 
       // 1. Real AuthService works with ZERO edits to library/auth; CoreInitialProjectHook persists
@@ -148,7 +148,9 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
 
       // 2. Real /api/version enforces auth before claim, and plugins.lock is deferred until full promotion
       expect((await app.request("/api/version")).status).toBe(401);
-      expect(await readPluginsLock(root)).toBeNull();
+      await expect(fs.stat(path.join(root, "plugins.lock"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
 
       // 3. Real /api/auth/claim sets real HttpOnly session cookie and redirects to /
       const claim = await app.request(
@@ -195,9 +197,9 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
       expect(reassembleFn).not.toBeNull();
       const promoted = await reassembleFn!();
       expect(promoted).toBe(true);
-      const lock = await readPluginsLock(root);
-      expect(lock).not.toBeNull();
-      expect(lock!.plugins.length).toBeGreaterThanOrEqual(allLibs.length);
+      expect(await readBootPlugins(root)).toEqual(
+        expect.arrayContaining(allLibs.map((p) => p.name)),
+      );
 
       // 7. Full PlatformModule is now live — exact same session cookie signs into /api/me!
       const meRes = await app.request("/api/me", { headers: { cookie } });
@@ -301,7 +303,7 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
             }),
         },
       });
-      deps = await bootAppDeps(config, [], undefined, undefined, host, undefined, appPluginsDir, {
+      deps = await bootAppDeps(config, [], undefined, host, undefined, appPluginsDir, {
         required: allLibs.map((p) => p.name),
         coreOnly: () => mode === "core",
         onboardingPlugins: [onboardingPlugin],

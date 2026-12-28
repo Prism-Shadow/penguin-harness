@@ -75,11 +75,7 @@ import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/a
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { TerminalManager } from "./terminal/manager.js";
-import {
-  PLUGINS_RESOURCE_ID,
-  pluginHostFrom,
-  type PluginHost,
-} from "@prismshadow/penguin-library-plugin/host";
+import { pluginHostFrom, type PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {
   getCachedPluginWebState,
   MODULES_MANIFEST_PATH,
@@ -167,7 +163,6 @@ import { MachinesService } from "./machines/service.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { Auth } from "@prismshadow/penguin-library-auth";
 
 /**
  * What the runtime process holds after boot: the capabilities it owns for the process
@@ -220,16 +215,8 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  * the business surface — see app.ts), and return the merged view. Shared
  * by production and tests; tests pass dbPath=":memory:" and a temp root.
  *
- * `plugins` is what index.ts's loadPlugins shim imported — handed in rather than registered
- * by the caller because the platform boots inside this function, and everything it claims has
- * to be in the registry first. The platform builds its own host from the Projects' closure
- * either way (loadPluginHost); this only lets it reuse objects already imported, and lets a
- * platform older than that move find a host at all.
- *
- * `testPlugins` is the other half of that: entries a TEST stands up in process, which no
- * closure could name because they were never on disk. Kept apart from the line above so the
- * production path stays "what the Projects ask for, imported", with no way for a fake to
- * enter it.
+ * The platform loads installed plugins after recovering the prefix. Tests may also inject
+ * in-process entries that have no package on disk.
  */
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -244,7 +231,6 @@ export function defaultAppPluginsDir(): string {
 export async function bootAppDeps(
   config: ServerConfig,
   replacements: Replacements = [],
-  plugins?: PluginHost,
   testPlugins?: PluginHost,
   host?: ServerHmrHost,
   control?: Hmr<PlatformApi>,
@@ -259,7 +245,6 @@ export async function bootAppDeps(
   let hmr: ServerHmrHost | undefined = host;
   let channels: ChannelHub | undefined;
   const unregisters: Array<() => void> = [];
-  let pluginsCommitted = false;
 
   try {
     // Hoisted above the services so its registry can be populated before anything boots
@@ -380,17 +365,6 @@ export async function bootAppDeps(
     // linking or leaving later is the link's business.
     wireShellUpdatePort(desktop, desktopLink, shellFrames);
     publishDesktopLink(desktopLink);
-    // The registry sweep only STARTS plugin disposal (its disposers are sync) — the
-    // fallback for exit paths that skip the graceful shutdown. The graceful path awaits
-    // host.dispose() itself, bounded (index.ts); dispose is idempotent, so both may fire.
-    // Guarded by `pluginsCommitted` so a failed boot never disposes a borrowed PluginHost.
-    if (plugins !== undefined) {
-      unregisters.push(
-        activeHmr.resources.register(PLUGINS_RESOURCE_ID, plugins, () => {
-          if (pluginsCommitted) void plugins.dispose();
-        }),
-      );
-    }
     if (testPlugins !== undefined) {
       unregisters.push(activeHmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins));
     }
@@ -438,7 +412,6 @@ export async function bootAppDeps(
       },
       tree,
     );
-    pluginsCommitted = true;
     return booted;
   } catch (err) {
     if (ownedHmr && hmr !== undefined) {
@@ -491,63 +464,29 @@ export function platformLog(hmr: ServerHmrHost): (line: string) => void {
 
 /** Assembles the Hono app (does not listen on a port). */
 export function createApp(boot: ServerBoot): Hono<AppEnv> {
-  // Resolved on use, from the CURRENT generation's tree — the entry's replace hook points
-  // `boot.tree` at each new one — so a node is never the first generation's for the life
-  // of the process. A generation that has no tree to resolve from (a pushed fixture, a
-  // bare kernel, a tree mid-dispose) keeps the last one resolved, as a captured node did.
-  const current = <T>(resolve: () => T): (() => T) => {
-    let last = resolve();
-    return () => {
+  // Optional modules can disappear during a swap. Resolve them on use, not at boot.
+  const optionalCurrent =
+    <T>(resolve: () => T) =>
+    () => {
       try {
-        last = resolve();
+        return resolve();
       } catch {
-        // The tree is mid-swap or belongs to a generation without one: the last node stands.
+        return undefined;
       }
-      return last;
     };
-  };
-  const optionalCurrent = <T>(resolve: () => T): (() => T | undefined) => {
-    let last: T | undefined;
-    try {
-      last = resolve();
-    } catch {
-      // Optional in minimal core boot; resolves once the module is mounted on reassemble.
-    }
-    return () => {
-      try {
-        last = resolve();
-      } catch {
-        // The tree is mid-swap or belongs to a generation without one: the last node stands.
-      }
-      return last;
-    };
-  };
   const errors = optionalCurrent(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
   const log = platformLog(boot.hmr);
   const settings = optionalCurrent(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
   const access = optionalCurrent(() => boot.tree.api<Access>("ProjectsModule", "Access"));
-  const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
-  const http = current(() => {
-    const surface = lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
-    if (surface === null) throw new Error("no Http surface on HttpCoreModule or ApiModule");
-    return surface;
-  });
+  // Keep the origin rule across swaps, not the HTTP surface and all its routes.
+  const surface = () => lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
+  const initial = surface();
+  if (!initial) throw new Error("no Http surface on HttpCoreModule or ApiModule");
+  let rule = initial.ownOrigin ?? legacyOwnOrigin;
   const ownOrigin = (path: string): boolean => {
-    const surface = http();
-    return typeof surface.ownOrigin === "function"
-      ? surface.ownOrigin(path)
-      : legacyOwnOrigin(path);
-  };
-  const deps = {
-    config: boot.config,
-    desktop: boot.desktop,
-    shellFrames: boot.shellFrames,
-    get authService() {
-      return authService();
-    },
-    hmr: boot.hmr,
-    control: boot.control,
-    channels: boot.channels,
+    const http = surface();
+    if (http) rule = http.ownOrigin ?? legacyOwnOrigin;
+    return rule(path);
   };
   const app = new Hono<AppEnv>();
 
@@ -602,7 +541,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // use that origin rather than the loopback counterpart, so 127.0.0.1 is an ordinary App
   // access point and must not be locked down — deployments enforce the equivalent at the
   // reverse proxy (route only /preview/* to the App on the preview origin).
-  const previewRoles = deps.config.previewOrigin ? null : loopbackHostRoles(deps.config.host);
+  const previewRoles = boot.config.previewOrigin ? null : loopbackHostRoles(boot.config.host);
   if (previewRoles) {
     app.use("*", async (c, next) => {
       const host = hostOnly(requestAuthority(c.req.url, c.req.header("host"))).toLowerCase();
@@ -670,15 +609,15 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // The route groups that judge their callers' origin themselves are the current generation's
   // to name (`origin: "own"`, Http.ownOrigin); one pushed before it could name them has the
   // pairing route exempted by its path, as before (hmr/legacy-browser.ts).
-  app.use("/api/*", sameOriginWrites(originRule(deps.config), ownOrigin));
-  app.use("/api/*", jsonOnlyWrites(originRule(deps.config)));
+  app.use("/api/*", sameOriginWrites(originRule(boot.config), ownOrigin));
+  app.use("/api/*", jsonOnlyWrites(originRule(boot.config)));
 
   // THE seam: every route is one the platform may take over by push — the upgrade channel
   // included, which the platform declares and contributes like any other group
   // (hmr/routes.ts; a generation without it is refused before commit, see packages/hmr's
   // admitsUpgradeRoute). Declining costs one property read and lands on the layer's own
   // tail below, which is what a platform without an `http` handler does.
-  app.use("*", platformHttpSeam(deps.control));
+  app.use("*", platformHttpSeam(boot.control));
 
   // Every route but /api/hmr is the platform's, served through the seam above. What follows
   // is the layer's own tail: static hosting and the SPA fallback.
@@ -695,11 +634,11 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   registerStaticRoutes(
     app,
     async () => {
-      await deps.hmr.ensure();
-      return deps.hmr.resolveWebSource() ?? { kind: "dir", dir: deps.config.webDist };
+      await boot.hmr.ensure();
+      return boot.hmr.resolveWebSource() ?? { kind: "dir", dir: boot.config.webDist };
     },
-    () => pluginHostFrom(deps.hmr.resources),
-    path.join(deps.config.root, ".cache", "plugin-web"),
+    () => pluginHostFrom(boot.hmr.resources),
+    path.join(boot.config.root, ".cache", "plugin-web"),
   );
 
   return app;
