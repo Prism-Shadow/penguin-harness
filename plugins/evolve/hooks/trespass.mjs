@@ -1,11 +1,11 @@
 // Whether a subagent has read what was closed to it: another job's or try's folder, a run's state, the exams
 // beside the snapshots, or a result that this run has put into the Workspace meanwhile.
 // It is read off the subagent's own Trace. Such work does not count and is done over.
-import { visits } from "./visits.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { readText } from "./files.mjs";
 import { argumentsOf, readSession, toolCalls } from "./trace.mjs";
+import { visits } from "./visits.mjs";
 
 /** Those who are to know no result of the task: who does it himself, and who says what a right one is. */
 const UNAWARE = new Set([

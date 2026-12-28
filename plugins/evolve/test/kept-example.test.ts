@@ -187,7 +187,7 @@ describe("a program whose gain was confirmed", () => {
           const [where] = Object.keys(from).filter((w) => !(w in told));
           if (!where) return;
           const { session } = [...chat.working.values()].find((w) => w.dir === dir)!;
-          chat.childTrace(session, from[where]!, `${source}and more`);
+          chat.childCalls(session, { name: "exec_command", args: { cmd: from[where]! } }, source);
           told[where] = session;
         },
       },

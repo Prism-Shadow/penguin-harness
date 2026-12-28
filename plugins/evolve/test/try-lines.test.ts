@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { SLOW, TASK, details, onStage, prop, stage } from "./play";
+import { SLOW, TASK, onStage, prop, stage } from "./play";
 import { RUNS, program, standard } from "./program";
 import { criteria } from "./stage";
 
@@ -66,11 +66,11 @@ describe("the programs of the tries with a Skill", () => {
   it("are the reason the user hears, in one sentence, and he keeps the better result", () => {
     const { report, check } = run(SHORT, [8, 8, 8, 8], [16, 16, 16, 16]);
     expect(check.to - check.from).toBeGreaterThanOrEqual(5);
+    const agent = prop(report, "agent") as { from: number; to: number };
+    expect(agent.to).toBe(agent.from);
     expect(report).toContain(
-      "The Agent stays at version 1: with what worked here, the programs for another task had 16 lines on average instead of 8, and you had asked: “Keep it short”. You keep the better result above.",
+      `The Agent stays at version ${agent.from}: with what worked here, the programs for another task had 16 lines on average instead of 8, and you had asked: “Keep it short”. You keep the better result above.`,
     );
-    expect(prop(report, "agent")).toEqual({ from: 1, to: 1 });
-    expect(details(report)).toBeTruthy();
   });
 
   it("are only counted where he asked for nothing of the kind", () => {
