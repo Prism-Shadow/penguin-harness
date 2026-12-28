@@ -271,19 +271,19 @@ export class ProjectService implements ProjectLifecycle {
     // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
     // older, and the startup migration looks at it.
     if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
-    // Adopting an existing directory doesn't go through writeInitialConfig: preset
-    // models and the default model are backfilled instead (only when there are no
-    // models at all; a default_project already configured via the CLI is left
-    // as-is).
-    const seeded = await this.projectConfig.ensurePresetModels(projectId);
     this.projects.insert({
       projectId,
       ownerUserId: user.userId,
       createdAt: new Date().toISOString(),
     });
-    // Presets written just now bring their promotions, once the row they reference exists; a
-    // Project that kept its own models keeps its own pricing.
-    if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
+    // As in createProject, reserve the row before seeding. An adopted directory is not
+    // ours to remove if initialization fails.
+    try {
+      await this.projectConfig.ensurePresetModels(projectId);
+    } catch (err) {
+      this.projects.delete(projectId);
+      throw err;
+    }
     // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
     // the system apps' seeds of the built-in packages its table lists, where their names are free.
     await this.pluginModules.preinstall(projectId);
