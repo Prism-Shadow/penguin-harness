@@ -14,6 +14,7 @@ import {
   askedWaitOf,
   breakdownOf,
   complaintOf,
+  faultsKey,
   httpStatusOf,
   isWebPage,
   lacksPermission,
@@ -104,7 +105,9 @@ export function failureKind(failed: FailedRequest): FailureKind {
   switch (code) {
     case "auth":
       // Gateways answer an empty account and a model they don't have with a 401 too.
-      return complaint !== null && NOT_THE_KEY.has(complaint) ? complaint : "key";
+      return complaint !== null && NOT_THE_KEY.has(complaint) && !faultsKey(failed.message)
+        ? complaint
+        : "key";
     case "rate_limited":
       return (complaint === "credit" || complaint === "quota") && !limitPasses(failed.message)
         ? complaint

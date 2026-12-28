@@ -166,6 +166,22 @@ export function providerSentenceOf(message: string | undefined): string | null {
     : redactSecrets(words);
 }
 
+const KEY_FAULTS: readonly RegExp[] = [
+  // "Invalid token", "Missing API key", "invalid x-api-key".
+  /\b(?:invalid|incorrect|wrong|missing|expired|revoked|disabled)[ _-](?:(?:x|api|access|auth|authentication|authorization|bearer|secret)[ _-]?)*(?:key|token)\b/i,
+  // "API key not valid", "Token sk-… is disabled", "the key you provided has been revoked". Only the
+  // key itself may stand between: a token's quota that has expired is no fault of the key.
+  /\b(?:key|token)\b["'`:]*(?: (?:you )?provided)?(?: \S*[\d*…"'`[]\S*)? (?:(?:is|was|has|been|already) ){0,3}(?:not valid|invalid|incorrect|wrong|missing|expired|revoked|disabled)\b/i,
+  /(?:无效|错误|过期|失效|禁用|缺少|未提供)的? ?(?:api ?)?(?:令牌|密钥|key|token)/i,
+  /(?:令牌|密钥|key|token) ?(?:已经?)?被?(?:无效|不正确|错误|过期|失效|禁用|停用|吊销|撤销)/i,
+];
+
+/** Whether the provider's sentence finds fault with the key itself, whatever else it speaks of. */
+export function faultsKey(message: string | undefined): boolean {
+  const words = providerSentenceOf(message) ?? message ?? "";
+  return KEY_FAULTS.some((said) => said.test(words));
+}
+
 /** Whether a refusal says that the key lacks the right to what was asked for: in the sentence, for the body's own word for a 403 is "permission" whatever the cause. */
 export function lacksPermission(message: string | undefined): boolean {
   return /permission (?:to|for)\b|not (?:authori[sz]ed|entitled|allowed|permitted) to|not have access|n[’']t have access|无权|没有权限/i.test(

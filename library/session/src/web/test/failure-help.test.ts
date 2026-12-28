@@ -13,7 +13,8 @@
  *   trouble in the middle of it, one that went silent, a stream that broke off or ended empty),
  *   then it is told apart from a connection that never came about, and words nobody knows claim
  *   no cause.
- * - Given a 401 that speaks of the account or the model, then the key isn't blamed.
+ * - Given a 401 that speaks of the account or the model, then the key isn't blamed,
+ *   unless the sentence calls the key itself invalid, missing, expired, revoked or disabled.
  * - Given the provider's sentence repeats a key or a password, then the line shows it without.
  * - Given another model was chosen since, then what helps is to retry, whatever the cause; given
  *   the same model again, then nothing has changed.
@@ -375,6 +376,43 @@ describe("a failed request", () => {
     ],
     ["401 Model foo is not supported", "DeepSeek has no model called deepseek-chat", "model"],
     ["401 Invalid token", "DeepSeek doesn’t accept this API key", "key"],
+    [
+      "401 Invalid token. The model gpt-5 was not found for this token",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    [
+      "401 Missing API key for model gpt-5 not supported here",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    [
+      "401 Invalid API key. Check your plan and billing details.",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    [
+      "401 The API key you provided has been revoked. Model gpt-5 not found.",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    [
+      "401 Token sk-proj-AbCdEfGh1234567890abcdefXYZ is disabled for this group, model gpt-5 not found",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+    ],
+    ["401 无效的令牌，模型不存在", "DeepSeek doesn’t accept this API key", "key"],
+    ["401 令牌已过期，余额不足", "DeepSeek doesn’t accept this API key", "key"],
+    [
+      "401 Your token quota has expired: insufficient balance",
+      "The account at DeepSeek is out of credit",
+      "account",
+    ],
+    [
+      "401 Model gpt-5 not found for this token",
+      "DeepSeek has no model called deepseek-chat",
+      "model",
+    ],
     ["401 This model is not supported by your key", "DeepSeek doesn’t accept this API key", "key"],
   ])("reads what a 401 is about: %s", (message, what, fix) => {
     setActiveStrings(en);
