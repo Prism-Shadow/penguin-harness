@@ -889,6 +889,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       skill: (always: string, used: string, further: string | null) =>
         `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
       shared: "所有组件共用",
+      /** A component whose code is counted with another. */
+      counted: "计入多模态",
     },
     /** What the harness aims at. A number is one that was published, or there is none. */
     goals: {
@@ -902,7 +904,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         cost: {
           title: "成本",
           aim: "只为用到的内容付费",
-          measured: { value: "省 80%", of: "输入费用（估算），缓存让 0.39 美元变 0.08" },
+          measured: { value: "省 80%", of: "有缓存时的输入费用（估算）" },
         },
         speed: { title: "速度", aim: "能同时做的，不排队", measured: null },
       },

@@ -307,12 +307,16 @@ function Row({
           </button>
           <small>{node.line[locale]}</small>
         </th>
-        <td role="cell" className="sf-code">
-          <div>
-            <span>{grouped(print.lines)}</span>
-            <span className="sf-label">{words.unit.code}</span>
-            <i style={{ "--share": print.lines / mostLines } as CSSProperties} />
-          </div>
+        <td role="cell" className="sf-code" data-none={print.lines > 0 ? undefined : ""}>
+          {print.lines > 0 ? (
+            <div>
+              <span>{grouped(print.lines)}</span>
+              <span className="sf-label">{words.unit.code}</span>
+              <i style={{ "--share": print.lines / mostLines } as CSSProperties} />
+            </div>
+          ) : (
+            words.counted
+          )}
         </td>
         {COUNTS.map((name) => (
           <td key={name} role="cell" className="sf-count" data-none={counts[name] ? undefined : ""}>

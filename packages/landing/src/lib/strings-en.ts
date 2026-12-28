@@ -874,6 +874,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       skill: (always, used, further) =>
         `always ${always}, when used ${used}${further ? `, extra files ${further}` : ""} characters`,
       shared: "Shared by all",
+      counted: "in Multimodal",
     },
     goals: {
       title: "Quality, cost, speed",
@@ -888,7 +889,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
           aim: "Pay only for what is used",
           measured: {
             value: "80% less",
-            of: "for input (estimated): caching turns $0.39 into $0.08",
+            of: "for input, with the cache (estimated)",
           },
         },
         speed: { title: "Speed", aim: "What can run at once does", measured: null },

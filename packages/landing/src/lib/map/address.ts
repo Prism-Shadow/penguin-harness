@@ -33,6 +33,7 @@ export interface Address {
 
 export const isTree = (name: Address["tree"]): name is TreeName =>
   TREES.some((tree) => tree === name);
+const LISTED = [COMPONENTS, ...TREES, ...TABLES] as const;
 const takesMark = (name: Address["tree"]) => name === COMPONENTS || isTree(name);
 
 export function readAddress(pathname: string, search: string): Address {
@@ -44,8 +45,7 @@ export function readAddress(pathname: string, search: string): Address {
   const id = former ? [REPOSITORIES, query.get("mark")].filter(Boolean).join("/") : path;
   const at = id === "" ? query.get("at") : null;
   const asked = id === "" && at === null ? query.get("tree") : null;
-  const tree: Address["tree"] =
-    [COMPONENTS, ...TREES, ...TABLES].find((name) => name === asked) ?? null;
+  const tree = LISTED.find((name) => name === asked) ?? null;
   return { id: id === "" ? null : id, at, tree, mark: takesMark(tree) ? query.get("mark") : null };
 }
 

@@ -82,6 +82,9 @@
   border-bottom: 1px solid var(--map-line);
   font-weight: 600;
 }
+.sf .sf-group th {
+  white-space: nowrap;
+}
 .sf .sf-group i {
   display: inline-block;
   width: 0.625rem;
