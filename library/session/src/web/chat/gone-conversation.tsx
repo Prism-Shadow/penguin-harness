@@ -19,7 +19,7 @@ export function GoneConversation({
   deleted: boolean;
   /** What was typed in it and not sent. */
   typed: () => string;
-  /** Stores that text again: whoever deleted the conversation has cleared it from this browser. */
+  /** Stores that text for a reload, in this browser only: the account has no such conversation. */
   keep: () => void;
   /** Starts a new chat with the text waiting in it; null in company mode, which has none. */
   onNewChat: ((text: string) => void) | null;

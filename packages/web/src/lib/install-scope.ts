@@ -375,6 +375,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
+    key: "penguin.goneDraft.",
+    scope: "install",
+    why: "What was typed in a conversation of this root that was deleted: a draft with its Session id in the key.",
+  },
+  {
+    kind: "family",
     key: "penguin.chatDrafts.",
     scope: "install",
     why: "Parked draft conversations — the same contents as an active draft, kept as a list.",
