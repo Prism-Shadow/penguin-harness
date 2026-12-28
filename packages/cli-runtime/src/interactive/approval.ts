@@ -15,16 +15,16 @@ const enc = encodeURIComponent;
 
 export interface ApprovalRequestCallbacks {
   /** Runs synchronously right before the awaiting Promise resolves (e.g., restore terminal state). */
-  onBeforeResolve?: (decision: ApprovalDecision) => void;
+  onBeforeResolve?: (decision: ApprovalDecision | undefined) => void;
   /** Runs synchronously right after the awaiting Promise resolves (e.g., schedule prompt redraw). */
-  onAfterResolve?: (decision: ApprovalDecision) => void;
+  onAfterResolve?: (decision: ApprovalDecision | undefined) => void;
 }
 
 interface ActiveApproval {
   toolCall: AmspRecord<ToolCallPayload>;
-  resolve: (decision: ApprovalDecision) => void;
-  onBeforeResolve?: (decision: ApprovalDecision) => void;
-  onAfterResolve?: (decision: ApprovalDecision) => void;
+  resolve: (decision: ApprovalDecision | undefined) => void;
+  onBeforeResolve?: (decision: ApprovalDecision | undefined) => void;
+  onAfterResolve?: (decision: ApprovalDecision | undefined) => void;
 }
 
 /**
@@ -48,7 +48,7 @@ export class ApprovalGate {
   request(
     toolCall: AmspRecord<ToolCallPayload>,
     callbacks: ApprovalRequestCallbacks = {},
-  ): Promise<ApprovalDecision> {
+  ): Promise<ApprovalDecision | undefined> {
     return new Promise((resolve) => {
       this.active = {
         toolCall,
@@ -59,8 +59,11 @@ export class ApprovalGate {
     });
   }
 
-  /** Settles the active approval with an explicit decision; returns false if none is pending. */
-  resolve(decision: ApprovalDecision): boolean {
+  /**
+   * Settles the active approval; returns false if none is pending. `undefined` closes it without
+   * a decision, because it was decided elsewhere.
+   */
+  resolve(decision: ApprovalDecision | undefined): boolean {
     const current = this.active;
     if (current === null) return false;
     this.active = null;

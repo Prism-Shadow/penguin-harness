@@ -58,7 +58,7 @@ export async function runChatRepl(opts: InteractiveLaunchOptions, t: Messages): 
 
   const session = new InteractiveSession(boot.bootstrap, t, {
     renderer: () => renderer,
-    approvalPrompt: (tc) => terminal!.promptApproval(tc),
+    approvalPrompt: (tc, cancelled) => terminal!.promptApproval(tc, cancelled),
     out,
     onBusy: () => terminal?.onBusy(),
     onExpectInput: (text) => renderer.expectInput(text),

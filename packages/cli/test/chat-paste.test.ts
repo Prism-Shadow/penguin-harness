@@ -161,7 +161,7 @@ describe("chat: a paste while a Task runs", () => {
     });
     await question();
     // The question ignores what is typed in its first moment; a person reads it first.
-    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 501);
+    const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 501);
     // `y` and Enter arrive as two keystrokes, as a person types them.
     tty.type("y");
     await new Promise((resolve) => setImmediate(resolve));
@@ -169,6 +169,8 @@ describe("chat: a paste while a Task runs", () => {
     await vi.waitFor(() => expect(tty.printed()).toContain("[approved]"));
     expect(tty.printed()).not.toContain("reply held behind the paste");
 
+    // Right after an answer an Enter doesn't send the message.
+    clock.mockReturnValue(performance.now() + 501);
     tty.type(ENTER);
     await vi.waitFor(() => expect(steerTexts(tty.session())).toEqual(["after the approval"]));
     await vi.waitFor(() => expect(tty.printed()).toContain("reply held behind the paste"));

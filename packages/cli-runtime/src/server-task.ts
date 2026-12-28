@@ -100,7 +100,14 @@ interface QueuedApproval {
   readonly event: ApprovalRequestEvent;
   readonly recovered: boolean;
   state: "queued" | "active" | "submitting" | "decided" | "cancelled";
+  /** Aborted when the approval is cancelled, so that an open prompt can close. */
+  readonly cancelled: AbortController;
   replayedEvent?: ApprovalRequestEvent;
+}
+
+function cancelApproval(item: QueuedApproval): void {
+  item.state = "cancelled";
+  item.cancelled.abort();
 }
 
 function isNotFoundError(err: unknown): boolean {
@@ -132,6 +139,7 @@ export class ApprovalResponder {
       readonly sessionId: string;
       readonly approvalPrompt?: (
         tc: AmspRecord<ToolCallPayload>,
+        cancelled: AbortSignal,
       ) => Promise<ApprovalDecision | undefined>;
       readonly getRenderer: () => SessionRenderer | undefined;
     },
@@ -149,7 +157,7 @@ export class ApprovalResponder {
     for (const [id, item] of this.pending) {
       if (item.state === "decided") continue;
       if (!this.isOriginLive(item.origin)) {
-        item.state = "cancelled";
+        cancelApproval(item);
         this.pending.delete(id);
       }
     }
@@ -159,7 +167,7 @@ export class ApprovalResponder {
   noteDecision(toolCallId: string, origin?: readonly MessageOrigin[]): void {
     const item = this.pending.get(toolCallId);
     if (item !== undefined && sameOrigin(item.origin, origin)) {
-      if (item.state !== "decided") item.state = "cancelled";
+      if (item.state !== "decided") cancelApproval(item);
       this.pending.delete(toolCallId);
     }
   }
@@ -171,11 +179,11 @@ export class ApprovalResponder {
       if (item.state === "decided") continue;
       if (chain === undefined) {
         if (item.origin === undefined) {
-          item.state = "cancelled";
+          cancelApproval(item);
           this.pending.delete(id);
         }
       } else if (item.origin !== undefined && hasOriginPrefix(item.origin, chain)) {
-        item.state = "cancelled";
+        cancelApproval(item);
         this.pending.delete(id);
       }
     }
@@ -185,7 +193,7 @@ export class ApprovalResponder {
   close(): void {
     this.closed = true;
     for (const item of this.pending.values()) {
-      item.state = "cancelled";
+      cancelApproval(item);
     }
     this.pending.clear();
   }
@@ -209,7 +217,7 @@ export class ApprovalResponder {
         if (existing.state === "submitting") existing.replayedEvent = normalized;
         return;
       }
-      existing.state = "cancelled";
+      cancelApproval(existing);
     }
     const item: QueuedApproval = {
       toolCallId,
@@ -218,6 +226,7 @@ export class ApprovalResponder {
       event: normalized,
       recovered,
       state: "queued",
+      cancelled: new AbortController(),
     };
     this.pending.set(toolCallId, item);
     const run = async (): Promise<void> => {
@@ -232,7 +241,7 @@ export class ApprovalResponder {
       renderer?.beginUserPrompt?.(tc);
       try {
         try {
-          decision = await prompt(tc);
+          decision = await prompt(tc, item.cancelled.signal);
         } catch {
           return;
         }
@@ -515,8 +524,12 @@ export interface WatchTaskOptions {
    * Returning `undefined` means detached or already resolved externally — neither
    * `noteApprovalDecision` nor POST `/approvals/:toolCallId` runs (the prompt lock still
    * unlocks). Absent = passive watcher that never decides another surface's approvals.
+   * `cancelled` aborts when the approval is decided elsewhere or its run ends.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | undefined>;
+  approvalPrompt?: (
+    tc: AmspRecord<ToolCallPayload>,
+    cancelled: AbortSignal,
+  ) => Promise<ApprovalDecision | undefined>;
   /** Shared serialized approval responder owned by `SessionView` across idle/run transitions. */
   approvals?: ApprovalResponder;
   /** Whether to wait for in-flight approval prompts before returning on `idle` (default: `true`). */

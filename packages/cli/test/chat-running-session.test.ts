@@ -288,6 +288,8 @@ describe("chat --resume on a Session that is still running", () => {
     expect(chat.printed().slice(chat.printed().lastIndexOf("[denied]"))).toContain(
       "> Steer unfinished draft",
     );
+    // Right after an answer an Enter doesn't send the draft.
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 501);
     chat.type("\r");
     await vi.waitFor(() => expect(steerTexts(session)).toEqual(["unfinished draft"]));
     await endAndExit(chat, session, "\r");

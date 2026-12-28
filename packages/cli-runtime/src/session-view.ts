@@ -14,12 +14,7 @@
  * returns to it. While idle, records are not shown (a background subagent's output, say):
  * the prompt owns the screen then.
  */
-import type {
-  AmspRecord,
-  ApprovalDecision,
-  MessageOrigin,
-  ToolCallPayload,
-} from "@prismshadow/penguin-core";
+import type { AmspRecord, MessageOrigin, ToolCallPayload } from "@prismshadow/penguin-core";
 import { isEventMessage, isPartialPayload } from "@prismshadow/penguin-core";
 
 import type {
@@ -30,6 +25,7 @@ import type {
 import type { ServerClient, Messages } from "@prismshadow/penguin-server/cli";
 
 import {
+  type WatchTaskOptions,
   ApprovalResponder,
   SessionStream,
   effectiveApprovalOrigin,
@@ -70,7 +66,7 @@ export interface SessionViewOptions {
    * already-resolved external handling (no decision is noted or POSTed). Omit to observe
    * approvals passively through the renderer.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | undefined>;
+  approvalPrompt?: WatchTaskOptions["approvalPrompt"];
   /** Where plain-CLI goal round/summary lines go; optional for renderers consuming `onGoalEvent`. */
   out?: { write(text: string): unknown };
   /**

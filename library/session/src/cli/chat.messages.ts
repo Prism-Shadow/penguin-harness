@@ -147,7 +147,7 @@ export const chatEn: ChatText = {
   messageQueued: (text) => `» queued (sent when the current run ends): ${text}`,
 
   approvalNotAnswered: () =>
-    "Not taken as an answer: it may belong to your message, which keeps what you typed.",
+    "Not taken as an answer; what you typed is kept for your message. Answer y or n.",
 
   controlRefusedMidRun: (control) =>
     `${control} doesn't work during a run and was not sent to the agent. Wait for the run to end or press Ctrl-C, then enter it again.`,
@@ -247,7 +247,7 @@ export const chatZh: ChatText = {
 
   messageQueued: (text) => `» 已排队（当前运行结束后发出）：${text}`,
 
-  approvalNotAnswered: () => "没有算作答复：它可能属于你的消息，键入的文字已留给这条消息。",
+  approvalNotAnswered: () => "没有算作答复，键入的文字已留给你的消息。请回答 y 或 n。",
 
   controlRefusedMidRun: (control) =>
     `运行期间不能使用 ${control}，也没有发给 Agent。请等运行结束或按 Ctrl-C 中断，再重新输入。`,

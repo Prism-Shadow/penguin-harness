@@ -7,7 +7,7 @@
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
 import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { parseApprovalAnswer, terminalInput, type Messages } from "@prismshadow/penguin-server/cli";
-import { LineComposer, PasteFilter } from "../input.js";
+import { endsWithContinuation, LineComposer, PasteFilter } from "../input.js";
 import type { ApprovalGate } from "@prismshadow/penguin-cli-runtime/interactive/approval";
 import { dim } from "@prismshadow/penguin-cli-runtime/render";
 import { isExitCommand } from "@prismshadow/penguin-cli-runtime/interactive/slash-commands";
@@ -24,13 +24,14 @@ export const BUSY = Symbol.for("penguin-harness.cli.chat.busy");
 export const MAIN_PROMPT = "> ";
 export const CONT_PROMPT = "… ";
 
-/** Covers a key pressed just before the question and the first repeat of a held one; reading the call takes longer. */
-const EARLY_ANSWER_MS = 500;
+/** Covers a key pressed just before a question opens or closes, and the first repeat of a held one. */
+const EARLY_KEY_MS = 500;
 
 interface RlInternals {
   line: string;
   cursor: number;
   _refreshLine?: () => void;
+  _ttyWrite: (text: string | undefined, key?: Key) => void;
 }
 
 /** The open approval question, and the message being written that it interrupted. */
@@ -43,8 +44,10 @@ interface OpenQuestion {
   /** Whether a line meant for the message has ended during the question. */
   lineEnded: boolean;
   shownAt: number;
-  /** Whether the current line got a key within `EARLY_ANSWER_MS`. */
+  /** Whether the current line was begun within `EARLY_KEY_MS`. */
   early: boolean;
+  /** Whether the notice was shown; further early Enters are dropped without another. */
+  noticed: boolean;
 }
 
 /** Narrow renderer surface needed by the readline terminal layer. */
@@ -111,6 +114,8 @@ export class ReplTerminal {
   private steeringVisible = false;
   private closed = false;
   private question: OpenQuestion | null = null;
+  /** Until then an Enter doesn't count: a question has just opened or closed. */
+  private enterFrom = 0;
   private pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
   private markClosed: () => void = () => {};
 
@@ -255,7 +260,10 @@ export class ReplTerminal {
    * Interactive approval prompt: reuses the persistent readline while preserving any mid-run
    * steering draft and cursor across the question.
    */
-  promptApproval = (tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> => {
+  promptApproval = (
+    tc: AmspRecord<ToolCallPayload>,
+    cancelled: AbortSignal,
+  ): Promise<ApprovalDecision | undefined> => {
     const question: OpenQuestion = {
       draft: this.rli.line,
       cursor: this.rli.cursor,
@@ -263,12 +271,14 @@ export class ReplTerminal {
       lineEnded: false,
       shownAt: 0,
       early: false,
+      noticed: false,
     };
     this.question = question;
     this.state = "approving";
     const decision = this.opts.approvalGate.request(tc, {
       onBeforeResolve: () => {
         this.question = null;
+        this.enterFrom = performance.now() + EARLY_KEY_MS;
         this.state = "running";
         this.rli.line = question.draft;
         this.rli.cursor = question.cursor;
@@ -283,12 +293,20 @@ export class ReplTerminal {
       },
     });
     this.ask(question);
+    // Decided elsewhere, or its run is over: the question goes, and what was typed stays.
+    cancelled.addEventListener("abort", () => {
+      if (this.question !== question || this.closed) return;
+      this.keepForMessage(question, this.rli.line);
+      this.out.write("\n");
+      this.opts.approvalGate.resolve(undefined);
+    });
     return decision;
   };
 
   private ask(question: OpenQuestion): void {
     question.shownAt = performance.now();
     question.early = false;
+    this.enterFrom = question.shownAt + EARLY_KEY_MS;
     this.rli.line = "";
     this.rli.cursor = 0;
     this.rl.setPrompt(this.t.approvePrompt());
@@ -296,23 +314,45 @@ export class ReplTerminal {
   }
 
   /**
-   * One line entered at the question. On a terminal, text typed for a message never allows: the
-   * line has to be `y`, `yes` or empty, begun after `EARLY_ANSWER_MS`, and an empty one must not
-   * be the end of a message begun before. Any other line goes back to the message and the
-   * question is asked again. `n` denies at once. Over a pipe every line is the answer.
+   * One line entered at the question. Over a pipe every line is the answer. On a terminal `n`
+   * denies and `y` allows, unless `y` may belong to a message begun before; an empty line allows
+   * when it is neither early nor the end of such a message. Any other line goes back to the
+   * message and the question is asked again.
    */
   private answer(line: string): void {
     const question = this.question;
+    const allows =
+      line.trim().length === 0
+        ? !question?.unfinished && performance.now() >= this.enterFrom
+        : parseApprovalAnswer(line, "deny") === "allow" &&
+          !(question?.unfinished && question.early);
     const denies = parseApprovalAnswer(line, "allow") === "deny";
-    const says = denies || parseApprovalAnswer(line, "deny") === "allow";
-    const allows = says || (line.trim().length === 0 && question?.unfinished !== true);
-    if (!this.isTTY || question === null || denies || (allows && !question.early)) {
+    if (!this.isTTY || question === null || allows || denies) {
       this.opts.approvalGate.resolveAnswer(line, "allow");
       return;
     }
-    // A lone early `y` with no message begun is an answer that came too soon, not text to keep.
-    if (!says || question.unfinished) this.keepForMessage(question, line);
+    this.keepForMessage(question, line);
+    if (endsWithContinuation(question.draft)) {
+      this.composer.pushTypedLine(question.draft);
+      question.draft = "";
+      question.cursor = 0;
+    }
+    question.unfinished = false;
     this.askAgain(question);
+  }
+
+  /**
+   * Whether an Enter that comes too early is dropped, before readline ends a line with it. At a
+   * question the first empty one gets through, for the notice; a line with text is judged by
+   * `answer`. Each dropped Enter starts the wait again, so a held one stays without effect.
+   */
+  private dropsEnter(): boolean {
+    const now = performance.now();
+    if (now >= this.enterFrom) return false;
+    if (this.question !== null && (this.rli.line.length > 0 || !this.question.noticed))
+      return false;
+    this.enterFrom = now + EARLY_KEY_MS;
+    return true;
   }
 
   /** Puts text typed at the question where the cursor stood in the interrupted message. */
@@ -326,7 +366,7 @@ export class ReplTerminal {
   }
 
   private askAgain(question: OpenQuestion): void {
-    question.unfinished = false;
+    question.noticed = true;
     this.out.write(`${dim(this.t.approvalNotAnswered())}\n`);
     this.ask(question);
   }
@@ -364,12 +404,19 @@ export class ReplTerminal {
 
   private wireKeypresses(inputStream: NodeJS.ReadableStream): void {
     if (!this.isTTY) return;
+    // In front of readline's own key handling, where the line so far is known.
+    const handleKey = this.rli._ttyWrite.bind(this.rl);
+    this.rli._ttyWrite = (text, key) => {
+      const isEnter = key?.name === "return" || key?.name === "enter";
+      if (isEnter && this.dropsEnter()) return;
+      if (!isEnter && this.question !== null && this.rli.line.length === 0) {
+        this.question.early = performance.now() - this.question.shownAt < EARLY_KEY_MS;
+      }
+      handleKey(text, key);
+    };
     // Readline echoes a printable key immediately, including keys followed by Enter
     // in the same stdin chunk. Establish the prompt before its keypress listener.
     inputStream.prependListener("keypress", (text: string | undefined, key: Key) => {
-      if (this.question !== null && performance.now() - this.question.shownAt < EARLY_ANSWER_MS) {
-        this.question.early = true;
-      }
       if (
         (text && !key.ctrl && !key.meta && text >= " ") ||
         key.name === "up" ||
@@ -397,6 +444,7 @@ export class ReplTerminal {
         const { lineCount, normalized } = this.composer.pushPaste(text);
         if (lineCount === 0) return;
         this.keepForMessage(this.question, this.rli.line);
+        this.question.unfinished = true;
         this.out.write(`\n${normalized}\n`);
         this.askAgain(this.question);
         return;

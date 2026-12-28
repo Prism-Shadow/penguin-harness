@@ -7,20 +7,27 @@
  *   the call is neither allowed nor denied, the chat says so and asks again, Enter allows, and
  *   the whole message is back in the input line.
  * - Given such a message, when only Enter follows, however late, then it isn't an answer either;
- *   `y` entered after the first moment is one.
- * - Given nothing typed before, when Enter or `y` comes in the question's first moment, then the
- *   question is asked again and nothing is left in the input line.
+ *   an early `y` belongs to the message, a later one is an answer.
+ * - Given nothing typed before, when `y` comes at once, also as `y\r\n` and for one question after
+ *   the other, then each allows.
+ * - Given nothing typed before, when Enter comes at once and is held, then the chat says once that
+ *   it is no answer; after a pause Enter allows.
  * - Given a question that is read first, when a line of message text is entered, then it goes to
- *   the message and the question is asked again; Enter allows.
- * - Given a paste at the question, then it waits for the message and the question is asked again.
+ *   the message and the question is asked again; a line that ends in `\` keeps its line break.
+ * - Given a paste at the question, then it waits for the message, the question is asked again, and
+ *   the Enter that was to send the paste doesn't allow the call.
  * - Given the question's first moment, when `n` is entered or Ctrl-C pressed, then it denies at
  *   once and the half-typed message comes back.
+ * - Given a half-typed message, when the question is answered with a double or held Enter, then the
+ *   message isn't sent; after a pause Enter sends it.
+ * - Given a question that is decided elsewhere, then it closes without an answer, what was typed
+ *   stays, an Enter meant for it sends nothing, and the next question is asked.
  * - Given a pipe, when any line follows the question at once, then it answers as it always did.
  */
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
-import { taskBegin, toolCall, userText } from "@prismshadow/penguin-core";
+import { approvalDecision, taskBegin, toolCall, userText } from "@prismshadow/penguin-core";
 import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer, type FakeSessionState } from "@prismshadow/penguin-cli-runtime/testing";
 import { registerChatCommand } from "../src/commands/chat.js";
@@ -56,6 +63,13 @@ afterEach(async () => {
 const shows = (text: string, from = 0): Promise<void> =>
   vi.waitFor(() => expect(printed.slice(from)).toContain(text));
 
+function ask(id: string): void {
+  server.emitServerEvent(ID, {
+    type: "approval_request",
+    toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: id }),
+  });
+}
+
 /** Resumes the running Session, types `before`, and lets the server ask for one approval. */
 async function askWhileTyping(before: string, tty = true): Promise<void> {
   stdin = new PassThrough();
@@ -85,16 +99,13 @@ async function askWhileTyping(before: string, tty = true): Promise<void> {
   done = program.parseAsync(["node", "penguin", "chat", "--resume", "cec67b17"]);
   await shows(t.chatFollowingResumed());
   stdin.write(before);
-  server.emitServerEvent(ID, {
-    type: "approval_request",
-    toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
-  });
+  ask("c1");
   await shows(t.approvePrompt());
 }
 
-const answers = (): unknown[] =>
+const answers = (id = "c1"): unknown[] =>
   server.requests
-    .filter((r) => r.path.endsWith("/approvals/c1"))
+    .filter((r) => r.path.endsWith(`/approvals/${id}`))
     .map((r) => (r.body as { decision: string }).decision);
 const steers = (): string[] => session.steers.map((b) => String(b.text));
 
@@ -106,6 +117,16 @@ async function askedAgainAfter(keys: string): Promise<void> {
   await shows(t.approvePrompt(), printed.indexOf(t.approvalNotAnswered(), from));
   expect(answers()).toEqual([]);
 }
+
+/** Sends the message after the moment in which an Enter still belongs to the question. */
+async function sendsLater(message: string): Promise<void> {
+  clock += 501;
+  stdin.write("\r");
+  await vi.waitFor(() => expect(steers()).toEqual([message]));
+}
+
+/** Lets the chat read what was written to its terminal. */
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** Answers after the question has been read, and waits for the answer to reach the server. */
 async function answerLater(keys: string, decision: "allow" | "deny"): Promise<void> {
@@ -120,16 +141,14 @@ describe("chat: what is typed for a message at an approval question", () => {
     await askedAgainAfter("cs\r");
     await answerLater("\r", "allow");
     await shows("> Steer check the docs");
-    stdin.write("\r");
-    await vi.waitFor(() => expect(steers()).toEqual(["check the docs"]));
+    await sendsLater("check the docs");
   });
 
   it("puts the rest where the cursor stood", async () => {
     await askWhileTyping("check docs\x1b[D\x1b[D\x1b[D\x1b[D");
     await askedAgainAfter("the \r");
     await answerLater("\r", "allow");
-    stdin.write("\r");
-    await vi.waitFor(() => expect(steers()).toEqual(["check the docs"]));
+    await sendsLater("check the docs");
   });
 
   it("doesn't take the Enter that was to send the message, however late", async () => {
@@ -137,8 +156,7 @@ describe("chat: what is typed for a message at an approval question", () => {
     clock += 60_000;
     await askedAgainAfter("\r");
     await answerLater("\r", "allow");
-    stdin.write("\r");
-    await vi.waitFor(() => expect(steers()).toEqual(["check the docs"]));
+    await sendsLater("check the docs");
   });
 
   it("takes y once the question has been there for a moment", async () => {
@@ -147,18 +165,39 @@ describe("chat: what is typed for a message at an approval question", () => {
     await shows("> Steer check the docs");
   });
 
-  it.each([
-    ["Enter", "\r"],
-    ["y", "y\r"],
-  ])("asks again after %s in the first moment and keeps nothing", async (_name, keys) => {
-    await askWhileTyping("");
-    clock += 499;
-    await askedAgainAfter(keys);
-    // The question that comes again has a first moment of its own.
-    await askedAgainAfter(keys);
+  it("leaves an early y to a message begun before", async () => {
+    await askWhileTyping("only a tin");
+    await askedAgainAfter("y\r");
     await answerLater("\r", "allow");
-    stdin.write("next\r");
-    await vi.waitFor(() => expect(steers()).toEqual(["next"]));
+    await sendsLater("only a tiny");
+  });
+
+  it.each([
+    ["\\r", "y\r"],
+    ["\\r\\n", "yes\r\n"],
+  ])("takes y at once when no message was begun, ended with %s", async (_name, keys) => {
+    await askWhileTyping("");
+    stdin.write(keys);
+    await vi.waitFor(() => expect(answers()).toEqual(["allow"]));
+    const from = printed.length;
+    ask("c2");
+    await shows(t.approvePrompt(), from);
+    stdin.write(keys);
+    await vi.waitFor(() => expect(answers("c2")).toEqual(["allow"]));
+    expect(printed).not.toContain(t.approvalNotAnswered());
+  });
+
+  it("says once that an early Enter is no answer, however long it is held", async () => {
+    await askWhileTyping("");
+    await askedAgainAfter("\r");
+    for (let i = 0; i < 40; i += 1) {
+      clock += 33;
+      stdin.write("\r");
+    }
+    await settled();
+    expect(answers()).toEqual([]);
+    expect(printed.split(t.approvalNotAnswered())).toHaveLength(2);
+    await answerLater("\r", "allow");
   });
 
   it("gives message text entered at a question read before back to the message", async () => {
@@ -167,16 +206,26 @@ describe("chat: what is typed for a message at an approval question", () => {
     await askedAgainAfter("also fix the docs\r");
     await askedAgainAfter("and the tests\r");
     await answerLater("y\r", "allow");
-    stdin.write("\r");
-    await vi.waitFor(() => expect(steers()).toEqual(["also fix the docs and the tests"]));
+    await sendsLater("also fix the docs and the tests");
   });
 
-  it("keeps a paste for the message", async () => {
+  it("keeps the line break of a line that ends in a backslash", async () => {
+    await askWhileTyping("");
+    clock += 5_000;
+    await askedAgainAfter("first\\\r");
+    clock += 5_000;
+    await askedAgainAfter("second\r");
+    await answerLater("y\r", "allow");
+    await sendsLater("first\nsecond");
+  });
+
+  it("keeps a paste for the message and doesn't take the Enter after it", async () => {
     await askWhileTyping("");
     await askedAgainAfter("\x1b[200~first\nsecond\x1b[201~");
+    clock += 1_200;
+    await askedAgainAfter("\r");
     await answerLater("\r", "allow");
-    stdin.write("\r");
-    await vi.waitFor(() => expect(steers()).toEqual(["first\nsecond"]));
+    await sendsLater("first\nsecond");
   });
 
   it.each([
@@ -187,6 +236,42 @@ describe("chat: what is typed for a message at an approval question", () => {
     stdin.write(keys);
     await vi.waitFor(() => expect(answers()).toEqual(["deny"]));
     await shows("> Steer check the docs");
+  });
+
+  it("doesn't send a half-typed message with the rest of a double or held Enter", async () => {
+    await askWhileTyping("check the do");
+    clock += 501;
+    stdin.write("y\r");
+    await vi.waitFor(() => expect(answers()).toEqual(["allow"]));
+    for (let i = 0; i < 20; i += 1) {
+      clock += 300;
+      stdin.write("\r");
+    }
+    await settled();
+    expect(steers()).toEqual([]);
+    stdin.write("cs");
+    await sendsLater("check the docs");
+  });
+
+  it("closes a question that is decided elsewhere and asks the next one", async () => {
+    await askWhileTyping("check the do");
+    clock += 5_000;
+    stdin.write("cs");
+    await settled();
+    server.emit(ID, approvalDecision("allow", "c1"));
+    await shows("> Steer check the docs");
+    stdin.write("\r");
+    await settled();
+    expect(steers()).toEqual([]);
+
+    const from = printed.length;
+    ask("c2");
+    await shows(t.approvePrompt(), from);
+    clock += 501;
+    stdin.write("n\r");
+    await vi.waitFor(() => expect(answers("c2")).toEqual(["deny"]));
+    expect(answers()).toEqual([]);
+    await sendsLater("check the docs");
   });
 
   it.each([
