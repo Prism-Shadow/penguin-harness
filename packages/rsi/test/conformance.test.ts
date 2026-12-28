@@ -253,6 +253,26 @@ interface Vectors {
       expected_reasons: string[];
       expected_approved: boolean;
     };
+    stddev_parity_and_failed_runs: {
+      scores: number[];
+      runs_per_case: number;
+      baseline_input_tokens: number;
+      challenger_input_tokens: number;
+      cost_usd: number;
+      duration_ms: number;
+      output_tokens: number;
+      expected_stddev: number;
+      tampered_stddev: number;
+      expected_baseline_evaluation_id: string;
+      expected_challenger_evaluation_id: string;
+      expected_proof_sha256: string;
+      invalid_failed_runs: Array<{
+        case_id: string;
+        run_index: number;
+        failure_code: "evaluation_failed";
+        reason: string;
+      }>;
+    };
   };
 }
 
@@ -1036,5 +1056,100 @@ describe("frozen gate behavior", () => {
       expect(result.reasons).toEqual(s.expected_reasons);
       expect(tree.toJSON()).toEqual(before);
     }
+  });
+
+  it("pins exact stddev parity for [42.1, 63.6, 68.6] and rejects invalid failed_runs without mutating the tree", async () => {
+    const s = b.stddev_parity_and_failed_runs;
+    const oneCase: Benchmark = {
+      ...vectors.benchmark,
+      cases: vectors.benchmark.cases.slice(0, 1),
+    };
+    const tree = new CandidateTree({ "AGENTS.md": "baseline" });
+    const v2 = tree.commit(1, { "AGENTS.md": "challenger" });
+    const makeRollout = (inTok: number) => ({
+      async run() {
+        return {
+          output: "ok",
+          cost_usd: s.cost_usd,
+          duration_ms: s.duration_ms,
+          tokens: { input: inTok, output: s.output_tokens },
+        };
+      },
+    });
+    const judge = {
+      async judge({ run_index }: { run_index: number }) {
+        return { score: s.scores[run_index]! };
+      },
+    };
+    const baseline = await evaluate({
+      benchmark: oneCase,
+      candidate: tree.get(1),
+      rollout: makeRollout(s.baseline_input_tokens),
+      evaluator: judge,
+      runs_per_case: s.runs_per_case,
+      concurrency: 1,
+    });
+    const challenger = await evaluate({
+      benchmark: oneCase,
+      candidate: v2,
+      rollout: makeRollout(s.challenger_input_tokens),
+      evaluator: judge,
+      runs_per_case: s.runs_per_case,
+      concurrency: 1,
+    });
+    expect(baseline.evaluation_id).toBe(s.expected_baseline_evaluation_id);
+    expect(challenger.evaluation_id).toBe(s.expected_challenger_evaluation_id);
+    expect(challenger.per_case[0]!.stddev).toBe(s.expected_stddev);
+
+    const before = tree.toJSON();
+    // 1-ULP tampered stddev must fail with inconsistent_evidence without mutating the tree.
+    const tamperedStddev: EvaluationRecord = {
+      ...challenger,
+      per_case: [{ ...challenger.per_case[0]!, stddev: s.tampered_stddev }],
+    };
+    const tamperedRes = await update({
+      tree,
+      benchmark: oneCase,
+      baseline,
+      challenger: tamperedStddev,
+      runtime,
+      gate_policy: "pareto",
+    });
+    expect(tamperedRes.approved).toBe(false);
+    expect(tamperedRes.reasons).toEqual(["inconsistent_evidence"]);
+    expect(tree.toJSON()).toEqual(before);
+
+    // Invalid failed_runs (missing/3) must fail with incomplete_matrix without rejecting v2.
+    const invalidFailed: EvaluationRecord = {
+      ...challenger,
+      evaluation_id: null,
+      metrics: null,
+      per_case: [],
+      failure_code: "evaluation_failed",
+      failed_runs: s.invalid_failed_runs,
+    };
+    const invalidRes = await update({
+      tree,
+      benchmark: oneCase,
+      baseline,
+      challenger: invalidFailed,
+      runtime,
+      gate_policy: "pareto",
+    });
+    expect(invalidRes.approved).toBe(false);
+    expect(invalidRes.reasons).toEqual(["incomplete_matrix"]);
+    expect(tree.toJSON()).toEqual(before);
+
+    // Real challenger still promotes cleanly with the frozen proof_sha256.
+    const approved = await update({
+      tree,
+      benchmark: oneCase,
+      baseline,
+      challenger,
+      runtime,
+      gate_policy: "pareto",
+    });
+    expect(approved.approved).toBe(true);
+    expect(approved.proof!.proof_sha256).toBe(s.expected_proof_sha256);
   });
 });

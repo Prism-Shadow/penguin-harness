@@ -112,16 +112,35 @@ function validMetricsUsage(m: Metrics): boolean {
   );
 }
 
-function validFailedRun(item: unknown): item is FailedRun {
-  return (
-    isPlainObject(item) &&
-    typeof item.case_id === "string" &&
-    item.case_id.length > 0 &&
-    isNonNegativeInteger(item.run_index) &&
-    typeof item.failure_code === "string" &&
-    FAILURE_CODES.has(item.failure_code) &&
-    typeof item.reason === "string"
-  );
+function validFailedRuns(
+  items: readonly unknown[],
+  caseIds: ReadonlySet<string>,
+  runsPerCase: number,
+): boolean {
+  const seen = new Map<string, Set<number>>();
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (
+      !isPlainObject(item) ||
+      typeof item.case_id !== "string" ||
+      !caseIds.has(item.case_id) ||
+      !isNonNegativeInteger(item.run_index) ||
+      item.run_index >= runsPerCase ||
+      typeof item.failure_code !== "string" ||
+      !FAILURE_CODES.has(item.failure_code) ||
+      typeof item.reason !== "string"
+    ) {
+      return false;
+    }
+    let runs = seen.get(item.case_id);
+    if (!runs) {
+      runs = new Set<number>();
+      seen.set(item.case_id, runs);
+    }
+    if (runs.has(item.run_index)) return false;
+    runs.add(item.run_index);
+  }
+  return true;
 }
 
 /** Runs tasks with at most `concurrency` in flight, results in task order. */
@@ -212,7 +231,14 @@ export interface EvaluateOptions {
 }
 
 function stddev(values: readonly number[], mean: number): number {
-  return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
+  // Use explicit IEEE-754 multiplication (diff * diff) with left-to-right summation so
+  // TypeScript and Python produce bit-for-bit identical floats without libm pow() drift.
+  let sumSq = 0;
+  for (const value of values) {
+    const diff = value - mean;
+    sumSq += diff * diff;
+  }
+  return Math.sqrt(sumSq / values.length);
 }
 
 /**
@@ -546,6 +572,9 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     return { approved: false, proof: null, regressions, reasons };
   };
 
+  const expectedIds = benchmark.cases.map((c) => c.id);
+  const expectedIdSet = new Set(expectedIds);
+
   let failed = false;
   // A malformed replay says nothing about the candidate. Only an actual
   // failed evaluation or a policy refusal consumes its version.
@@ -556,7 +585,7 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     )
       return invalid("benchmark_mismatch");
     if (
-      !Number.isInteger(record.runs_per_case) ||
+      !Number.isSafeInteger(record.runs_per_case) ||
       record.runs_per_case < 2 ||
       record.runs_per_case !== baseline.runs_per_case
     )
@@ -571,7 +600,7 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
         !Array.isArray(record.per_case) ||
         record.per_case.length !== 0 ||
         typeof record.bundle_sha256 !== "string" ||
-        !Array.from(record.failed_runs).every(validFailedRun)
+        !validFailedRuns(record.failed_runs, expectedIdSet, record.runs_per_case)
       )
         return invalid("incomplete_matrix");
       failed = true;
@@ -613,7 +642,6 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
 
   // The evaluation ID seals the metrics, not the per-case evidence: a record with
   // intact metrics but missing, duplicated or short per_case entries must not pass.
-  const expectedIds = benchmark.cases.map((c) => c.id);
   for (const record of [baseline, challenger]) {
     if (!Array.isArray(record.per_case)) return invalid("incomplete_evidence");
     const ids = Array.from(record.per_case, (entry) =>

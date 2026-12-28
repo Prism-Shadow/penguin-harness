@@ -197,6 +197,144 @@ class TestGateHardening(unittest.IsolatedAsyncioTestCase):
         retry = await update(tree, ONE_CASE, baseline, good, RUNTIME)
         self.assertTrue(retry["approved"])
 
+    async def test_failed_runs_case_id_run_index_bounds_and_uniqueness(self):
+        scores = [42.1, 63.6, 68.6]
+
+        class ScoreJudge:
+            async def judge(self, inp):
+                return {"score": scores[inp["run_index"]]}
+
+        tree = CandidateTree({"AGENTS.md": "base"})
+        baseline = await evaluate(
+            ONE_CASE,
+            tree.get(1),
+            OkRollout(lambda _i: {"output": "ok", "cost_usd": 0.01, "duration_ms": 10, "tokens": {"input": 2, "output": 1}}),
+            ScoreJudge(),
+            runs_per_case=3,
+            concurrency=1,
+        )
+        v2 = tree.commit(1, {"AGENTS.md": "better"})
+        good = await evaluate(
+            ONE_CASE,
+            v2,
+            OkRollout(lambda _i: {"output": "ok", "cost_usd": 0.01, "duration_ms": 10, "tokens": {"input": 1, "output": 1}}),
+            ScoreJudge(),
+            runs_per_case=3,
+            concurrency=1,
+        )
+        before = tree.to_json()
+
+        invalid_cases = [
+            ("missing case and run_index 3", [{"case_id": "missing", "run_index": 3, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("valid case with run_index == runs_per_case", [{"case_id": "CASE-1", "run_index": 3, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("valid case with run_index > runs_per_case", [{"case_id": "CASE-1", "run_index": 9, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("unknown case with valid run_index", [{"case_id": "missing", "run_index": 0, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("non-string case_id", [{"case_id": 123, "run_index": 0, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("negative run_index", [{"case_id": "CASE-1", "run_index": -1, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("missing run_index", [{"case_id": "CASE-1", "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("missing case_id", [{"run_index": 0, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("fractional run_index", [{"case_id": "CASE-1", "run_index": 1.5, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("bool run_index True", [{"case_id": "CASE-1", "run_index": True, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("bool run_index False", [{"case_id": "CASE-1", "run_index": False, "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("str run_index", [{"case_id": "CASE-1", "run_index": "0", "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("NaN run_index", [{"case_id": "CASE-1", "run_index": float("nan"), "failure_code": "evaluation_failed", "reason": "x"}]),
+            ("Inf run_index", [{"case_id": "CASE-1", "run_index": float("inf"), "failure_code": "evaluation_failed", "reason": "x"}]),
+            (
+                "mixed valid and unknown case",
+                [
+                    {"case_id": "CASE-1", "run_index": 0, "failure_code": "evaluation_failed", "reason": "ok"},
+                    {"case_id": "missing", "run_index": 1, "failure_code": "evaluation_failed", "reason": "bad"},
+                ],
+            ),
+            (
+                "mixed valid and out-of-range run_index",
+                [
+                    {"case_id": "CASE-1", "run_index": 0, "failure_code": "evaluation_failed", "reason": "ok"},
+                    {"case_id": "CASE-1", "run_index": 3, "failure_code": "evaluation_failed", "reason": "bad"},
+                ],
+            ),
+            (
+                "duplicate (case_id, run_index) int",
+                [
+                    {"case_id": "CASE-1", "run_index": 1, "failure_code": "evaluation_failed", "reason": "first"},
+                    {"case_id": "CASE-1", "run_index": 1, "failure_code": "evaluation_failed", "reason": "dup"},
+                ],
+            ),
+            (
+                "duplicate (case_id, run_index) int and float",
+                [
+                    {"case_id": "CASE-1", "run_index": 1, "failure_code": "evaluation_failed", "reason": "first"},
+                    {"case_id": "CASE-1", "run_index": 1.0, "failure_code": "evaluation_failed", "reason": "dup"},
+                ],
+            ),
+        ]
+
+        for label, bad_runs in invalid_cases:
+            for side in ("challenger", "baseline"):
+                with self.subTest(side=side, label=label):
+                    invalid_record = {
+                        **(good if side == "challenger" else baseline),
+                        "evaluation_id": None,
+                        "metrics": None,
+                        "per_case": [],
+                        "failure_code": "evaluation_failed",
+                        "failed_runs": bad_runs,
+                    }
+                    res = await update(
+                        tree,
+                        ONE_CASE,
+                        invalid_record if side == "baseline" else baseline,
+                        invalid_record if side == "challenger" else good,
+                        RUNTIME,
+                        gate_policy="pareto",
+                    )
+                    self.assertFalse(res["approved"])
+                    self.assertEqual(res["reasons"], ["incomplete_matrix"])
+                    self.assertEqual(tree.get(2)["status"], "committed")
+                    self.assertIsNone(tree.get(2)["reject_reason"])
+                    self.assertEqual(tree.current()["version"], 1)
+                    self.assertEqual(tree.to_json(), before)
+
+        # Usage validation on complete records remains enforced without mutating state.
+        bad_usage = deepcopy(good)
+        bad_usage["metrics"]["tokens"]["input"] = -1
+        bad_usage["evaluation_id"] = evaluation_id(
+            bad_usage["benchmark_content_sha256"],
+            bad_usage["bundle_sha256"],
+            bad_usage["agent_state_version"],
+            bad_usage["runs_per_case"],
+            bad_usage["metrics"],
+        )
+        usage_res = await update(tree, ONE_CASE, baseline, bad_usage, RUNTIME, gate_policy="pareto")
+        self.assertFalse(usage_res["approved"])
+        self.assertEqual(usage_res["reasons"], ["invalid_usage"])
+        self.assertEqual(tree.to_json(), before)
+
+        # Persisted tree round-trip still accepts the real challenger.
+        retry_tree = CandidateTree.from_json(deepcopy(before))
+        retry = await update(retry_tree, ONE_CASE, baseline, good, RUNTIME, gate_policy="pareto")
+        self.assertTrue(retry["approved"])
+        self.assertEqual(retry_tree.current()["version"], 2)
+
+        # Legitimate failed evaluation still rejects v2.
+        legit_failure = {
+            **good,
+            "evaluation_id": None,
+            "metrics": None,
+            "per_case": [],
+            "failure_code": "evaluation_failed",
+            "failed_runs": [
+                {"case_id": "CASE-1", "run_index": 0, "failure_code": "evaluation_failed", "reason": "r0"},
+                {"case_id": "CASE-1", "run_index": 2, "failure_code": "evaluation_failed", "reason": "r2"},
+            ],
+        }
+        legit_res = await update(tree, ONE_CASE, baseline, legit_failure, RUNTIME, gate_policy="pareto")
+        self.assertFalse(legit_res["approved"])
+        self.assertEqual(legit_res["reasons"], ["incomplete_matrix"])
+        self.assertEqual(tree.get(2)["status"], "rejected")
+        self.assertEqual(tree.get(2)["reject_reason"], "incomplete_matrix")
+        self.assertEqual(tree.current()["version"], 1)
+
     async def test_duplicate_case_ids_and_empty_runtime_leave_tree_intact(self):
         tree = CandidateTree({"AGENTS.md": "a"})
         baseline = await evaluate(ONE_CASE, tree.get(1), OkRollout(), FixedJudge(50), runs_per_case=2)

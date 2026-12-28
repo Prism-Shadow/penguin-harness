@@ -691,6 +691,81 @@ class TestFrozenBehavior(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result["reasons"], s["expected_reasons"])
                 self.assertEqual(tree.to_json(), before)
 
+    async def test_stddev_parity_and_invalid_failed_runs_vector(self):
+        s = self.b["stddev_parity_and_failed_runs"]
+        one_case = {**VECTORS["benchmark"], "cases": VECTORS["benchmark"]["cases"][:1]}
+        tree = CandidateTree({"AGENTS.md": "baseline"})
+        v2 = tree.commit(1, {"AGENTS.md": "challenger"})
+
+        def make_rollout(in_tok):
+            class R:
+                async def run(self, inp):
+                    return {
+                        "output": "ok",
+                        "cost_usd": s["cost_usd"],
+                        "duration_ms": s["duration_ms"],
+                        "tokens": {"input": in_tok, "output": s["output_tokens"]},
+                    }
+
+            return R()
+
+        class ScoreJudge:
+            async def judge(self, inp):
+                return {"score": s["scores"][inp["run_index"]]}
+
+        baseline = await evaluate(
+            one_case,
+            tree.get(1),
+            make_rollout(s["baseline_input_tokens"]),
+            ScoreJudge(),
+            runs_per_case=s["runs_per_case"],
+            concurrency=1,
+        )
+        challenger = await evaluate(
+            one_case,
+            v2,
+            make_rollout(s["challenger_input_tokens"]),
+            ScoreJudge(),
+            runs_per_case=s["runs_per_case"],
+            concurrency=1,
+        )
+        self.assertEqual(baseline["evaluation_id"], s["expected_baseline_evaluation_id"])
+        self.assertEqual(challenger["evaluation_id"], s["expected_challenger_evaluation_id"])
+        self.assertEqual(challenger["per_case"][0]["stddev"], s["expected_stddev"])
+
+        before = tree.to_json()
+        tampered_stddev = {
+            **challenger,
+            "per_case": [{**challenger["per_case"][0], "stddev": s["tampered_stddev"]}],
+        }
+        tampered_res = await update(
+            tree, one_case, baseline, tampered_stddev, self.runtime, gate_policy="pareto"
+        )
+        self.assertFalse(tampered_res["approved"])
+        self.assertEqual(tampered_res["reasons"], ["inconsistent_evidence"])
+        self.assertEqual(tree.to_json(), before)
+
+        invalid_failed = {
+            **challenger,
+            "evaluation_id": None,
+            "metrics": None,
+            "per_case": [],
+            "failure_code": "evaluation_failed",
+            "failed_runs": s["invalid_failed_runs"],
+        }
+        invalid_res = await update(
+            tree, one_case, baseline, invalid_failed, self.runtime, gate_policy="pareto"
+        )
+        self.assertFalse(invalid_res["approved"])
+        self.assertEqual(invalid_res["reasons"], ["incomplete_matrix"])
+        self.assertEqual(tree.to_json(), before)
+
+        approved = await update(
+            tree, one_case, baseline, challenger, self.runtime, gate_policy="pareto"
+        )
+        self.assertTrue(approved["approved"])
+        self.assertEqual(approved["proof"]["proof_sha256"], s["expected_proof_sha256"])
+
 
 if __name__ == "__main__":
     unittest.main()

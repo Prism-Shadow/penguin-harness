@@ -97,15 +97,27 @@ def _valid_metrics_usage(metrics: dict) -> bool:
     )
 
 
-def _valid_failed_run(item) -> bool:
-    return (
-        isinstance(item, dict)
-        and isinstance(item.get("case_id"), str)
-        and bool(item["case_id"])
-        and _is_non_negative_int(item.get("run_index"))
-        and item.get("failure_code") in _FAILURE_CODES
-        and isinstance(item.get("reason"), str)
-    )
+def _valid_failed_runs(items, case_ids: set, runs_per_case: int) -> bool:
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            return False
+        case_id = item.get("case_id")
+        run_index = item.get("run_index")
+        if (
+            not isinstance(case_id, str)
+            or case_id not in case_ids
+            or not _is_safe_non_negative_int(run_index)
+            or run_index >= runs_per_case
+            or item.get("failure_code") not in _FAILURE_CODES
+            or not isinstance(item.get("reason"), str)
+        ):
+            return False
+        cell = (case_id, int(run_index))
+        if cell in seen:
+            return False
+        seen.add(cell)
+    return True
 
 
 async def run_pool(tasks, concurrency: int = DEFAULT_CONCURRENCY) -> list:
@@ -189,7 +201,13 @@ def _sum(values):
 
 
 def _stddev(values, mean):
-    return math.sqrt(_sum((v - mean) ** 2 for v in values) / len(values))
+    # Use explicit IEEE-754 multiplication (diff * diff) rather than ** 2: CPython calls
+    # libm pow(diff, 2.0), which can differ by 1 ULP from diff * diff and from V8.
+    total = 0.0
+    for value in values:
+        diff = value - mean
+        total += diff * diff
+    return math.sqrt(total / len(values))
 
 
 async def evaluate(
@@ -452,6 +470,9 @@ async def update(
             tree.reject(challenger_version, "; ".join(reasons))
         return {"approved": False, "proof": None, "regressions": regressions or [], "reasons": reasons}
 
+    expected_ids = [c["id"] for c in benchmark["cases"]]
+    expected_id_set = set(expected_ids)
+
     failed = False
     # Malformed replays do not consume the version. An actual failed evaluation does.
     for record in (baseline, challenger):
@@ -461,7 +482,7 @@ async def update(
         ):
             return invalid("benchmark_mismatch")
         runs = record.get("runs_per_case")
-        if not _finite(runs) or int(runs) != runs or runs < 2 or runs != baseline["runs_per_case"]:
+        if not _is_safe_non_negative_int(runs) or runs < 2 or runs != baseline["runs_per_case"]:
             return invalid("runs_asymmetry")
         if not isinstance(record.get("failed_runs"), list) or "failure_code" not in record:
             return invalid("incomplete_matrix")
@@ -472,7 +493,7 @@ async def update(
                 or record["failure_code"] not in _FAILURE_CODES
                 or record.get("per_case") != []
                 or not isinstance(record.get("bundle_sha256"), str)
-                or not all(_valid_failed_run(item) for item in record["failed_runs"])
+                or not _valid_failed_runs(record["failed_runs"], expected_id_set, int(runs))
             ):
                 return invalid("incomplete_matrix")
             failed = True
@@ -509,7 +530,6 @@ async def update(
 
     # The evaluation ID seals the metrics, not the per-case evidence: a record with
     # intact metrics but missing, duplicated or short per_case entries must not pass.
-    expected_ids = [c["id"] for c in benchmark["cases"]]
     for record in (baseline, challenger):
         if not isinstance(record.get("per_case"), list) or any(
             not isinstance(entry, dict) or not isinstance(entry.get("case_id"), str)

@@ -1,0 +1,642 @@
+/**
+ * True bidirectional TS <-> Python JSON replay for RSI evaluation records and update().
+ *
+ * - Given a single-case 3-run evaluation with scores [42.1, 63.6, 68.6] where only input
+ *   tokens drop from 2 to 1 per run, When TS and Python each generate real JSON records and
+ *   swap them in both directions (TS -> Python and Python -> TS), Then both directions match
+ *   local Pareto promotion and seal the exact same VerificationProof and proof_sha256.
+ * - Given boundary score distributions (zero variance, extreme spread, multi-case decimals),
+ *   When records cross between TS and Python as JSON, Then both directions promote identically.
+ * - Given a 1-ULP tampered stddev (including the legacy libm pow value 11.496376240653687),
+ *   mean, min, max, or resealed score, When replayed locally or cross-SDK, Then both SDKs
+ *   refuse with inconsistent_evidence without mutating the tree (no loose tolerance).
+ * - Given a failed record with invalid failed_runs (case_id "missing", run_index 3), When
+ *   replayed across SDKs, Then both sides refuse with incomplete_matrix without rejecting the
+ *   challenger; a legitimate failed record rejects the challenger identically on both sides.
+ */
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  CandidateTree,
+  evaluate,
+  evaluationId,
+  update,
+  verifyProofIntegrity,
+} from "../src/index.js";
+import type { Benchmark, EvaluationRecord, Runtime, UpdateResult } from "../src/index.js";
+
+const PYTHON_ROOT = fileURLToPath(new URL("../python", import.meta.url));
+
+function resolvePythonBin(): string {
+  const candidates = [
+    process.env.PYTHON,
+    ...(process.platform === "win32" ? ["python", "python3"] : ["python3", "python"]),
+  ].filter((v): v is string => Boolean(v));
+  for (const bin of candidates) {
+    try {
+      const major = execFileSync(bin, ["-c", "import sys; print(sys.version_info[0])"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+      if (major === "3") return bin;
+    } catch {
+      // Try next candidate.
+    }
+  }
+  throw new Error(`Python 3 interpreter not found (tried: ${candidates.join(", ")})`);
+}
+
+const PYTHON_BIN = resolvePythonBin();
+
+interface PythonBridgePayload {
+  action: "evaluate_pair" | "update" | "batch_update";
+  benchmark: Benchmark;
+  root_files?: Record<string, string>;
+  challenger_files?: Record<string, string>;
+  baseline_scores?: Record<string, number[]>;
+  challenger_scores?: Record<string, number[]>;
+  baseline_input_tokens?: number;
+  challenger_input_tokens?: number;
+  runs_per_case?: number;
+  tree_json?: unknown;
+  baseline?: EvaluationRecord;
+  challenger?: EvaluationRecord;
+  items?: Array<{
+    tree_json: unknown;
+    baseline: EvaluationRecord;
+    challenger: EvaluationRecord;
+  }>;
+  runtime: Runtime;
+  gate_policy: "score_strict" | "pareto";
+}
+
+interface PythonEvaluatePairResponse {
+  tree_json: ReturnType<CandidateTree["toJSON"]>;
+  baseline: EvaluationRecord;
+  challenger: EvaluationRecord;
+  local_result: UpdateResult;
+  local_tree_after: ReturnType<CandidateTree["toJSON"]>;
+}
+
+interface PythonUpdateResponse {
+  result: UpdateResult;
+  tree_after: ReturnType<CandidateTree["toJSON"]>;
+}
+
+const PYTHON_BRIDGE = `
+import asyncio, json, sys
+from rsi_simple import CandidateTree, evaluate, update
+
+payload = json.loads(sys.stdin.read())
+
+async def main():
+    action = payload["action"]
+    benchmark = payload["benchmark"]
+    runtime = payload["runtime"]
+    gate_policy = payload["gate_policy"]
+
+    if action == "evaluate_pair":
+        tree = CandidateTree(payload["root_files"])
+        v2 = tree.commit(1, payload["challenger_files"])
+        runs = payload["runs_per_case"]
+
+        def make_rollout(in_tokens):
+            class R:
+                async def run(self, inp):
+                    return {
+                        "output": "ok",
+                        "cost_usd": 0.01,
+                        "duration_ms": 10,
+                        "tokens": {"input": in_tokens, "output": 1},
+                    }
+            return R()
+
+        def make_judge(score_map):
+            class J:
+                async def judge(self, inp):
+                    return {"score": score_map[inp["case_id"]][inp["run_index"]]}
+            return J()
+
+        baseline = await evaluate(
+            benchmark, tree.get(1), make_rollout(payload["baseline_input_tokens"]),
+            make_judge(payload["baseline_scores"]), runs_per_case=runs, concurrency=1,
+        )
+        challenger = await evaluate(
+            benchmark, v2, make_rollout(payload["challenger_input_tokens"]),
+            make_judge(payload["challenger_scores"]), runs_per_case=runs, concurrency=1,
+        )
+        tree_before = tree.to_json()
+        local_tree = CandidateTree.from_json(tree_before)
+        local_result = await update(
+            local_tree, benchmark, baseline, challenger, runtime, gate_policy=gate_policy,
+        )
+        print(json.dumps({
+            "tree_json": tree_before,
+            "baseline": baseline,
+            "challenger": challenger,
+            "local_result": local_result,
+            "local_tree_after": local_tree.to_json(),
+        }))
+    elif action == "update":
+        tree = CandidateTree.from_json(payload["tree_json"])
+        result = await update(
+            tree, benchmark, payload["baseline"], payload["challenger"], runtime,
+            gate_policy=gate_policy,
+        )
+        print(json.dumps({"result": result, "tree_after": tree.to_json()}))
+    elif action == "batch_update":
+        out = []
+        for item in payload["items"]:
+            tree = CandidateTree.from_json(item["tree_json"])
+            result = await update(
+                tree, benchmark, item["baseline"], item["challenger"], runtime,
+                gate_policy=gate_policy,
+            )
+            out.append({"result": result, "tree_after": tree.to_json()})
+        print(json.dumps(out))
+    else:
+        raise ValueError(f"unknown action: {action}")
+
+asyncio.run(main())
+`;
+
+function callPython<T>(payload: PythonBridgePayload): T {
+  const stdout = execFileSync(PYTHON_BIN, ["-c", PYTHON_BRIDGE], {
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PYTHONPATH: process.env.PYTHONPATH
+        ? `${PYTHON_ROOT}${path.delimiter}${process.env.PYTHONPATH}`
+        : PYTHON_ROOT,
+    },
+  });
+  return JSON.parse(stdout) as T;
+}
+
+const RUNTIME: Runtime = { provider: "mock", model_id: "cross-sdk-model" };
+
+async function tsEvaluatePair(opts: {
+  benchmark: Benchmark;
+  rootFiles: Record<string, string>;
+  challengerFiles: Record<string, string>;
+  baselineScores: Record<string, number[]>;
+  challengerScores: Record<string, number[]>;
+  baselineInputTokens: number;
+  challengerInputTokens: number;
+  runsPerCase: number;
+  gatePolicy: "score_strict" | "pareto";
+}) {
+  const tree = new CandidateTree(opts.rootFiles);
+  const v2 = tree.commit(1, opts.challengerFiles);
+  const makeRollout = (inputTokens: number) => ({
+    async run() {
+      return {
+        output: "ok",
+        cost_usd: 0.01,
+        duration_ms: 10,
+        tokens: { input: inputTokens, output: 1 },
+      };
+    },
+  });
+  const makeJudge = (scoreMap: Record<string, number[]>) => ({
+    async judge({ case_id, run_index }: { case_id: string; run_index: number }) {
+      return { score: scoreMap[case_id]![run_index]! };
+    },
+  });
+  const baseline = await evaluate({
+    benchmark: opts.benchmark,
+    candidate: tree.get(1),
+    rollout: makeRollout(opts.baselineInputTokens),
+    evaluator: makeJudge(opts.baselineScores),
+    runs_per_case: opts.runsPerCase,
+    concurrency: 1,
+  });
+  const challenger = await evaluate({
+    benchmark: opts.benchmark,
+    candidate: v2,
+    rollout: makeRollout(opts.challengerInputTokens),
+    evaluator: makeJudge(opts.challengerScores),
+    runs_per_case: opts.runsPerCase,
+    concurrency: 1,
+  });
+  const treeJson = tree.toJSON();
+  const localTree = CandidateTree.fromJSON(treeJson);
+  const localResult = await update({
+    tree: localTree,
+    benchmark: opts.benchmark,
+    baseline,
+    challenger,
+    runtime: RUNTIME,
+    gate_policy: opts.gatePolicy,
+  });
+  return { treeJson, baseline, challenger, localResult, localTreeAfter: localTree.toJSON() };
+}
+
+describe("bidirectional TS <-> Python JSON replay", () => {
+  it("matches local Pareto promotion in both directions for [42.1, 63.6, 68.6] with input tokens 2 -> 1", async () => {
+    const benchmark: Benchmark = {
+      id: "bench-stddev-parity",
+      status: "published",
+      cases: [{ id: "CASE-1", prompt: "Solve the task." }],
+    };
+    const scores = { "CASE-1": [42.1, 63.6, 68.6] };
+    const rootFiles = { "AGENTS.md": "baseline" };
+    const challengerFiles = { "AGENTS.md": "challenger" };
+
+    const ts = await tsEvaluatePair({
+      benchmark,
+      rootFiles,
+      challengerFiles,
+      baselineScores: scores,
+      challengerScores: scores,
+      baselineInputTokens: 2,
+      challengerInputTokens: 1,
+      runsPerCase: 3,
+      gatePolicy: "pareto",
+    });
+    const py = callPython<PythonEvaluatePairResponse>({
+      action: "evaluate_pair",
+      benchmark,
+      root_files: rootFiles,
+      challenger_files: challengerFiles,
+      baseline_scores: scores,
+      challenger_scores: scores,
+      baseline_input_tokens: 2,
+      challenger_input_tokens: 1,
+      runs_per_case: 3,
+      runtime: RUNTIME,
+      gate_policy: "pareto",
+    });
+
+    // Both local promotions approve and produce identical stddev, evaluation IDs, and proof hashes.
+    expect(ts.localResult.approved).toBe(true);
+    expect(py.local_result.approved).toBe(true);
+    expect(ts.challenger.per_case[0]!.stddev).toBe(11.496376240653689);
+    expect(py.challenger.per_case[0]!.stddev).toBe(11.496376240653689);
+    expect(py.baseline.evaluation_id).toBe(ts.baseline.evaluation_id);
+    expect(py.challenger.evaluation_id).toBe(ts.challenger.evaluation_id);
+    expect(py.local_result.proof).toEqual(ts.localResult.proof);
+    expect(await verifyProofIntegrity(ts.localResult.proof!)).toBe(true);
+
+    // Python -> TS replay: swap only challenger JSON, and swap both JSON records.
+    for (const [label, baseRec, chalRec] of [
+      ["challenger-only", ts.baseline, JSON.parse(JSON.stringify(py.challenger))],
+      [
+        "both-records",
+        JSON.parse(JSON.stringify(py.baseline)),
+        JSON.parse(JSON.stringify(py.challenger)),
+      ],
+    ] as const) {
+      const replayTree = CandidateTree.fromJSON(ts.treeJson);
+      const replay = await update({
+        tree: replayTree,
+        benchmark,
+        baseline: baseRec,
+        challenger: chalRec,
+        runtime: RUNTIME,
+        gate_policy: "pareto",
+      });
+      expect(replay.approved, `Python -> TS (${label})`).toBe(true);
+      expect(replay.reasons, `Python -> TS (${label})`).toEqual([]);
+      expect(replay.proof, `Python -> TS (${label})`).toEqual(ts.localResult.proof);
+      expect(replayTree.toJSON(), `Python -> TS (${label})`).toEqual(ts.localTreeAfter);
+    }
+
+    // TS -> Python replay: swap only challenger JSON, and swap both JSON records.
+    const tsToPyReplays = callPython<PythonUpdateResponse[]>({
+      action: "batch_update",
+      benchmark,
+      items: [
+        {
+          tree_json: py.tree_json,
+          baseline: py.baseline,
+          challenger: JSON.parse(JSON.stringify(ts.challenger)),
+        },
+        {
+          tree_json: py.tree_json,
+          baseline: JSON.parse(JSON.stringify(ts.baseline)),
+          challenger: JSON.parse(JSON.stringify(ts.challenger)),
+        },
+      ],
+      runtime: RUNTIME,
+      gate_policy: "pareto",
+    });
+    for (const [index, label] of ["challenger-only", "both-records"].entries()) {
+      const replay = tsToPyReplays[index]!;
+      expect(replay.result.approved, `TS -> Python (${label})`).toBe(true);
+      expect(replay.result.reasons, `TS -> Python (${label})`).toEqual([]);
+      expect(replay.result.proof, `TS -> Python (${label})`).toEqual(py.local_result.proof);
+      expect(replay.tree_after, `TS -> Python (${label})`).toEqual(py.local_tree_after);
+    }
+  });
+
+  it("matches across boundary score distributions in both TS -> Python and Python -> TS", async () => {
+    const scenarios: Array<{
+      name: string;
+      benchmark: Benchmark;
+      runsPerCase: number;
+      baselineScores: Record<string, number[]>;
+      challengerScores: Record<string, number[]>;
+      baselineInputTokens: number;
+      challengerInputTokens: number;
+      gatePolicy: "score_strict" | "pareto";
+    }> = [
+      {
+        name: "zero-variance-0-and-100",
+        benchmark: {
+          id: "bench-zero-var",
+          status: "published",
+          cases: [
+            { id: "C1", prompt: "p1" },
+            { id: "C2", prompt: "p2" },
+          ],
+        },
+        runsPerCase: 3,
+        baselineScores: { C1: [0, 0, 0], C2: [100, 100, 100] },
+        challengerScores: { C1: [0, 0, 0], C2: [100, 100, 100] },
+        baselineInputTokens: 5,
+        challengerInputTokens: 3,
+        gatePolicy: "pareto",
+      },
+      {
+        name: "extreme-spread-and-repeating-decimals",
+        benchmark: {
+          id: "bench-decimals",
+          status: "published",
+          cases: [
+            { id: "C1", prompt: "p1" },
+            { id: "C2", prompt: "p2" },
+            { id: "C3", prompt: "p3" },
+          ],
+        },
+        runsPerCase: 3,
+        baselineScores: {
+          C1: [0, 50, 100],
+          C2: [0.1, 0.2, 0.3],
+          C3: [33.33, 66.67, 99.99],
+        },
+        challengerScores: {
+          C1: [0, 50, 100],
+          C2: [0.1, 0.2, 0.3],
+          C3: [33.34, 66.68, 100],
+        },
+        baselineInputTokens: 2,
+        challengerInputTokens: 2,
+        gatePolicy: "score_strict",
+      },
+    ];
+
+    for (const s of scenarios) {
+      const ts = await tsEvaluatePair({
+        benchmark: s.benchmark,
+        rootFiles: { "AGENTS.md": "a" },
+        challengerFiles: { "AGENTS.md": "b" },
+        baselineScores: s.baselineScores,
+        challengerScores: s.challengerScores,
+        baselineInputTokens: s.baselineInputTokens,
+        challengerInputTokens: s.challengerInputTokens,
+        runsPerCase: s.runsPerCase,
+        gatePolicy: s.gatePolicy,
+      });
+      const py = callPython<PythonEvaluatePairResponse>({
+        action: "evaluate_pair",
+        benchmark: s.benchmark,
+        root_files: { "AGENTS.md": "a" },
+        challenger_files: { "AGENTS.md": "b" },
+        baseline_scores: s.baselineScores,
+        challenger_scores: s.challengerScores,
+        baseline_input_tokens: s.baselineInputTokens,
+        challenger_input_tokens: s.challengerInputTokens,
+        runs_per_case: s.runsPerCase,
+        runtime: RUNTIME,
+        gate_policy: s.gatePolicy,
+      });
+
+      expect(ts.localResult.approved, s.name).toBe(true);
+      expect(py.local_result.approved, s.name).toBe(true);
+      expect(py.local_result.proof, s.name).toEqual(ts.localResult.proof);
+
+      const pyToTsTree = CandidateTree.fromJSON(ts.treeJson);
+      const pyToTs = await update({
+        tree: pyToTsTree,
+        benchmark: s.benchmark,
+        baseline: ts.baseline,
+        challenger: JSON.parse(JSON.stringify(py.challenger)),
+        runtime: RUNTIME,
+        gate_policy: s.gatePolicy,
+      });
+      expect(pyToTs.approved, `${s.name} Python -> TS`).toBe(true);
+      expect(pyToTs.proof, `${s.name} Python -> TS`).toEqual(ts.localResult.proof);
+
+      const tsToPy = callPython<PythonUpdateResponse>({
+        action: "update",
+        benchmark: s.benchmark,
+        tree_json: py.tree_json,
+        baseline: py.baseline,
+        challenger: JSON.parse(JSON.stringify(ts.challenger)),
+        runtime: RUNTIME,
+        gate_policy: s.gatePolicy,
+      });
+      expect(tsToPy.result.approved, `${s.name} TS -> Python`).toBe(true);
+      expect(tsToPy.result.proof, `${s.name} TS -> Python`).toEqual(py.local_result.proof);
+    }
+  });
+
+  it("refuses 1-ULP stddev/mean/min/max/score tampering in both directions without loose tolerance", async () => {
+    const benchmark: Benchmark = {
+      id: "bench-tamper",
+      status: "published",
+      cases: [{ id: "CASE-1", prompt: "Solve the task." }],
+    };
+    const scores = { "CASE-1": [42.1, 63.6, 68.6] };
+    const ts = await tsEvaluatePair({
+      benchmark,
+      rootFiles: { "AGENTS.md": "a" },
+      challengerFiles: { "AGENTS.md": "b" },
+      baselineScores: scores,
+      challengerScores: scores,
+      baselineInputTokens: 2,
+      challengerInputTokens: 1,
+      runsPerCase: 3,
+      gatePolicy: "pareto",
+    });
+
+    const resealedScore = structuredClone(ts.challenger);
+    resealedScore.metrics!.score = 58.10000000000001;
+    resealedScore.evaluation_id = await evaluationId({
+      benchmark_content_sha256: resealedScore.benchmark_content_sha256,
+      bundle_sha256: resealedScore.bundle_sha256,
+      agent_state_version: resealedScore.agent_state_version,
+      runs_per_case: resealedScore.runs_per_case,
+      metrics: resealedScore.metrics!,
+    });
+
+    const tamperedRecords: Array<[string, EvaluationRecord]> = [
+      [
+        "stddev -1 ULP (old libm pow value)",
+        {
+          ...structuredClone(ts.challenger),
+          per_case: [{ ...ts.challenger.per_case[0]!, stddev: 11.496376240653687 }],
+        },
+      ],
+      [
+        "stddev +1 ULP",
+        {
+          ...structuredClone(ts.challenger),
+          per_case: [{ ...ts.challenger.per_case[0]!, stddev: 11.49637624065369 }],
+        },
+      ],
+      [
+        "mean +1e-14",
+        {
+          ...structuredClone(ts.challenger),
+          per_case: [{ ...ts.challenger.per_case[0]!, mean: 58.10000000000001 }],
+        },
+      ],
+      [
+        "min +1e-14",
+        {
+          ...structuredClone(ts.challenger),
+          per_case: [{ ...ts.challenger.per_case[0]!, min: 42.10000000000001 }],
+        },
+      ],
+      [
+        "max -1 ULP",
+        {
+          ...structuredClone(ts.challenger),
+          per_case: [{ ...ts.challenger.per_case[0]!, max: 68.59999999999998 }],
+        },
+      ],
+      ["resealed metrics.score +1e-14", resealedScore],
+    ];
+
+    for (const [label, tampered] of tamperedRecords) {
+      const tsTree = CandidateTree.fromJSON(ts.treeJson);
+      const tsRes = await update({
+        tree: tsTree,
+        benchmark,
+        baseline: ts.baseline,
+        challenger: tampered,
+        runtime: RUNTIME,
+        gate_policy: "pareto",
+      });
+      expect(tsRes.approved, `TS ${label}`).toBe(false);
+      expect(tsRes.reasons, `TS ${label}`).toEqual(["inconsistent_evidence"]);
+      expect(tsTree.toJSON(), `TS ${label}`).toEqual(ts.treeJson);
+    }
+
+    const pyResults = callPython<PythonUpdateResponse[]>({
+      action: "batch_update",
+      benchmark,
+      items: tamperedRecords.map(([, tampered]) => ({
+        tree_json: ts.treeJson,
+        baseline: ts.baseline,
+        challenger: tampered,
+      })),
+      runtime: RUNTIME,
+      gate_policy: "pareto",
+    });
+    for (const [index, [label]] of tamperedRecords.entries()) {
+      const pyRes = pyResults[index]!;
+      expect(pyRes.result.approved, `Python ${label}`).toBe(false);
+      expect(pyRes.result.reasons, `Python ${label}`).toEqual(["inconsistent_evidence"]);
+      expect(pyRes.tree_after, `Python ${label}`).toEqual(ts.treeJson);
+    }
+  });
+
+  it("refuses invalid failed_runs (missing/3) without rejecting v2, while valid failures reject v2 on both sides", async () => {
+    const benchmark: Benchmark = {
+      id: "bench-failed-runs-parity",
+      status: "published",
+      cases: [{ id: "CASE-1", prompt: "Solve the task." }],
+    };
+    const scores = { "CASE-1": [42.1, 63.6, 68.6] };
+    const ts = await tsEvaluatePair({
+      benchmark,
+      rootFiles: { "AGENTS.md": "a" },
+      challengerFiles: { "AGENTS.md": "b" },
+      baselineScores: scores,
+      challengerScores: scores,
+      baselineInputTokens: 2,
+      challengerInputTokens: 1,
+      runsPerCase: 3,
+      gatePolicy: "pareto",
+    });
+
+    const invalidFailedRecord: EvaluationRecord = {
+      ...ts.challenger,
+      evaluation_id: null,
+      metrics: null,
+      per_case: [],
+      failure_code: "evaluation_failed",
+      failed_runs: [
+        {
+          case_id: "missing",
+          run_index: 3,
+          failure_code: "evaluation_failed",
+          reason: "bogus cell",
+        },
+      ],
+    };
+    const validFailedRecord: EvaluationRecord = {
+      ...invalidFailedRecord,
+      failed_runs: [
+        {
+          case_id: "CASE-1",
+          run_index: 2,
+          failure_code: "evaluation_failed",
+          reason: "rollout crashed",
+        },
+      ],
+    };
+
+    const tsTree = CandidateTree.fromJSON(ts.treeJson);
+    const tsInvalid = await update({
+      tree: tsTree,
+      benchmark,
+      baseline: ts.baseline,
+      challenger: invalidFailedRecord,
+      runtime: RUNTIME,
+      gate_policy: "pareto",
+    });
+    expect(tsInvalid.approved).toBe(false);
+    expect(tsInvalid.reasons).toEqual(["incomplete_matrix"]);
+    expect(tsTree.get(2).status).toBe("committed");
+    expect(tsTree.toJSON()).toEqual(ts.treeJson);
+
+    const tsValidTree = CandidateTree.fromJSON(ts.treeJson);
+    const tsValid = await update({
+      tree: tsValidTree,
+      benchmark,
+      baseline: ts.baseline,
+      challenger: validFailedRecord,
+      runtime: RUNTIME,
+      gate_policy: "pareto",
+    });
+    expect(tsValid.approved).toBe(false);
+    expect(tsValid.reasons).toEqual(["incomplete_matrix"]);
+    expect(tsValidTree.get(2).status).toBe("rejected");
+    expect(tsValidTree.get(2).reject_reason).toBe("incomplete_matrix");
+
+    const [pyInvalid, pyValid] = callPython<PythonUpdateResponse[]>({
+      action: "batch_update",
+      benchmark,
+      items: [
+        { tree_json: ts.treeJson, baseline: ts.baseline, challenger: invalidFailedRecord },
+        { tree_json: ts.treeJson, baseline: ts.baseline, challenger: validFailedRecord },
+      ],
+      runtime: RUNTIME,
+      gate_policy: "pareto",
+    });
+    expect(pyInvalid!.result.approved).toBe(false);
+    expect(pyInvalid!.result.reasons).toEqual(["incomplete_matrix"]);
+    expect(pyInvalid!.tree_after).toEqual(ts.treeJson);
+
+    expect(pyValid!.result.approved).toBe(false);
+    expect(pyValid!.result.reasons).toEqual(["incomplete_matrix"]);
+    expect(pyValid!.tree_after).toEqual(tsValidTree.toJSON());
+  });
+});

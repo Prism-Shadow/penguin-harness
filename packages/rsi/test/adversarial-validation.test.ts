@@ -363,6 +363,233 @@ describe("gate record-level hardening", () => {
     expect(retry.approved).toBe(true);
   });
 
+  it("validates failed_runs case_id, run_index type/range, uniqueness, and mixed entries before mutating state", async () => {
+    const scores = [42.1, 63.6, 68.6];
+    const scoreJudge: EvaluatorPort = {
+      async judge({ run_index }) {
+        return { score: scores[run_index]! };
+      },
+    };
+    const tree = new CandidateTree({ "AGENTS.md": "base" });
+    const baseline = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: tree.get(1),
+      rollout: okRollout({ tokens: { input: 2, output: 1 } }),
+      evaluator: scoreJudge,
+      runs_per_case: 3,
+      concurrency: 1,
+    });
+    const v2 = tree.commit(1, { "AGENTS.md": "better" });
+    const goodChallenger = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: v2,
+      rollout: okRollout({ tokens: { input: 1, output: 1 } }),
+      evaluator: scoreJudge,
+      runs_per_case: 3,
+      concurrency: 1,
+    });
+    const before = tree.toJSON();
+    const persistedBefore = JSON.stringify(before);
+
+    const sparseFailed: unknown[] = [];
+    sparseFailed[1] = {
+      case_id: "CASE-1",
+      run_index: 0,
+      failure_code: "evaluation_failed",
+      reason: "x",
+    };
+
+    const invalidCases: Array<[string, unknown[]]> = [
+      [
+        "missing case and out-of-range run_index 3",
+        [{ case_id: "missing", run_index: 3, failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "valid case with out-of-range run_index equal to runs_per_case",
+        [{ case_id: "CASE-1", run_index: 3, failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "valid case with out-of-range run_index > runs_per_case",
+        [{ case_id: "CASE-1", run_index: 9, failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "unknown case with valid run_index",
+        [{ case_id: "missing", run_index: 0, failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "non-string case_id",
+        [{ case_id: 123, run_index: 0, failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "negative run_index",
+        [{ case_id: "CASE-1", run_index: -1, failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "missing run_index",
+        [{ case_id: "CASE-1", failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      ["missing case_id", [{ run_index: 0, failure_code: "evaluation_failed", reason: "x" }]],
+      [
+        "fractional run_index",
+        [{ case_id: "CASE-1", run_index: 1.5, failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "boolean run_index true",
+        [{ case_id: "CASE-1", run_index: true, failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "boolean run_index false",
+        [{ case_id: "CASE-1", run_index: false, failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "string run_index",
+        [{ case_id: "CASE-1", run_index: "0", failure_code: "evaluation_failed", reason: "x" }],
+      ],
+      [
+        "NaN run_index",
+        [
+          {
+            case_id: "CASE-1",
+            run_index: Number.NaN,
+            failure_code: "evaluation_failed",
+            reason: "x",
+          },
+        ],
+      ],
+      [
+        "Infinity run_index",
+        [
+          {
+            case_id: "CASE-1",
+            run_index: Infinity,
+            failure_code: "evaluation_failed",
+            reason: "x",
+          },
+        ],
+      ],
+      [
+        "mixed valid and unknown case",
+        [
+          { case_id: "CASE-1", run_index: 0, failure_code: "evaluation_failed", reason: "ok" },
+          { case_id: "missing", run_index: 1, failure_code: "evaluation_failed", reason: "bad" },
+        ],
+      ],
+      [
+        "mixed valid and out-of-range run_index",
+        [
+          { case_id: "CASE-1", run_index: 0, failure_code: "evaluation_failed", reason: "ok" },
+          { case_id: "CASE-1", run_index: 3, failure_code: "evaluation_failed", reason: "bad" },
+        ],
+      ],
+      [
+        "duplicate (case_id, run_index) cell",
+        [
+          { case_id: "CASE-1", run_index: 1, failure_code: "evaluation_failed", reason: "first" },
+          { case_id: "CASE-1", run_index: 1, failure_code: "evaluation_failed", reason: "dup" },
+        ],
+      ],
+      ["sparse failed_runs array", sparseFailed],
+    ];
+
+    for (const [label, badFailedRuns] of invalidCases) {
+      for (const side of ["challenger", "baseline"] as const) {
+        const invalidRecord = {
+          ...(side === "challenger" ? goodChallenger : baseline),
+          evaluation_id: null,
+          metrics: null,
+          per_case: [],
+          failure_code: "evaluation_failed" as const,
+          failed_runs: badFailedRuns as never,
+        };
+        const result = await update({
+          tree,
+          benchmark: oneCaseBenchmark,
+          baseline: side === "baseline" ? invalidRecord : baseline,
+          challenger: side === "challenger" ? invalidRecord : goodChallenger,
+          runtime,
+          gate_policy: "pareto",
+        });
+        expect(result.approved, `${side}: ${label}`).toBe(false);
+        expect(result.reasons, `${side}: ${label}`).toEqual(["incomplete_matrix"]);
+        expect(tree.get(2).status, `${side}: ${label}`).toBe("committed");
+        expect(tree.get(2).reject_reason, `${side}: ${label}`).toBeNull();
+        expect(tree.current().version, `${side}: ${label}`).toBe(1);
+        expect(JSON.stringify(tree.toJSON()), `${side}: ${label}`).toBe(persistedBefore);
+      }
+    }
+
+    // Usage validation on complete records remains enforced without mutating state.
+    const badUsage = structuredClone(goodChallenger);
+    badUsage.metrics!.tokens.input = -1;
+    badUsage.evaluation_id = await evaluationId({
+      benchmark_content_sha256: badUsage.benchmark_content_sha256,
+      bundle_sha256: badUsage.bundle_sha256,
+      agent_state_version: badUsage.agent_state_version,
+      runs_per_case: badUsage.runs_per_case,
+      metrics: badUsage.metrics!,
+    });
+    const usageRes = await update({
+      tree,
+      benchmark: oneCaseBenchmark,
+      baseline,
+      challenger: badUsage,
+      runtime,
+      gate_policy: "pareto",
+    });
+    expect(usageRes.approved).toBe(false);
+    expect(usageRes.reasons).toEqual(["invalid_usage"]);
+    expect(JSON.stringify(tree.toJSON())).toBe(persistedBefore);
+
+    // Retrying with the real challenger still succeeds on a copy of the intact persisted tree.
+    const retryTree = CandidateTree.fromJSON(JSON.parse(persistedBefore));
+    const retry = await update({
+      tree: retryTree,
+      benchmark: oneCaseBenchmark,
+      baseline,
+      challenger: goodChallenger,
+      runtime,
+      gate_policy: "pareto",
+    });
+    expect(retry.approved).toBe(true);
+    expect(retryTree.current().version).toBe(2);
+
+    // A legitimate failed evaluation (valid case_id and run_index in [0, runs_per_case)) rejects v2.
+    const legitimateFailure = {
+      ...goodChallenger,
+      evaluation_id: null,
+      metrics: null,
+      per_case: [],
+      failure_code: "evaluation_failed" as const,
+      failed_runs: [
+        {
+          case_id: "CASE-1",
+          run_index: 0,
+          failure_code: "evaluation_failed" as const,
+          reason: "r0",
+        },
+        {
+          case_id: "CASE-1",
+          run_index: 2,
+          failure_code: "evaluation_failed" as const,
+          reason: "r2",
+        },
+      ],
+    };
+    const legitRes = await update({
+      tree,
+      benchmark: oneCaseBenchmark,
+      baseline,
+      challenger: legitimateFailure,
+      runtime,
+      gate_policy: "pareto",
+    });
+    expect(legitRes.approved).toBe(false);
+    expect(legitRes.reasons).toEqual(["incomplete_matrix"]);
+    expect(tree.get(2).status).toBe("rejected");
+    expect(tree.get(2).reject_reason).toBe("incomplete_matrix");
+    expect(tree.current().version).toBe(1);
+  });
+
   it("refuses duplicate benchmark case IDs and empty runtime fields without mutating the tree", async () => {
     const tree = new CandidateTree({ "AGENTS.md": "a" });
     const baseline = await evaluate({
