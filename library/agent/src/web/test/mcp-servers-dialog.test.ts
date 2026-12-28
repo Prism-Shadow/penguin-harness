@@ -37,7 +37,6 @@ import {
   click,
   dialogs,
   hasButton,
-  menuItem,
   pressEscape,
   pressScrim,
   type,
@@ -184,14 +183,17 @@ describe("the MCP Server dialog", () => {
 
     const choose = async (from: string, to: string) => {
       await click(buttonIn(topDialog(), from));
-      await click(menuItem(to));
+      const options = [...document.querySelectorAll('[role="option"]')];
+      await click(options.find((option) => option.textContent?.startsWith(to))!);
     };
     expect(topDialog().textContent).not.toContain(en.agent.mcpDescription);
     await choose(en.agent.mcpExposureDirect, en.agent.mcpExposureOnDemand);
-    await type(inDialog(en.agent.mcpDescription), "Web search");
+    expect(dialogSave().disabled).toBe(false);
     await choose(en.agent.mcpExposureOnDemand, en.agent.mcpExposureDirect);
+    expect(dialogSave().disabled).toBe(true);
     expect(topDialog().textContent).not.toContain(en.agent.mcpDescription);
     await choose(en.agent.mcpExposureDirect, en.agent.mcpExposureOnDemand);
+    await type(inDialog(en.agent.mcpDescription), "Web search");
     await click(dialogSave());
     await waitFor(() => dialogs().length === 0);
     expect(server.config().config.mcpServers).toEqual([
