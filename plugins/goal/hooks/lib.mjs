@@ -30,6 +30,31 @@ export function readTrace(file) {
   return records;
 }
 
+/**
+ * A Trace file's first record alone, its `session_meta`, as a list of one (empty when the file has
+ * none to read). The file grows with the Session; what it opens with does not.
+ */
+export function readTraceHead(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, "r");
+    const parts = [];
+    const chunk = Buffer.alloc(64 * 1024);
+    let end = -1;
+    while (end === -1) {
+      const read = chunk.subarray(0, fs.readSync(fd, chunk));
+      if (read.length === 0) break;
+      end = read.indexOf("\n");
+      parts.push(Buffer.from(end === -1 ? read : read.subarray(0, end)));
+    }
+    return [JSON.parse(Buffer.concat(parts).toString("utf8"))];
+  } catch {
+    return [];
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 /** The Session's scratchpad directory, derived from the Trace's session_meta (`agent_state` is `<agent dir>/agent_state`). */
 export function scratchpadDirOf(records, sessionId) {
   const meta = records.find((r) => r && r.type === "session_meta");

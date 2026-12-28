@@ -520,23 +520,27 @@ export interface TryTarget {
 
 /**
  * The answers the panel owes the SDK's approval loop: each question waits here until a button
- * answers it, or the run ends (`deny`, which the loop no longer posts).
+ * answers it, the loop takes it back (`withdrawn`), or the run ends (both `deny`, which the loop
+ * no longer posts).
  */
 export function approvalDesk(dispatch: (action: TryAction) => void) {
   const waiting = new Map<string, (answer: "allow" | "deny") => void>();
+  function answer(toolCallId: string, decision: "allow" | "deny"): boolean {
+    const resolve = waiting.get(toolCallId);
+    if (resolve === undefined) return false;
+    waiting.delete(toolCallId);
+    dispatch({ type: "decided", toolCallId });
+    resolve(decision);
+    return true;
+  }
   return {
-    ask(toolCall: ToolCallPayload): Promise<"allow" | "deny"> {
-      dispatch({ type: "asking", toolCallId: toolCall.tool_call_id });
-      return new Promise((resolve) => waiting.set(toolCall.tool_call_id, resolve));
+    ask(toolCall: ToolCallPayload, withdrawn: AbortSignal): Promise<"allow" | "deny"> {
+      const id = toolCall.tool_call_id;
+      dispatch({ type: "asking", toolCallId: id });
+      withdrawn.addEventListener("abort", () => answer(id, "deny"), { once: true });
+      return new Promise((resolve) => waiting.set(id, resolve));
     },
-    answer(toolCallId: string, decision: "allow" | "deny"): boolean {
-      const resolve = waiting.get(toolCallId);
-      if (resolve === undefined) return false;
-      waiting.delete(toolCallId);
-      dispatch({ type: "decided", toolCallId });
-      resolve(decision);
-      return true;
-    },
+    answer,
     clear(): void {
       for (const resolve of waiting.values()) resolve("deny");
       waiting.clear();
@@ -566,7 +570,7 @@ export async function runTry(
     input: body.input,
     ...(body.session_id !== undefined ? { sessionId: body.session_id } : {}),
     signal,
-    onApproval: (toolCall) => desk.ask(toolCall),
+    onApproval: (toolCall, _origin, { signal: withdrawn }) => desk.ask(toolCall, withdrawn),
   });
   run.session.then(
     (sessionId) => dispatch({ type: "session", sessionId, atMs: Date.now() }),

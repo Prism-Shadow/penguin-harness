@@ -7,9 +7,9 @@
  * `approve` with a policy reason (`{ reason: { kind: "policy", rule } }`), which the host
  * answers by putting the call to a person whatever its approval mode. Either way the policy
  * outranks every approval mode, allow-all included. Nothing about it reaches
- * `context_engine`, which keeps doing what it always did — ask the approval boundary with the
- * call alone, record the decision, feed a denied call its terminal output — and never reads
- * the policy or the reason.
+ * `context_engine`, which keeps doing what it always did — ask the approval boundary about the
+ * call, record the decision, feed a denied call its terminal output — and never reads the
+ * policy or the reason.
  *
  * A `deny` hit outranks an `ask` hit wherever the two sit in the list: the settings page puts a
  * new rule at the head of the list and offers no reordering, so letting list order decide
@@ -234,9 +234,9 @@ export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySour
     const veto = vetoForToolCall(toolCall.payload.name, toolCall.payload.arguments, policy);
     if (veto?.action === "deny") return "forbidden";
     if (veto?.action === "ask") {
-      return approve(toolCall, { reason: { kind: "policy", rule: veto.rule } });
+      return approve(toolCall, { ...context, reason: { kind: "policy", rule: veto.rule } });
     }
-    // Forwarded as it came: an ordinary call still reaches `approve` with the call alone.
+    // Forwarded as it came: an ordinary call reaches `approve` without a reason.
     return context === undefined ? approve(toolCall) : approve(toolCall, context);
   };
 }

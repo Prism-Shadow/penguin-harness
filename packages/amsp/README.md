@@ -65,7 +65,7 @@ console.log(second.text, second.usage.total);
 
 ## Approvals
 
-When the agent's approval mode makes a call wait, the client answers for you. While a completed `tool_call` on the stream has no `approval_decision`, it long-polls `GET …/sessions/:id/approvals?wait=30`, hands each returned call to `onApproval(toolCall, origin, { sessionId })` once, and posts the answer. No callback, or one that throws, answers `deny`. The loop stops when every call has its decision or the run ends; the engine records a decision for every call, the automatic ones included.
+When the agent's approval mode makes a call wait, the client answers for you. While a completed `tool_call` on the stream has no `approval_decision`, it long-polls `GET …/sessions/:id/approvals?wait=30`, hands each returned call to `onApproval(toolCall, origin, { sessionId, signal })` once, and posts the answer. `signal` fires when the answer is no longer needed: someone answered first, or the call's model request failed and is made again. No callback, or one that throws, answers `deny`. The loop stops when every call has its decision or the run ends; the engine records a decision for every call, the automatic ones included.
 
 ## Follow a conversation
 

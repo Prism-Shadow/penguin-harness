@@ -80,7 +80,7 @@ export interface GenerativeModelConfig {
   /**
    * Idle budget (ms) for an LLM Request: the longest wait for the NEXT upstream event, not a
    * cap on the request's total duration — the timer runs only while awaiting upstream, resets
-   * on every event, and excludes consumer-side time (yielding, approvals, Trace writes). It
+   * on every event, and excludes consumer-side time (yielding, Trace writes). It
    * therefore bounds the connect + first-event wait and the gaps between events, never how
    * long the model generates. From system_config.model.timeoutMs; <=0 disables it. Defaults
    * to 600000: a model whose reasoning never reaches the wire (or a relay that withholds it

@@ -124,6 +124,23 @@ const turnAbortedCount = (msgs: AmspRecord[]): number =>
 const allowAll: ApproveFn = async () => "allow";
 /** An approval callback that denies everything. */
 const denyAll: ApproveFn = async () => "deny";
+/**
+ * Allows everything, and tells a scripted reply when its call is allowed and running: a
+ * connection that drops before that takes the undecided call with it.
+ */
+function allowingAll(): { approve: ApproveFn; running: Promise<void> } {
+  let asked = (): void => {};
+  const running = new Promise<void>((resolve) => {
+    asked = () => setImmediate(resolve);
+  });
+  return {
+    running,
+    approve: async () => {
+      asked();
+      return "allow";
+    },
+  };
+}
 
 /** Collects all output from a run. */
 /** Like collectRun, but also captures the run generator's return value (the RunCutoff | null contract). */
@@ -782,65 +799,6 @@ describe("ContextEngine ReAct loop (mock LLM, approve callback)", () => {
     await collectRun(engine, [userText("next")], allowAll);
     // Likewise not persisted when sent: flattening is only sent to the model.
     expect(turnAbortedCount(await readTrace(trace.currentPath()))).toBe(0);
-  });
-
-  it("never writes case-A backfill placeholders to trace: pairing is re-synthesized on resume", async () => {
-    const controller = new AbortController();
-    let call = 0;
-    const llm: LLMInterface = {
-      async *streamGenerate() {
-        call += 1;
-        if (call === 1) {
-          yield toolCall({
-            name: "exec_command",
-            arguments: JSON.stringify({ cmd: "true" }),
-            toolCallId: "a1",
-          });
-          yield toolCall({
-            name: "exec_command",
-            arguments: JSON.stringify({ cmd: "true" }),
-            toolCallId: "a2",
-          });
-          yield tokenUsage(emptyTokenCounts(), {
-            cache_read: 0,
-            cache_write: 0,
-            output: 1,
-            total: 1,
-          });
-          return { status: "completed" };
-        }
-        yield assistantText("resumed");
-        return { status: "completed" };
-      },
-    };
-    const environment = new Environment({
-      workspaceDir: workspace,
-      toolConfig: execCommandToolConfig(),
-    });
-    const trace = new Writer({ tracesDir: traces, sessionId: "sess_backfill_tr" });
-    const engine = new ContextEngine({ llm, environment, trace });
-    // Interrupted while approving the first tool: a1 and a2 are both committed but not
-    // dispatched, so the carry-over is two interrupted-state placeholders.
-    const approve: ApproveFn = async () => {
-      controller.abort();
-      return "allow";
-    };
-    await collectRun(engine, [userText("go")], approve, controller.signal);
-    const placeholders = (msgs: AmspRecord[]): number =>
-      msgs.filter(
-        (m) => (m.payload as { output?: string }).output === "[interrupted: tool aborted by user]",
-      ).length;
-    // The placeholder is synthesized only in memory, never written to Trace (resume/replay
-    // re-synthesizes it on demand as a pairing fallback).
-    expect(placeholders(await readTrace(trace.currentPath()))).toBe(0);
-
-    await collectRun(engine, [userText("continue")], allowAll);
-    const recorded = await readTrace(trace.currentPath());
-    // The backfill is sent along with the request, and is likewise never persisted.
-    expect(placeholders(recorded)).toBe(0);
-    expect(
-      recorded.filter((m) => (m.payload as { type?: string }).type === "tool_call_output"),
-    ).toHaveLength(0);
   });
 
   it("writes a subagent pointer event (session id only) when a direct child's session_meta arrives", async () => {
@@ -2621,6 +2579,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
   });
 
   it("LLM timeout after a tool already executed: retry carries the call/result via [turn_retried] (tool runs once)", async () => {
+    const host = allowingAll();
     let calls = 0;
     const inputs: AmspRecord[][] = [];
     const llm: LLMInterface = {
@@ -2635,6 +2594,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
             arguments: JSON.stringify({ cmd: "printf x >> count.txt" }),
             toolCallId: "t1",
           });
+          await host.running;
           return { status: "retryable" };
         }
         yield assistantText("second");
@@ -2658,7 +2618,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
       reconnectBackoffMs: 0,
     });
 
-    const all = await collectRun(engine, [userText("go")], allowAll);
+    const all = await collectRun(engine, [userText("go")], host.approve);
 
     // The tool executes exactly once: retry input = original input + [turn_retried] (containing
     // a text transcript of the t1 call/result), so the model does not call it again; the
@@ -2729,6 +2689,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
   });
 
   it("carry-over after exhausted retries: raw original input + [turn_retried] with all attempts' products", async () => {
+    const host = allowingAll();
     let calls = 0;
     const inputs: AmspRecord[][] = [];
     const llm: LLMInterface = {
@@ -2742,6 +2703,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
             arguments: JSON.stringify({ cmd: "printf x >> chain.txt" }),
             toolCallId: "t1",
           });
+          await host.running;
           return { status: "retryable", errorCode: "network", errorMessage: "502 Bad Gateway" };
         }
         if (calls === 2) {
@@ -2775,7 +2737,7 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
       reconnectBackoffMs: 0,
     });
 
-    await collectRun(engine, [userText("go")], allowAll);
+    await collectRun(engine, [userText("go")], host.approve);
     expect(calls).toBe(2);
     // Retry = original input + [turn_retried] (attempt 1's t1 call/result).
     expect(inputs[1]![0]).toEqual(inputs[0]![0]);

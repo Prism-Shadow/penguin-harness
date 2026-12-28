@@ -21,11 +21,12 @@ session.run(newMessages, { approve, signal })
 │  request_begin                                                │
 │  LLM.streamGenerate(newMessages)                              │
 │    ├─ streams partial_* fragments + complete msgs             │
-│    ├─ for each complete tool_call:                            │
+│    ├─ each complete tool_call joins the approval queue; the   │
+│    │  reply streams on. One call at a time, in call order:    │
 │    │     pre_tool_use hooks (if installed), then              │
 │    │     approve(toolCall) ──deny──► synthetic aborted output │
-│    │          │allow           (approvals sequential;         │
-│    │          ▼                 decision audited)             │
+│    │          │allow                  (decision audited)      │
+│    │          ▼                                               │
 │    │     Environment.executeTool ──► runs concurrently,       │
 │    │                                 output streams back      │
 │    └─ LLMOutcome:                                             │
@@ -33,7 +34,7 @@ session.run(newMessages, { approve, signal })
 │          (≤5 fruitless, with [turn_retried]; tools not rerun) │
 │         fatal ──► keep carry-over, run returns (no abort)     │
 │  token_usage + request_end (at LLM-stream end; not waiting    │
-│                              for tools)                       │
+│                              for approvals or tools)          │
 │                                                               │
 │  tool outputs reordered to original call order ──► next turn  │
 │  no tool_call this turn? ──► Task ends                        │
@@ -93,9 +94,9 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 
 1. 引擎产出 `request_begin`。
 2. LLM 流式返回 `partial_*` 分片，随后是完整消息。
-3. 每个完整的 `tool_call` 先交给已安装的 `pre_tool_use` 钩子，再恰好触发一次 `approve` 回调（钩子已作出决定时除外）；决策记为一条 `approval_decision` 事件。
-4. 通过审批的调用在 Environment 中并发执行，审批本身则逐个进行；工具输出按完成顺序流出。
-5. LLM 流结束时，正常完成的请求（或停在输出上限的请求）先产出最后一条 `token_usage`，随即产出 `request_end(status)`。这一步**不等待工具**：仍在执行的工具输出可以出现在 `request_end` 之后。未完成的请求不产出 `token_usage`。
+3. 每个完整的 `tool_call` 进入审批队列，排队期间模型的回复**继续流出**。队列按调用顺序逐个处理：先交给已安装的 `pre_tool_use` 钩子，再恰好触发一次 `approve` 回调（钩子已作出决定时除外）；决策记为一条 `approval_decision` 事件。
+4. 通过审批的调用在 Environment 中并发执行，各自从获批那一刻开始；工具输出按完成顺序流出。
+5. LLM 流结束时，正常完成的请求（或停在输出上限的请求）先产出最后一条 `token_usage`，随即产出 `request_end(status)`。这一步**不等待审批，也不等待工具**：审批决策和仍在执行的工具输出都可以出现在 `request_end` 之后。未完成的请求不产出 `token_usage`，并先结束自己的审批队列（见[仍在等待审批的调用](#仍在等待审批的调用)）。
 6. 整批工具调用全部到达终态后，工具结果**按原始调用顺序重排**，作为下一轮的输入；在此之前不会发起下一次 Request。
 
 某一轮不再产生 `tool_call` 时，Task 结束。
@@ -108,6 +109,19 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 | [命令策略](/configuration#命令策略)的 `forbidden` 决策（见 [ApproveFn](/interfaces#approvefn)） | `Tool call denied by policy.` |
 | `pre_tool_use` 钩子 | `Tool call denied by the <name> hook: <reason>.` |
 
+### 仍在等待审批的调用
+
+用户可能花几分钟考虑一个调用。这期间：
+
+| 发生的事 | 队列中的调用 |
+| --- | --- |
+| 回复正常结束 | 保留。全部调用都有了决策、获批的都已执行完，才发起下一次 Request |
+| 请求失败后重试，或彻底失败 | 随请求一起离开队列：询问被撤回（回调[上下文](/interfaces#approvefn)中的 `signal` 触发），不再为它们记录任何内容，也不会执行。重试会产生自己的调用，并就那些调用重新询问 |
+| 用户停止运行 | 询问被撤回，这些调用不会执行。每个调用都有一条 `aborted` 结果 `[not run: stopped before this call started]`，记录在 `request_end` 之后、`abort` 之前，模型在下一次运行中由此得知该调用从未执行 |
+| 用户中途插话 | 保留。插话文本随下一次 Request 到达模型，排在工具结果之后 |
+
+请求失败前已经获批的调用会执行到结束，结果经由 `[turn_retried]` 块交给重试的请求。
+
 ## 中断与补发
 
 `signal` 触发后，引擎产出 `abort` 事件并立即返回，同时为下一次 `run` 构造补发内容。以 `fatal` 收场的请求会构造同样的补发内容，但不产出 `abort` 事件（见[自动重连](#自动重连)）。
@@ -116,12 +130,12 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 
 | 场景 | 条件 | 补发内容 |
 | --- | --- | --- |
-| A | 模型输出已完成：该轮的 `tool_call` 已提交 | 工具结果按结构化 `tool_call_output` 补发；运行中被中断的调用自有一条 `aborted` 结果，装着已产出的内容和中断提示。没有结果的调用补上 `[interrupted: tool aborted by user]` 占位，保证 `tool_call` 与输出严格配对。 |
+| A | 模型输出已完成：该轮的 `tool_call` 已提交 | 工具结果按结构化 `tool_call_output` 补发；运行中被中断的调用自有一条 `aborted` 结果，装着已产出的内容和中断提示。尚无人决定的调用同样有自己的结果，说明它从未执行（见[仍在等待审批的调用](#仍在等待审批的调用)）。因此无论在记录中还是在下一次请求中，每个 `tool_call` 都有对应的输出。 |
 | B | 模型输出未完成 | 整轮压平为一段 `[turn_aborted]` 用户文本，携带已产生的部分输出。 |
 
 中断若发生在 Request 发出之前，输入原样保留为补发内容，不压平，多模态输入因此不会丢失。
 
-补发内容只进入模型上下文，不写入 Trace：Trace 永远只记录真实发生的消息。
+工具结果与其他结果一样写入 Trace。压平的文本只进入模型上下文，不写入 Trace：Trace 永远只记录真实发生的消息。
 
 ## 钩子
 

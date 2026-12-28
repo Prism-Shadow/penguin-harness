@@ -323,6 +323,25 @@ describe("session subagent routes and liveness", () => {
     expect(await child).toBe("allow");
   });
 
+  it("a question the engine takes back leaves the pending list, reported once, and takes no answer afterwards", async () => {
+    let changes = 0;
+    const registry = new ApprovalRegistry(() => (changes += 1));
+    const withdrawal = new AbortController();
+    const waiting = registry.wait(
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "m1" }),
+      undefined,
+      withdrawal.signal,
+    );
+    changes = 0;
+
+    withdrawal.abort();
+
+    expect(await waiting).toBe("deny");
+    expect(registry.list()).toEqual([]);
+    expect(changes).toBe(1);
+    expect(registry.decide("m1", "allow")).toBe(false);
+  });
+
   it("foreign and unknown sessions → 404 (same auth semantics as the other session routes)", async () => {
     expect(
       (

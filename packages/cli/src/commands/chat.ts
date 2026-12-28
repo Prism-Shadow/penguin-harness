@@ -44,12 +44,7 @@
  */
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
 import type { Command } from "commander";
-import type {
-  ApprovalDecision,
-  AmspRecord,
-  ThinkingLevelName,
-  ToolCallPayload,
-} from "@prismshadow/penguin-core";
+import type { ApprovalDecision, ThinkingLevelName } from "@prismshadow/penguin-core";
 import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
@@ -344,7 +339,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         sessionId,
         t,
         renderer: () => renderer,
-        approvalPrompt: (tc) => interactivePrompt(tc),
+        approvalPrompt: (_tc, withdrawn) => interactivePrompt(withdrawn),
         out,
         onBusy: () => onBusy(),
       });
@@ -770,13 +765,14 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
       // already rendered above via streaming, so it is not re-rendered here.
-      const interactivePrompt = (_tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> =>
+      const interactivePrompt = (withdrawn: AbortSignal): Promise<ApprovalDecision> =>
         new Promise((resolve) => {
           const { line, cursor } = rli;
           rli.line = "";
           rli.cursor = 0;
           state = "approving";
-          pendingApproval = (decision) => {
+          const answer = (decision: ApprovalDecision): void => {
+            withdrawn.removeEventListener("abort", withdraw);
             state = "running";
             rli.line = line;
             rli.cursor = cursor;
@@ -786,6 +782,13 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             resolve(decision);
             if (line.length > 0 || composer.hasPending()) queueMicrotask(showSteeringPrompt);
           };
+          const withdraw = (): void => {
+            pendingApproval = null;
+            out.write("\n");
+            answer("deny");
+          };
+          withdrawn.addEventListener("abort", withdraw, { once: true });
+          pendingApproval = answer;
           rl.setPrompt(t.approvePrompt());
           rl.prompt();
         });

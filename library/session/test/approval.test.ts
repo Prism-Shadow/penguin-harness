@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { Readable, Writable } from "node:stream";
+import { PassThrough, Readable, Writable } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
-import { makeApprove, promptApproval, resolveApprovalMode } from "../src/cli/approval.js";
+import {
+  denyActivePrompt,
+  makeApprove,
+  promptApproval,
+  resolveApprovalMode,
+} from "../src/cli/approval.js";
 import type { ApprovalMessages } from "../src/cli/approval.js";
 import { sessionruntimeEn } from "../src/cli/session-runtime.messages.js";
 
@@ -94,6 +99,22 @@ describe("promptApproval", () => {
       t,
     });
     expect(decision).toBe("deny");
+  });
+
+  it("a withdrawn question closes unanswered, and what was typed next is left to the next reader", async () => {
+    const { stream, text } = collector();
+    const withdrawal = new AbortController();
+    const input = new PassThrough();
+    const waiting = promptApproval({ input, output: stream, t, withdrawn: withdrawal.signal });
+
+    withdrawal.abort();
+
+    expect(await waiting).toBe("deny");
+    expect(text()).toBe("? Approve this tool call? [Y/n] \n");
+    expect(denyActivePrompt()).toBe(false);
+    const next = promptApproval({ input, output: stream, t });
+    input.write("y\n");
+    expect(await next).toBe("allow");
   });
 });
 

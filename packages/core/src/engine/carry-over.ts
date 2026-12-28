@@ -2,11 +2,11 @@
  * What a turn that did not commit leaves to be sent again: the carry-over held across runs,
  * and the retry input a reconnect resends within one. Pure.
  *
- * Everything built here is synthetic: sent to the model only and never written to the Trace,
+ * The text built here is synthetic: sent to the model only and never written to the Trace,
  * which records real messages alone. A resume rebuilds the same content from those.
  * Docs: /docs/agent-loop § "Interruption and carry-over", § "Automatic reconnect".
  */
-import { toolCallOutput, userText } from "@prismshadow/amsp/records";
+import { userText } from "@prismshadow/amsp/records";
 import {
   buildTurnAbortedBlock,
   buildTurnRetriedBlock,
@@ -27,7 +27,8 @@ import type {
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import type { LLMOutcome } from "../interfaces/index.js";
-import { isText, isToolOutput, textOf, toolCallIdOf } from "./payloads.js";
+import { isText, isToolOutput, textOf } from "./payloads.js";
+import { isFailure } from "./refusal.js";
 
 /** What one request produced, as far as the carry-over reads it. */
 export interface Attempt {
@@ -41,34 +42,22 @@ export interface Attempt {
   segments: AmspRecord[];
 }
 
-/** The output standing in for a committed call that never ran to its end: the pairing a provider insists on. */
-export function interruptedOutput(toolCallId: string): AmspRecord {
-  return toolCallOutput({
-    output: "[interrupted: tool aborted by user]",
-    toolCallId,
-    status: "aborted",
-  });
-}
-
 /**
  * The carry-over a request that ended the run leaves behind (`aborted` or `fatal`; a retried
  * request never comes here).
  *
- * - The request **committed** (`completed`, then stopped while its tools ran): MMSP holds
- *   the assistant turn and its tool calls, so they can only be answered structurally — every
- *   committed call gets its output, a placeholder where none was produced, or the next request
- *   is rejected for an unanswered tool_use (issue #33).
+ * - The request **committed** (`completed`, then stopped while its calls waited or ran): MMSP
+ *   holds the assistant turn and its tool calls, so they can only be answered structurally, with
+ *   the outputs on record. The engine gave every call one: the next request is rejected for an
+ *   unanswered tool_use (issue #33).
  * - The request **did not commit**: the outputs in its input (they pair with the turn before)
  *   stay as they are; the text input and everything this attempt produced are flattened into
  *   one `[turn_aborted]` text.
  */
 export function buildCarryOver(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
-  if (attempt.outcome.status !== "completed") return flatten(attemptInput, attempt);
-  const answered = new Set(attempt.toolOutputs.map(toolCallIdOf));
-  const placeholders = attempt.toolCalls
-    .filter((call) => !answered.has(call.payload.tool_call_id))
-    .map((call) => interruptedOutput(call.payload.tool_call_id));
-  return placeholders.length > 0 ? [...attempt.toolOutputs, ...placeholders] : attempt.toolOutputs;
+  return attempt.outcome.status === "completed"
+    ? attempt.toolOutputs
+    : flatten(attemptInput, attempt);
 }
 
 /**
@@ -148,7 +137,7 @@ export function transcribeAttempt(attempt: Attempt): string[] {
  * no failure: a completed request, or a user interruption.
  */
 function requestErrorLine(outcome: LLMOutcome): string | null {
-  if (outcome.status !== "fatal" && outcome.status !== "retryable") return null;
+  if (!isFailure(outcome)) return null;
   if (outcome.errorCode === undefined && outcome.errorMessage === undefined) return null;
   return transcribeRequestError(outcome.errorCode, outcome.errorMessage);
 }

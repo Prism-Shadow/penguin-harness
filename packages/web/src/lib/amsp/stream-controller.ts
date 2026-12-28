@@ -41,9 +41,11 @@
  *   item's folded values when the reader unfolds it and puts them in place.
  */
 import {
+  endsQuestion,
   isEventMessage,
   isPartialPayload,
   type AmspRecord,
+  type CallRef,
   type ToolCallPayload,
 } from "@prismshadow/amsp";
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
@@ -694,17 +696,18 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     deps.onPendingChange();
   };
 
-  // Main-session approvals only (the task-idle flip): an origin-tagged approval belongs to a
-  // subagent child that outlives the parent's task — the server keeps it pending across idle
-  // (see the registry's denyMain), so dropping its card here would hide a question that
-  // still blocks the child. Child cards leave via their approval_decision instead.
-  const clearMainPending = (): void => {
+  const questionOf = ({ toolCall, origin }: PendingApproval): CallRef => ({
+    toolCallId: toolCall.payload.tool_call_id,
+    origin,
+  });
+
+  /** Drops the pending approvals that are over. */
+  const dropPending = (isOver: (entry: PendingApproval) => boolean): void => {
     let dropped = false;
-    for (const [key, entry] of [...pending]) {
-      if (entry.origin === undefined || entry.origin.length === 0) {
-        pending.delete(key);
-        dropped = true;
-      }
+    for (const [key, entry] of pending) {
+      if (!isOver(entry)) continue;
+      pending.delete(key);
+      dropped = true;
     }
     if (dropped) deps.onPendingChange();
   };
@@ -715,12 +718,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     const delivered = isDeliveredSteering(msg);
     const replacing = steering.record(delivered);
     adoptEarlierChild(msg.origin);
-    // The SDK has already produced an approval_decision: sync the pending-approvals table (keyed by the origin composite key).
-    if (isEventMessage(msg) && msg.payload.type === "approval_decision") {
-      if (pending.delete(approvalKey(msg.origin, msg.payload.tool_call_id))) {
-        deps.onPendingChange();
-      }
-    }
+    dropPending((entry) => endsQuestion(msg, questionOf(entry)));
     if (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
       // Overlap dedup: when a complete message matches, also discard the corresponding in-flight fragment.
       discardFragmentFor(model, msg);
@@ -781,7 +779,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           // The main session's approvals converged server-side with the run; a subagent
           // child's stay pending — and rendered — until the user decides.
           notifyTaskIdle(model);
-          clearMainPending();
+          // The main session's only: a subagent child outlives the parent's task, and the server
+          // keeps its question pending across idle (see the registry's denyMain), so dropping the
+          // card here would hide a question that still blocks the child.
+          dropPending((entry) => (entry.origin?.length ?? 0) === 0);
           deps.onModelChange();
         }
         return;

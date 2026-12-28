@@ -18,7 +18,7 @@ Human ──run(newMessages)──► engine
         │  engine forwards each: simultaneously ──► Human (yield)          │
         │                                      and ──► Trace (write)       │
         └──────────────────────────────────────────────────────────────────┘
-   complete tool_call ──► engine: await approve(tc) (one at a time)
+   complete tool_call ──► engine: approval queue, approve(tc) one at a time (the LLM stream goes on)
                             engine ──approval_decision──► Human and Trace
                  allow ──► Environment.executeTool (concurrent, never blocks the LLM stream)
         Environment ──partial_tool_call_output──► Human, and (complete) ──► Trace
@@ -56,7 +56,7 @@ The timeline below shows a turn with two tool calls, as the consumer observes it
  5   complete  text
  6   partial   partial_tool_call A(start → delta… → stop)
  7   complete  tool_call A
- 8   event     approval_decision(allow, A)    ← approvals are sequential; A starts executing
+ 8   event     approval_decision(allow, A)    ← answered at once here; A starts executing
  9   partial   partial_tool_call B(…)         ← the LLM stream continues, not waiting for A
 10   complete  tool_call B
 11   event     approval_decision(allow, B)
@@ -68,6 +68,8 @@ The timeline below shows a turn with two tool calls, as the consumer observes it
 17   complete  tool_call_output A
      (A and B settled → re-fed in A, B original order → next request_begin)
 ```
+
+Approvals are taken one at a time, in call order, and the LLM stream does not wait for them. When a person takes a while over A, lines 9, 10, 14 and 15 come before line 8, and line 11 follows it: both decisions then land after `request_end`.
 
 ### Denials and vetoes
 
@@ -90,7 +92,8 @@ The two tables below separate what a consumer may rely on from what it may not.
 | Guarantee | Meaning |
 | --- | --- |
 | Streaming discipline | every segment goes strictly `start → delta* → stop`, complete message right after; concatenated deltas ≡ the complete message |
-| Approval position | `approval_decision` comes after its `tool_call` and before any output of that tool |
+| Approval position | `approval_decision` comes after its `tool_call` and before any output of that tool; the decisions of one turn come in call order |
+| No decision for a lost call | once a request ended other than `completed`, no `approval_decision` follows for a call it left undecided, and that call never runs |
 | Pairing | every committed `tool_call` gets exactly one complete `tool_call_output` (a denial gets the synthetic one) |
 | LLM stream tail | on a completed request, or one cut off at its output cap, `token_usage` is the LLM stream's last message and `request_end` follows immediately; a request that failed otherwise or was interrupted produces no `token_usage` |
 | Commit criterion | `request_end.status === "completed"` ⇔ the turn was committed by the gateway (replay keeps or drops on this) |
@@ -104,7 +107,7 @@ Renderers must not rely on any of the following:
 | Non-guarantee | Meaning |
 | --- | --- |
 | Tool-output order | arrival is completion order; fragments of different tools interleave — attribute by `tool_call_id` |
-| `request_end` ≠ end of turn | still-running tools may emit output after `request_end` and before the next `request_begin` |
+| `request_end` ≠ end of turn | approval decisions and the output of still-running tools may land after `request_end` and before the next `request_begin` |
 | Event/content spacing | later LLM-stream messages may land between an `approval_decision` and that tool's first output |
 
 ## Stream order vs context order
@@ -123,7 +126,7 @@ The cases below change the observable order on the stream:
 
 | Case | Observable order on the stream |
 | --- | --- |
-| User interrupt | (messages produced so far) → the `abort` event — the engine's last message of the run (only `hook` events from stop hooks and the Task's `task_end` can follow it); carry-over goes to the model context only, never streamed, never written to Trace |
+| User interrupt | (messages produced so far) → one `aborted` `tool_call_output`, saying that it never ran, for each call nobody had decided → the `abort` event — the engine's last message of the run (only `hook` events from stop hooks and the Task's `task_end` can follow it); carry-over goes to the model context only, never streamed, never written to Trace |
 | Automatic reconnect | `request_end(retryable)` carrying `retry_in_ms` → a fresh `request_begin` (up to 5 consecutive fruitless retries, exponential backoff with a 30s ceiling); the `[turn_retried]` block is model-visible only |
 | LLM failure that ends the run | `request_end(fatal)`, or a `request_end(retryable)` without `retry_in_ms` once the retries run out, is the engine's last message of the run (only `hook` events from stop hooks and the Task's `task_end` can follow it); no `abort` event follows, because `abort` marks only a user interruption or the turn cap |
 | Compaction | `compaction_begin` → the compaction request runs against the old context (its raw messages are written to Trace only, except each attempt's `token_usage` and the thinking and summary being generated, which are forwarded as ordinary `partial_thinking`/`partial_text` or `thinking`/`text` inside the span) → `compaction_end(status)` |

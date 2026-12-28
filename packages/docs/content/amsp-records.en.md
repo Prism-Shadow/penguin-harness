@@ -539,7 +539,8 @@ How messages travel along these surfaces, and every ordering guarantee, is cover
 
 - a builder per message kind in `records/builders.ts`: `userText`, `assistantText`, `toolCall`, `toolCallOutput`, `partialText`, `tokenUsage`, `sessionUpdate`, `withOrigin`, `emptyTokenCounts`, `addTokenCounts`, and more;
 - runtime guards: `isCompleteModelMessage`, `isPartialPayload`, `isModelMessage`, `isEventMessage`, `isSessionMeta`, `isTaskRecord`;
-- the readers of whether a Trace file's context is closed, in `records/context-state.ts`: `closingCompaction` (the completed `compaction_end` that closed it), `pendingModel` (the model a completed switch left for the next context) and `updatedModel` (the model one `session_update` names).
+- the readers of whether a Trace file's context is closed, in `records/context-state.ts`: `closingCompaction` (the completed `compaction_end` that closed it), `pendingModel` (the model a completed switch left for the next context) and `updatedModel` (the model one `session_update` names);
+- the rule for when a tool call is over, in `records/open-calls.ts`, for a reader that keeps the calls still open: `endsCall` (its output ended it, or its Request failed before anyone decided it, or the Session's next `request_begin` or `abort` came), `endsQuestion` (the same for a question about a call, which its `approval_decision` ends too) and `neverRan` (an `aborted` output of a call without an `approval_decision`: the run was stopped before anyone decided it).
 
 ```ts
 import { userText, isCompleteModelMessage } from "@prismshadow/amsp";

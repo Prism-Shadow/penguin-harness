@@ -3,6 +3,8 @@
  * JSON on stdin — against a fake Trace and scratchpad: start.mjs writes GOAL.json and prints
  * the round-1 message; stop.mjs reads the round's usage off the Trace and decides.
  *
+ * - A Session without a live goal is told apart by its Trace's head: the hook answers while the
+ *   rest of the file could not even be read.
  * - A round spanning several Trace shards includes all uncached usage when checking its budget.
  * - A later round starts at its own injected input, without recounting the preceding round.
  * - Missing or foreign preceding shards preserve the available current-round usage.
@@ -11,7 +13,8 @@
  *   handed off instead does not cut the Task off, and a compaction that failed, was stopped or
  *   never closed does. Turns after a compaction, in the next shard, decide the round as usual.
  */
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -160,6 +163,28 @@ describe("stop.mjs", () => {
     );
     expect(stop().out).toBeUndefined();
   });
+
+  // The Trace is a pipe that stays open behind its first record: reading on would never end.
+  it.skipIf(process.platform === "win32")(
+    "without a goal file it answers from the Trace's first record alone",
+    async () => {
+      execFileSync("mkfifo", [tracePath]);
+      const hook = spawn(process.execPath, [path.join(hooksDir, "stop.mjs")], { cwd: hooksDir });
+      const ended = once(hook, "exit");
+      let answer = "";
+      hook.stdout.on("data", (data) => (answer += data));
+      hook.stdin.end(JSON.stringify({ hook: "stop", session_id: "s1", trace_path: tracePath }));
+      const trace = await fs.open(tracePath, "w");
+      try {
+        await trace.write(`${JSON.stringify(meta())}\n`);
+        expect(await ended).toEqual([0, null]);
+        expect(answer).toBe("");
+      } finally {
+        hook.kill();
+        await trace.close();
+      }
+    },
+  );
 
   it("continues with the next round while the file stays active, counting the round's uncached usage", async () => {
     const { out: started } = start("obj", 1000);

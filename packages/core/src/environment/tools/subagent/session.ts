@@ -63,11 +63,13 @@ export interface SubagentExit {
  * A pending approval request: the settled guard makes the decision first-to-arrive-wins
  * (late/duplicate decisions are ignored). `context` is what the child's policy wrapper said
  * about the call (a command-policy `ask` reason), handed on to whichever sink answers it.
+ * `decided` settles with the decision, or as a deny once the child stopped waiting.
  */
 interface PendingApproval {
   toolCall: AmspRecord<ToolCallPayload>;
   context?: ApprovalContext;
   settled: boolean;
+  decided: Promise<ApprovalDecision>;
   resolve: (decision: ApprovalDecision) => void;
 }
 
@@ -552,16 +554,24 @@ export class ManagedSubagentSession {
   /** Approval callback handed to the child Session: the request is queued and waits for some parent tool call to consult Human and give a decision. */
   private readonly childApprove: ApproveFn = (toolCall, context) => {
     if (this.killed) return Promise.resolve("deny");
-    return new Promise<ApprovalDecision>((resolve) => {
-      this.approvals.push({
-        toolCall,
-        ...(context !== undefined ? { context } : {}),
-        settled: false,
-        resolve,
-      });
-      this.wakeSignal.notify(); // Wake the parent tool call waiting within the window, so it can consult as soon as possible
-      void this.pumpApprovals();
+    let resolve!: (decision: ApprovalDecision) => void;
+    const decided = new Promise<ApprovalDecision>((settled) => {
+      resolve = settled;
     });
+    const req: PendingApproval = {
+      toolCall,
+      ...(context !== undefined ? { context } : {}),
+      settled: false,
+      decided,
+      resolve,
+    };
+    this.approvals.push(req);
+    // The child stopped waiting: the question leaves the queue, and the next one gets its turn
+    // even when the sink never answers this one.
+    context?.signal?.addEventListener("abort", () => this.settle(req, "deny"), { once: true });
+    this.wakeSignal.notify(); // Wake the parent tool call waiting within the window, so it can consult as soon as possible
+    void this.pumpApprovals();
+    return decided;
   };
 
   /** Settles an approval decision: first to arrive wins, late/duplicate decisions are ignored. */
@@ -591,17 +601,18 @@ export class ManagedSubagentSession {
         const req = this.approvals[0]!;
         const sink = this.sink;
         if (sink === null) {
-          await this.standingApprove()!(...consultArgs(req)).then(
+          const standing = this.standingApprove()!(...consultArgs(req)).then(
             (d) => this.settle(req, d),
             () => this.settle(req, "deny"), // An approval sink error is treated as a denial (avoids leaving the child session stuck forever)
           );
+          await Promise.race([standing, req.decided]);
           continue;
         }
         const answer = sink.approve(...consultArgs(req)).then(
           (d) => this.settle(req, d),
           () => this.settle(req, "deny"),
         );
-        await Promise.race([answer, sink.detached]);
+        await Promise.race([answer, sink.detached, req.decided]);
         if (req.settled) continue;
         if (this.sink && this.sink !== sink) continue; // The sink was replaced by a new call: retry with the new sink
         if (this.standingApprove() !== null) continue; // Window gone but a standing sink exists: fall through to it next round

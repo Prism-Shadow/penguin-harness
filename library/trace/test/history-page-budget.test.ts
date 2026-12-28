@@ -7,6 +7,8 @@
  * - Given one Task far larger than a page, its pages are its steps: the newest page starts at a
  *   step and says when the Task began, no page parts a tool call from its output, each stays
  *   within the budget, and the pages walked back by their cursors are the transcript, once each.
+ * - Given such a Task in which an early request failed with a call nobody had decided, so that the
+ *   call has no output, it still reads in step pages.
  * - Given one prompt that spawned many subagents each larger than a page, the page keeps their
  *   pointers instead of their records, stays within the cap, and still counts their tokens.
  * - Given one subagent whose own Trace alone passes the page, its pointer stays on the parent's
@@ -231,6 +233,25 @@ describe("one Task far larger than a page", () => {
     // Every earlier step spent a second in the model; the Task itself has not finished.
     expect(newest!.prior.apiMs).toBeGreaterThan(0);
     expect(newest!.prior.elapsedMs).toBe(0);
+  });
+});
+
+describe("a long Task whose first request failed with its call undecided", () => {
+  it("still reads in step pages", async () => {
+    const sid = uniqueSessionId();
+    t.sessions.insert(sessionRow(sid));
+    const [prompt, ...rest] = longTask("go", 60, 4_000);
+    await writeTraceFile(t.root, PROJECT, AGENT, DATE, sid, 1, [
+      meta(sid),
+      prompt!,
+      stamped(0, requestBegin()),
+      stamped(0, toolCall({ name: "exec_command", arguments: "{}", toolCallId: "withdrawn" })),
+      stamped(1, requestEnd("retryable")),
+      ...rest,
+    ]);
+    const all = await pages(sid);
+    expect(all.length).toBeGreaterThan(6);
+    for (const page of all) expect(bytesOf(page.messages)).toBeLessThanOrEqual(PAGE);
   });
 });
 

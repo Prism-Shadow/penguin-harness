@@ -519,11 +519,10 @@ describe("trace-service", () => {
   });
 
   it("human approval waits don't count toward LLM generation time (the TPS denominator)", async () => {
-    // core does `await approve(tc)` inside the streaming loop: until approval
-    // returns, the next chunk isn't consumed and request_end can't fire, so the
-    // entire human wait sits between request_begin and request_end. Without
-    // subtracting it, "2s of generation + 30s of approval wait" would drop the
-    // TPS to a fifteenth of the real value.
+    // A Trace whose engine stopped reading the reply for the approval (until 2026-12-22):
+    // nothing of the reply lands before the decision, so the entire human wait sits between
+    // request_begin and request_end. Without subtracting it, "2s of generation + 30s of
+    // approval wait" would drop the TPS to a fifteenth of the real value.
     await writeTraceFile(root, P, A, "2026-07-05", S, 1, [
       sessionMeta(metaPayload()),
       at("2026-07-05T10:00:00.000Z", userText("hi")),
@@ -546,6 +545,39 @@ describe("trace-service", () => {
     expect(a.tasks[0]!.tokens.output).toBe(1_000); // → 500 tok/s, not 31 tok/s
   });
 
+  it("times a reply whole when it went on during the wait, in the analysis and the message window alike", async () => {
+    await writeTraceFile(root, P, A, "2026-07-05", S, 1, [
+      sessionMeta(metaPayload()),
+      at("2026-07-05T10:00:00.000Z", userText("hi")),
+      at("2026-07-05T10:00:01.000Z", requestBegin()),
+      at(
+        "2026-07-05T10:00:02.000Z",
+        toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-1" }),
+      ),
+      // The reply goes on to its end while the person thinks for a minute.
+      at("2026-07-05T10:00:06.000Z", assistantText("and then")),
+      at("2026-07-05T10:00:06.000Z", tokenUsage(counts(500), buckets(0, 0, 500))),
+      at("2026-07-05T10:00:06.000Z", requestEnd("completed")),
+      at("2026-07-05T10:01:06.000Z", approvalDecision("allow", "tc-1")),
+      at(
+        "2026-07-05T10:01:07.000Z",
+        toolCallOutput({ output: "ok", toolCallId: "tc-1", status: "completed" }),
+      ),
+      at("2026-07-05T10:01:08.000Z", requestBegin()),
+      at("2026-07-05T10:01:13.000Z", assistantText("done")),
+      at("2026-07-05T10:01:13.000Z", tokenUsage(counts(1000), buckets(0, 0, 500))),
+      at("2026-07-05T10:01:13.000Z", requestEnd("completed")),
+      at("2026-07-05T10:02:00.000Z", userText("next")),
+    ]);
+
+    const a = await service.analyze(P, A, S, 1);
+    expect(a.requests.map((r) => r.activeMs)).toEqual([5_000, 5_000]);
+    expect(a.requests.map((r) => r.approvalWaitMs)).toEqual([undefined, undefined]);
+
+    const page = await service.readMessagesPage(P, A, S, { kind: "tail", limit: 1 });
+    expect(page.prior.apiMs).toBe(10_000);
+  });
+
   it("splits a turn's duration into API time and tool wall time, counting parallel tools once", async () => {
     // Two tools run concurrently: 10:00:03→10:00:09 and 10:00:04→10:00:11. Summing their
     // durations would claim 13s of tool work; the clock only ever spent 8s (03→11), which is
@@ -562,8 +594,8 @@ describe("trace-service", () => {
         "2026-07-05T10:00:02.000Z",
         toolCall({ name: "read_file", arguments: "{}", toolCallId: "tc-2" }),
       ),
-      // Approvals land inside the Request span (core awaits them in the streaming loop), so the
-      // waits come off API time; execution then starts at each approval, not at the call.
+      // Approvals that held the reply back (nothing of it came meanwhile) come off API time;
+      // execution then starts at each approval, not at the call.
       at("2026-07-05T10:00:03.000Z", approvalDecision("allow", "tc-1")),
       at("2026-07-05T10:00:04.000Z", approvalDecision("allow", "tc-2")),
       at("2026-07-05T10:00:05.000Z", requestEnd("completed")),
@@ -1496,6 +1528,41 @@ describe("trace-service", () => {
     expect(a.toolCalls.map((c) => c.toolCallId)).toEqual(["t0", "t1", "t2"]);
     expect(a.toolCalls.find((c) => c.toolCallId === "t1")?.status).toBeUndefined();
     expect(a.toolCalls.find((c) => c.toolCallId === "t0")?.status).toBe("completed");
+  });
+
+  it.each([
+    // A stop writes an output that says so; a Trace that lacks it ends with the abort alone.
+    [
+      "stopped before anyone decided it",
+      (id: string) => [
+        toolCallOutput({ output: "[not run]", toolCallId: id, status: "aborted" }),
+        abortEvent(),
+      ],
+    ],
+    ["stopped, with no output on record", () => [abortEvent()]],
+    ["left behind by a process that died", () => []],
+  ])("a call %s gets no lane, and its wait is no tool time", async (_what, end) => {
+    const T = (sec: string) => `2026-07-05T10:${sec}.000Z`;
+    await writeTraceFile(root, P, A, "2026-07-05", S, 9, [
+      sessionMeta(metaPayload()),
+      at(T("00:00"), userText("q")),
+      at(T("00:01"), requestBegin()),
+      at(T("00:02"), toolCall({ name: "exec_command", arguments: "{}", toolCallId: "ran" })),
+      at(T("00:02"), toolCall({ name: "exec_command", arguments: "{}", toolCallId: "asked" })),
+      at(T("00:03"), requestEnd("completed")),
+      at(T("00:04"), approvalDecision("allow", "ran")),
+      at(T("00:06"), toolCallOutput({ output: "ok", toolCallId: "ran", status: "completed" })),
+      // Ten minutes at the question of the second call.
+      ...end("asked").map((record) => at(T("10:00"), record)),
+      at(T("11:00"), userText("never mind")),
+      at(T("11:01"), requestBegin()),
+      at(T("11:02"), assistantText("ok")),
+      at(T("11:02"), requestEnd("completed")),
+    ]);
+    const a = await service.analyze(P, A, S, 9);
+    expect(a.toolSpans.map((sp) => sp.toolCallId)).toEqual(["ran"]);
+    const page = await service.readMessagesPage(P, A, S, { kind: "tail", limit: 1 });
+    expect(page.prior.toolMs).toBe(2_000);
   });
 
   it("each request carries the thinking level its request_begin records; a request written before the field carries none", async () => {

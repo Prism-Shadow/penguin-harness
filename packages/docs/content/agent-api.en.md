@@ -264,7 +264,7 @@ const result = await client.run({
 });
 ```
 
-- `onApproval(toolCall, origin, { sessionId })` receives the `tool_call` record's payload, the child Session chain for a subagent's call (`undefined` for the main conversation's), and the run's Session id.
+- `onApproval(toolCall, origin, { sessionId, signal })` receives the `tool_call` record's payload, the child Session chain for a subagent's call (`undefined` for the main conversation's), the run's Session id, and a `signal` that fires when the answer is no longer needed: someone answered first, or the call's model request failed and is made again. The client ignores a late answer and goes on to the next call.
 - `parseArguments` turns a tool call's arguments, which a record carries as a JSON string, into an object: `{}` for none, `null` when they do not parse to an object.
 - An approval someone already answered in the Web App is not an error. An answer the server refuses otherwise, such as with a key deleted mid-run, ends the run with that `AmspHttpError`, closing the connection so the server aborts the run rather than wait for good.
 - `client.approvals(sessionId, wait?)` and `client.approve(sessionId, toolCallId, decision)` list and answer by hand, for a program that reads a stream itself.
@@ -368,7 +368,7 @@ interface RunOptions {
   onApproval?: (
     toolCall: ToolCallPayload,
     origin: string[] | undefined,
-    ctx: { sessionId: string },
+    ctx: { sessionId: string; signal: AbortSignal },
   ) => "allow" | "deny" | Promise<"allow" | "deny">;
 }
 

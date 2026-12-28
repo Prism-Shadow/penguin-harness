@@ -55,6 +55,11 @@ export function isTransient(outcome: LLMOutcome): boolean {
   return outcome.status === "retryable" && outcome.errorCode !== "output_truncated";
 }
 
+/** Whether a request failed, as against one that completed or that the user stopped. */
+export function isFailure(outcome: LLMOutcome): boolean {
+  return outcome.status === "fatal" || outcome.status === "retryable";
+}
+
 /** The error pair of a failed outcome, as a record carries it. */
 export function errorPairOf(outcome: LLMOutcome): {
   errorCode?: ErrorCode;

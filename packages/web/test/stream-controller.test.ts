@@ -71,6 +71,7 @@
 import { describe, expect, it } from "vitest";
 import { isReportable } from "@prismshadow/penguin-ui";
 import {
+  abortEvent,
   approvalDecision,
   assistantText,
   compactionBegin,
@@ -592,6 +593,36 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.controller.handleServer({ type: "approval_request", toolCall: tc, origin: ["c1"] });
     expect(h.controller.pendingApprovals.size).toBe(1);
     h.controller.handleRecord(withOrigin(approvalDecision("allow", "t1"), "c1"));
+    expect(h.controller.pendingApprovals.size).toBe(0);
+  });
+
+  it("a Request that failed or a run that was stopped takes its own session's question down, and a completed Request leaves it up", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const ask = (id: string, origin?: string[]): void => {
+      const tc = toolCall({ name: "x", arguments: "{}", toolCallId: id });
+      h.controller.handleServer({
+        type: "approval_request",
+        toolCall: origin ? withOrigin(tc, origin[0]!) : tc,
+        ...(origin ? { origin } : {}),
+      });
+    };
+    ask("t1");
+    ask("t2", ["c1"]);
+
+    // The reply is over while the person still thinks: both questions stand.
+    h.controller.handleRecord(requestEnd("completed"));
+    expect(h.controller.pendingApprovals.size).toBe(2);
+
+    h.controller.handleRecord(requestEnd("retryable", { errorCode: "network", attempt: 1 }));
+    expect([...h.controller.pendingApprovals.keys()]).toEqual([approvalKey(["c1"], "t2")]);
+
+    // A subagent stopped at its question, its reply long over: nothing else would take it down.
+    h.controller.handleRecord(abortEvent());
+    expect(h.controller.pendingApprovals.size).toBe(1);
+    h.controller.handleRecord(withOrigin(abortEvent(), "c1"));
     expect(h.controller.pendingApprovals.size).toBe(0);
   });
 

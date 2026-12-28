@@ -21,11 +21,12 @@ session.run(newMessages, { approve, signal })
 │  request_begin                                                │
 │  LLM.streamGenerate(newMessages)                              │
 │    ├─ streams partial_* fragments + complete msgs             │
-│    ├─ for each complete tool_call:                            │
+│    ├─ each complete tool_call joins the approval queue; the   │
+│    │  reply streams on. One call at a time, in call order:    │
 │    │     pre_tool_use hooks (if installed), then              │
 │    │     approve(toolCall) ──deny──► synthetic aborted output │
-│    │          │allow           (approvals sequential;         │
-│    │          ▼                 decision audited)             │
+│    │          │allow                  (decision audited)      │
+│    │          ▼                                               │
 │    │     Environment.executeTool ──► runs concurrently,       │
 │    │                                 output streams back      │
 │    └─ LLMOutcome:                                             │
@@ -33,7 +34,7 @@ session.run(newMessages, { approve, signal })
 │          (≤5 fruitless, with [turn_retried]; tools not rerun) │
 │         fatal ──► keep carry-over, run returns (no abort)     │
 │  token_usage + request_end (at LLM-stream end; not waiting    │
-│                              for tools)                       │
+│                              for approvals or tools)          │
 │                                                               │
 │  tool outputs reordered to original call order ──► next turn  │
 │  no tool_call this turn? ──► Task ends                        │
@@ -93,9 +94,9 @@ A Task consists of consecutive Requests, also called turns. Each turn proceeds a
 
 1. The engine emits `request_begin`.
 2. The LLM streams back `partial_*` fragments, followed by complete messages.
-3. Every complete `tool_call` is first offered to the installed `pre_tool_use` hooks, then triggers exactly one `approve` callback, unless a hook already decided. The decision is recorded as an `approval_decision` event.
-4. Approved calls run concurrently in the Environment. The approvals themselves happen one at a time. Tool outputs stream out in completion order.
-5. When the LLM stream ends, a completed request (or one cut off at its output cap) emits its final `token_usage`, and `request_end(status)` follows at once. This happens **without waiting for tools**: a tool that is still running may emit output after `request_end`. A request that did not complete emits no `token_usage`.
+3. Every complete `tool_call` joins the approval queue, and the reply **goes on streaming** while it waits there. The queue is taken one call at a time, in call order: the call is first offered to the installed `pre_tool_use` hooks, then triggers exactly one `approve` callback, unless a hook already decided. The decision is recorded as an `approval_decision` event.
+4. Approved calls run concurrently in the Environment, each from its own approval on. Tool outputs stream out in completion order.
+5. When the LLM stream ends, a completed request (or one cut off at its output cap) emits its final `token_usage`, and `request_end(status)` follows at once. This happens **without waiting for approvals or tools**: a decision may be recorded, and a tool that is still running may emit output, after `request_end`. A request that did not complete emits no `token_usage`, and ends its approval queue first (see [Calls still waiting for approval](#calls-still-waiting-for-approval)).
 6. Once the whole batch of tool calls is terminal, the tool results are **reordered to the original call order** and become the next turn's input. The next Request never fires before that.
 
 The Task ends when a turn produces no `tool_call`.
@@ -108,6 +109,19 @@ A denial produces a synthetic `aborted` tool output that the model reacts to. Th
 | The [command policy](/configuration#command-policy)'s `forbidden` decision (see [ApproveFn](/interfaces#approvefn)) | `Tool call denied by policy.` |
 | A `pre_tool_use` hook | `Tool call denied by the <name> hook: <reason>.` |
 
+### Calls still waiting for approval
+
+A person may take minutes over a call. Meanwhile:
+
+| What happens | What becomes of the calls in the queue |
+| --- | --- |
+| The reply ends normally | They stay. The next Request waits until each one is decided and each approved one has run |
+| The Request fails and is retried, or fails for good | They leave with it: the question is withdrawn (the `signal` in the callback's [context](/interfaces#approvefn) fires), nothing more is recorded for them, and nothing of them runs. A retry makes its own calls and asks about those |
+| The user stops the run | The question is withdrawn and nothing of them runs. Each gets an `aborted` output, `[not run: stopped before this call started]`, recorded behind the `request_end` and ahead of the `abort`, so the model learns in the next run that the call never ran |
+| The user steers | They stay. The steering text reaches the model with the next Request, behind the tool results |
+
+A call that was approved before the Request failed runs on to its end; its result reaches the retried Request in the `[turn_retried]` block.
+
 ## Interruption and carry-over
 
 When `signal` fires, the engine emits an `abort` event and returns immediately. It also constructs carry-over content for the next `run` call. A request that ends `fatal` builds the same carry-over but emits no `abort` event (see [Automatic reconnect](#automatic-reconnect)).
@@ -116,12 +130,12 @@ What the carry-over contains depends on how far the turn had got:
 
 | Case | When | Carry-over |
 | --- | --- | --- |
-| A | The model's output had completed: the turn's `tool_call`s were committed | Tool results are re-sent as structured `tool_call_output`s; a call interrupted while it ran has its own `aborted` result, holding the output so far and the interruption note. Calls that got no result get an `[interrupted: tool aborted by user]` placeholder, keeping `tool_call`/output pairing strictly intact. |
+| A | The model's output had completed: the turn's `tool_call`s were committed | Tool results are re-sent as structured `tool_call_output`s; a call interrupted while it ran has its own `aborted` result, holding the output so far and the interruption note. A call nobody had decided has its output too, saying that it never ran (see [Calls still waiting for approval](#calls-still-waiting-for-approval)). Every `tool_call` therefore has its output, on record and in the next Request. |
 | B | The model's output was incomplete | The whole turn is flattened into one `[turn_aborted]` user text carrying whatever partial output existed. |
 
 An interruption that lands before the Request is issued keeps the input as-is as carry-over, without flattening it, so multimodal input is not lost.
 
-Carry-over enters the model context only. It is never written to the Trace, which records only what actually happened.
+The tool results are on the Trace like any other. The flattened text enters the model context only: it is never written to the Trace, which records only what actually happened.
 
 ## Hooks
 

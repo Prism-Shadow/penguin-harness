@@ -16,6 +16,12 @@
  *   scroll event yet is left where it is and stops following; a view at the old bottom snaps
  *   to the new one; before any position was reported (entering a conversation) the reading
  *   decides nothing and the view still lands at the bottom.
+ * - A tool call waits for the reader's approval while the reply goes on below it: the view stops
+ *   with the question in sight and goes to the bottom once it is answered; it opens there too
+ *   when the conversation is entered meanwhile, and the next question is shown in its turn. What
+ *   folds or loads above, and a window made taller, do not lose the question.
+ * - A reader who scrolls down from the question is left where they read, and one at the bottom
+ *   follows it. Asked while the reader is elsewhere, it never pulls them back.
  * - While held (the selection menu is open) the view does not snap, the user's own scrolling
  *   still decides the intent, and the release catches a following view up.
  */
@@ -24,6 +30,10 @@ import {
   createStreamFollow,
   followToBottom,
   stickToBottom,
+} from "@prismshadow/penguin-library-session/web/chat/stream-follow";
+import type {
+  StreamFollow,
+  WaitingQuestion,
 } from "@prismshadow/penguin-library-session/web/chat/stream-follow";
 
 /** Short scroll area: content 500px, viewport 460px, scrollable slack only 40px (always under the 80px threshold). */
@@ -232,6 +242,118 @@ describe("followToBottom", () => {
     followToBottom(el, f);
     expect(el.scrollTop).toBe(1540);
     expect(f.stick).toBe(true);
+  });
+});
+
+describe("a tool call waiting for approval", () => {
+  const first = { key: "first", scrollTop: 1850 };
+
+  /** A view following a reply whose call, at the bottom, now waits; then 2000px of text arrive. */
+  function askedThenMoreText() {
+    const f = createStreamFollow();
+    const el = fakeContainer(2000, 460);
+    stickToBottom(el, f);
+    followToBottom(el, f, first);
+    grow(el, f, 2000, first);
+    return { f, el };
+  }
+
+  /** The reply grows by `px`, the view follows, and the snap's own scroll event arrives. */
+  function grow(
+    el: ReturnType<typeof fakeContainer>,
+    f: StreamFollow,
+    px: number,
+    question: WaitingQuestion | null,
+  ) {
+    el.scrollHeight += px;
+    followToBottom(el, f, question);
+    f.scrolled(el.metrics());
+  }
+
+  it("stays in sight while the reply goes on, and the answer takes the view to the bottom", () => {
+    const { f, el } = askedThenMoreText();
+    expect(el.scrollTop).toBe(1850);
+    expect(f.atQuestion).toBe(true);
+
+    followToBottom(el, f, null);
+    expect(el.scrollTop).toBe(3540);
+    expect(f.atQuestion).toBe(false);
+  });
+
+  it("a conversation entered while it waits opens at the question", () => {
+    const f = createStreamFollow();
+    const el = fakeContainer(4000, 460);
+    followToBottom(el, f, first);
+    f.scrolled(el.metrics());
+    expect(el.scrollTop).toBe(1850);
+    expect(f.stick).toBe(true);
+  });
+
+  it("the next question is shown too, though the text below the first has carried it out of sight", () => {
+    const { f, el } = askedThenMoreText();
+    followToBottom(el, f, null);
+    expect(el.scrollTop).toBe(3540);
+    grow(el, f, 300, { key: "second", scrollTop: 2400 });
+    expect(el.scrollTop).toBe(2400);
+    expect(f.atQuestion).toBe(true);
+  });
+
+  it("keeps its place when what stands above it folds or loads", () => {
+    const { f, el } = askedThenMoreText();
+    grow(el, f, -200, { ...first, scrollTop: 1650 });
+    expect(el.scrollTop).toBe(1650);
+    grow(el, f, 900, { ...first, scrollTop: 2550 });
+    expect(el.scrollTop).toBe(2550);
+    expect(f.atQuestion).toBe(true);
+  });
+
+  it("is not lost when the view is for a moment tall enough for all of the reply", () => {
+    const { f, el } = askedThenMoreText();
+    el.clientHeight = 2300; // the window grows: the browser clamps the view to the new bottom
+    el.scrollTop += 0;
+    followToBottom(el, f, first);
+    f.scrolled(el.metrics());
+    el.clientHeight = 460;
+    grow(el, f, 300, first);
+    expect(el.scrollTop).toBe(1850);
+  });
+
+  it("leaves a reader who scrolls down from the question to read where they are", () => {
+    const { f, el } = askedThenMoreText();
+    el.scrollTop = 2300;
+    f.scrolled(el.metrics());
+    grow(el, f, 300, first);
+    expect(el.scrollTop).toBe(2300);
+    expect(f.stick).toBe(false);
+  });
+
+  it("follows the bottom for a reader who went there, by hand or with the button", () => {
+    const byHand = askedThenMoreText();
+    byHand.el.scrollTop = 3540;
+    byHand.f.scrolled(byHand.el.metrics());
+    grow(byHand.el, byHand.f, 300, first);
+    expect(byHand.el.scrollTop).toBe(3840);
+
+    const byButton = askedThenMoreText();
+    byButton.f.resume();
+    stickToBottom(byButton.el, byButton.f);
+    grow(byButton.el, byButton.f, 300, first);
+    expect(byButton.el.scrollTop).toBe(3840);
+  });
+
+  it("asked while the reader is elsewhere, it does not pull them back once they reach the bottom", () => {
+    const f = createStreamFollow();
+    const el = fakeContainer(2000, 460);
+    stickToBottom(el, f);
+    f.wheel(-3);
+    el.scrollTop = 300;
+    f.scrolled(el.metrics());
+    grow(el, f, 2000, first);
+    expect(el.scrollTop).toBe(300);
+    el.scrollTop = 3540;
+    f.scrolled(el.metrics());
+    grow(el, f, 300, first);
+    expect(el.scrollTop).toBe(3840);
   });
 });
 
