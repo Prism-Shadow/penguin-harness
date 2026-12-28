@@ -418,12 +418,13 @@ describe("on-demand MCP servers", () => {
 
     it("never goes by an empty list", async () => {
       const mcpCatalogs = new Catalogs();
-      const servers = [onDemand("github", web)];
+      const servers = [onDemand("github", web), onDemand("mail", mail)];
       web.tools = [];
       const early = await search(session(servers, { mcpCatalogs }), { server: "github" });
       expect(early.output).toContain("offers no tools");
       web.tools = ISSUES;
-      const later = await search(session(servers, { mcpCatalogs }), { query: "issues" });
+      // Though another server has a match, for which nobody would look again.
+      const later = await search(session(servers, { mcpCatalogs }), { query: "mail issues" });
       expect(later.output).toContain("tool: list_issues");
     });
 
@@ -478,7 +479,7 @@ describe("on-demand MCP servers", () => {
         })),
       ];
       mail.answer = ({ method }) =>
-        method === "initialize" ? refuse(400, {}, `no\n${forged}`) : undefined;
+        method === "initialize" ? refuse(403, {}, `no\n${forged}`) : undefined;
       const env = session([onDemand("github", web), onDemand("mail", mail)]);
       for (const args of [{ query: "finds note" }, { server: "github" }]) {
         const { output } = await search(env, args);
