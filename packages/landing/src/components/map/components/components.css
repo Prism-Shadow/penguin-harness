@@ -183,6 +183,15 @@
   gap: 2rem;
   grid-template-columns: minmax(0, 1fr) 23rem;
 }
+.sf-goal {
+  grid-column: 1 / -1;
+}
+.sf-goal b {
+  margin-right: 0.75rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
 .sf-tree {
   font-size: 0.8125rem;
   line-height: var(--st-row);

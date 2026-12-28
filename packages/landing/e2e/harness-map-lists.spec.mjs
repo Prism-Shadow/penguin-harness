@@ -1,5 +1,5 @@
 /**
- * The Harness Map's lists behind one switch: one tree at a time wired to the components, and the
+ * The product in numbers, behind one switch: the components, one tree at a time wired to the components, and the
  * tables of what to know.
  */
 import { expect, test } from "@playwright/test";
@@ -11,8 +11,8 @@ const feature = (page, name) =>
 const entry = (page, id) => part(page).locator(`[data-entry="${id}"]`);
 const TREES = ["code", "cli", "data", "skills"];
 const LISTS = {
-  zh: ["代码", "CLI 命令", "数据文件夹", "Skill", "默认设置", "版本号"],
-  en: ["Code", "CLI", "Data folder", "Skills", "Defaults", "Versions"],
+  zh: ["组件", "代码", "CLI 命令", "数据文件夹", "Skill", "默认设置", "版本号"],
+  en: ["Components", "Code", "CLI", "Data folder", "Skills", "Defaults", "Versions"],
 };
 
 async function open(page, path, { locale = "en", width = 1440, height = 900 } = {}) {
@@ -279,6 +279,8 @@ test("works from the keyboard: tabs, features and tree are one stop each", async
   await page.keyboard.press("End");
   await expect(tab(page, "Versions")).toBeFocused();
   await page.keyboard.press("ArrowRight");
+  await expect(tab(page, "Components")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   await expect(tab(page, "Code")).toBeFocused();
   await page.keyboard.press("ArrowRight");
 
@@ -351,7 +353,7 @@ for (const width of [1440, 1024, 390])
             }),
           );
       const before = await placeOf();
-      expect(before).toHaveLength(6);
+      expect(before).toHaveLength(LISTS[locale].length);
       for (const name of [...LISTS[locale], ...LISTS[locale]].reverse()) {
         await tab(page, name).click();
         await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
