@@ -6,7 +6,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { isOwnSkill, lastRunOfSkill, stateDir } from "./agent-state.mjs";
 import { lessonBrief, readerBrief, workBrief } from "./briefs.mjs";
-import { isMeasured, openSets, openTrials, textOf, thawTrials } from "./cases.mjs";
+import { isMeasured, openSets, openTrials, ruled, textOf, thawTrials } from "./cases.mjs";
 import { canBeKept, cleaned, exampleOf, pageOf } from "./example.mjs";
 import { keepBrief, keptReaderBrief } from "./example-briefs.mjs";
 import {
@@ -135,6 +135,9 @@ export function lessonOf(run, c, next) {
   const mayKeep = made && isMeasured(c) && canBeKept(path.join(frozenWork(run, better), "files"));
   if (mayKeep && !next && !activeJob(run, step)) return null;
   const keeps = mayKeep && next && !next.none;
+  // What somebody objects to in a test of the example is decided first: a wrong value would be kept.
+  const round = keeps && !activeJob(run, step) && c.rounds.find((r) => r.step === gain.step);
+  if (round && ruled(run, c, round) === null) return null;
   // A page would leave the example of another task standing beside it.
   const own = all.filter(
     (name) =>

@@ -3,8 +3,9 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { SLOW, TASK, onStage, prop, sends, stage } from "./play";
 import { tryExample } from "../hooks/example.mjs";
-import { authors, evolve, json, program, standard, trial, RUNS } from "./program";
+import { authors, evolve, json, program, right, standard, trial, RUNS } from "./program";
 import { examplePage, type Script } from "./stage";
+import { Timed } from "./timed";
 
 vi.setConfig(SLOW);
 onStage();
@@ -61,6 +62,31 @@ describe("a program whose gain was confirmed", () => {
     const wrong = tests.map((t: { stdin: string[] }) => Number(t.stdin[0]) >= 10);
     expect(tests.map((t: object) => "the_first_attempt_got_it_wrong" in t)).toEqual(wrong);
     expect(new Set(wrong).size).toBe(2);
+  });
+
+  it("waits for the word on a test its author objected to, and teaches the value that stands", () => {
+    const [mine, ...others] = authors();
+    const wrong = mine!.map((t) =>
+      t.stdin[0] === "14" ? { ...trial(14, "99"), hard: t.hard } : t,
+    );
+    // Everybody else is through long before the one who decides it.
+    const chat = new Timed(stage, "s1").in({ seed: 1, times: { "rule-1": 3000 } });
+    chat.evolve(
+      TASK,
+      {
+        ...RUNS,
+        alone: false,
+        trials: [wrong, ...others],
+        solve: ([line], proposed) =>
+          line === "14" ? (proposed ? "56" : "99") : right(Number(line)),
+        objects: [{ stdin: "14", right: ["56"] }],
+      },
+      standard,
+    );
+    expect(chat.current().cases[0].rounds[0].ruled).toEqual({ of: 1, stand: 0 });
+    expect(stage.read(`${SKILL}/example/files/calc.awk`)).toBeTruthy();
+    expect(stage.read(`${SKILL}/example/tests.json`)).not.toContain('"99"');
+    expect(stage.read(PAGE)).toMatch(/All \d+ test inputs of the old task come out right/);
   });
 
   it("goes whole to whoever tries it on the other task, and not at all to the others", () => {
