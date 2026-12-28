@@ -850,7 +850,6 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       },
     },
     architecture: {
-      title: "Code architecture",
       choose: "Choose a component to see where its code is",
       component: "Component",
       all: "All the code",

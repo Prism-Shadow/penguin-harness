@@ -863,7 +863,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     /** Part 3: the code in bands, and the component whose code is lit. */
     architecture: {
-      title: "代码架构",
       choose: "选一个组件，看它的代码在哪里",
       component: "组件",
       /** On a phone: no component chosen. */

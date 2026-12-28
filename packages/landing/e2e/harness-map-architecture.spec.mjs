@@ -15,6 +15,7 @@ async function open(page, path = VIEW, { locale = "en", width = 1440, height = 9
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
   // The late chunk brings the layers of the libraries.
+  await expect(page.locator(".map[data-ready]")).toBeAttached();
   await expect(part(page).locator(".ar-layers[data-ready]")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -22,11 +23,11 @@ async function open(page, path = VIEW, { locale = "en", width = 1440, height = 9
 for (const locale of ["zh", "en"])
   test(`the picture fits on one screen under the site's bar, ${locale}`, async ({ page }) => {
     await open(page, VIEW, { locale });
-    // From the switch that chose it to its last line.
-    const views = await page.locator("#world").getByRole("tablist").boundingBox();
+    // From the title of the world map to the last line, with the switch between them.
+    const title = await page.locator("#world").getByRole("heading", { level: 2 }).boundingBox();
     const picture = await part(page).boundingBox();
     const bar = await page.getByRole("banner").boundingBox();
-    expect(picture.y + picture.height - views.y).toBeLessThanOrEqual(900 - bar.height);
+    expect(picture.y + picture.height - title.y).toBeLessThanOrEqual(900 - bar.height);
   });
 
 test("every box is as wide as the others of its column, and its number ends at its edge", async ({
