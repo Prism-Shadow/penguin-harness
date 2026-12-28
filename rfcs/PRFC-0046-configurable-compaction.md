@@ -66,6 +66,8 @@ Without validated CLI writers, side-effect-free inspection with provenance, and 
 
 - **Compaction trigger hook**: a sandboxed subprocess script in `agent_state/hooks/<pkg>/hooks.json` (under `compaction` or via `compact: true` on `stop`) that decides from Session metrics, Trace state, or workspace state whether to trigger compaction and with what `focus`.
 
+- **Unanswered input**: what the user wrote and no completed reply has answered yet — a stopped or failed request's message included. A compaction either gives it to the model that writes the summary or carries it on as written, never neither and never both.
+
 - **Compaction dry-run preview**: a strictly side-effect-free simulation (`penguin session compact --dry-run`) that evaluates automatic checkpoint triggers, manual compaction plans, pruning savings, verbatim retention, and restored state against a Session's Trace without calling any model or mutating disk state.
 
 ### Two-layer configuration and `penguin config compaction`
@@ -74,9 +76,11 @@ Compaction configuration follows a strict per-field hierarchy:
 
 1. **Agent override**: `compaction` in `<project>/agents/<agent_id>/agent_state/system_config.yaml`.
 2. **Project default**: `[compaction]` in `<project>/.project_config.toml`.
-3. **Built-in defaults**: `mode = "summarize"`, automatic model-derived [compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation), `max_session_turns = -1`, `max_consecutive_failures = 3`, `prune_tool_outputs = true` (`protect_recent_tokens = 40000`, `strip_old_images = false`), `retain_tokens = 0`, active-model summarization, and `restore_state = true`.
+3. **Built-in defaults**: `mode = "summarize"`, automatic model-derived [compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation), no turn limit, a circuit breaker on repeated failures, tool-output pruning outside a protected recent window, no verbatim retention, active-model summarization, and working-state restoration.
 
 New Projects and new Agents omit `[compaction]` and `compaction` overrides on disk, so untouched installations inherit future engine improvements automatically without migration.
+
+An Agent created before the policy was layered can still hold a full block of its own, and its values win. No Agent's configuration is changed for that: whoever changes the Project's policy is told, in the answer to that change, which Agents keep a value of their own for the changed fields and how to let each of them follow the Project.
 
 In `.project_config.toml`, Project-wide policy sits in `[compaction]`:
 
@@ -100,22 +104,11 @@ background_tasks = true
 Because `.project_config.toml` is mode `0600` and read-only inside confined workspaces, `penguin config compaction` manages both layers safely from the CLI (routing through the running server's scoped config API when connected so in-Session Agents under Workspace Write sandboxes can update authorized settings without direct `.project_config.toml` access, or editing local files under `--root` when offline):
 
 ```bash
-# Configure Project-wide compaction policy (targets caller's Project or default_project)
-penguin config compaction set \
-  --post-turn-ratio 0.85 \
-  --retain-tokens 16000 \
-  --protect-recent-tokens 40000 \
-  --strip-old-images \
-  --summarize-provider anthropic \
-  --summarize-model-id claude-haiku-4-5
-
-# Override one knob for a specific Agent (or opt an Agent back into "auto" threshold)
-penguin config compaction set --agent-id reviewer --retain-tokens 32000 --max-context-length auto
-
-# Clear a single field on an Agent (reverting to Project inheritance) or reset a layer
-penguin config compaction set --agent-id reviewer --clear-retain-tokens
+# The Project's policy, one Agent's override of it, and back to inheriting
+penguin config compaction set --post-turn-ratio 0.85 --retain-tokens 16000
+penguin config compaction set --agent-id reviewer --max-context-length auto
+penguin config compaction set --agent-id reviewer --clear-max-context-length
 penguin config compaction reset --agent-id reviewer
-penguin config compaction reset
 ```
 
 `--project-id <id>` resolves from the explicit flag, then `PENGUIN_PROJECT_ID`, then `default_project`; by contrast, `--agent-id` never falls back to `PENGUIN_AGENT_ID` implicitly on `penguin config compaction`, so commands without `--agent-id` always target the Project.
@@ -126,23 +119,25 @@ Users and Agents configure *what* policy goals hold rather than ordering pipelin
 
 - **Triggers and circuit breaker**:
   - `mode`: `"summarize"` (default) or `"discard"` (drops history cleanly at a Task boundary).
-  - `max_context_length`: optional integer or `"auto"`, extending [PRFC-0045](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) for two-layer inheritance (omitted = inherit parent layer, defaulting to automatic; `"auto"` = explicit automatic derivation from the model's context window overriding a Project manual number; positive integer = manual token threshold capped at window minus reserve; `-1` or legacy `<= 0` = disable size trigger).
-  - `post_turn_ratio`: optional float in `[0.5, 1.0)`. When a Task completes naturally with no pending tool calls, steering, or background notices, compaction fires once `lastRequestTotal >= floor(compaction_threshold * post_turn_ratio)`.
+  - `max_context_length`: optional integer or `"auto"`, extending [PRFC-0045](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) for two-layer inheritance (omitted = inherit parent layer, defaulting to automatic; `"auto"` = explicit automatic derivation from the model's context window overriding a Project manual number; positive integer = manual token threshold capped at window minus reserve; `-1` or legacy `<= 0` = the size of the context never starts a compaction by itself, neither at a checkpoint nor ahead of a large input).
+  - `post_turn_ratio`: optional float in `[0.5, 1.0)`. When a Task completes naturally with no pending tool calls, steering, or background notices, compaction already fires at this share of the threshold.
   - `max_session_turns`: optional positive integer (`-1` or omitted = unlimited).
-  - `max_consecutive_failures`: positive integer (default `3`), tripping a circuit breaker after consecutive automatic summarization failures so a broken summarizer falls back deterministically instead of retrying on every turn.
+  - `max_consecutive_failures`: positive integer, tripping a circuit breaker after consecutive automatic summarization failures so a broken summarizer falls back deterministically instead of retrying on every turn.
 
 - **Context shaping (when `mode = "summarize"`)**:
-  - `prune_tool_outputs`: boolean (default `true`) or `{ enabled?, protect_recent_tokens?, strip_old_images? }`.
-  - `retain_tokens`: non-negative integer (default `0`), keeping recent complete tool-closed turns verbatim up to the fitted token budget.
-  - `summarize_model`: optional `{ provider, model_id }` paired reference to a configured model in `.project_config.toml` `[[models]]` (when set to a missing, uncredentialed, or failing entry, surfaces a warning and falls back to the Session's active model; omitted uses the active model without warning).
-  - `restore_state`: boolean (default `true`) or `{ recent_files?, scratchpad_plan?, background_tasks? }`.
+  - `prune_tool_outputs`: boolean or `{ enabled?, protect_recent_tokens?, strip_old_images? }`.
+  - `retain_tokens`: non-negative integer, keeping recent complete tool-closed turns verbatim up to the fitted token budget.
+  - `summarize_model`: optional `{ provider, model_id }` paired reference to a configured model in `.project_config.toml` `[[models]]` (a missing, uncredentialed, or failing entry falls back to the Session's active model, and the compaction says which model failed and why wherever it is shown; omitted uses the active model).
+  - `restore_state`: boolean or `{ recent_files?, scratchpad_plan?, background_tasks? }`.
 
 PenguinHarness executes one fixed, cache-preserving internal pipeline whenever a `summarize` compaction runs:
 
 1. **Ordinary turns never mutate committed prefixes**: While below trigger thresholds, tool outputs stay untouched in memory so every turn keeps its cache-eligible prefix byte-for-byte stable.
-2. **Deterministic pruning before LLM summarization**: Once a compaction trigger fires, the engine evaluates `prune_tool_outputs` over older oversized tool outputs and superseded `read_file` views outside the protected recent window. On an automatic context-pressure trigger, if deterministic pruning alone brings projected context occupancy within the engine's post-pruning budget (leaving hysteresis headroom below the active trigger, `75%` by default), PenguinHarness rotates into the new context with the pruned turns and `restore_state` directly, **skipping the LLM summarization call completely**.
+2. **Deterministic pruning before LLM summarization**: Once a compaction trigger fires, the engine evaluates `prune_tool_outputs` over older oversized tool outputs and superseded `read_file` views outside the protected recent window. On an automatic context-pressure trigger, if deterministic pruning alone brings projected context occupancy within the engine's post-pruning budget (which leaves headroom below the active trigger), PenguinHarness rotates into the new context with the pruned turns and `restore_state` directly, **skipping the LLM summarization call completely**.
 3. **Upfront tail fitting and summarization**: When summarization is needed (or requested via manual `/compact` or a focused hook), the engine first selects and protects the verbatim `retain_tokens` turn suffix that fits within the post-compaction headroom budget, summarizes the remaining evicted prefix (in-band on the warm active prefix by default, or on an isolated `summarize_model` client), and falls back to the deterministic hand-off note if summarization fails or is skipped by the circuit breaker.
-4. **Working-state restoration and headroom bounding**: The engine attaches `restore_state` sections inside `[context_summary]` and bounds the opening payload below the target capacity.
+4. **Working-state restoration and headroom bounding**: The engine attaches `restore_state` sections inside `[context_summary]` and bounds the opening payload below the target capacity. An opening describes the present only: restored state replaces that of the context before and never nests in it, and a summary that was skipped on purpose is not described as one that failed.
+
+Token estimates only bring a compaction forward. An input that looks too large for the room left in the window compacts the context first, where a size may compact at all, and is then sent whatever came of it: the provider decides whether it fits, and its refusal for length takes the refusal hand-off. The size of the history is the total the provider last reported; only what came after it is estimated.
 
 ### Custom compaction triggers via hooks and CLI
 
@@ -204,47 +199,9 @@ Following the separation in `dsh` between *when to trigger* and *how to compact*
 
 Two side-effect-free commands close the configuration and debugging loop for both humans and Agents:
 
-1. **`penguin config compaction show`** prints effective merged values with per-field provenance (`(default)`, `(project)`, `(agent)`), resolved model thresholds, installed trigger hooks, and any config warnings:
+1. **`penguin config compaction show`** prints the merged policy a Session would run with: every value with the layer it comes from, the threshold it yields on a given model, the installed trigger hooks, and any config warnings.
 
-   ```text
-   $ penguin config compaction show --agent-id reviewer --provider anthropic --model-id claude-sonnet-4-5
-   target: project default_project, agent reviewer
-   model: (provider=anthropic, model_id=claude-sonnet-4-5)  window=200,000
-   compaction_threshold: 175,000 tokens (automatic)
-   post_turn_threshold:  148,750 tokens (ratio 0.85)
-
-   mode:                     summarize (default)
-   max_context_length:       automatic (agent)
-   post_turn_ratio:          0.85 (project)
-   max_session_turns:        -1 (default)
-   max_consecutive_failures: 3 (default)
-   prune_tool_outputs:       enabled=true (default), protect_recent_tokens=40,000 (project), strip_old_images=true (project)
-   retain_tokens:            32,000 (agent)
-   summarize_model:          (provider=anthropic, model_id=claude-haiku-4-5) (project)
-   restore_state:            recent_files=true (default), scratchpad_plan=true (default), background_tasks=true (default)
-   hooks (enabled):          compaction=[commit-compact/check.mjs], stop=[goal/stop.mjs]
-   warnings:                 none
-   ```
-
-2. **`penguin session compact --dry-run`** reports both the **automatic checkpoint verdict** and the **manual `penguin session compact` plan** separately, running `compaction` hooks only under a `read-only`, `closed-temp`, no-network sandbox confinement profile with zero LLM calls and zero disk writes:
-
-   ```text
-   $ penguin session compact --dry-run 402a2e24
-   session: 402a2e24 (idle, shard _001.jsonl, 18 completed turns, approval=allow-all)
-   occupancy: 154,200 / 175,000 tokens (88.1% of compaction_threshold; post_turn_threshold 148,750)
-   automatic_checkpoint:
-     context:        not_triggered (20,800 tokens remaining)
-     post_turn:      would_fire at task_end (154,200 >= 148,750)
-     turns:          disabled
-     circuit_breaker: ok (0 / 3 consecutive summarize failures)
-     compaction_hooks: skipped_by_priority (post_turn already fires; commit-compact read-only check: skip, 14ms)
-     stop_hooks:     goal/stop.mjs configured (evaluated at task_end, not executed in dry-run)
-     auto_outcome:   prune_tool_outputs saves ~61,400 tokens -> 92,800 <= 111,562 (75% of 148,750) -> skips LLM summary
-   manual_compact_plan (mode=summarize):
-     retain_tokens:  turns 14..17 kept verbatim (~28,400 / 32,000 tokens)
-     summarize:      turns 0..13 (~125,800 tokens, pruned to ~64,400) via (provider=anthropic, model_id=claude-haiku-4-5) [estimate]
-     restore_state:  scratchpad PLAN.md (620 tokens), background_tasks=1 (exec_command proc_3)
-   ```
+2. **`penguin session compact --dry-run`** answers two questions separately: what the next **automatic checkpoint** would do, and what a **manual compaction** would do now. For each it says which trigger decides, what pruning would save, which turns would stay verbatim, which model would summarize the rest, and what state would be restored. Installed `compaction` hooks run only under a read-only, `closed-temp`, no-network sandbox confinement profile, and the whole preview makes no LLM call and writes nothing.
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
@@ -262,7 +219,7 @@ Two side-effect-free commands close the configuration and debugging loop for bot
    - Matching the whole-tab rule in [PRFC-0045](./PRFC-0045-model-compaction-threshold.md#reference-level-explanation), `kernel_version` advances so **Update kernel** explicitly deletes the legacy seeded `compaction` block when an Agent's Runtime tab as a whole still matches a recorded historical seed, and leaves the entire Runtime tab untouched when customized by the owner; owners who customized `prompt` or `handoff_note` can clear individual scalar overrides with `penguin config compaction set --agent-id <id> --clear-<field>`.
 
 3. **Strict write-time validation versus lenient, read-only runtime parsing**:
-   - **Write path (`penguin config compaction set` and HTTP config endpoints)**: validates types, ranges (`post_turn_ratio` finite in `[0.5, 1.0)`, `max_context_length` `"auto"` or positive integer or `-1`, `max_session_turns` positive integer or `-1`, `max_consecutive_failures` integer `>= 1`, `protect_recent_tokens` and `retain_tokens` integers `>= 0`, paired `summarize_model`), and unknown keys upfront, returning `HTTP 400` or exiting `1` before writing.
+   - **Write path (`penguin config compaction set` and HTTP config endpoints)**: validates types, ranges , and unknown keys upfront, returning `HTTP 400` or exiting `1` before writing. The answer to a change of the Project's policy names the Agents whose own values keep it from reaching them, with the command that clears those values.
    - **Read path (runtime loaders, `show`, and `--dry-run`)**: parses `[compaction]` and `compaction` tolerantly per field, ignoring unknown, renamed, or deprecated keys with a surfaced warning rather than failing load, preserving legacy `max_context_length <= 0` as disabled, and clamping or dropping invalid scalar types safely with a warning. Read-only inspection (`show` and `--dry-run`) uses a pure non-mutating parse path that never triggers write-back migrations on `.project_config.toml` and never exposes `api_key` values.
 
 4. **Live reload across both layers**:
@@ -274,30 +231,31 @@ At the end of each completed ordinary main-session turn (once tool calls settle)
 
 1. **Queued on-demand compaction (`reason: "manual"`)**: a pending `penguin session compact` request queued during the running Task fires first with its supplied `focus`.
 2. **Hard context threshold (`reason: "context"`)**: `lastRequestTotal >= compaction_threshold` when context-size compaction is enabled.
-3. **Post-turn soft threshold (`reason: "context"`)**: evaluated **only** at a natural Task boundary (zero `tool_call`s on the completed turn, empty steering queue, and zero pending background notices); fires when `post_turn_ratio` is set, context-size compaction is enabled, and `lastRequestTotal >= max(1, floor(compaction_threshold * post_turn_ratio))`. Steering or background notices arriving during rotation drain on the new shard so the Task continues without interruption.
+3. **Post-turn soft threshold (`reason: "context"`)**: evaluated **only** at a natural Task boundary (zero `tool_call`s on the completed turn, empty steering queue, and zero pending background notices); fires when `post_turn_ratio` is set, context-size compaction is enabled, and the context has reached that share of the threshold. Steering or background notices arriving during rotation drain on the new shard so the Task continues without interruption.
 4. **Turn-count threshold (`reason: "turns"`)**: `sessionTurns >= max_session_turns` when `max_session_turns > 0`.
 5. **Custom `compaction` trigger hooks (`reason: "hook"`)**: consulted only when none of triggers 1–4 fired, `hooks.enabled` is not `false`, and the Session is not a child subagent (`subagentDepth === 0` and `session_meta.source !== "subagent"`, so resumed child Sessions are excluded too):
-   - Installed `compaction` script entries in `agent_state/hooks/<pkg>/hooks.json` execute as subprocesses via `runHookScript` under the Session's active [sandbox](./PRFC-0009-sandbox.md#reference-level-explanation) `SpawnConfiner` and manifest `timeout` (default `60s`; SDK embedders may also supply host callbacks via `SessionConfig.hooks.compaction`), receiving `{ hook: "compaction", session_id, trace_path, scratchpad_dir, phase: "turn_end" | "task_end", context_tokens, compaction_threshold, context_window, session_turns }`.
-   - Empty stdout, `{}`, or `{ decision: "skip" }` writes no Trace event. The first `{ decision: "compact", focus?, reason?, output? }` writes one `hook` event (`hook: "compaction"`, `decision: "compact"`) and triggers compaction with `reason: "hook"` and normalized `focus` (`<= 4,000` UTF-16 code units; ignored in `discard` mode). Any non-zero exit, invalid JSON, sandbox refusal, or timeout records a failed `hook` event and leaves the Session running.
-6. **`stop` hook `compact` composition (`reason: "hook"`)**: at Task end, `stop` hooks additionally receive `scratchpad_dir`, `context_tokens`, `compaction_threshold`, `context_window`, and `session_turns` on `stdin`, and `StopHookResult` accepts optional `compact?: boolean` and `compact_focus?: string`. When a `stop` hook returns `compact: true` with `sessionTurns >= 1` (and no user abort), the Session compacts after recording the `stop` hook events and **before** delivering any winning `continue` prompt into the rotated context.
+   - Installed `compaction` script entries in `agent_state/hooks/<pkg>/hooks.json` execute as subprocesses via `runHookScript` under the Session's active [sandbox](./PRFC-0009-sandbox.md#reference-level-explanation) `SpawnConfiner` and manifest `timeout` (SDK embedders may also supply host callbacks via `SessionConfig.hooks.compaction`), receiving on `stdin` which checkpoint they are asked at (a turn's end or a Task's), where the Trace and the scratchpad are, and how full the context is against its threshold and window.
+   - Empty stdout, `{}`, or `{ decision: "skip" }` writes no Trace event. The first `{ decision: "compact", focus?, reason?, output? }` writes one `hook` event (`hook: "compaction"`, `decision: "compact"`) and triggers compaction with `reason: "hook"` and normalized `focus` (bounded in length; ignored in `discard` mode). Any non-zero exit, invalid JSON, sandbox refusal, or timeout records a failed `hook` event and leaves the Session running.
+6. **`stop` hook `compact` composition (`reason: "hook"`)**: at Task end, `stop` hooks receive the same measures on `stdin`, and may answer with `compact` and a `compact_focus`. When a `stop` hook returns `compact: true` with `sessionTurns >= 1` (and no user abort), the Session compacts after recording the `stop` hook events and **before** delivering any winning `continue` prompt into the rotated context.
 7. **`discard` Task-boundary rule, zero-turn loop guard, and dual circuit breaker**:
    - Whenever resolved `mode` is `"discard"`, **every** trigger (including `turns`, queued `penguin session compact`, and `compaction` hooks) defers rotation until a natural Task boundary (zero tool calls, empty steering queue, and zero pending background notices) so an active Task is never wiped mid-loop.
    - Neither `compaction` hooks nor `stop` hook `compact: true` can trigger when `sessionTurns === 0` on the open shard, preventing back-to-back hook compaction loops.
-   - **AMSP closed-vocabulary justification**: Under [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation), `HookPayload.hook` adds `"compaction"`, `HookDecision` adds `"compact"`, `CompactionReason` adds `"hook"`, and `request_begin` adds optional `provider?: string`, `model_id?: string`, and `isolated?: true` for isolated auxiliary or overflow-retry compaction requests (persisting `request_begin(isolated: true)` before any Trace record of an isolated attempt's prompt so a mid-write crash never leaves an untagged prompt in pending input). Stateless renderers require `"hook"` on `compaction_begin` / `compaction_end` because neither `"context"`, `"turns"`, nor `"manual"` (which resets the breaker) applies, and `resumeTrace` requires `isolated: true` because an isolated retry on the active model shares its `(provider, model_id)` yet was never committed to the active client.
-   - **Dual circuit breaker (`max_consecutive_failures`, default `3`)**: Consecutive automatic (`"context"`, `"turns"`, or `"hook"`) **summarization** failures increment a summarize-failure counter (even when the rotation itself completes via a hand-off note); once `>= max_consecutive_failures`, automatic compactions skip LLM summarization in favor of deterministic pruning and hand-off until **summarization itself succeeds**, an accepted manual `/compact` starts, `session_update` switches models, or the resolved compaction policy changes. Independently, consecutive `compaction_end(status: "fatal")` opener failures increment a fatal-rotation counter that pauses automatic triggers in the current context and resets only on a **completed rotation (`compaction_end(status: "completed")`)**, an accepted manual `/compact` start, `session_update`, or a policy change.
+   - **AMSP closed-vocabulary justification**: Under [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation), `HookPayload.hook` adds `"compaction"`, `HookDecision` adds `"compact"`, `CompactionReason` adds `"hook"`, and `request_begin` adds optional `provider?: string`, `model_id?: string`, and `isolated?: true` for isolated auxiliary or overflow-retry compaction requests (persisting `request_begin(isolated: true)` before any Trace record of an isolated attempt's prompt so a mid-write crash never leaves an untagged prompt in pending input). Stateless renderers require `"hook"` on `compaction_begin` / `compaction_end` because neither `"context"`, `"turns"`, nor `"manual"` (which resets the breaker) applies, and `resumeTrace` requires `isolated: true` because an isolated retry on the active model shares its `(provider, model_id)` yet was never committed to the active client. `compaction_end` adds the `summarize_model` that wrote no summary and why: a model that is not configured is never sent a request, so no other record carries that fact.
+   - **Dual circuit breaker (`max_consecutive_failures`)**: Consecutive automatic (`"context"`, `"turns"`, or `"hook"`) **summarization** failures increment a summarize-failure counter (even when the rotation itself completes via a hand-off note); once `>= max_consecutive_failures`, automatic compactions skip LLM summarization in favor of deterministic pruning and hand-off until **summarization itself succeeds**, an accepted manual `/compact` starts, `session_update` switches models, or the resolved compaction policy changes. Independently, consecutive `compaction_end(status: "fatal")` opener failures increment a fatal-rotation counter that pauses automatic triggers in the current context and resets only on a **completed rotation (`compaction_end(status: "completed")`)**, an accepted manual `/compact` start, `session_update`, or a policy change.
 
 ### Fixed compaction pipeline, cache preservation, and Trace independence
 
-Engine-owned heuristics below (such as the `75%` post-pruning ceiling, `200`-token minimum output size, `5`-file / `25K`-token restoration caps, and `20%` overflow-trim step) are internal defaults that PenguinHarness may tune across releases without changing configuration schemas or Trace compatibility. When compaction runs on a closing context (`_001.jsonl`), its active turn sequence includes both any carried turns inherited when `_001.jsonl` opened and all committed live request spans on `_001.jsonl`:
+The engine's own measures — how far pruning must bring the context down, which outputs are worth pruning, how much state is restored, how much an overflow retry drops — are internal and may be tuned across releases without changing configuration schemas or Trace compatibility. When compaction runs on a closing context (`_001.jsonl`), its active turn sequence includes both any carried turns inherited when `_001.jsonl` opened and all committed live request spans on `_001.jsonl`:
 
 1. **Stage 1 — Upfront tail fitting (`retain_tokens`) and deterministic tool-output pruning (`prune_tool_outputs`)**:
    - Active history is grouped into complete tool-closed turns `T_k = (T_k.user_inputs, T_k.assistant, T_k.tool_outputs)` with 1-to-1 `tool_call` / `tool_call_output` pairing. When Stage 2 summarization will run, `retain_tokens > 0`, and the destination `LLMInterface` supports history seeding (`setHistory`), the engine **first** selects the newest whole turns `retained_tail` fitting within both `retain_tokens` and the target's post-compaction headroom budget so `retained_tail` is never pruned by Stage 1 or dropped after Stage 2 summarizes its complement `evicted_prefix` (leaving `retained_tail` empty whenever the destination client lacks `setHistory`, and evicting at least the oldest turn on manual `/compact` over short histories so `/compact` always makes progress).
-   - When `prune_tool_outputs.enabled` is `true` (default), the engine protects the newest `max(protect_recent_tokens, tokens(retained_tail))` (`protect_recent_tokens` default `40,000`) and replaces older `tool_call_output` bodies above the engine's minimum size (default `200` tokens) — plus earlier `read_file` outputs covered byte-for-byte within the same uninterrupted read-only span by a **later untruncated** `read_file` of the same canonical path — in memory with `[pruned tool output: <tool_name> <target_summary> (<chars> chars); see <trace_path>]` (and replaces older images outside the protected window with text notes when `strip_old_images` is `true`).
-   - **Zero-LLM skip rule**: On an automatic pressure trigger (`reason: "context"`, or `reason: "hook"` without a custom `focus`) in `mode: "summarize"` (excluding model switches), if context-size compaction is enabled (`active_trigger > 0`, taking `floor(compaction_threshold * post_turn_ratio)` for post-turn triggers and `compaction_threshold` otherwise), the destination client supports `setHistory`, and deterministic pruning brings the full projected context (`base_tokens + opening + pruned_turns + pending_inputs`) within the post-pruning hysteresis budget (default `<= floor(0.75 * active_trigger)` and `< window_ceiling`), the engine **skips Stage 2**, carries all pruned turns forward, and proceeds directly to Stage 3.
+   - When `prune_tool_outputs.enabled` is `true`, the engine protects the newest `max(protect_recent_tokens, tokens(retained_tail))` and replaces older `tool_call_output` bodies above the engine's minimum size — plus earlier `read_file` outputs covered byte-for-byte within the same uninterrupted read-only span by a **later untruncated** `read_file` of the same canonical path — in memory with `[pruned tool output: <tool_name> <target_summary> (<chars> chars); see <trace_path>]` (and replaces older images outside the protected window with text notes when `strip_old_images` is `true`).
+   - **Zero-LLM skip rule**: On an automatic pressure trigger (`reason: "context"`, or `reason: "hook"` without a custom `focus`) in `mode: "summarize"` (excluding model switches), if context-size compaction is enabled, the destination client supports `setHistory`, and deterministic pruning brings the full projected context — opening, pruned turns and pending input — well below the trigger that fired and inside the window, the engine **skips Stage 2**, carries all pruned turns forward, and proceeds directly to Stage 3.
 
 2. **Stage 2 — Summarization (`summarize_model`) and model-switch preservation**:
    - **Model switches**: An in-session model switch (`Session.switchModel`) closes the running context with an ordinary `manual` compaction that always summarizes on the outgoing model's warm prefix — even when the Agent policy is `mode: "discard"` — ignoring `summarize_model`, Stage 1's zero-LLM skip, and `retain_tokens`: the whole history is summarized, so no verbatim turn crosses to another model. A user stop keeps the outgoing model. When the outgoing model can no longer be reached (no longer configured, or its client cannot be built — it is then sent nothing), when no compaction is configured, or when summarization yields no summary, the switch opens the target's context with the deterministic `[model_switch_from]` hand-off naming the Session and the Trace file it leaves. `restore_state` and the opening are sized against the **validated target model's** threshold and usable window ceiling, and a switch whose mandatory pending payload cannot fit that ceiling is refused before anything is sent or recorded. Turns an earlier compaction kept verbatim, which a switch at zero completed turns holds over to the target, are kept as the target receives them, with foreign `fidelity` and reasoning stripped.
-   - **Same-model summarization**: When `summarize_model` is omitted, summarization runs in-band on the active client without mutating its committed history prefix (folding pending tool outputs ahead of the compaction prompt). When `summarize_model` is explicitly set, the engine looks up `{ provider, model_id }` in `.project_config.toml` `[[models]]` and runs single-shot summarization (`max_rounds: 0`) over `[prior_opening_if_any, ...pruned_evicted_prefix]` (preserving context from earlier shard openings across chained rotations) projected for the auxiliary model (foreign `fidelity` and reasoning stripped, `tool_call_id`s normalized, images folded to text notes for a text-only model) on an isolated client (`request_begin` stamped with `{ provider, model_id, isolated: true }` for cost attribution without emitting `session_update`); if the configured `summarize_model` is missing from `[[models]]`, lacks credentials, or fails, the engine logs and surfaces a warning and falls back to the Session's active model (or hand-off note if that also fails).
+   - **Same-model summarization**: When `summarize_model` is omitted, summarization runs in-band on the active client without mutating its committed history prefix (folding pending tool outputs ahead of the compaction prompt). When `summarize_model` is explicitly set, the engine looks up `{ provider, model_id }` in `.project_config.toml` `[[models]]` and runs single-shot summarization (`max_rounds: 0`) over `[prior_opening_if_any, ...pruned_evicted_prefix]` (preserving context from earlier shard openings across chained rotations) projected for the auxiliary model (foreign `fidelity` and reasoning stripped, `tool_call_id`s normalized, images folded to text notes for a text-only model) on an isolated client (`request_begin` stamped with `{ provider, model_id, isolated: true }` for cost attribution without emitting `session_update`); if the configured `summarize_model` is missing from `[[models]]`, lacks credentials, or fails, the engine falls back to the Session's active model (or hand-off note if that also fails), and `compaction_end` names the model and the reason, which the chat and the CLI show.
+   - **Requests apart from the conversation**: The `summarize_model` request and the overflow retry have a system prompt, a tool list and a start of their own. They therefore carry the turns without provider-bound reasoning and `fidelity`, even to the model that produced them: a provider may bind reasoning to exactly what preceded it.
    - **Overflow recovery and analysis stripping**: Only when a summarization attempt fails with provider evidence of prompt/context-length overflow (such as HTTP `413` or a context-length rejection after standard image-rejection retry, never on schema or parameter errors) does the engine retry boundedly on an isolated client (`isolated: true`) after dropping oldest whole turns from `evicted_prefix` before falling back to the hand-off note. Top-level `<analysis>…</analysis>` and `[analysis]…[/analysis]` blocks outside `[summary]…[/summary]` are stripped before extraction.
 
 3. **Stage 3 — Authorized, confined working-state restoration (`restore_state`)**:
@@ -306,7 +264,8 @@ Engine-owned heuristics below (such as the `75%` post-pruning ceiling, `200`-tok
      - `background_tasks`: snapshots live, directly addressable background `exec_command` processes and direct child `run_subagent` sessions.
 
 4. **Stage 4 — Target capacity bounding and durable Trace independence**:
-   - Let `window_ceiling` be `W` minus the [compaction reserve](./PRFC-0045-model-compaction-threshold.md#reference-level-explanation) when context-size compaction is enabled, or `W` minus the output safety margin and minimum output token floor when disabled (unbounded when disabled with no usable window), and let `target_ceiling` be `min(window_ceiling, active_trigger - 1)` when context-size compaction is enabled or `window_ceiling` when disabled. The projected first-request payload is bounded `<= target_ceiling` (aiming best-effort for the engine's soft post-compaction target when fixed base prompt plus user input permits), trimming optional `restore_state` sections first and summary/hand-off prose last (if post-closure input growth before Turn `1` ever forces trimming an already-selected carried turn, a bounded excerpt replaces it inside `[context_summary]`). Whenever non-evictable mandatory payload (`base_tokens + minimal_opening + user_input`) exceeds `active_trigger - 1` (for example on a low manual threshold, or on the automatic threshold's `256,000` cap over a window whose `window_ceiling` is larger) while still fitting `<= window_ceiling`, rotation proceeds within `window_ceiling` and arms a no-reclaim guard suppressing immediate Turn-1 re-triggering until a new request completes.
+   - The projected first request of the next context is bounded below the trigger, and below the window minus the [compaction reserve](./PRFC-0045-model-compaction-threshold.md#reference-level-explanation), trimming optional `restore_state` sections first and summary/hand-off prose last (if post-closure input growth before Turn `1` ever forces trimming an already-selected carried turn, a bounded excerpt replaces it inside `[context_summary]`). When what cannot be trimmed — the base prompt, a minimal opening and the user's input — is above the trigger already, the rotation still completes and arms a no-reclaim guard that suppresses an immediate re-trigger until a new request completes. That projection is an estimate, so it refuses nothing here: the request is sent. Only a model switch is refused on it, because the Session can stay on the model that holds the conversation.
+   - **Unanswered input**: The turn that answers a message is recorded with it, whatever failed attempts lay between. At a compaction, unanswered input goes to every model asked for the summary — `summarize_model`, the active model, and the overflow retry alike — and a summary then stands for it. When no summary was written, when verbatim turns stand between the two, or when that input is about to be sent, it is sent again behind the opening as it was written, and the opening names it, so that a restart at any point finds it.
    - **Durable closure commit, origin safety, and Trace format independence**:
      - Previously written records on `_001.jsonl` are never rewritten; inside `[compaction_begin .. compaction_end]`, any `isolated: true` compaction attempts (including their prompts and replies) contribute only `token_usage` and diagnostics and never enter active history or pending input if the span aborts before closing, and before `compaction_end(status: "completed")` commits, both the assembled `sender: "harness"` `[context_summary]` (or `[model_switch_from]`) opening and the exact selected carried `model_msg` turns (with materialized pruning placeholders) are recorded inside `_001.jsonl`'s closing compaction span so a restart or config edit while shard creation is deferred (`pendingTraceRotation`) recovers the exact opening and carried turns without losing turns excluded from the summary.
      - When `_002.jsonl` materializes atomically (temp-file write + rename on its first write), it records standard [AMSP](./PRFC-0018-amsp.md#reference-level-explanation) records: `session_meta`, opener events, the `[context_summary]` / `[model_switch_from]` opening, any carried `model_msg` turns (with pruned `tool_call_output` placeholders already materialized as plain text, placed right after the opening and before `_002.jsonl`'s first live `task_begin` or new turn input), and subsequent live turns. Carried turns are recorded exactly as the shard's model receives them — produced on that model, or, when a switch held them over, already stripped of foreign `fidelity` and reasoning — so a resume, even from a standalone shard, replays them as last sent; carried turns do not increment `_002.jsonl`'s `sessionTurns` (`0` until a live request completes on `_002.jsonl`) while remaining part of active history for any later `_002 -> _003` compaction.
@@ -319,14 +278,14 @@ Engine-owned heuristics below (such as the `75%` post-pruning ceiling, `200`-tok
   - Model pairs always pass `--summarize-provider <group> --summarize-model-id <id>` on `set` and `--provider <group> --model-id <id>` on `show` (never concatenated `<provider>/<id>`).
 
 - **`penguin session compact` and HTTP endpoints**:
-  - `penguin session compact [session_id] [--focus <text>] [--dry-run] [--project-id <id>] [--agent-id <id>] [--json] [--server <url>]`: resolves explicit `session_id`, else `PENGUIN_SESSION_ID`, else the Agent's latest Session.
-  - `POST /api/sessions/:sessionId/compact`: accepts `{ focus?: string, whenBusy?: "reject" | "queue" }` (`"reject"` default for Web App `/compact`, `"queue"` used by `penguin session compact`). When idle, enforces existing `compactability()` checks — returning `409` (`nothing_to_compact`, `already_compacted`, or `compaction_not_configured`) when unavailable, or `202 { sessionId, queued: false }` when started. When a Task is running and `whenBusy === "queue"`, returns `202 { sessionId, queued: true }` (replacing any earlier queued `focus`); if the running Task aborts or terminates before reaching a valid turn checkpoint, the queued compaction is cancelled cleanly rather than carrying into a later Task. Non-empty `focus` (`> 4,000` chars or on `mode: "discard"`) returns `400 invalid_request`.
+  - `penguin session compact` resolves an explicit `session_id`, else `PENGUIN_SESSION_ID`, else the Agent's latest Session.
+  - `POST /api/sessions/:sessionId/compact`: accepts `{ focus?: string, whenBusy?: "reject" | "queue" }` (`"reject"` default for Web App `/compact`, `"queue"` used by `penguin session compact`). When idle, enforces existing `compactability()` checks — returning `409` (`nothing_to_compact`, `already_compacted`, or `compaction_not_configured`) when unavailable, or `202 { sessionId, queued: false }` when started. When a Task is running and `whenBusy === "queue"`, returns `202 { sessionId, queued: true }` (replacing any earlier queued `focus`); if the running Task aborts or terminates before reaching a valid turn checkpoint, the queued compaction is cancelled cleanly rather than carrying into a later Task. A `focus` that is too long, or any on `mode: "discard"`, returns `400 invalid_request`.
   - `POST /api/sessions/:sessionId/compact/preview` (`penguin session compact --dry-run`): reads Project and Agent configs without write-back side effects, evaluates **both** the automatic checkpoint outcome and the manual `compact` plan (`[estimate]` where LLM summary output size is involved), executes installed `compaction` hook scripts (with `"dry_run": true` on `stdin` and zero Trace writes) **only** when the host provides a `read-only`, `closed-temp`, no-network [sandbox](./PRFC-0009-sandbox.md#reference-level-explanation) confinement profile (reporting `not_executed (read-only closed-temp sandbox unavailable)` otherwise, and listing `stop` hooks statically without running them), and returns `200 OK` with zero LLM calls and zero disk writes.
 
 ### Corner cases
 
 - **Child subagent Sessions**: Child Sessions (`subagentDepth > 0` or `session_meta.source === "subagent"`) inherit the resolved Project/Agent compaction policy for long tool loops, run zero hooks (`compaction` or `stop`) across live runs, resumes, and `--dry-run`, and keep their Traces isolated from parent `retain_tokens` and `prune_tool_outputs`.
-- **Refused ordinary requests (`error_code: "rejected"`)**: When a context with `>= 1` completed turn is refused after image-rejection retry (`< 3` refusal hand-offs in the run), if `prune_tool_outputs` is enabled and deterministic pruning shrinks the projected payload within the post-pruning window budget while reclaiming at least `reserve(W)` tokens, rotation preserves the pruned turns alongside the refusal hand-off note and authorized `restore_state` in zero LLM calls; otherwise it falls back to today's refusal hand-off note plus bounded `restore_state` (overriding `discard` so mid-Task refusal never wipes task context).
+- **Refused ordinary requests (`error_code: "rejected"`)**: When a context with `>= 1` completed turn is refused after image-rejection retry, within a bounded number of refusal hand-offs in one run, if `prune_tool_outputs` is enabled and deterministic pruning shrinks the projected payload within the window while reclaiming a useful share of it, rotation preserves the pruned turns alongside the refusal hand-off note and authorized `restore_state` in zero LLM calls; otherwise it falls back to today's refusal hand-off note plus bounded `restore_state` (overriding `discard` so mid-Task refusal never wipes task context). A refusal is the provider's word and no size estimate, so it hands off with `max_context_length: -1` too.
 - **Unauthorized, missing, symlinked, or secret files during `restore_state`**: Sessions under `deny-all` or `always-ask`, deleted files, directories, binary/non-UTF-8 files, symlinks or hardlinks failing atomic containment or matching `.project_config.toml` / `.vault.toml`, `.env*` files, and paths under `maskPaths` are skipped silently without failing compaction or `--dry-run`.
 
 ## Invariants
@@ -371,6 +330,22 @@ Loading user trigger scripts in-process or allowing hooks to fire at zero turns 
 Restoration skips unattended disk reads whenever interactive per-read approval is required or tool access is denied, verifies canonical containment and file identity through the confined file capability, and excludes `.project_config.toml`, `.vault.toml`, `agent_state`, and `.env*` files.
 
 Skipping approval checks, confinement, or secret exclusions during compaction would leak unauthorized host files or credentials into the Trace shard and upstream model prompt.
+
+### Unanswered input survives every compaction and restart
+
+> Whatever closes a context, and however the summary went, everything the user wrote that no completed reply has answered reaches the model once, inside the summary's request or as it was written, in this process and after a restart at any point.
+
+A stopped or failed request leaves its message only in what the next request will be sent; the record of an answered turn, the summary request, the next opening and the replay all take it from the same definition of [unanswered input](./PRFC-0046-configurable-compaction.md#guide-level-explanation).
+
+If one path dropped it, an instruction the user believes given would silently not be followed; if two carried it, the model would be told twice.
+
+### An estimate never ends a run
+
+> A token count that PenguinHarness estimated can bring a compaction forward but never ends a run: whether a request fits is the provider's decision.
+
+Estimates go wrong by script, by images, and by reasoning the provider counts differently, while the provider's refusal is exact and has a hand-off of its own.
+
+Refusing on an estimate would stop a Session on requests that would have been served.
 
 ## Drawbacks
 [drawbacks]: #drawbacks
@@ -418,7 +393,7 @@ Skipping approval checks, confinement, or secret exclusions during compaction wo
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-None.
+- **Reasoning of turns carried verbatim**: Some providers bind a turn's reasoning to exactly what preceded it and refuse it behind a new opening or pruned outputs; others require parts of it to come back with an open tool call. Whether carried turns drop their reasoning always, or by what the model's provider asks for, has to be settled before this RFC is stable.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
