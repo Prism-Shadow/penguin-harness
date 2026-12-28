@@ -215,7 +215,7 @@ type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask
 
 `"forbidden"` is never a host's answer. `Session.run` wraps the injected callback with the [Project command policy](/configuration#command-policy), so while that policy is switched on, a command a `deny` rule matches gets `"forbidden"` before the host is asked at all. A command an `ask` rule matches reaches the callback with a `reason`, `{ kind: "policy", rule }`: the host must not answer it by approval mode alone, and puts it to a person (the server does so under every mode but `deny-all`). The engine itself always calls with the call alone and never reads the context.
 
-The Session adds `permission` to every call, and `target` to an MCP call. Decide by `context.permission`, not by looking the tool's name up in the parent: a subagent has its own toolset, and the parent may have another tool of the same name.
+The Session adds `permission` to every call, and `target` to an MCP call. A call through `mcp_call` arrives under that name, with the permission and target of the tool it names. Decide by `context.permission`, not by looking the tool's name up in the parent: a subagent has its own toolset, and the parent may have another tool of the same name.
 
 The second argument is optional, so a callback written for the one-argument signature still compiles; it then decides an `ask` hit like any other call. A child Session forwards nothing extra: the callback it inherits is the parent's policy wrapper, and the child's reason, permission and target travel with the call through it.
 
@@ -281,6 +281,8 @@ interface EnvironmentConfig {
   confineSpawn?: () => SpawnConfiner | null; // sandbox confinement for everything spawned for the Session: command
                                             // subprocesses, stdio MCP Servers and the file tools' helper; re-read per
                                             // spawn, absent or null = everything spawns unconfined
+  mcpCatalogs?: McpCatalogStore;            // the host's memory of what on-demand MCP Servers offer, read and written by
+                                            // server name and identity; absent = each Session asks the Servers itself
 }
 
 // "strip" removes HTTP(S)_PROXY/ALL_PROXY (NO_PROXY kept); "inject" forces the explicit

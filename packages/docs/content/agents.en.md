@@ -265,9 +265,13 @@ MCP servers add external tools to the agent. Their tools are named `mcp__<name>_
    - **Auto (readOnlyHint)**: each tool is read-only if it declares the `readOnlyHint` annotation, and read & write otherwise.
    - **Read-only**: every tool of the server is treated as read-only.
    - **Read & write**: every tool of the server is treated as read & write.
-6. Optional: adjust **connectTimeoutMs** (connecting and discovering tools, 10000 by default), **timeoutMs** and **maxOutputLength**, which apply to every tool of the server.
-7. Optional: select **Test connection** to try the settings before you save. It reports the number of tools found and how long it took. An entry that reads a value from the vault (`${KEY}`, described below) is tested only as saved: while it is new or changed, the test fills nothing in and says to save it first.
-8. Select **Save**.
+6. Choose how the model gets at the tools:
+   - **Direct**, the default: every request carries the definitions of all the server's tools.
+   - **On demand**: the model sees the server's name and **Description**, and searches for a tool when it needs one. Choose it for a server with many tools; **Test connection** shows how much their definitions would add to every request. See [On-demand servers](/tools#on-demand-servers).
+7. Optional: to keep the agent to some of the server's tools, list them under **Only these tools**, or list the ones to leave out under **Not these tools**, one name per line.
+8. Optional: adjust **connectTimeoutMs** (connecting and discovering tools, 10000 by default), **timeoutMs** and **maxOutputLength**, which apply to every tool of the server.
+9. Optional: select **Test connection** to try the settings before you save. It reports the number of tools found and how long it took. An entry that reads a value from the vault (`${KEY}`, described below) is tested only as saved: while it is new or changed, the test fills nothing in and says to save it first.
+10. Select **Save**.
 
 > [!NOTE]
 > The permission level matters only in the read-only approval mode; the other approval modes ignore it. It does not restrict what the server can do: marking a server read-only only skips the confirmation that mode would ask for.
@@ -288,7 +292,7 @@ A row may also show an icon for a server that cannot connect yet. A conversation
 1. In the **MCP Servers** section, select **Test all** in the table's header.
 2. Select **Start test**.
 
-PenguinHarness connects to each server in turn and discovers its tools. Nothing is saved. Each row shows the number of tools and the time taken, or **Connection failed** with the reason. References to the vault are filled in first; a server whose keys the vault lacks fails with their names, without a connection attempt.
+PenguinHarness connects to each server in turn and discovers its tools. Nothing is saved. Each row shows the number of tools, about how many tokens their definitions take, and the time taken, or **Connection failed** with the reason. References to the vault are filled in first; a server whose keys the vault lacks fails with their names, without a connection attempt.
 
 ## Plugins tab
 
