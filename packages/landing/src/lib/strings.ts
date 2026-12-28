@@ -858,6 +858,9 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     architecture: {
       title: "代码架构",
       choose: "选一个组件，看它的代码在哪里",
+      component: "组件",
+      /** On a phone: no component chosen. */
+      all: "全部代码",
       bands: {
         entrances: "入口",
         server: "服务端",
@@ -885,9 +888,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       aside: "网站与工具",
       /** Behind a number, for who hears it. */
       lines: " 行",
+      /** Behind the lines of the chosen component, for the same reader. */
+      linesOf: (all: string) => ` 行，共 ${all} 行`,
       legend: "数字是代码行数，不含测试。上面的用下面的，不会反过来。",
+      uses: (name: string, uses: number, by: number) => `${name} 用到 ${uses} 个，被 ${by} 个用到`,
       made: (title: string, lines: string, boxes: number) =>
-        `${title}：${lines} 行，分在 ${boxes} 个方块里`,
+        `${title}：${lines} 行，分在 ${boxes} 处`,
     },
     /** The components, a row to each, and the three guides written for it. */
     components: {

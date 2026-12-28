@@ -845,10 +845,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     architecture: {
       title: "Code architecture",
       choose: "Choose a component to see where its code is",
+      component: "Component",
+      all: "All the code",
       bands: {
         entrances: "Ways in",
         server: "Server",
-        libraries: "Domain libraries",
+        libraries: "Libraries",
         engine: "Engine and protocols",
         data: "Data folder",
       },
@@ -868,10 +870,11 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       into: (band) => `into: ${band}`,
       aside: "Sites and tools",
       lines: " lines",
-      legend:
-        "Numbers are lines of code without tests. What is above uses what is below, never the reverse.",
+      linesOf: (all) => ` of ${all} lines`,
+      legend: "Lines of code, without tests. What is above uses what is below, never the reverse.",
+      uses: (name, uses, by) => `${name} uses ${uses}, and ${by} use it`,
       made: (title, lines, boxes) =>
-        `${title}: ${lines} lines in ${boxes} ${boxes === 1 ? "box" : "boxes"}`,
+        `${title}: ${lines} lines in ${boxes} ${boxes === 1 ? "place" : "places"}`,
     },
     components: {
       title: "Components and their guides",

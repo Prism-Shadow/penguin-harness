@@ -40,7 +40,7 @@ const TOOLCHAIN = "libraries/toolchain";
 
 export interface Architecture extends Record<Exclude<Band, "libraries">, Box[]> {
   libraries: Box[];
-  /** The sites and what the product is made with. A package no band knows stands here too. */
+  /** The sites and what the product is made with, and a package no band knows. The largest first. */
   aside: Box[];
   /** The largest first; those that are text alone have no size and come last. */
   plugins: Box[];
@@ -54,6 +54,8 @@ const boxOf = ({ id, name, note, size }: TreeEntry): Box => ({
   note,
   size,
 });
+
+const bySize = (a: Box, b: Box) => (b.size ?? 0) - (a.size ?? 0);
 
 export function readArchitecture(trees: readonly Tree[]): Architecture {
   const repository = trees.find(({ id }) => id === "repo")?.entries ?? [];
@@ -77,8 +79,8 @@ export function readArchitecture(trees: readonly Tree[]): Architecture {
     aside: [
       ...packages.filter(({ id }) => !placed.has(id)),
       ...libraries.filter(({ id }) => id === TOOLCHAIN),
-    ],
-    plugins: plugins.sort((a, b) => (b.size ?? 0) - (a.size ?? 0)),
+    ].sort(bySize),
+    plugins: plugins.sort(bySize),
     folders: new Map([
       ...under("packages", packages),
       ...under("library", libraries),
@@ -122,7 +124,7 @@ export function rowsByLayer(
   }
   const groups = [...layers.entries()]
     .sort(([a], [b]) => b - a)
-    .map(([, group]) => [...group].sort((a, b) => (b.size ?? 0) - (a.size ?? 0)));
+    .map(([, group]) => [...group].sort(bySize));
   /** The best way to lay the groups from `from` on into `rows` rows, by the sum of the squares. */
   const best = (from: number, rows: number): { cost: number; rows: Box[][] } => {
     if (rows === 1 || from >= groups.length - 1) {

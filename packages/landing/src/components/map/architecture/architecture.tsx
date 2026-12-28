@@ -20,7 +20,7 @@ import {
 } from "../../../lib/map/architecture";
 import type { Band, Box } from "../../../lib/map/architecture";
 import { loadIndex, world } from "../../../lib/map/data";
-import { features, groups } from "../../../lib/map/drawn";
+import { features, groups, wiring } from "../../../lib/map/drawn";
 import { grouped } from "../../../lib/map/wiring";
 import { S } from "../../../lib/strings";
 import { Arrow } from "../figure";
@@ -51,60 +51,76 @@ const boxes = [
 ];
 const drawn = new Set([...boxes.map(({ id }) => id), MMSP, ...THROUGH.map(({ id }) => id)]);
 const sizeOf = new Map(boxes.map(({ id, size }) => [id, size ?? 0]));
+const nameOf = new Map(boxes.map(({ id, name }) => [id, name]));
 const largest = Math.max(...sizeOf.values());
 
-/** What is told of the folder's own entries: the first level a reader meets on the disk. */
-const data = world.trees.find(({ id }) => id === "data");
+/** The way through the data folder to what an Agent is and what it did, and the server's tables. */
 const DATA = [
   "engine/disk/project",
+  "engine/disk/agent",
+  "engine/disk/agent-state",
+  "engine/disk/traces",
   "engine/disk/web-db",
-  "engine/disk/plugins",
-  "engine/disk/shared-app-data",
-  "engine/disk/machines",
 ];
+/** The box an entry of the data folder lies in, the nearest one above it. */
+const dataBoxOf = (id: string) => [id, ...wiring.above(id)].find((at) => DATA.includes(at));
+const COLUMNS = 5;
 const ROWS = 3;
 /** Plugins with less than this are texts, not code: they stand together on the last line. */
 const TEXT_ONLY = 100;
+/** A box with this share of a component's code is one of its homes, not a place it touches. */
+const HOME = 0.2;
 
 interface Light {
   /** Lines of the chosen component's code, by box; null while none is chosen. */
   lines: ReadonlyMap<string, number> | null;
+  /** All of them. */
+  all: number;
   /** What the box pointed at uses. */
   used: ReadonlySet<string>;
   pointed: string | null;
 }
-const LightContext = createContext<Light>({ lines: null, used: new Set(), pointed: null });
+const LightContext = createContext<Light>({
+  lines: null,
+  all: 0,
+  used: new Set(),
+  pointed: null,
+});
 
 /** What a box looks like in this light, and the lines to write on it. */
 function useLight(ids: readonly string[], size: number | undefined) {
-  const { lines, used, pointed } = useContext(LightContext);
+  const { lines, all, used, pointed } = useContext(LightContext);
   const own = ids.reduce((sum, id) => sum + (lines?.get(id) ?? 0), 0);
   const lit = ids.some((id) => lines?.has(id));
   return {
     own,
     shown: lit && own > 0 ? own : size,
-    state: lines === null ? undefined : lit ? "on" : "away",
+    state: lines === null ? undefined : !lit ? "away" : own > all * HOME ? "home" : "on",
     used: ids.some((id) => used.has(id)) ? "" : undefined,
     pointed: pointed !== null && ids.includes(pointed) ? "" : undefined,
   };
 }
 
-/** A folder of code, or what stands for one. `wide` boxes take the columns they are given. */
+/** A folder of code or of data, or what comes from outside the repository. */
 function Tile({
   id,
   name,
   note,
   size,
   span,
+  outside,
 }: {
   id: string;
   name: string;
   note?: string;
   size?: number;
+  /** So many columns, with the words on one line where it is the whole row. */
   span?: number;
+  outside?: boolean;
 }) {
   const { selected, toggle } = useMapState();
   const light = useLight([id], size);
+  const words = S.map.architecture;
   const part = (value: number) => `${(100 * value) / largest}%`;
   return (
     <button
@@ -114,7 +130,9 @@ function Tile({
       data-state={light.state}
       data-used={light.used}
       data-pointed={light.pointed}
-      data-outside={size === undefined ? "" : undefined}
+      data-outside={outside ? "" : undefined}
+      data-plain={size === undefined ? "" : undefined}
+      data-slab={span === COLUMNS ? "" : undefined}
       aria-pressed={selected === id}
       style={span === undefined ? undefined : ({ "--span": span } as CSSProperties)}
       onClick={() => toggle(id)}
@@ -123,7 +141,9 @@ function Tile({
       {light.shown !== undefined && (
         <span className="ar-size">
           {grouped(light.shown)}
-          <span className="sr-only">{S.map.architecture.lines}</span>
+          <span className="sr-only">
+            {light.own > 0 ? words.linesOf(grouped(size!)) : words.lines}
+          </span>
         </span>
       )}
       {note && <span className="ar-note">{note}</span>}
@@ -198,37 +218,35 @@ function Plugins() {
   const texts = code.plugins.filter(({ size }) => (size ?? 0) < TEXT_ONLY);
   return (
     <section className="ar-plugins" aria-labelledby="ar-plugins">
+      <h3 id="ar-plugins">
+        <button
+          type="button"
+          aria-pressed={selected === "extensions"}
+          onClick={() => toggle("extensions")}
+        >
+          {words.plugins}
+        </button>
+        <span className="ar-size">{code.plugins.length}</span>
+      </h3>
       {PLUGS.map(({ band, id }) => (
         <div key={band} className="ar-plug" data-into={band}>
           <Arrow to="left" />
           <button type="button" aria-pressed={selected === id} onClick={() => toggle(id)}>
-            <strong>{words.plugs[band]}</strong>
-            <span className="ar-note">{words.into(words.bands[band])}</span>
+            {words.plugs[band]}
+            <span>{words.into(words.bands[band])}</span>
           </button>
         </div>
       ))}
-      <div className="ar-list">
-        <h3 id="ar-plugins">
-          <button
-            type="button"
-            aria-pressed={selected === "extensions"}
-            onClick={() => toggle("extensions")}
-          >
-            {words.plugins}
-          </button>
-          <span className="ar-size">{code.plugins.length}</span>
-        </h3>
-        <ul>
-          {withCode.map(({ id, name, size }) => (
-            <Plugin key={id} ids={[id]} open={id} name={name} size={size} />
-          ))}
-          <Plugin
-            ids={texts.map(({ id }) => id)}
-            open="extensions/plugins"
-            name={words.texts(texts.length)}
-          />
-        </ul>
-      </div>
+      <ul>
+        {withCode.map(({ id, name, size }) => (
+          <Plugin key={id} ids={[id]} open={id} name={name} size={size} />
+        ))}
+        <Plugin
+          ids={texts.map(({ id }) => id)}
+          open="extensions/plugins"
+          name={words.texts(texts.length)}
+        />
+      </ul>
     </section>
   );
 }
@@ -247,7 +265,7 @@ function Choose({
   const title = (id: string) => nodes.get(id)?.title[locale] ?? id;
   return (
     <>
-      <div className="ar-choose" role="group" aria-label={words.choose}>
+      <div className="ar-choose" role="group" aria-label={words.component}>
         {groups.map((group) => (
           <div key={group.id} role="group" aria-label={title(group.id)}>
             {group.features.map(({ id }) => (
@@ -266,11 +284,11 @@ function Choose({
       </div>
       <select
         className="ar-select"
-        aria-label={words.choose}
+        aria-label={words.component}
         value={chosen ?? ""}
         onChange={(event) => onChoose(event.target.value || null)}
       >
-        <option value="">{words.choose}</option>
+        <option value="">{words.all}</option>
         {groups.map((group) => (
           <optgroup key={group.id} label={title(group.id)}>
             {group.features.map(({ id }) => (
@@ -336,8 +354,11 @@ export function ArchitectureDiagram() {
 
   const [pointed, setPointed] = useState<string | null>(null);
   const point = (event: PointerEvent | FocusEvent) => {
-    if ("pointerType" in event && event.pointerType === "touch") return;
-    const on = (event.target as Element).closest<HTMLElement>("[data-box]");
+    const target = event.target as Element;
+    // A tap opens a box and points at nothing.
+    if ("pointerType" in event ? event.pointerType === "touch" : !target.matches(":focus-visible"))
+      return;
+    const on = target.closest<HTMLElement>("[data-box]");
     setPointed(on?.dataset.box ?? null);
   };
   const light = useMemo((): Light => {
@@ -347,19 +368,32 @@ export function ArchitectureDiagram() {
       // A way in is part of the component that most of its library is for.
       for (const { id, library } of THROUGH)
         if ((lines.get(library) ?? 0) * 2 > sizeOf.get(library)!) lines.set(id, 0);
+      for (const entry of world.footprints[chosen]?.data ?? []) {
+        const box = dataBoxOf(entry);
+        if (box !== undefined) lines.set(box, 0);
+      }
     }
-    return { lines, pointed, used: (pointed !== null && uses.get(pointed)) || new Set() };
+    const all = chosen === null ? 0 : (world.footprints[chosen]?.lines ?? 0);
+    return { lines, all, pointed, used: (pointed !== null && uses.get(pointed)) || new Set() };
   }, [chosen, pointed, uses]);
 
   const text = (one: Text | undefined) => one?.[locale];
   const [core, ...rest] = code.engine;
   const own = chosen === null ? undefined : world.footprints[chosen];
+  const usedBy = [...uses.values()].filter((used) => pointed !== null && used.has(pointed)).length;
+  const named = pointed === null ? undefined : nameOf.get(pointed);
   const count = light.lines ? [...light.lines.values()].filter((lines) => lines > 0).length : 0;
   return (
     <LightContext.Provider value={light}>
       <div className="ar" onPointerOver={point} onPointerLeave={() => setPointed(null)}>
+        <p className="ar-lead" aria-live="polite">
+          {chosen !== null && own
+            ? words.made(nodes.get(chosen)?.title[locale] ?? chosen, grouped(own.lines), count)
+            : words.choose}
+        </p>
         <Choose chosen={chosen} onChoose={choose} />
         <div className="ar-picture" onFocus={point} onBlur={() => setPointed(null)}>
+          <Arrow to="down" className="ar-down" />
           <BandOf name="entrances">
             <div className="ar-row">
               {code.entrances.map((box) => (
@@ -371,6 +405,7 @@ export function ArchitectureDiagram() {
                   id={id}
                   name={text(nodes.get(id)?.title) ?? id}
                   note={words.notes[note]}
+                  outside
                 />
               ))}
             </div>
@@ -378,7 +413,7 @@ export function ArchitectureDiagram() {
           <BandOf name="server">
             <div className="ar-row">
               {code.server.map((box) => (
-                <CodeTile key={box.id} box={box} span={5} />
+                <CodeTile key={box.id} box={box} span={COLUMNS} />
               ))}
             </div>
           </BandOf>
@@ -402,20 +437,15 @@ export function ArchitectureDiagram() {
               {rest.map((box) => (
                 <CodeTile key={box.id} box={box} />
               ))}
-              <Tile id={MMSP} name="MMSP" note={words.notes.mmsp} />
+              <Tile id={MMSP} name="MMSP" note={words.notes.mmsp} outside />
             </div>
           </BandOf>
           <BandOf name="data">
-            <ul className="ar-row ar-data">
-              {DATA.flatMap((id) => data?.entries.find((entry) => entry.id === id) ?? []).map(
-                (entry) => (
-                  <li key={entry.id}>
-                    <strong>{entry.name}</strong>
-                    <span className="ar-note">{text(entry.note)}</span>
-                  </li>
-                ),
-              )}
-            </ul>
+            <div className="ar-row">
+              {DATA.flatMap((id) => wiring.entries.get(id) ?? []).map(({ id, name, note }) => (
+                <Tile key={id} id={id} name={name} note={text(note)} />
+              ))}
+            </div>
           </BandOf>
           <Plugins />
         </div>
@@ -426,10 +456,9 @@ export function ArchitectureDiagram() {
               <Plugin key={id} ids={[id]} open={id} name={name} size={size} />
             ))}
           </ul>
-          <p aria-live="polite">
-            {chosen !== null && own
-              ? words.made(nodes.get(chosen)?.title[locale] ?? chosen, grouped(own.lines), count)
-              : words.legend}
+          {/* What is pointed at is for the eye; the details of a box say the same in words. */}
+          <p aria-hidden={named !== undefined || undefined}>
+            {named === undefined ? words.legend : words.uses(named, light.used.size, usedBy)}
           </p>
         </div>
       </div>
