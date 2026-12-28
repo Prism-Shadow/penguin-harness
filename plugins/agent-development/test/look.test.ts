@@ -229,6 +229,49 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     expect(seen.out).toContain("Nothing found in the states it was seen in.");
   });
 
+  it("names what pushes the work out of the first view, and leaves a page that opens at it", async () => {
+    const row = (name: string) => `<li><b>${name}</b><br>Friday at ten</li>`;
+    const css = `ul{list-style:none;padding:0} li{padding:12px 0} header{padding:0}
+      .area{background:#174a43;color:#fff;height:300px;padding:20px} .area b{font-size:32px}
+      .two{display:grid;grid-template-columns:1fr 2fr;gap:24px} canvas{width:600px;height:300px}`;
+    const banner = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><section class="area"><b>Harbour</b><p>Friday at ten</p></section>
+         <ul>${["Harbour", "Station", "Old mill"].map(row).join("")}</ul>`,
+        css,
+      ),
+    ]);
+    expect(banner.out).toMatch(
+      /<section\.area> .*is 340 px high at 1280 × 800.*\[area-over-work\]/,
+    );
+    expect(banner.out).toMatch(/<section\.area> .*says “Harbour”.*\[said-twice\]/);
+    expect(banner.out).toMatch(
+      /first row, chart, field or text at 4\d\d px of 800.*\[work-starts-low\]/,
+    );
+    const cut = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><div class="two"><form><label>Place <input></label></form>
+         <div><p>Six rounds</p><canvas></canvas><canvas></canvas><canvas></canvas></div></div>`,
+        css,
+      ),
+    ]);
+    expect(cut.out).toMatch(/<canvas> .*is cut off by the lower edge at 1280 × 800.*\[chart-cut\]/);
+    expect(cut.out).toMatch(/<form> .*runs on below the edge.*\[half-empty\]/);
+    const sound = await look([
+      "--url",
+      page(
+        `<h1>Rounds</h1><p>Three to go</p><ul>${["Harbour", "Station", "Old mill"].map(row).join("")}</ul>`,
+        css,
+      ),
+    ]);
+    expect(sound.out).toMatch(
+      /First view at 1280 × 800: the work begins at 1\d\d px; whole rows seen: 3 of 3\./,
+    );
+    expect(sound.out).not.toMatch(/area-over-work|said-twice|work-starts-low|chart-cut|half-empty/);
+  });
+
   it("doesn't take a faint watermark for a text over another one", async () => {
     const body = `<div class="card" style="position:relative"><span style="position:absolute;top:4px;font-size:40px;opacity:0.06">DRAFT</span><p style="position:relative">Invoice for the harbour</p></div>`;
     const { out } = await look(["--url", page(`<h1>Stock</h1>${body}`, CARDS)]);

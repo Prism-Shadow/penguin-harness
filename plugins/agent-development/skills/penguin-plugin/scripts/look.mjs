@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { inflateSync } from "node:zlib";
 import { design } from "./look-design.mjs";
+import { firstView } from "./look-first-view.mjs";
 import { inPage } from "./look-in-page.mjs";
 
 const USAGE =
@@ -382,6 +383,13 @@ const designed = async (state, inFrame) => {
   judged.push({ state, looked, waiting, count: found.length });
   for (const { key, text, more } of found) add(state, key, text, more);
 };
+/** The lines about what is seen before anybody scrolls. */
+const views = [];
+const viewed = async (state, inFrame) => {
+  const { found, says } = await inFrame(`(${firstView})()`);
+  views.push(says);
+  for (const { key, text } of found) add(state, key, text);
+};
 /** One line per problem, however many sizes and elements of one kind show it. */
 const add = (state, key, text, more = 0) => {
   const kind = key.replace(/ “[^]*$/, "");
@@ -665,7 +673,16 @@ async function look() {
     if (state !== "low") await save(state === "narrow" ? "phone" : state, width, height);
     for (const { key, text } of await inFrame(`__look.layout(${JSON.stringify(state)})`))
       add(state, key, text);
-    if (state === "wide") await designed(state, inFrame);
+    if (state === "wide") {
+      await designed(state, inFrame);
+      // As most people open it: a laptop's window, not a large one.
+      await size(1280, 800);
+      await inFrame("__look.still()");
+      await viewed("1280 × 800", inFrame);
+      await size(width, height);
+      await inFrame("__look.still()");
+    }
+    if (state === "narrow") await viewed(state, inFrame);
     if (state === "narrow") {
       // The app's largest text size, set on the root as the app sets it.
       const root = "document.documentElement.style.fontSize";
@@ -876,6 +893,7 @@ try {
       `${i + 1}. [${[...states].join("; ")}] ${text}${others > 0 ? ` The same for ${others} more like it.` : ""} [${IDS[id] ?? id}]`,
     );
   });
+  for (const says of views) console.log(says);
   for (const { state, looked, waiting, count } of judged)
     console.log(
       waiting

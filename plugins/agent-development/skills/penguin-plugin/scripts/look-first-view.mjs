@@ -1,0 +1,184 @@
+// What a page shows before anybody scrolls: where the work begins (rows, a chart, fields), and what
+// stands above it. Runs in the page after look-in-page.mjs, whose helpers it takes, with the page at
+// the size somebody opens it in. It answers { found, says }: `says` is one line of figures, printed
+// also when nothing is wrong.
+export function firstView() {
+  const { style, shown, rgba, name, words } = window.__look.tools;
+  const [W, H] = [innerWidth, innerHeight];
+  const phone = W < 640;
+  // As it opens: a script that filled the page may have left it scrolled.
+  const moved = [...document.querySelectorAll("*")].filter((el) => el.scrollTop > 0);
+  const were = moved.map((el) => el.scrollTop);
+  for (const el of moved) el.scrollTop = 0;
+
+  const all = [...document.body.querySelectorAll("*")]
+    .slice(0, 6000)
+    .filter((el) => !el.closest("svg svg, [popover], [role=dialog], [role=menu]") && shown(el));
+  const box = (el) => el.getBoundingClientRect();
+  const floats = (el) => {
+    for (let e = el; e && e !== document.body; e = e.parentElement)
+      if (style(e).position === "fixed") return true;
+    return false;
+  };
+
+  /** Rows of one kind: what an app is mostly opened for. */
+  const lists = [];
+  const ROW = "li, tr, [role=listitem], [data-slot=item]";
+  for (const list of new Set(all.map((el) => el.parentElement))) {
+    if (!list || list.closest("svg, form, [role=toolbar], [role=group], [role=tablist]")) continue;
+    const rows = [...list.children].filter((e) => {
+      const b = box(e);
+      // The way through an app is a list too, but its rows are one line high.
+      const least = list.closest("nav") ? 44 : 32;
+      return shown(e) && b.height >= least && b.width >= 160 && words(e);
+    });
+    const kinds = Map.groupBy(rows, (e) => `${e.tagName}|${Math.round(box(e).width)}`);
+    const [same = []] = [...kinds.values()].toSorted((a, b) => b.length - a.length);
+    if (same.length < 3) continue;
+    // Three sections of a page are as wide as each other too, but they are no rows.
+    if (!same.some((e) => e.matches(ROW) || e.querySelector("[data-slot=item]"))) continue;
+    if (same.filter((e) => e.querySelector("h1, h2")).length > 1) continue;
+    lists.push({ el: list, rows: same.map(box), first: same[0] });
+  }
+  const charts = all.filter((el) => {
+    const b = box(el);
+    return (
+      el.matches("svg.recharts-surface, canvas, [data-slot=chart]") &&
+      b.width >= 200 &&
+      b.height >= 120
+    );
+  });
+  const fields = all.filter(
+    (el) =>
+      el.matches(
+        "input:not([type=hidden], [type=search], [type=checkbox], [type=radio]), textarea, [contenteditable=true]",
+      ) && !el.closest("[role=search], [data-slot*=search]"),
+  );
+  /** Something to read: an answer, a letter. Its heading isn't it. */
+  const texts = all.filter((el) => {
+    const size = parseFloat(style(el).fontSize);
+    const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim());
+    return own.join("").length >= 40 && size >= 14 && size <= 20 && !el.closest("h1, h2, h3");
+  });
+  const tops = [
+    ...lists.map(({ rows }) => rows[0].top),
+    ...[...charts, ...fields, ...texts].map((el) => box(el).top),
+  ].filter((top) => top >= 0);
+  const found = [];
+  const add = (id, el, text) =>
+    found.push({ key: `${id} ${name(el)}`, text: `${name(el)} ${text}` });
+
+  // An area with a color of its own, over the work and with none of it inside.
+  const colored = ([r, g, b, a]) =>
+    a > 0.9 && (Math.max(r, g, b) - Math.min(r, g, b) >= 24 || Math.max(r, g, b) < 90);
+  const areas = all.filter((el) => {
+    const b = box(el);
+    return (
+      !el.closest("svg, button, a") &&
+      !floats(el) &&
+      b.top < H &&
+      b.height >= 100 &&
+      b.width >= W * (phone ? 0.7 : 0.35) &&
+      b.width * b.height < W * H * 0.9 &&
+      colored(rgba(style(el).backgroundColor))
+    );
+  });
+  const most = phone ? 230 : 210;
+  for (const el of areas) {
+    if (areas.some((other) => other !== el && other.contains(el))) continue;
+    const b = box(el);
+    const holds = (e) => el.contains(e);
+    const works = lists.some((l) => holds(l.el)) || charts.some(holds) || fields.some(holds);
+    // A text to read is work too: a letter, an answer.
+    if (b.height > most && !works && (el.innerText ?? "").length < 260)
+      add(
+        "area-over-work",
+        el,
+        `has a color of its own and is ${Math.round(b.height)} px high at ${W} × ${H}, with nothing in it to work with. It pushes down what people came for: ${most} px at most. Say its facts in one line, leave out what the rows say again, or put a part of the work into it: the chart, the steps, the entry.`,
+      );
+    const [loud] = [...el.querySelectorAll("*")]
+      .filter((e) => e.children.length === 0 && shown(e) && words(e).length > 2)
+      .toSorted((x, y) => parseFloat(style(y).fontSize) - parseFloat(style(x).fontSize));
+    const said = loud?.innerText?.trim();
+    const again =
+      said &&
+      lists.some(
+        ({ rows: [row], first }) =>
+          row.top >= b.bottom - 2 &&
+          row.left < b.right &&
+          row.right > b.left &&
+          (first.innerText ?? "").includes(said),
+      );
+    if (again)
+      add(
+        "said-twice",
+        el,
+        `says “${said.slice(0, 24)}”, and the first row under it says it again. Once is enough: draw that row larger as the first of the list, and leave out the area above it.`,
+      );
+  }
+
+  const start = tops.length ? Math.round(Math.min(...tops)) : null;
+  const late = Math.round(H * (phone ? 0.5 : 0.42));
+  if (start !== null && start > late)
+    add(
+      "work-starts-low",
+      document.body,
+      `shows its first row, chart, field or text at ${start} px of ${H} at a width of ${W}: ${late} at most. Put what stands above beside it, make it one line, or let it go.`,
+    );
+  const cut =
+    !phone && charts.find((el) => box(el).top < H - 40 && box(el).bottom > H + 8 && !floats(el));
+  if (cut)
+    add(
+      "chart-cut",
+      cut,
+      `is cut off by the lower edge at ${W} × ${H}: it ends at ${Math.round(box(cut).bottom)} px. A chart is read whole: make it lower, or put it beside what stands above it.`,
+    );
+  // One column that ends early, beside one that runs on below the edge.
+  const ends = (el) =>
+    Math.max(
+      ...[...el.querySelectorAll("*")]
+        .filter((e) => (e.children.length === 0 || e.matches("svg, button")) && shown(e))
+        .map((e) => box(e).bottom),
+      0,
+    );
+  const short =
+    !phone &&
+    all
+      .filter((el) => el.children.length === 2 && box(el).width >= W * 0.6)
+      .flatMap((el) => {
+        const [one, two] = [...el.children].map((e) => ({ e, b: box(e), end: ends(e) }));
+        if (Math.abs(one.b.top - two.b.top) > 60 || Math.min(one.b.width, two.b.width) < W * 0.2)
+          return [];
+        const [early, late] = [one, two].toSorted((x, y) => x.end - y.end);
+        return early.b.left !== late.b.left && early.end < H * 0.6 && late.end > H + 40
+          ? [early]
+          : [];
+      })[0];
+  if (short)
+    add(
+      "half-empty",
+      short.e,
+      `ends at ${Math.round(short.end)} px, and what stands beside it runs on below the edge at ${W} × ${H}: that side of the window is empty. Put the next useful thing under it, such as what was entered last, or give its room to the other.`,
+    );
+  for (const { el } of lists) {
+    const drawings = [...el.children]
+      .map((row) => [...row.querySelectorAll("svg")].find((e) => box(e).width >= 36))
+      .filter(Boolean);
+    if (drawings.length >= 3 && new Set(drawings.map((e) => e.innerHTML)).size === 1)
+      add(
+        "same-picture",
+        drawings[0],
+        `is the same picture on ${drawings.length} rows, so it tells nothing apart. Draw it from what differs, or leave it out and give its room to the words.`,
+      );
+  }
+  const seen = lists
+    .filter(({ rows }) => rows[0].top < H)
+    .map(({ rows }) => `${rows.filter((b) => b.bottom <= H + 1).length} of ${rows.length}`);
+  moved.forEach((el, i) => (el.scrollTop = were[i]));
+  const begins =
+    start === null ? "no row, chart, field or text in it" : `the work begins at ${start} px`;
+  return {
+    found,
+    says: `First view at ${W} × ${H}: ${begins}${seen.length ? `; whole rows seen: ${seen.join(", ")}` : ""}.`,
+  };
+}
