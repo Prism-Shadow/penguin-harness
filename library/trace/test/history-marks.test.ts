@@ -17,6 +17,8 @@
  * - Given a file rewritten, cut short, put back from a copy, or edited by hand so that its size
  *   and its modification time stay the same, before a read or in the middle of one, no page shows
  *   what was there before; a file written a moment ago is never taken for unchanged.
+ * - Given the database of a 0.2.23 server that a hot update has migrated, a long conversation opens,
+ *   and its marks are kept.
  */
 import { renameSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -42,6 +44,8 @@ import {
 import { buildModelSwitchMessage } from "@prismshadow/amsp/markers";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { migrate } from "@prismshadow/penguin-library-db/migrations";
+import { open0223 } from "../../db/test/db-migrations-fixtures.js";
 import { addToolRun, decodeCursor, mergedIntervalMs } from "../src/message-window.js";
 import type { ToolRun } from "../src/message-window.js";
 import { TraceIndexService } from "../src/trace-index.js";
@@ -389,6 +393,17 @@ describe("marks and files that change", () => {
     const page = await marked.readMessagesPage(P, A, S, tail);
     expect(page).toEqual(await whole.readMessagesPage(P, A, S, tail));
     await walks();
+  });
+
+  it("opens after a hot update of a 0.2.23 server, and keeps its marks", async () => {
+    const db = open0223();
+    migrate(db, { swapPath: true });
+    h.close();
+    h = makeTraceHarness(root, { db });
+    marked = service(2000);
+    await write(S, 1, [meta(S), ...conversation(dice(22), 12, [])]);
+    await walks();
+    expect(marks()).toBeGreaterThan(3);
   });
 
   it("knows a file by its stamp only once it has been still for a while", async () => {

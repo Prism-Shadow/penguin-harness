@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
+import { openDatabase } from "../src/database.js";
 import { MIGRATIONS, appliedMigrations, migrate, rollbackTo } from "../src/migrations/index.js";
 import {
   columns,
@@ -13,6 +14,7 @@ import {
   namesAfter,
   open024,
   open029,
+  open0223,
   openChannels,
   openDeskNotices,
   openFresh,
@@ -64,6 +66,22 @@ describe("0.2.4 → current", () => {
       expect(db.prepare("SELECT user_id FROM users").all()).toEqual([{ user_id: "admin" }]);
     } finally {
       db.close();
+    }
+  });
+});
+
+// Given a running 0.2.23 server, a pushed platform has only the migrations to bring its database to
+// the current shape: what SCHEMA_SQL and openDatabase add reaches it with the next start.
+describe("0.2.23 → current, by a hot update", () => {
+  it("has every table, column and index a new database has, before any restart", () => {
+    const old = open0223();
+    const fresh = openDatabase(":memory:");
+    try {
+      migrate(old, { swapPath: true });
+      expect(JSON.parse(shape(old))).toEqual(JSON.parse(shape(fresh)));
+    } finally {
+      old.close();
+      fresh.close();
     }
   });
 });
@@ -316,6 +334,7 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -386,6 +405,7 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -450,6 +470,7 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -517,6 +538,7 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -572,6 +594,7 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -624,6 +647,7 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -693,6 +717,7 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
         { session_id: "s1", purpose: null },
@@ -742,6 +767,7 @@ describe("a usage table from before the modality split: 2026-12-09-usage-records
       insertUsage(db);
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       expect(db.prepare("SELECT session_id, modalities FROM usage_records").all()).toEqual([
         { session_id: "s1", modalities: null },
@@ -787,6 +813,7 @@ describe("a database from before the module requests: 2026-11-19-plugin-module-r
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -843,6 +870,7 @@ describe("a database from before the preinstall record: 2026-11-19-plugin-module
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       const record = db.prepare(
         "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
@@ -895,6 +923,7 @@ describe("a database from before the project data migrations record: 2026-11-26-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       const begin = db.prepare(
         "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",
@@ -956,6 +985,7 @@ describe("a database from before platform off-peak schedules: 2026-12-14-model-o
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-29-trace-files-marks",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
