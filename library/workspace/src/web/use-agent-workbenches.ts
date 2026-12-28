@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   getWorkbenches,
   runningWorkbenches,
   WORKBENCH_UPDATED_EVENT,
+  type WorkbenchUpdatedDetail,
   failureNode,
   useSafeMode,
 } from "@prismshadow/penguin-web/internal";
@@ -15,41 +16,52 @@ export function useAgentWorkbenches(
   const safe = useSafeMode();
   // Don't hand a file to the previous Agent while this one's list is loading.
   const scope = JSON.stringify([projectId, agentId, machineId, safe]);
-  const [result, setResult] = useState<{
+  type Snapshot = {
     scope: string;
     rows: ReturnType<typeof runningWorkbenches>;
     failure?: ReactNode;
-  }>();
+  };
+  const [result, setResult] = useState<Snapshot>();
+  const latest = useRef<Promise<Snapshot> | null>(null);
   useEffect(() => {
     if (!projectId || !agentId || safe) {
       setResult(undefined);
       return;
     }
-    let current = 0;
-    let live = true;
-    const load = async () => {
-      const request = ++current;
-      try {
-        const list = await getWorkbenches(projectId, agentId, machineId);
-        if (live && request === current) {
-          setResult({ scope, rows: runningWorkbenches(list) });
-        }
-      } catch (err) {
-        if (live && request === current) {
-          setResult({
-            scope,
-            rows: [],
-            failure: failureNode(err, { what: "workbenches could not be read" }),
-          });
-        }
-      }
+    const load = () => {
+      const request = getWorkbenches(projectId, agentId, machineId).then(
+        (list) => ({ scope, rows: runningWorkbenches(list) }),
+        (err) => ({
+          scope,
+          rows: [],
+          failure: failureNode(err, { what: "workbenches could not be read" }),
+        }),
+      );
+      latest.current = request;
+      void request.then((next) => {
+        if (request === latest.current) setResult(next);
+      });
     };
-    void load();
-    window.addEventListener(WORKBENCH_UPDATED_EVENT, load);
+    const updated = (event: Event) => {
+      const info = (event as CustomEvent<WorkbenchUpdatedDetail>).detail;
+      if (info?.projectId !== projectId || info.agentId !== agentId) return;
+      if ((info.machineId ?? null) === machineId) load();
+    };
+    load();
+    window.addEventListener(WORKBENCH_UPDATED_EVENT, updated);
     return () => {
-      live = false;
-      window.removeEventListener(WORKBENCH_UPDATED_EVENT, load);
+      latest.current = null;
+      window.removeEventListener(WORKBENCH_UPDATED_EVENT, updated);
     };
   }, [agentId, machineId, projectId, safe, scope]);
-  return result?.scope === scope ? result : { rows: safe ? [] : null, failure: null };
+
+  // A click can precede the first answer. Share the in-flight read, but never give that
+  // click to a workbench installed while it was waiting.
+  const atSelection = useCallback(async () => {
+    const request = latest.current;
+    const list = await request;
+    return request === latest.current && list ? list.rows : [];
+  }, []);
+  const current = result?.scope === scope ? result : { rows: safe ? [] : null, failure: null };
+  return { ...current, atSelection };
 }

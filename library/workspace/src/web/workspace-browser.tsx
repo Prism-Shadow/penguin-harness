@@ -235,8 +235,8 @@ interface Preview {
   path: string;
   name: string;
   kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "handler";
-  /** The page chosen on this click. Null only while the first list is in flight. */
-  handlerId?: string | null;
+  /** Only the page chosen on this click may render the file. */
+  handlerId?: string;
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -507,12 +507,15 @@ export function WorkspaceBrowser({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
   const owner = scope.kind === "session" ? fileAgent : undefined;
-  const { rows: apps } = useAgentWorkbenches(owner?.projectId, owner?.agentId, files.machineId);
-  const awaitingApps = owner !== undefined && apps === null;
+  const { rows: apps, atSelection } = useAgentWorkbenches(
+    owner?.projectId,
+    owner?.agentId,
+    files.machineId,
+  );
   const handlerFor = useCallback(
-    (name: string) => {
-      if (!apps || !name.includes(".")) return;
-      const matches = workbenchTabsOf(apps, files.machineId, extOf(name)).filter((t) => !t.error);
+    (name: string, rows = apps) => {
+      if (!rows || !name.includes(".")) return;
+      const matches = workbenchTabsOf(rows, files.machineId, extOf(name)).filter((t) => !t.error);
       // Never send a file to an arbitrary app when more than one claims it.
       return matches.length === 1 ? matches[0] : undefined;
     },
@@ -835,21 +838,18 @@ export function WorkspaceBrowser({
         setSourceError(null);
         // Only a new selection can hand a file to a page. The page reads it once itself;
         // a pending edit still gets the original contents and version.
-        const tab = handlerFor(name);
         if (
-          (tab || (awaitingApps && name.includes("."))) &&
+          name.includes(".") &&
           !unsavedDrafts.has(draftKey(key, filePath)) &&
           editOnOpen.current !== filePath
         ) {
-          if (reachRef.current.reading === null)
-            present({
-              path: filePath,
-              name,
-              kind: "handler",
-              nonce,
-              handlerId: tab?.tabId ?? null,
-            });
-          return;
+          const tab = handlerFor(name, await atSelection());
+          if (nonce !== previewSeq || scopeKeyRef.current !== key) return;
+          if (tab) {
+            if (reachRef.current.reading === null)
+              present({ path: filePath, name, kind: "handler", nonce, handlerId: tab.tabId });
+            return;
+          }
         }
       }
       // Served from the machine by URL, with nothing read here first: out of reach, there is
@@ -933,22 +933,17 @@ export function WorkspaceBrowser({
         if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
       }
     },
-    [scopeKey, files, handlerFor, awaitingApps],
+    [scopeKey, files, handlerFor, atSelection],
   );
 
-  // A Files link can arrive before the first list does. Resolve that click once. Losing a
-  // selected page ends its preview; a later install or re-enable must not reopen the file.
+  // Original, or losing the selected page, ends its preview. Installing another handler
+  // or re-enabling this one does not hand over the file again.
   useEffect(() => {
-    if (
-      preview?.kind === "handler" &&
-      preview.path === selectedPath &&
-      !awaitingApps &&
-      !filePage
-    ) {
+    if (preview?.kind === "handler" && preview.path === selectedPath && !filePage) {
       setPreview(null);
-      void previewPath(preview.path, { native: preview.handlerId !== null });
+      void previewPath(preview.path, { native: true });
     }
-  }, [preview, selectedPath, awaitingApps, filePage, previewPath]);
+  }, [preview, selectedPath, filePage, previewPath]);
 
   // Lazy source fetch for isolated HTML previews: previewPath mounted the iframe without
   // downloading the text, so the first switch to the Source view fetches it here (as does
