@@ -10,7 +10,7 @@ Write `<Workspace>/<name>/DESIGN.md`, about thirty lines, in this order. Decide,
 2. **What the page works out for them.** Five small things that the records already hold and that people would otherwise count, compare or remember: how many stand behind each filter, how many are left, how long until or since, the largest, the usual value already filled in, the same again. Pick those that this person would miss. They make an app feel finished; decoration doesn't.
 3. **What it is like.** Name three real things from this trade: a thing on its wall, in its drawer, in its hand. Take the one that would be wrong for any other app. From it come the order of the page, the shape of one record, and the app's name. Take its order and proportions, not its material: no paper grain, no leather, no tape.
 4. **The first view, drawn with characters**, once at 1280 × 800 and once at 390 × 780, with real words from real records and the text size at each. What people come for begins in the upper third.
-5. **The look.** One area with a color of its own (its hex for light and for dark), the face for names and figures (`font-serif` or the app's own), and what is drawn, from which fields of the record.
+5. **The look.** One area with a color of its own (its hex for light and for dark), the face for names (`font-serif` or the app's own), and what is drawn, from which fields of the record.
 6. **What somebody remembers** an hour later. One sentence. If it would fit an app for something else, go back to 3.
 
 ## Work in sight
@@ -28,11 +28,11 @@ People choose an app by what they can do and see on its first view, before they 
 
 Everything that is no control is yours: areas, fills, large type, drawings. Classes and SVG are enough.
 
-**Size.** One thing on the page is really large: the name of what is open, or the figure people came for, `text-4xl` or `text-5xl`, on a phone `text-3xl`. Names in a list are `text-lg font-medium` or larger, never the size of the line under them. Three sizes far apart are better than six close together.
+**Size.** One thing on the page is really large: the name of what is open, or the figure people came for, `text-4xl` or `text-5xl`, on a phone `text-3xl`. Names may be `font-serif`; large figures look steadier in the app's own face, `font-semibold tabular-nums`. Names in a list are `text-lg font-medium` or larger, never the size of the line under them. Three sizes far apart are better than six close together.
 
 **Grounds.** The page is one; `bg-surface` lies lower (a side column, a tray of facts); one area has its own color. A pale one: `bg-[#f3e3c3] dark:bg-[#3b2f1b]`. A deep one: `<section className="dark bg-[#20303c] text-foreground">`; with `dark` on it the kit's controls inside turn light by themselves. Round it with `rounded-2xl`, and leave out border and shadow. A card inside a card is one too many.
 
-**The mark in front of a record.** Put there what people look for, as a block of its own: a figure, a day, a letter, a small drawing. `flex size-14 shrink-0 flex-col items-center justify-center rounded-xl bg-surface font-serif text-2xl leading-none`. The same icon in front of every row says nothing.
+**The mark in front of a record.** Put there what people look for, as a block of its own: a figure, a day, a letter, a small drawing. `flex size-14 shrink-0 flex-col items-center justify-center rounded-xl bg-surface text-2xl font-semibold tabular-nums leading-none`. The same icon in front of every row says nothing.
 
 **A drawing made from the record.** Not one picture for the app, but a component in `ui/art.tsx` that takes the record and draws it, so that each looks different: small in the list, larger where the record is open. `compositions/list-and-detail.tsx` and `compositions/lead.tsx` each hold one.
 
@@ -43,7 +43,7 @@ Everything that is no control is yours: areas, fills, large type, drawings. Clas
 - A `Button`, a `SidebarMenuButton` and a media slot make every SVG in them as small as an icon. Put the drawing straight into the `Item`, before its `ItemContent`: `<Item selected={…}><Drawing className="size-14 shrink-0 rounded-lg" />…`.
 - Look at it alone at 64 pixels: is it still that thing? If the subject has no picture, let the figures draw: a bar for each day, a dot for each record, a ring that fills.
 
-**Room.** The idea serves the work. At 1280 the colored area or the picture takes a quarter of the height, a third at most; on a phone less, so that the first records are seen under it. Where the list is the work, at least five records show at 1280. The width is used: facts stand beside the thing, not in one thin column with half the window empty.
+**Room.** The idea serves the work. At 1280 the colored area or the picture takes a quarter of the height, a third at most; on a phone at most 240 px with its longest name in it (drop what the rows say again, put the picture beside the name), so that the first two records are seen under it. Where the list is the work, at least five records show at 1280. The width is used: facts stand beside the thing, not in one thin column with half the window empty.
 
 **The moment of work.** Think of the minute in which the app is really used: hands wet, on the phone, in a shop, at the end of a month. If the normal page is wrong for that minute, give it a view of its own: one thing, very large, one button.
 

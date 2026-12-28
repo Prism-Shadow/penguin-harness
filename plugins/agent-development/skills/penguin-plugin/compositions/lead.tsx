@@ -114,7 +114,7 @@ export function Lead({ reading, failed, again }: Props) {
       <div className="flex items-end justify-between gap-4">
         <div className="min-w-0 flex-1 p-5 sm:p-7">
           <h2 className="text-base">{t.now}</h2>
-          <p className="font-serif text-5xl leading-tight sm:text-7xl sm:leading-tight">
+          <p className="text-5xl leading-tight font-semibold tabular-nums sm:text-7xl sm:leading-tight">
             {reading.now.toFixed(1)}
             <span className="text-2xl"> kW</span>
           </p>

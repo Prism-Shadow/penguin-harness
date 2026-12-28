@@ -230,7 +230,7 @@ export function LoanList({ loans, failed, again, take, remove }: Props) {
                 <span
                   className={`flex size-14 shrink-0 flex-col items-center justify-center rounded-xl ${late ? "bg-warning/15 text-warning-ink" : "bg-surface"}`}
                 >
-                  <span className="font-serif text-2xl leading-none">
+                  <span className="text-2xl leading-none font-semibold tabular-nums">
                     {daysBetween(loan.since, loan.back ?? today())}
                   </span>
                   <span className="text-xs">{t.days}</span>
