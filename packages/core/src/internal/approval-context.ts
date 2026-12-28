@@ -1,9 +1,6 @@
 /** Tells the Human boundary what a call is, from the toolset of the Session that makes it. */
 import type { ToolCallPayload } from "@prismshadow/amsp/records";
-import type { ApprovalContext, ApproveFn } from "../interfaces/index.js";
-
-/** What the toolset says about a call: its permission level and, for an MCP tool, its target. */
-export type CallFacts = Pick<ApprovalContext, "permission" | "target">;
+import type { ApproveFn, ToolCallFacts } from "../interfaces/index.js";
 
 /**
  * `approve` with the facts of every call in its context. A child Session's call arrives with
@@ -12,11 +9,13 @@ export type CallFacts = Pick<ApprovalContext, "permission" | "target">;
  */
 export function withCallFacts(
   approve: ApproveFn,
-  factsOf: (call: ToolCallPayload) => CallFacts,
+  factsOf: (call: ToolCallPayload) => ToolCallFacts | Promise<ToolCallFacts>,
 ): ApproveFn {
-  return (toolCall, context) =>
+  return async (toolCall, context) =>
     approve(
       toolCall,
-      context?.permission !== undefined ? context : { ...context, ...factsOf(toolCall.payload) },
+      context?.permission !== undefined
+        ? context
+        : { ...context, ...(await factsOf(toolCall.payload)) },
     );
 }

@@ -2051,7 +2051,7 @@ export const en: Strings = {
     accountTitle: (server: string): string => `Sign-in to ${server}`,
     sharedIdentity:
       "Everyone who uses this agent acts on the server with the account that is signed in.",
-    accessEnded: "The sign-in service no longer accepts the earlier sign-in.",
+    accessEnded: "The earlier access has expired, or the sign-in service no longer accepts it.",
     approveAt: "Approve on",
     chosenByServer: "The MCP server chose this address. Cancel if you don't know it.",
     approvedAt: "Approved on",
@@ -2076,6 +2076,8 @@ export const en: Strings = {
     expired: "This sign-in has expired or was already used. Start again.",
     done: (server: string): string =>
       `Signed in. New conversations can use ${server} now, a running one after its context is next compacted.`,
+    doneOnDemand: (server: string): string =>
+      `Signed in. Every conversation can use ${server} now, a running one from its next call.`,
     signedOut: (server: string): string => `Signed out of ${server}`,
     testSignIn: "This server needs a sign-in. Use Sign in next to it in the list.",
     testSaveThenSignIn: "This server needs a sign-in. Save it, then use Sign in in the list.",
@@ -2320,14 +2322,13 @@ export const en: Strings = {
       "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
     mcpDesc:
-      "Connect external MCP Servers: their tools join this agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
+      "Connect external MCP Servers: their tools join this agent's toolset as mcp__<name>__<tool>; the model searches an on-demand server when it needs one. Changes in this block save immediately.",
     mcpEmpty: "No MCP Servers configured yet",
     mcpAdd: "Add MCP Server",
     mcpEditTitle: "Edit MCP Server",
     mcpRemove: "Remove",
     mcpName: "Name",
     mcpNameHint: "Tool-name prefix: mcp__<name>__<tool>; letters, digits, _ and - only",
-    mcpTransport: "Connection type",
     mcpTransportStdio: "Local process: spawns command and talks over stdin/stdout",
     mcpTransportHttp: "Streamable HTTP: the current spec's remote transport",
     mcpTransportSse: "Legacy HTTP+SSE: kept for servers that have not migrated",
@@ -2355,6 +2356,27 @@ export const en: Strings = {
       "Treat every tool of this server as read & write, whatever it declares. Needs manual confirmation when the approval mode is read-only.",
     mcpPermissionHint:
       "Only the read-only approval mode reads this level; allow-all, deny-all and always-ask ignore it. It never restricts what the server itself can do — marking a server read-only that is not one only drops the confirmation read-only mode would have asked for.",
+    mcpExposure: "How the model gets its tools",
+    mcpExposureDirect: "Direct",
+    mcpExposureDirectDescription:
+      "Every request carries the definitions of all its tools, and the model calls them directly. For servers with few tools that are used often.",
+    mcpExposureOnDemand: "On demand",
+    mcpExposureOnDemandDescription:
+      "The model sees only the server's name and description, and searches for a tool when it needs one, which costs one extra step. For servers with many tools.",
+    mcpExposureHint:
+      "Test the connection to see how much its tool definitions add to every request.",
+    mcpExposureMeasured: (tools: number, tokens: string, size: string): string =>
+      `When direct, the definitions of ${tools === 1 ? "its one tool" : `these ${tools} tools`} add about ${tokens} tokens (${size}) to every request.`,
+    mcpDescription: "Description",
+    mcpDescriptionHint:
+      "For the model: what this server does and when to use it. The model decides by it whether to search the server.",
+    mcpDescriptionPlaceholder: "GitHub issues, pull requests and code search",
+    mcpEnabledTools: "Only these tools",
+    mcpEnabledToolsHint: "One tool name per line, without the mcp__ prefix; empty means all",
+    mcpEnabledToolsNone: "The saved list is empty, so no tool is enabled",
+    mcpEnableAllTools: "Enable all",
+    mcpDisabledTools: "Not these tools",
+    mcpDisabledToolsHint: "One per line; a tool in both lists is off",
     mcpConnectTimeout: "Connection timeout (ms)",
     mcpBudgetsHint:
       "Leave empty for defaults: connectTimeoutMs is the connect + tool-discovery budget (default 10000); timeoutMs / maxOutputLength bound every tool of this Server.",
@@ -2382,6 +2404,8 @@ export const en: Strings = {
     mcpTestPending: "Testing…",
     mcpTestBadge: (toolCount: number, latencyMs?: number): string =>
       `${toolCount} tool${toolCount === 1 ? "" : "s"}${latencyMs !== undefined ? ` · ${(latencyMs / 1000).toFixed(1)}s` : ""}`,
+    mcpTestTokens: (tokens: string): string => `about ${tokens} tokens`,
+    mcpTestTokensIfDirect: "only if direct",
     mcpTestBadgeFail: "Connection failed",
     mcpDeleteTitle: "Delete MCP Server",
     mcpDeleteConfirm: (name: string): string =>
@@ -4124,10 +4148,10 @@ export const en: Strings = {
     mcpSetUpByOwner: "the Project owner sets it",
     mcpSignIn: "Needs a sign-in: the Project owner signs in on the Tools tab of the agent",
     mcpRunsCommand: (command: string): string =>
-      `Runs ${command} on this server when an agent session starts`,
+      `Runs ${command} on this server during agent sessions`,
     installStdioTitle: (plugin: string, agent: string): string => `Install ${plugin} on ${agent}?`,
     installStdioBody: (server: string, command: string, machine?: string): string =>
-      `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} whenever a session of the agent starts.`,
+      `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} in the agent's sessions.`,
     setUp: "Set up",
     setUpTitle: (plugin: string, agent: string): string => `Set up ${plugin} on ${agent}`,
     setUpDesc: "The values go into the agent's vault; its MCP servers read them when they connect.",
@@ -5412,6 +5436,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       input_command: "follow",
       run_subagent: "subagent",
       input_subagent: "communicate",
+      mcp_search: "find tools",
+      mcp_call: "MCP tool",
     } as Record<string, string>,
     workRunning: "Running",
     workDone: "Done",

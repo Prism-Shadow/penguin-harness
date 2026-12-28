@@ -73,6 +73,7 @@ import { registeredChatAudio } from "./llm/model-registry.js";
 import { withholdsThinking } from "./llm/thinking-registry.js";
 import { entryDefaultThinkingLevel, entryThinkingLevel } from "./llm/entry-thinking-level.js";
 import { Environment } from "./environment/index.js";
+import type { McpCatalogStore } from "./environment/index.js";
 import {
   Writer,
   findLatestTraceFile,
@@ -186,6 +187,13 @@ export interface CreateAgentOptions {
    */
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   /**
+   * What the host remembers of the tools that an Agent's on-demand MCP servers offer, so that a
+   * new Session can search them without connecting. Evaluated with the Session's coordinates,
+   * like `controlEnv`, and inherited by subagents' Agents: the store answered is that Agent's.
+   * It must be the host's own — core remembers nothing across Sessions.
+   */
+  mcpCatalogs?: (ctx: ControlEnvContext) => McpCatalogStore;
+  /**
    * What a host adds to every Session this Agent assembles — see {@link AgentAssembly}.
    * Host policy like
    * `proxyEnv`: inherited by subagents' Agents, re-read at every Session creation so a
@@ -272,6 +280,7 @@ export interface OpenAgentDirectoryOptions {
   pathPrepend?: () => string[];
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   assembly?: AgentAssembly;
+  mcpCatalogs?: (ctx: ControlEnvContext) => McpCatalogStore;
 }
 
 export interface CreateSessionOptions {
@@ -652,6 +661,8 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     opts.pathPrepend,
     opts.confineSpawn,
     opts.assembly,
+    undefined,
+    opts.mcpCatalogs,
   );
 }
 
@@ -678,6 +689,8 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
     private readonly assembly?: AgentAssembly,
     binding?: Pick<OpenAgentDirectoryOptions, "agentDir" | "projectConfig" | "identity">,
+    /** See {@link CreateAgentOptions.mcpCatalogs}; evaluated per Session with that Session's coordinates. */
+    private readonly mcpCatalogs?: (ctx: ControlEnvContext) => McpCatalogStore,
   ) {
     if (binding !== undefined) {
       this.dir = path.resolve(binding.agentDir);
@@ -717,6 +730,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       opts.confineSpawn,
       opts.assembly,
       opts,
+      opts.mcpCatalogs,
     );
   }
 
@@ -1567,6 +1581,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
+                ...(parentAgent.mcpCatalogs ? { mcpCatalogs: parentAgent.mcpCatalogs } : {}),
               })
             : parentAgent;
         // The child Session follows the PARENT Session, never the Project default: with the
@@ -1623,6 +1638,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
+                ...(parentAgent.mcpCatalogs ? { mcpCatalogs: parentAgent.mcpCatalogs } : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
         return subagentHandleFor(childSession, true);
@@ -1843,6 +1859,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       ...(this.assembly?.mcpAuth
         ? { mcpAuth: (server) => this.assembly!.mcpAuth!(hostCtx, server) }
         : {}),
+      ...(this.mcpCatalogs ? { mcpCatalogs: this.mcpCatalogs(hostCtx) } : {}),
     });
 
     // The tool_call_id uniqueness registry is shared by every context's LLM object: its

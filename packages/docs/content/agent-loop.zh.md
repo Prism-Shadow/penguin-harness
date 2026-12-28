@@ -436,7 +436,7 @@ interface CompactionSettings {
 轮换时，Environment 随之重新装备：
 
 - vault 的值直接进入此后每条命令的子进程环境；已在运行的进程保留启动时的环境。
-- MCP Server 按配置缓存：条目未变的保持连接与已发现的工具，被删除或改动的关闭，只有新增、改动或上次连接失败的才去连接，等待期间流式发出与首次运行相同的 `mcp_connect_begin` / `mcp_connect_end` 事件对，随后是新的 `tool_list_ready`。
+- MCP Server 按配置缓存（[按需 Server](/tools#按需-server) 除外，任何上下文都不等待它们）：条目未变的保持连接与已发现的工具，被删除或改动的关闭，只有新增、改动或上次连接失败的才去连接，等待期间流式发出与首次运行相同的 `mcp_connect_begin` / `mcp_connect_end` 事件对，随后是新的 `tool_list_ready`。
 
 轮转出的新 Trace 文件以记录本上下文所用提示词的 `session_meta` 开头，随后是连接事件对（如有）与工具集记录。
 

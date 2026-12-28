@@ -418,8 +418,12 @@ All three transports share these optional fields:
 | `timeoutMs` | Execution timeout for every tool of that Server; the Environment default when unset |
 | `maxOutputLength` | Output cap for every tool of that Server; the Environment default when unset |
 | `permission` | `auto` / `r` / `rw`, default `auto`; see [Permission mapping](#permission-mapping) |
+| `exposure` | `direct` / `on-demand`, default `direct`; see [On-demand servers](#on-demand-servers) |
+| `description` | What the Server is for, in a sentence. The model reads it for an on-demand Server only |
+| `enabledTools` | Tool names: the only ones there are for the agent. All tools when unset |
+| `disabledTools` | Tool names there are not for the agent, also when `enabledTools` lists them |
 
-`connectTimeoutMs`, `timeoutMs` and `maxOutputLength` must be positive numbers here; an entry with a value of 0 or less is invalid. `headers` are attached to every HTTP request to that Server, SSE stream included, so they can carry auth headers such as `Authorization`.
+`connectTimeoutMs`, `timeoutMs` and `maxOutputLength` must be positive numbers here; an entry with a value of 0 or less is invalid. Tool names in the two lists are the Server's own, without the `mcp__` prefix. `headers` are attached to every HTTP request to that Server, SSE stream included, so they can carry auth headers such as `Authorization`.
 
 ```yaml
 tools:
@@ -434,7 +438,35 @@ tools:
         url: https://mcp.linear.app/mcp
         headers: { Authorization: "Bearer ${LINEAR_API_KEY}" }   # read from the agent's Vault
         permission: r        # auto (default) | r | rw
+    - name: github
+      config:
+        url: https://api.githubcopilot.com/mcp/
+        headers: { Authorization: "Bearer ${GITHUB_TOKEN}" }
+        exposure: on-demand  # direct (default) | on-demand
+        description: GitHub issues, pull requests and code search
+        disabledTools: [delete_repository]
 ```
+
+### On-demand servers
+
+A direct Server puts the definition of each of its tools into every request, so a Server with many tools fills the context before anything is asked of it. With `exposure: on-demand` the model gets two tools instead, however many such Servers there are:
+
+- `mcp_search {query?, server?, limit?}` finds tools and returns their descriptions and argument schemas. With a `server` and no `query` it lists that Server's tools.
+- `mcp_call {server, tool, arguments}` runs one of them.
+
+The model knows an on-demand Server by its name and `description`, which stand in the description of `mcp_search`. Write there what the Server is good for: the model decides by it whether to search. Each line holds up to 250 characters and the whole list up to 4,096. When it is longer, the descriptions are shortened, and names come last.
+
+What differs from a direct Server:
+
+- **Connecting.** No context waits for an on-demand Server. It connects when a search needs a tool list nobody has read yet, or at the first call. A search waits up to 30 seconds for Servers it knows nothing about and names those it left out.
+- **The tool list.** The two definitions depend on the configuration alone. A Server that connects, goes away or changes its tools leaves them as they are, so the provider's prompt cache stays valid.
+- **Remembered lists.** The PenguinHarness server keeps the last tool list of each agent's Servers in memory, and later Sessions search it without connecting. Such a list is good for 30 minutes; a changed address, command or credential, or a connection test of the saved entry, ends it at once, and an empty list is never kept. A search that finds nothing in a remembered list, and a listing by `server`, ask the Server itself, at most once per Server and context. When it can't be reached, the answer shows what is remembered and says so. A call always goes by the live list.
+- **Approval and hooks.** A call is judged as the tool it names: by that Server's `permission` and that tool's annotation. `mcp_search` is `r`. `mcp_call` connects the Server before the approval, because only the live list says what a tool may do. A call allowed as `r` is refused if the Server says that its tool writes by the time the call is sent; made again, it is judged anew. Hooks see the call under the name `mcp__<server>__<tool>` with the tool's own arguments, as for a direct Server.
+- **Limits.** `timeoutMs` and `maxOutputLength` of the Server apply to its calls.
+
+Arguments that don't fit a tool's schema are refused with the schema, and the call does not reach the Server. A schema longer than 5,000 characters is shortened in search results; searching for the tool's name with `limit: 1` shows more of it.
+
+An entry without `exposure` is direct, also in a later version, and nothing adds the field to it. When a plugin is reinstalled, its entries keep the agent's `exposure`, the stricter `permission`, `enabledTools`, and the disabled tools of both; everything else is the plugin's.
 
 ### Vault references
 
@@ -465,6 +497,7 @@ An `http` or `sse` Server can require OAuth. The Project owner signs the agent i
 - The credential is bound to the entry's name and URL. After a change of the URL the agent has to sign in again; the old credential is deleted, not sent to the new address.
 - An `Authorization` header in the entry wins; the sign-in is then not used.
 - An access token that runs out is renewed on its own. When the sign-in service ends the sign-in, the Server is skipped as sign-in required until the owner signs in again. When the service refuses the app instead, for example because its secret was replaced, correct `client_id` and `client_secret` in the entry: the sign-in is kept and tried again. When the service doesn't answer, the sign-in is kept and tried again later.
+- An [on-demand Server](#on-demand-servers) is used as whoever is signed in at that moment: after a sign-in the next `mcp_search` or `mcp_call` works in the same context, and after a sign-out the tools the old account was offered are no longer found. Without a sign-in both answer that the owner has to sign in, and the other Servers still answer.
 - A Server can refuse a call because the sign-in lacks a permission. The call fails with a message that names it, and the owner can grant it from the list.
 - The addresses a Server names for its sign-in must use `https` and must not lead into a private network, unless the Server itself answers from that network.
 - The credential is kept in the server's database, not in the vault, the agent's folder or an export. An agent imported or copied to another server has to sign in there. No API answer, Trace or tool result contains it.

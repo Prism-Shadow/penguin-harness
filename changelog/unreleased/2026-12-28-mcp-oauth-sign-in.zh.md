@@ -16,6 +16,7 @@ Agent 可以登录需要 OAuth 的 `http` 与 `sse` MCP Server。Project owner �
 - 浏览器跳不回 PenguinHarness 时，owner 粘贴它最后停留的地址。
 - 条目自带客户端密钥（`oauth.client_secret`）时，还需要写 `oauth.issuer`；密钥只发往这个登录服务。
 - 访问权限会自动续期。需要重新登录或更多权限时，行上会显示。
+- 按需使用的 Server 从下一次调用起就使用新的登录。退出登录后，原账户能看到的工具不再能搜到。
 - `penguin agent mcp ls` 与 `logout` 列出登录状态和退出登录。
 - 修改 Server 的 URL 或移除 Server，会让 Agent 退出登录。
 - token 保存在服务器的数据库中，不出现在导出文件、API 响应、Trace 或工具结果里。

@@ -75,6 +75,32 @@ describe("agent config: mcpServers", () => {
     expect(yaml).toContain("https://example.com/mcp");
   });
 
+  it("PUT keeps how a server's tools are offered as written, and refuses what isn't valid", async () => {
+    const servers = [
+      { name: "said-nothing", config: { url: "https://a.example/mcp" } },
+      {
+        name: "tracker",
+        config: {
+          url: "https://b.example/mcp",
+          exposure: "on-demand",
+          description: "Issues; ${KEY} is no reference here",
+          enabledTools: ["list", "get"],
+          disabledTools: ["get"],
+        },
+      },
+    ];
+    const put = await owner.put(configPath, { config: { mcpServers: servers } });
+    expect(put.status).toBe(200);
+    expect(((await put.json()) as AgentConfigResponse).config.mcpServers).toEqual(servers);
+
+    for (const wrong of [{ exposure: "lazy" }, { enabledTools: "list" }, { description: 3 }]) {
+      const res = await owner.put(configPath, {
+        config: { mcpServers: [{ name: "x", config: { url: "https://a.example/mcp", ...wrong } }] },
+      });
+      expect(res.status).toBe(400);
+    }
+  });
+
   it("PUT keeps a plugin's provenance and the entry's vault references as written", async () => {
     const servers = [
       {
@@ -114,6 +140,38 @@ describe("agent config: mcpServers", () => {
       expect(body.ok).toBe(true);
       expect(body.tools).toContain("mcp__fx__echo");
       expect(body.latencyMs).toBeGreaterThanOrEqual(0);
+    });
+
+    it("tests an on-demand server like a direct one, and measures the definitions of the tools left on", async () => {
+      const config = { command: process.execPath, args: [FIXTURE] };
+      const measure = async (more: Record<string, unknown>) => {
+        const res = await owner.post(`${configPath}/mcp-test`, {
+          name: "fx",
+          config: { ...config, ...more },
+        });
+        return (await res.json()) as { ok: boolean; tools: string[]; definitionBytes: number };
+      };
+      const direct = await measure({});
+      const onDemand = await measure({ exposure: "on-demand", description: "Fixtures" });
+      expect(onDemand.tools).toEqual(direct.tools);
+      expect(onDemand.definitionBytes).toBe(direct.definitionBytes);
+      const one = await measure({ enabledTools: ["echo"] });
+      expect(one.tools).toEqual(["mcp__fx__echo"]);
+      expect(one.definitionBytes).toBeGreaterThan(20);
+      expect(one.definitionBytes).toBeLessThan(direct.definitionBytes);
+    });
+
+    it("has what is remembered of a saved server forgotten, and of no other", async () => {
+      const saved = { name: "fx", config: { command: process.execPath, args: [FIXTURE] } };
+      await owner.put(configPath, { config: { mcpServers: [saved] } });
+      world.forgottenMcp.length = 0;
+      await owner.post(`${configPath}/mcp-test`, {
+        ...saved,
+        config: { ...saved.config, description: "Not saved" },
+      });
+      expect(world.forgottenMcp).toEqual([]);
+      await owner.post(`${configPath}/mcp-test`, saved);
+      expect(world.forgottenMcp).toEqual([`${projectId} default_agent fx`]);
     });
 
     it("starts a local server confined as the Agent's, and not at all when that is refused", async () => {

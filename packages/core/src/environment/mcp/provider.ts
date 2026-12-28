@@ -22,6 +22,10 @@
  * unchanged, closes the others, and the next phase connects what is not connected and takes the
  * tools each server offers by then.
  *
+ * On-demand servers stand apart from all of this: no phase connects or reports them, and their
+ * tools never join the list. While the configuration has one, the list starts with the two tools
+ * of gateway.ts, which connect such a server when it is first searched or called.
+ *
  * What a server answers — a result, an error, the reason of a failed connect — carries the
  * values it was given as their `${KEY}` references (redaction.ts).
  *
@@ -42,7 +46,10 @@ import type {
 } from "../../interfaces/index.js";
 import type { BuiltinTool } from "../tools/types.js";
 import type { McpAuthResolver } from "./auth.js";
-import { mcpSkipMessage, resolveMCPServers, type SkippedMCPServer } from "./config.js";
+import type { McpCatalogStore } from "./catalog.js";
+import { isOnDemand, mcpSkipMessage, resolveMCPServers, type SkippedMCPServer } from "./config.js";
+import { MCP_CALL_NAME } from "../../interfaces/index.js";
+import { McpGateway } from "./gateway.js";
 import { describeError } from "./redaction.js";
 import { McpConnectError, McpServerClient, type McpServerHost } from "./server.js";
 import { MCP_TOOL_PREFIX, directTools } from "./tool.js";
@@ -56,6 +63,8 @@ export interface McpToolProviderOptions extends McpSpawnOptions {
   vault?: Readonly<Record<string, string>>;
   /** Credentials of servers people sign in to (see auth.ts). Absent = an entry that declares `oauth` is skipped. */
   auth?: McpAuthResolver;
+  /** What the host remembers of on-demand servers' tools (see catalog.ts). Absent = each is connected for the first search of it. */
+  catalogs?: McpCatalogStore;
   /** Warning sink; defaults to a `[penguin]`-prefixed stderr line. */
   warn?: (message: string) => void;
 }
@@ -74,6 +83,9 @@ export class McpToolProvider {
   /** Every configured server's name, connectable or skipped, in config order: the order the phase results follow. */
   private order: string[] = [];
   private configWarnings: string[] = [];
+  /** The way to the on-demand servers of the current model context; null when it has none. */
+  private gateway: McpGateway | null = null;
+  private readonly catalogs: McpCatalogStore | undefined;
   private readonly host: McpServerHost;
   /** Set by close(): a client made later is a closed one, since nobody would close it. */
   private closed = false;
@@ -90,29 +102,37 @@ export class McpToolProvider {
   private results: McpServerConnectResult[] = [];
 
   constructor(entries: MCPServerConfig[], options: McpToolProviderOptions = {}) {
-    const { vault, warn, auth, ...spawn } = options;
+    const { vault, warn, auth, catalogs, ...spawn } = options;
+    this.catalogs = catalogs;
     this.host = {
       spawn,
       ...(auth !== undefined ? { auth } : {}),
       warn: warn ?? ((message) => process.stderr.write(`[penguin] ${message}\n`)),
+      onTools: (server) => this.gateway?.remember(server),
     };
     this.configure(entries, vault ?? {});
   }
 
-  /** Connects the pending servers (once per phase) and returns the LLM-facing definitions of every discovered MCP tool. */
+  /**
+   * Connects the pending servers (once per phase) and returns the LLM-facing definitions: the
+   * two gateway tools while a server is on demand, then every discovered MCP tool.
+   */
   async listTools(): Promise<ToolDefinition[]> {
     await this.ensure();
-    return this.defs;
+    return [...(this.gateway?.definitions ?? []), ...this.defs];
   }
 
   /**
-   * Configured servers without a live connection — never connected yet, failed on their
+   * Configured direct servers without a live connection — never connected yet, failed on their
    * last phase, gone since, changed by `reconfigure`, or skipped (needs setup, sign-in): the
-   * ones the next context's phase will contact or report. Empty while every configured server
-   * is connected.
+   * ones the next context's phase will contact or report. Empty while every one of them is
+   * connected.
    */
   pendingServerNames(): string[] {
-    return this.order.filter((name) => this.servers.get(name)?.connected !== true);
+    return this.order.filter((name) => {
+      const server = this.servers.get(name);
+      return server === undefined || (!isOnDemand(server.settings) && !server.connected);
+    });
   }
 
   /** Per-server outcomes of the latest connect phase; empty before it completed, and after a phase that had nothing to connect. */
@@ -155,7 +175,7 @@ export class McpToolProvider {
       this.servers.set(server.name, client);
     }
     for (const gone of before.values()) void gone.close().catch(() => {});
-    this.skipped = resolved.skipped;
+    this.skipped = resolved.skipped.filter((server) => !isOnDemand(server));
     this.configWarnings = resolved.warnings;
     const rank = new Map<string, number>();
     entries.forEach((entry, index) => {
@@ -164,27 +184,71 @@ export class McpToolProvider {
     this.order = [...this.servers.keys(), ...this.skipped.map((s) => s.name)].sort(
       (a, b) => rank.get(a)! - rank.get(b)!,
     );
+    const onDemand = [
+      ...[...this.servers.values()].filter((server) => isOnDemand(server.settings)),
+      ...resolved.skipped.filter(isOnDemand),
+    ].sort((a, b) => rank.get(a.name)! - rank.get(b.name)!);
+    const direct = this.order.filter((name) => !onDemand.some((server) => server.name === name));
+    this.gateway = onDemand.length > 0 ? new McpGateway(onDemand, direct, this.catalogs) : null;
   }
 
   /**
-   * Resolves an executable wrapper by full tool name; connects first if discovery has not
+   * Resolves an executable wrapper by tool name; connects first if discovery has not
    * run yet (executeTool can arrive without a prior listTools on embedder-driven runs).
-   * Non-MCP names resolve to undefined without triggering a connect.
+   * Non-MCP names resolve to undefined without triggering a connect. The arguments are read
+   * for `mcp_call` alone, which runs under the limits of the server they name.
    */
-  async resolveTool(name: string): Promise<BuiltinTool | undefined> {
+  async resolveTool(name: string, argumentsJson = ""): Promise<BuiltinTool | undefined> {
+    const gateway = this.gateway?.tool(name, argumentsJson);
+    if (gateway !== undefined) return gateway;
     if (!name.startsWith(MCP_TOOL_PREFIX)) return undefined;
     await this.ensure();
     return this.byName.get(name)?.tool;
   }
 
-  /** Permission of a discovered MCP tool (undefined before discovery or for unknown names). */
+  /** What to tell the model about a tool name nothing answers to; undefined when there is nothing to add. */
+  unknownToolHint(name: string): string | undefined {
+    return this.gateway?.directNameHint(name);
+  }
+
+  /** Permission of a discovered MCP tool or a gateway tool (undefined before discovery or for unknown names). */
   toolPermission(name: string): ToolPermission | undefined {
-    return this.byName.get(name)?.tool.definition.permission;
+    return (
+      this.byName.get(name)?.tool.definition.permission ??
+      this.gateway?.tool(name, "{}")?.definition.permission
+    );
   }
 
   /** The server and tool behind a full tool name (undefined before discovery or for unknown names). */
   toolTarget(name: string): ApprovalTarget | undefined {
     return this.byName.get(name)?.target;
+  }
+
+  /**
+   * An `mcp_call` judged by what it runs: the permission of its target, read from the connected
+   * server. Null for a call that is no `mcp_call`. With its id, the call is refused later should
+   * the server have come to call the tool a writing one meanwhile.
+   */
+  gatewayCallFacts(
+    name: string,
+    argumentsJson: string,
+    toolCallId?: string,
+  ): Promise<{ permission: ToolPermission; target?: ApprovalTarget }> | null {
+    const { gateway } = this;
+    if (gateway === null || name !== MCP_CALL_NAME) return null;
+    const target = gateway.target(argumentsJson);
+    return gateway.permissionOf(argumentsJson, toolCallId).then((permission) => ({
+      permission,
+      ...(target !== undefined ? { target } : {}),
+    }));
+  }
+
+  /** An `mcp_call` under the name and arguments of the tool it runs; undefined for any other call, and for one that names no tool. */
+  asDirectCall(
+    name: string,
+    argumentsJson: string,
+  ): { name: string; arguments: string } | undefined {
+    return name === MCP_CALL_NAME ? this.gateway?.asDirectCall(argumentsJson) : undefined;
   }
 
   /** Closes every client (stdio child processes included), for good. Idempotent. */
@@ -201,7 +265,9 @@ export class McpToolProvider {
   private ensure(): Promise<void> {
     if (this.phase === null) {
       const abort = new AbortController();
-      const pending = [...this.servers.values()].filter((server) => !server.connected);
+      const pending = [...this.servers.values()].filter(
+        (server) => !server.connected && !isOnDemand(server.settings),
+      );
       this.connecting = true;
       this.phase = { abort, done: this.connectAll(pending, abort.signal) };
     }
@@ -293,7 +359,7 @@ export class McpToolProvider {
     this.byName.clear();
     this.defs = [];
     for (const server of this.servers.values()) {
-      if (!server.connected) continue;
+      if (!server.connected || isOnDemand(server.settings)) continue;
       for (const { listed, tool } of directTools(server, (message) => this.warnOnce(message))) {
         this.byName.set(tool.name, { tool, target: { server: server.name, tool: listed.name } });
         const { name, description, parameters } = tool.definition;

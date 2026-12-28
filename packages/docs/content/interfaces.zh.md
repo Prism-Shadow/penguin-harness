@@ -215,7 +215,7 @@ type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask
 
 `"forbidden"` 永远不是宿主给出的答案。`Session.run` 会用 [Project 命令策略](/configuration#命令策略)包装注入的回调；策略打开时，命中 `deny` 规则的命令不会问到宿主，直接得到 `"forbidden"`。命中 `ask` 规则的命令会带着 `reason`（`{ kind: "policy", rule }`）交给回调：宿主不能只按审批模式作答，而要交给人决定（服务端在 `deny-all` 以外的所有模式下都这样做）。引擎本身始终只传调用本身，从不读取这个上下文。
 
-Session 给每个调用加上 `permission`，给 MCP 调用再加上 `target`。请按 `context.permission` 决定，不要拿工具名到父 Session 里查：子 Agent 有自己的工具集，父级可能有另一个同名工具。
+Session 给每个调用加上 `permission`，给 MCP 调用再加上 `target`。经由 `mcp_call` 的调用以这个名字到达，权限和目标则是它指名的那个工具的。请按 `context.permission` 决定，不要拿工具名到父 Session 里查：子 Agent 有自己的工具集，父级可能有另一个同名工具。
 
 第二个参数是可选的，按单参数签名写的回调照样能通过编译，只是会像对待其他调用一样决定 `ask` 命中。子 Session 无需额外转发：它继承的回调就是父 Session 的策略包装，子 Session 给出的原因、权限和目标随调用一起经过它。
 
@@ -281,6 +281,8 @@ interface EnvironmentConfig {
   confineSpawn?: () => SpawnConfiner | null; // sandbox confinement for everything spawned for the Session: command
                                             // subprocesses, stdio MCP Servers and the file tools' helper; re-read per
                                             // spawn, absent or null = everything spawns unconfined
+  mcpCatalogs?: McpCatalogStore;            // the host's memory of what on-demand MCP Servers offer, read and written by
+                                            // server name and identity; absent = each Session asks the Servers itself
 }
 
 // "strip" removes HTTP(S)_PROXY/ALL_PROXY (NO_PROXY kept); "inject" forces the explicit

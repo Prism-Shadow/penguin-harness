@@ -110,7 +110,7 @@ Skill 是一套可复用的指令：一个包含 `SKILL.md` 及其引用文件�
 
 ### MCP Server
 
-MCP Server 是通过 Model Context Protocol 提供工具的程序或服务。它提供的工具会加入 Agent 的工具集，和内置工具走同样的审批。你可以在 Agent 设置中添加，也可以由插件带来，安装插件时一并加上。
+MCP Server 是通过 Model Context Protocol 提供工具的程序或服务。它提供的工具会加入 Agent 的工具集，或在需要时由 Agent 搜索，和内置工具走同样的审批。你可以在 Agent 设置中添加，也可以由插件带来，安装插件时一并加上。
 
 见[工具与审批](/tools#mcp-server)。
 

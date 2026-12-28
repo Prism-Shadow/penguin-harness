@@ -83,6 +83,8 @@ export interface McpSignInDialogProps {
   /** The machine the Agent lives on (null: this server); its server keeps the credential. */
   machineId: string | null;
   server: McpServerSignIn;
+  /** Reached by calls, not through the tool list: a sign-in serves running conversations too. */
+  onDemand: boolean;
   onClose: () => void;
   /** Signed in or out: the list is to be read again. */
   onChanged: () => void;
@@ -175,6 +177,7 @@ function SignInFlow({
   agentId,
   machineId,
   server,
+  onDemand,
   onClose,
   onChanged,
 }: McpSignInDialogProps) {
@@ -331,7 +334,9 @@ function SignInFlow({
     >
       <div className="space-y-3">
         {phase === "done" ? (
-          <p className="text-sm">{S.mcpAuth.done(server.name)}</p>
+          <p className="text-sm">
+            {onDemand ? S.mcpAuth.doneOnDemand(server.name) : S.mcpAuth.done(server.name)}
+          </p>
         ) : (
           <>
             {server.state === "sign_in_again" && <p className="text-sm">{S.mcpAuth.accessEnded}</p>}

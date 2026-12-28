@@ -56,6 +56,8 @@ const STARTED = {
 };
 
 let server: FakeFetch;
+/** Whether the server is reached on demand. */
+let onDemand = false;
 let state: McpServerSignIn;
 /** Answers in place of the usual ones. */
 let answer: (request: FetchRequest) => Response | undefined;
@@ -89,7 +91,7 @@ function Row({ isOwner, machineId }: { isOwner: boolean; machineId: string | nul
   const mail = signIns.of("mail");
   return mail === undefined
     ? null
-    : h(McpSignInCell, { ...at, server: mail, onChanged: signIns.reload });
+    : h(McpSignInCell, { ...at, server: mail, onDemand, onChanged: signIns.reload });
 }
 
 async function show(isOwner = true, machineId: string | null = null): Promise<HTMLElement> {
@@ -119,6 +121,26 @@ describe("signing in", () => {
     await run(() => vi.advanceTimersByTimeAsync(2_000));
     await waitFor(() => dialogText().includes(t.done("mail")));
     await waitFor(() => row.textContent!.includes(t.signedIn));
+  });
+
+  it("says when a running conversation can use an on-demand server", async () => {
+    onDemand = true;
+    try {
+      await show();
+      await click(button(t.signIn));
+      await waitFor(() => dialogText().includes("login.example"));
+      answer = (r) =>
+        r.path.endsWith("/flows/f1") ? json({ status: "done", server: "mail" }) : undefined;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }).setTimerTickMode(
+        "nextTimerAsync",
+      );
+      await click(button(t.openPage));
+      await run(() => vi.advanceTimersByTimeAsync(2_000));
+      await waitFor(() => dialogText().includes(t.doneOnDemand("mail")));
+      expect(dialogText()).not.toContain(t.done("mail"));
+    } finally {
+      onDemand = false;
+    }
   });
 
   it("takes the pasted address when the browser didn't come back, and says when it is another", async () => {

@@ -9,6 +9,10 @@
  *   command, not in the messages the API answers, and in no file of the data root, the Trace
  *   included.
  * - read_file on the database is refused.
+ * - On demand, one model context goes from "the owner has to sign in" to a search and a call that
+ *   work, with the same tool list in every request; the approval shows the call without the
+ *   credential; a call that lacks a scope fails alone and is offered on the server's row; and after
+ *   the sign-out neither this Session nor a new one finds the tools.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -87,6 +91,14 @@ async function filesOf(dir: string): Promise<{ file: string; bytes: string }[]> 
   );
 }
 
+async function signIn(client: ReturnType<typeof apiClient>): Promise<void> {
+  const started = (await (
+    await client.post(`${AGENT}/mcp-oauth/servers/mail/start`, {})
+  ).json()) as { flowId: string; authorizeUrl: string };
+  await t.app.request(as.approve(started.authorizeUrl));
+  await client.get(`${AGENT}/mcp-oauth/flows/${started.flowId}`);
+}
+
 it("a Session works with a signed-in server and never shows its credential", async () => {
   const client = apiClient(t.app, (await loginAdmin(t.app)).cookie);
   const entry = { provider: "custom", modelId: "scripted", contextWindow: 100_000 };
@@ -157,3 +169,78 @@ it("a Session works with a signed-in server and never shows its credential", asy
     expect(files.filter((f) => f.bytes.includes(secret)).map((f) => f.file)).toEqual([]);
   }
 }, 40_000);
+
+it("an on-demand server serves the running Session from the next call after the sign-in", async () => {
+  const client = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+  await client.delete(`${AGENT}/mcp-oauth/servers/mail`);
+  mcp.toolScopes.set("send", "mail.send");
+  const config = { url: mcp.url, exposure: "on-demand" };
+  await client.put(`${AGENT}/config`, { config: { mcpServers: [{ name: "mail", config }] } });
+  const { manager } = t.deps;
+  const newSession = async () => {
+    const created = await client.post(`${AGENT}/sessions`, { approvalMode: "read-only" });
+    return ((await created.json()) as { session: { sessionId: string } }).session.sessionId;
+  };
+  /** One Task that makes these calls, each allowed when it asks; the last request it led to. */
+  const task = async (id: string, ...calls: typeof script) => {
+    script.push(...calls);
+    const from = model.requests.length;
+    await client.post(`/api/sessions/${id}/tasks`, { input: [{ type: "text", text: "Go." }] });
+    const asked: string[] = [];
+    await expect
+      .poll(
+        () => {
+          for (const { toolCall } of manager.pendingApprovals(id)) {
+            asked.push(JSON.stringify(toolCall));
+            manager.decideApproval(id, toolCall.payload.tool_call_id, "allow");
+          }
+          return [model.requests.length - from > calls.length, manager.statusOf(id)];
+        },
+        { timeout: 20_000 },
+      )
+      .toEqual([true, "idle"]);
+    const requests = model.requests.slice(from).filter((request) => request.config.tools);
+    return { asked, requests, said: JSON.stringify(requests.at(-1)) };
+  };
+  const search = { name: "mcp_search", args: { query: "echo send" } };
+  const call = (tool: string) => ({
+    name: "mcp_call",
+    args: { server: "mail", tool, arguments: {} },
+  });
+  const wait = "the Project owner has to sign in to this server";
+
+  const id = await newSession();
+  const before = await task(id, search, call("echo"));
+  expect(before.said.split(wait).length - 1).toBe(2);
+  await signIn(client);
+  const after = await task(id, call("echo"), search, call("send"));
+  expect(after.said).toContain("ok, you are [access token]");
+  expect(after.said).toContain("tool: echo");
+  const lists = [...before.requests, ...after.requests].map(({ config }) =>
+    JSON.stringify(config.tools),
+  );
+  expect(new Set(lists).size).toBe(1);
+
+  const { servers } = (await (await client.get(`${AGENT}/mcp-oauth`)).json()) as {
+    servers: { wantedScopes?: string[] }[];
+  };
+  expect(servers).toMatchObject([{ name: "mail", state: "connected" }]);
+  expect(servers[0]!.wantedScopes).toContain("mail.send");
+
+  const row = t.deps.db
+    .prepare("SELECT access_token, refresh_token FROM mcp_credentials")
+    .get() as { access_token: string; refresh_token: string };
+  expect(after.asked.length).toBeGreaterThan(0);
+  for (const secret of [row.access_token, row.refresh_token]) {
+    expect(after.asked.some((card) => card.includes(secret))).toBe(false);
+    expect(after.said.includes(secret)).toBe(false);
+  }
+
+  await client.delete(`${AGENT}/mcp-oauth/servers/mail`);
+  for (const session of [id, await newSession()]) {
+    const { said } = await task(session, search);
+    const last = said.slice(said.lastIndexOf("Not searched"));
+    expect(last).toContain(wait);
+    expect(last).not.toContain("tool: echo");
+  }
+}, 60_000);

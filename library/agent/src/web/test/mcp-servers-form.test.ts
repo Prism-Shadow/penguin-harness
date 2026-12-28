@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   emptyMcpForm,
+  enableAllTools,
+  enablesNoTool,
   entryToTest,
   formToServer,
   parseKeyValueLines,
@@ -172,6 +174,70 @@ describe("formToServer", () => {
       envText: "GOOD=1\nbroken-line",
     });
     expect(built).toMatchObject({ ok: false, errors: { env: { code: "kv_line", line: 2 } } });
+  });
+});
+
+describe("how the model gets at the tools", () => {
+  const base = { transport: "http", url: "https://x/mcp" };
+  const saved = (config: Record<string, unknown>) => {
+    const built = formToServer(serverToForm({ name: "a", config: { ...base, ...config } }));
+    return built.ok ? built.server.config : null;
+  };
+
+  it("keeps an entry as it is, whether it says so or not", () => {
+    for (const config of [
+      {},
+      { exposure: "direct" },
+      { exposure: "on-demand", description: "Issues", enabledTools: ["a", "b"] },
+      // No tool at all is something else than no list.
+      { enabledTools: [], disabledTools: ["x"], oauth: { scopes: ["read"] } },
+      { enabledTools: ["wipe, all"], disabledTools: ["a,b", "c"] },
+    ]) {
+      expect(saved(config)).toEqual({ ...base, ...config });
+    }
+  });
+
+  it("writes what was chosen and typed", () => {
+    const built = formToServer({
+      ...serverToForm({ name: "a", config: { ...base, enabledTools: [] } }),
+      exposure: "on-demand",
+      description: "  Issues ",
+      enabledToolsText: "list\n\n get \nlist",
+      disabledToolsText: "",
+    });
+    expect(built).toEqual({
+      ok: true,
+      server: {
+        name: "a",
+        config: {
+          ...base,
+          exposure: "on-demand",
+          description: "Issues",
+          enabledTools: ["list", "get"],
+        },
+      },
+    });
+  });
+});
+
+describe("an entry whose list of enabled tools is empty", () => {
+  const form = (config: Record<string, unknown>) =>
+    serverToForm({ name: "a", config: { url: "https://x/mcp", ...config } });
+
+  it("is told from one that enables all, until a tool is named or all are enabled", () => {
+    expect(enablesNoTool(form({}))).toBe(false);
+    expect(enablesNoTool(form({ enabledTools: ["a"] }))).toBe(false);
+    const none = form({ enabledTools: [], oauth: {} });
+    expect(enablesNoTool(none)).toBe(true);
+    expect(enablesNoTool({ ...none, enabledToolsText: "a" })).toBe(false);
+    const all = { ...none, extras: enableAllTools(none) };
+    expect(enablesNoTool(all)).toBe(false);
+    const built = formToServer(all);
+    expect(built.ok && built.server.config).toEqual({
+      transport: "http",
+      url: "https://x/mcp",
+      oauth: {},
+    });
   });
 });
 

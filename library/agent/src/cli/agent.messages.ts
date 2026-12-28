@@ -290,7 +290,7 @@ export const agentEn: AgentText = {
       "After approving, the browser may show an error page. Paste its whole address here:",
     mcpNoAddress: () => "No address was given; the sign-in is not finished.",
     mcpSignedIn: (server, agentRef) =>
-      `Signed ${agentRef} in to ${server}. New conversations can use it now, a running one after its context is next compacted.`,
+      `Signed ${agentRef} in to ${server}. New conversations can use it now, a running one after its context is next compacted, or from its next call if the server is on demand.`,
     mcpSignedOut: (server, agentRef) => `Signed ${agentRef} out of ${server}.`,
     mcpWasNotSignedIn: (server) => `There was no sign-in to ${server}.`,
     mcpPersonRequired: () =>
@@ -439,7 +439,7 @@ export const agentZh: AgentText = {
     mcpPasteAddress: () => "授权后浏览器可能显示错误页面。请把它的完整地址粘贴到这里：",
     mcpNoAddress: () => "没有收到地址，登录未完成。",
     mcpSignedIn: (server, agentRef) =>
-      `${agentRef} 已登录 ${server}。新会话现在就能使用它，进行中的会话要到下次压缩上下文之后。`,
+      `${agentRef} 已登录 ${server}。新会话现在就能使用它，进行中的会话要到下次压缩上下文之后；按需使用的 Server 从下一次调用起。`,
     mcpSignedOut: (server, agentRef) => `${agentRef} 已退出 ${server}。`,
     mcpWasNotSignedIn: (server) => `${server} 没有登录。`,
     mcpPersonRequired: () =>

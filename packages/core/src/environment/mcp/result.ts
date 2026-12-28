@@ -1,7 +1,7 @@
 /** Turns an MCP tool result into what the model reads: text, images and a note. */
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
-import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
-import { describeError, redact, redactResult, type GivenValue } from "./redaction.js";
+import { redact, redactResult, type GivenValue } from "./redaction.js";
+import { schemaProblem } from "./schema-check.js";
 
 /** Longest account of how a result breaks its schema (chars): a long list breaks it once per row. */
 const MISMATCH_LIMIT = 300;
@@ -94,9 +94,6 @@ export function renderCallToolResult(result: CallToolResult): { text: string; im
   return { text, images };
 }
 
-type Check = (value: unknown) => string | undefined;
-const checks = new WeakMap<object, Check>();
-
 /**
  * How a result breaks the output schema of its tool; undefined when it doesn't, or when there
  * is no schema to go by. Checked here and not by the SDK, which throws the result away: the tool
@@ -106,30 +103,5 @@ function outputMismatch(result: CallToolResult, tool: Tool | undefined): string 
   const schema = tool?.outputSchema;
   if (schema === undefined) return undefined;
   if (result.structuredContent === undefined) return "it has no structured content";
-  let check = checks.get(schema);
-  if (check === undefined) {
-    check = compile(schema);
-    checks.set(schema, check);
-  }
-  return check(result.structuredContent);
-}
-
-function compile(schema: NonNullable<Tool["outputSchema"]>): Check {
-  try {
-    // One for each schema: a validator keeps every schema it saw, and answers a second one of
-    // the same `$id` by the first.
-    const validator = new AjvJsonSchemaValidator();
-    const validate = validator.getValidator(schema as Parameters<typeof validator.getValidator>[0]);
-    return (value) => {
-      try {
-        const verdict = validate(value);
-        return verdict.valid ? undefined : verdict.errorMessage;
-      } catch (err) {
-        return describeError(err);
-      }
-    };
-  } catch {
-    // A schema nobody can read says nothing about the result.
-    return () => undefined;
-  }
+  return schemaProblem(schema, result.structuredContent);
 }

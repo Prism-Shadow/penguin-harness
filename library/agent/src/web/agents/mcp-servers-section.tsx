@@ -61,7 +61,13 @@ import {
   failureOf,
 } from "@prismshadow/penguin-web/internal";
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
-import { permissionOf, transportOf } from "./mcp-servers-form";
+import {
+  definitionTokens,
+  exposureOf,
+  permissionOf,
+  transportOf,
+  type McpExposure,
+} from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
 import { McpSignInCell, hasSignInState, useMcpSignIns } from "./mcp-sign-in-status";
 import type { Failure } from "@prismshadow/penguin-ui";
@@ -79,7 +85,16 @@ function targetOf(entry: MCPServerConfig): string {
 type RowTestResult = McpServerTestResponse | "pending";
 
 /** Row badge for the bulk test (the model card's speed-badge idiom: small, tone-colored, reason on hover). */
-function TestBadge({ result }: { result: RowTestResult | undefined }) {
+function TestBadge({
+  result,
+  exposure,
+  signInShown,
+}: {
+  result: RowTestResult | undefined;
+  exposure: McpExposure;
+  /** The row says already how the server's sign-in stands. */
+  signInShown: boolean;
+}) {
   if (result === undefined) return null;
   if (result === "pending") {
     return (
@@ -88,12 +103,24 @@ function TestBadge({ result }: { result: RowTestResult | undefined }) {
   }
   if (result.ok) {
     return (
-      <span className={`text-xs font-medium whitespace-nowrap ${toneInk.success}`}>
-        {S.agent.mcpTestBadge(result.tools?.length ?? 0, result.latencyMs)}
-      </span>
+      <>
+        <span className={`block text-xs font-medium whitespace-nowrap ${toneInk.success}`}>
+          {S.agent.mcpTestBadge(result.tools?.length ?? 0, result.latencyMs)}
+        </span>
+        {result.definitionBytes !== undefined && result.tools?.length !== 0 && (
+          <span className="block text-xs whitespace-nowrap text-fg-subtle">
+            {S.agent.mcpTestTokens(definitionTokens(result.definitionBytes))}
+            {/* On a line of its own: the column is as wide as its longest line. */}
+            {exposure === "on-demand" && (
+              <span className="block">{S.agent.mcpTestTokensIfDirect}</span>
+            )}
+          </span>
+        )}
+      </>
     );
   }
   if (result.signInRequired === true) {
+    if (signInShown) return null;
     return (
       <span className={`text-xs font-medium whitespace-nowrap ${toneInk.attention}`}>
         {S.mcpAuth.needsSignIn}
@@ -255,14 +282,13 @@ export function McpServersSection({
 
   if (!projectId) return null;
 
-  const showBadges = rowResults.size > 0;
   const waiting = (name: string) => {
     const state = status.get(name);
     return (
       (state !== undefined && state.missingKeys.length > 0) || hasSignInState(signIns.of(name))
     );
   };
-  const showStatus = servers.some((entry) => waiting(entry.name));
+  const showStatus = rowResults.size > 0 || servers.some((entry) => waiting(entry.name));
 
   return (
     <div className="space-y-4">
@@ -274,16 +300,18 @@ export function McpServersSection({
       {servers.length === 0 ? (
         <SettingsEmpty>{S.agent.mcpEmpty}</SettingsEmpty>
       ) : (
-        <Table tableClassName="min-w-[520px]">
+        <Table tableClassName="sm:min-w-[520px]">
           <TableHead>
             <TableHeaderCell>{S.agent.mcpName}</TableHeaderCell>
-            <TableHeaderCell>{S.agent.mcpTransport}</TableHeaderCell>
-            <TableHeaderCell>{S.agent.mcpPermission}</TableHeaderCell>
-            <TableHeaderCell>{S.agent.mcpTarget}</TableHeaderCell>
-            {/* What a server waits for (vault keys, a sign-in): a column only while one does (no headline). */}
+            {/* A phone shows how each server stands; its permission and address are in the edit dialog. */}
+            <TableHeaderCell className="hidden sm:table-cell">
+              {S.agent.mcpPermission}
+            </TableHeaderCell>
+            <TableHeaderCell className="hidden sm:table-cell">{S.agent.mcpTarget}</TableHeaderCell>
+            {/* What a server waits for (vault keys, a sign-in) and, below it, its test result: one
+                column, so that both leave room for the actions, and only while there is either (no
+                headline). */}
             {showStatus && <TableHeaderCell />}
-            {/* Bulk-test badge column appears only once results exist (no headline). */}
-            {showBadges && <TableHeaderCell />}
             {/* Bulk test lives in the table's own header bar, over the actions column: a
                 tighter cell than a column name's, so the button does not heighten the bar. It
                 tests every row, so it says so — with the plug glyph and "Test all" — rather than
@@ -319,18 +347,29 @@ export function McpServersSection({
                       </span>
                     )}
                   </span>
+                  <span className="block font-sans text-fg-subtle">
+                    {transportOf(entry)}
+                    {exposureOf(entry) === "on-demand" && (
+                      <>
+                        {" · "}
+                        <span
+                          data-tooltip={S.agent.mcpExposureOnDemandDescription}
+                          data-tooltip-content="text"
+                        >
+                          {S.agent.mcpExposureOnDemand}
+                        </span>
+                      </>
+                    )}
+                  </span>
                 </TableCell>
-                <TableCell className="font-mono text-xs text-gray-500 dark:text-gray-400">
-                  {transportOf(entry)}
-                </TableCell>
-                <TableCell className="text-xs text-gray-500 dark:text-gray-400">
+                <TableCell className="hidden text-xs text-gray-500 sm:table-cell dark:text-gray-400">
                   {permissionNames[permissionOf(entry)]}
                 </TableCell>
                 {/* The target takes the width the other columns leave and truncates in it: a
                     max-width of 0 keeps the URL's own length out of the column sizing, and the
                     100% width hands this column the remainder, so a long URL never pushes the
                     status marks or the actions out of view. */}
-                <TableCell className="w-full max-w-0 font-mono text-xs text-gray-500 dark:text-gray-400">
+                <TableCell className="hidden w-full max-w-0 font-mono text-xs text-gray-500 sm:table-cell dark:text-gray-400">
                   <span
                     className="block truncate"
                     data-tooltip={targetOf(entry)}
@@ -353,17 +392,18 @@ export function McpServersSection({
                         machineId={machineId}
                         isOwner={isOwner}
                         server={signIns.of(entry.name)!}
+                        onDemand={exposureOf(entry) === "on-demand"}
                         onChanged={() => {
                           reloadStatus();
                           signIns.reload();
                         }}
                       />
                     )}
-                  </TableCell>
-                )}
-                {showBadges && (
-                  <TableCell align="right">
-                    <TestBadge result={rowResults.get(entry.name)} />
+                    <TestBadge
+                      result={rowResults.get(entry.name)}
+                      exposure={exposureOf(entry)}
+                      signInShown={hasSignInState(signIns.of(entry.name))}
+                    />
                   </TableCell>
                 )}
                 <TableCell align="right" nowrap>

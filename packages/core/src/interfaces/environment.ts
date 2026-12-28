@@ -17,6 +17,7 @@ import type { AmspRecord, ToolCallPayload, ToolDefinition } from "@prismshadow/a
 import type { ApprovalTarget, ApproveFn, RunCutoff, ThinkingLevelName } from "./shared.js";
 import type { LLMInterface } from "./llm.js";
 import type { McpAuthResolver } from "../environment/mcp/auth.js";
+import type { McpCatalogStore } from "../environment/mcp/catalog.js";
 // Concrete classes, used only for EnvironmentServices type annotations (type-only import; no runtime dependency, no circular reference).
 import type { CommandSessionManager } from "../environment/tools/command/session-manager.js";
 import type { SubagentSessionManager } from "../environment/tools/subagent/session-manager.js";
@@ -373,6 +374,12 @@ export interface EnvironmentConfig {
    * `oauth` is reported as waiting for a sign-in without being contacted.
    */
   mcpAuth?: McpAuthResolver;
+  /**
+   * What the host remembers of the Agent's on-demand MCP servers (see
+   * {@link CreateAgentOptions.mcpCatalogs}). Absent = such a server is connected for the first
+   * search of it in every Session.
+   */
+  mcpCatalogs?: McpCatalogStore;
 }
 
 /**
@@ -559,6 +566,12 @@ export interface SubagentMessageOptions {
   resume?: { agentId: string; subagentId?: string };
 }
 
+/** What the toolset says about one call: its permission level and, for an MCP tool, its target. */
+export interface ToolCallFacts {
+  permission: ToolPermission;
+  target?: ApprovalTarget;
+}
+
 /**
  * Environment interface: executes approved tool calls within the Workspace.
  * `executeTool` yields `partial_tool_call_output` as an async generator and ends with exactly one
@@ -578,12 +591,22 @@ export interface EnvironmentInterface {
    * What the Human boundary is told about one call (see {@link ApprovalContext}): always a
    * permission, `"rw"` for an unknown tool, and the target of an MCP call. Takes the whole call,
    * since a tool that runs others is as harmless as what its arguments name. Optional: without
-   * it the Session goes by `toolPermission`.
+   * it the Session goes by `toolPermission`. An `mcp_call` answers later: its permission is what
+   * the connected server says about the tool. Given the call's id, one judged `"r"` is refused
+   * when the server calls its tool a writing one by the time it runs.
    */
-  callFacts?(call: Pick<ToolCallPayload, "name" | "arguments">): {
-    permission: ToolPermission;
-    target?: ApprovalTarget;
-  };
+  callFacts?(
+    call: Pick<ToolCallPayload, "name" | "arguments"> &
+      Partial<Pick<ToolCallPayload, "tool_call_id">>,
+  ): ToolCallFacts | Promise<ToolCallFacts>;
+  /**
+   * The call as the pre-tool-use hooks judge it: an `mcp_call` under the name
+   * (`mcp__<server>__<tool>`) and the arguments of the tool it runs, so a hook that knows the
+   * tool knows it either way; any other call as it is. Optional, like `callFacts`.
+   */
+  judgedCall?(
+    call: Pick<ToolCallPayload, "name" | "arguments">,
+  ): Pick<ToolCallPayload, "name" | "arguments">;
   /** Background command processes this environment currently owns (host UI process list). Optional — standalone embedders may not track any. */
   listBackgroundCommands?(): BackgroundCommandInfo[];
   /** Kills one background command process by id (whole process group); false when the id is unknown. Optional, like listBackgroundCommands. */

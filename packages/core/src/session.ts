@@ -720,13 +720,14 @@ export class Session {
           const hooks = this.preToolUseHooks;
           if (hooks.length === 0) return null;
           const p = tc.payload;
+          const judged = this.environment.judgedCall?.(p) ?? p;
           const tracePath = this.trace?.currentPath?.();
           const outcome = await runPreToolUseHooks(hooks, {
             sessionId: this.sessionId,
             ...(tracePath !== undefined ? { tracePath } : {}),
-            toolName: p.name,
+            toolName: judged.name,
             toolCallId: p.tool_call_id,
-            argumentsJson: p.arguments,
+            argumentsJson: judged.arguments,
             ...(signal ? { signal } : {}),
           });
           if (

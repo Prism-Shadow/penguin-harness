@@ -59,6 +59,7 @@ export function McpSignInCell({
   machineId,
   isOwner,
   server,
+  onDemand,
   onChanged,
 }: {
   projectId: string;
@@ -66,6 +67,8 @@ export function McpSignInCell({
   machineId: string | null;
   isOwner: boolean;
   server: McpServerSignIn;
+  /** Reached by calls, not through the tool list: a sign-in serves running conversations too. */
+  onDemand: boolean;
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -129,6 +132,7 @@ export function McpSignInCell({
           agentId={agentId}
           machineId={machineId}
           server={server}
+          onDemand={onDemand}
           onClose={() => setOpen(false)}
           onChanged={onChanged}
         />

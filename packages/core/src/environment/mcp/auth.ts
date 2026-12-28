@@ -20,7 +20,8 @@ export interface McpAuthChallenge {
 export interface McpServerAuth {
   /**
    * Names the credential without holding it. Part of the connection's identity: when it
-   * changes, the next context connects anew. A refreshed token is the same credential.
+   * changes, the next context connects anew, and an on-demand server at its next use. A
+   * refreshed token is the same credential.
    */
   identity?: string;
   /** The token of the next request, asked before every one; undefined = send none. */

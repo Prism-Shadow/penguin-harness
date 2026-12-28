@@ -4,7 +4,8 @@
  * management plane), and `./shared.ts` (the vocabulary both genuinely need). Beside them,
  * `./history-elision.ts` is the one rule a server and the Web App share for folding a history
  * record's bulky values (it is not an engine contract; it lives here because this is the
- * subpath the Web App may import at run time). This barrel is
+ * subpath the Web App may import at run time), and `./mcp-gateway.ts`, how a call of an
+ * on-demand MCP tool reads on screen, is here for the same reason. This barrel is
  * the published `@prismshadow/penguin-core/interfaces` entry and re-exports all three, so
  * every existing import path keeps working.
  *
@@ -27,3 +28,4 @@ export type * from "./shared.js";
 export * from "./llm.js";
 export * from "./environment.js";
 export * from "./history-elision.js";
+export * from "./mcp-gateway.js";

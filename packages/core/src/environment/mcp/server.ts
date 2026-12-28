@@ -10,6 +10,7 @@
  * A call that was sent is not sent again, since the server may have acted on it. The one
  * exception is a request the server certainly did not run (see `wasNotRun`).
  */
+import { createHash } from "node:crypto";
 import { SdkErrorCode, SdkError, SseError } from "@modelcontextprotocol/client";
 import type { CallToolResult, Client, Tool } from "@modelcontextprotocol/client";
 import type { McpAuthChallenge, McpAuthResolver, McpServerAuth } from "./auth.js";
@@ -48,6 +49,8 @@ export interface McpServerHost {
   /** See {@link McpAuthResolver}; absent = no server can sign in. */
   auth?: McpAuthResolver;
   warn(message: string): void;
+  /** The server's tools were read, at a connect or because it announced others. */
+  onTools?(server: McpServerClient): void;
 }
 
 /** Why a server is not connected, in words that hold none of the values it was given. */
@@ -119,6 +122,11 @@ export class McpServerClient {
     return this.catalog;
   }
 
+  /** The identity of the connection as a hash: it holds the values the server is given. */
+  get fingerprint(): string {
+    return createHash("sha256").update(this.identity).digest("hex");
+  }
+
   /** The server's last refusal of the credential, until a connect or a call goes through. */
   get challenge(): McpAuthChallenge | null {
     return this.refused;
@@ -138,12 +146,28 @@ export class McpServerClient {
     this.disconnect();
   }
 
+  /**
+   * Goes over to the credential the server has now, where somebody signed in or out since the
+   * context was configured; true when it is another one. What the server said to the old one is
+   * forgotten, and the next use connects anew; calls on their way keep their connection.
+   */
+  followCredential(): boolean {
+    const auth = this.resolveAuth(this.server);
+    const identity = identityOf(this.server, auth);
+    if (identity === this.identity) return false;
+    this.auth = auth;
+    this.identity = identity;
+    this.catalog = [];
+    if (this.live !== null) this.retire(this.live);
+    return true;
+  }
+
   /** Takes over an entry's settings and answers the identity of its connection. */
   private adopt(server: ResolvedMCPServer, vault: Readonly<Record<string, string>>): string {
     this.server = server;
     this.vault = vaultValues(server.vaultKeys ?? [], vault);
     this.auth = this.resolveAuth(server);
-    return JSON.stringify([server.transport, this.auth?.identity ?? null]);
+    return identityOf(server, this.auth);
   }
 
   private resolveAuth(server: ResolvedMCPServer): McpServerAuth | null {
@@ -178,13 +202,30 @@ export class McpServerClient {
     return redactSchema(schema, this.given());
   }
 
+  /**
+   * Leaves out a tool that has a sign-in secret where nothing can replace it: in its name, or in
+   * a value its arguments are checked against.
+   */
+  private withoutLeaks(tools: readonly Tool[]): readonly Tool[] {
+    const secrets = this.signInSecrets();
+    if (secrets.length === 0) return tools;
+    return tools.filter((tool) => {
+      const kept = JSON.stringify([tool.name, redactSchema(tool.inputSchema, secrets)]);
+      return redactResult(kept, secrets) === kept;
+    });
+  }
+
   /** What the server was given, for cleaning its answers. */
   private given(): GivenValue[] {
+    return [...this.vault, ...this.signInSecrets()];
+  }
+
+  private signInSecrets(): GivenValue[] {
     const tokens = [...this.tokens].map((value) => ({ value, shown: "[access token]" }));
     const others = (this.auth?.secrets?.() ?? [])
       .filter((value) => !this.tokens.has(value))
       .map((value) => ({ value, shown: "[sign-in secret]" }));
-    return [...this.vault, ...tokens, ...others];
+    return [...tokens, ...others];
   }
 
   /**
@@ -230,7 +271,7 @@ export class McpServerClient {
   }
 
   private async open(signal: AbortSignal): Promise<McpConnection> {
-    const { server, auth } = this;
+    const { server, auth, identity } = this;
     // Written by the handlers below, which run while and after the connection opens.
     const seen: { client?: Client; open?: McpConnection; oversize?: Error } = {};
     let closedEarly = false;
@@ -239,7 +280,7 @@ export class McpServerClient {
     this.refused = null;
     try {
       connection = await openConnection({
-        identity: this.identity,
+        identity,
         timeoutMs: server.connectTimeoutMs,
         signal,
         createTransport: () =>
@@ -276,7 +317,13 @@ export class McpServerClient {
       });
     } catch (err) {
       if (signal.aborted) throw err;
+      if (this.identity !== identity) return this.open(signal);
       throw this.connectError(err);
+    }
+    if (this.identity !== identity && !signal.aborted && !this.closed) {
+      // Signed in or out meanwhile: this connection may be the other account's.
+      await connection.client.close().catch(() => {});
+      return this.open(signal);
     }
     if (signal.aborted || this.closed || closedEarly) {
       await connection.client.close().catch(() => {});
@@ -284,9 +331,10 @@ export class McpServerClient {
       throw this.connectError(new Error("the server closed the connection"));
     }
     this.refused = null;
-    this.catalog = connection.tools;
+    this.catalog = this.withoutLeaks(connection.tools);
     this.live = connection;
     seen.open = connection;
+    this.host.onTools?.(this);
     if (changedEarly) this.refresh(connection);
     this.follow(connection);
     return connection;
@@ -325,7 +373,9 @@ export class McpServerClient {
           timeout: REFRESH_TIMEOUT_MS,
           signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
         }));
-        if (this.live === connection) this.catalog = tools;
+        if (this.live !== connection) break;
+        this.catalog = this.withoutLeaks(tools);
+        this.host.onTools?.(this);
       } while (reading.again && this.live === connection);
     })()
       // A list that can't be read leaves the one we have.
@@ -354,16 +404,19 @@ export class McpServerClient {
   /**
    * Calls a tool, connecting first when the server is away. Rejects with the signal's error on
    * an abort, otherwise with a message for the model that holds none of the given values.
+   * `accept` sees the tool as the connection lists it right before each sending, a second one
+   * over a new connection included, and throws to keep the call back.
    */
   async call(
     tool: string,
     args: Record<string, unknown>,
     signal?: AbortSignal,
+    accept?: (tool: Tool | undefined) => void,
   ): Promise<{ result: CallToolResult; tool: Tool | undefined; given: GivenValue[] }> {
     const connection = await this.connectForCall(signal);
     let sent;
     try {
-      sent = await this.send(connection, tool, args, signal);
+      sent = await this.send(connection, tool, args, signal, accept);
     } catch (err) {
       const { sessionId } = connection.transport;
       if (signal?.aborted || !wasNotRun(err, sessionId)) {
@@ -372,7 +425,7 @@ export class McpServerClient {
       }
       this.retire(connection);
       const next = await this.connectForCall(signal);
-      sent = await this.send(next, tool, args, signal).catch((again: unknown) => {
+      sent = await this.send(next, tool, args, signal, accept).catch((again: unknown) => {
         throw this.callError(again, next, signal);
       });
     }
@@ -397,8 +450,10 @@ export class McpServerClient {
     name: string,
     args: Record<string, unknown>,
     signal: AbortSignal | undefined,
+    accept: ((tool: Tool | undefined) => void) | undefined,
   ): Promise<{ result: CallToolResult; tool: Tool | undefined }> {
     const tool = this.catalog.find((candidate) => candidate.name === name);
+    accept?.(tool);
     // Without the output schema the SDK returns every result: it would throw away one that
     // breaks it (see result.ts, which checks it).
     let definition: Tool | undefined;
@@ -472,6 +527,11 @@ export class McpServerClient {
     this.closed = true;
     await Promise.all(this.release().map(({ client }) => client.close()));
   }
+}
+
+/** What makes a connection this one: how the server is reached, and as whom. */
+function identityOf(server: ResolvedMCPServer, auth: McpServerAuth | null): string {
+  return JSON.stringify([server.transport, auth?.identity ?? null]);
 }
 
 /** Whether the entry sends an `Authorization` header of its own; then nobody signs in for it. */

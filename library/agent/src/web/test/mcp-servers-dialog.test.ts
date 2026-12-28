@@ -15,6 +15,8 @@
  * - The connection test sends an untouched saved entry as it is saved; an edited entry that reads
  *   the vault is told to save first, said beside the button rather than as a failure, until the
  *   next edit.
+ * - A test says how much the server's tools add to every request, where direct or on demand is
+ *   chosen; choosing on demand asks for a description, and choosing back is no change.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -165,6 +167,71 @@ describe("the MCP Server dialog", () => {
     expect(topDialog().textContent).toContain(en.agent.mcpTestSaveFirst);
     await type(inDialog(en.agent.mcpUrl), "https://search.example/v3");
     expect(topDialog().textContent).not.toContain(en.agent.mcpTestSaveFirst);
+  });
+
+  it("measures what the tools take, and asks for a description of an on-demand server", async () => {
+    const server = await openSection([STORED]);
+    server.answerMcpTest(() => ({
+      ok: true,
+      tools: ["a", "b"],
+      latencyMs: 3,
+      definitionBytes: 48_000,
+    }));
+    await click(button(en.common.edit));
+    await click(buttonIn(topDialog(), en.agent.mcpTest));
+    expect(topDialog().textContent).toContain(en.agent.mcpExposureMeasured(2, "12k", "46.9KB"));
+
+    const choose = async (from: string, to: string) => {
+      await click(buttonIn(topDialog(), from));
+      const options = [...document.querySelectorAll('[role="option"]')];
+      await click(options.find((option) => option.textContent?.startsWith(to))!);
+    };
+    expect(topDialog().textContent).not.toContain(en.agent.mcpDescription);
+    await choose(en.agent.mcpExposureDirect, en.agent.mcpExposureOnDemand);
+    expect(dialogSave().disabled).toBe(false);
+    await choose(en.agent.mcpExposureOnDemand, en.agent.mcpExposureDirect);
+    expect(dialogSave().disabled).toBe(true);
+    expect(topDialog().textContent).not.toContain(en.agent.mcpDescription);
+    await choose(en.agent.mcpExposureDirect, en.agent.mcpExposureOnDemand);
+    await type(inDialog(en.agent.mcpDescription), "Web search");
+    await click(dialogSave());
+    await waitFor(() => dialogs().length === 0);
+    expect(server.config().config.mcpServers).toEqual([
+      {
+        name: "search",
+        config: { ...STORED.config, exposure: "on-demand", description: "Web search" },
+      },
+    ]);
+    expect(document.body.textContent).toContain(en.agent.mcpExposureOnDemand);
+  });
+
+  it("says that an empty list enables no tool, and enables them all on request", async () => {
+    const server = await openSection([
+      { ...STORED, config: { ...STORED.config, enabledTools: [] } },
+    ]);
+    await click(button(en.common.edit));
+    expect(topDialog().textContent).toContain(en.agent.mcpEnabledToolsNone);
+    await click(buttonIn(topDialog(), en.agent.mcpEnableAllTools));
+    expect(topDialog().textContent).not.toContain(en.agent.mcpEnabledToolsNone);
+    expect(topDialog().textContent).toContain(en.agent.mcpEnabledToolsHint);
+    await click(dialogSave());
+    await waitFor(() => dialogs().length === 0);
+    expect(server.config().config.mcpServers[0]!.config).not.toHaveProperty("enabledTools");
+  });
+
+  it("says in the row that an on-demand server's size counts only when it is direct", async () => {
+    const server = await openSection([
+      STORED,
+      { name: "large", config: { ...STORED.config, exposure: "on-demand" } },
+    ]);
+    server.answerMcpTest(() => ({ ok: true, tools: ["a"], latencyMs: 3, definitionBytes: 8000 }));
+    await click(button(en.agent.mcpTestAll));
+    await click(button(en.agent.mcpTestAllStart));
+    await waitFor(() => document.body.textContent.includes(en.agent.mcpTestTokensIfDirect));
+    const rows = [...document.querySelectorAll("tbody tr")].map((row) => row.textContent);
+    expect(rows[0]).toContain(en.agent.mcpTestTokens("2k"));
+    expect(rows[0]).not.toContain(en.agent.mcpTestTokensIfDirect);
+    expect(rows[1]).toContain(en.agent.mcpTestTokens("2k") + en.agent.mcpTestTokensIfDirect);
   });
 
   it("holds Save on an edit typed back to the stored entry, and closes without asking", async () => {

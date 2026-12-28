@@ -10,6 +10,8 @@
  * - run_subagent: `run_subagent <- {prompt}` or `run_subagent <- {description} ({prompt})`;
  * - input_subagent: `input_subagent <- {subagent_id} << {prompt}` or
  *   `input_subagent <- {description} ({subagent_id} << {prompt})`;
+ * - mcp_call: `mcp_call <- {server} / {tool} {arguments}`, once both names are complete: what
+ *   is called, and approved, is that server's tool;
  * - file tools (read_file / edit_file / write_file): `{name} {shortened path}` — the path is
  *   shortened to at most one parent directory (`…/parent/file.ts`); the full path stays in
  *   the arguments.
@@ -37,6 +39,7 @@
  * File-tool paths render only once complete — shortening a still-growing path would rewrite
  * the line.
  */
+import { MCP_CALL_NAME, readMcpCall } from "@prismshadow/penguin-core";
 import { cutText } from "@prismshadow/penguin-server/cli";
 
 /** Max length of the single-line preview for a payload (chars / prompt / description); truncated with an ellipsis beyond this, after which the preview stops growing. */
@@ -311,6 +314,15 @@ export function renderPartialToolCall(
       return `${name} ${shortenPath(toSingleLine(filePath.value))}`;
     }
     return null;
+  }
+  if (name === MCP_CALL_NAME) {
+    const call = readMcpCall(argsJson);
+    if (call !== null) {
+      const target = visualizeControlChars(toSingleLine(call.target));
+      return `${name} <- ${target} ${toSingleLine(call.argumentsText)}`.trimEnd();
+    }
+    // Arguments that name no target yet: they may once the rest arrives.
+    if (opts.final !== true && !argsComplete(argsJson)) return null;
   }
   return `${name || "tool_call"}(${toSingleLine(argsJson)}`;
 }
