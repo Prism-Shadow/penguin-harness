@@ -13,7 +13,8 @@
  * - A schema within the limit is shown as the server wrote it.
  * - A longer one keeps every parameter's name and type and what is required; a parameter called
  *   `title` or `description` is a parameter, not an annotation; no reference is left dangling.
- * - What it says stays true: a `not` goes rather than forbid more, and choices too many to show
+ * - What it says stays true: a `not` goes rather than forbid more, a condition rather than hold
+ *   more often once something it checks was cut, and choices too many to show
  *   are told beside the parameter's own description.
  * - A reference no pointer can be made of is left as it is.
  *
@@ -193,6 +194,26 @@ describe("the shortened schema of a tool", () => {
       const { text } = compactSchema(wide, limit)!;
       expect(text).not.toContain('"not"');
       expect(schemaProblem(JSON.parse(text) as object, { a: "1", b: "2" })).toBeUndefined();
+    }
+  });
+
+  it("drops a condition once something in it was cut, and keeps one that is whole", () => {
+    const when = (mode: object) => ({
+      type: "object",
+      properties: { mode: { type: "string" }, x: { type: "string", description: long } },
+      if: { properties: { mode }, required: ["mode"] },
+      then: { required: ["x"] },
+      $defs: { mode: { enum: ["a"] } },
+    });
+    const short = (mode: object) => compactSchema(when(mode), 500)!.text;
+    expect(JSON.parse(short({ const: "file", title: "Mode" }))).toMatchObject({
+      if: { properties: { mode: { const: "file" } }, required: ["mode"] },
+      then: { required: ["x"] },
+    });
+    const many = Array.from({ length: 40 }, (_, i) => `m${i}`);
+    for (const mode of [{ enum: many }, { not: { const: "a" } }, { $ref: "#/$defs/mode" }]) {
+      expect(schemaProblem(JSON.parse(short(mode)) as object, { mode: "other" })).toBeUndefined();
+      expect(short(mode)).not.toMatch(/"(?:if|then)"/);
     }
   });
 

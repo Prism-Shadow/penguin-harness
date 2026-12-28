@@ -5,6 +5,7 @@
  * shortened one can cost a turn, never let a wrong call through.
  */
 type Schema = Record<string, unknown>;
+type Change = (node: Schema, depth: number) => Schema;
 
 export interface CompactedSchema {
   text: string;
@@ -28,11 +29,11 @@ export function compactSchema(schema: Schema, limit: number): CompactedSchema | 
 const STEPS: ((schema: unknown) => unknown)[] = [
   (schema) => walk(schema, (node) => omit(node, ANNOTATIONS)),
   // From here on schemas lose what they demand, and a `not` that demands less forbids more.
-  (schema) => walk(schema, (node) => clipTexts(omit(node, ["not"]), 200, 30)),
-  (schema) => walk(schema, (node, depth) => (depth > 1 ? omit(node, ["description"]) : node)),
-  (schema) => walk(schema, (node, depth) => (depth >= 3 ? outline(node) : node)),
-  (schema) => walk(schema, (node, depth) => (depth >= 1 ? clipTexts(outline(node), 80, 10) : node)),
-  (schema) => walk(schema, (node, depth) => (depth >= 1 ? omit(node, ["description"]) : node)),
+  (schema) => cut(schema, (node) => clipTexts(omit(node, ["not"]), 200, 30)),
+  (schema) => cut(schema, (node, depth) => (depth > 1 ? omit(node, ["description"]) : node)),
+  (schema) => cut(schema, (node, depth) => (depth >= 3 ? outline(node) : node)),
+  (schema) => cut(schema, (node, depth) => (depth >= 1 ? clipTexts(outline(node), 80, 10) : node)),
+  (schema) => cut(schema, (node, depth) => (depth >= 1 ? omit(node, ["description"]) : node)),
   requiredOnly,
 ];
 
@@ -60,6 +61,7 @@ const ONE = [
   "then",
   "else",
 ];
+const CONDITION = ["if", "then", "else"];
 const MANY = ["anyOf", "oneOf", "allOf", "prefixItems"];
 const NAMED = ["properties", "patternProperties", "dependentSchemas", "$defs", "definitions"];
 
@@ -74,24 +76,46 @@ function isSchema(value: unknown): value is Schema {
  */
 function walk(
   schema: unknown,
-  change: (node: Schema, depth: number) => Schema,
+  change: Change,
   depth = 0,
+  finish: (node: Schema, before: Schema) => Schema = (node) => node,
 ): unknown {
   if (!isSchema(schema)) return schema;
   const node: Schema = { ...change(schema, depth) };
-  for (const key of ONE) if (key in node) node[key] = walk(node[key], change, depth + 1);
+  for (const key of ONE) if (key in node) node[key] = walk(node[key], change, depth + 1, finish);
   for (const key of MANY) {
     const branches = node[key];
-    if (Array.isArray(branches)) node[key] = branches.map((b) => walk(b, change, depth));
+    if (Array.isArray(branches)) node[key] = branches.map((b) => walk(b, change, depth, finish));
   }
   for (const key of NAMED) {
     const map = node[key];
     if (!isSchema(map)) continue;
     node[key] = Object.fromEntries(
-      Object.entries(map).map(([name, value]) => [name, walk(value, change, depth + 1)]),
+      Object.entries(map).map(([name, value]) => [name, walk(value, change, depth + 1, finish)]),
     );
   }
-  return node;
+  return finish(node, schema);
+}
+
+/**
+ * {@link walk} for a change that takes demands away. A condition that lost one would hold more
+ * often than the server's and ask for what it doesn't, so it goes as a whole; so does one with a
+ * reference, since what it refers to is cut elsewhere.
+ */
+function cut(schema: unknown, change: Change): unknown {
+  return walk(schema, change, 0, (node, before) => {
+    if (!("if" in node)) return node;
+    const demands = demandsOf(node);
+    return demands === demandsOf(before) && !demands.includes('"$ref"')
+      ? node
+      : omit(node, CONDITION);
+  });
+}
+
+/** What a node's condition demands, without what it only tells. */
+function demandsOf(node: Schema): string {
+  const told = [...ANNOTATIONS, "description"];
+  return JSON.stringify(CONDITION.map((key) => walk(node[key], (inner) => omit(inner, told))));
 }
 
 function omit(node: Schema, keys: readonly string[]): Schema {
