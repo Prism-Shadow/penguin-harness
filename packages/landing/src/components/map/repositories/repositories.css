@@ -1,13 +1,69 @@
+/* ---------- Taking part ---------- */
+.rps .rp-begin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 1.25rem 0.75rem 0.75rem;
+  font-size: 0.9375rem;
+}
+.rp-begin :is(ol, li) {
+  display: flex;
+  align-items: center;
+}
+.rp-begin li {
+  font-weight: 500;
+}
+.rp-begin .dg-arrow {
+  flex: 0 0 3rem;
+  margin: 0 0.75rem;
+}
+.rps button > svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+.rps button[aria-expanded] > svg {
+  transition: rotate 150ms;
+}
+.rps button[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+.rp-begin > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--map-muted);
+  font-size: 0.875rem;
+}
+.rp-begin > button:hover {
+  color: var(--map-ink);
+}
+.rp-prompt {
+  flex-basis: 100%;
+  padding: 1.25rem 1.5rem;
+  border-radius: 10px;
+  background: var(--map-tile);
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 /**
- * The repositories. Three columns: the blocks, the arrows out of them, the product. The rows are
- * the blocks', so an arrow leaves the last box of a block level and meets its port in the product.
+ * The diagram, in the greys of the key designs. Three columns: the blocks, the arrows out of
+ * them, the product. The rows are the blocks', so an arrow leaves the last box of a block level
+ * and meets its port in the product.
  */
 .rp {
   --arrow: 6rem;
   --exit: 15.5rem;
   --inner-arrow: 4.5rem;
-  /* A block's edge and padding, which an arrow out of it passes. */
-  --pad: 0.8125rem;
+  /* A block's padding, which an arrow out of it passes. */
+  --pad: 0.75rem;
   --head: 1.75rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--arrow) 15.5rem;
@@ -19,13 +75,11 @@
   outline-offset: 2px;
 }
 .rp-block {
-  --g: var(--map-muted);
   position: relative;
   display: grid;
-  padding: 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--g) 22%, var(--map-line));
+  padding: var(--pad);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--g) 7%, var(--map-land));
+  background: var(--dg-fill);
   gap: 0.5rem 0;
   grid-column: 1;
   grid-template-columns: minmax(0, 1fr) var(--inner-arrow) var(--exit);
@@ -33,8 +87,8 @@
 .rp-block h3 {
   height: 1.25rem;
   padding: 0 0.25rem;
-  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
-  font-size: 0.875rem;
+  color: var(--dg-ink);
+  font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.25rem;
   grid-column: 1 / -1;
@@ -42,47 +96,29 @@
 
 /* ---------- A repository ---------- */
 .map .rp-repo {
-  display: flex;
   min-width: 0;
-  min-height: 2.875rem;
-  flex-direction: column;
-  justify-content: center;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--g) 16%, var(--map-line));
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  border: 1.5px solid var(--dg-line);
   border-radius: 10px;
   background: var(--map-raised);
+  font-weight: 500;
+  line-height: 1.25rem;
   text-align: left;
   cursor: pointer;
   transition:
     border-color 150ms ease-out,
-    box-shadow 150ms ease-out;
+    background-color 150ms ease-out;
 }
-.rp-repo:is(:hover, [aria-pressed="true"]) {
-  border-color: var(--g);
-}
-.rp-repo:hover {
-  box-shadow: var(--map-shadow);
-}
-.rp-repo[aria-pressed="true"] {
-  box-shadow: 0 0 0 1px var(--g);
-}
-.rp-repo strong {
-  font-size: 0.875rem;
+.rp-repo[data-size] {
   font-weight: 600;
-  line-height: 1.25rem;
 }
-.rp-repo span {
-  color: var(--map-muted);
-  font-size: 0.75rem;
-  line-height: 1rem;
+.map .rp-repo:hover {
+  border-color: var(--dg-ink);
 }
-.rp-repo[data-size] strong {
-  font-size: 0.9375rem;
-  line-height: 1.5rem;
-}
-.rp-repo[data-size] span {
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
+.map .rp-repo[aria-pressed="true"] {
+  border-color: var(--dg-accent);
+  background: var(--dg-accent-fill);
 }
 
 /* ---------- The blocks ---------- */
@@ -90,7 +126,7 @@
 .rp-listed {
   display: grid;
   padding: 0.5rem;
-  border: 1px dashed color-mix(in srgb, var(--g) 40%, var(--map-line));
+  border: 1.5px dashed var(--dg-line);
   border-radius: 14px;
   gap: 0.5rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -134,91 +170,85 @@
 }
 
 /* ---------- The product ---------- */
-.rp-block[data-block="product"] {
+.rp-product {
+  display: grid;
   grid-area: 1 / 3 / 5 / 4;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
-.map .rp-repo[data-size="product"] {
-  justify-content: flex-start;
-  padding: 0.5rem 0.75rem;
+/* The dashed line around what the product does, as in the key designs. */
+.map .rp-product > .rp-repo:first-child {
+  display: flex;
+  align-items: flex-start;
+  padding: 0.75rem 1rem;
+  border-style: dashed;
+  border-radius: 16px;
+  background: none;
+  color: var(--dg-ink);
+  font-weight: 600;
 }
-.rp-repo[data-size="product"] strong {
-  font-size: 1.25rem;
-  line-height: 1.75rem;
+.map .rp-product > .rp-repo:first-child[aria-pressed="true"] {
+  background: var(--dg-accent-fill);
+  color: var(--dg-accent-ink);
 }
 .rp-into {
   position: relative;
   z-index: 1;
   display: grid;
   margin-left: calc(-1 * var(--pad));
-  padding: var(--pad) 0;
+  padding: calc(var(--pad) + var(--head)) 0 var(--pad);
   grid-area: 1 / 2 / auto / 4;
-  grid-template-columns: calc(var(--arrow) + 2 * var(--pad)) minmax(0, 1fr);
+  grid-template-columns: calc(var(--arrow) + var(--pad)) minmax(0, 1fr);
   pointer-events: none;
 }
 .rp-into[data-row="1"] {
   grid-row: 2;
 }
 .rp-into[data-row="2"] {
+  padding: var(--pad) 0;
   grid-row: 3;
-}
-/* As high as the box it comes from, the first below the product's name. */
-.rp-into[data-row="0"] {
-  padding-top: calc(var(--pad) + var(--head) + 4rem);
-}
-.rp-into[data-row="1"] {
-  padding-top: calc(var(--pad) + var(--head));
 }
 .rp-port {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  margin: 0 calc(var(--pad) + 0.75rem) 0 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--g) 12%, var(--map-raised));
-}
-.rp-port strong {
-  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
-  font-weight: 600;
+  align-items: center;
+  margin: 0 1rem;
+  padding: 0.375rem 0.75rem;
+  border: 1.5px solid var(--dg-line);
+  border-radius: 10px;
+  background: var(--dg-fill);
+  font-weight: 500;
   line-height: 1.25rem;
-}
-.rp-port span {
-  color: var(--map-muted);
-  font-size: 0.75rem;
-  line-height: 1rem;
 }
 
 /* ---------- Arrows ---------- */
 .rp-arrow {
-  --line: var(--map-line-strong);
+  --line: var(--dg-line);
   position: relative;
   align-self: stretch;
 }
 .rp-arrow[data-lit] {
-  --line: var(--g);
+  --line: var(--dg-accent);
 }
 .rp-arrow::before,
 .rp-arrow::after {
   position: absolute;
-  top: 50%;
   content: "";
   transition: border-color 150ms ease-out;
 }
 .rp-arrow::before {
-  right: 6px;
+  top: calc(50% - 0.75px);
+  right: 4px;
   left: 2px;
   /* As a border both ways round are equally thick, whatever pixel they fall on. */
   border-top: 1.5px solid var(--line);
-  margin-top: -0.5px;
 }
 .rp-arrow::after {
-  right: 1px;
-  margin-top: -4.5px;
-  border: 4.5px solid transparent;
-  border-right: 0;
-  border-left: 7px solid var(--line);
+  top: calc(50% - 4px);
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--line);
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
 }
 .rp-arrow > span {
   position: absolute;
@@ -231,29 +261,24 @@
   text-align: center;
 }
 .rp-arrow[data-lit] > span {
-  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
+  color: var(--dg-accent-ink);
 }
 .rp-arrow[data-up] {
-  height: 2rem;
-  margin: -0.5rem 0;
+  height: 2.25rem;
 }
 .rp-arrow[data-up]::before {
-  top: 6px;
+  top: 4px;
   right: auto;
   bottom: 2px;
-  left: calc(50% - 0.5px);
+  left: calc(50% - 0.75px);
   border-top: 0;
   border-left: 1.5px solid var(--line);
-  margin: 0;
 }
 .rp-arrow[data-up]::after {
-  top: 1px;
+  top: 4px;
   right: auto;
-  left: calc(50% - 4.5px);
-  margin: 0;
-  border: 4.5px solid transparent;
-  border-top: 0;
-  border-bottom: 7px solid var(--line);
+  left: calc(50% - 4px);
+  rotate: -45deg;
 }
 .rp-arrow[data-up] > span {
   right: auto;
@@ -338,7 +363,15 @@
 .map .rp-action:hover {
   background: color-mix(in srgb, var(--map-ink) 88%, var(--map-land));
 }
-.rp-action svg {
+.map .rp-details .rp-action {
+  border: 1.5px solid var(--dg-line);
+  background: none;
+  color: var(--map-ink);
+}
+.map .rp-details .rp-action:hover {
+  border-color: var(--dg-ink);
+}
+.rp-details .rp-action svg {
   width: 1rem;
   height: 1rem;
 }
@@ -388,16 +421,49 @@
   font-size: 0.8125rem;
 }
 
+.rp-guide .rp-skills > ul {
+  grid-template-columns: max-content minmax(0, 1fr) 1.5rem;
+}
+.rp-skills li > button {
+  display: grid;
+  height: 1.375rem;
+  align-self: start;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--map-muted);
+}
+.rp-skills li > button:hover {
+  background: var(--map-hover);
+  color: var(--map-ink);
+}
+.rp-skills li > :nth-child(4) {
+  grid-column: 1 / -1;
+}
+.rp-unlike {
+  padding: 0.25rem 0 0.5rem 1rem;
+}
+.rp-guide .map-unlike,
+.rp-guide .map-unlike li {
+  display: block;
+}
+.map-unlike {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+.map-unlike code {
+  color: var(--map-ink);
+  font-family: var(--map-mono);
+}
+.map-unlike li + li {
+  margin-top: 0.375rem;
+}
+
 @media (max-width: 1100px) {
   .rp {
     --arrow: 4rem;
     --exit: 12rem;
     --inner-arrow: 3.25rem;
     grid-template-columns: minmax(0, 1fr) var(--arrow) 12.5rem;
-  }
-  .rp-repo[data-size="product"] strong {
-    font-size: 1rem;
-    line-height: 1.5rem;
   }
   .rp-guide {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -419,6 +485,7 @@
 @media (max-width: 959px) {
   .rp,
   .rp-block[data-block],
+  .rp-product,
   .rp-chain {
     display: flex;
     flex-direction: column;
@@ -442,23 +509,14 @@
     grid-auto-flow: row;
     grid-template-columns: minmax(0, 1fr);
   }
-  /* A small one is a line: what it is, and its name at the end. */
-  .rp-repo:not([data-size]) {
-    min-height: 2.75rem;
-    flex-flow: row wrap;
-    align-items: baseline;
-    align-content: center;
-    justify-content: space-between;
-    column-gap: 0.75rem;
-  }
   .rp-into[data-row] {
     display: block;
     padding: 0;
     margin: 0;
   }
   .rp-port {
+    justify-content: center;
     margin: 0;
-    text-align: center;
   }
   .rp-arrow:not([data-up]) {
     display: block;
@@ -471,21 +529,17 @@
   .rp-arrow:not([data-up])::before {
     top: 2px;
     right: auto;
-    bottom: 6px;
-    left: calc(50% - 0.5px);
+    bottom: 4px;
+    left: calc(50% - 0.75px);
     border-top: 0;
     border-left: 1.5px solid var(--line);
-    margin: 0;
   }
   .rp-arrow:not([data-up])::after {
     top: auto;
     right: auto;
-    bottom: 1px;
-    left: calc(50% - 4.5px);
-    margin: 0;
-    border: 4.5px solid transparent;
-    border-top: 7px solid var(--line);
-    border-bottom: 0;
+    bottom: 4px;
+    left: calc(50% - 4px);
+    rotate: 135deg;
   }
   .rp-arrow:not([data-up]) > span {
     right: auto;
@@ -513,8 +567,38 @@
   .rp-guide ul {
     grid-template-columns: minmax(0, 1fr);
   }
+  .rp-guide .rp-skills > ul {
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+  }
+  .rp-skills li > :is(a, span) {
+    grid-column: 1;
+  }
+  .rp-skills li > button {
+    width: 2.75rem;
+    height: 100%;
+    grid-area: 1 / 2 / 3 / 3;
+  }
 }
 @media (max-width: 767px) {
+  .rp-begin,
+  .rp-begin ol,
+  .rp-begin li {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+  .rps .rp-begin {
+    padding: 0.75rem;
+  }
+  .rp-begin .dg-arrow {
+    display: none;
+  }
+  .rp-begin li + li {
+    margin-top: 0.5rem;
+  }
+  .rp-begin > button {
+    justify-content: center;
+  }
   /* The longest name and the mark behind it on one row. */
   .rp-details h3 {
     font-size: 1.125rem;

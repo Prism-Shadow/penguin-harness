@@ -105,13 +105,36 @@ test("Back and a reload restore the choice, and another part's address leaves it
   await expect(panel(page, "artspec")).toBeVisible();
   await page.reload();
   await expect(panel(page, "artspec")).toBeVisible();
-  await page.locator("#structure").getByRole("tab", { name: "CLI", exact: true }).click();
+  await page.locator("#lists").getByRole("tab", { name: "CLI", exact: true }).click();
   await expect(page).toHaveURL(/\?tree=cli$/);
   await expect(panel(page, "artspec")).toBeVisible();
   await page.goBack();
   await page.goBack();
   await expect(page).toHaveURL(/\/map\/$/);
   await expect(panel(page, "penguin-harness")).toBeVisible();
+});
+
+test("taking part is one line: a prompt to copy, and to read before", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "/map/repositories/");
+  const line = part(page).locator(".rp-begin");
+  await line.getByRole("button", { name: "Copy setup prompt" }).click();
+  await expect(line).toContainText("Copied");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("Prism-Shadow/penguin-harness");
+  await line.getByRole("button", { name: "See what it says" }).click();
+  expect((await line.locator("pre").innerText()).trim()).toBe(copied.trim());
+});
+
+test("a Skill to develop with says what it is easily taken for", async ({ page }) => {
+  await open(page, "/map/repositories/");
+  const details = panel(page, "penguin-harness");
+  const more = details.getByRole("button", {
+    name: "What penguin-harness-frontend is easily taken for",
+  });
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(details.getByText("web-design")).toBeInViewport();
 });
 
 test("a feature's link still finds its tile, though a repository is always chosen", async ({
@@ -191,7 +214,9 @@ const faults = (page) =>
           found.push(`${arrow.innerText} runs through ${one.innerText}`);
       }
     }
-    for (const one of root.querySelectorAll(".rp-repo, .rp-port, .rp-arrow > span, .rp-details"))
+    for (const one of root.querySelectorAll(
+      ".rp-repo, .rp-port, .rp-arrow > span, .rp-details, .rp-begin",
+    ))
       if (visible(one) && one.scrollWidth > one.clientWidth + 1)
         found.push(`out of its box: ${one.innerText}`);
     if (document.documentElement.scrollWidth > innerWidth) found.push("scrolls sideways");

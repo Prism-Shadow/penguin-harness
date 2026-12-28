@@ -1,9 +1,10 @@
 /**
- * Part 3 of the Harness Map: the table of the features, and one tree at a time wired to them.
+ * The Harness Map's lists behind one switch: the features and what they are made of, one tree at a
+ * time wired to them, and the tables of what to know.
  */
 import { expect, test } from "@playwright/test";
 
-const part = (page) => page.locator("#structure");
+const part = (page) => page.locator("#lists");
 const tab = (page, name) => part(page).getByRole("tab", { name, exact: true });
 const feature = (page, name) =>
   part(page).getByRole("region", { name: "Features" }).getByRole("button", { name });
@@ -13,7 +14,18 @@ const row = (page, name) =>
   table(page)
     .getByRole("row")
     .filter({ has: page.getByRole("button", { name, exact: true }) });
+const groups = (page) => table(page).locator("[data-group] button");
+/** Shows the features of every group. */
+async function unfold(page) {
+  for (const group of await groups(page).all())
+    if ((await group.getAttribute("aria-expanded")) === "false") await group.click();
+  await expect(table(page).locator("[data-row]")).toHaveCount(18);
+}
 const TREES = ["code", "cli", "data", "skills"];
+const LISTS = {
+  zh: ["按功能", "代码", "CLI 命令", "数据文件夹", "Skill", "默认设置", "版本号", "文档"],
+  en: ["By feature", "Code", "CLI", "Data folder", "Skills", "Defaults", "Versions", "Documents"],
+};
 
 async function open(page, path, { locale = "en", width = 1440, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
@@ -21,8 +33,8 @@ async function open(page, path, { locale = "en", width = 1440, height = 900 } = 
   await page.goto(path);
   await expect(part(page).getByRole("tabpanel")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  // The late chunk brings the repositories and moves what is below it.
-  await expect(page.locator("#takePart")).toBeAttached();
+  // The late chunk brings what is told of the repositories and moves what is below it.
+  await expect(page.locator(".rp-details").first()).toBeAttached();
   // A link to a tree shows it from its switch on, under the site's bar.
   if (path.includes("tree="))
     await expect
@@ -94,7 +106,7 @@ const loose = (page) =>
 /** Text of the part that is cut off or lies over other text. */
 const untidy = (page) =>
   page.evaluate(() => {
-    const root = document.querySelector("#structure");
+    const root = document.querySelector("#lists");
     const faults = [];
     const lines = [];
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -133,7 +145,8 @@ for (const width of [1920, 1440, 1024, 390])
       page,
     }) => {
       await open(page, "/map/?tree=features", { locale, width });
-      await expect(table(page).locator("[data-row]")).toHaveCount(18);
+      expect(await untidy(page)).toEqual([]);
+      await unfold(page);
       expect(await untidy(page)).toEqual([]);
       // Each row, open with all it folds.
       const names = table(page).locator("[data-row] button");
@@ -147,40 +160,52 @@ for (const width of [1920, 1440, 1024, 390])
       }
     });
 
-test("the table says how much each feature is made of, and what is missing", async ({ page }) => {
+test("a group says what its features add up to, and what is missing", async ({ page }) => {
   await open(page, "/map/?tree=features");
+  await unfold(page);
   // Written for people, and nothing for an Agent.
   const documents = row(page, "Terminal").locator(".sf-document");
   await expect(documents.nth(0)).toHaveText(/yes$/);
   await expect(documents.nth(1)).toHaveText(/missing$/);
-  // The heads count what the rows show, and the parts of the bar add up to all the code there is.
+  // The heads and the groups count what the rows show, and the groups with what all features share
+  // add up to all the code there is.
   const read = await part(page).evaluate((one) => {
     const number = (text) => Number(text.replace(/\D/g, ""));
     const rows = [...one.querySelectorAll("[data-row]")];
-    const cells = rows.map((row) => [...row.querySelectorAll(".sf-document")]);
     const heads = [...one.querySelectorAll("thead .sf-document small")];
-    const parts = [...one.querySelectorAll(".sf-shares dd span")].map((it) =>
-      number(it.textContent),
-    );
-    const lines = rows.map((row) => number(row.querySelector("[data-size=code] span").textContent));
+    const linesOf = (row) => number(row.querySelector("[data-size=code] span").textContent);
     const sum = (all) => all.reduce((a, b) => a + b, 0);
+    const writtenIn = (some, at) =>
+      some.filter((row) => !("missing" in row.querySelectorAll(".sf-document")[at].dataset)).length;
+    const said = (cell) => Number(cell.textContent.match(/(\d+) \/ \d+$/)[1]);
+    const sums = [...one.querySelectorAll("[data-group]")];
+    const inside = (group) => [...group.closest("tbody").querySelectorAll("[data-row]")];
     return {
-      written: [0, 1, 2].map((at) => cells.filter((row) => !("missing" in row[at].dataset)).length),
-      said: heads.map((head) => Number(head.textContent.split("/")[0])),
-      features: [sum(lines), sum(parts.slice(0, -1))],
-      all: sum(parts),
+      written: [0, 1, 2].map((at) => writtenIn(rows, at)),
+      said: heads.map(said),
+      groups: sums.slice(0, -1).map((group) => ({
+        lines: [linesOf(group), sum(inside(group).map(linesOf))],
+        written: [0, 1, 2].map((at) => writtenIn(inside(group), at)),
+        said: [...group.querySelectorAll(".sf-document")].map(said),
+      })),
+      all: sum(sums.map(linesOf)),
     };
   });
   expect(read.said).toEqual(read.written);
-  expect(read.features[0]).toBe(read.features[1]);
+  expect(read.groups).toHaveLength(5);
+  for (const group of read.groups) {
+    expect(group.lines[0]).toBe(group.lines[1]);
+    expect(group.said).toEqual(group.written);
+  }
   await expect(
-    page.locator(".ft-numbers").getByRole("link", { name: /lines of code/ }),
+    page.locator(".ls-numbers").getByRole("link", { name: /lines of code/ }),
   ).toContainText(read.all.toLocaleString("en-US"));
 });
 
 test("in each column the numbers end and the bars begin on one line", async ({ page }) => {
   for (const width of [1440, 1024]) {
     await open(page, "/map/?tree=features", { width });
+    await unfold(page);
     const spread = await table(page).evaluate((one) =>
       ["code", "cli", "skills", "data"].map((size) => {
         const cells = [...one.querySelectorAll(`tbody [data-size="${size}"]`)];
@@ -207,7 +232,11 @@ test("rows are closed until one is asked for, one at a time, and the address say
   page,
 }) => {
   await open(page, "/map/?tree=features");
-  const open_ = () => table(page).locator('[aria-expanded="true"]:not(.sf-fold)');
+  const open_ = () => table(page).locator('[data-row] [aria-expanded="true"]');
+  await expect(table(page).locator("[data-row]")).toHaveCount(0);
+  await table(page).getByRole("button", { name: "Talk", exact: true }).click();
+  await table(page).getByRole("button", { name: "Side panel", exact: true }).click();
+  await expect(table(page).locator("[data-row]")).toHaveCount(7);
   await expect(open_()).toHaveCount(0);
   await table(page).getByRole("button", { name: "Chat", exact: true }).click();
   await expect(open_()).toHaveText("Chat");
@@ -236,6 +265,12 @@ test("rows are closed until one is asked for, one at a time, and the address say
   await page.reload();
   await expect(open_()).toHaveText("Browser");
   await expect(browser).toBeInViewport({ ratio: 1 });
+  // Its group folds it away, and the address lets go of it.
+  await table(page).getByRole("button", { name: "Side panel", exact: true }).click();
+  await expect(table(page).locator("[data-row]")).toHaveCount(0);
+  await expect(page).toHaveURL(/tree=features&mark=none$/);
+  await page.goBack();
+  await expect(open_()).toHaveText("Browser");
   // The feature stays chosen in the trees.
   await tab(page, "Code").click();
   await expect(page).toHaveURL(/tree=code&mark=browser$/);
@@ -256,10 +291,13 @@ test("a file or a Skill named in the table is explained beside it, and the table
   );
 });
 
-test("the arrow keys go from feature to feature, Enter opens one", async ({ page }) => {
+test("the arrow keys go from row to row, Enter opens one", async ({ page }) => {
   await open(page, "/map/?tree=features");
   await tab(page, "By feature").focus();
   await page.keyboard.press("Tab");
+  await expect(table(page).getByRole("button", { name: "Talk", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
   await expect(table(page).getByRole("button", { name: "Chat", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   const a2ui = table(page).getByRole("button", { name: "A2UI", exact: true });
@@ -268,9 +306,7 @@ test("the arrow keys go from feature to feature, Enter opens one", async ({ page
   await expect(a2ui).toHaveAttribute("aria-expanded", "true");
   await expect(a2ui).toBeFocused();
   await page.keyboard.press("End");
-  await expect(
-    table(page).getByRole("button", { name: "Multimodal tools", exact: true }),
-  ).toBeFocused();
+  await expect(table(page).getByRole("button", { name: "Tools", exact: true })).toBeFocused();
 });
 
 for (const width of [1920, 1440, 1024])
@@ -429,7 +465,7 @@ test("works from the keyboard: tabs, features and tree are one stop each", async
   await expect(tab(page, "CLI")).toBeFocused();
   await expect(tab(page, "CLI")).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("End");
-  await expect(tab(page, "Skills")).toBeFocused();
+  await expect(tab(page, "Documents")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(tab(page, "By feature")).toBeFocused();
   await page.keyboard.press("ArrowRight");
@@ -477,4 +513,76 @@ test("on a phone the feature comes from a list, and nothing is cut or covered", 
   await part(page).getByRole("combobox", { name: "Feature" }).selectOption({ label: "Session" });
   await expect(page).toHaveURL(/tree=cli&mark=session$/);
   await expect.poll(() => marked(page)).toContain("session");
+});
+
+test("a number over the switch shows the list of what it counts", async ({ page }) => {
+  await open(page, "/map/");
+  for (const [name, list] of [
+    [/^18 ?features$/, "By feature"],
+    [/lines of code$/, "Code"],
+    [/CLI commands$/, "CLI"],
+    [/Skills$/, "Skills"],
+  ]) {
+    await part(page).locator(".ls-numbers").getByRole("link", { name }).click();
+    await expect(tab(page, list)).toHaveAttribute("aria-selected", "true");
+  }
+});
+
+for (const width of [1440, 1024, 390])
+  for (const locale of ["zh", "en"])
+    test(`from list to list the switch stays where it is, ${width} ${locale}`, async ({ page }) => {
+      await open(page, "/map/?tree=code", { locale, width });
+      const placeOf = () =>
+        part(page)
+          .getByRole("tab")
+          .evaluateAll((tabs) =>
+            tabs.map((one) => {
+              const { left, top, width } = one.getBoundingClientRect();
+              return [left, top, width].map(Math.round).join();
+            }),
+          );
+      const before = await placeOf();
+      expect(before).toHaveLength(8);
+      for (const name of [...LISTS[locale], ...LISTS[locale]].reverse()) {
+        await tab(page, name).click();
+        await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
+        expect(await placeOf(), name).toEqual(before);
+      }
+    });
+
+test("a rule, a job of a release and a kind of document each show their table", async ({
+  page,
+}) => {
+  for (const [path, list, name] of [
+    ["/map/rules/defaults/spending/", "Defaults", "No spending cap"],
+    ["/map/?at=release:ci", "Versions", "CI"],
+    ["/map/rules/versions/plugins/", "Versions", "Plugins"],
+    ["/map/rules/docs/people/", "Documents", "For users and developers"],
+  ]) {
+    await open(page, path);
+    await expect(tab(page, list), path).toHaveAttribute("aria-selected", "true");
+    const chosen = part(page).getByRole("tabpanel").locator('[aria-pressed="true"]');
+    await expect(chosen, path).toContainText(name);
+    await expect(chosen, path).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("complementary")).toHaveCount(0);
+    await expect(tab(page, list), path).toHaveAttribute("aria-selected", "true");
+  }
+  await open(page, "/map/?tree=versions");
+  await expect(tab(page, "Versions")).toHaveAttribute("aria-selected", "true");
+});
+
+test("a Skill says what it is easily taken for", async ({ page }) => {
+  await open(page, "/map/extensions/skills/model-development/ollama/");
+  const details = page.getByRole("complementary");
+  await expect(details.getByRole("heading", { name: "Easily mixed up with" })).toBeVisible();
+  await expect(details.locator(".map-unlike")).toContainText("vllm");
+});
+
+test("the addresses of the parts that are gone show the top of the page", async ({ page }) => {
+  for (const path of ["/map/?run=chat", "/map/?modules=update", "/map/?at=runs:chat/send"]) {
+    await open(page, path);
+    await expect(page.getByRole("complementary"), path).toHaveCount(0);
+    expect(await page.evaluate(() => scrollY), path).toBe(0);
+  }
 });

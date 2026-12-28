@@ -4,6 +4,7 @@
  * belongs to, and who compares a version and how it is written.
  */
 import type { MapNode, Text } from "../../../../docs/map/src/types";
+import type { TableName } from "./address";
 import type { NodeIndex } from "./data";
 import { grouped } from "./wiring";
 
@@ -17,10 +18,22 @@ export const RULE_WORDS = {
   example: t("例子", "Example"),
   none: t("无", "None"),
   docs: t("文档", "Documents"),
-  reader: t("给谁看", "For whom"),
   contents: t("写什么", "What is in it"),
   place: t("在哪里", "Where it is"),
 };
+
+/** What each table is about: the places, and the jobs of a release (release.ts). */
+const PLACES: Readonly<Record<TableName, readonly string[]>> = {
+  defaults: ["rules/defaults"],
+  versions: ["rules/versions", "rules/release", "release:"],
+  docs: ["rules/docs"],
+};
+
+/** The table a place is told in. */
+export const tableOf = (id: string | null): TableName | undefined =>
+  (Object.keys(PLACES) as TableName[]).find((name) =>
+    PLACES[name].some((place) => id?.startsWith(place)),
+  );
 
 export interface DefaultGroup {
   id: string;
@@ -122,15 +135,5 @@ export const VERSIONS: VersionRow[] = [
   ),
 ];
 
-export interface DocRow {
-  id: string;
-  reader: Text;
-}
-export const DOC_KINDS: DocRow[] = [
-  { id: "rules/docs/people", reader: t("使用者和开发者", "Users and developers") },
-  {
-    id: "rules/docs/contributors",
-    reader: t("编码 Agent 和贡献者", "Coding agents, contributors"),
-  },
-  { id: "rules/docs/runtime", reader: t("运行中的 Agent", "The running Agent") },
-];
+/** Named by whom they are for. */
+export const DOC_KINDS = ["rules/docs/people", "rules/docs/contributors", "rules/docs/runtime"];

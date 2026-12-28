@@ -1,12 +1,39 @@
 /**
- * Part 3 of the map. White ground, thin lines, text; the four colours are those of the feature
- * groups, on the lines, on a small mark and on what is chosen.
+ * The lists. White ground, thin lines, text in grey and ink; what is pointed at or chosen, and its
+ * lines, are in the accent.
  */
+/* ---------- How big it is ---------- */
+.ls-numbers {
+  display: grid;
+  margin-bottom: 2rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.ls-numbers li + li {
+  border-left: 1px solid var(--map-line);
+}
+.ls-numbers a {
+  display: block;
+  text-align: center;
+}
+.ls-numbers strong {
+  display: block;
+  font-size: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 2.75rem;
+}
+.ls-numbers span {
+  color: var(--map-muted);
+}
+.ls-numbers a:hover strong {
+  color: var(--map-lit-ink);
+}
+
 .st {
   --st-row: 24px;
   --st-branch: 1.75rem;
   --st-bar: #b9c0cb;
-  --g: var(--map-ink);
+  --g: var(--dg-accent);
   color: var(--map-ink);
   font-size: 0.9375rem;
   line-height: 1.6;
@@ -78,26 +105,17 @@
   }
 }
 .st-features .st-top {
-  padding: 0 0.625rem 0 1.375rem;
+  padding: 0 0.625rem;
 }
 .st-features h4 {
-  display: flex;
-  align-items: center;
   margin-top: 0.75rem;
+  padding: 0 0.625rem;
   color: var(--map-muted);
   font-size: 0.8125rem;
   line-height: 1.5rem;
 }
 .st-features .st-top + div h4 {
   margin-top: 0;
-}
-.st-features h4::before {
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-right: 0.875rem;
-  border-radius: 2px;
-  background: var(--g);
-  content: "";
 }
 .st-features button {
   display: flex;
@@ -106,9 +124,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0 0.625rem 0 1.375rem;
+  padding: 0 0.625rem;
   border-radius: 6px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
 }
 .st-features button:hover,
@@ -250,24 +268,24 @@
   fill: none;
 }
 .st-lines circle {
-  fill: var(--g);
+  fill: var(--dg-line);
 }
 .st-line {
-  stroke: var(--g);
+  stroke: var(--dg-line);
   stroke-width: 1;
 }
+.st-lines [data-state="near"] circle {
+  fill: var(--g);
+}
 .st-lines g {
-  opacity: 0.45;
   transition: opacity 0.12s;
 }
-.st-lines [data-state="near"] {
-  opacity: 1;
-}
 .st-lines [data-state="near"] .st-line {
+  stroke: var(--g);
   stroke-width: 1.75;
 }
 .st-lines [data-state="away"] {
-  opacity: 0.08;
+  opacity: 0.25;
 }
 .st-touch {
   pointer-events: stroke;
@@ -350,5 +368,21 @@
     min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 767px) {
+  .ls-numbers {
+    gap: 1.25rem 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ls-numbers li:nth-child(n) {
+    border: 0;
+  }
+  .ls-numbers li:first-child {
+    grid-column: 1 / -1;
+  }
+  .ls-numbers strong {
+    font-size: 1.75rem;
+    line-height: 2.25rem;
   }
 }

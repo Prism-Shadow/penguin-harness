@@ -1,20 +1,13 @@
 /**
- * The features in numbers. Sizes are bars in the colour of the group; ink for what differs from row
- * to row, grey for units and zeros, and one warm tone for a document that is missing.
+ * The features in numbers. The one bar of all the code is in the colours of the groups, and each
+ * group's row carries its colour as a key; every other bar is grey.
  */
-.sf-shares h3 {
-  margin-bottom: 0.625rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.sf-shares {
-  padding-bottom: 1.5rem;
-}
 /* One whole, its parts told apart by a gap besides their colours. */
 .sf-whole {
   display: flex;
   overflow: hidden;
   height: 1.25rem;
+  margin-bottom: 1.25rem;
   gap: 2px;
   border-radius: 6px;
 }
@@ -23,38 +16,7 @@
   flex-basis: 0;
   background: var(--g);
 }
-.sf-shares dl {
-  display: grid;
-  gap: 1rem;
-  margin-top: 1rem;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-.sf-shares dt::before {
-  display: inline-block;
-  width: 0.625rem;
-  height: 0.625rem;
-  margin-right: 0.5rem;
-  border-radius: 3px;
-  background: var(--g);
-  content: "";
-}
-.sf-shares dd {
-  padding-left: 1.125rem;
-}
-.sf-shares b {
-  display: block;
-  font-size: 1.5rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 2rem;
-}
-.sf-shares span {
-  color: var(--map-muted);
-  font-size: 0.8125rem;
-}
-
 .sf {
-  --sf-missing: #a8480f;
   /* The numbers of a column end this far from its left edge: there the bars begin. */
   --sf-code: 3.75rem;
   --sf-cli: 3.75rem;
@@ -67,14 +29,8 @@
   line-height: 1.25rem;
   table-layout: fixed;
 }
-:root.dark .sf {
-  --sf-missing: #e8a06a;
-}
-.sf-col-group {
-  width: 6.5rem;
-}
-.sf-col-feature {
-  width: 9rem;
+.sf-col-title {
+  width: 14rem;
 }
 .sf-col-code,
 .sf-col-skills {
@@ -106,24 +62,17 @@
 }
 .sf thead :is(th, td) {
   padding-block: 0.25rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
   vertical-align: top;
 }
 .sf .sf-heads th {
-  color: var(--map-muted);
-  font-size: 0.8125rem;
   text-align: center;
-}
-.sf thead tr:last-child th {
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--map-line-strong);
-  font-weight: 600;
 }
 .sf thead small {
   display: block;
-  color: var(--map-muted);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  font-weight: 400;
   line-height: 1rem;
 }
 .sf thead .sf-measure > div {
@@ -137,41 +86,64 @@
 }
 
 /* ---------- The rows ---------- */
-.sf .sf-group {
-  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
-  font-weight: 600;
-  vertical-align: top;
-  cursor: auto;
+.sf .sf-group > * {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--map-line);
 }
-.sf tbody + tbody > tr:first-child > * {
-  border-top: 1px solid var(--map-line-strong);
-}
-.sf-feature {
+:is(.sf-group, .sf-feature) {
   /* A link to a row shows it below the heads, which stay in sight. */
   scroll-margin-top: 8.625rem;
+}
+:is(.sf-group:not([data-group="shared"]), .sf-feature) {
   cursor: pointer;
 }
-.sf-feature:hover > :not(.sf-group),
-.sf-feature[data-open] > :not(.sf-group),
+:is(.sf-group:not([data-group="shared"]), .sf-feature):hover > *,
+.sf-feature[data-open] > *,
 .sf-detail > td {
   background: var(--map-tile);
 }
-.sf-feature button {
-  display: flex;
+.sf-title > :is(button, span) {
+  display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  font-weight: 600;
+  gap: 0.5rem;
+  font-weight: 500;
   text-align: left;
+}
+.map .sf-title > button {
   cursor: pointer;
 }
-.sf-feature button svg {
+.sf-group .sf-title > :is(button, span) {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+/* Where the others have their arrow. */
+.sf-group .sf-title > span {
+  padding-left: 1.375rem;
+}
+.sf-feature .sf-title {
+  padding-left: 2.125rem;
+}
+.sf-title small {
+  float: right;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.sf-title i {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex-shrink: 0;
+  border-radius: 3px;
+  background: var(--g);
+}
+.sf-title button svg {
   width: 0.875rem;
   height: 0.875rem;
   flex-shrink: 0;
   color: var(--map-muted);
   transition: transform 0.15s;
 }
-.sf-feature [aria-expanded="true"] svg {
+.sf-title [aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
 .sf-measure > div {
@@ -196,8 +168,17 @@
 .sf-measure i {
   width: max(2px, calc(var(--share) * 100%));
   height: 0.5rem;
-  border-radius: 0 4px 4px 0;
-  background: var(--g);
+  border-radius: 0 3px 3px 0;
+  background: var(--dg-line);
+}
+.sf-feature .sf-measure i {
+  height: 0.375rem;
+}
+.sf-feature[data-open] .sf-measure i {
+  background: var(--dg-accent);
+}
+.sf-feature .sf-measure {
+  color: var(--map-muted);
 }
 .sf [data-none] {
   color: var(--map-muted);
@@ -205,16 +186,21 @@
 .sf [data-none] i {
   visibility: hidden;
 }
+/* What is there is quiet, what is missing can be read. */
+.sf td.sf-document {
+  color: var(--map-muted);
+  font-variant-numeric: tabular-nums;
+}
 .sf-document svg {
   display: inline-block;
   width: 1rem;
   height: 1rem;
-  color: var(--map-muted);
+  color: var(--dg-line);
   vertical-align: -0.1875rem;
 }
-.sf [data-missing],
-.sf-missing {
-  color: var(--sf-missing);
+.sf .sf-feature .sf-document[data-missing],
+.sf-documents .sf-missing {
+  color: var(--map-ink);
 }
 .sf-label {
   display: none;
@@ -310,11 +296,8 @@
 }
 /* ---------- Less wide ---------- */
 @media (max-width: 1199px) {
-  .sf-col-group {
-    width: 5rem;
-  }
-  .sf-col-feature {
-    width: 7.75rem;
+  .sf-col-title {
+    width: 12rem;
   }
   .sf-col-code,
   .sf-col-skills {
@@ -333,46 +316,51 @@
     grid-template-columns: minmax(0, 1fr) 18rem;
   }
 }
-/* A phone: a card to a feature, its numbers in words. */
+/* A phone: a card to a row, its numbers in words. */
 @media (max-width: 899px) {
-  .sf-shares dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .sf,
   .sf :is(tbody, tr, th, td) {
     display: block;
   }
-  .sf thead {
+  .sf thead,
+  .sf [data-group="shared"] td:last-child {
     display: none;
   }
-  .sf .sf-feature {
+  .sf tr:is(.sf-group, .sf-feature) {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.125rem 0.875rem;
     padding: 0.75rem 0;
     border-top: 1px solid var(--map-line);
+    gap: 0.125rem 0.875rem;
   }
-  .sf .sf-feature > :is(th, td):nth-child(n) {
+  .sf tr.sf-feature {
+    padding-left: 1.375rem;
+  }
+  /* What is written stands on a line of its own. */
+  .sf tr:is(.sf-group, .sf-feature)::after {
+    flex-basis: 100%;
+    order: 1;
+    content: "";
+  }
+  .sf-document {
+    order: 2;
+  }
+  .sf tr:is(.sf-group, .sf-feature):nth-child(n) > :is(th, td) {
     padding: 0;
     border: 0;
     background: none;
   }
-  .sf .sf-feature > th:nth-child(n) {
+  .sf tr > .sf-title {
     flex-basis: 100%;
   }
-  .sf .sf-feature > .sf-group {
-    padding: 0.5rem 0;
+  .sf .sf-title button {
+    line-height: 1.75rem;
   }
-  .sf-feature button {
-    width: 100%;
-    font-size: 1rem;
-    line-height: 1.5rem;
-  }
-  .sf .sf-feature .sf-measure[data-none],
+  .sf .sf-measure[data-none],
   .sf-measure i {
     display: none;
   }
-  .sf .sf-feature .sf-measure > div {
+  .sf .sf-measure > div {
     display: block;
   }
   .sf-label {

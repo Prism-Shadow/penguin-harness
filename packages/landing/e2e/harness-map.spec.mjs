@@ -11,8 +11,8 @@ async function open(page, path = "/map/", { locale = "en", width = 1440, height 
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  // The late chunk brings the Skills: with them the page has its whole height.
-  await expect(page.locator(".take-task").first()).toBeAttached();
+  // The late chunk brings what is told of the repositories: with it the page has its whole height.
+  await expect(page.locator(".rp-details").first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -27,7 +27,7 @@ const untidy = (page) =>
       const node = walk.currentNode;
       const parent = node.parentElement;
       // The heads of the table stay in sight and cover the rows that pass below them.
-      const other = ".sr-only, #features > h2, svg, .runs, aside, [aria-hidden=true], .sf thead";
+      const other = ".sr-only, #features > h2, svg, aside, [aria-hidden=true], .sf thead";
       if (!node.data.trim() || parent.closest(other)) continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const range = document.createRange();
@@ -89,22 +89,6 @@ test("the first screen holds the whole diagram, and nothing is wider than its bo
   }
 });
 
-test("a number under the diagram leads to what it counts", async ({ page }) => {
-  await open(page);
-  const numbers = features(page).locator(".ft-numbers");
-  for (const [name, tab] of [
-    [/^18 ?features$/, "By feature"],
-    [/lines of code$/, "Code"],
-    [/CLI commands$/, "CLI"],
-    [/Skills$/, "Skills"],
-  ]) {
-    await numbers.getByRole("link", { name }).click();
-    await expect(
-      page.locator("#structure").getByRole("tab", { name: tab, exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
-  }
-});
-
 test("the pieces of the loop open their places like the features do", async ({ page }) => {
   await open(page);
   await features(page)
@@ -132,7 +116,7 @@ test("a feature opens its details in plain words, and leads a developer to its r
   await expect(page).toHaveURL(/\/map\/\?tree=features&mark=chat$/);
   await expect(drawer(page)).toHaveCount(0);
   await expect(
-    page.locator("#structure").getByRole("button", { name: "Chat", exact: true }),
+    page.locator("#lists").getByRole("button", { name: "Chat", exact: true }),
   ).toBeInViewport();
 
   await page.goBack();
@@ -321,18 +305,15 @@ test("the multimodal tools stand each in a box, and open like a feature", async 
   await expect(title(page)).toContainText("Multimodal tools");
 });
 
-test("the tables of what is good to know stand one at a time; a default opens its reasons", async ({
-  page,
-}) => {
+test("each table of what to know is tidy; a default opens its reasons", async ({ page }) => {
   await open(page);
-  const part = page.locator("#know");
-  for (const tab of await part.getByRole("tab").all()) {
-    await tab.click();
-    await expect(tab).toHaveAttribute("aria-selected", "true");
+  const part = page.locator("#lists");
+  for (const name of ["Versions", "Documents", "Defaults"]) {
+    await part.getByRole("tab", { name }).click();
+    await expect(part.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
     expect(await untidy(page)).toEqual([]);
   }
-  await part.getByRole("tab").first().click();
-  await part.getByRole("listitem").getByRole("button").first().click();
+  await part.getByRole("tabpanel").getByRole("listitem").getByRole("button").first().click();
   await expect(page).toHaveURL(/\/map\/rules\/defaults\//);
   await expect(drawer(page).getByRole("heading", { level: 2 })).toBeVisible();
 });

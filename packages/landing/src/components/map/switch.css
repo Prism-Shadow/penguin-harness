@@ -12,6 +12,17 @@
   border-radius: 12px;
   background: var(--map-hover);
 }
+.map .map-switch > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.125rem;
+}
+.map .map-switch > div + div {
+  margin-left: 0.5rem;
+  padding-left: 0.625rem;
+  border-left: 1px solid var(--map-line-strong);
+}
 .map .map-switch [role="tab"] {
   margin: 0;
   padding: 0.4375rem 1rem;
@@ -35,9 +46,16 @@
 .map .map-switch [role="tab"]:focus-visible {
   outline-offset: -2px;
 }
+@media (max-width: 899px) {
+  .map .map-switch > div + div {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}
 @media (max-width: 767px) {
   .map .map-switch [role="tab"] {
-    padding-inline: 0.75rem;
+    padding-inline: 0.5rem;
     font-size: 0.875rem;
   }
 }

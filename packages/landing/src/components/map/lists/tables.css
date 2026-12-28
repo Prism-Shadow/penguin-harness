@@ -1,0 +1,215 @@
+/** The tables of what to know: the defaults, the way of a release with its numbers, the documents. */
+.know-risks {
+  display: grid;
+  align-items: start;
+  gap: 1.75rem 2.5rem;
+}
+.know-risks h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--map-line-strong);
+  margin-bottom: 0.375rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.know-risks svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  color: var(--dg-ink);
+}
+.know-risks button {
+  display: flex;
+  width: calc(100% + 1rem);
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 6px;
+  margin: 0 -0.5rem;
+  text-align: left;
+}
+.know-risks button:is(:hover, [aria-pressed="true"]) {
+  background: var(--map-tile);
+}
+.know-risks button[aria-pressed="true"] {
+  color: var(--dg-accent-ink);
+}
+.know-risks button span {
+  flex: 1;
+}
+.know-risks button b {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  text-align: right;
+}
+/* Nothing is at stake here: it stands back. */
+.know-risks [data-risk="other"] {
+  color: var(--map-muted);
+}
+.know-risks [data-risk="other"] h3 {
+  font-size: 0.875rem;
+}
+@media (min-width: 900px) {
+  .know-risks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .know-risks [data-risk="other"] {
+    grid-column: 1 / -1;
+  }
+  .know-risks [data-risk="other"] ul {
+    display: grid;
+    column-gap: 2.5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ---------- The way of a release ---------- */
+.know-run {
+  margin-bottom: 1.75rem;
+}
+.know-run h3 {
+  margin-bottom: 0.625rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.know-run ol,
+.know-run li {
+  display: flex;
+  align-items: stretch;
+}
+.know-run li {
+  min-width: 0;
+  flex: 1 1 0;
+}
+.know-run li:first-child {
+  /* It has no arrow before it. */
+  flex-grow: 0.8;
+}
+.know-run li > div {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  align-content: center;
+  gap: 0.375rem;
+}
+.know-run .dg-arrow {
+  align-self: center;
+  flex: 0 0 1.75rem;
+  margin: 0 0.125rem;
+}
+.know-run .dg-arrow[data-to="down"] {
+  display: none;
+}
+.map .know-job {
+  min-height: 3.25rem;
+  justify-content: center;
+  padding: 0.375rem 0.5rem;
+  text-align: center;
+  cursor: pointer;
+}
+.know-job:hover {
+  box-shadow: var(--map-shadow);
+}
+.know-job[aria-pressed="true"] {
+  box-shadow: 0 0 0 1.5px var(--dg-accent);
+}
+.know-rule {
+  margin: 2rem 0 1rem;
+  color: var(--map-muted);
+}
+.map .know-rule button {
+  color: var(--map-ink);
+  font-weight: 600;
+}
+:is(.know-rule, .know-table) button:is(:hover, [aria-pressed="true"]) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Tables ---------- */
+.know-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  table-layout: fixed;
+}
+.know-table :is(th, td) {
+  padding: 0.5rem 1.5rem 0.5rem 0;
+  border-top: 1px solid var(--map-line);
+  text-align: left;
+  vertical-align: top;
+}
+.know-table button {
+  font-weight: 500;
+  text-align: left;
+}
+.know-table thead th,
+.know-table th[scope="rowgroup"] {
+  border-top: 0;
+  color: var(--map-muted);
+  font-weight: 500;
+}
+.know-table th[scope="rowgroup"] {
+  padding-top: 0.875rem;
+}
+.know-table thead th:nth-child(1) {
+  width: 21%;
+}
+.know-table thead th:nth-child(4) {
+  width: 32%;
+}
+.know-values span {
+  color: var(--map-muted);
+}
+.know-table :is(a, code, .know-values b) {
+  font-family: var(--map-mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.know-table td > a,
+.know-table td span > a {
+  text-decoration: underline;
+  text-decoration-color: var(--map-line-strong);
+  text-underline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .know-table :is(tbody, tr, th, td) {
+    display: block;
+    padding: 0.0625rem 0;
+    border: 0;
+  }
+  .know-table thead {
+    display: none;
+  }
+  .know-table tr {
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--map-line);
+  }
+  .know-table td::before {
+    color: var(--map-muted);
+    font-size: 0.75rem;
+    content: attr(data-head) " ";
+  }
+  .know-run ol {
+    flex-direction: column;
+  }
+  .know-run li,
+  .know-run li:first-child {
+    flex-direction: column;
+  }
+  .know-run .dg-arrow[data-to="right"] {
+    display: none;
+  }
+  .know-run .dg-arrow[data-to="down"] {
+    display: block;
+    flex: 0 0 1.75rem;
+  }
+  .map .know-job {
+    min-height: 2.75rem;
+  }
+}

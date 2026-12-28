@@ -1,6 +1,6 @@
 /** What the table of the features makes of their footprints. */
 import { describe, expect, it } from "vitest";
-import { commandGroups, inContext, missingFor, pathOf } from "../src/lib/map/footprint";
+import { commandGroups, inContext, missingFor, pathOf, sizesOf } from "../src/lib/map/footprint";
 import { arrange, Wiring } from "../src/lib/map/wiring";
 import type { FootprintSummary, Tree } from "../../docs/map/src/types";
 
@@ -19,6 +19,15 @@ describe("what Skills put into the context", () => {
   it("leaves out the files beside them, which are read one by one", () => {
     const skill = { id: "a", name: "a", always: 200, used: 9_000, further: 14_000 };
     expect(inContext([skill, { ...skill, id: "b", always: 300 }])).toBe(18_500);
+  });
+});
+
+describe("what some features are made of", () => {
+  it("counts a Skill, a command or a file that two of them share once", () => {
+    const skill = { id: "a", name: "a", always: 200, used: 9_000, further: 0 };
+    const one = { ...print({}), lines: 10, commands: ["run", "cost"], skills: [skill] };
+    const two = { ...print({}), lines: 5, commands: ["cost"], skills: [skill], data: ["file"] };
+    expect(sizesOf([one, two])).toEqual({ code: 15, cli: 2, skills: 9_200, data: 1 });
   });
 });
 

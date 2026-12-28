@@ -15,23 +15,14 @@ const read = (href: string) => {
 
 describe("an address", () => {
   it("brings back what it was written from", () => {
-    const nothing = {
-      id: null,
-      at: null,
-      tree: null,
-      mark: null,
-      run: null,
-      modules: null,
-    };
+    const nothing = { id: null, at: null, tree: null, mark: null };
     for (const address of [
       nothing,
-      { ...nothing, at: "runs:approval" },
+      { ...nothing, at: "release:ci" },
       { ...nothing, id: "libraries/session" },
       { ...nothing, tree: "code" as const },
       { ...nothing, tree: "cli" as const, mark: "session" },
-      { ...nothing, run: "chat" as const },
-      { ...nothing, modules: "plug-in" as const, mark: "HttpModule.routes" },
-      { ...nothing, modules: "update" as const },
+      { ...nothing, tree: "defaults" as const },
     ])
       expect(read(writeAddress(address))).toEqual(address);
   });
@@ -43,23 +34,20 @@ describe("an address", () => {
     });
   });
 
-  it("names no tree or route that is not there, and marks nothing without a view", () => {
-    expect(read("/map/?run=moon").run).toBeNull();
-    expect(read("/map/?tree=moon&mark=chat")).toMatchObject({ tree: null, mark: null });
-    expect(read("/map/?modules=moon&mark=goal")).toMatchObject({ modules: null, mark: null });
-    expect(read("/map/libraries/session/?tree=cli&mark=chat")).toMatchObject({
-      id: "libraries/session",
-      tree: null,
-      mark: null,
-    });
+  it("names no list that is not there, and marks nothing without a tree", () => {
+    expect(read("/map/?tree=moon&mark=chat")).toEqual(read("/map/"));
+    expect(read("/map/?tree=versions&mark=chat")).toEqual(read("/map/?tree=versions"));
+    expect(read("/map/libraries/session/?tree=cli&mark=chat")).toEqual(
+      read("/map/libraries/session/"),
+    );
   });
 
-  it("leads the two routes that are gone to those that tell the same now", () => {
-    expect(read("/map/?run=remote").run).toBe("page");
-    expect(read("/map/?run=chat-remote").run).toBe("chat");
+  it("shows the page's top for the parts that are gone", () => {
+    expect(read("/map/?run=chat")).toEqual(read("/map/"));
+    expect(read("/map/?modules=update&mark=wait")).toEqual(read("/map/"));
   });
 
-  it("leads what named a repository in part 3 to the repository", () => {
+  it("leads what named a repository among the lists to the repository", () => {
     expect(read("/map/?tree=repositories&mark=penguin-harness-apps")).toEqual(
       read("/map/repositories/penguin-harness-apps/"),
     );

@@ -57,7 +57,7 @@ function namesWidth(entries: readonly Row[]): number {
 
 export function TreeView(props: TreeProps) {
   const { tab, branch, open, openFirst, onOpen, lit, own, chosen, onChoose, stop, locale } = props;
-  const words = S.map.structure;
+  const words = S.map.lists;
   const unserved = new Set(branch.unserved);
   const most = largest(branch.entries);
   const stateOf = (id: string) =>

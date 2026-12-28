@@ -3,7 +3,7 @@
  * for it. The lines are measured from the page, so that each ends where its entry stands.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent } from "react";
+import type { FocusEvent, KeyboardEvent, PointerEvent } from "react";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { S } from "../../../lib/strings";
 import type { NodeIndex } from "../../../lib/map/data";
@@ -16,9 +16,6 @@ import type { Line } from "./lines";
 import { TreeView } from "./tree";
 
 export const groupOf = new Map(features.map(({ id, group }) => [id, group]));
-
-const colour = (feature: string | undefined) =>
-  ({ "--g": `var(--wt-g${groupOf.get(feature ?? "") ?? 0})` }) as CSSProperties;
 
 /** What the pointer or the keyboard is on: a feature, an entry or a line. */
 function focusAt(target: EventTarget): Focus {
@@ -64,7 +61,7 @@ export interface WiredTreeProps {
 
 export function WiredTree(props: WiredTreeProps) {
   const { tab, nodes, locale, chosen, onMark, onEntry, opened, onOpen } = props;
-  const words = S.map.structure;
+  const words = S.map.lists;
   const tree = TREE_OF[tab];
   const branch = branches.find(({ id }) => id === tree)!;
   const root = useRef<HTMLDivElement>(null);
@@ -130,12 +127,6 @@ export function WiredTree(props: WiredTreeProps) {
       ref={root}
       className="st-wired"
       data-focus={lit === null ? undefined : ""}
-      // Marked entries take the colour of the feature they are marked for.
-      style={
-        focus && ("feature" in focus || "line" in focus)
-          ? colour("feature" in focus ? focus.feature : focus.line.feature)
-          : undefined
-      }
       onPointerOver={onPointerOver}
       onPointerLeave={() => point(null)}
       onFocus={onFocus}
@@ -147,7 +138,6 @@ export function WiredTree(props: WiredTreeProps) {
           return (
             <g
               key={`${entry} ${feature}`}
-              style={colour(feature)}
               data-state={lit === null ? undefined : strong(line) ? "near" : "away"}
             >
               <path d={path} data-wire={`${feature} ${entry}`} className="st-line" />
@@ -185,13 +175,8 @@ export function WiredTree(props: WiredTreeProps) {
           <h3>{words.features}</h3>
           <span>{words.parts[tab]}</span>
         </div>
-        {groups.map((group, index) => (
-          <div
-            key={group.id}
-            role="group"
-            aria-label={titleOf(group.id)}
-            style={{ "--g": `var(--wt-g${index})` } as CSSProperties}
-          >
+        {groups.map((group) => (
+          <div key={group.id} role="group" aria-label={titleOf(group.id)}>
             <h4 aria-hidden="true">{titleOf(group.id)}</h4>
             <ul>
               {group.features.map(({ id }) => {

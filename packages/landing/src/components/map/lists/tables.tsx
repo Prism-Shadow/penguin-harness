@@ -1,13 +1,13 @@
 /**
- * Good to know: the defaults that need attention, the version numbers with the way of a release,
- * and the kinds of documents. One switch, one table at a time.
+ * The tables of what to know before relying on the product: the defaults by what is at stake, the
+ * way of a release with the version numbers, and the kinds of documents.
  */
-import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type { IconName } from "../../../../ui/src/components/icons/icons";
-import type { Fact, Text } from "../../../../docs/map/src/types";
-import { MAP_ITEMS } from "../../lib/map/items";
+import type { IconName } from "../../../../../ui/src/components/icons/icons";
+import type { Fact, Text } from "../../../../../docs/map/src/types";
+import { MAP_ITEMS } from "../../../lib/map/items";
+import { BY_HAND, RELEASE_RUNS } from "../../../lib/map/release";
 import {
   DOC_KINDS,
   RULE_WORDS,
@@ -15,15 +15,14 @@ import {
   VERSIONS,
   defaultGroups,
   valueBeside,
-} from "../../lib/map/know";
-import { BY_HAND, RELEASE_RUNS } from "../../lib/map/release";
-import { S } from "../../lib/strings";
-import { MapIcon } from "./map-icon";
-import { useDetails } from "./panel";
-import { SourceLink, sourceUrl } from "./source-link";
-import { useMapState } from "./state";
-import { Switch } from "./switch";
-import "./know.css";
+} from "../../../lib/map/tables";
+import { S } from "../../../lib/strings";
+import { Arrow } from "../designs/parts";
+import { MapIcon } from "../map-icon";
+import { useDetails } from "../panel";
+import { SourceLink, sourceUrl } from "../source-link";
+import { useMapState } from "../state";
+import "./tables.css";
 
 /** A place, or one of the page's own items, as a button that opens the panel. */
 function Name({ id }: { id: string }) {
@@ -108,15 +107,15 @@ const RISK_ICONS: Readonly<Record<string, IconName>> = {
   other: "info",
 };
 
-/** The defaults by what is at stake: a name and today's value. Why and where to change it: a click. */
-function Defaults() {
+/** A name and today's value, if one answers it. Why, and where to change it: a click. */
+export function Defaults() {
   const { locale } = useSiteLocale();
   const { nodes, selected, toggle } = useMapState();
   const details = useDetails(["rules"]);
   return (
     <div className="know-risks">
       {defaultGroups(nodes).map(({ id, title, ids }) => (
-        <section key={id} aria-labelledby={`know-${id}`}>
+        <section key={id} data-risk={id} aria-labelledby={`know-${id}`}>
           <h3 id={`know-${id}`}>
             <MapIcon name={RISK_ICONS[id] ?? "info"} />
             {title[locale]}
@@ -129,7 +128,6 @@ function Defaults() {
                   <button type="button" aria-pressed={selected === one} onClick={() => toggle(one)}>
                     <span>{nodes.get(one)!.title[locale]}</span>
                     {value && <b>{value}</b>}
-                    <MapIcon name="chevronRight" />
                   </button>
                 </li>
               );
@@ -141,7 +139,30 @@ function Defaults() {
   );
 }
 
-function Versions() {
+/** A job of a release; what a person does stands out from what runs by itself. */
+function Job({ id }: { id: string }) {
+  const { locale } = useSiteLocale();
+  const { nodes, selected, toggle } = useMapState();
+  const text = nodes.get(id) ?? MAP_ITEMS[id];
+  if (!text) return null;
+  const byHand = BY_HAND.has(id);
+  return (
+    <button
+      type="button"
+      className="dg-box know-job"
+      data-tone={byHand ? "accent" : "quiet"}
+      aria-pressed={selected === id}
+      onClick={() => toggle(id)}
+    >
+      <span>
+        <b>{text.title[locale]}</b>
+        {byHand && <small>{S.map.lists.byHand}</small>}
+      </span>
+    </button>
+  );
+}
+
+export function Versions() {
   const { locale } = useSiteLocale();
   const { nodes } = useMapState();
   const details = useDetails(["rules"]);
@@ -152,14 +173,15 @@ function Versions() {
         <section key={id} className="know-run">
           <h3>{title[locale]}</h3>
           <ol>
-            {steps.map((jobs) => (
+            {steps.map((jobs, index) => (
               <li key={jobs[0]}>
-                {jobs.map((job) => (
-                  <div key={job}>
-                    <Name id={job} />
-                    {BY_HAND.has(job) && <small>{S.map.know.byHand}</small>}
-                  </div>
-                ))}
+                {index > 0 && <Arrow to="right" />}
+                {index > 0 && <Arrow to="down" />}
+                <div>
+                  {jobs.map((job) => (
+                    <Job key={job} id={job} />
+                  ))}
+                </div>
               </li>
             ))}
           </ol>
@@ -191,25 +213,24 @@ function Versions() {
   );
 }
 
-function Docs() {
+export function Docs() {
   const { locale } = useSiteLocale();
   const { nodes } = useMapState();
   const details = useDetails(["rules"]);
-  const { docs, reader, contents, place } = RULE_WORDS;
+  const { docs, contents, place } = RULE_WORDS;
   return (
-    <Table heads={[docs, reader, contents, place]}>
+    <Table heads={[docs, contents, place]}>
       <tbody>
-        {DOC_KINDS.map((kind) => (
+        {DOC_KINDS.map((id) => (
           <TableRow
-            key={kind.id}
-            id={kind.id}
+            key={id}
+            id={id}
             cells={[
-              [reader, kind.reader[locale]],
-              [contents, nodes.get(kind.id)?.line[locale]],
+              [contents, nodes.get(id)?.line[locale]],
               [
                 place,
                 <ul key="places" className="know-values">
-                  {details.get(kind.id)?.code?.map(({ path }) => (
+                  {details.get(id)?.code?.map(({ path }) => (
                     <li key={path}>
                       <SourceLink path={path} />
                     </li>
@@ -221,36 +242,5 @@ function Docs() {
         ))}
       </tbody>
     </Table>
-  );
-}
-
-const PARTS = [
-  { id: "defaults", places: ["rules/defaults"], Body: Defaults },
-  { id: "versions", places: ["rules/versions", "rules/release", "release:"], Body: Versions },
-  { id: "docs", places: ["rules/docs"], Body: Docs },
-] as const;
-type PartId = (typeof PARTS)[number]["id"];
-
-export function Know() {
-  const { selected } = useMapState();
-  const holder =
-    selected && PARTS.find(({ places }) => places.some((place) => selected.startsWith(place)))?.id;
-  const [chosen, setChosen] = useState<PartId>("defaults");
-  // An address in here shows the view it lies in.
-  useEffect(() => {
-    if (holder) setChosen(holder);
-  }, [holder]);
-  const words = S.map.know;
-  const { Body } = PARTS.find(({ id }) => id === chosen)!;
-  return (
-    <Switch<PartId>
-      label={words.views}
-      options={PARTS.map(({ id }) => ({ id, title: words[id].title }))}
-      value={chosen}
-      onChange={setChosen}
-      className="know map-card"
-    >
-      <Body />
-    </Switch>
   );
 }

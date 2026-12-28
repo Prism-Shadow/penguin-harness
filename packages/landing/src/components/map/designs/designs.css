@@ -17,7 +17,9 @@
   margin-top: 1rem;
 }
 .dg,
-.ft {
+.ft,
+.rps,
+.st {
   --dg-ink: #6b7280;
   --dg-line: #b4bac4;
   --dg-fill: #f3f4f6;
@@ -32,7 +34,7 @@
   grid-template-columns: 17rem minmax(0, 1fr);
   scroll-margin-top: 5rem;
 }
-:root.dark :is(.dg, .ft) {
+:root.dark :is(.dg, .ft, .rps, .st) {
   --dg-ink: #9a9a9a;
   --dg-line: #5c5c5c;
   --dg-fill: #282828;
