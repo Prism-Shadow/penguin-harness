@@ -8,7 +8,7 @@
  */
 import type { ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
-import { rowToEntry, toRow } from "./models-page";
+import { rowToEntry, toRow } from "./model-rows";
 
 export async function putVisionModel(
   projectId: string,

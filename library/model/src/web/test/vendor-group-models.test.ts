@@ -18,11 +18,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ModelCard } from "@prismshadow/penguin-library-model/web/models/models-page";
 import {
-  ModelCard,
   unroutableFix,
   type RowState,
-} from "@prismshadow/penguin-library-model/web/models/models-page";
+} from "@prismshadow/penguin-library-model/web/models/model-rows";
 import { S } from "@prismshadow/penguin-web/internal";
 
 const noop = () => {};
