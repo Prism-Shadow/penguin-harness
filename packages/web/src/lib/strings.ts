@@ -3535,9 +3535,40 @@ export const zh = {
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "更多操作",
+    /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
+    when: {
+      label: "什么时候",
+      repeats: {
+        once: "一次",
+        daily: "每天",
+        workdays: "工作日",
+        weekly: "每周",
+        every: "每隔一段时间",
+      },
+      at: "日期和时间",
+      time: "时间",
+      days: "星期几",
+      count: "间隔",
+      unit: "间隔的单位",
+      units: { m: "分钟", h: "小时", d: "天" },
+      first: "第一次",
+      from: "从哪天开始",
+      until: "到哪天为止",
+      untilNone: "一直重复",
+      noNext: "按这样设置，不会再运行",
+      problems: {
+        start: "请选择日期和时间。",
+        past: "这个时间已经过去了，请选择之后的时间。",
+        period: "请填写间隔，至少 5 分钟。",
+        end: "结束的日期要在第一次运行之后。",
+      },
+    },
     /** The human schedule line under a task's name (schedule-describe.ts). */
     human: {
       everyDay: (time: string): string => `每天 ${time}`,
+      everyWorkday: (time: string): string => `每个工作日 ${time}`,
+      /** Several days of a week as one list, for `everyWeek`. */
+      weekdays: (names: string[]): string => names.join("、"),
       /** `weekday` is the locale's short weekday name (周一 / Monday). */
       everyWeek: (weekday: string, time: string): string => `每${weekday} ${time}`,
       everyDays: (n: number, time: string): string => `每 ${n} 天 ${time}`,
