@@ -2,6 +2,26 @@
 .style-penguin {
   /* MARK: Scroll edges */
 
+  /* The body of a dialog, sheet, drawer or panel is cut at a hairline while something is hidden
+     past that edge: a fade would lie over words. The two lines are always laid out, so nothing
+     moves; lib/scroll.ts says how far, for a fade of 96px; the line takes it many times over, so
+     it is whole at once. */
+  .pk-dialog-body {
+    border-block: 1px solid transparent;
+    border-top-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-t, 0) * 50) * 100%), transparent);
+    border-bottom-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-b, 0) * 50) * 100%), transparent);
+  }
+
+  .pk-alert-dialog-content,
+  .pk-dialog-content {
+    @apply scroll-hint-host;
+  }
+
+  .pk-alert-dialog-content::after,
+  .pk-dialog-content::after {
+    @apply scroll-hint-shade;
+  }
+
   /* The focus ring of a control: outside it, over a gap in the page's colour; inside one that is cut or
      that has a neighbour; and inside the edge of a region that scrolls. Written once for all of them, first,
      so that a part's own rule still wins. */
@@ -21,6 +41,7 @@
     @apply ring-2 ring-ring ring-inset;
   }
 
+  .pk-dialog-body:focus-visible,
   .pk-item-group-variant-outline:focus-visible {
     @apply outline-2 outline-solid -outline-offset-2 outline-ring;
   }
@@ -31,6 +52,15 @@
   .pk-info-popover-content,
   .pk-tooltip-content {
     @apply motion-popup;
+  }
+
+  .pk-alert-dialog-content,
+  .pk-dialog-content {
+    @apply motion-modal;
+  }
+
+  .pk-alert-dialog-overlay {
+    @apply motion-scrim;
   }
 
   .pk-segmented-indicator {
@@ -221,6 +251,31 @@
     & > .pk-alert-action > .pk-button-size-icon-xs:only-child {
       translate: 0 0.075em;
     }
+  }
+
+  /* MARK: Alert Dialog */
+  .pk-alert-dialog-overlay {
+    @apply bg-overlay;
+  }
+
+  .pk-alert-dialog-content {
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 gap-4 rounded-xl p-(--dialog-pad) not-data-has-media:pt-(--dialog-top) max-w-[min(var(--container-xs),calc(100%-2rem))] data-[size=default]:sm:max-w-md max-h-[calc(100dvh-(--spacing(8)))] overflow-y-auto overscroll-contain [--dialog-pad:--spacing(6)] [--dialog-top:--spacing(5)] [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:var(--dialog-pad)];
+  }
+
+  .pk-alert-dialog-header {
+    @apply grid grid-cols-[minmax(0,1fr)] [&>*]:min-w-0 [&>*]:max-w-full grid-rows-[auto_1fr] place-items-center gap-1.5 text-center data-[has-media]:grid-rows-[auto_auto_1fr] sm:group-data-[size=default]/alert-dialog-content:data-[has-media]:grid-cols-[auto_minmax(0,1fr)] data-[has-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:data-[has-media]:grid-rows-[auto_1fr];
+  }
+
+  .pk-alert-dialog-media {
+    @apply bg-muted mb-2 inline-flex size-10 items-center justify-center rounded-md sm:group-data-[size=default]/alert-dialog-content:row-span-2 [&>svg:not([class*='size-'])]:size-6;
+  }
+
+  .pk-alert-dialog-title {
+    @apply text-pretty wrap-break-word font-heading text-base leading-normal font-medium sm:group-data-[size=default]/alert-dialog-content:group-data-[has-media]/alert-dialog-content:col-start-2;
+  }
+
+  .pk-alert-dialog-description {
+    @apply wrap-break-word text-muted-foreground [&>a]:hover:text-foreground text-sm text-balance md:text-pretty [&>a]:underline [&>a]:underline-offset-3;
   }
 
   /* MARK: Avatar */
@@ -538,6 +593,28 @@
     @apply size-4;
   }
 
+  /* MARK: Command */
+
+  /* The command palette (and the model selector dialog) is opened many times a day: it and its
+     scrim only fade, on effects.fast both ways, with no scale or travel. The list highlight under
+     the arrow keys stays instant. */
+  .pk-dialog-content.pk-command-dialog {
+    @apply rounded-xl;
+  }
+
+  [data-slot=dialog-content].pk-command-dialog,
+  .pk-dialog-overlay[data-command-dialog] {
+    --motion-from-scale: 1;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+
+  /* A search overlay (CommandDialog variant="search", an app's search palette): its field is a
+     plain row over a hairline, as a search panel's. Its scrim is every dialog's plain dim. */
+  .pk-dialog-content[data-variant=search] {
+    @apply max-w-[min(var(--container-4xl),calc(100%-var(--spacing)*8))] gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px];
+  }
+
   /* MARK: Context Menu */
   /* What an open menu is about, inside an area whose menu is for many things (a word, a picture, a
      message): the fill a row has under the pointer, over whatever ground the thing has. The caller sets
@@ -549,6 +626,212 @@
   :is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
     @apply box-decoration-clone;
     box-shadow: 0 0 0 3px var(--accent);
+  }
+
+  /* MARK: Dialog */
+  .pk-dialog-overlay {
+    @apply bg-overlay motion-scrim;
+  }
+
+  .pk-dialog-content {
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 max-w-[calc(100%-(--spacing(8)))] gap-4 rounded-xl p-(--dialog-pad) pt-(--dialog-top) text-sm sm:max-w-md max-h-[calc(100dvh-(--spacing(8)))] overflow-y-auto overscroll-contain [--dialog-pad:--spacing(6)] [--dialog-top:--spacing(5)] [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:var(--dialog-pad)];
+  }
+
+  /* A dialog under a dialog: the child draws no scrim of its own, the parent steps back instead.
+     Its surface dims to the scrimmed page's tone and its direct children fade out, so nothing
+     legible of it shows around a narrower child. */
+  .pk-dialog-content,
+  .pk-alert-dialog-content {
+    transition-property: opacity, scale, filter;
+  }
+
+  /* :where(), so that a child with transitions of its own (the close button) keeps them. */
+  :where(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content) > * {
+    transition-property: opacity;
+    transition-duration: var(--duration-spring-effects-default);
+    transition-timing-function: var(--ease-spring-effects-default);
+  }
+
+  .pk-dialog-content[data-nested-dialog-open],
+  .pk-alert-dialog-content[data-nested-dialog-open] {
+    filter: brightness(var(--dialog-nested-dim, 0.7));
+  }
+
+  .pk-dialog-content[data-nested-dialog-open]:is(.dark *),
+  .pk-alert-dialog-content[data-nested-dialog-open]:is(.dark *) {
+    --dialog-nested-dim: 0.55;
+  }
+
+  /* A dialog opened over another from elsewhere in the tree, where Base UI sees no parent, looks
+     exactly like a nested one (lib/dom-flag.ts marks both). The scrim still takes the pointer. */
+  :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content)[data-nested-behind]:not(.pk-command-dialog) {
+    filter: brightness(var(--dialog-nested-dim, 0.7));
+    @apply dark:[--dialog-nested-dim:0.55];
+  }
+
+  :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content):is([data-nested-dialog-open], [data-nested-behind]:not(.pk-command-dialog)) > * {
+    opacity: 0;
+  }
+
+  :is(.pk-dialog-overlay, .pk-alert-dialog-overlay, .pk-sheet-overlay)[data-nested-overlay] {
+    @apply bg-transparent;
+  }
+
+  /* placement="top": the top edge is pinned (12% of the viewport down, at least 1rem), so a change
+     of height (a tab with a taller panel) moves only the bottom edge. */
+  .pk-dialog-content[data-placement="top"] {
+    top: max(1rem, 12dvh);
+    max-height: calc(100dvh - max(1rem, 12dvh) - 1rem);
+  }
+
+  /* The corner X. While the content scrolls as a block (no DialogBody, `data-scrolling`) it is
+     sticky in the corner instead, laid out ahead of the header with no footprint of its own (its
+     margins take back its height and the gap), so it never scrolls away with the title. */
+  /* Its centre is the title's first-line centre: --pk-dialog-close-y is its top relative to the
+     content's padding edge (half a 24px title line less half the 7-unit button). */
+  .pk-dialog-close {
+    --pk-dialog-close-y: calc(var(--text-base) * var(--leading-normal) / 2 - var(--spacing) * 3.5);
+    @apply absolute right-[calc(var(--dialog-pad)-var(--spacing)*2)] top-[calc(var(--dialog-top)+var(--pk-dialog-close-y))];
+  }
+
+  .pk-dialog-content[data-scrolling] > .pk-dialog-close {
+    @apply sticky top-(--pk-dialog-close-y) right-auto z-20 order-first mt-(--pk-dialog-close-y) -mr-2 mb-[calc(var(--spacing)*-11-var(--pk-dialog-close-y))] self-end;
+  }
+
+  /* Without a DialogBody a long dialog scrolls as a block: its header sticks to the top on the
+     dialog's own surface (a spread of it covers the padding and the gap) and its footer to the
+     bottom, each with a hairline while content is hidden past it. */
+  .pk-dialog-content[data-scrolling] [data-slot="dialog-header"] {
+    @apply sticky top-0 z-10 shrink-0 bg-popover shadow-[0_calc(var(--spacing)*4-var(--dialog-pad))_0_var(--dialog-pad)_var(--popover)];
+  }
+
+  .pk-dialog-content[data-scrolling] [data-slot="dialog-header"]::after {
+    content: "";
+    @apply pointer-events-none absolute -inset-x-(--dialog-pad) top-[calc(100%+var(--spacing)*4)] h-px bg-border opacity-0;
+
+    @supports (animation-timeline: scroll()) {
+      animation-name: pk-scroll-hint-b;
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-direction: reverse;
+      animation-timeline: scroll(nearest y);
+      animation-range: 0 calc(var(--spacing) * 12);
+    }
+  }
+
+  .pk-dialog-content[data-scrolling] [data-slot="dialog-footer"],
+  .pk-alert-dialog-content[data-scrolling] > [data-slot="alert-dialog-footer"] {
+    @apply sticky -bottom-(--dialog-pad) z-10;
+  }
+
+  /* A dialog with a footer has no hint: it would sit on the footer's buttons. The hairline above
+     the footer takes over. */
+  .pk-dialog-content[data-has-footer]::after,
+  .pk-alert-dialog-content[data-has-footer]::after {
+    display: none;
+  }
+
+  .pk-dialog-content[data-scrolling] [data-slot="dialog-footer"]::before,
+  .pk-alert-dialog-content[data-scrolling] > [data-slot="alert-dialog-footer"]::before {
+    content: "";
+    @apply pointer-events-none absolute inset-x-0 top-0 h-px bg-border opacity-0;
+
+    @supports (animation-timeline: scroll()) {
+      animation-name: pk-scroll-hint-b;
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: scroll(nearest y);
+      animation-range: max(0px, calc(100% - var(--spacing) * 12)) 100%;
+    }
+  }
+
+  /* The header keeps clear of the close button in the corner. The title's 24px line adds 4px of
+     half-leading under its text, which the gap gives back, so title to description still reads 8
+     units apart. */
+  .pk-dialog-header {
+    @apply gap-[calc(var(--spacing)*2-(var(--leading-normal)-1)*var(--text-base)/2)] in-[[data-slot=dialog-content][data-has-close]]:pr-5;
+  }
+
+  /* One surface: the footer stands on the dialog's own ground, with no band and no rule. Opaque and as
+     wide as the dialog, so nothing shows through a sticky one; 6 units stand between the text and it. */
+  .pk-dialog-footer,
+  .pk-alert-dialog-footer {
+    @apply bg-popover -mx-(--dialog-pad) -mt-2 -mb-(--dialog-pad) shrink-0 rounded-b-xl p-(--dialog-pad) pt-4;
+  }
+
+  /* On a phone each stacked button is as tall as a finger needs, whatever size it asks for. */
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer) > .pk-button {
+    @apply max-sm:min-h-10;
+  }
+
+  /* The quiet button of a footer is a soft fill without an edge, whichever quiet variant it asks
+     for: the surface a little of the way to the ink, so it shows on every pack's surface. */
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-outline,
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-secondary {
+    --quiet: 6%;
+    @apply border-transparent bg-popover-quiet;
+  }
+
+  @media (hover: hover) {
+    :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-outline:hover,
+    :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-secondary:hover {
+      --quiet: 10%;
+    }
+  }
+
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-outline[aria-expanded="true"],
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-secondary[aria-expanded="true"] {
+    --quiet: 10%;
+  }
+
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-outline:is(.dark *),
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-secondary:is(.dark *) {
+    --quiet: 13%;
+  }
+
+  @media (hover: hover) {
+    :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-outline:is(.dark *):hover,
+    :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) .pk-button-variant-secondary:is(.dark *):hover {
+      --quiet: 18%;
+    }
+  }
+
+  /* DialogBody, the one scroller of a long dialog: the header and the footer keep their place.
+     It reaches the content's side edges, with the padding back inside, and keeps 4px above and
+     below, so a field's focus halo is not clipped. */
+  .pk-dialog-content[data-has-body] {
+    @apply overflow-hidden after:hidden;
+  }
+
+  .pk-dialog-content[data-has-body] [data-slot="dialog-header"] {
+    @apply shrink-0;
+  }
+
+  /* A form between the content and its parts (the submit button lives in the footer) lays out as
+     the content does. */
+  .pk-dialog-content > form[data-has-dialog-body] {
+    @apply flex min-h-0 flex-col gap-4;
+  }
+
+  .pk-dialog-body {
+    @apply -mx-(--dialog-pad) -my-1 min-h-0 overflow-y-auto overscroll-contain px-(--dialog-pad) py-1 outline-none;
+  }
+
+  /* One that scrolls by no more than its own end padding (a field's trailing pixels) is not marked
+     `data-overflowing` and draws no line. */
+  .pk-dialog-body:not([data-overflowing]) {
+    border-color: transparent;
+  }
+
+  /* 16px on 24px lines, as AlertDialog and Sheet titles: a title that wraps reads as a paragraph. */
+  .pk-dialog-title {
+    @apply text-pretty wrap-break-word font-heading text-base leading-normal font-medium;
+  }
+
+  .pk-dialog-description {
+    @apply wrap-break-word text-muted-foreground [&>a]:hover:text-foreground text-sm [&>a]:underline [&>a]:underline-offset-3;
   }
 
   /* MARK: Empty */
@@ -1090,6 +1373,8 @@
 
   /* Every floating surface carries a transparent 1px border (Fluent's colorTransparentStroke): in
      forced colours the ring, a box-shadow, is not painted, and the border becomes the edge. */
+  .pk-dialog-content,
+  .pk-alert-dialog-content,
   .pk-popover-content,
   .pk-tooltip-content {
     @apply border border-transparent;
@@ -1708,6 +1993,7 @@
   /* Descriptions and agent prose wrap with text-wrap: pretty, as titles already do, so no
      paragraph ends on one character ("…状/态。") or one short word. */
   .pk-card-description,
+  .pk-dialog-description,
   .pk-empty-description,
   .pk-field-description,
   .pk-item-description,
