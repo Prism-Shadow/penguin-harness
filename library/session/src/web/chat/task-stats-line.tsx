@@ -162,7 +162,11 @@ export function TaskStatsLine({
         )}
       </span>
       {/* Pinned at the row's end, outside the scrollable stats span. */}
-      {readAloudText && <ReadReply text={readAloudText} />}
+      {readAloudText && (
+        <span className="style-penguin contents">
+          <ReadReply text={readAloudText} />
+        </span>
+      )}
       <CopyButton text={copyText} label={S.chat.copyReply} size="sm" className="shrink-0" />
       {/* Fork sits to the RIGHT of copy (review request): copy is the frequent action and
           keeps its accustomed spot; the click only opens the confirmation below — the fork

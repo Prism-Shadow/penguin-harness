@@ -132,6 +132,7 @@ export * from "./lib/use-update-badges";
 export * from "./lib/workbench-shortcut";
 export * from "./lib/workbench-tabs";
 export { hasEscLayers } from "./kit-beside/escape";
+export { useEscLayer, usePrefersReducedMotion } from "@prismshadow/penguin-ui";
 export * from "./lib/brand-logo";
 export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
 export * from "./state/auth";

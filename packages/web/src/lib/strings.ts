@@ -52,7 +52,6 @@ export const zh = {
     record: "语音输入",
     recording: "正在录音",
     permission: "等待麦克风授权",
-    inputLevel: "麦克风音量",
     quiet: "安静",
     soundDetected: "收到声音",
     finish: "完成录音",
@@ -6030,6 +6029,8 @@ export const zh = {
     uploadFileAudioDesc: "可附加文件和 WAV、MP3 音频",
     recordAudioDesc: "录制一段语音，发送前可以试听",
     recordAudioUnsupported: "当前模型不支持音频输入",
+    recordingFull: "录音满十分钟，已停止并附加到消息。",
+    recordingSilent: "麦克风没有收到声音。",
     /** The cancel control of a running clip recording. */
     cancelRecording: "取消录音",
     /** Toast when the browser refuses the microphone for a clip recording. */
@@ -6037,6 +6038,8 @@ export const zh = {
     /** Play / pause on an audio tile. */
     playAudio: "播放",
     pauseAudio: "暂停",
+    /** On an attached recording that cannot be played: its file was removed, or its machine is out of reach. */
+    audioUnplayable: "无法在此播放",
     infoPanel: "Session 信息",
     sessionStats: "统计",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */

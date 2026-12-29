@@ -255,10 +255,11 @@ test("Upload recording previews a WAV, cancels cleanly and sends only the chosen
   await page.getByRole("button", { name: "Finish recording" }).click();
   await expect(composer.getByText(/^recording-\d{6}\.wav$/)).toBeVisible();
   await expect(composer.locator("audio")).toHaveCount(1);
-  const play = composer.getByRole("button", { name: "Play", exact: true });
+  const play = composer.getByRole("button", { name: /^Play recording-/ });
   await play.click();
+  // What it has played, not where it stands: at the end the clip is back at its start.
   await expect
-    .poll(() => composer.locator("audio").evaluate((audio) => audio.currentTime))
+    .poll(() => composer.locator("audio").evaluate((audio) => audio.played.length))
     .toBeGreaterThan(0);
   const upload = async (name) => {
     await more.click();

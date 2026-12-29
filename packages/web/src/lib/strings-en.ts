@@ -42,7 +42,6 @@ export const en: Strings = {
     record: "Dictate",
     recording: "Recording",
     permission: "Waiting for microphone",
-    inputLevel: "Microphone level",
     quiet: "Quiet",
     soundDetected: "Sound detected",
     finish: "Finish recording",
@@ -5761,10 +5760,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
     uploadFileAudioDesc: "Includes WAV and MP3",
     recordAudioDesc: "Record and preview",
     recordAudioUnsupported: "Audio not supported",
+    recordingFull: "The recording stopped at ten minutes and is attached.",
+    recordingSilent: "The microphone picked up no sound.",
     cancelRecording: "Cancel recording",
     recordDenied: "Allow microphone access in your browser or system settings to record.",
     playAudio: "Play",
     pauseAudio: "Pause",
+    /** On an attached recording that cannot be played: its file was removed, or its machine is out of reach. */
+    audioUnplayable: "Cannot be played here",
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */

@@ -107,7 +107,6 @@ import type { SkillMetadataItem, TaskInputPart } from "@prismshadow/penguin-libr
 import { MotionItem } from "@prismshadow/penguin-kit";
 import {
   AgentAvatar,
-  AttachmentAudio,
   AttachmentFile,
   AttachmentImage,
   AttachmentList,
@@ -192,9 +191,10 @@ import type {
   WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
-import { useDictation } from "./voice/dictation";
+import { joinSpoken, useDictation } from "./voice/dictation";
 import { useClipRecording } from "./voice/clip-recording";
 import { isAudioFileName, splitAudioClips } from "./audio-clips";
+import { AudioTile } from "./audio-tile";
 import { useDraftHeight } from "./use-draft-height";
 import { ASK_AGAIN_MS, type ReturnedMessages } from "./use-returned-messages";
 import type { DraftGoal } from "./draft-cache";
@@ -2281,7 +2281,13 @@ export function ChatInput({
     });
   };
 
-  const clipRecording = useClipRecording({ onClip: (file) => tray.addAudio(file, "audio/wav") });
+  const clipRecording = useClipRecording({
+    onClip: () => {
+      const into = tray;
+      return (file) => into.addAudio(file, "audio/wav");
+    },
+    onEnd: () => textareaRef.current?.focus(),
+  });
   const dictation = useDictation({
     disabled: busy || clipRecording.active,
     insert: (spoken) => {
@@ -2289,20 +2295,7 @@ export function ChatInput({
       const current = el?.value ?? text;
       const at = el?.selectionStart ?? current.length;
       const end = el?.selectionEnd ?? at;
-      const separator =
-        at > 0 &&
-        /[\p{Script=Latin}\d]/u.test(current[at - 1]!) &&
-        /^[\p{Script=Latin}\d]/u.test(spoken)
-          ? " "
-          : "";
-      const after =
-        end < current.length &&
-        /[\p{Script=Latin}\d]$/u.test(spoken) &&
-        /^[\p{Script=Latin}\d]/u.test(current.slice(end))
-          ? " "
-          : "";
-      const next = current.slice(0, at) + separator + spoken + after + current.slice(end);
-      const pos = at + separator.length + spoken.length + after.length;
+      const { text: next, caret: pos } = joinSpoken(current, at, end, spoken);
       setText(next);
       onTextChange?.(next);
       setCaret(pos);
@@ -2931,16 +2924,14 @@ export function ChatInput({
                 );
               })}
               {audioClips.map((clip) => (
-                <AttachmentAudio
-                  key={clip.id}
-                  name={clip.name}
-                  size={formatBytes(clip.size)}
-                  src={clip.src}
-                  playLabel={S.chat.playAudio}
-                  pauseLabel={S.chat.pauseAudio}
-                  removeLabel={`${S.chat.removeFile} ${clip.name}`}
-                  onRemove={() => tray.remove(clip.id)}
-                />
+                <span key={clip.id} className="style-penguin contents">
+                  <AudioTile
+                    name={clip.name}
+                    size={formatBytes(clip.size)}
+                    src={clip.src}
+                    onRemove={() => tray.remove(clip.id)}
+                  />
+                </span>
               ))}
               {attachments.map((file) => {
                 const status = trayStatus(file, uploadLimits.attachmentMaxMb, () =>
@@ -3221,7 +3212,11 @@ export function ChatInput({
         hint={S.chat.slashHint}
         // While a dictation runs, its strip (cancel, time, level) stands in for the tools and the
         // hint; the right group keeps every control, so Send stays where it was.
-        strip={clipRecording.strip ?? dictation.strip}
+        strip={
+          clipRecording.strip || dictation.strip ? (
+            <div className="style-penguin contents">{clipRecording.strip ?? dictation.strip}</div>
+          ) : null
+        }
         actions={
           <>
             {/* Draft state (model still changeable = no session created yet) has no context usage to speak of: the ring isn't shown, it displays as usual once the session is created. */}
@@ -3314,7 +3309,9 @@ export function ChatInput({
             {/* The record button keeps this slot for the whole dictation, and Send holds still
                   beside it, disabled until the text is in the draft. */}
             {/* A clip recording uses the same slot for its finish button. */}
-            {clipRecording.trigger ?? dictation.trigger}
+            <span className="style-penguin contents">
+              {clipRecording.trigger ?? dictation.trigger}
+            </span>
             <SendButton
               action={stopAction ? "stop" : "send"}
               label={stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send}

@@ -9,7 +9,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { GlyphIcon, ICONS, InlineIconButton, Spinner, toastError } from "@prismshadow/penguin-ui";
+import { SquareIcon, Volume2Icon } from "lucide-react";
+import {
+  Button,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  toast,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   apiErrorText,
@@ -143,7 +151,7 @@ export function VoiceScope({
           if (current.current === item) {
             replays.current.delete(id);
             stop();
-            toastError(S.voice.audioError);
+            toast.error(S.voice.audioError);
           }
         };
         audio.src = apiUrl(url, server);
@@ -158,7 +166,7 @@ export function VoiceScope({
       }
       replays.current.delete(id);
       stop();
-      toastError(apiErrorText(e));
+      toast.error(apiErrorText(e));
     }
   };
   return (
@@ -190,17 +198,28 @@ export function ReadReply({ text }: { text: string }) {
   const own = scope.playback?.id === id ? scope.playback.phase : null;
   const label = own === "ready" ? S.voice.play : own ? S.voice.stop : S.voice.listen;
   return (
-    <InlineIconButton
-      label={label}
-      aria-pressed={own === "playing" || own === "loading"}
-      onClick={() => scope.speak(id, text)}
-      className="shrink-0"
-    >
-      {own === "loading" ? (
-        <Spinner size="sm" label={S.voice.preparing} />
-      ) : (
-        <GlyphIcon d={own === "playing" ? ICONS.square : ICONS.speaker} />
-      )}
-    </InlineIconButton>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={label}
+            aria-pressed={own === "playing" || own === "loading"}
+            onClick={() => scope.speak(id, text)}
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+          />
+        }
+      >
+        {own === "loading" ? (
+          <Spinner aria-label={S.voice.preparing} />
+        ) : own === "playing" ? (
+          <SquareIcon />
+        ) : (
+          <Volume2Icon />
+        )}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }

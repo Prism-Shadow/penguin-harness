@@ -1,0 +1,173 @@
+// @vitest-environment jsdom
+/**
+ * Sound in the message box (chat-input.tsx, voice/clip-recording.tsx, audio-tile.tsx), for a model
+ * that hears audio:
+ * - Given a recording that was finished, it stands in the box as a clip that plays, and the message
+ *   carries it after its text, with a WAV that was picked.
+ * - Given a recording under way, when the page is hidden, then what was said so far is in the box.
+ * - Given two clips, starting one stops the other.
+ */
+import { act, createElement as h, type ComponentProps } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
+import { Toaster } from "@prismshadow/penguin-kit";
+import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  button,
+  click,
+  mount,
+  run,
+  settle,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  apiError,
+  json,
+  routeXhrToFetch,
+  stubFetch,
+} from "@prismshadow/penguin-web/test-helpers/fetch";
+import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
+import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
+
+const WAV = "data:audio/wav;base64,UklGRg==";
+const wav = (name: string) => new File(["RIFF"], name, { type: "audio/wav" });
+
+vi.mock("../chat/voice/recording", async (importActual) => ({
+  ...(await importActual<typeof import("../chat/voice/recording")>()),
+  canRecordSpeech: () => true,
+  recordsPcm: () => true,
+  captureSpeech: (signal: AbortSignal, started: (finish: () => void, stream: object) => void) => {
+    return new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason));
+      const heard = new Blob(["RIFF"], { type: "audio/wav" });
+      const stream = { getAudioTracks: () => [], getTracks: () => [] };
+      started(() => void setTimeout(() => resolve(heard), 5), stream);
+    });
+  },
+}));
+
+let playing: Set<HTMLMediaElement>;
+beforeEach(() => {
+  stubLocalStorage();
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  playing = new Set();
+  vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${Math.random()}`);
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  // jsdom plays nothing.
+  const media = (name: "play" | "pause", does: (clip: HTMLMediaElement) => void) =>
+    vi.spyOn(HTMLMediaElement.prototype, name).mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      does(this);
+      this.dispatchEvent(new Event(name));
+      return Promise.resolve();
+    } as never);
+  media("play", (clip) => playing.add(clip));
+  media("pause", (clip) => playing.delete(clip));
+  vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    return !playing.has(this);
+  });
+  stubFetch(async ({ path, method }) => {
+    if (path === "/api/me") return json(ADMIN_ME);
+    if (path === "/api/me/prefs") return json({ prefs: {} });
+    if (path.startsWith("/api/me/uploads") && method === "POST")
+      return json({ uploadId: "up-1" }, 201);
+    return apiError(404, "not_found");
+  });
+  routeXhrToFetch();
+});
+afterEach(async () => {
+  await unmountAll();
+  vi.restoreAllMocks();
+});
+
+const onSend = vi.fn<ComponentProps<typeof ChatInput>["onSend"]>(async () => true);
+async function composer(extra: Partial<ComponentProps<typeof ChatInput>> = {}) {
+  onSend.mockClear();
+  const props = {
+    status: "idle",
+    sessionId: "s-audio",
+    agents: [],
+    skills: [],
+    approvalMode: "always-ask",
+    approvalModes: ["always-ask"],
+    modelRef: { provider: "openai", modelId: "gpt-4o" },
+    contextNow: 0,
+    audio: true,
+    onSend,
+    onStop: async () => {},
+    ...extra,
+  } as ComponentProps<typeof ChatInput>;
+  const box = h(ChatInput, props);
+  const page = h(SignedIn, null, h(LocaleProvider, null, box, h(Toaster)));
+  const view = await mount(h(MemoryRouter, null, h(AuthProvider, null, page)));
+  await waitFor(() => document.querySelector("textarea") !== null);
+  return view;
+}
+const page = () => document.body.textContent ?? "";
+const clips = () => [...document.querySelectorAll("audio")];
+const startsWith = (words: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith(words))!;
+const plus = () => click(button(S.chat.plusMenu));
+async function record() {
+  await plus();
+  await click(startsWith(S.chat.uploadRecording));
+}
+async function drop(...files: File[]) {
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", {
+    value: {
+      items: files.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file })),
+      files,
+      getData: () => "",
+    },
+  });
+  await act(async () => void document.querySelector("textarea")!.dispatchEvent(event));
+  await settle();
+}
+
+it("records a clip that plays, and sends it with one that was picked", async () => {
+  await composer({ initialText: "Compare these" } as object);
+  await record();
+  expect(button(S.chat.send).disabled).toBe(true);
+  await click(button(S.voice.finish));
+  await waitFor(() => clips().length === 1);
+  expect(page()).toMatch(/recording-\d{6}\.wav/);
+  await drop(wav("reference.wav"));
+  expect(clips()).toHaveLength(2);
+
+  await click(button(`${S.chat.playAudio} reference.wav`));
+  expect([...playing]).toEqual([clips()[1]]);
+  const first = document.querySelector<HTMLElement>(
+    `[aria-label^="${S.chat.playAudio} recording"]`,
+  )!;
+  await click(first);
+  expect([...playing]).toEqual([clips()[0]]);
+
+  await click(button(S.chat.send));
+  await waitFor(() => onSend.mock.calls.length === 1);
+  const parts = onSend.mock.calls[0]![0].filter((part) => part.type !== "text");
+  expect(parts).toEqual([
+    { type: "audio", dataUrl: WAV },
+    { type: "audio", dataUrl: WAV },
+  ]);
+  await waitFor(() => clips().length === 0);
+});
+
+it("keeps what was said when the page is hidden", async () => {
+  await composer();
+  await record();
+  vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await run(() => document.dispatchEvent(new Event("visibilitychange")));
+  await run(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(clips()).toHaveLength(1);
+});
