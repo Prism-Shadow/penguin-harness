@@ -64,6 +64,7 @@ export function ProviderPane({
   connection,
   menu,
   connect,
+  onSignIn,
   onChangeKey,
   table,
   onAddModel,
@@ -85,6 +86,8 @@ export function ProviderPane({
   menu: ReactNode;
   /** The way to connect it; absent once it can be used, and for a member. */
   connect?: ReactNode;
+  /** Its sign-in, where its models work on other keys: their own, or the environment's. */
+  onSignIn?: { disabled: boolean; onClick: () => void } | undefined;
   /** Opens its settings from the key's row; absent for a member. */
   onChangeKey?: (() => void) | undefined;
   table: ReactNode;
@@ -161,6 +164,16 @@ export function ProviderPane({
           </ItemContent>
           <ItemActions>
             {balance}
+            {onSignIn && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={onSignIn.disabled}
+                onClick={onSignIn.onClick}
+              >
+                {S.models.signInAction}
+              </Button>
+            )}
             {connection ||
               (onChangeKey && (
                 <Button size="sm" variant="outline" onClick={onChangeKey}>

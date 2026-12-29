@@ -181,6 +181,7 @@ import {
   storedThinkingOverride,
 } from "@prismshadow/penguin-library-model/model-thinking-levels";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
+import { migrateGatewayKeysOnce } from "./gateway-key-migration.js";
 import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
 import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
@@ -593,6 +594,24 @@ function patchProviderTable(
   if (Object.keys(member).length > 0) table[provider] = member;
   else delete table[provider];
   return { table, keyChanged };
+}
+
+/**
+ * The `[providers]` table a key is written into. A key belongs to the endpoint it was issued for
+ * (groupKeyReaches), so a built-in group the file has never heard of, with neither rows nor a
+ * table, starts from the catalog's connection: alone, the key would reach none of the rows that
+ * are added next. Any other group is as the file has it.
+ */
+function providersToKey(raw: RawTable, provider: string): RawTable {
+  const providers = asTable(raw.providers);
+  if (
+    providers[provider] !== undefined ||
+    asArray(raw.models).some((model) => model.provider === provider)
+  ) {
+    return providers;
+  }
+  const catalog = catalogGroupConnection(provider);
+  return catalog === undefined ? providers : { ...providers, [provider]: { ...catalog } };
 }
 
 /** Whether two parsed TOML values hold the same data, key order ignored. */
@@ -1044,7 +1063,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Each file read is then given the one-time migrations, each once per Project as the ledger
    * records it and all kept until 1.0, in this order: the seeded prices
    * (seeded-price-migration.ts), the image-input flags (image-input-migration.ts), the output
-   * limits (max-output-tokens-migration.ts) and, for a Project connected to Penguin Go, its
+   * limits (max-output-tokens-migration.ts), a gateway's key stored without its address
+   * (gateway-key-migration.ts) and, for a Project connected to Penguin Go, its
    * DeepSeek rows' off-peak schedules (penguin-go-off-peak-migration.ts). An unparseable file is
    * given none, and is tried again at the next start, as is one whose write fails. Each migration
    * reads the file again, since the one before it may have rewritten it, and fails on its own.
@@ -1059,6 +1079,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
       { log: "image-input", what: "image-input flags", run: migrateImageInputFlagsOnce },
       { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
+      { log: "gateway-keys", what: "gateway connections", run: migrateGatewayKeysOnce },
       // The schedules live in web.db, so the file is read and never written.
       ...(schedules === undefined
         ? []
@@ -2253,7 +2274,13 @@ export class ProjectConfigService implements ProjectConfigStore {
     let providersTable: RawTable = { ...asTable(raw.providers) };
     let clearModelScopeProviderAuthToken = false;
     for (const [provider, patch] of Object.entries(req.providers ?? {})) {
-      const patched = patchProviderTable(providersTable, provider, patch);
+      const patched = patchProviderTable(
+        patch.apiKey?.trim()
+          ? providersToKey({ ...raw, providers: providersTable }, provider)
+          : providersTable,
+        provider,
+        patch,
+      );
       providersTable = patched.table;
       // A ModelScope key typed by hand replaces the authorized one, whose refresh token
       // would otherwise overwrite it on the next refresh.
@@ -2619,7 +2646,11 @@ export class ProjectConfigService implements ProjectConfigStore {
     return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
       const raw = await this.readRaw(projectId);
       checkGroupProtocol(raw, provider, patch.clientType);
-      const { table, keyChanged } = patchProviderTable(asTable(raw.providers), provider, patch);
+      const { table, keyChanged } = patchProviderTable(
+        patch.apiKey?.trim() ? providersToKey(raw, provider) : asTable(raw.providers),
+        provider,
+        patch,
+      );
       const next = { ...raw, providers: table };
       const defaultOffer = await this.writeConnection(
         projectId,
@@ -2698,7 +2729,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     apiKey: string,
   ): Promise<GroupKeyApplied> {
     const raw = await this.readRaw(projectId);
-    const { table } = patchProviderTable(asTable(raw.providers), provider, { apiKey });
+    const { table } = patchProviderTable(providersToKey(raw, provider), provider, { apiKey });
     const next = { ...raw, providers: table };
     const defaultOffer = await this.writeConnection(projectId, raw, next, provider);
     const applied = rowsFollowingGroupKey(raw, provider);
@@ -2864,7 +2895,6 @@ export class ProjectConfigService implements ProjectConfigStore {
     // shares — the relay URL), so a group the user pointed at a proxy takes the row along;
     // where the table LACKS it, the row stores the platform's full value, never falling to the
     // client's default with the group's key.
-    const group = providerTableOf(raw)[provider];
     const platformBaseUrl = sharedPlatformValue(
       catalog.models.map((m) => m.baseUrl),
       sameEndpoint,
@@ -2873,6 +2903,20 @@ export class ProjectConfigService implements ProjectConfigStore {
       catalog.models.map((m) => m.clientType),
       sameClientType,
     );
+    if (applyKeyToExisting) {
+      // The delivered key is the platform's: a group new to the file starts on its endpoint.
+      const providers = providersToKey(raw, provider);
+      if (providers[provider] !== asTable(raw.providers)[provider]) {
+        raw.providers = {
+          ...providers,
+          [provider]: {
+            ...asTable(providers[provider]),
+            ...(platformBaseUrl !== undefined ? { base_url: platformBaseUrl } : {}),
+          },
+        };
+      }
+    }
+    const group = providerTableOf(raw)[provider];
     const added: RawTable[] = [];
     for (const model of catalog.models) {
       if (known.has(model.modelId)) continue;

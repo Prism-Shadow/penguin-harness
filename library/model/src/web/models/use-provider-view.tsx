@@ -143,7 +143,8 @@ export function useProviderView({
           )
         }
         connection={
-          // Not connected, the card under the header is the way; a member reads the key's line.
+          // Without a key of its own, the card under the header or its Sign in button is the way; a
+          // member reads the key's line.
           actions.includes("connect") &&
           keyStored &&
           isOwner && (
@@ -209,6 +210,11 @@ export function useProviderView({
             />
           )
         }
+        onSignIn={
+          actions.includes("connect") && !keyStored && isOwner
+            ? { onClick: () => connect.signIn(id), disabled: busy }
+            : undefined
+        }
         onChangeKey={isOwner ? () => setSettingsFor(id) : undefined}
         table={tableOf(
           byKind(group.rows).map(({ kind, rows }, _, parts) => ({
@@ -225,6 +231,7 @@ export function useProviderView({
             rows,
             group: connection,
             answered,
+            usable,
           })),
         )}
         onAddModel={isOwner ? addModel : undefined}
