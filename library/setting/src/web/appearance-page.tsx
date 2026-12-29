@@ -58,6 +58,7 @@ import { T } from "./pages/appearance/strings";
 import { SettingsFold } from "./pages/fold";
 import { SettingsBlock, SettingsCard, SettingsRow } from "./settings-kit";
 import { OwnThemeRow, OwnThemeTile } from "./own-theme-rows";
+import { SidebarClarityRow } from "./sidebar-clarity-row";
 import { SettingsActions } from "./settings-trail";
 import { ModePicture, TerminalPicture, WindowPicture } from "./theme-pictures";
 import { ThemePacksSection } from "./theme-packs-section";
@@ -439,6 +440,21 @@ export function AppearancePage() {
     },
     [owns, set],
   );
+  const setClarity = useCallback(
+    (next: number) => {
+      try {
+        set.sidebarClarity(next);
+      } catch {
+        toast.error(S.settings.sidebarClarity.saveFailed);
+      }
+    },
+    [set],
+  );
+  // One element for as long as the value stands: `Background` is a memo.
+  const clarityRow = useMemo(
+    () => <SidebarClarityRow value={look.sidebarClarity} onChange={setClarity} />,
+    [look.sidebarClarity, setClarity],
+  );
   // While the chosen pack's stylesheet is not in, the row says what shows instead.
   const failedHint =
     themePackFailed === null ? undefined : (
@@ -528,7 +544,9 @@ export function AppearancePage() {
           set={set}
         />
       </SettingsCard>
-      <Background setImage={set.image} setSettings={set.background} undone={undone} />
+      <Background setImage={set.image} setSettings={set.background} undone={undone}>
+        {clarityRow}
+      </Background>
       <FontsCard look={look} set={set} theme={theme} dropFonts={dropFonts} />
       <SettingsFold id="appearance-more" title={S.settingsPage.more} holds={T.more}>
         <SettingsCard>
