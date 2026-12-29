@@ -109,7 +109,7 @@ FieldSet
 A control’s name, which clicks through to the control.
 
 - Exports: `Label`
-- Base UI: https://base-ui.com/react/components/label
+- Base UI: https://base-ui.com/react/components/field#label
 - Full page, every example's source inline: `/docs/components/label.md` on the kit site
 
 ### Usage

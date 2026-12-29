@@ -558,7 +558,7 @@ Slides that scroll sideways, one or a few at a time, by swipe or buttons.
 
 - Exports: `Carousel`, `CarouselContent`, `CarouselItem`, `CarouselPrevious`, `CarouselNext`, `useCarousel`
 - Types: `CarouselApi`
-- Base UI: https://www.embla-carousel.com/get-started/react
+- Base UI: https://www.embla-carousel.com/docs/get-started/react
 - Full page, every example's source inline: `/docs/components/carousel.md` on the kit site
 
 ### Usage
