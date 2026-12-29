@@ -119,7 +119,8 @@ function cameHome(session) {
 }
 
 /**
- * Up to the first version. The main Agent ends its turn after `begin`, starts those whose work must
+ * Up to the first version. The main Agent ends its turn after `begin` with a sentence on what it
+ * is going to make (asked for none, it wrote one of its own or did not stop), starts those whose work must
  * not know of a first version, and is then told to do the task: its answer to that is the first
  * version. If it did the task at once, that is the first version, and the others start behind it.
  */

@@ -329,6 +329,24 @@ describe("the run", () => {
     expect(stage.version()).toBe(5);
   });
 
+  it.each([
+    ["the state of the run", (own: string) => path.join(own, "../../../../EVOLVE.json")],
+    ["the versions", (own: string) => path.join(own, "../../pass-1/first/answer.md")],
+  ])("gives an exam to somebody else when its author opened %s", (_, opened) => {
+    on(PROGRAM, GAIN);
+    const seen: string[] = [];
+    stage.before = (step, job) => {
+      if (step !== "sealed") return;
+      const { dir } = job;
+      seen.push(dir);
+      stage.opens(job, path.join(dir, "BRIEF.md"));
+      if (seen.length === 1) stage.opens(job, opened(dir));
+    };
+    stage.evolve();
+    expect(seen).toHaveLength(2);
+    expect(stage.version()).toBe(5);
+  });
+
   it("ends honestly when one is lost twice", () => {
     on(PROGRAM, { ...GAIN, empty: { sealed: 2 } }).evolve();
     expect(stage.run().status).toBe("failed");

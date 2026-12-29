@@ -35,7 +35,7 @@ import {
 import { parseLoose, randomId, readJson, readText, writeJson, writeText } from "./files.mjs";
 import { layJob } from "./briefs.mjs";
 import { withoutPrivate } from "./private.mjs";
-import { lastSaid, lastWrite, newTokens, readSession } from "./trace.mjs";
+import { lastSaid, lastWrite, newTokens, readSession, toolCalls } from "./trace.mjs";
 import { copyFiles, deliver, filesOf, keepVersion, keepWorkspace, sameVersion } from "./work.mjs";
 
 /** First guesses; every run records what it used, step by step, so that they can be set from data. */
@@ -354,7 +354,22 @@ const titleOf = (dir) =>
     .replace(/^#+\s*/, "")
     .slice(0, 60);
 
+/**
+ * Whether a subagent opened what another one made, or the state of the run. Every comparison rests
+ * on each knowing no more than his brief: a hidden exam by somebody who read the versions is none.
+ * It sees what the calls name, so a search through all folders by a script of his own escapes it.
+ */
+function lookedElsewhere(run, job) {
+  const others = run.jobs.filter((j) => j !== job).map((j) => j.id);
+  return toolCalls(readSession(run.agent_dir, job.session)).some(({ args }) => {
+    const rest = args.replaceAll(jobDir(run, job), "");
+    if (rest.includes("EVOLVE.json") || others.some((id) => rest.includes(id))) return true;
+    return /\bpass-\d/.test(rest) && (rest.includes(run.run) || rest.includes("../"));
+  });
+}
+
 export function collect(run, job) {
+  if (lookedElsewhere(run, job)) return lose(job, "it looked at the work of others");
   const work = path.join(jobDir(run, job), "work");
   const kind = job.step.replace(/-\d+$/, "");
   const error = COLLECT[kind](run, placesOf(run, passOf(run)), work, job);

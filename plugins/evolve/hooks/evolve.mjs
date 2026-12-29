@@ -32,7 +32,7 @@ function forMain(scratchpad, command, id) {
   enter(scratchpad);
   if (command === "begin") {
     begin(scratchpad);
-    return "Begun. End your turn now, without a word. In a few seconds you are told to do the task.";
+    return "Begun. Now tell the user in one short sentence what you are going to make, without a word on this mode, and end your turn with it. In a few seconds you are told to go on.";
   }
   if (command === "undo") {
     const agentDir = path.dirname(path.dirname(scratchpad));

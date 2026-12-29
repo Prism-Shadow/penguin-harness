@@ -177,10 +177,14 @@ export class Stage {
     );
     return out.trim() ? JSON.parse(out) : null;
   }
-  private call(name: string, args: object, output: string) {
+  /** A subagent reads a file. */
+  opens({ session }: Job, file: string) {
+    this.call("read_file", { file_path: file }, "…", this.childFile(session));
+  }
+  private call(name: string, args: object, output: string, trace = this.trace) {
     const tool_call_id = `call-${(this.calls += 1)}`;
     this.record(
-      this.trace,
+      trace,
       {
         type: "model_msg",
         payload: { type: "tool_call", tool_call_id, name, arguments: JSON.stringify(args) },

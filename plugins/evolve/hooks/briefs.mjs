@@ -23,7 +23,10 @@ import { copyFiles, filesOf, layOut, sizeOf } from "./work.mjs";
 
 const task = (request) => `## The task, in the user's words\n<<<\n${request}\n>>>\n`;
 const ALONE =
-  "Keep to this folder: all you need is in `work/`. Others are at work on this beside you, and a comparison is worth something only when each comes to his result on his own.";
+  "Keep to this folder: all you need is on this page and in `work/`. Others are at work on this beside you, and a comparison is worth something only when each comes to his result on his own. So the work of whoever opens anything else of this run is thrown away and given to somebody else.";
+/** Said outright, for whoever does not know what is looked at goes to read the script and the run. */
+const done = (evolve) =>
+  `You are done when \`${evolve} exam\` prints OK. It looks only at the form: whether your files are there and complete.`;
 /** Whose message is not itself the result says no more than that: the main Agent need not read it. */
 const DONE = " Your last message is one word: done.";
 const LANGUAGE = "Write what the user may read in the language of the task.";
@@ -51,7 +54,7 @@ ${CHECKS}
 
 If the result is a program, write ${INPUTS}
 
-You are done when \`${evolve} exam\` prints OK.`,
+${done(evolve)}`,
 
   other: ({ request, evolve }) => `# Do it on your own
 Somebody else does the task below at the same time. Where you come to something else than he does, one of you is wrong, and that is looked into before the user relies on it. So take nothing but the task and its files.
@@ -61,7 +64,7 @@ If the result is a program, write it here under the name he asks for. It has to 
 
 If it is anything else, write no result but \`figures.md\`: the three to six figures or conclusions on which everything else hangs. For each: what it means in the words of the task, what it is, and how it follows from the task and its files. Get each in two ways that share no step, and find out why where they differ.
 
-You are done when \`${evolve} exam\` prints OK.`,
+${done(evolve)}`,
 
   settle: ({ request, evolve, program }) => `# Find out what the first version gets wrong
 \`first/\` and \`first.md\` are the first version of the task below, its files and its message to the user. What you find is what it is improved by: a fault you miss stays in, and a right thing you call wrong gets broken. ${LANGUAGE}
@@ -74,7 +77,7 @@ ${task(request)}
       : 'Two others worked out the main figures and conclusions on their own: `figures-1.md`, `figures-2.md`, as far as there are any. Compare them with the first version. Where any of the three differ, work it out yourself from the task and its files; two who agree can be wrong together. Write each of them to `cases.json`, a list of `{ "tried": "", "right": "", "first": true, "came": "" }`: what it is, what is right and why in one line, whether the first version has it right, and what it says instead where it does not.'
   }
 
-You are done when \`${evolve} exam\` prints OK.`,
+${done(evolve)}`,
 
   sealed: ({ request, evolve }) => `# Write an exam
 Somebody does the task below. Your checks decide in the end whether a new version really is better, so nobody who works on it sees them. ${LANGUAGE}
@@ -82,7 +85,7 @@ Somebody does the task below. Your checks decide in the end whether a new versio
 ${task(request)}
 ${CHECKS}
 
-You are done when \`${evolve} exam\` prints OK.`,
+${done(evolve)}`,
 
   sibling: ({ request, evolve, faults, taken }) => `# Write a second task and its exam
 An Agent did the task below and got some things wrong. Whether he does better next time shows only on another task of the same kind.
@@ -95,13 +98,13 @@ ${faults}
 2. ${CHECKS.replace("Write about", "For your task write about")}
 3. Let half of the checks try the kinds of faults above. Do not write into the task what he got wrong.
 
-${LANGUAGE} You are done when \`${evolve} exam\` prints OK.`,
+${LANGUAGE} ${done(evolve)}`,
 
   harder: ({ request, evolve }) => `# Write a harder task
 An Agent did the task below well. To find out where it still fails, write one of the same kind that is harder to get right, not longer: more conditions that act on one another, or messier input. Everything it needs is in it, and each question has one right answer.
 
 ${task(request)}
-Write it to \`task.md\`, a short title in its first line, with the same wishes about the form; files it needs go to \`files/\`. ${LANGUAGE} You are done when \`${evolve} exam\` prints OK.`,
+Write it to \`task.md\`, a short title in its first line, with the same wishes about the form; files it needs go to \`files/\`. ${LANGUAGE} ${done(evolve)}`,
 
   work: ({
     request,
@@ -159,7 +162,7 @@ ${task(request)}
 ${FORM(evolve)}`,
 };
 const FORM = (evolve) => `
-Fill in \`marks.json\`: \`right\` is true when the user is served, whatever the wording. Where it is false, \`came\` says in a few plain words what came out instead; the user may read it, so write it in the language of the task and name no version. If a check contradicts the task, say why in \`void\`: it then counts for nobody. You are done when \`${evolve} exam\` prints OK.`;
+Fill in \`marks.json\`: \`right\` is true when the user is served, whatever the wording. Where it is false, \`came\` says in a few plain words what came out instead; the user may read it, so write it in the language of the task and name no version. If a check contradicts the task, say why in \`void\`: it then counts for nobody. ${done(evolve)}`;
 
 const TITLES = {
   en: {
