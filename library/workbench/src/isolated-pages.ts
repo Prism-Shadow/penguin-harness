@@ -23,8 +23,11 @@ export function isolatedPages(
     const page = info?.tabs.find((t) => t.key === tab);
     if (!info || info.error || info.enabled === false || page?.isolated !== true)
       return c.notFound();
+    // A stuck renderer for one document must not hold up a second document
+    // opened with the same handler. The key selects a site, never a file grant.
+    const documentKey = c.req.query("document");
     const partition = createHash("sha256")
-      .update(JSON.stringify([c.var.user.userId, project, agent, info.id, tab]))
+      .update(JSON.stringify([c.var.user.userId, project, agent, info.id, tab, documentKey]))
       .digest("hex")
       .slice(0, 32);
     const { origin, parent } = site(c, partition);

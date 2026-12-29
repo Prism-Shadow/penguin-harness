@@ -108,6 +108,9 @@ headers, declare its return type (\`Promise<WorkbenchResponse>\`) so they are no
 // On a user gesture, await file.addReference?.("#C3", "1650", revision) to stage a draft.
 // For editText: true, await file.saveText?.(text, revision); the host asks before writing.
 // file.changes reports "change". Re-read on demand, not over an unsaved edit.
+// Each file has separate page storage. On a user gesture, file.pin(tag) marks the selected file
+// for a comparison. The next file.read() can include pinned: { path, tag }; only that path
+// can be read with file.readPinned(path). Pass null to file.pin to clear the choice.
 // icon (optional): { "kind": "svg", "data": "<svg ..." } or { "kind": "png", "data": "<base64>" } —
 // the FIRST tab that names one is this workbench's app icon (what installing carries); the
 // tab strip itself draws no icon.

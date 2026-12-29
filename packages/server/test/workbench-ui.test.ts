@@ -269,6 +269,15 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     expect(reply.status).toBe(200);
     const url = new URL(((await reply.json()) as { url: string }).url);
     expect(url.hostname).toMatch(/^wb-[a-f0-9]{32}\.localhost$/);
+    const site = async (document: string) => {
+      const response = await owner.get(open + "?document=" + encodeURIComponent(document));
+      const { url } = (await response.json()) as { url: string };
+      expect(url).not.toContain(document);
+      return new URL(url).origin;
+    };
+    const first = await site("budget.csv");
+    expect(await site("budget.csv")).toBe(first);
+    expect(await site("print.csv")).not.toBe(first);
     const asset = (rel: string, host = url.host) =>
       t.app.request(new URL(rel, url).href, { headers: { host } });
     const doc = await asset("index.html");

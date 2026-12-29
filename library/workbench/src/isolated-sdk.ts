@@ -44,7 +44,7 @@ function connect(event) {
   if (!file) return;
   file.changes = new EventTarget();
   file.read = () => call("read");
-  file.pin = enabled => call("pin",{enabled});
+  file.pin = tag => call("pin",{tag});
   file.readPinned = path => call("pinned",{path});
   if (file.canCite) file.addReference = (anchor,excerpt,version) => call("cite",{anchor,excerpt,version});
   if (!file.readOnly) file.saveText = (text,version) => call("save",{blob:new Blob([text]),version});
