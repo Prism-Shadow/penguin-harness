@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 /**
  * Which panel of a conversation a page opens in (lib/page-workspace.tsx, the dock store), with the
- * real panels, App Center and app windows: an app opened from App Center stays in App Center's panel,
- * and one page in each panel are both drawn, whichever was touched last.
+ * real panels, App Center and app windows: App Center moved to the bottom panel stays there, and the
+ * page of each panel is drawn.
  */
 import { createElement as h, useSyncExternalStore } from "react";
 import { Route, Routes } from "react-router";
@@ -151,13 +151,15 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("opens an app in the panel App Center stands in", async () => {
-  const router = await open();
+it("keeps App Center in the bottom panel when it is clicked, by its tab and in itself", async () => {
+  await open();
   await move("right");
-  await press(await tile(BOARD));
-  expect(drawnIn(BOARD)).toBe("bottom");
-  expect(drawnIn(CENTER)).toBeNull();
-  expect(whereIs(router)).toContain("beside=here");
+  expect(drawnIn(CENTER)).toBe("bottom");
+  await press(tab(CENTER));
+  expect(drawnIn(CENTER)).toBe("bottom");
+  await run(() => slot("chat:here")!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+  await run(() => slot(CENTER)!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+  expect(drawnIn(CENTER)).toBe("bottom");
   expect(panelOf("right")).toBeNull();
 });
 

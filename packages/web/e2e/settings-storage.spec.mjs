@@ -1,6 +1,9 @@
 /**
- * Settings › Storage and backup, in a browser against the real server: a backup of two parts holds
- * those two; restoring it offers them, a part left out is not restored, and the card says what was done.
+ * Settings › Storage and backup, in a browser against the real server.
+ *
+ * - The review of old chats, which deletes them, opens with nothing chosen.
+ * - A backup of two parts holds those two; restoring it offers them, a part left out is not
+ *   restored, and the card says what was done.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -19,6 +22,17 @@ test.beforeEach(async ({ page }) => {
   // The save dialog is the system's, which a test can't answer; without it the file goes to the
   // browser's downloads.
   await page.addInitScript(() => delete window.showSaveFilePicker);
+});
+
+test("the old chats' review opens with nothing chosen", async ({ page }) => {
+  await page.goto(`${BASE}/settings/storage`);
+  await page
+    .locator('[data-settings-anchor="all-chats"]')
+    .getByRole("button", { name: /30/ })
+    .click();
+  await expect(page).toHaveURL(/\/old-chats$/);
+  await expect(page.locator('[data-slot="storage-review"]').last()).toBeVisible();
+  await expect(page.locator('[data-slot="storage-review"] [aria-checked="true"]')).toHaveCount(0);
 });
 
 test("a backup holds the parts chosen, and a restore only those still ticked", async ({

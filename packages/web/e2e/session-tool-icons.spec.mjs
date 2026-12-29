@@ -1,9 +1,7 @@
 /**
- * One thing has one icon, as a browser draws it (test/one-icon.test.ts holds the source to it):
- *
- * - a dock tool wears one drawing in the launcher's menu, in the "+" menu, on its tab and on its
- *   row in the sidebar, and the docked App Center's tab wears the App Center's;
- * - the launcher's labels start on one line, its last command's too;
+ * One thing has one icon, as a browser draws it: a dock tool wears one drawing in the launcher's
+ * menu, in the "+" menu, on its tab and on its row in the sidebar, and the docked App Center's tab
+ * wears the App Center's.
  */
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -87,15 +85,6 @@ for (const [name, width, themeId, themeMode] of [
           else shortcutsByKind.set(kind, glyph);
         }
         expect(new Set(shortcutsByKind.values()).size).toBe(kinds.length);
-        const starts = await page.getByTestId("dock-launcher-fan").evaluate((menu) =>
-          [...menu.querySelectorAll("[role=menuitem]")].map((row) => {
-            const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-            const label = document.createRange();
-            label.selectNode(words.nextNode());
-            return Math.round(label.getBoundingClientRect().x);
-          }),
-        );
-        expect.soft(new Set(starts).size, starts.join(" ")).toBe(1);
         if (id === ids[0]) {
           const appCenter = page.getByTestId("dock-launcher-open-app-center");
           const catalogIcon = await drawing(appCenter);

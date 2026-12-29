@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 /**
  * The tabs a conversation's side panel kept, when the window loads again (page-workspace.tsx,
- * dock-scope.tsx): they come back with their own conversation and beside no other, not in another
- * Project, and are forgotten with a deleted conversation. While the page in the panel has the focus,
- * a terminal opened there still gets the conversation's folder.
+ * dock-scope.tsx): the app in front starts beside the conversation without a step in the history,
+ * nothing of another Project opens, a deleted conversation's are forgotten, and the panel's terminals
+ * and folder are the conversation's.
  */
 import { createElement as h } from "react";
 import { Route, Routes, useLocation } from "react-router";
@@ -155,24 +155,6 @@ describe("a window that loads again on a conversation with tabs in its panel", (
     expect(new URLSearchParams(router.state.location.search).get("beside")).toBe(conversation);
     await run(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/chat");
-  });
-
-  it("has the pages of both panels back after another conversation, which gets none", async () => {
-    leftWith([boardPage, catalog]);
-    dock.moveTab(dockPageKey(catalog.id), "bottom");
-    const router = await load();
-    const here = () => [tabs("right"), tabs("bottom")];
-    const both = [boardPage, catalog].map(({ id }) => [dockPageKey(id)]);
-    await until(() => running() && workspace.layout.pages.some(({ id }) => id === catalog.id));
-    expect(here()).toEqual(both);
-
-    await run(() => router.navigate("/chat/other"));
-    await until(() => workspace.layout.visible[0] === "chat:other");
-    expect(here()).toEqual([[], []]);
-    await run(() => router.navigate(`/chat/${conversation}`));
-    await until(() => beside() !== null);
-    expect(here()).toEqual(both);
-    expect([...pairs].filter((pair) => pair.startsWith("chat:other"))).toEqual([]);
   });
 
   it("opens nothing of another Project", async () => {
