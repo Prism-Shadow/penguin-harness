@@ -80,6 +80,7 @@ import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard, ShellGround } from "./shell-fold";
 import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
+import { useWindowMaterial } from "./window-material";
 import { useDesktopMenu } from "./desktop-menu";
 import { ControlIcon } from "./sidebar/nav-icon";
 
@@ -230,6 +231,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     [inDefaultMode, newChat],
   );
 
+  // The macOS material behind the sidebar, where the theme pack asks for it (window-material.ts).
+  useWindowMaterial(background.image === null && !fullScreen);
   const menuName = column.listName;
   // The notices lie under the top row, over the page: the page's header keeps their height free
   // under it (window-chrome.css), so the title stays on the row whatever stands below.
