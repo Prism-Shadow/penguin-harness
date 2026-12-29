@@ -82,6 +82,7 @@ import type {
 import type {
   AppCenterShortcut,
   AppCenterUnavailable,
+  KnownWorkbench,
   WorkbenchTabIcon,
   WorkbenchInfo,
   WorkbenchInput,
@@ -522,6 +523,14 @@ export class WorkbenchService implements Workbenches {
     }
     this.pruneMissing(projectId, agentId, folders);
     return out;
+  }
+
+  known(projectId: string, agentId: string): KnownWorkbench[] {
+    const prefix = key(projectId, agentId, "");
+    return [...this.pageIds].flatMap(([k, pageId]) => {
+      const live = k.startsWith(prefix) ? this.loaded.get(k) : undefined;
+      return live ? [{ id: live.folder.id, name: live.folder.pkg.name, pageId }] : [];
+    });
   }
 
   async one(

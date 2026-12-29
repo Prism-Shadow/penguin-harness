@@ -28,6 +28,7 @@ import type {
   AppCenterShortcut,
   AppCenterUnavailable,
   IconRef,
+  KnownWorkbench,
   WorkbenchApprovalMode,
   WorkbenchDataLevel,
   WorkbenchDataPaths,
@@ -171,6 +172,12 @@ export abstract class Workbenches {
    * instances and cached `pageId` bindings.
    */
   abstract list(projectId: string, agentId: string): Promise<WorkbenchInfo[]>;
+  /**
+   * The Agent's workbenches with a live Page (a `pageId`), from memory: nothing is read, loaded or
+   * compiled, and no id is reserved. A Session's `source` names the Page that opened it, so a
+   * workbench missing here has no live Page a Session could stand under.
+   */
+  abstract known(projectId: string, agentId: string): KnownWorkbench[];
   /**
    * Returns one workbench as {@link list} does, or `null` when the Agent has no such workbench.
    *
