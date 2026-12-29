@@ -8,7 +8,7 @@ import { useIndicator } from "../lib/indicator"
 import { onSize } from "../lib/observe-size"
 import { holdClip, panelFadeThrough, timingOf, useLeavePlace, prefersReducedMotion } from "../lib/presence"
 import { part } from "../lib/part"
-import { useResizeHandle } from "../lib/resize-handle"
+import { sizeByKey, useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { textOf, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -104,18 +104,12 @@ function Dock({
         data-appear={appear || undefined}
         inert={!open}
         aria-hidden={open ? undefined : true}
-        className={cn(
-          "pk-dock",
-          className
-        )}
+        className={cn("pk-dock", className)}
         {...props}
       >
         {/* Laid out at the open size whatever the box's size, anchored to the edge the dock
             opens from, so its content is uncovered rather than reflowed. */}
-        <div
-          data-slot="dock-inner"
-          className="pk-dock-inner"
-        >
+        <div data-slot="dock-inner" className="pk-dock-inner">
           {children}
         </div>
       </TabsPrimitive.Root>
@@ -180,10 +174,7 @@ function DockTabList({ className, ref, children, ...props }: TabsPrimitive.List.
     <TabsPrimitive.List
       ref={composedRef}
       data-slot="dock-tab-list"
-      className={cn(
-        "pk-dock-tab-list",
-        className
-      )}
+      className={cn("pk-dock-tab-list", className)}
       {...props}
     >
       {/* The active tab's fill: one indicator that slides along the row to it. */}
@@ -501,10 +492,7 @@ function DockResizeHandle({
       aria-valuemax={max}
       aria-valuenow={size ?? undefined}
       data-slot="dock-resize-handle"
-      className={cn(
-        "pk-dock-resize-handle",
-        className
-      )}
+      className={cn("pk-dock-resize-handle", className)}
       onPointerDown={(event) => {
         onPointerDown?.(event)
         const box = dock()?.getBoundingClientRect()
@@ -515,20 +503,9 @@ function DockResizeHandle({
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return
-        const current = size ?? min
-        const grow = side === "bottom" ? "ArrowUp" : "ArrowLeft"
-        const shrink = side === "bottom" ? "ArrowDown" : "ArrowRight"
-        const next =
-          event.key === grow
-            ? current + step
-            : event.key === shrink
-              ? current - step
-              : event.key === "Home"
-                ? min
-                : event.key === "End"
-                  ? max
-                  : null
-        if (next === null) return
+        const keys = side === "bottom" ? (["ArrowUp", "ArrowDown"] as const) : (["ArrowLeft", "ArrowRight"] as const)
+        const next = sizeByKey(event.key, keys, size ?? min, { min, max, step })
+        if (next === undefined) return
         event.preventDefault()
         const committed = apply(next)
         onValueCommitted?.(committed)

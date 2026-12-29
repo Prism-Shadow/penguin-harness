@@ -24,11 +24,7 @@ export type ChartConfig = Record<
   )
 >
 
-type ChartContextProps = {
-  config: ChartConfig
-}
-
-const ChartContext = React.createContext<ChartContextProps | null>(null)
+const ChartContext = React.createContext<{ config: ChartConfig } | null>(null)
 
 function useChart() {
   const context = React.useContext(ChartContext)
@@ -389,34 +385,19 @@ function ChartTooltipContent({
 
     const [item] = payload
     const key = `${labelKey ?? item?.dataKey ?? item?.name ?? "value"}`
-    const itemConfig = getPayloadConfigFromPayload(config, item, key)
+    const itemConfig = config[getPayloadConfigKey(config, item, key)]
     const value =
       !labelKey && typeof label === "string"
         ? (config[label]?.label ?? label)
         : itemConfig?.label
 
-    if (labelFormatter) {
-      return (
-        <div className={cn("font-medium whitespace-nowrap", labelClassName)}>
-          {labelFormatter(value, payload)}
-        </div>
-      )
-    }
-
-    if (!value) {
-      return null
-    }
-
-    return <div className={cn("font-medium whitespace-nowrap", labelClassName)}>{value}</div>
-  }, [
-    label,
-    labelFormatter,
-    payload,
-    hideLabel,
-    labelClassName,
-    config,
-    labelKey,
-  ])
+    if (!labelFormatter && !value) return null
+    return (
+      <div className={cn("font-medium whitespace-nowrap", labelClassName)}>
+        {labelFormatter ? labelFormatter(value, payload) : value}
+      </div>
+    )
+  }, [label, labelFormatter, payload, hideLabel, labelClassName, config, labelKey])
 
   if (!active || !payload?.length) {
     return null
@@ -435,7 +416,7 @@ function ChartTooltipContent({
           .filter((item) => item.type !== "none")
           .map((item, index) => {
             const key = `${nameKey ?? item.name ?? item.dataKey ?? "value"}`
-            const itemConfig = getPayloadConfigFromPayload(config, item, key)
+            const itemConfig = config[getPayloadConfigKey(config, item, key)]
             const indicatorColor = color ?? item.payload?.fill ?? item.color
 
             return (
@@ -454,55 +435,42 @@ function ChartTooltipContent({
                   indicator === "dot" && "items-center"
                 )}
               >
-                  <>
-                    {itemConfig?.icon ? (
-                      <itemConfig.icon />
-                    ) : (
-                      !hideIndicator && (
-                        <div
-                          className={cn(
-                            "shrink-0 rounded-[calc(var(--radius-xs)/2)] border-(--color-border) bg-(--color-bg)",
-                            {
-                              "h-2.5 w-2.5": indicator === "dot",
-                              "w-1": indicator === "line",
-                              // ui-allow hand-size: two borders side by side, as strong as the line in the chart
-                              "w-0 border-[1.5px] border-dashed bg-transparent":
-                                indicator === "dashed",
-                              "my-0.5": nestLabel && indicator === "dashed",
-                            }
-                          )}
-                          style={
-                            {
-                              "--color-bg": indicatorColor,
-                              "--color-border": indicatorColor,
-                            } as React.CSSProperties
-                          }
-                        />
-                      )
-                    )}
+                {itemConfig?.icon ? (
+                  <itemConfig.icon />
+                ) : (
+                  !hideIndicator && (
                     <div
                       className={cn(
-                        "flex flex-1 justify-between gap-4 leading-none",
-                        nestLabel ? "items-end" : "items-center"
+                        "shrink-0 rounded-[calc(var(--radius-xs)/2)] border-(--color-border) bg-(--color-bg)",
+                        {
+                          "h-2.5 w-2.5": indicator === "dot",
+                          "w-1": indicator === "line",
+                          // ui-allow hand-size: two borders side by side, as strong as the line in the chart
+                          "w-0 border-[1.5px] border-dashed bg-transparent": indicator === "dashed",
+                          "my-0.5": nestLabel && indicator === "dashed",
+                        }
                       )}
-                    >
-                      <div className="grid gap-1.5">
-                        {nestLabel ? tooltipLabel : null}
-                        <span data-slot="chart-tooltip-name" className="whitespace-nowrap text-muted-foreground">
-                          {itemConfig?.label ?? item.name}
-                        </span>
-                      </div>
-                      {item.value != null && (
-                        <span data-slot="chart-tooltip-value" className="pk-chart-tooltip-value whitespace-nowrap">
-                          {valueFormatter
-                            ? valueFormatter(item.value, item.name)
-                            : typeof item.value === "number"
-                              ? item.value.toLocaleString()
-                              : String(item.value)}
-                        </span>
-                      )}
-                    </div>
-                  </>
+                      style={{ "--color-bg": indicatorColor, "--color-border": indicatorColor } as React.CSSProperties}
+                    />
+                  )
+                )}
+                <div className={cn("flex flex-1 justify-between gap-4 leading-none", nestLabel ? "items-end" : "items-center")}>
+                  <div className="grid gap-1.5">
+                    {nestLabel ? tooltipLabel : null}
+                    <span data-slot="chart-tooltip-name" className="whitespace-nowrap text-muted-foreground">
+                      {itemConfig?.label ?? item.name}
+                    </span>
+                  </div>
+                  {item.value != null && (
+                    <span data-slot="chart-tooltip-value" className="pk-chart-tooltip-value whitespace-nowrap">
+                      {valueFormatter
+                        ? valueFormatter(item.value, item.name)
+                        : typeof item.value === "number"
+                          ? item.value.toLocaleString()
+                          : String(item.value)}
+                    </span>
+                  )}
+                </div>
               </div>
               )
             )
@@ -684,52 +652,12 @@ function ChartLegendContent({
   )
 }
 
-function getPayloadConfigKey(
-  config: ChartConfig,
-  payload: unknown,
-  key: string
-) {
-  if (typeof payload !== "object" || payload === null) {
-    return key
-  }
-
-  const payloadPayload =
-    "payload" in payload &&
-    typeof payload.payload === "object" &&
-    payload.payload !== null
-      ? payload.payload
-      : undefined
-
-  let configLabelKey: string = key
-
-  if (
-    key in payload &&
-    typeof payload[key as keyof typeof payload] === "string"
-  ) {
-    configLabelKey = payload[key as keyof typeof payload] as string
-  } else if (
-    payloadPayload &&
-    key in payloadPayload &&
-    typeof payloadPayload[key as keyof typeof payloadPayload] === "string"
-  ) {
-    configLabelKey = payloadPayload[
-      key as keyof typeof payloadPayload
-    ] as string
-  }
-
-  return configLabelKey in config ? configLabelKey : key
-}
-
-function getPayloadConfigFromPayload(
-  config: ChartConfig,
-  payload: unknown,
-  key: string
-) {
-  if (typeof payload !== "object" || payload === null) {
-    return undefined
-  }
-
-  return config[getPayloadConfigKey(config, payload, key)]
+/** The config's entry an item is drawn by: the one its own field `key` names, else `key` itself. */
+function getPayloadConfigKey(config: ChartConfig, item: unknown, key: string) {
+  const own = (item ?? {}) as Record<string, unknown>
+  const row = (own.payload ?? {}) as Record<string, unknown>
+  const named = [own[key], row[key]].find((value) => typeof value === "string") as string | undefined
+  return named !== undefined && named in config ? named : key
 }
 
 // Props for a Recharts series that draws settled on mount and tweens a later change of what it shows.

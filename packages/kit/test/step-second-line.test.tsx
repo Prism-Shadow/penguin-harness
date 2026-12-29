@@ -64,11 +64,12 @@ it("gives a step its second line at once, however often the run opens", { timeou
     expect(secondLines(), `${opening} opening`).toBe(3)
     // The second line made the row taller, so the browser reports it again. Measured without its
     // second line, the page would be shorter meanwhile, and the browser would pull a view at its end up.
-    const touched = vi.spyOn(Element.prototype, "toggleAttribute")
+    const touched = new MutationObserver(() => {})
+    touched.observe(host, { subtree: true, attributeFilter: ["data-meta-wrap"] })
     resize()
     expect(secondLines(), `${opening} opening, measured again`).toBe(3)
-    expect(touched.mock.calls.filter(([name]) => name === "data-meta-wrap")).toEqual([])
-    touched.mockRestore()
+    expect(touched.takeRecords()).toEqual([])
+    touched.disconnect()
     show(false)
   }
   act(() => root.unmount())
@@ -157,8 +158,9 @@ it.each([
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 100)
   vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ left: 0, right: 60, width: 60 }) as DOMRect)
-  const flags = vi.spyOn(Element.prototype, "toggleAttribute")
   const host = document.body.appendChild(document.createElement("div"))
+  const flags = new MutationObserver(() => {})
+  flags.observe(host, { subtree: true, attributeFilter: ["data-head-meta-wrap"] })
   const root = createRoot(host)
   act(() =>
     root.render(
@@ -182,7 +184,7 @@ it.each([
   expect(step.hasAttribute("data-meta-wrap")).toBe(true)
   expect(head.hasAttribute("data-meta-wrap")).toBe(false)
   expect(host.querySelector("[data-variant=group]")!.hasAttribute("data-head-meta-wrap")).toBe(false)
-  expect(flags.mock.calls.filter(([name]) => name === "data-head-meta-wrap")).toEqual([])
+  expect(flags.takeRecords()).toEqual([])
   act(() => root.unmount())
   host.remove()
 })

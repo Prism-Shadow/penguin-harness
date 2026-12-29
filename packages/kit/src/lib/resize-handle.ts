@@ -67,6 +67,16 @@ export function holdPointer(
   return () => finish("cut off")
 }
 
+// The size a key asks of a handle that has the focus, if it is one of the handle's keys.
+export function sizeByKey(
+  key: string,
+  [grow, shrink]: readonly [string, string],
+  size: number,
+  { min, max, step }: { min: number; max: number; step: number }
+): number | undefined {
+  return { [grow]: size + step, [shrink]: size - step, Home: min, End: max }[key]
+}
+
 // What the sidebar's handle and the dock's share. During a drag the handle writes the size and the
 // value it reports to the DOM and renders nothing; React hears of the size at the end.
 //

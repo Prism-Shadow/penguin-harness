@@ -5,6 +5,7 @@ import * as React from "react"
 import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { holdClip, timingOf, prefersReducedMotion } from "../lib/presence"
+import type { Of } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -352,93 +353,62 @@ function QuestionnaireActions(p: React.ComponentProps<"div">) {
   )
 }
 
-function QuestionnairePrevious(p: React.ComponentProps<typeof QuestionnairePrimitive.Previous> &
-  Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
-  const { children, className, size = "default", variant = "outline", ...props } = p
-  const t = useKitStrings()
-  return (
-    <QuestionnairePrimitive.Previous
-      data-slot="questionnaire-previous"
-      render={<FadeFrame tag="button" through />}
-      data-size={size}
-      data-variant={variant}
-      className={cn(
-        buttonVariants({ size, variant }),
-        "pk-questionnaire-previous col-start-1 row-start-1 justify-self-start max-sm:min-h-11",
-        className
-      )}
-      {...props}
-    >
-      {children ?? t.questionnairePrevious}
-    </QuestionnairePrimitive.Previous>
-  )
+type ButtonLook = Pick<React.ComponentProps<typeof Button>, "size" | "variant">
+type StepWord = "questionnairePrevious" | "skip" | "questionnaireNext" | "submit"
+
+// One of the row's buttons, by its recipe class, its place in the row and its word.
+function stepButton<P extends { className?: string; children?: React.ReactNode }>(
+  Step: React.ElementType,
+  recipe: `pk-${string}`,
+  place: string,
+  word: StepWord,
+  look: ButtonLook["variant"]
+): Of<P & ButtonLook> {
+  return ({ children, className, size = "default", variant = look, ...props }) => {
+    const t = useKitStrings()
+    return (
+      <Step
+        data-slot={recipe.slice(3)}
+        render={<FadeFrame tag="button" through />}
+        data-size={size}
+        data-variant={variant}
+        className={cn(buttonVariants({ size, variant }), recipe, "row-start-1 max-sm:min-h-11", place, className)}
+        {...props}
+      >
+        {children ?? t[word]}
+      </Step>
+    )
+  }
 }
 
-function QuestionnaireSkip(p: React.ComponentProps<typeof QuestionnairePrimitive.Skip> &
-  Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
-  const { children, className, size = "default", variant = "outline", ...props } = p
-  const t = useKitStrings()
-  return (
-    <QuestionnairePrimitive.Skip
-      data-slot="questionnaire-skip"
-      render={<FadeFrame tag="button" through />}
-      data-size={size}
-      data-variant={variant}
-      className={cn(
-        buttonVariants({ size, variant }),
-        "pk-questionnaire-skip col-start-2 row-start-1 justify-self-end max-sm:min-h-11",
-        className
-      )}
-      {...props}
-    >
-      {children ?? t.skip}
-    </QuestionnairePrimitive.Skip>
-  )
-}
-
-function QuestionnaireNext(p: React.ComponentProps<typeof QuestionnairePrimitive.Next> &
-  Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
-  const { children, className, size = "default", variant = "default", ...props } = p
-  const t = useKitStrings()
-  return (
-    <QuestionnairePrimitive.Next
-      data-slot="questionnaire-next"
-      render={<FadeFrame tag="button" through />}
-      data-size={size}
-      data-variant={variant}
-      className={cn(
-        buttonVariants({ size, variant }),
-        "pk-questionnaire-next col-start-3 row-start-1 justify-self-end max-sm:min-h-11",
-        className
-      )}
-      {...props}
-    >
-      {children ?? t.questionnaireNext}
-    </QuestionnairePrimitive.Next>
-  )
-}
-
-function QuestionnaireSubmit(p: React.ComponentProps<typeof QuestionnairePrimitive.Submit> &
-  Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
-  const { children, className, size = "default", variant = "default", ...props } = p
-  const t = useKitStrings()
-  return (
-    <QuestionnairePrimitive.Submit
-      data-slot="questionnaire-submit"
-      render={<FadeFrame tag="button" through />}
-      data-size={size}
-      data-variant={variant}
-      className={cn(
-        buttonVariants({ size, variant }),
-        "pk-questionnaire-submit col-start-3 row-start-1 justify-self-end max-sm:min-h-11",
-        className
-      )}
-      {...props}
-    >
-      {children ?? t.submit}
-    </QuestionnairePrimitive.Submit>
-  )
-}
+const QuestionnairePrevious = stepButton<React.ComponentProps<typeof QuestionnairePrimitive.Previous>>(
+  QuestionnairePrimitive.Previous,
+  "pk-questionnaire-previous",
+  "col-start-1 justify-self-start",
+  "questionnairePrevious",
+  "outline"
+)
+const QuestionnaireSkip = stepButton<React.ComponentProps<typeof QuestionnairePrimitive.Skip>>(
+  QuestionnairePrimitive.Skip,
+  "pk-questionnaire-skip",
+  "col-start-2 justify-self-end",
+  "skip",
+  "outline"
+)
+const QuestionnaireNext = stepButton<React.ComponentProps<typeof QuestionnairePrimitive.Next>>(
+  QuestionnairePrimitive.Next,
+  "pk-questionnaire-next",
+  "col-start-3 justify-self-end",
+  "questionnaireNext",
+  "default"
+)
+const QuestionnaireSubmit = stepButton<React.ComponentProps<typeof QuestionnairePrimitive.Submit>>(
+  QuestionnairePrimitive.Submit,
+  "pk-questionnaire-submit",
+  "col-start-3 justify-self-end",
+  "submit",
+  "default"
+)
 
 export {
   Questionnaire,

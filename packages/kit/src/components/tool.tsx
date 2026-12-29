@@ -11,7 +11,7 @@ import {
   ShieldQuestionIcon,
 } from "lucide-react"
 import { useSwapAnimation } from "../lib/presence"
-import { part, type Of } from "../lib/part"
+import { part, slotted, type Of } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -101,6 +101,19 @@ function toolLineStatus(state: ToolState) {
   }
 }
 
+const SPINNER = <Loader2Icon className="animate-spin" />
+const MARKS = {
+  "input-streaming": [SPINNER, "toolPending"],
+  "input-available": [SPINNER, "toolRunning"],
+  "approval-requested": [<ShieldQuestionIcon />, "toolAwaitingApproval"],
+  "approval-responded": [SPINNER, "toolApproved"],
+  "output-available": [<CircleCheckIcon />, "toolCompleted"],
+  "output-error": [<CircleXIcon />, "toolError"],
+  "output-denied": [<CircleSlashIcon />, "toolDenied"],
+  "output-cancelled": [<CircleStopIcon />, "toolCancelled"],
+  "output-exited": [<CircleAlertIcon />, "toolExited"],
+} as const
+
 /**
  * The state's mark, named for screen readers: a spinner while the call runs, a shield while it
  * waits on a person, a check, a cross, a slash or a stop mark once settled. Use it in a header of
@@ -109,28 +122,7 @@ function toolLineStatus(state: ToolState) {
 function ToolStatusIcon({ className, ref, ...props }: React.ComponentProps<"span">) {
   const t = useKitStrings()
   const state = useToolState()
-  const [icon, label] = (() => {
-    switch (state) {
-      case "input-streaming":
-        return [<Loader2Icon key="i" className="animate-spin" />, t.toolPending]
-      case "input-available":
-        return [<Loader2Icon key="i" className="animate-spin" />, t.toolRunning]
-      case "approval-requested":
-        return [<ShieldQuestionIcon key="i" />, t.toolAwaitingApproval]
-      case "approval-responded":
-        return [<Loader2Icon key="i" className="animate-spin" />, t.toolApproved]
-      case "output-error":
-        return [<CircleXIcon key="i" />, t.toolError]
-      case "output-denied":
-        return [<CircleSlashIcon key="i" />, t.toolDenied]
-      case "output-cancelled":
-        return [<CircleStopIcon key="i" />, t.toolCancelled]
-      case "output-exited":
-        return [<CircleAlertIcon key="i" />, t.toolExited]
-      default:
-        return [<CircleCheckIcon key="i" />, t.toolCompleted]
-    }
-  })()
+  const [icon, word] = MARKS[state] ?? MARKS["output-available"]
   // A new state's mark (the spinner settling into a check, say) fades in over the old one's place.
   const iconRef = React.useRef<HTMLSpanElement>(null)
   useSwapAnimation(iconRef, icon.type)
@@ -146,7 +138,7 @@ function ToolStatusIcon({ className, ref, ...props }: React.ComponentProps<"span
       >
         {icon}
       </TraceIcon>
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{t[word]}</span>
     </>
   )
 }
@@ -281,28 +273,20 @@ function ToolHeader({
 const ToolAction = part("div", "pk-tool-action", "flex shrink-0 items-center")
 
 /** The tool's name as a word or two, in the UI face ("Read", "Ran", "Web search"). */
-function ToolTitle(props: React.ComponentProps<typeof TraceTitle>) {
-  return <TraceTitle data-slot="tool-title" {...props} />
-}
+const ToolTitle: Of<React.ComponentProps<typeof TraceTitle>> = slotted(TraceTitle, "tool-title")
 
 /**
  * What the call acts on, after the name: a path, a command, a query, or the call's description.
  * It takes the free space of the row. `code` sets a path or command in the code face and cuts it
  * in the middle, so the file name survives; the full text is the title while it is cut.
  */
-function ToolTarget(props: React.ComponentProps<typeof TraceTarget>) {
-  return <TraceTarget data-slot="tool-target" {...props} />
-}
+const ToolTarget: Of<React.ComponentProps<typeof TraceTarget>> = slotted(TraceTarget, "tool-target")
 
 /** The call's figures at the row's end: the duration, a count, `+12 −3`. One column down a list. */
-function ToolMeta(props: React.ComponentProps<typeof TraceMeta>) {
-  return <TraceMeta data-slot="tool-meta" {...props} />
-}
+const ToolMeta: Of<React.ComponentProps<typeof TraceMeta>> = slotted(TraceMeta, "tool-meta")
 
 /** A short muted fact right after the title. A duration or a count goes in `ToolMeta`. */
-function ToolDescription(props: React.ComponentProps<typeof TraceDescription>) {
-  return <TraceDescription data-slot="tool-description" {...props} />
-}
+const ToolDescription: Of<React.ComponentProps<typeof TraceDescription>> = slotted(TraceDescription, "tool-description")
 
 const ToolContent: Of<React.ComponentProps<typeof TraceCollapsibleContent>> = part(TraceCollapsibleContent, "pk-tool-content", "flex flex-col")
 
@@ -423,8 +407,12 @@ function ToolInput({
   const t = useKitStrings()
   const entries = children === undefined ? plainEntries(input) : undefined
   const rows =
-    children !== undefined &&
-    React.Children.toArray(children).every((child) => React.isValidElement(child) && child.type === ToolParameter)
+    entries?.map(([key, value]) => (
+      <ToolParameter key={key} label={key}>
+        {String(value)}
+      </ToolParameter>
+    )) ?? children
+  const inRows = React.Children.toArray(rows).every((row) => React.isValidElement(row) && row.type === ToolParameter)
   if (children === undefined && !entries && !React.isValidElement(input)) {
     return (
       <ToolSection data-slot="tool-input" className={className} {...props}>
@@ -434,17 +422,9 @@ function ToolInput({
   }
   return (
     <ToolSection data-slot="tool-input" label={t.toolParameters} className={className} {...props}>
-      {entries ? (
+      {rows !== undefined && inRows ? (
         <div data-slot="tool-parameters" role="list" className="pk-tool-parameters grid min-w-0">
-          {entries.map(([key, value]) => (
-            <ToolParameter key={key} label={key}>
-              {String(value)}
-            </ToolParameter>
-          ))}
-        </div>
-      ) : rows ? (
-        <div data-slot="tool-parameters" role="list" className="pk-tool-parameters grid min-w-0">
-          {children}
+          {rows}
         </div>
       ) : (
         (children ?? (input as React.ReactElement))
@@ -473,19 +453,16 @@ function ToolOutput({
 }) {
   const t = useKitStrings()
   if (children === undefined && output === undefined && !errorText) return null
-  if (errorText) {
+  if (errorText || (children === undefined && !React.isValidElement(output))) {
     return (
       <ToolSection data-slot="tool-output" className={className} {...props}>
-        <ToolWell label={t.toolError} text={errorText} destructive />
-      </ToolSection>
-    )
-  }
-  if (children === undefined && !React.isValidElement(output)) {
-    return (
-      <ToolSection data-slot="tool-output" className={className} {...props}>
-        <ToolWell label={t.toolResult} text={stringify(output)}>
-          {display}
-        </ToolWell>
+        {errorText ? (
+          <ToolWell label={t.toolError} text={errorText} destructive />
+        ) : (
+          <ToolWell label={t.toolResult} text={stringify(output)}>
+            {display}
+          </ToolWell>
+        )}
       </ToolSection>
     )
   }

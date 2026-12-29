@@ -143,16 +143,12 @@ function DatePicker(props: DatePickerProps) {
   const locale = intlLocale(useKitLocale())
   const [open, setOpen] = useControllableValue(openProp, defaultOpen, onOpenChange)
 
-  const [single, setSingle] = useControllableValue<string>(
-    mode !== "range" ? (props.value as string | undefined) : undefined,
-    mode !== "range" ? ((props.defaultValue as string | undefined) ?? "") : "",
-    mode !== "range" ? (props.onValueChange as ((v: string) => void) | undefined) : undefined
-  )
-  const [range, setRange] = useControllableValue<DatePickerRange>(
-    mode === "range" ? (props.value as DatePickerRange | undefined) : undefined,
-    mode === "range" ? ((props.defaultValue as DatePickerRange | undefined) ?? EMPTY_RANGE) : EMPTY_RANGE,
-    mode === "range" ? (props.onValueChange as ((v: DatePickerRange) => void) | undefined) : undefined
-  )
+  const held = <T,>(on: boolean) =>
+    (on ? props : {}) as { value?: T; defaultValue?: T; onValueChange?: (value: T) => void }
+  const one = held<string>(mode !== "range")
+  const two = held<DatePickerRange>(mode === "range")
+  const [single, setSingle] = useControllableValue(one.value, one.defaultValue ?? "", one.onValueChange)
+  const [range, setRange] = useControllableValue(two.value, two.defaultValue ?? EMPTY_RANGE, two.onValueChange)
 
   const clock = mode === "time" || mode === "datetime" ? (props as ClockOptions) : {}
   const minuteStep = clock.minuteStep ?? 1
@@ -282,7 +278,6 @@ function DatePicker(props: DatePickerProps) {
             max={max}
             minuteStep={minuteStep}
             hourCycle={cycle}
-            open={open}
             onValueChange={setSingle}
             onDone={() => setOpen(false)}
           />
@@ -294,36 +289,45 @@ function DatePicker(props: DatePickerProps) {
 
 const DatePickerFooter = part("div", "pk-date-picker-footer", "flex flex-wrap items-center")
 
-function SinglePanel({
-  value,
-  min,
-  max,
-  onPick,
-}: {
-  value: string
+interface Limits {
   min?: string
   max?: string
-  onPick: (value: string) => void
-}) {
+}
+
+interface ClockPanelProps extends Limits {
+  value: string
+  minuteStep: number
+  hourCycle: HourCycle
+  onValueChange: (value: string) => void
+  onDone: () => void
+}
+
+/** Picks today, unless it is out of the limits. */
+function TodayButton({ min, max, onPick }: Limits & { onPick: (today: Date) => void }) {
   const t = useKitStrings()
-  const selected = parseDate(value)
   const today = new Date()
-  const off = bounds(min, max)
-  const todayValue = dateValue(today)
-  const todayOut = (!!min && todayValue < min.slice(0, 10)) || (!!max && todayValue > max.slice(0, 10))
+  const value = dateValue(today)
+  const out = (!!min && value < min.slice(0, 10)) || (!!max && value > max.slice(0, 10))
+  return (
+    <Button variant="ghost" size="sm" disabled={out} onClick={() => onPick(today)}>
+      {t.today}
+    </Button>
+  )
+}
+
+function SinglePanel({ value, min, max, onPick }: Limits & { value: string; onPick: (value: string) => void }) {
+  const selected = parseDate(value)
   return (
     <>
       <Calendar
         mode="single"
         selected={selected}
         defaultMonth={selected}
-        disabled={off}
+        disabled={bounds(min, max)}
         onSelect={(d) => d && onPick(dateValue(d))}
       />
       <DatePickerFooter>
-        <Button variant="ghost" size="sm" disabled={todayOut} onClick={() => onPick(todayValue)}>
-          {t.today}
-        </Button>
+        <TodayButton min={min} max={max} onPick={(today) => onPick(dateValue(today))} />
       </DatePickerFooter>
     </>
   )
@@ -335,10 +339,8 @@ function RangePanel({
   max,
   onCancel,
   onApply,
-}: {
+}: Limits & {
   value: DatePickerRange
-  min?: string
-  max?: string
   onCancel: () => void
   onApply: (value: DatePickerRange) => void
 }) {
@@ -387,23 +389,7 @@ function RangePanel({
   )
 }
 
-function TimePanel({
-  value,
-  min,
-  max,
-  minuteStep,
-  hourCycle,
-  onValueChange,
-  onDone,
-}: {
-  value: string
-  min?: string
-  max?: string
-  minuteStep: number
-  hourCycle: HourCycle
-  onValueChange: (value: string) => void
-  onDone: () => void
-}) {
+function TimePanel({ value, min, max, minuteStep, hourCycle, onValueChange, onDone }: ClockPanelProps) {
   const t = useKitStrings()
   // Read once per opening, so the wheels hold still while a minute passes.
   const [opening] = React.useState(() => timeValue(nowOnStep(minuteStep)))
@@ -427,34 +413,14 @@ function TimePanel({
   )
 }
 
-function DateTimePanel({
-  value,
-  min,
-  max,
-  minuteStep,
-  hourCycle,
-  onValueChange,
-  onDone,
-}: {
-  value: string
-  min?: string
-  max?: string
-  minuteStep: number
-  hourCycle: HourCycle
-  open: boolean
-  onValueChange: (value: string) => void
-  onDone: () => void
-}) {
+function DateTimePanel({ value, min, max, minuteStep, hourCycle, onValueChange, onDone }: ClockPanelProps) {
   const t = useKitStrings()
   const locale = intlLocale(useKitLocale())
   const [wheels, setWheels] = React.useState(false)
   const held = parseDateTime(value)
   const [opening] = React.useState(() => nowOnStep(minuteStep))
   const time = held?.time ?? opening
-  const today = new Date()
   const write = (date: Date, at = time) => onValueChange(clampValue(`${dateValue(date)}T${timeValue(at)}`, min, max))
-  const todayValue = dateValue(today)
-  const todayOut = (!!min && todayValue < min.slice(0, 10)) || (!!max && todayValue > max.slice(0, 10))
   return (
     <>
       <div className="pk-date-picker-stage grid">
@@ -474,14 +440,12 @@ function DateTimePanel({
             minuteStep={minuteStep}
             autoFocus
             onEnter={onDone}
-            onValueChange={(v) => write(held?.date ?? today, parseTime(v))}
+            onValueChange={(v) => write(held?.date ?? new Date(), parseTime(v))}
           />
         ) : null}
       </div>
       <DatePickerFooter className="justify-between">
-        <Button variant="ghost" size="sm" disabled={todayOut} onClick={() => write(today)}>
-          {t.today}
-        </Button>
+        <TodayButton min={min} max={max} onPick={(today) => write(today)} />
         <span className="flex items-center gap-1">
           <Button
             variant="secondary"

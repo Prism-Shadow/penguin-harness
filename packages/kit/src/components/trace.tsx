@@ -101,21 +101,16 @@ function readMetaWrap(line: HTMLElement) {
   return { ...found, wrap: metaWraps({ room: line.clientWidth, gap, fixed, keep, endCut }) }
 }
 
-/** Sets a presence flag, touching the element only when it changes. */
-function setFlag(el: HTMLElement | null, name: string, on: boolean) {
-  if (el && el.hasAttribute(name) !== on) el.toggleAttribute(name, on)
-}
-
 // A second line stays while it is measured: without it the page would be shorter for a moment, and the
 // browser would pull a view at its end up.
 const lineSizes = sizeWatch((lines) => {
   const shown = lines.filter((line) => line.isConnected && line.getClientRects().length > 0)
   for (const { line, hasTarget, hasMeta, hasLeadIcon, wrap, group } of shown.map(readMetaWrap)) {
-    setFlag(line, "data-has-target", hasTarget)
-    setFlag(line, "data-has-meta", hasMeta)
-    setFlag(line, "data-has-lead-icon", hasLeadIcon)
-    setFlag(line, "data-meta-wrap", wrap)
-    setFlag(group, "data-head-meta-wrap", wrap)
+    line.toggleAttribute("data-has-target", hasTarget)
+    line.toggleAttribute("data-has-meta", hasMeta)
+    line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
+    line.toggleAttribute("data-meta-wrap", wrap)
+    group?.toggleAttribute("data-head-meta-wrap", wrap)
   }
 }, true)
 
@@ -241,15 +236,18 @@ function TraceTitle({ className, ref, children, ...props }: React.ComponentProps
     <span
       ref={composedRef}
       data-slot="trace-title"
-      className={cn(
-        "pk-trace-title min-w-0",
-        className
-      )}
+      className={cn("pk-trace-title min-w-0", className)}
       {...props}
     >
       <ShimmerText>{children}</ShimmerText>
     </span>
   )
+}
+
+// How many characters a middle cut keeps at the end of a target: its last path segment.
+function targetTail(text: string) {
+  const slash = Math.max(text.lastIndexOf("/", text.length - 2), text.lastIndexOf("\\", text.length - 2))
+  return slash > 0 ? text.length - slash : undefined
 }
 
 /**
@@ -265,12 +263,6 @@ function TraceTitle({ className, ref, children, ...props }: React.ComponentProps
  * `position` overrides where the cut goes. The full text is the title while it is cut. Pass a
  * plain string to get the cut; other children are cut at the end.
  */
-/** How many characters a middle cut keeps at the end of a target: its last path segment. */
-function targetTail(text: string) {
-  const slash = Math.max(text.lastIndexOf("/", text.length - 2), text.lastIndexOf("\\", text.length - 2))
-  return slash > 0 ? text.length - slash : undefined
-}
-
 function TraceTarget({
   className,
   children,

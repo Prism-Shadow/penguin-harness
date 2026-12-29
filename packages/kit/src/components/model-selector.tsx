@@ -30,7 +30,6 @@ type ModelSelectorContextValue = {
 
 const ModelSelectorContext = React.createContext<ModelSelectorContextValue | null>(null)
 
-
 type ModelSelectorStateProps = {
   value?: string
   defaultValue?: string
@@ -40,14 +39,15 @@ type ModelSelectorStateProps = {
   onOpenChange?: (open: boolean) => void
 }
 
-function useModelSelectorState({
+function useModelSelectorState<P>({
   value: valueProp,
   defaultValue,
   onValueChange,
   open: openProp,
   defaultOpen = false,
   onOpenChange,
-}: ModelSelectorStateProps) {
+  ...rest
+}: ModelSelectorStateProps & P) {
   const [innerValue, setInnerValue] = React.useState(defaultValue)
   const [innerOpen, setInnerOpen] = React.useState(defaultOpen)
   const value = useShown(valueProp ?? undefined, innerValue, defaultValue)
@@ -68,7 +68,7 @@ function useModelSelectorState({
     [valueProp, onValueChange, setOpen]
   )
   const context = React.useMemo(() => ({ value, select }), [value, select])
-  return { open, setOpen, context }
+  return { open, setOpen, context, rest }
 }
 
 /**
@@ -76,30 +76,13 @@ function useModelSelectorState({
  * grouped by provider. Popover + Command underneath; the value is the chosen item's `value`.
  * For a picker with no trigger, opened from a shortcut, use `ModelSelectorDialog`.
  */
-function ModelSelector({
-  value,
-  defaultValue,
-  onValueChange,
-  open: openProp,
-  defaultOpen,
-  onOpenChange,
-  children,
-  ...props
-}: Omit<React.ComponentProps<typeof Popover>, "open" | "defaultOpen" | "onOpenChange"> &
-  ModelSelectorStateProps) {
-  const { open, setOpen, context } = useModelSelectorState({
-    value,
-    defaultValue,
-    onValueChange,
-    open: openProp,
-    defaultOpen,
-    onOpenChange,
-  })
+function ModelSelector(
+  props: Omit<React.ComponentProps<typeof Popover>, "open" | "defaultOpen" | "onOpenChange"> & ModelSelectorStateProps
+) {
+  const { open, setOpen, context, rest } = useModelSelectorState(props)
   return (
     <ModelSelectorContext.Provider value={context}>
-      <Popover open={open} onOpenChange={(next) => setOpen(next)} {...props}>
-        {children}
-      </Popover>
+      <Popover open={open} onOpenChange={(next) => setOpen(next)} {...rest} />
     </ModelSelectorContext.Provider>
   )
 }
@@ -109,39 +92,21 @@ function ModelSelector({
  * menu with `open` / `onOpenChange`. It takes ModelSelector's value props and the same
  * children (`ModelSelectorInput`, `ModelSelectorList`, …), and `title` names the dialog.
  */
-function ModelSelectorDialog({
-  value,
-  defaultValue,
-  onValueChange,
-  open: openProp,
-  defaultOpen,
-  onOpenChange,
-  title,
-  description,
-  children,
-  ...props
-}: Omit<React.ComponentProps<typeof CommandDialog>, "open" | "defaultOpen" | "onOpenChange"> &
-  ModelSelectorStateProps) {
+function ModelSelectorDialog(
+  props: Omit<React.ComponentProps<typeof CommandDialog>, "open" | "defaultOpen" | "onOpenChange"> &
+    ModelSelectorStateProps
+) {
   const t = useKitStrings()
-  const { open, setOpen, context } = useModelSelectorState({
-    value,
-    defaultValue,
-    onValueChange,
-    open: openProp,
-    defaultOpen,
-    onOpenChange,
-  })
+  const { open, setOpen, context, rest } = useModelSelectorState(props)
   return (
     <ModelSelectorContext.Provider value={context}>
       <CommandDialog
         open={open}
         onOpenChange={(next) => setOpen(next)}
-        title={title ?? t.chooseModel}
-        description={description ?? t.chooseModelDescription}
-        {...props}
-      >
-        {children}
-      </CommandDialog>
+        {...rest}
+        title={rest.title ?? t.chooseModel}
+        description={rest.description ?? t.chooseModelDescription}
+      />
     </ModelSelectorContext.Provider>
   )
 }

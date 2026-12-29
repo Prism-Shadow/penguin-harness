@@ -8,8 +8,8 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { sizeWatch } from "../lib/observe-size"
-import { part, type Of } from "../lib/part"
-import { useResizeHandle } from "../lib/resize-handle"
+import { part, slotted, type Of, type Part } from "../lib/part"
+import { sizeByKey, useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { SidebarContext, type SidebarContextProps } from "../lib/sidebar-context"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
@@ -113,8 +113,6 @@ function SidebarProvider({
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
 
-  // This is the internal state of the sidebar.
-  // We use openProp and setOpenProp for control from outside the component.
   const [_open, _setOpen] = React.useState(defaultOpen)
   const open = openProp ?? _open
   const setOpen = React.useCallback(
@@ -132,14 +130,12 @@ function SidebarProvider({
     [setOpenProp, open]
   )
 
-  // Helper to toggle the sidebar.
   const toggleSidebar = React.useCallback(() => {
     if (isMobile) return setOpenMobile((open) => !open)
     keepFocusThroughCollapse()
     return setOpen((open) => !open)
   }, [isMobile, setOpen, setOpenMobile])
 
-  // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
     if (keyboardShortcut === false) return
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -158,20 +154,10 @@ function SidebarProvider({
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [toggleSidebar, keyboardShortcut])
 
-  // We add a state so that we can do data-state="expanded" or "collapsed".
-  // This makes it easier to style the sidebar with Tailwind classes.
   const state = open ? "expanded" : "collapsed"
 
   const contextValue = React.useMemo<SidebarContextProps>(
-    () => ({
-      state,
-      open,
-      setOpen,
-      isMobile,
-      openMobile,
-      setOpenMobile,
-      toggleSidebar,
-    }),
+    () => ({ state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar }),
     [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
   )
 
@@ -681,18 +667,7 @@ function SidebarMenuTooltip(props: React.ComponentProps<typeof TooltipContent>) 
  * folded to its icons leaves, so the icon stands in the same place in both. On its own beside what
  * is no such button, a search field's magnifier.
  */
-function SidebarMenuIcon({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="sidebar-menu-icon"
-      className={cn(
-        "relative grid h-full w-6.5 flex-none place-items-center max-md:w-[calc(--spacing(4)+1rem)]",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const SidebarMenuIcon: Part<"span"> = slotted("span", "sidebar-menu-icon", "relative grid h-full w-6.5 flex-none place-items-center max-md:w-[calc(--spacing(4)+1rem)]")
 
 /**
  * A row with buttons of its own at its end, beside it and not in it: the account's row with Help and
@@ -785,7 +760,7 @@ function SidebarMenuButton(
       icon?: React.ReactNode
     } & VariantProps<typeof sidebarMenuButtonVariants>,
 ) {
-  let { render, isActive, variant = "default", size = "default", tooltip, className, icon, ...props } = allProps
+  const { render, isActive, variant = "default", size = "default", tooltip, className, icon, ...props } = allProps
   if (icon !== undefined) {
     const label = props.children
     props.children = (
@@ -834,20 +809,11 @@ function SidebarMenuButton(
     },
   })
 
-  if (!tooltip) {
-    return comp
-  }
-
-  if (typeof tooltip === "string") {
-    tooltip = {
-      children: tooltip,
-    }
-  }
-
+  if (!tooltip) return comp
   return (
     <Tooltip>
       {comp}
-      <SidebarMenuTooltip {...tooltip} />
+      <SidebarMenuTooltip {...(typeof tooltip === "string" ? { children: tooltip } : tooltip)} />
     </Tooltip>
   )
 }
@@ -932,9 +898,7 @@ function SidebarMenuSkeleton({
   showIcon?: boolean
 }) {
   // Random width between 50 to 90%.
-  const [width] = React.useState(() => {
-    return `${Math.floor(Math.random() * 40) + 50}%`
-  })
+  const [width] = React.useState(() => `${Math.floor(Math.random() * 40) + 50}%`)
 
   return (
     <div
@@ -944,19 +908,12 @@ function SidebarMenuSkeleton({
       {...props}
     >
       {showIcon && (
-        <Skeleton
-          className="pk-sidebar-menu-skeleton-icon"
-          data-sidebar="menu-skeleton-icon"
-        />
+        <Skeleton className="pk-sidebar-menu-skeleton-icon" data-sidebar="menu-skeleton-icon" />
       )}
       <Skeleton
         className="pk-sidebar-menu-skeleton-text max-w-(--skeleton-width) flex-1"
         data-sidebar="menu-skeleton-text"
-        style={
-          {
-            "--skeleton-width": width,
-          } as React.CSSProperties
-        }
+        style={{ "--skeleton-width": width } as React.CSSProperties}
       />
     </div>
   )
@@ -1011,7 +968,6 @@ function SidebarMenuSubButton({
   })
 }
 
-// app shell build-out
 // While it moves, `--sidebar-width` is on the sidebar and on what says `data-beside-sidebar`, so
 // nothing renders; let go, it is on the provider.
 /**
@@ -1106,19 +1062,10 @@ function SidebarResizeHandle({
         onKeyDown?.(event)
         if (event.defaultPrevented) return
         initial.current ??= width
-        const base = width ?? min
-        const grow = sidebar()?.getAttribute("data-side") === "right" ? -1 : 1
-        const next =
-          event.key === "ArrowRight"
-            ? base + step * grow
-            : event.key === "ArrowLeft"
-              ? base - step * grow
-              : event.key === "Home"
-                ? min
-                : event.key === "End"
-                  ? max
-                  : null
-        if (next === null) return
+        const right = sidebar()?.getAttribute("data-side") === "right"
+        const keys = right ? (["ArrowLeft", "ArrowRight"] as const) : (["ArrowRight", "ArrowLeft"] as const)
+        const next = sizeByKey(event.key, keys, width ?? min, { min, max, step })
+        if (next === undefined) return
         event.preventDefault()
         const committed = apply(next)
         onValueCommitted?.(committed)
@@ -1176,6 +1123,5 @@ export {
   SidebarTrigger,
   useSidebar,
   sidebarMenuButtonVariants,
-  // app shell build-out
   SidebarResizeHandle,
 }

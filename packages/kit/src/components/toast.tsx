@@ -3,7 +3,6 @@
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"
-import { useAncestorFlag } from "../lib/dom-flag"
 import { slotted, part, type Of } from "../lib/part"
 import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -153,9 +152,7 @@ const toast = Object.assign(show, toastManager, {
   dismiss: (id?: string) => toastManager.close(id as string),
 })
 
-function ToastProvider({ ...props }: ToastPrimitive.Provider.Props) {
-  return <ToastPrimitive.Provider {...props} />
-}
+const ToastProvider: Of<ToastPrimitive.Provider.Props> = (props) => <ToastPrimitive.Provider {...props} />
 
 const ToastPortal: Of<ToastPrimitive.Portal.Props> = slotted(ToastPrimitive.Portal, "toast-portal")
 
@@ -199,41 +196,23 @@ const Toast: Of<ToastPrimitive.Root.Props> = part(
   "group/toast @container/toast pointer-events-auto absolute right-0 z-[calc(1000-var(--toast-index))] w-full border border-transparent bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-8 will-change-transform outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring bottom-0 origin-bottom group-data-[position^=top]/toast-viewport:top-0 group-data-[position^=top]/toast-viewport:bottom-auto group-data-[position^=top]/toast-viewport:origin-top after:absolute after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-[''] after:top-full group-data-[position^=top]/toast-viewport:after:top-auto group-data-[position^=top]/toast-viewport:after:bottom-full"
 )
 
-function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
-  return (
-    <ToastPrimitive.Content
-      data-slot="toast-content"
-      className={cn(
-        "flex h-full flex-wrap items-start gap-3 overflow-hidden p-4 transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) data-behind:opacity-0 data-expanded:opacity-100",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const ToastContent: Of<ToastPrimitive.Content.Props> = slotted(
+  ToastPrimitive.Content,
+  "toast-content",
+  "flex h-full flex-wrap items-start gap-3 overflow-hidden p-4 transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) data-behind:opacity-0 data-expanded:opacity-100"
+)
 
-function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
-  return (
-    <ToastPrimitive.Title
-      data-slot="toast-title"
-      className={cn("text-sm font-medium wrap-break-word", className)}
-      {...props}
-    />
-  )
-}
+const ToastTitle: Of<ToastPrimitive.Title.Props> = slotted(
+  ToastPrimitive.Title,
+  "toast-title",
+  "text-sm font-medium wrap-break-word"
+)
 
-function ToastDescription({
-  className,
-  ...props
-}: ToastPrimitive.Description.Props) {
-  return (
-    <ToastPrimitive.Description
-      data-slot="toast-description"
-      className={cn("text-sm text-muted-foreground text-pretty wrap-break-word", className)}
-      {...props}
-    />
-  )
-}
+const ToastDescription: Of<ToastPrimitive.Description.Props> = slotted(
+  ToastPrimitive.Description,
+  "toast-description",
+  "text-sm text-muted-foreground text-pretty wrap-break-word"
+)
 
 /** The toast goes with the button that was pressed, so a press leaves the keyboard where it was. */
 const keepFocus = (event: React.MouseEvent) => event.preventDefault()
@@ -273,62 +252,17 @@ function ToastClose({
       )}
       {...props}
     >
-      {children ?? (
-        <XIcon aria-hidden="true" />
-      )}
+      {children ?? <XIcon aria-hidden="true" />}
     </ToastPrimitive.Close>
   )
 }
 
-function ToastIcon({ type }: { type: string | undefined }) {
-  const iconRef = React.useRef<HTMLSpanElement>(null)
-  let icon: React.ReactNode = null
-
-  if (type === "success") {
-    icon = (
-      <CircleCheckIcon aria-hidden="true" />
-    )
-  }
-
-  if (type === "info") {
-    icon = (
-      <InfoIcon aria-hidden="true" />
-    )
-  }
-
-  if (type === "warning") {
-    icon = (
-      <TriangleAlertIcon aria-hidden="true" />
-    )
-  }
-
-  if (type === "error") {
-    icon = (
-      <OctagonXIcon className="text-destructive" aria-hidden="true" />
-    )
-  }
-
-  if (type === "loading") {
-    icon = (
-      <Loader2Icon className="animate-spin" aria-hidden="true" />
-    )
-  }
-
-  useAncestorFlag(iconRef, '[data-slot="toast"]', "data-has-icon", Boolean(icon))
-
-  if (!icon) {
-    return null
-  }
-
-  return (
-    <span
-      ref={iconRef}
-      data-slot="toast-icon"
-      className="mt-1.5 shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
-    >
-      {icon}
-    </span>
-  )
+const ICONS: Record<string, React.ReactNode> = {
+  success: <CircleCheckIcon aria-hidden="true" />,
+  info: <InfoIcon aria-hidden="true" />,
+  warning: <TriangleAlertIcon aria-hidden="true" />,
+  error: <OctagonXIcon className="text-destructive" aria-hidden="true" />,
+  loading: <Loader2Icon className="animate-spin" aria-hidden="true" />,
 }
 
 /**
@@ -366,26 +300,26 @@ function ToastList({
     const custom = data?.[CUSTOM]
     const progress = toastItem.type === "loading" || data?.[OPERATION] ? data?.[PROGRESS] : undefined
     const bar = typeof progress === "number"
-    const hasIcon =
-      !custom &&
-      !(bar && toastItem.type === "loading") &&
-      (toastItem.type === "success" ||
-        toastItem.type === "info" ||
-        toastItem.type === "warning" ||
-        toastItem.type === "error" ||
-        toastItem.type === "loading")
+    const icon = custom || (bar && toastItem.type === "loading") ? undefined : ICONS[toastItem.type ?? ""]
     return (
       <Toast
         key={toastItem.id}
         toast={toastItem}
         swipeDirection={swipeDirection}
-        data-has-icon={hasIcon ? "" : undefined}
+        data-has-icon={icon ? "" : undefined}
       >
         {custom ? (
           <ToastContent>{custom(toastItem.id)}</ToastContent>
         ) : (
           <ToastContent>
-            {bar && toastItem.type === "loading" ? null : <ToastIcon type={toastItem.type} />}
+            {icon && (
+              <span
+                data-slot="toast-icon"
+                className="mt-1.5 shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
+              >
+                {icon}
+              </span>
+            )}
             <ToastText
               title={
                 data?.[GENERIC_ERROR] === true && toastItem.type === "error"

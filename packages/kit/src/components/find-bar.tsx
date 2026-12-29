@@ -168,10 +168,6 @@ function useFind(root: React.RefObject<HTMLElement | null>, { open = true }: { o
   }
 }
 
-/* ------------------------------------------------------------------------------------------------
- * FindBar: the control row.
- * --------------------------------------------------------------------------------------------- */
-
 interface FindBarState {
   query: string
   onQueryChange?: (query: string) => void
@@ -301,17 +297,12 @@ function FindBarInput({ className, onKeyDown, ...props }: React.ComponentProps<t
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
-          if (event.key === "Enter" || event.key === "F3") {
-            event.preventDefault()
-            if (event.shiftKey) onPrevious?.()
-            else onNext?.()
-          } else if (event.key === "ArrowDown") {
-            event.preventDefault()
-            onNext?.()
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault()
-            onPrevious?.()
-          }
+          const enter = event.key === "Enter" || event.key === "F3"
+          const back = event.key === "ArrowUp" || (enter && event.shiftKey)
+          if (!enter && !back && event.key !== "ArrowDown") return
+          event.preventDefault()
+          if (back) onPrevious?.()
+          else onNext?.()
         }}
         className={cn("pk-find-bar-input placeholder-shown:text-ellipsis", className)}
         {...props}

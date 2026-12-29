@@ -109,6 +109,17 @@ function fileId() {
     : Math.random().toString(36).slice(2)
 }
 
+function stage(file: File): PromptInputFile {
+  const picture = file.type.startsWith("image/") && typeof URL.createObjectURL === "function"
+  return { id: fileId(), file, url: picture ? URL.createObjectURL(file) : undefined }
+}
+
+function revoke(files: PromptInputFile[]) {
+  for (const { url } of files) if (url) URL.revokeObjectURL(url)
+}
+
+const carriesFiles = (data: DataTransfer | null) => Array.from(data?.types ?? []).includes("Files")
+
 function matchesAccept(file: File, accept: string | undefined) {
   if (!accept) return true
   return accept.split(",").some((raw) => {
@@ -185,13 +196,7 @@ function PromptInput({
   /** Files that were dropped or pasted but not staged (wrong type, past `maxFiles`). */
   onFilesRejected?: (files: File[]) => void
 }) {
-  const [files, setFiles] = React.useState<PromptInputFile[]>(() =>
-    (defaultFiles ?? []).map((file) => ({
-      id: fileId(),
-      file,
-      url: file.type.startsWith("image/") && typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : undefined,
-    }))
-  )
+  const [files, setFiles] = React.useState(() => (defaultFiles ?? []).map(stage))
   const [hasText, setHasText] = React.useState(defaultHasText)
   const [dragging, setDragging] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -208,8 +213,7 @@ function PromptInput({
     return () => {
       mounted.current = false
       setTimeout(() => {
-        if (mounted.current) return
-        for (const f of filesRef.current) if (f.url) URL.revokeObjectURL(f.url)
+        if (!mounted.current) revoke(filesRef.current)
       })
     }
   }, [])
@@ -217,26 +221,19 @@ function PromptInput({
   const accepts = React.useCallback((file: File) => matchesAccept(file, accept), [accept])
   const addFiles = React.useCallback(
     (incoming: FileList | File[]) => {
-      const list = Array.from(incoming)
       const accepted: PromptInputFile[] = []
       const rejected: File[] = []
       const room = maxFiles === undefined ? Infinity : maxFiles - filesRef.current.length
-      for (const file of list) {
+      for (const file of Array.from(incoming)) {
         if (!accepts(file) || accepted.length >= room || (!multiple && accepted.length > 0)) {
           rejected.push(file)
-          continue
-        }
-        accepted.push({
-          id: fileId(),
-          file,
-          url: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
-        })
+        } else accepted.push(stage(file))
       }
       if (accepted.length) {
         setFiles((current) => {
           if (multiple) return [...current, ...accepted]
-          for (const f of current) if (f.url) URL.revokeObjectURL(f.url)
-          return accepted.slice(0, 1)
+          revoke(current)
+          return accepted
         })
       }
       if (rejected.length) onFilesRejected?.(rejected)
@@ -247,15 +244,14 @@ function PromptInput({
 
   const removeFile = React.useCallback((id: string) => {
     setFiles((current) => {
-      const gone = current.find((f) => f.id === id)
-      if (gone?.url) URL.revokeObjectURL(gone.url)
+      revoke(current.filter((f) => f.id === id))
       return current.filter((f) => f.id !== id)
     })
   }, [])
 
   const clearFiles = React.useCallback(() => {
     setFiles((current) => {
-      for (const f of current) if (f.url) URL.revokeObjectURL(f.url)
+      revoke(current)
       return []
     })
   }, [])
@@ -264,12 +260,11 @@ function PromptInput({
 
   React.useEffect(() => {
     if (!globalDrop) return
-    const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files")
     const onDragOver = (event: DragEvent) => {
-      if (carriesFiles(event)) event.preventDefault()
+      if (carriesFiles(event.dataTransfer)) event.preventDefault()
     }
     const onDrop = (event: DragEvent) => {
-      if (event.defaultPrevented || !carriesFiles(event)) return
+      if (event.defaultPrevented || !carriesFiles(event.dataTransfer)) return
       event.preventDefault()
       if (event.dataTransfer?.files.length) addFiles(event.dataTransfer.files)
     }
@@ -335,10 +330,6 @@ function PromptInput({
     if (expanded) setExpanded(false)
   }
 
-  function hasFiles(event: React.DragEvent) {
-    return Array.from(event.dataTransfer.types).includes("Files")
-  }
-
   return (
     <PromptInputContext.Provider value={context}>
       <PromptInputSurfaceContext.Provider value={surfaceRef}>
@@ -358,7 +349,7 @@ function PromptInput({
           setExpanded(false)
         }}
         onDragOver={(event) => {
-          if (!hasFiles(event)) return
+          if (!carriesFiles(event.dataTransfer)) return
           event.preventDefault()
           setDragging(true)
         }}
@@ -367,7 +358,7 @@ function PromptInput({
           setDragging(false)
         }}
         onDrop={(event) => {
-          if (!hasFiles(event)) return
+          if (!carriesFiles(event.dataTransfer)) return
           event.preventDefault()
           setDragging(false)
           addFiles(event.dataTransfer.files)
@@ -562,8 +553,8 @@ function PromptInputTextarea({
   }, [])
 
   React.useLayoutEffect(() => {
-    if (props.value !== undefined) setHasText(String(props.value).trim().length > 0)
-    else if (localRef.current) setHasText(localRef.current.value.trim().length > 0)
+    const text = props.value ?? localRef.current?.value
+    if (text !== undefined) setHasText(String(text).trim().length > 0)
     resize()
   }, [props.value, setHasText, resize])
 
