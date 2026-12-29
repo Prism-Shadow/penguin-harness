@@ -20,7 +20,14 @@ export {
   closeConnectionTo,
   connectionTo,
 } from "./connection.js";
-export type { MachineChannel } from "./connection.js";
+export type { MachineChannel, MachineEndpoint } from "./connection.js";
+export {
+  K8S_CHANNEL_V5_PROTOCOL,
+  SYS_TLS_CIPHERS,
+  SYS_TLS_GROUPS,
+  SysClient,
+} from "./sys-client.js";
+export type { SysEndpoint, SysHealth, SysSpawnOptions, SysSpawnResult } from "./sys-client.js";
 export {
   MACHINE_SESSION_IFACE,
   MachineSession,
