@@ -6,7 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { AppWindow } from "@prismshadow/penguin-ui";
+import { AppWindow } from "../app-window";
 import {
   APP_CENTER_PATH,
   leaveWindow,
@@ -26,16 +26,26 @@ import {
   sessionAppPair,
   usePageReloads,
   usePageWorkspace,
+  useDocumentTitle,
+  S,
 } from "@prismshadow/penguin-web/internal";
 
 import { appTriggerId } from "./app-tile";
 import { AppCenterWindow } from "./app-center-window";
+import { useWarmAppCenter } from "./use-app-center";
+
+/** The window in front names the browser tab: "<app> · App Center". */
+function FrontWindowTitle({ title }: { title: string }) {
+  useDocumentTitle(`${title} · ${S.appCenter.title}`);
+  return null;
+}
 
 export function AppCenterWindows() {
   const workspace = usePageWorkspace();
   const apps = useRunningAppRecords();
   const reloads = usePageReloads();
   const projectId = useProject().currentProject?.projectId ?? null;
+  useWarmAppCenter(projectId);
   const { locale } = useLocale();
   const location = useLocation();
   const navigate = useNavigate();
@@ -66,16 +76,22 @@ export function AppCenterWindows() {
       : shortcut.path;
   return (
     <>
-      {apps.map((app) =>
-        app.projectId !== projectId ? null : (
+      {apps.map((app) => {
+        if (app.projectId !== projectId) return null;
+        const shown = workspace
+          ? !!workspace.current && workspace.layout.visible.includes("app:" + app.key)
+          : app.key === front;
+        const fullScreen =
+          workspace?.current?.id === "app:" + app.key && !!workspace.exitFullScreen;
+        return (
           <PageSlot key={app.key} id={"app:" + app.key} keepRunning>
-            <AppWindow
-              shown={
-                workspace
-                  ? !!workspace.current && workspace.layout.visible.includes("app:" + app.key)
-                  : app.key === front
-              }
-            >
+            <AppWindow shown={shown} className="style-penguin">
+              {/* Full screen names the tab after the app alone (AppCenterWindow). */}
+              {shown && !fullScreen && (
+                <FrontWindowTitle
+                  title={localizedText(locale, app.shortcut.title, app.shortcut.titleZh)}
+                />
+              )}
               {/* Keyed on its reloads: a reload mounts the window's content, and its frame, afresh. */}
               <AppCenterWindow
                 key={reloads.get("app:" + app.key) ?? 0}
@@ -87,8 +103,10 @@ export function AppCenterWindows() {
                   workspace?.current?.id === "app:" + app.key ? workspace.exitFullScreen : undefined
                 }
                 onFullScreen={(path) => {
-                  if (docked?.id === "app:" + app.key) {
-                    if (!workspace?.exitFullScreen) workspace?.fullScreen(docked);
+                  if (workspace) {
+                    const page = docked?.id === "app:" + app.key ? docked : workspace.current;
+                    if (!workspace.exitFullScreen && page?.id === "app:" + app.key)
+                      workspace.fullScreen(page);
                     return;
                   }
                   openFullPage(
@@ -108,8 +126,8 @@ export function AppCenterWindows() {
               />
             </AppWindow>
           </PageSlot>
-        ),
-      )}
+        );
+      })}
     </>
   );
 }
