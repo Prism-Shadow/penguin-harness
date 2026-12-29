@@ -83,8 +83,6 @@ import {
   ChevronFlip,
   ConfirmModal,
   EmptyState,
-  FieldError,
-  FieldLabel,
   GlyphIcon,
   ICONS,
   ICON_GAP,
@@ -95,19 +93,14 @@ import {
   NoticeStrip,
   PageFrame,
   PageHeader,
-  PasswordInput,
   ProviderLogo,
   ROW_HOVER_BUTTON,
-  Segmented,
-  Textarea,
   TodoNotice,
   Waiting,
   WallpaperSurface,
   setDragPreview,
   toastInfo,
   toastSuccess,
-  useFormDraft,
-  useGuardedClose,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -140,14 +133,10 @@ import {
   requestDefaultModels,
   toneInk,
   toastApiError,
-  toastFailure,
   failureNode,
-  toldFailure,
-  toldNode,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
-  AiCreateButtons,
   clearDraftModelRef,
   dispatchChatDefaultsChanged,
 } from "@prismshadow/penguin-web/internal-hub";
@@ -160,14 +149,6 @@ import {
 } from "../../model-catalog/index";
 
 import { groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
-import { protocolPathForModel } from "./protocol-path";
-import { ProtocolSuffixMenu } from "./older-protocol-suffix";
-import {
-  detectableBaseUrl,
-  displayWidthCh,
-  protocolSelectorValue,
-  type ProtocolClientType,
-} from "./protocol-types";
 
 import {
   isGroupExpanded,
@@ -188,13 +169,6 @@ import {
 } from "./model-group-pins";
 import { AddNewModelsButton, AddNewModelsConfirm, RestoreDefaultsConfirm } from "./preset-sync";
 import type { PresetSyncHost } from "./preset-sync";
-import {
-  buildImportedRows,
-  groupImportConnection,
-  pickableModelIds,
-  typedModelIds,
-} from "./group-import";
-import { ImportPickList } from "./group-import-picker";
 import { applyProviderUpdate, inheritedConnection, type ProviderConnections } from "./connection";
 
 import { usageTargets, type UsageTarget } from "./default-models";
@@ -245,6 +219,8 @@ import {
   unroutableFix,
   type RowState,
 } from "./model-rows";
+import { CreateMenu } from "@prismshadow/penguin-kit";
+import { AddGroupDialog } from "./add-group-dialog";
 import { ModelDialog } from "./model-dialog";
 import { useHourTick } from "./use-hour-tick";
 
@@ -437,8 +413,8 @@ export function ModelsPage() {
   const [defaultOffer, setDefaultOffer] = useState<DefaultModelOffer | null>(null);
   /** User-defined group (provider id) whose delete confirmation is open (built-in groups never offer this). */
   const [deleteGroupFor, setDeleteGroupFor] = useState<string | null>(null);
-  /** "Add group" popup (user-defined group): create-only hands off to that group's add-model dialog, import mode fills the group from its endpoint (see AddGroupDialog). */
-  const [addGroupOpen, setAddGroupOpen] = useState(false);
+  /** The add-provider dialog, and which of its two ways it opened on. */
+  const [addGroupOpen, setAddGroupOpen] = useState<"import" | "create" | null>(null);
   /** "Add models with AI" dialog: the prompt goes to the Project's default agent. */
   const [aiAddOpen, setAiAddOpen] = useState(false);
   /** Initial load failure: shown inline only when the whole page has no content (there's no context to pop a toast against). */
@@ -774,7 +750,7 @@ export function ModelsPage() {
     if (!projectId) return false;
     const ok = await persist(nextRows, defaultModel, visionModel, done, { [name]: connection });
     if (!ok) return false;
-    setAddGroupOpen(false);
+    setAddGroupOpen(null);
     return true;
   };
   const editingRow =
@@ -1312,15 +1288,35 @@ export function ModelsPage() {
               </Button>
             )}
             {isOwner && (
-              <AiCreateButtons
-                size="sm"
-                // Only the form needs the table: AddGroupDialog is mounted behind `rows`, so
-                // without it the manual button would be a dead click. The AI path is left live
-                // precisely because a failed load is one of the things it can repair.
-                manualDisabled={rows === null}
-                onAi={() => setAiAddOpen(true)}
-                onManual={() => setAddGroupOpen(true)}
-              />
+              <span className="style-penguin contents">
+                {/* The AI's way needs no table: a failed load is one of the things it can repair. */}
+                <CreateMenu
+                  label={S.models.addProvider}
+                  variant="outline"
+                  ways={[
+                    {
+                      key: "form",
+                      title: S.models.addProviderForm,
+                      hint: S.models.addProviderFormHint,
+                      disabled: rows === null,
+                      onSelect: () => setAddGroupOpen("import"),
+                    },
+                    {
+                      key: "names",
+                      title: S.models.addProviderNames,
+                      hint: S.models.addProviderNamesHint,
+                      disabled: rows === null,
+                      onSelect: () => setAddGroupOpen("create"),
+                    },
+                    {
+                      key: "ai",
+                      title: S.models.addProviderAi,
+                      hint: S.models.addProviderAiHint,
+                      onSelect: () => setAiAddOpen(true),
+                    },
+                  ]}
+                />
+              </span>
             )}
           </>
         }
@@ -1405,17 +1401,6 @@ export function ModelsPage() {
                 </div>
               </div>
             </>
-          )}
-          {isOwner && query.trim() === "" && (
-            // "Add group" (user-defined group): hidden while searching (the group list itself is being filtered).
-            <button
-              type="button"
-              data-slot="add"
-              onClick={() => setAddGroupOpen(true)}
-              className="w-full rounded-md border border-dashed border-gray-300 px-3 py-2.5 text-sm text-gray-500 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-gray-700 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-200"
-            >
-              ＋ {S.models.addGroup}
-            </button>
           )}
         </div>
       )}
@@ -1613,13 +1598,14 @@ export function ModelsPage() {
         />
       )}
 
-      {rows && addGroupOpen && (
+      {rows && addGroupOpen !== null && (
         <AddGroupDialog
+          mode={addGroupOpen}
           projectId={projectId}
           rows={rows}
-          onClose={() => setAddGroupOpen(false)}
+          onClose={() => setAddGroupOpen(null)}
           onManual={(name) => {
-            setAddGroupOpen(false);
+            setAddGroupOpen(null);
             setAddingTo(name);
           }}
           onImport={importGroup}
@@ -1683,567 +1669,6 @@ export function ModelsPage() {
         />
       )}
     </PageFrame>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Add-group dialog
-// ---------------------------------------------------------------------------
-
-/**
- * "Add group" in two modes, chosen under the name field:
- *
- * - **Create only** — the light path: a valid name hands off to that group's add-model
- *   dialog (groups are carried by model entries, so the group appears once the first
- *   model saves; canceling leaves nothing behind).
- * - **Import models** — fills the brand-new group from its endpoint, in the add-model
- *   dialog's field rhythm: API key first, then the base URL with the detect action at its
- *   top-right and the in-field protocol picker as manual override (ProtocolSuffixMenu —
- *   the same one-to-one path menu). Only once a protocol is determined (detected or
- *   picked) does the "fetch model list" action appear; it lists the endpoint
- *   (POST models/list) into a pick list (ImportPickList), every model ticked, and the
- *   action becomes "import N models", held while nothing is ticked. That one hands the
- *   group's connection and the rows of the ticked models to the page for one table PUT: the
- *   base URL, protocol and key are written once, as the group's, and the rows store nothing
- *   of them. The list answers for the key, base URL and protocol it was fetched with: it is
- *   hidden, and the fetch action is back, while any of them differs from those, and it returns
- *   with its ticks once all three match again. The three are locked while a fetch or the save
- *   runs, so a request never answers for values that changed under it.
- *
- *   A listing that comes to nothing — the protocol cannot list, the request fails, or the
- *   list holds no usable id — says why and points below, where it opens a model-ID box (the
- *   manual path, issue #2193): one id per line, checked like listing entries (typedModelIds),
- *   with a connection test on the first id; "add N models" then saves them exactly as an
- *   import would — the group's connection once, the rows bare. The box stays for the life of
- *   the dialog (an edited key, URL or protocol does not clear what was typed), Fetch stays
- *   beside its button for a retry, and a listing that does land hides it while it is shown.
- *
- * Detection failure turns the suffix amber and keeps both ways out usable — pick the
- * protocol by hand, or switch back to create-only. Errors render inside the dialog;
- * nothing persists until a listing succeeded or ids were typed and added. A name the rule
- * refuses, or one already taken, is said under the field as it is typed, and holds both actions
- * until it is fixed. Closing the dialog with anything typed asks first; nothing closes it while
- * an import is running.
- */
-function AddGroupDialog({
-  projectId,
-  rows,
-  onClose,
-  onManual,
-  onImport,
-}: {
-  projectId: string;
-  rows: RowState[];
-  onClose: () => void;
-  /** Create-only confirm: open the add-model dialog for the named group. */
-  onManual: (name: string) => void;
-  /** Import landing: persist the group's connection and the appended rows, toasting `done`; resolves false when saving failed (the dialog stays open). */
-  onImport: (
-    nextRows: RowState[],
-    name: string,
-    connection: ProviderConnectionUpdate,
-    done: string,
-  ) => Promise<boolean>;
-}) {
-  /**
-   * What is typed or found: the name, and for an import the key, the base URL and the protocol
-   * the import will speak (null until a detection lands or the user picks one), and the model
-   * ids typed into the manual box. The mode is how the dialog is used, not something typed, so
-   * switching it asks nothing on the way out.
-   */
-  const form = useFormDraft<{
-    name: string;
-    apiKey: string;
-    baseUrl: string;
-    clientType: ProtocolClientType | null;
-    typedIds: string;
-  }>({ name: "", apiKey: "", baseUrl: "", clientType: null, typedIds: "" });
-  const { name, apiKey, baseUrl, clientType, typedIds } = form.draft;
-  const [mode, setMode] = useState<"create" | "import">("create");
-  const [detecting, setDetecting] = useState(false);
-  const [detectFailed, setDetectFailed] = useState(false);
-  /** The manual path: opened by the first listing that came to nothing, then kept. */
-  const [manualOpen, setManualOpen] = useState(false);
-  const [testing, setTesting] = useState(false);
-  /** Progress line while list/save runs (null = idle); also gates every action against re-entry. */
-  const [importing, setImporting] = useState<string | null>(null);
-  /**
-   * The fetched listing: the endpoint it answers for, the ids on offer, how many listing entries
-   * offered nothing (for the toast), and the ticked ids. The ticks are part of the dialog's form
-   * and commit with Import; null until a listing landed.
-   */
-  const [listing, setListing] = useState<{
-    endpoint: string;
-    ids: string[];
-    dropped: number;
-    picked: Set<string>;
-  } | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
-  /** Detection run counter: a manual pick or an edited URL supersedes an in-flight run (same convention as the model dialog). */
-  const detectSeq = useRef(0);
-
-  const trimmed = name.trim();
-  /** What is wrong with the name as typed; an empty one is only marked required. */
-  const nameError =
-    trimmed === ""
-      ? null
-      : !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(trimmed)
-        ? S.models.groupNameInvalid
-        : MODEL_PROVIDERS.some((p) => p.id === trimmed) || rows.some((r) => r.provider === trimmed)
-          ? S.models.groupNameExists
-          : null;
-  const nameValid = trimmed !== "" && nameError === null;
-
-  const confirmCreate = () => {
-    if (nameValid) onManual(trimmed);
-  };
-
-  const detect = async () => {
-    const url = baseUrl.trim();
-    setError(null);
-    if (!detectableBaseUrl(url)) {
-      setError(S.models.groupImportNeedUrl);
-      return;
-    }
-    const seq = ++detectSeq.current;
-    setDetecting(true);
-    setDetectFailed(false);
-    try {
-      const key = apiKey.trim();
-      const res = await api.detectProtocol(projectId, {
-        baseUrl: url,
-        ...(key ? { apiKey: key } : {}),
-      });
-      if (seq !== detectSeq.current) return;
-      const detected = res.detected !== undefined ? protocolSelectorValue(res.detected) : null;
-      if (detected !== null) {
-        form.patch({ clientType: detected });
-        const name = S.models.protocolNames[detected] ?? detected;
-        // The protocol may have answered on a tidied-up form of the URL (a `/v1` added or
-        // dropped, a pasted endpoint path removed); the import must speak to that one, so
-        // the field takes it and the toast says so.
-        if (res.baseUrl !== undefined && res.baseUrl !== url) {
-          form.patch({ baseUrl: res.baseUrl });
-          toastSuccess(S.models.detectedProtocolAndUrl(name, res.baseUrl));
-        } else {
-          toastSuccess(S.models.detectedProtocol(name));
-        }
-      } else {
-        setDetectFailed(true);
-        // Same condition the model dialog reports, so it gets the same sentence.
-        setError(
-          toldNode(S.models.detectFailedBody, {
-            what: "protocol detection found no protocol the endpoint serves",
-            detail: null,
-          }),
-        );
-      }
-    } catch (e) {
-      if (seq !== detectSeq.current) return;
-      setDetectFailed(true);
-      setError(failureNode(e, { what: "protocol detection failed" }));
-    } finally {
-      if (seq === detectSeq.current) setDetecting(false);
-    }
-  };
-
-  const pickProtocol = (t: ProtocolClientType) => {
-    detectSeq.current++;
-    setDetecting(false);
-    setDetectFailed(false);
-    setError(null);
-    form.patch({ clientType: t });
-  };
-
-  /** The endpoint a listing answers for: the key, base URL and protocol as they would be sent. */
-  const endpointOf = (url: string, protocol: string, key: string) =>
-    JSON.stringify([url, protocol, key]);
-  /** The listing on screen: only while the fields still name the endpoint it came from. */
-  const list =
-    listing !== null &&
-    clientType !== null &&
-    listing.endpoint === endpointOf(baseUrl.trim(), clientType, apiKey.trim())
-      ? listing
-      : null;
-
-  const fetchList = async () => {
-    if (!nameValid || clientType === null) return;
-    const url = baseUrl.trim();
-    if (!detectableBaseUrl(url)) {
-      setError(S.models.groupImportNeedUrl);
-      return;
-    }
-    setError(null);
-    setImporting(S.models.groupImportListing);
-    try {
-      const key = apiKey.trim();
-      const listed = await api.listEndpointModels(projectId, {
-        baseUrl: url,
-        clientType,
-        ...(key ? { apiKey: key } : {}),
-      });
-      // Each way the listing comes to nothing opens the model-ID box, and its words point there.
-      if (!listed.ok || !listed.models) {
-        setManualOpen(true);
-        setError(
-          listed.unsupported
-            ? S.models.groupImportUnsupported
-            : toldNode(S.models.groupImportFailed(listed.message ?? null), {
-                what: "an endpoint's model list could not be read",
-                detail: listed.message ?? null,
-              }),
-        );
-        return;
-      }
-      const { ids, dropped } = pickableModelIds(listed.models);
-      if (ids.length === 0) {
-        setManualOpen(true);
-        setError(S.models.groupImportEmpty);
-        return;
-      }
-      setListing({
-        endpoint: endpointOf(url, clientType, key),
-        ids,
-        dropped,
-        picked: new Set(ids),
-      });
-    } catch (e) {
-      setManualOpen(true);
-      setError(
-        failureNode(e, {
-          what: "an endpoint's model list could not be read",
-          text: S.models.groupImportFailed(apiErrorText(e)),
-        }),
-      );
-    } finally {
-      setImporting(null);
-    }
-  };
-
-  const runImport = async () => {
-    if (!nameValid || clientType === null || list === null || list.picked.size === 0) return;
-    const n = trimmed;
-    const chosen = list.ids.filter((id) => list.picked.has(id));
-    const built = buildImportedRows(rows, n, chosen);
-    setError(null);
-    setImporting(S.models.groupImportSaving(built.added));
-    try {
-      await onImport(
-        [...rows, ...built.rows],
-        n,
-        groupImportConnection({ baseUrl: baseUrl.trim(), clientType, apiKey: apiKey.trim() }),
-        S.models.groupImported(built.added, list.dropped + built.skipped),
-      );
-    } catch (e) {
-      setError(failureNode(e, { what: "a model group could not be imported" }));
-    } finally {
-      setImporting(null);
-    }
-  };
-
-  /** The ids in the model-ID box, each once and usable (typedModelIds). */
-  const typed = typedModelIds(typedIds);
-
-  /** The manual path's save: the typed ids become the same bare rows an import writes. */
-  const runManual = async () => {
-    const url = baseUrl.trim();
-    if (!nameValid || clientType === null || typed.ids.length === 0) return;
-    if (!detectableBaseUrl(url)) {
-      setError(S.models.groupImportNeedUrl);
-      return;
-    }
-    const built = buildImportedRows(rows, trimmed, typed.ids);
-    setError(null);
-    setImporting(S.models.groupManualSaving(built.added));
-    try {
-      await onImport(
-        [...rows, ...built.rows],
-        trimmed,
-        groupImportConnection({ baseUrl: url, clientType, apiKey: apiKey.trim() }),
-        S.models.groupManualAdded(built.added, typed.dropped + built.skipped),
-      );
-    } catch (e) {
-      setError(failureNode(e, { what: "a model group could not be created from typed ids" }));
-    } finally {
-      setImporting(null);
-    }
-  };
-
-  /**
-   * The manual path's connection test, on the first typed id, against the dialog's endpoint as
-   * typed (POST models/test takes a model not yet saved from the request alone). Said in a toast
-   * naming that id, like the model dialog's test.
-   */
-  const runManualTest = async () => {
-    const modelId = typed.ids[0];
-    const url = baseUrl.trim();
-    if (modelId === undefined || clientType === null) return;
-    if (!detectableBaseUrl(url)) {
-      setError(S.models.groupImportNeedUrl);
-      return;
-    }
-    setTesting(true);
-    const failed = (message: string, err?: unknown) => {
-      const text = S.models.groupManualTestFailed(modelId, message);
-      if (err !== undefined) toastApiError(err, { text, what: "a model test failed" });
-      else {
-        toastFailure(
-          toldFailure(text, {
-            what: "a model test failed",
-            facts: [["Model", `${trimmed}/${modelId}`]],
-            detail: message === "" ? null : message,
-          }),
-        );
-      }
-    };
-    try {
-      const key = apiKey.trim();
-      const res = await api.testModel(projectId, {
-        provider: trimmed,
-        modelId,
-        baseUrl: url,
-        clientType,
-        ...(key ? { apiKey: key } : {}),
-      });
-      if (res.ok) toastSuccess(S.models.groupManualTestOk(modelId, res.latencyMs ?? 0));
-      else failed(res.message ?? "");
-    } catch (e) {
-      failed(apiErrorText(e), e);
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const busy = importing !== null;
-  /**
-   * An import needs an endpoint: a blank base URL holds Import and Detect, and is said under the
-   * field once something is typed (the other required base URL fields' rule).
-   */
-  const baseUrlMissing = baseUrl.trim() === "";
-  const baseUrlError = form.dirty && baseUrlMissing ? S.models.baseUrlRequired : null;
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
-  const suffixLabel =
-    clientType === null ? S.models.protocolUnset : protocolPathForModel(trimmed, clientType);
-
-  return (
-    <Modal
-      open
-      title={S.models.addGroupTitle}
-      onClose={requestClose}
-      // The group settings' width: the group's base URL and its protocol path read whole.
-      widthClass="sm:max-w-3xl"
-      footer={
-        <>
-          <Button size="sm" disabled={busy} onClick={requestClose}>
-            {S.common.cancel}
-          </Button>
-          {mode === "create" ? (
-            <Button size="sm" variant="primary" disabled={!nameValid} onClick={confirmCreate}>
-              {S.common.confirm}
-            </Button>
-          ) : (
-            // The import actions exist only once the protocol is determined (detected or
-            // hand-picked): before that there is nothing meaningful to run. Fetch the list
-            // first; once it is on screen, import what is ticked. Once a listing came to
-            // nothing, the typed ids are what the dialog saves, and Fetch stays beside that
-            // action as a retry.
-            clientType !== null &&
-            (list === null ? (
-              manualOpen ? (
-                <>
-                  <Button
-                    size="sm"
-                    disabled={busy || !nameValid || baseUrlMissing}
-                    onClick={() => void fetchList()}
-                  >
-                    {S.models.groupImportFetch}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={busy || !nameValid || baseUrlMissing || typed.ids.length === 0}
-                    onClick={() => void runManual()}
-                  >
-                    {S.models.groupManualAdd(typed.ids.length)}
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={busy || !nameValid || baseUrlMissing}
-                  onClick={() => void fetchList()}
-                >
-                  {S.models.groupImportFetch}
-                </Button>
-              )
-            ) : (
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={busy || !nameValid || list.picked.size === 0}
-                // Fetch and Import are one button in one place, and the list lands within a
-                // double-click: the second click of a double-click on Fetch must not import.
-                // A keyboard press reports detail 0 and a single click 1.
-                onClick={(e) => {
-                  if (e.detail <= 1) void runImport();
-                }}
-              >
-                {S.models.groupImportPicked(list.picked.size)}
-              </Button>
-            ))
-          )}
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <div className="block">
-          <Input
-            size="sm"
-            label={S.models.groupNameLabel}
-            info={S.models.addGroupDesc}
-            infoLabel={S.models.groupNameLabel}
-            required
-            value={name}
-            invalid={nameError !== null}
-            onChange={(e) => form.patch({ name: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && mode === "create") confirmCreate();
-            }}
-            placeholder={S.models.groupNameHint}
-            className="font-mono"
-            autoFocus
-          />
-          {nameError && <FieldError>{nameError}</FieldError>}
-        </div>
-        <Segmented
-          cols={2}
-          options={[
-            { value: "create", label: S.models.groupModeCreate },
-            { value: "import", label: S.models.groupModeImport },
-          ]}
-          value={mode}
-          onChange={setMode}
-        />
-        {mode === "import" && (
-          <>
-            <PasswordInput
-              size="sm"
-              label={S.models.apiKey}
-              value={apiKey}
-              // Locked while a fetch or save runs, like the base URL: the request speaks with
-              // this key, and the list it brings back answers for it.
-              disabled={busy}
-              onChange={(e) => {
-                form.patch({ apiKey: e.target.value });
-                setError(null);
-              }}
-              className="font-mono"
-              autoComplete="off"
-              placeholder={S.models.groupImportKeyHint}
-            />
-            {/* Base URL with the detect action at its top-right and the in-field protocol
-                picker — the add-model dialog's idiom, so the two flows read as one. */}
-            <div className="block">
-              <span className="mb-1 flex items-baseline justify-between gap-2">
-                <FieldLabel required block={false}>
-                  {S.models.baseUrl}
-                </FieldLabel>
-                <Button
-                  variant="link"
-                  size="sm"
-                  loading={detecting}
-                  disabled={busy || baseUrlMissing}
-                  onClick={() => void detect()}
-                  title={baseUrlMissing ? S.models.detectNeedsBaseUrl : S.models.detectProtocolHint}
-                  data-tooltip-extra
-                  className="shrink-0"
-                >
-                  {detecting ? S.models.detecting : S.models.detectProtocol}
-                </Button>
-              </span>
-              <div className="relative">
-                <Input
-                  size="sm"
-                  aria-label={S.models.baseUrl}
-                  required
-                  value={baseUrl}
-                  disabled={busy}
-                  invalid={baseUrlError !== null}
-                  onChange={(e) => {
-                    // An edited URL retires the previous verdict: protocol and failure tone
-                    // both described the old endpoint.
-                    detectSeq.current++;
-                    setDetecting(false);
-                    setDetectFailed(false);
-                    setError(null);
-                    form.patch({ baseUrl: e.target.value });
-                  }}
-                  className="font-mono"
-                  style={{ paddingRight: `calc(${displayWidthCh(suffixLabel)}ch + 2.25rem)` }}
-                  title={S.models.baseUrlSuffixTitle}
-                  placeholder={S.models.baseUrlEnterHint}
-                />
-                <div className="absolute inset-y-0 right-1 flex items-center">
-                  <ProtocolSuffixMenu
-                    value={clientType}
-                    path={suffixLabel}
-                    detecting={detecting}
-                    tone={detectFailed ? "warn" : null}
-                    disabled={busy}
-                    onPick={pickProtocol}
-                  />
-                </div>
-              </div>
-              {baseUrlError && <FieldError>{baseUrlError}</FieldError>}
-            </div>
-            {/* Above the model-ID box, which a failed listing's words point down to. */}
-            {error && <FieldError>{error}</FieldError>}
-            {list !== null && (
-              <ImportPickList
-                ids={list.ids}
-                picked={list.picked}
-                disabled={busy}
-                onChange={(picked) => setListing({ ...list, picked })}
-              />
-            )}
-            {list === null && manualOpen && (
-              // The manual path: the connection test at the label's right, like Detect above.
-              <div className="block">
-                <span className="mb-1 flex items-baseline justify-between gap-2">
-                  <FieldLabel required block={false}>
-                    {S.models.groupManualIds}
-                  </FieldLabel>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    loading={testing}
-                    disabled={busy || testing || baseUrlMissing || typed.ids.length === 0}
-                    onClick={() => void runManualTest()}
-                    className="shrink-0"
-                  >
-                    {testing ? S.models.testing : S.models.testConnection}
-                  </Button>
-                </span>
-                <Textarea
-                  aria-label={S.models.groupManualIds}
-                  required
-                  mono
-                  rows={4}
-                  value={typedIds}
-                  disabled={busy}
-                  hint={S.models.groupManualHint}
-                  onChange={(e) => form.patch({ typedIds: e.target.value })}
-                />
-              </div>
-            )}
-            {importing !== null && (
-              <p className="text-xs text-gray-500 dark:text-gray-400">{importing}</p>
-            )}
-          </>
-        )}
-      </div>
-    </Modal>
   );
 }
 
