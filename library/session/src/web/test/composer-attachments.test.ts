@@ -21,7 +21,7 @@ import { Activity, createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskInputPart } from "@prismshadow/penguin-server/api";
-import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
 import {
   AuthProvider,
   LocaleProvider,

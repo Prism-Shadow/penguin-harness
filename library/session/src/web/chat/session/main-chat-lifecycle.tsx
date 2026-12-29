@@ -23,7 +23,7 @@ import { useLocation } from "react-router";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
-import type { ListRead } from "../chat-input";
+import type { ListRead } from "../older-chat-input";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 import { routeSessionOutcome, sessionForProject } from "../session-project";
 import { RouteProbe } from "../route-probe";

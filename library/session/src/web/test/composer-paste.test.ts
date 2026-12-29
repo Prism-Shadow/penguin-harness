@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { Toaster } from "@prismshadow/penguin-ui";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
-import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, settle, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import {

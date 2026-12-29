@@ -26,7 +26,7 @@ import type { ComposerSwitches } from "../prompt-modes";
 import type { SentDraft } from "../sent-draft";
 import type { RestoredMessage } from "../stopped-turn-content";
 import type { SkillsAnswer } from "../use-agent-skills";
-import type { ReturnedMessages } from "../use-returned-messages";
+import type { ReturnedMessages } from "../older-returned-messages";
 
 /** How the read of a command's list stands while there is no list to open. */
 export interface ListRead {

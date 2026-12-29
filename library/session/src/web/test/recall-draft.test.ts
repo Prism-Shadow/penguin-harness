@@ -26,7 +26,7 @@ import {
   mergeRestoredSkills,
   nextReturned,
   notInTray,
-} from "@prismshadow/penguin-library-session/web/chat/recall-draft";
+} from "@prismshadow/penguin-library-session/web/chat/older-recall-draft";
 
 const merge = (over: Partial<Parameters<typeof mergeRecalledDraft>[0]> = {}) =>
   mergeRecalledDraft({

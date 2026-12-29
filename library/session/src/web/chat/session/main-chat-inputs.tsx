@@ -19,7 +19,7 @@ import type {
 
 import { createCostStatHold } from "../header-stats";
 import type { SwitchContextShape } from "../model-switch";
-import type { ListRead } from "../chat-input";
+import type { ListRead } from "../older-chat-input";
 
 /** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
 export function useMainChatInputs() {

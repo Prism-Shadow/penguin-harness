@@ -12,7 +12,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
 import type { ComponentProps } from "react";
-import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
 import { STEER_MODE_KEY } from "@prismshadow/penguin-library-session/web/chat/steer-mode";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";

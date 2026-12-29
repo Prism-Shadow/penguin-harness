@@ -32,7 +32,7 @@ import { FolderGoneLine } from "@prismshadow/penguin-library-session/web/chat/bo
 import {
   ChatInput,
   type ComposerControl,
-} from "@prismshadow/penguin-library-session/web/chat/chat-input";
+} from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
 import { useFolderGone } from "@prismshadow/penguin-library-session/web/chat/session/use-folder-gone";
 import type { WorkspaceTrouble } from "@prismshadow/penguin-server/api";
 import {

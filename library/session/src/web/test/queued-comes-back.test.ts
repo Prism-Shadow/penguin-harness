@@ -30,7 +30,7 @@ import { createElement as h, useState, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AuthProvider, LocaleProvider } from "@prismshadow/penguin-web/internal";
-import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
 import {
   loadDraft,
   sessionDraftKey,
@@ -38,8 +38,8 @@ import {
 import {
   ASK_AGAIN_MS,
   useReturnedMessages,
-} from "@prismshadow/penguin-library-session/web/chat/use-returned-messages";
-import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
+} from "@prismshadow/penguin-library-session/web/chat/older-returned-messages";
+import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/older-session-draft";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   mount,

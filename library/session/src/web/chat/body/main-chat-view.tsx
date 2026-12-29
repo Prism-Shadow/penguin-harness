@@ -9,7 +9,7 @@ import {
 import { sameModelRef, sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
 
 import { modelTaskStartCount } from "../agent-topology";
-import { ChatInput } from "../chat-input";
+import { ChatInput } from "../older-chat-input";
 import { approvalModeChoices } from "../approval-mode";
 
 import { advanceCostStat } from "../header-stats";

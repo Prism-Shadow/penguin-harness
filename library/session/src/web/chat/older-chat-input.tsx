@@ -195,8 +195,8 @@ import { joinSpoken, useDictation } from "./voice/dictation";
 import { useClipRecording } from "./voice/clip-recording";
 import { isAudioFileName, splitAudioClips } from "./audio-clips";
 import { AudioTile } from "./audio-tile";
-import { useDraftHeight } from "./use-draft-height";
-import { ASK_AGAIN_MS, type ReturnedMessages } from "./use-returned-messages";
+import { useDraftHeight } from "./older-draft-height";
+import { ASK_AGAIN_MS, type ReturnedMessages } from "./older-returned-messages";
 import type { DraftGoal } from "./draft-cache";
 
 import { PermissionSelect } from "./permission-select";
@@ -210,7 +210,12 @@ import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
-import { mergeRecalledDraft, mergeRestoredSkills, nextReturned, notInTray } from "./recall-draft";
+import {
+  mergeRecalledDraft,
+  mergeRestoredSkills,
+  nextReturned,
+  notInTray,
+} from "./older-recall-draft";
 import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
 import {
@@ -225,7 +230,7 @@ import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
 import { useSending, type ComposerBox, type Sending } from "./on-its-way";
-import { RefusedHandoffNotice } from "./refused-handoff-notice";
+import { RefusedHandoffNotice } from "./older-refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { ContextGauge } from "./context-gauge";
 

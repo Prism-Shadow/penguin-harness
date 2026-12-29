@@ -10,7 +10,10 @@ import { act, createElement as h, useState, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
-import { ChatInput, type ListRead } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import {
+  ChatInput,
+  type ListRead,
+} from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, type, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";

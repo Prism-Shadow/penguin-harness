@@ -23,7 +23,7 @@ import {
 
 import type { LinkRow } from "@prismshadow/penguin-web-plugin";
 import { browserLinkRow } from "../../../plugins/browser-automation/src/web/link-row";
-import type { ComposerControl } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import type { ComposerControl } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
 import { ReferenceChip } from "@prismshadow/penguin-library-session/web/chat/reference-chip";
 import { excerptLabel } from "../src/lib/selection-menu";
 import type { ComposerReference } from "../src/lib/workspace-tree";

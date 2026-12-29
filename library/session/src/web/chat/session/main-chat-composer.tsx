@@ -11,7 +11,7 @@ import {
 import type { ComposerReference, PermissionPick } from "@prismshadow/penguin-web/internal";
 
 import type { A2uiActions } from "../message-stream";
-import type { ComposerControl } from "../chat-input";
+import type { ComposerControl } from "../older-chat-input";
 
 import type { useMainChatSends } from "./main-chat-sends";
 

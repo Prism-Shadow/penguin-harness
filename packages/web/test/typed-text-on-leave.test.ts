@@ -19,7 +19,7 @@ import {
   sessionDraftKey,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { useSending } from "@prismshadow/penguin-library-session/web/chat/on-its-way";
-import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
+import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/older-session-draft";
 import {
   channelDraftKey,
   loadChannelDraft,

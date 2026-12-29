@@ -15,7 +15,7 @@
  */
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RefusedHandoffNotice } from "@prismshadow/penguin-library-session/web/chat/refused-handoff-notice";
+import { RefusedHandoffNotice } from "@prismshadow/penguin-library-session/web/chat/older-refused-handoff-notice";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 

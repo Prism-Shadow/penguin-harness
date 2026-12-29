@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
-import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
 import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
 import {
   draftKey,
@@ -37,7 +37,7 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import { prepareNewChatDraft } from "@prismshadow/penguin-library-session/web/chat/new-chat";
 import { STEER_MODE_KEY } from "@prismshadow/penguin-library-session/web/chat/steer-mode";
-import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
+import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/older-session-draft";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,

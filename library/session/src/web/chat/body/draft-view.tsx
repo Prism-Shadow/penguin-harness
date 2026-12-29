@@ -93,8 +93,8 @@ import type {
 import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 
-import { ChatInput } from "../chat-input";
-import type { ComposerControl, ListRead } from "../chat-input";
+import { ChatInput } from "../older-chat-input";
+import type { ComposerControl, ListRead } from "../older-chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
   promptHooksField,
