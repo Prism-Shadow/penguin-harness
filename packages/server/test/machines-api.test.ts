@@ -105,6 +105,9 @@ import type {
 } from "../src/api/types.js";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";
 import { MachinesService } from "../src/machines/service.js";
@@ -257,7 +260,7 @@ describe("machines API", () => {
     machinesRoot = await makeTempRoot();
     // The store is the service's own here, not the App's, so it needs the Project row the
     // membership table's foreign key points at — a membership follows its Project out.
-    store = openDatabase(":memory:");
+    store = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, MACHINE_SCHEMA]);
     store
       .prepare(
         "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)",
@@ -2445,7 +2448,7 @@ describe("machines API", () => {
 
     it("mints this machine's id once and keeps answering with it", async () => {
       await boot();
-      const db = openDatabase(path.join(machinesRoot, "machine-id.db"));
+      const db = openDatabase(path.join(machinesRoot, "machine-id.db"), [MACHINE_SCHEMA]);
       try {
         const minted = new MachinesRepo(db).ownId();
         expect(minted).toMatch(/^[A-Za-z0-9_-]{16}$/);

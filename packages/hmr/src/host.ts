@@ -304,6 +304,7 @@ export class HmrHost<Api extends Park = Park> {
     if (manifest.platform === undefined && manifest.web === undefined) {
       return; // nothing committed yet
     }
+    const previousAssets = this.assets;
     try {
       if (manifest.platform === undefined) {
         throw new Error("harness.json has no `platform` entry");
@@ -349,6 +350,7 @@ export class HmrHost<Api extends Park = Park> {
       this.current = bundle;
       this.webMem = webMem;
     } catch (err) {
+      this.publishAssets(previousAssets);
       this.warn(
         `persisted version failed to restore (platform+cli+web are committed as one unit); ` +
           `using the packaged default: ${errMsg(err)}`,
