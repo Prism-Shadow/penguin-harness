@@ -13,6 +13,7 @@ const en = {
   loading: "Loading",
   submit: "Submit",
   clear: "Clear",
+  cancel: "Cancel",
   find: "Find",
 }
 
@@ -22,6 +23,7 @@ const zh: KitStrings = {
   loading: "加载中",
   submit: "提交",
   clear: "清除",
+  cancel: "取消",
 
   find: "查找",
 }

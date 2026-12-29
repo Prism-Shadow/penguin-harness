@@ -4,6 +4,7 @@
 @source inline("[&>svg]:pointer-events-none");
 @source inline("[&_svg]:pointer-events-none");
 @source inline("[&_svg]:shrink-0");
+@source inline("absolute");
 @source inline("after:-inset-2");
 @source inline("after:absolute");
 @source inline("animate-pulse");
@@ -17,12 +18,19 @@
 @source inline("data-[size=sm]:after:-inset-x-1");
 @source inline("data-disabled:cursor-not-allowed");
 @source inline("data-disabled:opacity-50");
+@source inline("data-ending-style:duration-(--duration-spring-effects-through)");
+@source inline("data-ending-style:ease-(--ease-spring-effects-through)");
+@source inline("data-ending-style:opacity-0");
+@source inline("data-ending-style:pointer-events-none");
 @source inline("data-horizontal:h-px");
 @source inline("data-horizontal:w-full");
+@source inline("data-starting-style:opacity-0");
 @source inline("data-vertical:w-px");
 @source inline("disabled:cursor-not-allowed");
 @source inline("disabled:opacity-50");
 @source inline("disabled:pointer-events-none");
+@source inline("duration-(--duration-spring-effects-default)");
+@source inline("ease-(--ease-spring-effects-default)");
 @source inline("field-sizing-content");
 @source inline("file:bg-transparent");
 @source inline("file:border-0");
@@ -37,7 +45,9 @@
 @source inline("focus-visible:ring-offset-background");
 @source inline("focus-visible:ring-ring");
 @source inline("font-normal");
+@source inline("grid");
 @source inline("group-data-[disabled=true]:pointer-events-none");
+@source inline("grow");
 @source inline("h-4");
 @source inline("h-6");
 @source inline("h-auto");
@@ -85,6 +95,7 @@
 @source inline("text-left");
 @source inline("text-start");
 @source inline("text-xs");
+@source inline("transition-opacity");
 @source inline("truncate");
 @source inline("w-fit");
 @source inline("w-full");

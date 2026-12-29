@@ -2,6 +2,7 @@
 export { cn } from "./lib/utils"
 export type { Part } from "./lib/part"
 export { KIND_COLORS, kindColorOf, kindColorsOf, kindPaint, type KindColor } from "./lib/kind-color"
+export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"
 export * from "./components/badge"
 export * from "./components/button"
 export * from "./components/input-group"
