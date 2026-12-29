@@ -5,7 +5,12 @@
  *
  * Docs: packages/docs/content/server-api.{zh,en}.md (site path /docs/server-api).
  */
-import type { BackgroundSettingsDto, PinnedBalance } from "@prismshadow/penguin-library-auth/types";
+import type {
+  BackgroundSettingsDto,
+  OwnFontsDto,
+  OwnThemeDto,
+  PinnedBalance,
+} from "@prismshadow/penguin-library-auth/types";
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/types";
 import type { UserInfo } from "@prismshadow/penguin-library-principal/types";
 import type {
@@ -121,6 +126,14 @@ export interface UiPrefs {
   fontLatin?: string | null;
   /** The CJK face paired over the theme's own ("theme" = keep the theme's). */
   fontCjk?: string | null;
+  /** The code's font: the theme's, or "own". */
+  fontMono?: string | null;
+  /** The user's own fonts, which show where the choice of that kind is "own". */
+  ownFonts?: OwnFontsDto | null;
+  /** The user's own themes, each a base theme and the values that differ from it. */
+  ownThemes?: OwnThemeDto[] | null;
+  /** The id of the own theme that shows; none when absent. */
+  ownTheme?: string | null;
   /** Interface language: zh / en / system. */
   lang?: string | null;
   /** Display currency for prices. */
