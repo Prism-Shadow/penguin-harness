@@ -53,10 +53,6 @@ import type { TaskStats } from "@prismshadow/penguin-web/internal";
 
 import { ReadReply } from "./voice/voice-scope";
 
-/**
- * One figure, named by its hint. `compactValue` is for below `sm`; `from` is the width at which it
- * has room.
- */
 // A figure that loses its room closes its width as it fades, so the next ones glide. While the
 // sidebar folds, the fold's own edge does that: two motions at once would take what follows past
 // its place and back.
@@ -69,6 +65,10 @@ const FROM = {
   xl: `inline-flex ${FIT} @xl/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-xl/reply-footer:hidden @max-xl/reply-footer:w-0 @max-xl/reply-footer:-me-2 @max-xl/reply-footer:opacity-0 sm:@max-xl/reply-footer:-me-3`,
 } as const;
 
+/**
+ * One figure, named by its hint. `compactValue` is for below `sm`; `from` is the width at which it
+ * has room.
+ */
 function Stat({
   icon,
   value,
