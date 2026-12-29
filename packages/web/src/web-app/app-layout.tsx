@@ -75,6 +75,8 @@ import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";
 import { useAuth } from "../state/auth";
+import { useSafeMode } from "../rescue/safe-mode";
+import { SafeModeNotice } from "../rescue/safe-mode-notice";
 import { useProject } from "../state/project";
 import { useCompletionNotifications } from "../state/use-completion-notifications";
 import { useTrayLocale } from "../state/use-tray-locale";
@@ -301,6 +303,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // It closes on its height as it fades, so the page below moves up with it (lib/swap-fade.ts).
   const passwordBannerRef = useRef<HTMLDivElement>(null);
   const passwordBannerMounted = usePresence(passwordBannerRef, showPasswordBanner);
+  const safe = useSafeMode();
+  const hasNotice = showPasswordBanner || safe;
   const dismissPasswordBanner = () => {
     setPasswordBannerDismissed(true);
     noteAccountPrefs({ initialPasswordBannerDismissed: true });
@@ -360,17 +364,17 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // The phone's top bar gives its row up as the notice starts to close, and the notice takes
   // the row's height as the space over it (`closing`, lib/swap-fade.ts): both close as one, and the
   // page does not move a second time once the notice is gone.
-  const closingBanner = showPasswordBanner
+  const closingBanner = hasNotice
     ? undefined
     : "max-md:in-[[data-slot=sidebar-inset][data-has-phone-bar]]:mt-12";
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
-    if (!passwordBannerMounted) return;
+    if (!passwordBannerMounted && !safe) return;
     document.documentElement.setAttribute("data-has-shell-banner", "");
     return () => {
       document.documentElement.removeAttribute("data-has-shell-banner");
     };
-  }, [passwordBannerMounted]);
+  }, [passwordBannerMounted, safe]);
   return (
     <FoldingShell
       shellRef={shellRef}
@@ -415,7 +419,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               on `.ui-shell[data-wallpaper]`, the surfaces inside. */}
         <SidebarInset
           render={<div />}
-          data-has-banner={showPasswordBanner ? "" : undefined}
+          data-has-banner={hasNotice ? "" : undefined}
           data-phone-count={column.menuNote?.count ? "" : undefined}
         >
           {/* The outermost menu on a phone: it carries a count for EITHER trail, so its wording
@@ -435,6 +439,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 nagging. Permanently dismissible (per-user ui_prefs). It stands above the page because
                 it is there from the first frame; what the app learns later lies in the strip below. */}
           <div ref={noticesRef} data-shell-notices="" data-beside-sidebar="" className="shrink-0">
+            <SafeModeNotice className={closingBanner} />
             {passwordBannerMounted && (
               <AlertBanner
                 ref={passwordBannerRef}
