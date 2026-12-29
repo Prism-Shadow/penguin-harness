@@ -506,6 +506,10 @@ export interface SessionsBatchResponse {
  */
 export interface SessionsArchiveCount {
   count: number;
+  /** How many of them are at work (a run, a compaction, background tasks) and wait for no approval. */
+  running: number;
+  /** How many wait for an approval. */
+  waiting: number;
   /** When they were counted (ISO), for the request's `until`. */
   asOf: string;
 }

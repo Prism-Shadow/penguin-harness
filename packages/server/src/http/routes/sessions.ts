@@ -875,8 +875,16 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.get("/", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const { manager } = deps;
     const counted = await countWorkspaceGroup(
-      rows,
+      {
+        ...rows,
+        workOf: (id) => {
+          if (manager.pendingApprovalCount(id) > 0) return "approvals";
+          const idle = manager.statusOf(id) === "idle" && !manager.backgroundTasksOf(id);
+          return idle ? null : "running";
+        },
+      },
       projectId,
       groupOf(c.req.query("workspaceGroup")),
       listingViewOfRequest(c),

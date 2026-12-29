@@ -1354,7 +1354,14 @@ router
         !isOrgRow(row) &&
         (group === "temp" ? isTemp(row.workspace) : row.workspace === group),
     );
-    return { count: rows.length, asOf: new Date().toISOString() };
+    const waiting = rows.filter((row) => row.pendingApprovalCount > 0);
+    const running = rows.filter((row) => row.status !== "idle" && !waiting.includes(row));
+    return {
+      count: rows.length,
+      running: running.length,
+      waiting: waiting.length,
+      asOf: new Date().toISOString(),
+    };
   })
   .post("/api/projects/:projectId/sessions/archive", ({ store, body }): SessionsArchiveResponse => {
     const group = record(body).workspaceGroup;

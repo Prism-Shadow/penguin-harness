@@ -21,7 +21,8 @@
  * - Given an archived Workspace, unarchiving one of its conversations puts the Workspace back in
  *   the list's per-Workspace counts with one active conversation.
  * - Given `temp`, the conversations of temporary Workspaces are archived and no named one.
- * - Given a count of A (GET), it names how many an archive would take and when; given that time as the archive's `until`, a conversation created or unarchived since
+ * - Given a count of A (GET), it names what an archive would take, how many of those run or wait,
+ *   and when; given that time as the archive's `until`, a conversation created or unarchived since
  *   stays, is named in `kept` and is announced to nobody.
  * - Given a server whose clock is a day ahead, the count's time is read from that clock, as the marks
  *   it is compared with are.
@@ -305,19 +306,32 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
     return (await res.json()) as SessionsArchiveCount;
   };
 
-  it("counts what it would archive", async () => {
+  it("counts what it would archive, and how many of those run", async () => {
     const a = "/tmp/wsarch-counted";
-    const there = await seed(a);
+    const running = await seed(a);
     await seed(a, { agentId: SECOND });
     await seed(a, { client: "api" });
     const byHand = await seed(a);
     t.deps.sessionsRepo.setListing([byHand], "archived", STAMP);
+    t.deps.manager.adopt(
+      t.deps.sessionsRepo.findById(running)!,
+      fakeSession(running, {
+        async *run(_input, { signal }) {
+          yield requestBegin();
+          await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+        },
+      }),
+    );
+    await t.deps.manager.startTask(running, [userText("long job")]);
+    await waitFor(() => t.deps.manager.statusOf(running) === "running");
 
     const before = Date.now();
-    const { asOf, count: said } = await counted(a);
-    expect(said).toBe(2);
+    const { asOf, ...numbers } = await counted(a);
+    expect(numbers).toEqual({ count: 2, running: 1, waiting: 0 });
     expect(Date.parse(asOf)).toBeGreaterThanOrEqual(before);
-    expect(marks(there).archivedAt).toBeNull();
+    expect(marks(running).archivedAt).toBeNull();
+    t.deps.manager.abortTask(running);
+    await waitFor(() => t.deps.manager.statusOf(running) !== "running");
 
     expect((await count(owner, " ")).status).toBe(400);
     expect((await count(stranger, a)).status).toBe(404);

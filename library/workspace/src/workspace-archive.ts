@@ -46,6 +46,12 @@ export interface WorkspaceRowsDeps {
   clock?: Clock;
 }
 
+/** What counting one reaches besides. */
+export interface WorkspaceCountDeps extends WorkspaceRowsDeps {
+  /** What goes on in a Session now; null when nothing does. */
+  workOf(sessionId: string): "approvals" | "running" | null;
+}
+
 /** What archiving one reaches besides. */
 export interface WorkspaceArchiveDeps extends WorkspaceRowsDeps {
   sessions: Pick<SessionIndex, "listByProject" | "setListing">;
@@ -73,7 +79,7 @@ async function groupRows(
 
 /** What archiving the group now would archive, and when that was counted. */
 export async function countWorkspaceGroup(
-  deps: WorkspaceRowsDeps,
+  deps: WorkspaceCountDeps,
   projectId: string,
   workspaceGroup: string,
   view: ListingView,
@@ -81,7 +87,13 @@ export async function countWorkspaceGroup(
   // Before the rows are read: one that comes in while they are is then left alone, not taken along.
   const asOf = nowOf(deps);
   const rows = await groupRows(deps, projectId, workspaceGroup, view);
-  return { count: rows.length, asOf };
+  const work = rows.map((row) => deps.workOf(row.sessionId));
+  return {
+    count: rows.length,
+    running: work.filter((kind) => kind === "running").length,
+    waiting: work.filter((kind) => kind === "approvals").length,
+    asOf,
+  };
 }
 
 /** Whether a row came into the list after `until`: created since, or unarchived. */
