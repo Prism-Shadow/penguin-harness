@@ -2750,6 +2750,16 @@
     @apply rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
   }
 
+  /* MARK: Copy Button */
+  .pk-copy-button-icon {
+    @apply transition-[scale,opacity] duration-(--duration-state) ease-(--ease-out);
+  }
+
+  .pk-copy-button:not([data-copied]) .pk-copy-button-check-icon,
+  .pk-copy-button[data-copied] .pk-copy-button-copy-icon {
+    @apply scale-50 opacity-0;
+  }
+
   /* MARK: Segmented */
   /* The well is the muted tabs list; the chosen option is the raised chip of the default tabs. */
   /* An option keeps its label whole, on one line. Where the row is too narrow for all of them, the
