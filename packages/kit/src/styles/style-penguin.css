@@ -73,7 +73,8 @@
   .pk-bubble-content:is(button, a):focus-visible,
   .pk-color-picker-area-thumb:focus-visible,
   .pk-color-picker-hue-thumb:has(:focus-visible),
-  .pk-color-picker-input:has(input:focus-visible) {
+  .pk-color-picker-input:has(input:focus-visible),
+  .pk-log-view:has([role="log"]:focus-visible) {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
@@ -6194,6 +6195,29 @@
     @apply bg-primary;
   }
 
+  /* MARK: Staged Progress */
+  /* Progress's track and fill, cut into one segment per stage. */
+  .pk-staged-progress {
+    @apply gap-1;
+  }
+
+  .pk-staged-progress-stage {
+    @apply bg-input-fill h-1 rounded-full;
+  }
+
+  .pk-staged-progress-fill {
+    @apply bg-control-on rounded-full;
+  }
+
+  .pk-staged-progress-stage[data-state='stopped'] .pk-staged-progress-fill {
+    @apply bg-warning;
+  }
+
+  /* A failure is the destructive hue everywhere (trace, toast, stepper, status). */
+  .pk-staged-progress-stage[data-state='failed'] .pk-staged-progress-fill {
+    @apply bg-destructive;
+  }
+
   /* MARK: Citation */
   /* The word joiners around the chip forbid a line break and must take no room. On a Chinese page
      the joiner before a 。 was drawn a full em wide, which pushed the full stop away from its
@@ -6621,6 +6645,52 @@
 
   .pk-mermaid-skeleton {
     @apply rounded-xl;
+  }
+
+  /* MARK: Diff */
+
+  .pk-log-view-header {
+    @apply gap-2 border-b px-3 py-2 text-muted-foreground;
+  }
+
+  /* MARK: Log View */
+  /* The code-block surface, dense: 12px lines on a fixed 20px rhythm, so an unwrapped log needs
+     no measuring. Earlier lines are muted; the line a running job is on can stand out in ink. */
+  .pk-log-view {
+    @apply rounded-lg border border-border text-foreground;
+  }
+
+  .pk-log-view:is(.dark *) {
+    @apply bg-input-fill/30;
+  }
+
+  .pk-log-view-title {
+    @apply text-sm font-medium text-foreground;
+  }
+
+  .pk-log-view-actions {
+    @apply -my-1 -me-1.5 gap-1;
+  }
+
+  .pk-log-view-content {
+    @apply py-2 text-xs leading-5 text-muted-foreground;
+  }
+
+  .pk-log-view-line {
+    @apply min-h-5 px-3 whitespace-pre [[data-wrap]_&]:whitespace-pre-wrap [[data-wrap]_&]:wrap-anywhere;
+
+    &[data-last] {
+      @apply text-foreground;
+    }
+  }
+
+  .pk-log-view-line-number {
+    @apply me-3 w-(--log-view-digits) text-end text-(--code-number) tabular-nums;
+  }
+
+  /* Enters and leaves like MessageScroller's scroll button; the scroll itself is instant. */
+  .pk-log-view-jump {
+    @apply bg-popover shadow-md [transition:translate_var(--duration-enter)_var(--ease-out),scale_var(--duration-enter)_var(--ease-out),opacity_var(--duration-enter)_var(--ease-out),background-color_var(--duration-state)_var(--ease-out)] data-[active=false]:pointer-events-none data-[active=false]:translate-y-2 data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:[transition-duration:var(--duration-exit)];
   }
 
   /* MARK: Find Bar */
