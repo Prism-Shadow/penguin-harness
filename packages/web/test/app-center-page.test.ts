@@ -39,13 +39,7 @@
 import { act, createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import {
-  DEFAULT_APP_ART,
-  DEFAULT_APP_HUE,
-  appArtOf,
-  closeReport,
-  reportStore,
-} from "@prismshadow/penguin-ui";
+import { closeReport, reportStore } from "@prismshadow/penguin-ui";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";
@@ -427,21 +421,41 @@ it("lists the running apps outside the App Center and brings one back over the p
   expect(listed()).toEqual(["Board"]);
 });
 
-it("draws a workbench we ship with its own artwork, and any other app with the default app icon on the default tile", async () => {
-  await open([workbench("slides"), workbench("notes")], {
-    receipts: [
-      { name: "slides", plugin: "use-bento-slides", version: "1.0.0" },
-      { name: "notes", plugin: "use-bento-slides", version: "1.0.0" },
-    ],
+it("draws a declared Lucide icon white on its hue's tile, and the default app icon for an image or none", async () => {
+  await open([
+    workbench("board", { lucide: { name: "square-kanban", hue: "amber" } }),
+    workbench("ghost", { lucide: { name: "no-such-lucide-icon" } }),
+    workbench("photo", { icon: { url: "/api/icon.png?rev=1", tint: false } }),
+    workbench("mono", { icon: { url: "/api/icon.svg?rev=1", tint: true } }),
+    workbench("plain"),
+  ]);
+  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>(".pk-app-icon")!;
+  const art = (id: string) => tile(id).querySelector("img")?.getAttribute("src") ?? "";
+  await until(() => tile("board").querySelector("svg") !== null);
+  expect(tile("board").querySelector("svg")!.classList.contains("lucide-square-kanban")).toBe(true);
+  // amber has no white-carrying tile of its own: it lands on orange.
+  expect(tile("board").style.background).toBe("var(--app-tile-orange)");
+  // An id Lucide does not have is no icon: the default app icon, on no tile.
+  await until(() => art("ghost") !== "");
+  expect(art("ghost")).toMatch(/default\.svg/);
+  expect(tile("ghost").style.background).toBe("");
+  // A monochrome SVG is its mark, white on a tile, once the hidden <img> that asks for it has it; a
+  // raster icon and none wear the default app icon.
+  await run(async () => {
+    tile("mono").querySelector("img[hidden]")!.dispatchEvent(new Event("load"));
   });
-  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>("[data-app-tile]")!;
-  const drawn = (el: Element) =>
-    [...el.querySelectorAll("[data-app-art] path")].map((p) => p.getAttribute("d"));
-  const layers = (art: { layers: readonly { d: string }[] }) => art.layers.map((l) => l.d);
-  expect(drawn(tile("slides"))).toEqual(layers(appArtOf("use-bento-slides/slides")!));
-  expect(drawn(tile("notes"))).toEqual(layers(DEFAULT_APP_ART));
-  expect(tile("notes").dataset.appHue).toBe(DEFAULT_APP_HUE);
-  expect(tile("notes").textContent).toBe("");
+  expect(tile("mono").querySelector<HTMLElement>(":scope > span")!.style.mask).toContain(
+    "/api/icon.svg",
+  );
+  for (const id of ["photo", "plain"]) expect(art(id)).toMatch(/default\.svg/);
+  // One that does not load gives way to the default app icon, not to an empty tile.
+  await run(async () => {
+    tile("mono").querySelector("img")!.dispatchEvent(new Event("error"));
+  });
+  expect(art("mono")).toMatch(/default\.svg/);
+  // Never the app's own raster, never a letter.
+  expect(document.querySelector('img[src*="icon.png"]')).toBeNull();
+  expect(tile("plain").textContent).toBe("");
 });
 
 it("says how many apps of a folder are running, on the folder's tile", async () => {
