@@ -15,9 +15,9 @@ const NOTES = [
   new RegExp(String.raw`(?:负责人|所有者|用户|评审人?)[ ，,（(]{0,2}${DAY}`),
   /(?:负责人|所有者)(?:的?决定|的?裁定|指定|的?要求)|等负责人|裁定/,
   // Their words, after a date in brackets: "(since 2026-12-24: 「…」)".
-  new RegExp(String.raw`[（(][^（()）\n]{0,60}${DAY}(?:-\d\d)?[^（()）\n]{0,60}[:：] ?(?:\\?["“「])`),
+  new RegExp(String.raw`[（(][^（()）\n"'{]{0,60}${DAY}(?:-\d\d)?[^（()）\n"'{]{0,60}[:：] ?(?:\\?["“「])`),
   // A review and its number: "review d1", "D9", "V3R5-cc-010", "d1 评审".
-  /\breview [a-z]\d+\b|\b[a-z]\d+ 评审|\bV\dR\d+(?:-|\b)/i,
+  /\breview [a-z]\d+\b|\b[a-z]\d+ 评审|\bV\dR\d+-[a-z]+-\d+/i,
 ]
 
 /** The notes in a text, each with the words around it. */

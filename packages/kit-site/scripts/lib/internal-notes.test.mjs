@@ -29,6 +29,8 @@ test("a rule with its date, and the words of the product, are none", () => {
     "Agree on the owner, what evidence to collect and when the team",
     "用户自己选的颜色优先。更换账单负责人",
     '{ date: "2026-04-01", running: 245 }',
+    'React.useState<DatePickerRange>({ from: "2026-06-24", to: "2026-06-30" })',
+    'e.jsx(n.h3,{id:"2026-05-17-default-spacing",children:"2026-05-17 Default Spacing"})',
     "Pinned by the user: keep it when the chat is compacted.",
   ])
     assert.deepEqual(internalNotes(text), [], text)
