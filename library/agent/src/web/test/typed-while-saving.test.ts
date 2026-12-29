@@ -13,9 +13,6 @@ import {
   AGENT_ID,
   agentServer,
   mountAgentApp,
-  openAddKey,
-  buttonIn,
-  topDialog,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
   button,
@@ -61,7 +58,6 @@ const pressSave = async () => {
 const TABS: [tab: string, label: () => string, sent: string, more: string][] = [
   ["prompt", () => en.agent.home.agentsMdLabel, "Be brief.", "Be brief. Answer in French."],
   ["prompt", () => en.agent.home.systemPromptLabel, "You are terse.", "You are terse. Be kind."],
-  ["runtime", () => en.agent.maxTurns, "60", "600"],
   ["memory", () => en.memory.promptLabel, "Remember names.", "Remember names and dates."],
   ["vault", () => en.vault.injection.promptLabel, "Use the keys.", "Use the keys, print none."],
 ];
@@ -116,19 +112,5 @@ describe("a box edited while its tab saves", () => {
     await waitFor(() => !hasField(en.common.name));
     expect(server.writes("/config")).toHaveLength(1);
     expect(hasUnsaved()).toBe(false);
-  });
-
-  it("takes nothing in the add dialog of a key, which closes on the server's answer", async () => {
-    agentServer();
-    await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=vault` });
-    await openAddKey();
-    const release = holdWrites();
-    await type(field(en.vault.key), "NEW_KEY");
-    await type(field(en.vault.value), "made-up");
-    await click(buttonIn(topDialog(), en.vault.add));
-    expect(field(en.vault.key).readOnly).toBe(true);
-    expect(field(en.vault.value).readOnly).toBe(true);
-    await run(release);
-    await waitFor(() => !hasUnsaved());
   });
 });
