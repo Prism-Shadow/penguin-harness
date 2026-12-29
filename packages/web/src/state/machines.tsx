@@ -45,6 +45,7 @@ import {
 import { useAuth } from "./auth";
 import { useProject } from "./project";
 import { failureNode } from "../lib/failure";
+import { keepEqual } from "../lib/keep-equal";
 import { useReadAgainOnReturn, useReadAgainWhenDue } from "./machines-return";
 
 const changeListeners = new Set<() => void>();
@@ -69,6 +70,8 @@ export interface MachinesAccount {
   settled: boolean;
   /** The last read's failure, in words and with its report for a failure; null when it answered. */
   error: ReactNode;
+  /** What that read threw; undefined while `error` is null. */
+  cause?: unknown;
   /** Reads the list again now. */
   refresh: () => Promise<void>;
   /** Takes an answer a request already brought: every machines POST answers with the list. */
@@ -85,6 +88,20 @@ const NONE: MachinesAccount = {
 
 const MachinesContext = createContext<MachinesAccount>(NONE);
 
+/** `list` without what each request to a machine changes. */
+const withoutTraffic = (list: MachinesResponse | null) =>
+  list && { ...list, machines: list.machines.map((machine) => ({ ...machine, api: null })) };
+
+/**
+ * Whether two lists say the same to every screen. A machine's `api` is left out: it moves with
+ * each request forwarded there, and no screen shows it. In a list that is held, `api` can
+ * therefore be old: a screen that wants it has to take it into this comparison first.
+ */
+function saysTheSame(held: MachinesResponse | null, next: MachinesResponse | null): boolean {
+  const before = withoutTraffic(held);
+  return keepEqual(before, withoutTraffic(next)) === before;
+}
+
 export function MachinesProvider({ children }: { children: ReactNode }) {
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
@@ -94,7 +111,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   const scope = admin && projectId !== null ? catalogScope(projectId, user.userId) : null;
   const [state, setState] = useState<MachinesResponse | null>(null);
   const [settled, setSettled] = useState(false);
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown; error: ReactNode } | null>(null);
   /** The scope the current answers are about: a late one about another is dropped. */
   const current = useRef<string | null>(null);
   /** The read in flight and the scope it asks about, and whether another is owed after it. */
@@ -111,7 +128,8 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
           .map((m) => catalogKey(scope, m.machineId!)),
       );
       forgetCatalogs((key) => inCatalogScope(key, scope) && !allowed.has(key));
-      setState(next);
+      // An answer that says what the last one said draws nothing again.
+      setState((held) => (saysTheSame(held, next) ? held : next));
     },
     [scope],
   );
@@ -130,13 +148,15 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
           const next = await api.getMachines(projectId);
           if (current.current !== scope) return;
           adopt(next);
-          setError(null);
+          setFailed(null);
         } catch (err) {
           if (current.current !== scope) return;
           if (catalogAccessDenied(err)) adopt(null);
-          setError(
-            failureNode(err, { what: "the machines could not be read", mask: { hosts: true } }),
-          );
+          const error = failureNode(err, {
+            what: "the machines could not be read",
+            mask: { hosts: true },
+          });
+          setFailed({ cause: err, error });
         } finally {
           if (current.current === scope) setSettled(true);
         }
@@ -152,7 +172,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     current.current = scope;
     setState(null);
-    setError(null);
+    setFailed(null);
     // No Project yet is still waiting; a user who reads no machines has an account already.
     setSettled(projectId !== null && !admin);
     if (projectId === null || !admin) return;
@@ -164,7 +184,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     (next: MachinesResponse) => {
       if (!scope || current.current !== scope) return;
       adopt(next);
-      setError(null);
+      setFailed(null);
       setSettled(true);
     },
     [scope, adopt],
@@ -178,11 +198,12 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     () => ({
       state: visible ? state : null,
       settled: visible ? settled : projectId !== null && !admin,
-      error: visible ? error : null,
+      error: (visible && failed?.error) || null,
+      cause: visible ? failed?.cause : undefined,
       refresh,
       accept,
     }),
-    [visible, projectId, admin, state, settled, error, refresh, accept],
+    [visible, projectId, admin, state, settled, failed, refresh, accept],
   );
   return <MachinesContext.Provider value={value}>{children}</MachinesContext.Provider>;
 }
