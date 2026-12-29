@@ -319,6 +319,7 @@ export {
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
 export { PageIdentity, usePageArrival, usePaneFocus } from "./lib/page-focus";
+export { isSessionLeft } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
