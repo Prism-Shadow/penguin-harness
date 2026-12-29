@@ -190,13 +190,11 @@ export function SchedulesTab({
           arrives with the switch above it, so neither moves the other. */}
       {data !== null && (
         <div className="flex justify-end">
-          <div className="style-penguin contents">
-            <AiCreateButtons
-              size="sm"
-              onAi={() => openAi("")}
-              {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
-            />
-          </div>
+          <AiCreateButtons
+            size="sm"
+            onAi={() => openAi("")}
+            {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
+          />
         </div>
       )}
 

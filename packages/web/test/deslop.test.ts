@@ -65,7 +65,6 @@ const POLICY: DeslopPolicy = {
  */
 const ALLOWLIST: DeslopAllowlist = {
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
-  "library/agent/src/web/agents/agent-settings-page.tsx": { 24: [3, "W10"] },
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
   "library/session/src/web/chat/archived-session-stub.tsx": { 24: [1, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },

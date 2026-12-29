@@ -50,6 +50,9 @@ const TOGGLE_ROW_HOMES = new Set([
  * ToggleRow / MenuToggleRow, or earns a line here in review.
  */
 const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
+  "library/agent/src/web/agents/agent-tools.tsx": [
+    "a tool's call-description switch in its form's field style: FieldLabel, its '?', the switch",
+  ],
   "library/messaging/src/web/messaging-binding-editor.tsx": [
     "a delivery switch in the binding form's field style: FieldLabel, its '?', the switch",
     "the binding's Enabled switch in the status line; the line under it is the gate's reason",
