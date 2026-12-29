@@ -51,11 +51,13 @@
   .pk-button:focus-visible,
   .pk-checkbox:focus-visible,
   .pk-info-popover-trigger:focus-visible,
-  .pk-select-trigger:focus-visible {
+  .pk-select-trigger:focus-visible,
+  .pk-link-variant-standalone:focus-visible {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
   .pk-hinted:focus-visible,
+  .pk-clamped-text-trigger:focus-visible,
   .pk-card[data-interactive]:has(:focus-visible),
   .pk-entity-card:has(.pk-entity-card-link):has(:focus-visible),
   .pk-item[data-interactive]:has(:focus-visible) {
@@ -2642,6 +2644,31 @@
     @apply text-muted-foreground;
   }
 
+  /* MARK: Link */
+  .pk-link {
+    @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 outline-none hover:decoration-foreground;
+  }
+
+  /* In running text: underlined at rest; focus turns the underline glacier over a tint (DESIGN.md
+     §Focus), since a ring would paint over the lines above and below. */
+  .pk-link-variant-inline {
+    @apply underline focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2;
+  }
+
+  .pk-link-variant-standalone {
+    @apply gap-1 hover:underline;
+  }
+
+  .pk-link-tone-destructive {
+    @apply text-destructive decoration-destructive/40 hover:decoration-destructive;
+  }
+
+  .pk-link-external-icon {
+    @apply text-muted-foreground ml-0.5 inline-block size-[0.9em] align-[-0.1em];
+  }
+
+  /* chat & agent build-out */
+
   /* MARK: Chat Header */
   /* The height of every pane's top bar, 48px at the stock unit: panes side by side read this one
      token, so their rules meet on one line. */
@@ -2953,6 +2980,50 @@
   .pk-stepper-description {
     @apply text-muted-foreground text-xs;
   }
+
+  /* MARK: Status */
+  /* Live work stays quiet (a muted spinner); color goes to what needs the person or has settled.
+     The tone is the icon's ink, or a dot's fill. */
+  .pk-status-icon {
+    @apply [&:not([class*='size-'])]:size-4;
+  }
+
+  .pk-status-tone-running,
+  .pk-status-tone-stopped,
+  .pk-status-tone-idle {
+    @apply text-muted-foreground;
+  }
+
+  .pk-status-tone-pending,
+  .pk-status-tone-warning {
+    @apply text-warning-mark;
+  }
+
+  .pk-status-tone-success {
+    @apply text-success;
+  }
+
+  .pk-status-tone-error {
+    @apply text-destructive;
+  }
+
+  /* A dot is too small to have an interior: a solid fill. A running dot is glacier, so it never
+     reads as a stopped one. */
+  .pk-status-dot {
+    @apply size-1.5 bg-current;
+  }
+
+  .pk-status-dot.pk-status-tone-running {
+    @apply text-info;
+  }
+
+  .pk-status {
+    @apply text-muted-foreground gap-1.5 text-xs;
+  }
+
+  .pk-status .pk-status-icon {
+    @apply size-3.5;
+  }
   /* A card surface (Card's radius, fill and ring). With a stretched title link it is an
      interactive card (MARK: Card) and keyboard focus rings the whole card. The surface itself is
      in MARK: Card. */
@@ -3118,6 +3189,22 @@
     @apply bg-primary;
   }
 
+  /* MARK: Clamped Text */
+  .pk-clamped-text {
+    @apply gap-1;
+  }
+
+  .pk-clamped-text:not([data-open]) > .pk-clamped-text-content,
+  .pk-clamped-text-content[data-measuring] {
+    @apply overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:var(--clamped-text-lines)];
+  }
+
+  .pk-clamped-text-trigger {
+    @apply text-muted-foreground hover:text-foreground -mx-1 rounded-sm px-1 text-xs font-medium outline-none;
+  }
+
+  /* content build-out */
+
   /* MARK: Find Bar */
 
   @container find-row ((width < 20rem) or (24rem <= width < 32rem)) {
@@ -3218,7 +3305,9 @@
   .pk-sidebar-menu-sub-button:not(.pk-button),
   .pk-sidebar-group-label:not(.pk-button),
   .pk-sidebar-menu-badge:not(.pk-button),
+  .pk-link:not(.pk-button),
   .pk-badge:not(.pk-button),
+  .pk-clamped-text-trigger:not(.pk-button),
   .pk-field-label:not(.pk-button),
   .pk-field-title:not(.pk-button),
   .pk-field-label-row:not(.pk-button),
