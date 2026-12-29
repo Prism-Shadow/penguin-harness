@@ -15,13 +15,12 @@
  * renders the stream until the turn completes — for a queued message, the run it starts;
  * Ctrl-C while it is still queued withdraws it rather than stopping the run ahead. A turn that
  * ends aborted or failed (a fatal or exhausted request, a failed compaction) exits 1, and
- * `--json` reports `failed` with the record's `error`. In a Session that asks, without a terminal,
- * a call that needs an approval ends the wait (unasked-approval.ts): the message's own run is
- * stopped (exit 1), and a run it only steered goes on, its call left waiting (exit 3). `--timeout`
- * bounds the wait with soft-yield semantics — on expiry the command detaches (exit 0, or 3 with a
- * question open; the task keeps running server-side) instead of erroring. `--timeout 0` is the
- * degenerate window: return immediately after delivery — the one timeout knob covers "don't wait"
- * too.
+ * `--json` reports `failed` with the record's `error`. Without a terminal, a call that needs an
+ * approval ends the wait (unasked-approval.ts): the message's own run is stopped (exit 1), and
+ * a run it only steered goes on, its call left waiting (exit 3). `--timeout` bounds the wait with
+ * soft-yield semantics — on expiry the command detaches (exit 0, or 3 with a question open; the
+ * task keeps running server-side) instead of erroring. `--timeout 0` is the degenerate window: return
+ * immediately after delivery — the one timeout knob covers "don't wait" too.
  *
  * Without `-m`: **poll** — print the session's most recent complete assistant text
  * (an idempotent last-answer snapshot from the messages tail; thinking, tool output and
@@ -64,9 +63,8 @@ import { jsonFailure, printsJson, sendMessage, type JsonProgress } from "../json
 import {
   answerCommand,
   EXIT_APPROVAL_WAITING,
-  hasTerminal,
   leaveBehind,
-  modeAsks,
+  placeToAsk,
   UnaskedApproval,
 } from "../unasked-approval.js";
 
@@ -190,9 +188,9 @@ export function registerInputCommand(session: Command, t: Messages): void {
                 client,
                 sessionId,
                 t,
+                onApprovalLeft: sayItWaits,
                 // The snapshot is the final answer: owed background reports are waited out.
                 untilQuiescent: {},
-                onApprovalLeft: sayItWaits,
                 ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
               });
               status = result.timedOut ? "running" : "idle";
@@ -275,8 +273,11 @@ export function registerInputCommand(session: Command, t: Messages): void {
 
       const stream = new SessionStream(client, sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
-      /** Prints the calls it asks about: under --json on stderr, as stdout holds the object alone. */
-      const asker = renderer ?? new StreamRenderer(process.stderr, t);
+      const asking = placeToAsk(json ? process.stderr : out, false);
+      const asker =
+        asking === null || (renderer !== undefined && asking.stream === out)
+          ? renderer
+          : new StreamRenderer(asking.stream, t);
       const texts: string[] = [];
       progress.texts = texts;
       let interrupted = false;
@@ -313,9 +314,6 @@ export function registerInputCommand(session: Command, t: Messages): void {
       const unasked = new UnaskedApproval(client, sessionId, t);
       try {
         await stream.waitReady();
-        /** The Session asks, and there is no terminal to ask on. */
-        const cannotAsk =
-          !hasTerminal() && modeAsks((await getSessionInfo(client, sessionId)).approvalMode);
         const delivered = await post();
         /** Steered into a run that was under way: somebody else's, and so are its approvals. */
         const steered = delivered.steered === true;
@@ -325,9 +323,19 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          asker,
-          approvalPrompt: (_toolCall, asked) =>
-            promptApproval({ t, output: json ? process.stderr : out, ...asked }),
+          ...(asker ? { asker } : {}),
+          approvalPrompt: async (toolCall, { rule, ...asked }) => {
+            if (asking !== null) return promptApproval({ t, output: asking.stream, ...asked });
+            const tool = toolCall.payload.name;
+            asked.show();
+            return steered
+              ? unasked.leave(t.input.approvalLeft(tool, answerCommand(client, sessionId, t)))
+              : unasked.stop(
+                  rule !== undefined
+                    ? t.run.approvalRule(tool, rule)
+                    : t.input.approvalNoTerminal(tool, shortSessionId(sessionId)),
+                );
+          },
           onAssistantText: (chunk) => {
             texts.push(chunk);
           },
@@ -348,18 +356,6 @@ export function registerInputCommand(session: Command, t: Messages): void {
                   onQueued: (id: string | null) => {
                     queuedId = id;
                   },
-                },
-              }
-            : {}),
-          // In place of the question above, which nobody here could answer.
-          ...(cannotAsk
-            ? {
-                approvalPrompt: async (toolCall, { show }) => {
-                  const tool = toolCall.payload.name;
-                  show();
-                  return steered
-                    ? unasked.leave(t.input.approvalLeft(tool, answerCommand(client, sessionId, t)))
-                    : unasked.stop(t.input.approvalNoTerminal(tool, shortSessionId(sessionId)));
                 },
               }
             : {}),
@@ -404,6 +400,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
       } finally {
         process.off("SIGINT", onSigint);
         stream.close();
+        asking?.release();
       }
     });
 }

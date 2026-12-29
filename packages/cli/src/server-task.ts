@@ -46,6 +46,8 @@ interface ServerEventFrame {
   /** The call that needs no answer any more (`approval_closed`). */
   toolCallId?: string;
   origin?: string[];
+  /** A command-policy rule asked (`approval_request`), not the Session's approval mode. */
+  reason?: { kind: "policy"; rule: string };
   /** On an `approval_request`: the call's paths that lead outside the workspace. */
   outside?: OutsidePath[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
@@ -196,6 +198,8 @@ export class SessionStream {
 
 /** What the prompt is told about the question it puts. */
 export interface AskedApproval {
+  /** The command-policy rule that asked, where the Session's approval mode did not. */
+  rule?: string;
   /** Aborted when the question is open no longer: the prompt goes, and its answer counts for nothing. */
   signal: AbortSignal;
   /** It follows a question that was taken back while it stood here: keys meant for that one may still come. */
@@ -249,8 +253,8 @@ export interface WatchTaskOptions {
   renderer?: StreamRenderer;
   /**
    * Prints each question's call before it is asked, and the decision after it: the renderer, when
-   * omitted. A `--json` run renders nothing and still has to show what it asks about. The renderer
-   * holds still while this one asks.
+   * omitted. A `--json` run renders nothing and still has to show what it asks about, and output
+   * that goes to a file is seen by nobody. The renderer holds still while this one asks.
    */
   asker?: StreamRenderer;
   /**
@@ -431,6 +435,7 @@ export async function watchTask(
       };
       try {
         const decision = await prompt(tc, {
+          ...(ev.reason?.rule !== undefined ? { rule: ev.reason.rule } : {}),
           signal: question.signal,
           swapped,
           show,

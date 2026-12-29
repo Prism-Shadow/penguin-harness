@@ -58,7 +58,7 @@ penguin run -m <message> [options]
 | `--thinking <level>` | 在 Task 开始前固定 Session 的思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）。从 Session 的下一次 LLM 请求起生效。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--session <sessionId>` | 复用已有的 Session（完整 id 或唯一片段），而不是新建。不能与 `--workspace` 或模型对同时使用。 | — |
 | `--title <title>` | 为 Session 命名（手动重命名；自动生成的标题不会覆盖它）。配合 `--session` 时重命名被复用的 Session。标题规则同 [penguin session rename](#penguin-session-rename)。 | — |
-| `--background` | 以 POST 提交 Task 后立即退出，打印 session id（`--json` 下为 `{"sessionId"}`）。Task 在服务器上继续运行；可用 `penguin session log -f` 跟踪。 | — |
+| `--background` | 以 POST 提交 Task 后立即退出，打印 session id（`--json` 下为 `{"sessionId"}`）。Task 在服务器上继续运行；可用 `penguin session log -f` 跟踪。新 Session 会询问审批时不会启动，见下文。 | — |
 | `--timeout <duration>` | 软让出的等待预算；见[全局约定](#全局约定)。不能与 `--background` 同时使用。 | 无限等待 |
 | `--goal [budget]` | 目标模式：消息就是目标，服务器循环执行，直到目标达到终态。可选值是 Token 预算，例如 `500k`。 | — |
 | `--json` | 打印最终的 `{sessionId, status, text}` 对象，取代渲染后的流。`status` 取 `completed`、`aborted` 或 `failed`；失败的 Task 另附 `error: {code, message}`，取自结束它的那条记录。`text` 拼接主 Session 的 助手文本消息，压缩摘要不计在内；运行继续到后台回报开启的 Task 时，`text` 取最后这个 Task 的文本。 | — |
@@ -72,7 +72,11 @@ penguin run -m <message> [options]
 
 在审批提示处按 Ctrl-C 会拒绝这一次工具调用。`run` 等待后台回报期间没有 Task 在运行：此时按 Ctrl-C 立即结束等待，以已有的答案（最后一个 Task 的）返回，并按该 Task 的结局退出；后台工作继续运行，其回报稍后作为新的 Task 回到 Session。其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
 
-审批在终端里询问。输入不是终端（脚本、CI 任务）、没有给出 `--approve`、而 Session 又会询问（`always-ask` 或 `read-only`，例如由 Project 设置）时，`run` 会在第一次需要审批的调用处停止 Task，打印一条提到 `--approve` 的错误并退出 1。`--json` 下，最终对象为 `status: "aborted"`，并带 `error: {code: "approval_no_terminal", message}`。给出 `--approve` 时，回答从输入中读取：只有 `y` 或 `yes` 表示批准，其他任何一行，以及已经结束的输入，都会拒绝该次调用。带 `--background` 或 `--timeout 0` 时，如果 Project 的模式会询问，`run` 不会启动新 Session，除非用 `--approve` 指定模式：没有人会看到它的询问。它会打印一条提到 `--approve` 的错误并退出 1；`--json` 下，这个错误以 `{status: "aborted", text, error: {code: "approval_no_terminal", message}}` 打印。用 `--session` 指定的既有 Session 不论什么模式都会接受 Task，`run` 会说明如何回答它的询问。
+审批在终端里询问。输入不是终端（脚本、CI 任务）又没有给出 `--approve` 时，`run` 会在第一次需要审批的调用处停止 Task，打印一条提到 `--approve` 的错误并退出 1。`--json` 下，最终对象为 `status: "aborted"`，并带 `error: {code: "approval_no_terminal", message}`。给出 `--approve always-ask` 或 `--approve read-only` 时，回答从输入中读取。这时只有 `y` 或 `yes` 表示批准；其他任何一行，以及已经结束的输入，都会拒绝该次调用。
+
+如果调用因[命令策略](/configuration#命令策略)规则而需要审批，审批模式不起作用：没有终端时，`run` 以同样的错误码停止并指出是哪条规则，给出 `--approve allow-all` 时也一样。
+
+留在服务器上的 Task 没有人跟着看。所以带 `--background` 或 `--timeout 0` 时，如果新 Session 的模式会询问（`always-ask` 或 `read-only`），`run` 不会启动它，而是打印一条提到 `--approve` 的错误并退出 1；模式来自 Project 还是来自调用方 Session 都一样。`--json` 下，这个错误以 `{status: "aborted", text, error: {code: "approval_no_terminal", message}}` 打印。用 `--approve` 指定的模式照常使用；用 `--session` 指定的既有 Session 不论什么模式都会接受 Task。这两种情况下，`run` 会说明如何回答该 Session 的询问。
 
 `run` 在自己的输入上询问（例如带 `--approve always-ask`）而那里没有人回答时，命令仍会结束：`--timeout` 到时，退出码为 3，这次调用保持未决定；或者有人在别处回答之后，随运行一起结束。`--json` 下，询问打印到 stderr。
 
@@ -94,7 +98,7 @@ penguin chat [options]
 
 新的对话在你发出第一条消息时才创建 Session，而不是在启动时。在此之前，开场横幅显示这个 Session 将使用的 Agent、Workspace 和模型；这时离开对话（`/exit`、Ctrl-C、输入结束）不会在服务器上留下任何东西：没有 Session，没有 Trace，侧栏里也没有条目。第一条消息之前输入的 `/thinking` 与 `/switch-model` 决定 Session 创建时的设置，`/compact` 与 `/clear` 会说明还没有对话。如果创建 Session 失败，例如服务器没有运行或登录已失效，消息不会丢失：错误照常显示，消息回到输入行（从管道输入时，空行即重新发送），按回车即可再次发送。
 
-没有给出 `--approve` 时，新的对话不会把管道或文件里的一行当作对审批的回答。Session 会询问（`always-ask` 或 `read-only`）时，第一次需要审批的调用会停止 Task，对话打印一条提到 `--approve` 的错误并退出 1。输入结束也不改变这一点：对话仍会跟随 Task，直到它结束或遇到这样的调用。
+没有给出 `--approve` 时，新的对话不会把管道或文件里的一行当作对审批的回答。Session 会询问（`always-ask` 或 `read-only`）时，第一次需要审批的调用会停止 Task，对话打印一条提到 `--approve` 的错误并退出 1；由命令策略规则询问时，错误会指出是哪条规则。输入结束也不改变这一点：对话仍会跟随 Task，直到它结束或遇到这样的调用。
 
 新对话打开时会读取 Project 的模型表，检查 Session 将使用的模型。Project 没有默认模型、模型不在 Project 的模型里，或者没有任何 API key 能用于这个模型时，横幅下会有一行说明，并给出修复它的 `penguin config model` 命令，例如分组没有 key 时的 `penguin config model add --provider deepseek --api-key <key>`，以及服务器可以从中读取 key 的环境变量。第一条消息之前用 `/switch-model` 选的模型也会同样检查。第一条消息照常发出，服务器拒绝时 CLI 给出同样的命令。`penguin config` 修改的是它所在机器上的 Project，所以连接远端 `--server` 时，这行说明会提示到那台机器上执行。
 
@@ -223,7 +227,7 @@ penguin session input [session_id] [options]
 
 带 `-m` 时，无论 Session 处于什么状态，消息都以一次请求发出：空闲的 Session 启动一个新 Task；运行中的 Session 把文本作为插话，在两轮之间送达；正在压缩或处于两次运行之间的 Session 则把它排在当前运行之后。默认情况下，命令会等待并渲染，直到这一轮完成；排队的消息等的是它自己启动的那次运行，仍在排队时按 Ctrl+C 会撤回这条消息，而不是停止前面的运行。消息从队列中撤回（无论是按 Ctrl+C 还是由其他客户端撤回）时报告 `aborted`。这一轮中止或失败时以 1 退出。与 `run` 一样，命令会等完这一轮仍欠着的后台回报，渲染它们开启的 Task，并按最后一个 Task 报告；等待期间按 Ctrl+C 立即结束等待，以已有的答案返回，不停止任何工作。
 
-输入不是终端、而 Session 又会询问（`always-ask` 或 `read-only`）时，第一次需要审批的调用会让命令报错并结束。由这条消息启动的运行会被停止，与 `run` 相同，退出码为 1；要在脚本里作答或指定模式，请用 `penguin run --session <id> --approve <mode>`，此后 Session 会一直使用该模式。消息只是插话的运行会继续，这次调用一直等待回答：退出码为 3，错误里写明用哪条命令回答（见上文的退出码）。
+输入不是终端时，第一次需要审批的调用会让命令报错并结束。由这条消息启动的运行会被停止，与 `run` 相同，退出码为 1；要在脚本里作答或指定模式，请用 `penguin run --session <id> --approve <mode>`，此后该 Session 一直使用这个模式。消息只是插话的运行会继续，这次调用一直等待回答：退出码为 3，错误里写明用哪条命令回答（见上文的退出码）。
 
 不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）；这一轮结束时仍欠着的后台回报也一并等完。如果 Session 正在等待审批，stderr 上会立即有一行说明，并写明如何回答。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0；仍有审批在等待时退出 3。带 `--timeout 0` 时它没有等待，所以两种情况都退出 0。如果 Session 空闲是因为上一次运行失败或被停止，命令照样打印最后一次回答，并在 stderr 上写明原因，然后退出 1。因 PenguinHarness 崩溃而中断的运行也算在内。磁盘已满或无法写入、Session 有一部分没有保存时，可能缺少上一次运行的结尾：命令会说明这一点并退出 1，`--json` 给出错误 `session_unsaved`，不含 `lastRun`。保存之后请再次查看。
 

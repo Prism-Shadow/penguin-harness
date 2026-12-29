@@ -904,23 +904,28 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         });
 
       /**
-       * The Session this chat created asks, nobody here chose that, and the input is no terminal:
-       * the next line of a pipe is a message, not an answer. A resumed Session still asks here, as
-       * the run under way in it may be somebody else's.
+       * The Session this chat created asks, or a command-policy `rule` does, nobody here chose that,
+       * and the input is no terminal: the next line of a pipe is a message, not an answer. A resumed
+       * Session still asks here, as the run under way in it may be somebody else's.
        */
-      const cannotAsk = (): boolean =>
-        opts.approve === undefined &&
-        opts.resume === undefined &&
-        !isTTY &&
-        session !== null &&
-        modeAsks(session.approvalMode);
+      const cannotAsk = (rule?: string): boolean => {
+        if (opts.resume !== undefined || isTTY || session === null) return false;
+        const asks = modeAsks(session.approvalMode);
+        return opts.approve === undefined
+          ? asks || rule !== undefined
+          : !asks && rule !== undefined;
+      };
 
       /** Stops the run at the first call that needs an approval, and ends the chat with exit 1. */
       let unasked: UnaskedApproval | null = null;
-      const stopUnasked = async (tool: string): Promise<"stopped"> => {
+      const stopUnasked = async (tool: string, rule?: string): Promise<"stopped"> => {
         const { sessionId, approvalMode } = live();
         unasked ??= new UnaskedApproval(client, sessionId, t);
-        const stopped = await unasked.stop(t.run.approvalNoTerminal(tool, approvalMode));
+        const stopped = await unasked.stop(
+          rule !== undefined
+            ? t.run.approvalRule(tool, rule)
+            : t.run.approvalNoTerminal(tool, approvalMode),
+        );
         process.exitCode = 1;
         rl.close();
         return stopped;
@@ -935,10 +940,10 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       // nothing. A question that is open no longer goes, and the keys of whoever was answering it
       // with it: they neither answer the next one, which then takes a typed yes only, nor send the
       // message that comes back.
-      const interactivePrompt: ApprovalPrompt = async (tc, { signal, swapped, show }) => {
-        if (cannotAsk()) {
+      const interactivePrompt: ApprovalPrompt = async (tc, { rule, signal, swapped, show }) => {
+        if (cannotAsk(rule)) {
           show();
-          return stopUnasked(tc.payload.name);
+          return stopUnasked(tc.payload.name, rule);
         }
         if (swapped) {
           const gone = new Promise((resolve) => signal.addEventListener("abort", resolve));
@@ -955,7 +960,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           const waits = aside.line.length > 0 || composer.hasPending();
           typesOn = isTTY && waits && !(swapped && lookedUp);
           askedAt = lastKeyAt = Date.now();
-          bareEnter = isTTY && (typesOn || swapped) ? "ask" : bareEnterOn(stdin);
+          // Written to a file, the question may be seen by nobody: Enter alone is no answer to it.
+          const seen = out.isTTY === true;
+          bareEnter = isTTY && (typesOn || swapped || !seen) ? "ask" : bareEnterOn(stdin);
           const gone = (): void => {
             // Whoever is still writing their message never saw the question: their keys count.
             lookedUp = !typesOn || Date.now() - lastKeyAt >= TYPING_PAUSE_MS;

@@ -24,15 +24,16 @@
  *   the auto-title generator never overwrites it); with `--session` it renames the
  *   reused Session instead. Checked client-side (checkSessionTitle) before any request.
  * - `--background`: POST the task and exit immediately, printing the session id
- *   (`{"sessionId"}` under `--json`) — the task keeps running on the server.
+ *   (`{"sessionId"}` under `--json`) — the task keeps running on the server. A new Session on a
+ *   mode that asks, which nobody named with `--approve`, is not started: its question would wait
+ *   where nobody looks. The same goes for `--timeout 0`.
  * - `--json` (non-background): suppress rendering; print `{sessionId, status, text}`
  *   where `text` joins the main session's assistant text messages of this task.
- * - A Session whose mode asks, the Project's own default included, asks on the terminal. Without
- *   one, and without `--approve`, nobody here chose to be asked and nobody can answer: the run is
- *   stopped at the first call that needs an approval, with exit 1 and a message naming
- *   `--approve`. With `--approve` given, the answers are read from the input, whatever it is.
- *   A new Session to be left on the server (`--background`, `--timeout 0`) is not started at all
- *   in the Project's mode: its question would wait where nobody looks.
+ * - An approval is asked on the terminal. Without one, and without `--approve`, nobody here
+ *   chose to be asked and nobody can answer: the run is stopped at the first such call, with exit
+ *   1 and a message naming `--approve`, or the command-policy rule that asked. With a mode that
+ *   asks given to `--approve`, the answers are read from the input whatever it is: only a yes
+ *   approves there, and an input that has ended denies.
  * - A run left on the server says how to answer what waits there, or may come to. Left at the end
  *   of `--timeout` with a question open, the exit code is 3; `--background` and `--timeout 0` did
  *   what they were asked once the Task has started, and exit 0 (unasked-approval.ts).
@@ -74,7 +75,7 @@ import {
 import { SessionStream, watchTask } from "../server-task.js";
 import type { TaskEnd } from "../task-outcome.js";
 import { printsJson, sendMessage, type JsonProgress } from "../json-failure.js";
-import { hasTerminal, leaveBehind, modeAsks, UnaskedApproval } from "../unasked-approval.js";
+import { leaveBehind, modeAsks, placeToAsk, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -170,6 +171,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
       const agentId = resolveAgentId(opts.agentId);
+      /** Nobody follows the run from here. */
+      const left = opts.background === true || timeoutMs === 0;
 
       let session;
       let callerThinking: string | undefined;
@@ -205,11 +208,9 @@ export function registerRunCommand(run: Command, t: Messages): void {
               : {}),
           source: "cli",
         });
-        // The Project's mode, which nobody here chose: nobody follows a run left on the server, and
-        // its Session is archived, so a call it has to ask about would wait unseen.
-        const left = opts.background === true || timeoutMs === 0;
-        const projectMode = opts.approve === undefined && caller === null;
-        if (left && projectMode && modeAsks(session.approvalMode)) {
+        // Archived from the start, a new Session would ask where nobody looks. A mode named here
+        // is the caller's own choice, and stands.
+        if (left && opts.approve === undefined && modeAsks(session.approvalMode)) {
           const { sessionId } = session;
           await client.request("DELETE", `/api/sessions/${sessionId}`).catch(() => {
             process.stderr.write(`${dim(t.run.emptySessionLeft(sessionId))}\n`);
@@ -299,8 +300,17 @@ export function registerRunCommand(run: Command, t: Messages): void {
       // the authoritative snapshot.
       const stream = new SessionStream(client, session.sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
-      /** Prints the calls it asks about: under --json on stderr, as stdout holds the object alone. */
-      const asker = renderer ?? new StreamRenderer(process.stderr, t);
+      // At the terminal; or --approve chose a mode that asks, and the answers are on the input. A
+      // rule that asks in one that never does was nobody's choice here: no answer waits there.
+      // Under --json, stdout holds the object alone.
+      const asking = placeToAsk(
+        json ? process.stderr : out,
+        opts.approve !== undefined && modeAsks(mode),
+      );
+      const asker =
+        asking === null || (renderer !== undefined && asking.stream === out)
+          ? renderer
+          : new StreamRenderer(asking.stream, t);
       const texts: string[] = [];
       progress.texts = texts;
       let interrupted = false;
@@ -328,9 +338,6 @@ export function registerRunCommand(run: Command, t: Messages): void {
           .catch(() => undefined);
       };
       process.on("SIGINT", onSigint);
-      /** The mode asks, nobody chose it here, and there is no terminal to ask on. */
-      const cannotAsk =
-        opts.approve === undefined && modeAsks(session.approvalMode) && !hasTerminal();
       const unasked = new UnaskedApproval(client, session.sessionId, t);
       try {
         await stream.waitReady();
@@ -342,9 +349,19 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          asker,
-          approvalPrompt: (_toolCall, asked) =>
-            promptApproval({ t, output: json ? process.stderr : out, ...asked }),
+          ...(asker ? { asker } : {}),
+          approvalPrompt: (toolCall, { rule, ...asked }) => {
+            if (asking !== null) return promptApproval({ t, output: asking.stream, ...asked });
+            const tool = toolCall.payload.name;
+            asked.show();
+            return unasked.stop(
+              rule !== undefined
+                ? t.run.approvalRule(tool, rule)
+                : opts.session !== undefined
+                  ? t.input.approvalNoTerminal(tool, shortSessionId(session.sessionId))
+                  : t.run.approvalNoTerminal(tool, session.approvalMode),
+            );
+          },
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {
@@ -361,17 +378,6 @@ export function registerRunCommand(run: Command, t: Messages): void {
             },
           },
           ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
-          // In place of the question above, which nobody here could answer.
-          ...(cannotAsk
-            ? {
-                approvalPrompt: (toolCall, { show }) => {
-                  show();
-                  return unasked.stop(
-                    t.run.approvalNoTerminal(toolCall.payload.name, session.approvalMode),
-                  );
-                },
-              }
-            : {}),
         });
         if (result.timedOut && unasked.error === null) {
           // Soft yield, not an error: detach and leave the task running server-side.
@@ -415,6 +421,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
       } finally {
         process.off("SIGINT", onSigint);
         stream.close();
+        asking?.release();
       }
       if (!json) out.write("\n");
     });

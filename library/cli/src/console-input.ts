@@ -22,6 +22,9 @@
  * is captured (an Agent's command, a pipe) has no `CONIN$` to open, and stdin stays as given.
  * Redirecting the desktop CLI's stdin from NUL looks the same as having no stdin, so its prompts
  * read the console then too.
+ *
+ * `terminalOutput` is the other half: where a person at that terminal sees what a prompt asks,
+ * wherever the command's own output leads.
  */
 import fs from "node:fs";
 import tty from "node:tty";
@@ -66,5 +69,30 @@ export function terminalInput(): TerminalInput {
     // No console to read from (started detached, or with its output captured): stdin as it is.
     if (fd !== null) fs.closeSync(fd);
     return asGiven;
+  }
+}
+
+export interface TerminalOutput {
+  stream: NodeJS.WriteStream;
+  /** Closes what was opened for the questions, after the last of them. */
+  release(): void;
+}
+
+/**
+ * Where a question is seen that is meant for `wanted`: there, if it is a terminal, or else on the
+ * other one of stdout and stderr, or on the terminal itself, opened by name (`2>&1 | tee log`
+ * leaves neither). Null when none of them is there: nobody would see what is asked.
+ */
+export function terminalOutput(wanted: NodeJS.WriteStream): TerminalOutput | null {
+  const shown = [wanted, process.stderr, process.stdout].find((stream) => stream.isTTY === true);
+  if (shown !== undefined) return { stream: shown, release: () => {} };
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(process.platform === "win32" ? "\\\\.\\CONOUT$" : "/dev/tty", "r+");
+    const stream = new tty.WriteStream(fd);
+    return { stream, release: () => stream.destroy() };
+  } catch {
+    if (fd !== null) fs.closeSync(fd);
+    return null;
   }
 }
