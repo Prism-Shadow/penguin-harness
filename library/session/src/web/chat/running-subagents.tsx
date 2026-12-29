@@ -1,7 +1,6 @@
 /**
- * Which subagents run, by the server's word. The call that starts one in the background is over at
- * once, so its row can't tell from the call how long the subagent goes on. A context, so that only
- * those rows are drawn anew when one starts or ends.
+ * Which subagents run, by the server's word: a call that starts one in the background is over at
+ * once. A context, so that only their rows are drawn anew.
  */
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { SubagentRuntimeInfo } from "@prismshadow/penguin-server/api";

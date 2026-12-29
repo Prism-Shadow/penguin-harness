@@ -1,17 +1,7 @@
 /**
- * The details of a failed model request — what 「[详情]」 on its line in the conversation opens:
- * the report dialog (`ErrorReportDialog`) for the request's report
- * (request-failure-report.ts), with Copy and the button that helps.
- *
- * The version and how PenguinHarness is installed are the app's own (the report store's
- * environment, set at the app's root). The OS is the machine's the Session runs on: this
- * server's, or, for a Session on another machine, that machine's version report, asked for when
- * the dialog opens; until it answers the report goes without it.
- *
- * Its lead says what the notice said, what happened and what to do, and its main button is the
- * notice's (failure-help.ts): most such failures are the provider's or the network's, which the
- * kit's shared lead (an error like this is likely a defect) would misstate. The bug form is
- * offered only where the failure may be a fault of ours.
+ * The details of a failed request: its report, Copy, and the button that helps. It says what the
+ * notice said, and offers the bug form only where it may be a fault of ours: most are the
+ * provider's or the network's. The machine's version is asked for as it opens.
  */
 import { useEffect, useState } from "react";
 import type { VersionResponse } from "@prismshadow/penguin-server/api";

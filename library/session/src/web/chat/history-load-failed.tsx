@@ -1,20 +1,8 @@
 /**
- * The transcript's place when a conversation's history could not be read.
- *
- * For a conversation on a machine the server cannot reach right now, the history lives on that
- * machine, so the failure is the machine's state and is said as such: the machine by its alias
- * and where its link stands; while the server brings it back or has stopped trying, the Machines
- * page's own retry row (the attempt and the countdown to it with Retry now and Stop retrying, or
- * where it stopped with Retry, the last failure after its sentence); and in every state one press
- * to the Machines page, where everything else that can be done about the machine lives. The history
- * loads again on its own once the machine is connected. The transport's error — the machine's
- * internal id, a SOCKS port — is kept one fold away for whoever has to diagnose it, never the
- * headline.
- *
- * Anything else is the read's own failure: what failed, the error in words under it, and a Retry.
- *
- * Both are the UI package's one "could not load" notice (`LoadFailed`), so the two states, which
- * replace each other in the same place, read as one surface.
+ * In place of a history that could not be read. For a conversation on a machine out of reach that
+ * is the machine's state: its name, how its link stands, the server's own retry and the way to its
+ * page; the history loads by itself once it is back. The transport's error is a fold away. Any
+ * other failure says what failed, and has a Retry.
  */
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";

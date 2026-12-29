@@ -1,9 +1,5 @@
 /**
- * `GoalStatusBanner`: the live goal line above the composer, a harness note (HarnessNote, on the kit's Marker)
- * across the column — objective excerpt, round count, token usage against the budget, and the
- * terminal state once the run ends. The stop control is the regular abort (one signal spans the
- * whole goal loop server-side). (Round inputs themselves render as regular user messages with a
- * harness-origin caption — see message-item.tsx; no goal-specific message rendering remains.)
+ * The goal that runs, over the message box: its objective, its round, its tokens and how it ended.
  */
 import { Badge, Item } from "@prismshadow/penguin-kit";
 import { GoalIcon } from "lucide-react";

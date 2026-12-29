@@ -1,10 +1,6 @@
 /**
- * Origin hint for a message the organization scheduler sent (the `[org_trigger]` block): the
- * block is not rendered verbatim; it folds into one harness note (HarnessNote, on the kit's
- * Marker), one quiet line in one type style: the organization's mark, which organization, what
- * kind of trigger and the event / message / ticket it names, when it fired (in the format the
- * messages under it use), and the budget line as the last fact of the same flow. The mark
- * carries the fixed phrase as its name. The trigger's body renders as usual below.
+ * What of the organization sent this message, in place of its block: which one, what kind of
+ * trigger, when, and its budget.
  */
 import { Building2Icon } from "lucide-react";
 import { S, formatMessageTime, useLocale } from "@prismshadow/penguin-web/internal";

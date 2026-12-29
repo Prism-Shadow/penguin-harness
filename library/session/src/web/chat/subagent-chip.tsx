@@ -1,10 +1,6 @@
 /**
- * A spawned child session's row in the parent's stream, drawn by the kit's `SubagentChip`. It is
- * named by its task, with the Agent that does it after it; the session's id is on its tooltip. This
- * resolves the child's agent name from the Project's agents and sessions,
- * finds whether an approval waits anywhere in the child's subtree (so a nested approval stays
- * discoverable with the panel closed, and is announced in the row's name), and opens the
- * subagents panel focused on the child through ctx.onOpenSubagent.
+ * A subagent's row in its parent's stream: its task, the Agent that does it, and whether an
+ * approval waits anywhere under it. A press opens the Agents panel at it.
  */
 import {
   AgentAvatar,

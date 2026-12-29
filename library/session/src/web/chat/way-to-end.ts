@@ -1,7 +1,6 @@
 /**
- * How far the transcript around a card still goes down in this frame: the way to its end while it
- * follows that (`stream-follow.ts` has the rule), else 0. The transcript goes there once it has seen
- * what grew, after the frame's callbacks and before the frame is painted.
+ * How far the view still goes down in this frame to the end it follows, else 0: it goes there after
+ * the frame's callbacks, once it has seen what grew.
  */
 import { createContext } from "react";
 

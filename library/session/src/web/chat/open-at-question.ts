@@ -1,14 +1,7 @@
 /**
- * A link to what a conversation asks: `/chat/<id>#question` opens it at the approval that waits,
- * wherever the reader had left the transcript. The Task Manager's waiting rows lead here.
- *
- * The transcript goes to its end first, by the glide of the button back to the latest message: a
- * question stands in the last turn, and that one is drawn there. Then its card comes into view, the
- * first of several.
- *
- * A visit asks once, and only while the page opens: it is over when the question is shown or
- * answered, when the reader takes the transcript in hand, or after three seconds. A question that
- * comes later never moves the reader, though the address still ends in #question.
+ * A link that ends in `#question` opens a conversation at the approval that waits: the transcript
+ * goes to its end, then the first card comes into view. Once a visit, and only as the page opens:
+ * it is over when the question is shown or answered, the reader moves, or after three seconds.
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { PROJECT_CREATE_PARAM, PROJECT_SETTINGS_PARAM } from "@prismshadow/penguin-web/internal";
@@ -26,8 +19,8 @@ const HANDS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 const over = new Set<string>();
 
 /**
- * The visit that asks for the question, by its key; null for any other address, and for a dialog
- * over the page, which has an entry of its own and keeps the address under it.
+ * The visit that asks for it, by its key. A dialog over the page has an entry of its own with the
+ * same address, and doesn't count.
  */
 export function questionVisit(at: { hash: string; key: string; search: string }): string | null {
   if (at.hash !== QUESTION_HASH) return null;

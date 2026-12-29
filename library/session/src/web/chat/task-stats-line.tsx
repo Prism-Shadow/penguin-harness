@@ -1,33 +1,8 @@
 /**
- * Task stats line: after each Task finishes, shows "this turn's usage" at the
- * **bottom-left** of the AI reply — input, output, output TPS, elapsed time, and cost (converted
- * in real time from the current Model's pricing, hidden if no pricing is configured); all five
- * share the same basis (this turn's usage), each expressed uniformly as icon + value (no text
- * labels); the reply timestamp and a copy button sit at the end (copies this turn's assistant
- * text, falling back to the stats themselves when there's no text), with the fork action to the
- * right of copy — forking asks for confirmation first (it duplicates the conversation into a new
- * Session up to this reply), while copy stays a plain immediate click. The line never wraps: it
- * is a size container, and as it narrows the readings leave in order of use (the TPS first, then
- * the cost, then the token counts, last the time it took); whatever left is one press away
- * behind the "…" at the line's end, which lists all five by name. The timestamp gives way after
- * them. Below sm elapsed also loses excess decimals (the compact duration variant; cost already
- * carries at most three decimals at every width).
- * At ≥sm the whole line is invisible but takes up space by default, surfacing only on hovering
- * the reply or the line itself — matching the same convention, font size, and color as the user
- * message footer: the AI's footer sits bottom-left, the user's sits bottom-right, symmetric on
- * both sides. Below sm the line is always visible: phones have no hover (Tailwind v4 even gates
- * hover: variants behind `@media (hover: hover)`), so a hover-revealed footer would simply
- * never appear there.
- * Arrow direction reads as "where the tokens go": **up arrow = input** (sent up to the model),
- * **down arrow = output** (returned by the model).
- * This line only answers "how much did this turn cost", **it doesn't break down the cache
- * composition** — how much of the input hit cache is a debugging-level detail that belongs to the
- * Trace page's turn card (which shows cache hits and hit rate); the current **context usage** is
- * likewise not repeated here — it's expressed by the ring below the input box (see ContextGauge
- * in context-gauge), which also discloses what that context is made of.
- * This line sits right below this turn's AI reply and simultaneously **serves as that reply's
- * footer**: it provides the reply timestamp and copy button at the end, so the assistant message
- * itself doesn't render a separate one (otherwise two copy buttons would pop up in the same spot).
+ * A reply's footer: what the turn took, when it ended, copy and fork. All figures are of this turn.
+ * The line never wraps: as it narrows the figures leave in order of use, and are in the menu at its
+ * end. From `sm` up it shows on hover, as a sent message's footer does; phones have no hover, and
+ * see it always.
  */
 import { useState, type ReactNode } from "react";
 import type { TracePosition } from "@prismshadow/penguin-server/api";
@@ -79,15 +54,12 @@ import type { TaskStats } from "@prismshadow/penguin-web/internal";
 import { ReadReply } from "./voice/voice-scope";
 
 /**
- * One reading of the line: its mark and its value, named by its tooltip and to a screen reader;
- * `compactValue` below `sm`. `from` is the footer width from which the reading has room.
+ * One figure, named by its hint. `compactValue` is for below `sm`; `from` is the width at which it
+ * has room.
  */
-// A reading that loses its room closes its width (and the row's gap after it) as it fades out,
-// so the readings after it glide over instead of jumping when it leaves; it fades back in where
-// it lands as the footer widens, not when its conversation is opened (DESIGN.md §Motion,
-// `motion-fit` with the width on a spatial spring). While the sidebar folds, the fold closes the
-// width with its own edge: two motions at once would take what follows past its place and back.
-// A reading that comes then waits until what follows has glided off its place.
+// A figure that loses its room closes its width as it fades, so the next ones glide. While the
+// sidebar folds, the fold's own edge does that: two motions at once would take what follows past
+// its place and back.
 const FIT =
   "min-w-0 overflow-clip [interpolate-size:allow-keywords] starting:opacity-0 in-data-arriving:transition-none [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete] in-data-page-folding:[transition-property:opacity,display] in-data-page-folding:[transition-behavior:allow-discrete]";
 const FROM = {
@@ -154,9 +126,7 @@ export function TaskStatsLine({
   const { currency } = useTheme();
   const { locale } = useLocale();
   const [forking, setForking] = useState(false);
-  // Fork is gated behind an explicit confirmation (review request): duplicating a whole
-  // conversation is a heavier action than the neighboring copy button suggests, so a stray
-  // click must not silently create a Session. Plain copy stays unconfirmed.
+  // A fork copies the whole conversation, so it is asked about first.
   const [confirmingFork, setConfirmingFork] = useState(false);
   const [forkDialogMounted, setForkDialogMounted] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -194,9 +164,6 @@ export function TaskStatsLine({
         ]
       : [];
 
-  // The reply's footer, as the kit's MessageFooter lays one out: its icon-only actions (copy,
-  // read aloud, fork) starting at the reply's own text edge, then its metadata in the muted ink —
-  // when it was said, and what the turn took. One line at every width (see the file's note).
   return (
     <MessageFooter className="@container/reply-footer -mt-2 gap-1 px-0 text-xs whitespace-nowrap text-muted-foreground [:is([role=alert],[data-retry-phase])+*_&]:mt-2">
       {/* Pulled back by the buttons' own inset, so the first glyph stands on the text edge. */}

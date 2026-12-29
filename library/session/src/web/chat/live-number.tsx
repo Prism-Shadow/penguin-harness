@@ -1,9 +1,7 @@
 /**
- * A statistic of the conversation (its tokens, its cost) that counts to its new value on
- * the kit's `AnimatedNumber` (effects.default, tabular figures) when it changes while the reader
- * watches it run, and shows the value at once otherwise: on first paint, while the history loads
- * (a placeholder giving way to the loaded total is not a change anyone watched), and for another
- * conversation (`scope`). Reduced motion shows it at once too (the kit's own rule).
+ * A figure of the conversation that counts to its new value while the reader watches a run, and
+ * shows it at once otherwise: at first, as the history loads, and for another conversation
+ * (`scope`).
  */
 import { useState, type ReactNode } from "react";
 import { AnimatedNumber } from "@prismshadow/penguin-kit";
@@ -24,9 +22,8 @@ export function LiveNumber({
   scope: string | null;
   className?: string;
 }) {
-  // Each change that is not counted mounts the number afresh, which shows it settled. A change
-  // counts only when the figure was already counting before it, so the render that finishes a
-  // load (the loaded total arriving with `counting` turning on) does not count up from zero.
+  // A change that is not counted mounts the number anew, which shows it settled. It counts only if
+  // the figure was already counting before.
   const [seen, setSeen] = useState({ value, scope, counting, epoch: 0 });
   if (seen.value !== value || seen.scope !== scope || seen.counting !== counting) {
     const counted = counting && seen.counting && seen.scope === scope;
@@ -41,11 +38,8 @@ export function LiveNumber({
 }
 
 /**
- * The place of a figure, `ch` digits wide. The caller takes the width from the value alone, never
- * from whether a run is on: nothing beside it moves when one starts or ends.
- *
- * Its size is fixed and contained, so each figure on the way is laid out inside this box alone, not
- * with the whole page (a turn of 60 tools counts about a thousand).
+ * A figure's place, `ch` digits wide by its value alone, so nothing moves as a run starts or ends.
+ * Contained: each step is laid out in this box, and not with the whole page.
  */
 export function FigureRoom({ ch, children }: { ch: number; children: ReactNode }) {
   return (

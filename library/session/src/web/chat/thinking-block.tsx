@@ -1,9 +1,6 @@
 /**
- * A thinking item of the session's stream, as the kit's thinking line (a Trace line with the
- * brain mark, shimmering with a live clock while it streams, then the time it took), opening to
- * the text. How its Request ended is said by the line that follows the reply, not by the
- * thinking. A thinking block from a history window may come folded: the row shows its head and
- * tail and fetches the whole when it is opened (elided-body.tsx).
+ * The model's thinking: a line with its clock that opens to the text, fetched whole if it came
+ * folded (elided-body.tsx).
  */
 import { Markdown, TraceIcon } from "@prismshadow/penguin-kit";
 import { BrainIcon } from "lucide-react";

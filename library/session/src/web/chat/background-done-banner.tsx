@@ -1,12 +1,4 @@
-/**
- * Completion notice of a background task (`[background_task_done]`, a harness-injected user
- * message reporting that a run_in_background command/subagent settled): an activity card of
- * the event kind (ActivityGroup), so collapsed it reads exactly like a settled "Done" work group
- * head (same chrome, title styling, sticky pinning against the scrollport, the same look in every
- * theme), showing only the outcome label; expanded, the report body (registry handle, what ran,
- * exit detail, output tail) renders in the tool cards' output styling, its web addresses as
- * links. The Trace page shows the raw marker text as-is.
- */
+/** The notice that a background task has ended, as a line that opens to its report. */
 import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { BackgroundTaskDone } from "./agent-handoff";

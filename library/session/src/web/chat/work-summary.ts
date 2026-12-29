@@ -4,8 +4,8 @@ import type { ChatItem, ThinkingItem, ToolCallItem } from "@prismshadow/penguin-
 import { exitText, isDenied, isFailed } from "./tool-activity";
 
 /**
- * The group's calls that were refused, those that failed, and whether these are all of them; and of
- * the commands that ran but did not end well, how each ended, and whether these are all of the calls.
+ * The calls that were refused and those that failed, and whether that is all of them; how the
+ * commands ended that ran but not well, and whether that is all.
  */
 export function undoneWork(items: readonly ChatItem[]): {
   denied: ToolCallItem[];

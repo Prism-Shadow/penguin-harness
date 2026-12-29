@@ -1,31 +1,14 @@
 /**
- * The transcript's activity card on the kit's Trace anatomy: everything that streams through the
- * transcript as work rather than as words. The agent's run (a run of thinking and tool steps
- * between two pieces of its reply, its title doubling as the state: "Running", "Done") and a
- * harness event (an MCP connection, a compaction, a background task settling, a message the
- * harness wrote) are one line in the kit's row anatomy: a mark, a title, what it is about (the
- * part that gives way), its figures at the row's end (a count, the duration) and, when there is
- * more, a chevron that opens an indented body. A group of steps is the kit's group head: the one
- * medium line of its list, which stays at the top of the transcript while its body scrolls.
- *
- * The body is one of two shapes, or none: `rows`, the activity's own steps (each its own Trace
- * line one level in), or `children`, one piece the caller styles. With neither the line is still.
- * A failure's presses (its Report issue) follow the line when it does not open, and close the
- * open body when it does — a press cannot sit inside the line's button.
- *
- * Expand policy (kept from the UI package's activity group): open while running, folded once
- * settled, the reader's toggle kept; forced open while a step waits on the reader (`pending`) or a
- * search of the transcript needs every row mounted (`stepNavigation.revealAll`), the reader's own
- * choice coming back once the reason has gone. A work group has three display modes: Standard
- * lists the steps closed, Expanded opens every step, Compact keeps the current step in the line.
- * The group holds each step's disclosure and tells a step whether the reader opened it or the mode
- * did, so a folded value is fetched only for a step the reader asked for.
- *
- * Closing a card whose line has scrolled out of view lands the view back on the card.
- *
- * A long run opens on the frame after the press, however many steps it has: the steps that can be
- * seen under the line are drawn at once, the ones below the window a few at a time after the
- * opening, each in the line it already has (`draw-later.ts`).
+ * Work in the transcript, a run of steps or an event of the harness, as one line that opens: its
+ * mark, its title, which says its state, what it is about, and its figures. The body is the steps
+ * (`rows`) or one piece of the caller's (`children`); with neither the line is still. A failure's
+ * presses stand after the line, as nothing can be pressed inside its button.
+ * It is open while it runs and folds when it settles, but for what the reader has pressed. A step
+ * that waits, or a search, opens it for as long as that lasts. Standard lists the steps closed,
+ * Expanded opens each, Compact keeps the current one in the line. A step knows whether the reader
+ * opened it or the mode did: only the reader's fetches a folded value.
+ * A long run opens in the next frame, however many steps it has: those in the window are drawn at
+ * once and the others a few at a time (draw-later.ts).
  */
 import {
   useCallback,
@@ -95,10 +78,7 @@ export interface ActivityStepNavigation {
 
 export interface ActivityGroupProps {
   kind: ActivityKind;
-  /**
-   * Running while it may still change (the caller decides), waiting while it stands still for the
-   * person's answer, then done, failed, stopped or denied.
-   */
+  /** `waiting`: it stands still for the person's answer. */
   state: RunState;
   /** A step is in flight right now: the clock ticks. Defaults to `state === "running"`. */
   stepRunning?: boolean;
@@ -115,8 +95,7 @@ export interface ActivityGroupProps {
   /** How many of the steps failed or were refused, as words, shown at every width. */
   undone?: string | undefined;
   /**
-   * One line of status or result after the title, in the UI face; it is the part of the line
-   * that is cut. A name inside it (a server, a file) is the caller's `<code>`.
+   * What it is about; the part of the line that gives way. A name in it is the caller's `<code>`.
    */
   detail?: ReactNode;
   /** The detail whole, as its hover text, when it is not a plain string. */
@@ -148,10 +127,7 @@ function hookState(state: RunState): "running" | "waiting" | "done" | "error" {
   return state === "running" || state === "waiting" ? state : "done";
 }
 
-/**
- * Whether the value has changed since the first render: a change the reader watched arrives
- * under `data-reveal`, a card that loads already settled does not.
- */
+/** The value has changed since the first render: the reader watched it arrive. */
 function useArrived<T>(value: T): boolean {
   const [first] = useState(value);
   const [changed, setChanged] = useState(false);
@@ -178,10 +154,7 @@ const STEP_PITCH = 28;
 /** The steps that wait: eight at a time once the body has its height, and at once near the window. */
 const queue = drawQueue(8, 100);
 
-/**
- * One step under the line. `later`: it is below the window as the body opens, so its line stands
- * empty until its turn comes.
- */
+/** One step. `later`: it is below the window as the body opens, and stands empty until its turn. */
 function StepRow({
   rowKey,
   later,
@@ -248,11 +221,8 @@ export function ActivityGroup({
   children,
   actions,
 }: ActivityGroupProps) {
-  // A run that settles does so once the page is idle again, not in the frame that settled it:
-  // that frame also mounts the reply and its footer, and motion started under it would be over
-  // before it painted (the body would seem to vanish). Until then the line keeps its running
-  // look and the body stays open; then the line settles and the body folds, together. The hold
-  // also lets a body that was still opening finish first.
+  // A run settles once the page is idle, and not in the frame that ended it: that one mounts the
+  // reply too, and the fold would be over before it is painted.
   const propRunning = stateProp === "running" || stateProp === "waiting";
   const propInFlight = stepRunningProp ?? propRunning;
   const [settling, setSettling] = useState({
@@ -350,9 +320,8 @@ export function ActivityGroup({
   // The steps that were below the window as a press opened the body: from this one, up to that one.
   const [below, setBelow] = useState<readonly [number, number]>([0, 0]);
 
-  // A card closed from its pinned line is brought back into view once its body has left the page,
-  // not after a time: while the body still folds, the card may be taller than the view, and
-  // bringing that into view scrolls away from the line the reader pressed.
+  // Once its body has gone, and not before: while it folds the card may be taller than the view,
+  // and to bring that into view would scroll away from the line the reader pressed.
   const landing = useRef(false);
   useLayoutEffect(() => {
     if (shown) landing.current = false;
@@ -400,10 +369,8 @@ export function ActivityGroup({
     "data-step-terminal": terminal ? "" : undefined,
   };
 
-  // The title doubles as the state ("Running" → "Done"): new words fade in over the old place.
-  // The running shimmer stopping under the same words (a step done, the run going on) eases out
-  // as a short dip of the words instead, since a gradient cannot transition and the same words
-  // should not blink. The shimmer starting is its own motion.
+  // New words fade in over the old ones. When only the shimmer stops, under the same words, they
+  // dip: a gradient has no transition.
   const titleRef = useRef<HTMLSpanElement>(null);
   const lineRunning = inFlight && !terminal && state !== "waiting";
   const [titleSwap, setTitleSwap] = useState({
@@ -515,9 +482,8 @@ export function ActivityGroup({
     </TraceLine>
   );
 
-  // Defer instantiating collapsed step trees until this group has actually been opened once. Asked
-  // above the early return: a group can gain or lose its steps while it stands (a compaction that is
-  // stopped before it wrote anything), and React needs the same hooks in every render.
+  // The steps are made once the group has first been open. Above the early return: a group can gain
+  // or lose its steps while it stands.
   const everShownRef = useRef(shown);
   if (shown) everShownRef.current = true;
   const renderBody = shown || everShownRef.current;
@@ -607,9 +573,8 @@ export function ActivityGroup({
       data-step-view={stepNavigation ? (finding ? "find" : displayMode) : undefined}
       className="my-2 min-w-0"
     >
-      {/* A list of steps is the kit's group: its head is the medium line, and sticks to the top
-          of the transcript while the body scrolls under it. The trigger is the collapsible's own
-          child: a box around it would be all the room it had to stick in. */}
+      {/* The head sticks to the top of the transcript, for as far as its parent goes: no box
+          around it. */}
       <TraceCollapsible
         variant={rows !== undefined ? "group" : "default"}
         open={shown}

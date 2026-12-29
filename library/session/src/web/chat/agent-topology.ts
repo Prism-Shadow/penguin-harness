@@ -1,18 +1,7 @@
 /**
- * Subagent topology of one Task: pure extraction, no React/DOM (unit-tested in
- * test/agent-topology.test.ts; agent-topology-view.tsx draws it).
- *
- * Extraction walks a single Task's slice of the main model — by default the most recent
- * Task that REFERENCES A SUBAGENT (task boundaries from the "starts a new Task" predicate
- * the reducer uses — user_text / user_image; user_steering never starts one — so a plain
- * user message never wipes the panel), or, for a chip clicked on an older turn, the
- * HISTORICAL Task slice containing that chip's child (extractTopologyForChild). The default
- * view also keeps children that are still running, even when an earlier Task spawned
- * them. It collects children from bound run_subagent tool cards and standalone SubagentItems, then
- * recurses into each child model's own items for deeper spawns. Nodes are deduped by session id
- * (an input_subagent repoll can reference the same child twice). Each child node carries its elapsed-time sources
- * (from the nested model's activity stamps — wall clock of the whole spawn, never a sum of its
- * items).
+ * The subagents of one Task as nodes: by default of the latest Task that has any, or of the one
+ * that holds a given child (extractTopologyForChild). Children that still run are kept, whichever
+ * Task started them. A child can be named more than once; it is one node.
  */
 import { sessionRunning } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, StreamModel } from "@prismshadow/penguin-web/internal";
@@ -43,30 +32,17 @@ export interface TopologyNode {
   /** Parent node's session id; null for the root. */
   parentId: string | null;
   /**
-   * Tick baseline while the node runs: when the child first appeared, preferring its first
-   * message timestamp (survives a reload — a mid-run refresh keeps counting from the real spawn
-   * moment) over the live wall-clock stamp (only meaningful while this client watched live).
-   * Undefined for the root (it carries no stamps) and when nothing is known — the view then
-   * omits the duration.
+   * When it first appeared, by its first message rather than this page's clock, so a reload counts
+   * on. Undefined for the root and where nothing is known.
    */
   startedMs?: number;
-  /**
-   * Settled span for a finished node: first→last activity of the child's subtree, derived from
-   * message timestamps so a history reload reproduces the same value (the local stamp pair is
-   * only a fallback for unparseable timestamps — after a replay it would collapse to ~0).
-   * Undefined for the root/unknown — omitted by the view.
-   */
+  /** From its first message to its last. Undefined for the root and where nothing is known. */
   elapsedMs?: number;
 }
 
 /**
- * Whether an item opens a new PANEL scope. The reducer's "starts a new Task" predicate
- * (user_text/user_image), minus one exception: an idle-launched `[background_task_done]`
- * notice does start a chat Task (its auto-run answers it), but for the topology it belongs
- * to the Task that launched the background work — slicing there would split a background
- * subagent's spawn from its completion and reset the panel the moment the report lands. A
- * STEERED notice never gets here as user_text at all: the reducer gives it its own
- * `background_notice` kind, which starts nothing anywhere.
+ * Whether an item starts a new Task for the panel. A background task's notice does in the chat, but
+ * here it belongs to the Task that launched the work.
  */
 function isScopeStart(item: ChatItem): boolean {
   if (item.kind === "user_image") return true;
@@ -86,13 +62,8 @@ export function latestTaskStart(items: readonly ChatItem[]): number {
 }
 
 /**
- * Task starts as the STREAM MODEL counts them — every user_text/user_image, idle-launched
- * notices included, so the number stays 1:1 with the reducer's own `startTask` calls (a
- * steered notice is a `background_notice` item, which the reducer never startTasks — so it
- * is rightly not counted here either). The header's cost tracker keys its Task-boundary fold
- * on exactly that (see header-stats.ts): a notice-triggered task zeroes the model's per-Task
- * usage buckets, so a count that skipped it would drop the finished Task's live cost without
- * ever folding it into the settled base.
+ * Task starts as the stream model counts them, notices of background tasks included: the header's
+ * cost is folded at each of them (header-stats.ts).
  */
 export function modelTaskStartCount(items: readonly ChatItem[]): number {
   let n = 0;
@@ -103,10 +74,7 @@ export function modelTaskStartCount(items: readonly ChatItem[]): number {
 }
 
 /**
- * Count of Task-starting user items (the reducer's startTask predicate: user_text/user_image —
- * steering messages and internal injections such as compaction summaries never become such items,
- * so they never count). The subagents panel's task-boundary signal: an INCREASE means the user
- * started a new Task in this session (see advancePanelTaskScope in panel-task-scope.ts).
+ * Task starts of the person's: when this grows, the panel shows the new Task (panel-task-scope.ts).
  */
 export function taskStartCount(items: readonly ChatItem[]): number {
   let n = 0;
@@ -136,11 +104,8 @@ export function agentIdFromRunSubagentArgs(argsJson: string): string | null {
 }
 
 /**
- * The model-written `description` argument of run_subagent — one sentence saying what this
- * child was spawned to do. It is the only human-readable statement of a subagent's purpose
- * (the agent name says who, not what), so its row in the tree says it after the name, or as the
- * name where several subagents share one. Optional: a model may omit it, and
- * `call_description: false` removes the property from the schema entirely — both read as null.
+ * What a child was started to do, in the model's words. Null where the model left it out or the
+ * schema has no such field.
  */
 export function descriptionFromRunSubagentArgs(argsJson: string): string | null {
   return runSubagentArg(argsJson, "description");
@@ -158,16 +123,9 @@ function sliceHasSubagent(items: readonly ChatItem[], start: number, end: number
 }
 
 /**
- * Extract the panel's default spawn tree: the most recent Task that actually references a
- * subagent — a plain user message must not wipe the graph, so when the latest Task has no
- * spawns the walk pins the newest one that does (the latest Task takes over the moment it
- * spawns its own child; with no subagent-bearing Task at all, the latest Task's empty graph
- * stands). Root first, then children in DFS preorder (document order). A child's running mark
- * is its own records' (childRunning): its last task_begin has no task_end or abort behind it.
- * `listed` (the server's subagent listing, session id → running, derived by the same rule from
- * the child's Trace) answers for a child whose records this page does not hold — a pointer the
- * history page kept unexpanded. The parent's harness notes ("running in background", "still
- * running") are never consulted: they outlive the run they describe.
+ * The panel's default tree, root first, then the children in the order of the text. A child runs by
+ * its own records, or by the server's list (`listed`) where this page has none. The parent's notes
+ * ("running in background") are not asked: they outlive the run.
  */
 export function extractTopology(
   model: StreamModel,
@@ -214,13 +172,8 @@ export function extractTopology(
 }
 
 /**
- * Historical variant: extract the spawn tree of the Task slice CONTAINING the given direct
- * child — the slice around the main-stream item that references it (a bound run_subagent card
- * or a standalone SubagentItem), bounded by the nearest user_text/user_image on either side.
- * Null when no main-stream item references the child (e.g. a resync swapped in a fresh model) —
- * the caller then falls back to the latest Task. The root's running state stays live only while
- * the slice is still the open-ended latest Task; an older Task has ended by definition (the
- * next user message closed it).
+ * The tree of the Task that holds the given child; null when nothing here refers to it. An older
+ * Task's root has ended.
  */
 export function extractTopologyForChild(
   model: StreamModel,
@@ -236,9 +189,7 @@ export function extractTopologyForChild(
       (it.kind === "subagent" && it.sessionId === childSessionId),
   );
   if (at === -1) return null;
-  // Slice bounds: the nearest Task-starting user item at or before the reference (falling back
-  // to 0 on a mid-stream join with no user item), and the next one after it (end of stream for
-  // the latest Task). Same "starts a new Task" predicate as latestTaskStart.
+  // From the Task start before the reference to the next one after it.
   let start = 0;
   for (let i = at; i >= 0; i--) {
     if (isScopeStart(items[i]!)) {
@@ -262,12 +213,7 @@ export function extractTopologyForChild(
   );
 }
 
-/**
- * Whether a child runs, by its own records on this page (sessionRunning: its last task_begin
- * has no task_end or abort behind it); a child whose records hold no Task record here — a
- * pointer the history page did not expand, or one whose opening records it cut — falls back to
- * the server's listing, which derives the same rule from the child's Trace.
- */
+/** Whether a child runs: by its own records, else by the server's list. */
 export function childRunning(
   sessionId: string,
   model: StreamModel | null | undefined,
@@ -278,8 +224,8 @@ export function childRunning(
 }
 
 /**
- * How the last run in `items` ended. The records that end one early each leave an item behind
- * what the run had written; anything the model wrote after it belongs to a run that went on.
+ * How the last run in `items` ended. What the model wrote after such a record belongs to a run that
+ * went on.
  */
 function runOutcome(items: readonly ChatItem[]): RunOutcome | undefined {
   for (let i = items.length - 1; i >= 0; i--) {
@@ -386,18 +332,14 @@ function extractFromSlice(
   };
 
   walk(slice, rootSessionId, []);
-  // A background child can outlive the Task that launched it. Keep its original card
-  // and nested conversation reachable while another Task owns the default graph. The
-  // historical extractor passes no extras, so an explicit chip selection stays scoped.
+  // A child in the background can outlive its Task: it stays reachable while another Task is shown.
   walk(runningChildren, rootSessionId, []);
   return nodes;
 }
 
 /**
- * Whether the LATEST Task's slice references any spawned child (a bound run_subagent card or a
- * standalone SubagentItem). The chat page's auto-open trigger: combined with the running task
- * state, it fires only for a LIVE spawn in the current turn — children from earlier Tasks (or a
- * finished conversation opened from history) never pop the panel open.
+ * Whether the latest Task started any subagent: the page opens the panel by itself only for one
+ * that runs in the current turn.
  */
 export function latestTaskHasSubagent(model: StreamModel): boolean {
   const items = model.items;
@@ -423,8 +365,7 @@ export function modelAtOrigin(model: StreamModel, origin: readonly string[]): St
 }
 
 /**
- * The nodes as a tree: each Agent's own subagents by its session id, in extraction order. One whose
- * parent is not among the nodes (its records are not on this page) stands under the root.
+ * Each Agent's own subagents, by its session id. One whose parent isn't here stands under the root.
  */
 export function subagentsByParent(
   nodes: readonly TopologyNode[],
@@ -444,17 +385,7 @@ export function subagentsByParent(
   return children;
 }
 
-// ---------------------------------------------------------------------------
-// Display-name resolution
-// ---------------------------------------------------------------------------
-
-/**
- * Resolve a node's display label from the loaded lists: agent id (session_meta capture /
- * run_subagent argument, else the session list row's agentId) → the project agents list's
- * display name (name, with an EMPTY name treated as missing, falling back to the agent id
- * itself) → the child session's title.
- * Null when nothing is known — the caller falls back to a generic label plus the short session id.
- */
+/** An Agent's name, else its id, else the child's title; null when nothing is known. */
 export function resolveAgentLabel(
   node: { sessionId: string; agentId: string | null },
   agents: readonly { agentId: string; name?: string }[],

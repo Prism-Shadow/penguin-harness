@@ -9,16 +9,12 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 import type { RunState } from "./body/transcript-parts";
 
 /**
- * How long a call took: a settled span, or a live clock counting from `sinceMs` on top of an earlier
- * settled segment (`offsetMs`); a live clock with no known start shows an ellipsis.
+ * A settled span, or a clock from `sinceMs` on, on top of `offsetMs`; without a start, an ellipsis.
  */
 type ToolCallDuration =
   { live: false; ms: number } | { live: true; sinceMs?: number; offsetMs?: number };
 
-/**
- * Whether the call was refused and never ran. The refusal feeds the model an `aborted` output, so
- * the status alone reads like a call cut short.
- */
+/** Refused, and never run. To the model it is an `aborted` output, as a call cut short is. */
 export function isDenied(item: ToolCallItem): boolean {
   return (
     (item.decision === "deny" || item.decision === "forbidden") && item.outputStatus === "aborted"
@@ -34,9 +30,8 @@ export function isFailed({ outputStatus }: ToolCallItem): boolean {
 const COMMAND_TOOLS = new Set(["exec_command", "input_command"]);
 
 /**
- * How a command ended that did not end well, in words, from the note core puts on its output's
- * last line (`resultForExit`). The call itself did its work, and `grep` ends with 1 when nothing
- * matches, so this is no failure; it is no success either, so its row has no tick ("exited").
+ * How a command ended that did not end well, from the note core puts at its output's end. The call
+ * did its work, and `grep` ends with 1 when nothing matches: no failure, and no success either.
  */
 export function exitText({ name, output, outputComplete }: ToolCallItem): string | undefined {
   if (!outputComplete || !COMMAND_TOOLS.has(name)) return undefined;
@@ -46,9 +41,8 @@ export function exitText({ name, output, outputComplete }: ToolCallItem): string
 }
 
 /**
- * Who decided, in words, as far as it is known. A command-policy rule has a decision of its own,
- * and an answer given in this browser is remembered while the page is open. Every other decision
- * says only what it was: the record does not tell a person's answer from the approval mode's.
+ * Who decided, as far as it is known: a rule, or an answer given in this browser. The record of any
+ * other does not tell a person's answer from the approval mode's.
  */
 export function decisionText(item: ToolCallItem): string | undefined {
   const byYou = item.decisionSource === "manual";
@@ -64,11 +58,7 @@ export function decisionText(item: ToolCallItem): string | undefined {
   }
 }
 
-/**
- * Whether a call waits for the person: its own approval is asked, or one anywhere under the
- * subagent it runs. Nothing goes on until they answer, so what stands for the call (its row, its
- * group's line, the child's node) says so and holds still.
- */
+/** It waits for the person, for its own approval or for one under the subagent it runs. */
 export function toolAwaitsReader(
   item: ToolCallItem,
   {
@@ -86,9 +76,8 @@ export function toolAwaitsReader(
 }
 
 /**
- * State and clock shared by the tool's detail card and its compact step header. `pending`: this
- * call's own approval is asked, which stops its clock; `awaits`: it waits for the person, for
- * itself or for its subagent, whose wait is part of the time the call takes.
+ * `pending`: its own approval is asked, which stops its clock. `awaits`: it waits for the person,
+ * for itself or for its subagent, whose wait is part of its time.
  */
 export function toolActivity(item: ToolCallItem, pending: boolean, awaits = pending) {
   const executing = item.callComplete && !item.outputComplete && !pending;
@@ -121,11 +110,7 @@ export function toolActivity(item: ToolCallItem, pending: boolean, awaits = pend
           : isFailed(item)
             ? S.chat.workStepsFailed
             : S.chat.workStopped;
-  // Total duration = argument generation + execution, excluding the approval wait: settled once
-  // known; while executing, a live segment from the approval grant (or from call completion when
-  // no approval was needed) on top of the generation baseline; while waiting on approval, frozen
-  // at the settled generation segment; while the arguments stream, a live clock from their start
-  // (an ellipsis when no start time is known). A refused call never ran: it has none.
+  // Writing the arguments and running, without the wait for the person. A refused call has none.
   const duration: ToolCallDuration | undefined = denied
     ? undefined
     : item.durationMs !== undefined

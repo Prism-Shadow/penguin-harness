@@ -1,22 +1,9 @@
 /**
- * The session's "Reasoning & Tools" group: a run of consecutive thinking and tool-call items,
- * drawn by the work group the compaction row shares (step-group.tsx), which owns the head, the
- * rows and the expand policy.
- *
- * What is decided here is the run's title, state and clock, from the stream model:
- *
- * - Running vs Done: the group only counts as done once the model stops calling tools. While it
- *   is the last segment and the Task runs, the model could add another step at any moment (with
- *   a brief gap between two steps where no item is active), so it shows "Running"; it flips to
- *   "Done" once a later message pushes it away from the end, or the Task finishes. Following this
- *   rather than the per-item activity is what keeps the group from collapsing between steps.
- * - Waiting: a step asks for an approval, its own or its subagent's. Nothing goes on until the
- *   person answers, so the line says that it waits, with the hourglass, and nothing in it moves.
- * - The group clock runs only while thinking, generating tool arguments or executing a tool.
- * - The last step of a settled Task carries how the Task ended, which the title reports.
- * - A run whose every call was refused or failed did nothing: it says so in place of "Done",
- *   naming who refused when one answer covers them all. One with some such calls counts them
- *   beside its steps (step-group.tsx).
+ * Thinking and tool calls in a row, as one group (step-group.tsx draws it). Its title, state and
+ * clock are decided here. It is done once the model calls no more tools: while it is the last thing
+ * in a running Task another step can come at any moment, and it stays open. A step that waits for
+ * the person makes it say so and hold still. One in which nothing was done, as every call was
+ * refused or failed, says that in place of "Done".
  */
 import { memo } from "react";
 import { S, useLastingWait } from "@prismshadow/penguin-web/internal";
@@ -29,11 +16,7 @@ import { SessionStepGroup, stepActive, stepNeedsAction, type StepGroupHead } fro
 import { decisionText, toolAwaitsReader } from "./tool-activity";
 import { summarizeWork, undoneWork } from "./work-summary";
 
-/**
- * Item kinds that belong in the group: thinking, tool calls, and retry notices whose ladder did
- * not give up (keeping an in-turn retry inside the work group instead of splitting it in two; a
- * ladder that gave up ended the run and stays outside at the end of the turn).
- */
+/** What belongs in the group. A retry that gave up ended the run, and stands after it. */
 export function isWorkItem(item: ChatItem): boolean {
   return (
     item.kind === "thinking" ||
@@ -66,10 +49,7 @@ function runStanding(items: ChatItem[], ctx: StreamRenderContext, isLast: boolea
   return { stepRunning, running, outcome, waiting };
 }
 
-/**
- * The run's head: its title as status, its state and its activity clock. One step that waits for
- * the person (`waiting`) outranks those that run: the line says so and holds still.
- */
+/** The group's line. A step that waits for the person (`waiting`) outranks those that run. */
 function runHead(
   items: ChatItem[],
   ctx: StreamRenderContext,
@@ -80,9 +60,7 @@ function runHead(
     items,
     isLast && ctx.taskRunning && !outcome ? (item) => stepNeedsAction(item, ctx) : undefined,
   );
-  // A group of thinking alone names what it is: "Thinking" while it may still go on, "Thought"
-  // once the reply has moved past it. "Done" would be read as the run's state, and the run may
-  // still be writing its reply under this very group.
+  // A group of thinking alone is not "Done": the reply under it may still be written.
   const thinkingOnly = items.every((it) => it.kind === "thinking");
   const { denied, failed, all, exited } = undoneWork(items);
   const deniedBy = new Set(denied.map(decisionText));

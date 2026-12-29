@@ -1,10 +1,6 @@
 /**
- * An attached recording or music file as a tile that plays: in the composer before it is sent, and
- * above the message that carried it. The whole tile is the button; its line says how long the clip
- * is, and while it plays or stands still part way, how far it has come. One clip sounds at a time.
- *
- * A clip that cannot be played here (its file was removed, its machine is out of reach, a format
- * this browser does not know) is the tile of a file, and says so.
+ * A recording or a music file that plays from its tile. One plays at a time. One that can't be
+ * played here is the tile of a file, and says so.
  */
 import { useRef, useState } from "react";
 import { FileMusicIcon, PauseIcon, PlayIcon, XIcon } from "lucide-react";

@@ -1,14 +1,7 @@
 /**
- * Lays out only the part of the conversation that is near the view while its width changes (an edge
- * dragged, the sidebar folding, the window pulled). The rest keeps the height it had until the
- * width rests; packages/ui has the rules (far-blocks.ts), as the open file goes by them too.
- *
- * What is left out is a block inside a reply: a paragraph, a list, a table. A reply's first and last
- * blocks never are: their margins reach out of the reply, and set how far the next row is from it.
- *
- * The text in view stays put without anything done here. A conversation that is followed is put at
- * its end by whoever hears its height change, and in one that is read further up the browser holds
- * the text. Where a browser can't, all of it is laid out at every width.
+ * While the conversation's width changes, only what is near the view is laid out; the rest keeps
+ * its height until the width rests (far-blocks.ts in packages/ui). A reply's first and last blocks
+ * always are: their margins reach out of it. The browser keeps the text in view where it is.
  */
 import { leaveFarTextOut } from "@prismshadow/penguin-web/internal";
 import { useLayoutEffect, type RefObject } from "react";

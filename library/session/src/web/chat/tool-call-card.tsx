@@ -1,23 +1,8 @@
 /**
- * A tool call of the session's stream, as the kit's Tool (a Trace line: status mark, the tool's
- * name as a word, what the call acts on — its description, its path, its command — and its
- * duration at the row's end; opening to the parameters the row does not already say and the
- * output): this binds the stream item and the session's callbacks to it, and holds the
- * tool-specific reading of the call's arguments for the row (its description, its target), which
- * is the app's knowledge of its tools, not the card's. The question whether a call may run is no
- * part of its row: it stands under the group (tool-approval.tsx).
- *
- * Duration accounting = **argument-generation segment + execution segment** (excludes time
- * spent waiting on human approval): the model streaming out arguments token by token is often
- * slower than the tool call itself, so reporting only the execution segment would badly
- * understate this step's cost. While waiting on approval, the already-settled generation
- * segment is shown; the wait itself is marked by the row's icon alone, since the question under the
- * group is always on screen and names the tool and its arguments.
- *
- * A call from a history window may carry its output, a long argument or a child's inline image
- * folded: the card shows the preview (head, an ellipsis line, tail — inside the argument's own
- * string when an argument was folded) and fetches the whole when it is opened (elided-body.tsx),
- * then shows that instead.
+ * A tool call as the kit's Tool: a line with its state, its name, what it acts on and how long it
+ * took, that opens to its parameters and its output. What the arguments say for the line is read
+ * here. Its time is that of writing the arguments and of running it, without the wait for a person.
+ * A value that a history window carried folded is fetched as the call is opened (elided-body.tsx).
  */
 import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -94,11 +79,8 @@ const DESCRIBED_TOOLS = new Set([
 const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
 
 /**
- * The tools whose running call can be handed back as a background task: the two that own a
- * registry the work can move into (a process_id, a subagent_id), and the two that wait on work
- * already there — moving a wait leaves the work running and its completion reports back on its
- * own. The file tools have nothing to hand back, and an MCP tool has no such concept — asking
- * would be refused.
+ * The tools whose work can go on in the background: those that start it, and those that wait for
+ * it.
  */
 const DETACHABLE_TOOLS = new Set([
   "exec_command",
@@ -107,12 +89,7 @@ const DETACHABLE_TOOLS = new Set([
   "input_subagent",
 ]);
 
-/**
- * Tool names Traces carried before `read_file` absorbed image reading (2026-09-02): their
- * image argument was `source`, previewed here like a file path so an old Trace's card still
- * reads sensibly. Display-only — nothing assembles these tools any more. Removable once
- * Traces written before that date no longer need rendering.
- */
+/** Tools of Traces from before 2026-09-02; `read_file` reads images since. */
 const LEGACY_IMAGE_TOOLS = new Set(["read_image", "describe_image"]);
 
 /** The path-like argument a tool is previewed by: `file_path` for the file tools, `source` for the historical image tools. */
@@ -122,11 +99,7 @@ function pathArgument(name: string): string | null {
   return null;
 }
 
-/**
- * Shortens a path for one-line display: at most one parent directory plus the filename
- * (`…/parent/file.ts`); paths already within that shape are shown as-is (same rule as the
- * CLI's tool-render). The full path stays in the expanded arguments block.
- */
+/** A path on one line: its last folder and its name. */
 export function shortenPath(p: string): string {
   const separator = p.includes("/") ? "/" : "\\";
   const segments = p.split(separator).filter(Boolean);
@@ -134,14 +107,9 @@ export function shortenPath(p: string): string {
 }
 
 /**
- * Read a call's header from the arguments as they stream: the model-written `description`
- * argument and, for the file tools, the file path. Wait for each field's closing quote before
- * showing it (#137), unless the call ended before closing the string. The compact header shows
- * both; a regular row has one subtitle and prefers the description.
- *
- * Only the built-in tools that declare `description` (and the file tools, whose schema may enable
- * it) are read for one: any other tool's `description` is payload — an issue's body, an event's
- * notes — not a line about the call.
+ * A call's description and its path, from the arguments as they stream: each once its closing quote
+ * is there, or the call is over. Only the tools that declare `description` are read for one:
+ * another's may be an issue's body.
  */
 export function toolHeaderDetails(name: string, argsJson: string, settled = true) {
   const desc =
@@ -165,10 +133,7 @@ export function toolHeaderDetails(name: string, argsJson: string, settled = true
   };
 }
 
-/**
- * The argument that says what a call acts on, in the order tools most often name it, and whether
- * it is code (a path, a command, a URL, a pattern) or words (a query).
- */
+/** The arguments that say what a call acts on, the most telling first, and whether it is code. */
 const TARGET_KEYS: readonly (readonly [key: string, code: boolean])[] = [
   ["file_path", true],
   ["path", true],
@@ -192,15 +157,8 @@ export interface ToolRowTarget {
 }
 
 /**
- * What a call's row says after the tool's name: the model-written description (the tools that
- * declare one) and the target, read from the arguments as they stream — a file tool's path, a
- * command, a URL, a query, and for a tool this app does not know the first of those its
- * arguments name, else its first string argument. A field shows once its closing quote has
- * arrived, or the call has settled.
- *
- * `shown` is what the row draws: the description alone when it stands for a command (the command
- * itself is one click away, in the parameters), the path beside it for a file tool, otherwise
- * the target.
+ * What a call's line says after its name. `shown` is what is drawn: the description where it stands
+ * for a command, a file tool's path beside it, else the target.
  */
 export function toolRowDetails(name: string, argsJson: string, settled = true) {
   const { description } = toolHeaderDetails(name, argsJson, settled);
@@ -241,13 +199,8 @@ export function toolRowDetails(name: string, argsJson: string, settled = true) {
 }
 
 /**
- * Whether this call was launched with `run_in_background: true` — the argument `exec_command`
- * and `run_subagent` share, and the one that leaves work running after the tool has returned.
- * The row marks those calls the way the session list marks their conversation.
- *
- * Read from the parsed arguments rather than the streamed prefix: the flag is last in both
- * schemas, so it only exists once the call has closed, and an incomplete or malformed argument
- * string simply reads as "not background" — the mark appears with the closing brace.
+ * Launched with `run_in_background`. It is the last argument in both schemas: until the call has
+ * closed it isn't there.
  */
 export function isBackgroundCall(argsJson: string): boolean {
   let parsed: unknown;
@@ -263,35 +216,18 @@ export function isBackgroundCall(argsJson: string): boolean {
   );
 }
 
-/**
- * Whether a call was moved to the background by the user while it was executing: its output
- * carries the note the tool wrote on handing its work back. Read from the output rather than
- * remembered from the click, so the mark survives a reload — the click is nowhere in the
- * Trace, and the note is.
- */
+/** Moved to the background while it ran. Its output says so, which is there after a reload too. */
 export function isDetachedCall(output: string): boolean {
   return output.includes(DETACHED_TOOL_NOTE_PREFIX);
 }
 
-/**
- * How long a call has to have been executing before the header offers "move to background".
- * A call that finishes in a few seconds would otherwise flash the action and drop it again,
- * and the row's right end would jump with every short command; ten seconds is where waiting
- * starts to feel like waiting.
- */
+/** How long a call has run before it can be moved: a quick one would flash the button. */
 export const BACKGROUND_ACTION_DELAY_MS = 10_000;
 
 /**
- * Whether the header offers "move to background": only while the call is genuinely executing
- * (that is the whole window in which there is something to move) and has been for
- * `BACKGROUND_ACTION_DELAY_MS` (`executedPastDelay`, the card's elapsed-time gate on the
- * execution segment), only for a tool that has a background form, and only on a main-session
- * card — a subagent's call lives in the child Session's environment, which the route does not
- * target.
- *
- * A call launched with `run_in_background` is excluded: its work is already back in the
- * registry, so there is nothing left to hand over, and the row would briefly carry the
- * background glyph twice — once as the action, once as the mark that call already wears.
+ * Whether it offers to go on in the background: while it runs, after a while, with a tool that can,
+ * and in the main conversation, as the route knows no subagent. One that was launched there has
+ * nothing left to hand over.
  */
 export function showsBackgroundAction(
   name: string,
@@ -316,9 +252,8 @@ interface PartialField {
 }
 
 /**
- * Extracts the current value of a string field from a possibly-incomplete JSON object string (a
- * simplified version, good enough for a label). Of a name sent twice the tool gets the last one, so
- * once the arguments are whole the label names that one too.
+ * The value of a string field in JSON that may not be whole yet. Of a name sent twice the tool gets
+ * the last.
  */
 function extractStringField(argsJson: string, field: string): PartialField | null {
   const key = `"${field}"`;
@@ -372,11 +307,9 @@ function extractOutputSessionIds(output: string): string[] {
 }
 
 /**
- * The session ids this card's footer shows as jump badges: none for a bound subagent's card
- * (its chip already leads there), none while the output is folded — the preview's cut can split
- * a line and make half of one read as a line of its own — none while the output is still
- * streaming (its buffer's end is not a line's end), and otherwise the first five distinct ids
- * that stand on a line of their own in the whole output.
+ * The Sessions its footer links to: the first five ids that stand on a line of their own. None
+ * while the output is folded or streams, as half of one may stand there; none for a subagent, whose
+ * row leads to it.
  */
 export function sessionBadgeIds(item: ToolCallItem): string[] {
   if (item.subagent || item.subagentPointer !== undefined) return [];
@@ -388,11 +321,7 @@ export function sessionBadgeIds(item: ToolCallItem): string[] {
   return extractOutputSessionIds(stripAnsi(item.output));
 }
 
-/**
- * The kit's state for a call: its arguments streaming or the call executing is running, a wait on
- * the reader is the approval, a failure an error — save a denial (the person's or the command
- * policy's, whose abort IS the decision) and a call cut short, which have their own marks.
- */
+/** A denial and a call cut short are no failures: they have marks of their own. */
 function toolState(item: ToolCallItem, state: RunState): ToolState {
   if (state === "waiting") return "approval-requested";
   if (state === "running") return item.callStreaming ? "input-streaming" : "input-available";
@@ -423,11 +352,7 @@ function Hinted({
   );
 }
 
-/**
- * The output in the tool's own code well (its label, a copy button, capped with a fade): kept
- * scrolled to its end while it streams, left where the reader put it once settled. A failed
- * call's output is the well's "Failed" form.
- */
+/** The output in the kit's code well, kept at its end while it streams. */
 function OutputBlock({
   text,
   streaming,
@@ -443,9 +368,7 @@ function OutputBlock({
     const well = ref.current?.querySelector('[data-slot="code-block-content"]');
     if (well) well.scrollTop = well.scrollHeight;
   }, [text, streaming]);
-  // A settled output that prints web addresses shows them as the conversation's links
-  // (LinkedText): the kit's own result well, its text drawn with the anchors in it. While it
-  // streams, and for output with no address, the kit's well as is.
+  // Web addresses in it are links.
   const linked = useMemo(
     () => !streaming && !failed && text !== "" && findPlainWebUrls(text).length > 0,
     [text, streaming, failed],
@@ -472,10 +395,8 @@ function ParameterValue({ value }: { value: unknown }) {
 }
 
 /**
- * A call's parameters under its row: one row per argument the row above does not already say
- * (its description, its path), a command as a shell line, an edit as a diff, a file's content
- * in a code well. Arguments that do not parse (still streaming, or folded by a history window)
- * show as they are in the tool's code well.
+ * One row for each argument that the line above doesn't say. Those that don't parse show as they
+ * are.
  */
 function ToolArguments({
   name,
@@ -537,19 +458,13 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
 
-  // Display-only, and confined to the name props below: every name-keyed decision on this card
-  // (DESCRIBED_TOOLS, FILE_TOOLS, the argument previews, the subagent chip) and everywhere else in
-  // the app (the tools config table, permission rules, the Trace viewer) keeps reading
-  // `item.name`, so an alias can never change what a call means.
+  // For the eye only: everything that is decided by a tool's name reads `item.name`.
   const displayName = toolDisplayName(item.name, toolAliases);
   const { shown, description } = toolRowDetails(item.name, item.argumentsText, !item.callStreaming);
   // The subagent's own row, under this one, is named by its task: this one does not say it as well.
   const child = item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer;
   const line: Partial<typeof shown> = child === undefined ? shown : {};
-  // Escape sequences are stripped at render time only (the stored stream/trace data keeps its
-  // raw bytes): hardened child envs should no longer produce any, but historical traces and
-  // force-color programs still can (#102). Memoized — the aggregated output can be large and
-  // grows on every streamed delta.
+  // Without escape sequences, which old Traces have. It can be large, and grows with every delta.
   const output = useMemo(
     () => stripAnsi(elidedPreview(item.output, item.elidedOutput, "payload.output", "\n…\n")),
     [item.output, item.elidedOutput],
@@ -563,13 +478,8 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const images = item.images?.filter((src) => src !== "") ?? [];
   // Executing = the call has finished streaming, output hasn't arrived yet, and it's not waiting on approval (approval wait time doesn't count toward execution).
   const executing = item.callComplete && !item.outputComplete && !pending;
-  // Whether the execution segment has run long enough for the "move to background" action (one
-  // re-render at that moment, none before or after). Local-first on the start time: this end's
-  // own answer time is there the instant the pending approval clears, while the server's
-  // approvalAtMs is still a broadcast away, so falling straight back to callStartedAtMs in that
-  // window would count the human wait as execution and then restart the gate once the event
-  // lands. Local-first also keeps the value from ever moving again, and it is the clock the
-  // gate compares against.
+  // This page's own time of the answer first: the server's comes a moment later, and until then the
+  // wait for the person would count as running.
   const executedPastDelay = useElapsedPast(
     executing
       ? (item.localApprovalAtMs ?? localWorkTime(item, item.approvalAtMs ?? item.callStartedAtMs))
@@ -610,9 +520,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
     <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
       <Tool state={kitState} open={row.open} onOpenChange={(open) => row.setOpen(open)}>
         <ToolHeader>
-          {/* The tool's own name stays one hover away when an alias shows (for matching a Trace
-              or writing a permission rule); the decision wording is the mark's, to a screen
-              reader. */}
+          {/* The tool's own name is a hover away when another is shown, for a permission rule. */}
           <Hinted text={shownName} full={displayName === item.name ? undefined : item.name}>
             <ToolTitle>{shownName}</ToolTitle>
           </Hinted>
@@ -635,10 +543,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
             </ToolTarget>
           )}
           {metaMounted && (
-            // The row's figures, in the list's column: a call made with run_in_background (or
-            // moved there) says where its work went, then how long it ran; a command that ended
-            // with a code of its own says that. A refused one says who refused it, in place of a
-            // time: it never ran.
+            // A refused call says who refused it in place of a time: it never ran.
             <ToolMeta ref={metaRef}>
               {note}
               {note !== undefined && duration !== undefined && " · "}
@@ -646,11 +551,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
             </ToolMeta>
           )}
           {action && (
-            // "Send to background" once the call has executed for a while: the tool hands its
-            // work back as a background task and the turn carries on. The kit puts it on a line of
-            // its own under the row at every width, so the row's figures and chevron keep the
-            // list's column. No click guard: a second detach is a no-op, and once the call closes
-            // the action unmounts on its own.
             <ToolAction>
               <Tooltip>
                 <TooltipTrigger
@@ -708,9 +608,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           </RequestedScope>
         </ToolContent>
       </Tool>
-      {/* A bound subagent: a shortcut row into the subagents panel, whatever the row's state. A
-          child the history page named only by its pointer gets the same row; the panel reads
-          its history. */}
       {child !== undefined ? (
         <SessionSubagentChip
           sessionId={child}

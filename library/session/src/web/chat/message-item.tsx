@@ -1,15 +1,7 @@
 /**
- * Rendering dispatch for a single view-model item: the person's messages — a prompt, or a steer
- * sent into a running Task — are right-aligned bubbles with the images and files they carried
- * above them, thinking collapsible blocks, text streamed as
- * Markdown, tool cards, subagent cards, compaction banners, abort markers, and Task stats lines.
- * Items have a light entrance animation.
- *
- * The drawing is the kit's (Message and Bubble for what the person sent, with its attachment
- * tiles and its footer; a Marker for a model switch) and the transcript's own notice lines
- * (body/transcript-parts.tsx); a reply uses the kit's Markdown with the conversation grammar. What stays here is which item becomes what, the text parsing that collapses harness
- * blocks into banners, what a model request's retry or failure line says and offers, and the
- * Retry a failed or stopped run's last line offers (with Edit on a stopped one).
+ * One item of a conversation as its row: which one becomes what. A message the person sent is the
+ * kit's bubble, a reply its Markdown, a step one of the transcript's own lines; a block that the
+ * harness put into a text folds into a line that names it.
  */
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { memo, useState } from "react";
@@ -87,11 +79,7 @@ import type { FailureHelp } from "./failure-help";
 import type { FailurePress, RequestFailure } from "./request-failure-report";
 import type { StoppedMessage } from "./stopped-turn";
 
-/**
- * The footer under a message the person sent (MessageMeta): its time in the reader's locale, and
- * a copy button when there is text to copy — none for an image or a files notice, where copying
- * has no clear meaning.
- */
+/** A sent message's time, and a copy button when there is text to copy. */
 function SentMessageMeta({
   atMs,
   copyText,
@@ -112,11 +100,7 @@ function SentMessageMeta({
   );
 }
 
-/**
- * The images and files a message carried, as the composer showed them: the images as tiles in
- * one row above the text, the files as tiles in the next. A sent file is named by its scratchpad
- * file name; its bytes stay there for the model to open by path.
- */
+/** What a message carried: its images in one row above the text, its files in the next. */
 function SentAttachments({
   images,
   files,
@@ -146,10 +130,7 @@ function SentAttachments({
   );
 }
 
-/**
- * A prompt or a steer: the person's side of the conversation, at the end edge, with what it
- * carried above its text and its footer (time, copy) under it.
- */
+/** The person's side of the conversation. */
 function SentRow({ children }: { children: ReactNode }) {
   return (
     <Message align="end" className="my-4">
@@ -165,21 +146,16 @@ const COUNTDOWN_MIN_MS = 2000;
 const AFTER_NOTICE = "[:is([data-slot=notice-line],[data-retry-phase])+&]:mt-2";
 
 /**
- * The Retry the line a run ended on offers (the fatal error banner, a reconnect line that gave
- * up, or the stop marker), or undefined for none: only on the main conversation (a subagent's
- * run belongs to the child session, which the retry route does not target), only on the stream's
- * last item (anything after it has already resent the unfinished turn's input) and only while no
- * Task runs.
+ * The Retry on the line a run ended on: on the stream's last item, while no Task runs, and in the
+ * main conversation, as the route knows no subagent's run.
  */
 function retryOffer(ctx: StreamRenderContext, last: boolean): StreamRenderContext["onRetry"] {
   return last && ctx.origin.length === 0 && !ctx.taskRunning ? ctx.onRetry : undefined;
 }
 
 /**
- * "Retry" on the line a run ended on — the error banner, the stop marker, a retry ladder that
- * gave up — as a text action at the end of the line, never a boxed button. A click disables it
- * until the run it started takes it away, or is over without having sent anything. A refused retry
- * enables it again — the page has already said why. `held`: it is not time yet.
+ * Held from the press until the run it started takes it away, or is over with nothing sent. After a
+ * refusal, which the page has said, it can be pressed again. `held`: it is not time yet.
  */
 function RetryRunButton({
   onRetry,
@@ -221,8 +197,8 @@ function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
 }
 
 /**
- * What the button that helps with a failed request does (failure-help.ts), or null where the page
- * cannot do it. `again` is the Retry of the line the run ended on.
+ * What the button does that helps with a failed request; null where the page can't. `again`: the
+ * Retry of its line.
  */
 function helpPress(
   help: FailureHelp,
@@ -242,9 +218,8 @@ function helpPress(
 
 /**
  * The presses of the line a failed request ended the run on: what helps comes first, then Retry
- * where that is something else, then the details, which offer the same help. Only the stream's
- * last line has anything to help with (see retryOffer), until its request is sent again. A run is
- * over a moment after its line stands: the presses come with the line and are held that long.
+ * where that is something else, then the details. A run is over a moment after its line stands: the
+ * presses come with the line and are held that long.
  */
 function failureActions(
   help: FailureHelp,
@@ -273,10 +248,8 @@ function failureActions(
 }
 
 /**
- * The presses after a line a run ended on, or a retry line: the line's own (the retry's two, a
- * Retry), then 「[详情]」 when the page can show the failure's details. Undefined for none, so a
- * line with nothing to press is plain text. A fault of ours leads with its report instead, which
- * is what the details are for then (`reportLabel`).
+ * The presses after such a line: its own, then its details. A fault of ours has its report there
+ * (`reportLabel`), and that comes first.
  */
 function lineActions(
   own: ReactNode,
@@ -303,24 +276,11 @@ function lineActions(
 }
 
 /**
- * A model request's retry ladder, one line per ladder (request-notice.ts says what it reads), in
- * the stop marker's shape: a live countdown when the engine announced its planned wait
- * (request_end.retry_in_ms ≥ 2s — with the exponential ladder a wait can reach 30s, and a static
- * line reads as a hang), anchored on the CLIENT arrival time of the event (skew-free), whole
- * seconds on the page's one second-aligned clock, in a slot that keeps its width as they count
- * down. While the ladder goes on, two presses: "Retry now" (skips the remaining backoff
- * server-side; held while an attempt runs, when there is no wait to skip) and "Stop retrying" (the
- * ordinary session abort; the engine's abort-during-backoff path ends the turn and re-enables the
- * composer). A press belongs to ONE attempt: a ladder reuses this
- * component across all of them (the item keeps its id through the collapse, see stream-model's
- * continuedLadder), and the attempt is part of the key that re-arms them, so one press never
- * leaves a later attempt with dead controls. History safety: replay delivers the following
- * request_begin/abort immediately, flipping the state, so neither the countdown nor the presses
- * render for replayed items; the presses are additionally main-session-only (a subagent's
- * backoff belongs to the child session, which the retry-now route does not target).
- *
- * A ladder that gave up ended the run, and as the stream's last item it offers what a fatal
- * error's line does (see failureActions). Every state offers its details.
+ * A model request that is sent again and again: one line for all its attempts, which counts down to
+ * the next one. A press belongs to one attempt: the line stays the same through all of them, so the
+ * attempt is in the key that arms its presses anew. Only the main conversation has them, as the
+ * routes know no subagent. Once it has given up, it ended the run, and helps like any line that
+ * did.
  */
 function ReconnectLine({
   item,
@@ -372,9 +332,7 @@ function ReconnectLine({
         attemptKey={`${item.attempt}:${notice.nextAt ?? ""}`}
       />
     ) : null;
-  // A warning (a status) while it retries, an alert once it gave up; the seconds are not announced.
-  // Inside a work group (`!item.gaveUp`) the row matches the horizontal inset of the thinking and
-  // tool rows; a ladder that gave up sits outside the group on the transcript's own margin.
+  // The seconds are not announced. In a work group it stands as far in as the steps do.
   return (
     <div data-retry-phase={notice.phase} className={AFTER_NOTICE}>
       <NoticeLine
@@ -438,28 +396,18 @@ function abortedText(text: string): ReactNode {
 }
 
 /**
- * The person's own words in their bubble: their web addresses are links that open as a
- * reply's do (LinkedText, the conversation's link resolver), and the Session ids in the runs
- * between them open that conversation. Only the drawing changes; the text sent, stored and
- * copied is the same string.
+ * The person's own words: web addresses and Session ids in them are links. The text that is copied
+ * is the same.
  */
 function UserText({ text }: { text: string }) {
   return <LinkedText text={text} plain={linkifySessionIds} />;
 }
 
 /**
- * A message the person sent, drawn the one way wherever it lands — a prompt that starts a Task,
- * or a steer the agent took in while running one: the Skills banner its
- * `[use_skills]` block folds into, then the row with what it carried above its text bubble and
- * the footer under it.
- *
- * `body` is the text as sent, any origin block already taken off. Its attachment lines come out
- * as tiles: every input image is written to the session scratchpad and named by a path line. A
- * Trace written before that, on a vision model, delivered them only as image items behind the
- * text (`images`). A message that has path lines has its image items too (a vision model's
- * references to the same files), so the lines alone are drawn — once. Either way they make the
- * same row of tiles. Uploaded files come out of the same pass, as the row of file tiles under
- * it — the pieces the composer showed.
+ * A message the person sent, a prompt or a steer: the skills it calls, what it carried, its text
+ * and its footer. `body` is the text as sent, without a line that says where it came from. Its
+ * files are path lines in the text. Images are too, but for old Traces, which have them only as
+ * items of their own (`images`); where there are both, the lines are drawn.
  */
 export function SentMessage({
   body,
@@ -467,10 +415,7 @@ export function SentMessage({
   atMs,
 }: {
   body: string;
-  /**
-   * Images that arrived as their own items: the live stream's links, a history page's Trace
-   * references, or inline bytes.
-   */
+  /** Images that came as items of their own. */
   images?: readonly string[];
   /** When it was sent. */
   atMs?: number | undefined;
@@ -506,28 +451,21 @@ interface MessageItemProps {
   item: ChatItem;
   ctx: StreamRenderContext;
   /**
-   * Whether this is the stream's last item (only the ended Task's stats row may follow it): the
-   * line a run ended on offers Retry only then.
+   * The stream's last item, but for the stats after it: a line a run ended on offers Retry there.
    */
   last?: boolean;
   /**
-   * On the stream's last stop marker: the message its stopped run holds, which the marker
-   * offers to put back in the composer (stopped-turn.ts). Absent when there is none to edit.
+   * The message its stopped run holds, which a stop marker offers to put back in the message box.
    */
   stopped?: StoppedMessage;
   /** On a stop marker: the steps over it say already that the run was stopped. */
   told?: boolean;
   /**
-   * On the stream's last item: the model the conversation has gone on to since, so a request that
-   * failed on another one is ready to be sent again.
+   * The model the conversation has gone on to since: a request that failed on another can be sent
+   * again.
    */
   switchedTo?: ModelRefDto;
-  /**
-   * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
-   * drawn with it, in one row above its text. The live stream's link or a windowed history page's
-   * reference to the Trace record, fetched from the machine the Session lives on; inline bytes
-   * otherwise.
-   */
+  /** A prompt's images that came as items behind it. */
   images?: readonly string[];
 }
 
@@ -548,9 +486,7 @@ const DrawnItem = memo(
   }: MessageItemProps & { state: ChatItem }) {
     switch (item.kind) {
       case "user_text": {
-        // Harness-injected completion notice of a run_in_background task: collapsed into a
-        // one-line banner with the report body below it (the raw block shows on the Trace page).
-        // Checked before the generic harness card: the notice carries the same stamp.
+        // First: this notice carries the harness's stamp too.
         const backgroundDone = parseBackgroundTaskDoneMessage(item.text);
         if (backgroundDone) {
           return (
@@ -571,18 +507,10 @@ const DrawnItem = memo(
         // Source block for a chat opened by the /model switch: collapsed into a single-line switch notice, clickable to jump back to the source conversation.
         const modelSwitch = parseModelSwitchMessage(item.text);
         if (modelSwitch) return <ModelSwitchBanner origin={modelSwitch} />;
-        // Source block for an organization trigger (a desk or ticket session's work run):
-        // collapsed into a single-line notice like the scheduled banner, the trigger body
-        // rendered as usual. A message carries at most one origin block, so the chain simply
-        // continues on whatever this leaves.
         const orgTrigger = parseOrgTriggerMessage(item.text);
         const afterOrgTrigger = orgTrigger ? orgTrigger.rest : item.text;
         // Source block for a scheduled-task trigger: collapsed into a single-line notice, with the task's prompt body rendered as usual (verbatim on the Trace page).
         const scheduled = parseScheduledMessage(afterOrgTrigger);
-        // The rest is the message as the person sent it: a skill invocation's source block
-        // collapses into a "using skill" banner and the attachment lines into tiles (SentMessage);
-        // the files' bytes live in the session scratchpad, where the model opens them by path
-        // (goal mode never gets here: it takes text and images only).
         return (
           <>
             {orgTrigger && <OrgTriggerBanner origin={orgTrigger.origin} />}
@@ -596,10 +524,7 @@ const DrawnItem = memo(
         );
       }
       case "background_notice": {
-        // A background completion notice steered into the running Task (delivery: steering on
-        // its block): the same collapsed banner as a task-starting notice, but the dedicated
-        // item kind keeps it inside the running Task — no new turn, no outline entry, and the
-        // stats row still arrives once, at task end.
+        // It came into the running Task: the same line, and no new turn.
         const done = parseBackgroundTaskDoneMessage(item.text);
         if (done)
           return (
@@ -608,21 +533,11 @@ const DrawnItem = memo(
         return null; // unreachable: the reducer only creates this kind from a parsed notice
       }
       case "user_steering":
-        // Mid-run steering ([user_steering]-wrapped user text delivered between turns): the
-        // person's message, drawn exactly as a prompt is, where the agent received it — it starts
-        // no Task, which the stream's grouping and the outline already know (the Trace page still
-        // shows the raw marker text as-is). Its images are path lines in the text, like a
-        // prompt's; on a vision model they also came as image messages right behind the text
-        // (`item.images`: the live stream's links or a history page's Trace references), which a
-        // Trace written before every image got a line has alone. SentMessage draws the lines when
-        // there are any. A delivery that took the place of its queued row enters with no rise
-        // (MessageItems leaves its entrance off), in the same update the row leaves.
+        // A steer is the person's message, where the Agent received it. Its images came both ways,
+        // or, in an old Trace, only as items.
         return <SentMessage body={item.text} images={item.images ?? []} atMs={item.atMs} />;
       case "user_image":
-        // A prompt with no text: its first image, with the ones behind it. The live stream's link
-        // (`/api/sessions/<id>/stream-image/<sha256>`) or a windowed history page's reference to
-        // the Trace record (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from
-        // the machine the Session lives on; inline bytes otherwise.
+        // A prompt with no text. The browser asks the machine the Session lives on for its images.
         return (
           <SentRow>
             <SentAttachments
@@ -633,14 +548,7 @@ const DrawnItem = memo(
           </SentRow>
         );
       case "assistant_text":
-        // Doesn't attach MessageMeta: this turn's reply timestamp and copy both belong to the
-        // stats line right below it (TaskStatsLine) — that line already serves as this reply's
-        // footer, and rendering both would pop up two copy buttons in the same spot. The stats
-        // line's copy grabs **all** of this turn's assistant text (see collectTaskAssistant),
-        // which is more useful than copying segment by segment.
-        // The body (Markdown, caret, the theme's reveal) is ReplyMarkdown; a nested reply's files
-        // card follows the text once it is fully revealed. How the Request ended is not the
-        // text's to say: the retry line, error banner or stop marker that follows says it.
+        // With no footer: the turn's stats line has its time, and copies all of the turn's text.
         return (
           <ReplyMarkdown
             text={item.text}
@@ -677,9 +585,6 @@ const DrawnItem = memo(
           </div>
         );
       case "abort": {
-        // A stopped run holds its unfinished turn just as a failed one does, so its marker offers
-        // the same Retry — and, when that turn began with a message the person sent, Edit, which
-        // puts the message back in the composer to fix and send again.
         const retry = retryOffer(ctx, last);
         const onEdit = ctx.onEditStopped;
         const edit =
@@ -735,9 +640,7 @@ const DrawnItem = memo(
       case "compaction":
         return <CompactionBanner item={item} ctx={ctx} />;
       case "model_change": {
-        // A slim divider between two contexts on different models (an in-session model switch),
-        // named by model id: it renders from the Trace alone, so a model removed from the
-        // configuration since still reads. One id under two providers is told apart by the pair.
+        // One model id under two providers is told apart by the pair.
         const sameId = item.from.modelId === item.to.modelId;
         const name = (m: { provider: string; modelId: string }): string =>
           sameId ? `${m.provider} / ${m.modelId}` : m.modelId;
@@ -777,9 +680,6 @@ const DrawnItem = memo(
                   persistKey={`files-${item.id}`}
                 />
               )}
-            {/* Memory changes sit below the file list: same Task-level summary, but sourced from
-              the structured tool record (stream model) rather than the reply text, so it also
-              renders when the reply never named the files. */}
             {ctx.origin.length === 0 && item.memoryChanges !== undefined && (
               <MemoryChangesCard
                 rows={item.memoryChanges}
