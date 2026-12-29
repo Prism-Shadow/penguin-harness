@@ -1,7 +1,7 @@
 /**
  * A list the page cannot do without could not be read: the Projects, a Project's Agents, or its
  * conversations. It says which, never that there is none, and offers to read it now; the reads that
- * go on by themselves (lib/read-until-listed.ts) take it away as soon as one succeeds.
+ * go on by themselves (lib/ask-again.ts) take it away as soon as one succeeds.
  */
 import { useEffect, useRef, useState } from "react";
 import { Button, Spinner } from "@prismshadow/penguin-kit";

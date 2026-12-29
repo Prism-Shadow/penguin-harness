@@ -127,7 +127,7 @@ import {
   scopedValue,
   type Scoped,
 } from "../lib/project-scope";
-import { LIST_GRACE_MS } from "../lib/read-until-listed";
+import { AWAY_GRACE_MS } from "../lib/server-reach";
 import { useAuth } from "./auth";
 import { useProject, type ListFailure } from "./project";
 
@@ -1293,7 +1293,7 @@ export function createSessionsStore() {
             // row): the next reload, whoever asks for it, takes this one's place.
             retryTimer = setTimeout(() => void get().reload(), delay);
             // With no list to keep, the wait is said once it has outlasted a hiccup.
-            if (missing?.context === context && performance.now() - missing.since >= LIST_GRACE_MS)
+            if (missing?.context === context && performance.now() - missing.since >= AWAY_GRACE_MS)
               set({ failure: { cause: here.find((r) => r.cause !== undefined)?.cause } });
             return;
           }

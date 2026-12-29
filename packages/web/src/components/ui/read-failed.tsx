@@ -1,7 +1,7 @@
 /**
  * A part of a page could not be read: an alert in the part's own place, never beside grey blocks
  * that wait for nothing, with Retry. While it stands, what the server's trouble may have refused is
- * asked for again by itself (lib/use-ask-again.ts), and the answer takes it away.
+ * asked for again by itself (lib/ask-again.ts), and the answer takes it away.
  *
  * The one who shows it keeps the failure until a read succeeds: cleared at the start of a try, the
  * alert would blink and drop the focus of the button that was just pressed.
@@ -20,9 +20,9 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@prismshadow/penguin-kit";
+import { mayPass, useAskAgain } from "../../lib/ask-again";
 import { failureNode, type FailureContext } from "../../lib/failure";
 import { S } from "../../lib/strings";
-import { mayPass, useAskAgain } from "../../lib/use-ask-again";
 import { ListRetry } from "./list-failed";
 
 /** What takes the focus of a Retry that went with the failure: the part of the page around it. */

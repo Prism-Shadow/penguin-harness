@@ -74,7 +74,7 @@ export * from "./lib/model-group-order";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/arrived";
-export { mayPass, useAskAgain } from "./lib/use-ask-again";
+export { mayPass, useAskAgain } from "./lib/ask-again";
 export {
   ListFailedAlert,
   ListFailedNotice,
