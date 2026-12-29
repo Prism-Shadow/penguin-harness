@@ -90,12 +90,13 @@ test.beforeAll(async () => {
   for (let left = MANY - 1; left > 0; left -= 10)
     await Promise.all(Array.from({ length: Math.min(10, left) }, () => create(many)));
   few = await folder("few");
-  for (let i = 0; i < 2; i++) await create(few);
   run = await create(few);
   const named = await ctx.patch(`${BASE}/api/sessions/${run}`, {
     data: { title: FINISHES },
   });
   expect(named.ok(), "rename").toBeTruthy();
+  // The app opens on the newest, and a reply on screen is read.
+  for (let i = 0; i < 2; i++) await create(few);
 });
 test.afterAll(() => ctx?.dispose());
 
@@ -200,7 +201,7 @@ test("a conversation opened from elsewhere shows its row, and a click moves noth
 test("a row that rises out of a scrolled list leaves the others in their places", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.setViewportSize({ width: 1280, height: 520 });
   await openList(page);
   await page.mouse.move(900, 400);
   const list = sidebarOf(page).locator('[data-slot="sidebar-content"]');
