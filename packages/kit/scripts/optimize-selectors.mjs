@@ -1,261 +1,98 @@
 /**
- * Post-processes compiled Tailwind CSS v4 / LightningCSS output to move universal-bucket
- * `:is(...)` / `:where(...)` / substring `[class*=...]` selectors into Blink's O(1)
- * class/tag/attribute RuleSet buckets without changing CSS matching semantics or cascade order.
+ * Rewrites the selectors of compiled CSS so that Chromium looks them up fast. It files each rule
+ * under the last compound of its selector, by an id, a class, an attribute or a tag. Tailwind writes
+ * nested recipes as `.style-penguin :is(.pk-a, .pk-b)`, whose last compound has none of these
+ * outside `:is()`: such a rule is tried on every element at every recalculation of the styles.
  *
- * Why: Blink buckets every rule by its rightmost compound selector. Nested `.style-penguin { ... }`
- * rules compiled by Tailwind v4 produce `.style-penguin :is(.pk-a, .pk-b, ...)`,
- * `:where([data-slot=...]) :is(.style-penguin .pk-foo)`, `:is(.style-penguin .pk-foo > *):is(svg)`,
- * and `.style-penguin .pk-typography :where(p)`. Because the rightmost compound has no top-level
- * class/tag/attribute/id outside `:is(...)`/`:where(...)`, Chromium places all of them in
- * `universal_rules_` and evaluates every rule against every DOM element on every style recalc.
- *
- * Every rewritten selector keeps the exact specificity of the one it stands for
- * (`withSpecificity`); one that can't is left as it was.
+ * Every rewritten selector matches the same elements with exactly the specificity of the one it
+ * stands for (`withSpecificity`); one that can't is left as it was.
  */
 
-function isSpace(ch) {
-  return ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f";
-}
+import { after } from "./css-scan.mjs";
 
-function splitTopLevel(str, sep) {
+const isSpace = (ch) => /[ \t\n\r\f]/.test(ch ?? "");
+
+function splitTopLevel(s, sep) {
   const out = [];
-  let cur = "";
-  let paren = 0;
-  let bracket = 0;
-  let quote = "";
-  for (let i = 0; i < str.length; i++) {
-    const ch = str[i];
-    if (quote) {
-      cur += ch;
-      if (ch === "\\" && i + 1 < str.length) cur += str[++i];
-      else if (ch === quote) quote = "";
-      continue;
+  let from = 0;
+  for (let i = 0; i < s.length; ) {
+    const next = after(s, i);
+    if (s[i] === sep) {
+      out.push(s.slice(from, i).trim());
+      from = next;
     }
-    if (ch === "\\" && i + 1 < str.length) {
-      cur += ch + str[++i];
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      cur += ch;
-      continue;
-    }
-    if (ch === "(") paren++;
-    else if (ch === ")") paren--;
-    else if (ch === "[") bracket++;
-    else if (ch === "]") bracket--;
-    if (ch === sep && paren === 0 && bracket === 0) {
-      out.push(cur.trim());
-      cur = "";
-    } else {
-      cur += ch;
-    }
+    i = next;
   }
-  const tail = cur.trim();
-  if (tail) out.push(tail);
-  return out;
+  const tail = s.slice(from).trim();
+  return tail ? [...out, tail] : out;
 }
 
-/** Find index of matching ')' for '(' at `openIdx`, respecting quotes/escapes. */
-function findMatchingParen(str, openIdx) {
-  let depth = 0;
-  let quote = "";
-  for (let i = openIdx; i < str.length; i++) {
-    const ch = str[i];
-    if (quote) {
-      if (ch === "\\" && i + 1 < str.length) i++;
-      else if (ch === quote) quote = "";
-      continue;
-    }
-    if (ch === "\\" && i + 1 < str.length) {
-      i++;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
-    if (ch === "(") depth++;
-    else if (ch === ")") {
-      depth--;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
+/** The text of a `:name(…)`, or undefined; one that is a list of one, if `single`. */
+function inside(text, name, single = false) {
+  const head = `:${name}(`;
+  if (!text.startsWith(head) || after(text, head.length - 1) !== text.length) return undefined;
+  const inner = text.slice(head.length, -1).trim();
+  return single && splitTopLevel(inner, ",").length !== 1 ? undefined : inner;
 }
 
-/** Find index of matching `]` for `[` at `openIdx`, respecting quotes/escapes. */
-function findMatchingBracket(str, openIdx) {
-  let quote = "";
-  for (let i = openIdx + 1; i < str.length; i++) {
-    const ch = str[i];
-    if (ch === "\\") i++;
-    else if (quote) {
-      if (ch === quote) quote = "";
-    } else if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === "]") return i;
-  }
-  return -1;
-}
-
-function compareSpecificity(a, b) {
-  if (a[0] !== b[0]) return a[0] - b[0];
-  if (a[1] !== b[1]) return a[1] - b[1];
-  return a[2] - b[2];
-}
-
-export function equalSpecificity(a, b) {
-  return a !== null && b !== null && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
-}
-
-const LEGACY_PSEUDO_ELEMENTS = new Set(["before", "after", "first-line", "first-letter"]);
-
-/**
- * Compute CSS Selectors Level 4 specificity `[ids, classes, types]` for a single complex selector,
- * or return `null` when a construct's specificity cannot be proven so callers bail out safely.
- */
-export function selectorSpecificity(sel) {
-  const s = sel.trim();
-  if (!s) return null;
-  let ids = 0;
-  let classes = 0;
-  let types = 0;
-  let i = 0;
-  const n = s.length;
-  const skipIdent = () => {
-    const start = i;
-    while (i < n) {
-      const c = s[i];
-      if (c === "\\" && i + 1 < n) {
-        const hex = s.slice(i + 1).match(/^[0-9a-fA-F]{1,6} ?/);
-        if (hex) {
-          i += 1 + hex[0].length;
-          continue;
-        }
-        i += 2;
-        continue;
-      }
-      if (/[A-Za-z0-9_-]/.test(c)) {
-        i++;
-        continue;
-      }
-      break;
-    }
-    return s.slice(start, i);
-  };
-  while (i < n) {
-    const ch = s[i];
-    if (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~" || ch === "*" || ch === "&") {
-      i++;
-      continue;
-    }
-    if (ch === "#") {
-      i++;
-      if (!skipIdent()) return null;
-      ids++;
-      continue;
-    }
-    if (ch === ".") {
-      i++;
-      if (!skipIdent()) return null;
-      classes++;
-      continue;
-    }
-    if (ch === "[") {
-      const end = findMatchingBracket(s, i);
-      if (end < 0) return null;
-      classes++;
-      i = end + 1;
-      continue;
-    }
-    if (ch === ":") {
-      const doubleColon = s[i + 1] === ":";
-      i += doubleColon ? 2 : 1;
-      const name = skipIdent().toLowerCase();
-      if (!name) return null;
-      if (s[i] === "(") {
-        const end = findMatchingParen(s, i);
-        if (end < 0) return null;
-        const inner = s.slice(i + 1, end);
-        i = end + 1;
-        if (doubleColon) {
-          types++;
-        } else if (name === "where") {
-          // :where(...) always contributes (0, 0, 0)
-        } else if (/^(?:is|not|has|nth-child|nth-last-child)$/.test(name)) {
-          // `:nth-child(1 of S)` weighs one class and its heaviest S; without S, one class.
-          const nth = name.startsWith("nth-");
-          const of = nth ? /\sof(?![\w-])/i.exec(inner) : null;
-          if (nth) classes++;
-          if (nth && of === null) continue;
-          const args = splitTopLevel(of ? inner.slice(of.index + of[0].length) : inner, ",");
-          if (args.length === 0) return null;
-          let max = [0, 0, 0];
-          for (const arg of args) {
-            const sp = selectorSpecificity(arg);
-            if (sp === null) return null;
-            if (compareSpecificity(sp, max) > 0) max = sp;
-          }
-          ids += max[0];
-          classes += max[1];
-          types += max[2];
-        } else if (name === "host" || name === "host-context" || name === "slotted") {
-          return null;
-        } else {
-          classes++;
-        }
-      } else if (doubleColon || LEGACY_PSEUDO_ELEMENTS.has(name)) {
-        types++;
-      } else {
-        classes++;
-      }
-      continue;
-    }
-    if (/[A-Za-z_\\-]/.test(ch)) {
-      const ident = skipIdent();
-      if (!ident) return null;
-      if (s[i] === "|") {
-        i++;
-        if (s[i] === "*") i++;
-        else if (skipIdent()) types++;
-        else return null;
-      } else {
-        types++;
-      }
-      continue;
-    }
-    return null;
-  }
-  return [ids, classes, types];
-}
+const LEGACY_ELEMENT = /^:(?:before|after|first-line|first-letter)$/i;
 
 /** The top-level simple selectors and combinators of a complex selector, as `{ text, kind }`. */
 function simpleSelectors(sel) {
   const out = [];
-  let i = 0;
-  while (i < sel.length) {
-    const start = i;
-    const ch = sel[i];
-    let kind = "combinator";
-    if (ch === "[") {
-      i = findMatchingBracket(sel, i) + 1;
-      kind = "class";
-    } else if (/[.#:A-Za-z_\\-]/.test(ch)) {
-      const pseudo = ch === ":";
-      const element = pseudo && (sel[i + 1] === ":" || /^:(?:before|after|first-line|first-letter)\b/.test(sel.slice(i)));
-      kind = pseudo ? (element ? "element" : "pseudo") : ch === "." ? "class" : ch === "#" ? "id" : "type";
-      i += pseudo && sel[i + 1] === ":" ? 2 : /[.#:]/.test(ch) ? 1 : 0;
-      while (i < sel.length && /[A-Za-z0-9_\\-]/.test(sel[i])) i += sel[i] === "\\" ? 2 : 1;
-      if (pseudo && sel[i] === "(") i = findMatchingParen(sel, i) + 1;
+  for (let i = 0; i < sel.length; ) {
+    const from = i;
+    let kind = { "[": "attribute", ".": "class", "#": "id", ":": "pseudo", "*": "any", "&": "any" }[sel[i]];
+    if (kind === "attribute") i = after(sel, i);
+    else if (kind === "any") i++;
+    else if (isSpace(sel[i]) || /[>+~]/.test(sel[i])) {
+      kind = "combinator";
+      while (isSpace(sel[i]) || /[>+~]/.test(sel[i] ?? "")) i++;
     } else {
-      i++;
-      if (ch === "*") kind = "any";
+      kind ??= "type";
+      if (kind !== "type") i += sel.startsWith("::", i) ? 2 : 1;
+      const name = i;
+      while (/[A-Za-z0-9_\\-]/.test(sel[i] ?? "")) i += /^\\[0-9a-f]{1,6} ?/i.exec(sel.slice(i))?.[0].length ?? (sel[i] === "\\" ? 2 : 1);
+      if (i === name) return null;
+      if (kind === "pseudo" && (sel.startsWith("::", from) || LEGACY_ELEMENT.test(sel.slice(from, i)))) kind = "element";
+      if (sel[i] === "(") i = after(sel, i);
     }
-    if (i <= start) return null;
-    out.push({ text: sel.slice(start, i), kind });
+    // A bracket or a string that is never closed.
+    if (i > sel.length) return null;
+    out.push({ text: sel.slice(from, i), kind });
   }
   return out;
+}
+
+const compareSpecificity = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+export const equalSpecificity = (a, b) => a !== null && b !== null && compareSpecificity(a, b) === 0;
+
+const PLACE = { id: 0, class: 1, attribute: 1, pseudo: 1, type: 2, element: 2 };
+
+/**
+ * The specificity `[ids, classes, types]` of one complex selector (CSS Selectors 4), or null where it
+ * can't be told, so that the caller leaves the rule alone.
+ */
+export function selectorSpecificity(sel) {
+  const parts = simpleSelectors(sel.trim());
+  if (!parts?.length) return null;
+  const sum = [0, 0, 0];
+  for (const { text, kind } of parts) {
+    const [, name, inner] = (kind === "pseudo" && /^:([\w-]+)\(([\s\S]*)\)$/.exec(text)) || [];
+    const of = name?.toLowerCase();
+    if (of === "where") continue;
+    if (/^(?:host|host-context|slotted)$/.test(of)) return null;
+    // `:nth-child(1 of S)` weighs one class and its heaviest S; without S, one class.
+    const nth = /^nth-(?:last-)?child$/.test(of);
+    const list = nth ? /\sof(?![\w-])([\s\S]*)/i.exec(inner)?.[1] : /^(?:is|not|has)$/.test(of) ? inner : undefined;
+    if (list === undefined || nth) sum[PLACE[kind]]++;
+    if (list === undefined) continue;
+    const weights = splitTopLevel(list, ",").map(selectorSpecificity);
+    if (!weights.length || weights.includes(null)) return null;
+    const heaviest = weights.sort(compareSpecificity).at(-1);
+    heaviest.forEach((n, at) => (sum[at] += n));
+  }
+  return sum;
 }
 
 /**
@@ -269,14 +106,13 @@ export function withSpecificity(sel, want) {
   if (have === null || want === null || have[0] !== want[0]) return null;
   if (equalSpecificity(have, want)) return sel;
   const parts = simpleSelectors(sel.trim());
-  if (parts === null) return null;
-  for (const [at, kind] of [
-    [1, "class"],
-    [2, "type"],
+  for (const [at, kinds] of [
+    [1, ["class", "attribute"]],
+    [2, ["type"]],
   ]) {
     for (const part of parts) {
       if (have[at] <= want[at]) break;
-      if (part.kind !== kind) continue;
+      if (!kinds.includes(part.kind)) continue;
       part.text = `:where(${part.text})`;
       have[at]--;
     }
@@ -293,525 +129,157 @@ export function withSpecificity(sel, want) {
   return equalSpecificity(selectorSpecificity(out), want) ? out : null;
 }
 
-/**
- * Split a complex selector into `{ prefix, combinator, right }` at the LAST top-level combinator.
- * `prefix` does not include the combinator; `combinator` is `" "`, `">"`, `"+"`, `"~"`, or `""`.
- */
+/** A selector cut at its last combinator: what stands before, the combinator, the last compound. */
 function splitRightmost(sel) {
   const s = sel.trim();
-  let paren = 0;
-  let bracket = 0;
-  let quote = "";
-  let lastCombStart = -1;
-  let lastCombEnd = -1;
-  let lastCombChar = "";
-
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (quote) {
-      if (ch === "\\" && i + 1 < s.length) i++;
-      else if (ch === quote) quote = "";
+  let found = { prefix: "", combinator: "", right: s };
+  for (let i = 0; i < s.length; ) {
+    if (!isSpace(s[i]) && !/[>+~]/.test(s[i])) {
+      i = after(s, i);
       continue;
     }
-    if (ch === "\\" && i + 1 < s.length) {
-      i++;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
-    if (ch === "(") {
-      paren++;
-      continue;
-    }
-    if (ch === ")") {
-      paren--;
-      continue;
-    }
-    if (ch === "[") {
-      bracket++;
-      continue;
-    }
-    if (ch === "]") {
-      bracket--;
-      continue;
-    }
-    if (paren !== 0 || bracket !== 0) continue;
-
-    if (ch === ">" || ch === "+" || ch === "~") {
-      let start = i;
-      while (start > 0 && isSpace(s[start - 1])) start--;
-      let end = i + 1;
-      while (end < s.length && isSpace(s[end])) end++;
-      lastCombStart = start;
-      lastCombEnd = end;
-      lastCombChar = ch;
-      i = end - 1;
-    } else if (isSpace(ch)) {
-      const start = i;
-      let end = i + 1;
-      while (end < s.length && isSpace(s[end])) end++;
-      if (end < s.length && (s[end] === ">" || s[end] === "+" || s[end] === "~")) {
-        const comb = s[end];
-        end++;
-        while (end < s.length && isSpace(s[end])) end++;
-        lastCombStart = start;
-        lastCombEnd = end;
-        lastCombChar = comb;
-      } else if (end < s.length) {
-        lastCombStart = start;
-        lastCombEnd = end;
-        lastCombChar = " ";
-      }
-      i = end - 1;
-    }
+    const from = i;
+    while (isSpace(s[i]) || /[>+~]/.test(s[i])) i++;
+    found = { prefix: s.slice(0, from), combinator: s.slice(from, i).trim() || " ", right: s.slice(i) };
   }
-
-  if (lastCombStart === -1) {
-    return { prefix: "", combinator: "", right: s };
-  }
-  return {
-    prefix: s.slice(0, lastCombStart),
-    combinator: lastCombChar,
-    right: s.slice(lastCombEnd),
-  };
+  return found;
 }
 
-/** True if selector has any top-level combinator (` `, `>`, `+`, `~`). */
-function hasCombinator(sel) {
-  return splitRightmost(sel).combinator !== "";
-}
+const hasCombinator = (sel) => splitRightmost(sel).combinator !== "";
 
-/**
- * Classify which Blink RuleSet bucket a compound selector lands in.
- * Returns `"id" | "class" | "attr" | "tag" | "root" | "UNIVERSAL"`.
- */
-function bucketOfCompound(compound) {
-  let top = "";
-  let paren = 0;
-  let bracket = 0;
-  let quote = "";
-  for (let i = 0; i < compound.length; i++) {
-    const ch = compound[i];
-    if (quote) {
-      if (ch === "\\" && i + 1 < compound.length) i++;
-      else if (ch === quote) quote = "";
-      continue;
-    }
-    if (ch === "\\" && i + 1 < compound.length) {
-      if (paren === 0 && bracket === 0) top += ch + compound[i + 1];
-      i++;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
-    if (ch === "(") {
-      if (paren === 0 && bracket === 0) top += "(";
-      paren++;
-      continue;
-    }
-    if (ch === ")") {
-      paren--;
-      if (paren === 0 && bracket === 0) top += ")";
-      continue;
-    }
-    if (paren > 0) continue;
-    if (ch === "[") {
-      if (bracket === 0) top += "[";
-      bracket++;
-      continue;
-    }
-    if (ch === "]") {
-      bracket--;
-      if (bracket === 0) top += "]";
-      continue;
-    }
-    if (bracket > 0) continue;
-    top += ch;
-  }
-
-  // Strip pseudo-elements at the end (e.g. ::before, :after) when inspecting element-level tokens,
-  // except remember rules ending ONLY in a pseudo-element have no element bucket.
-  if (/#[A-Za-z0-9_\\-]/.test(top)) return "id";
-  if (/\.[A-Za-z0-9_\\-]/.test(top)) return "class";
-  if (/\[/.test(top)) return "attr";
-  if (/^[A-Za-z]/.test(top)) return "tag";
-  if (top.includes(":root")) return "root";
-  // `:where(.x)` and `:is(.p .x)`, a list of one, are looked up by what is in them (Chromium 149:
-  // 1 match attempt for `:where(.x)`, one per element of the page for `:where(.x, .y)`).
-  for (const { text } of simpleSelectors(compound) ?? []) {
-    const inner = /^:(?:is|where)\(([\s\S]*)\)$/.exec(text)?.[1];
-    if (!inner || splitTopLevel(inner, ",").length !== 1) continue;
-    const bucket = bucketOfCompound(splitRightmost(inner).right);
-    if (bucket !== "UNIVERSAL") return bucket;
-  }
-  return "UNIVERSAL";
-}
-
+/** Whether Chromium files a rule with this last compound under something, and not under "every element". */
 function isBucketed(sel) {
-  return bucketOfCompound(splitRightmost(sel).right) !== "UNIVERSAL";
+  const parts = simpleSelectors(splitRightmost(sel).right) ?? [];
+  return parts.some(
+    ({ text, kind }) =>
+      /^(?:id|class|attribute|type)$/.test(kind) ||
+      text === ":root" ||
+      // `:where(.x)` and `:is(.p .x)`, a list of one, are looked up by what is in them.
+      isBucketed(inside(text, "is", true) ?? inside(text, "where", true) ?? ""),
+  );
 }
 
-/**
- * Rewrite one single complex selector into 1 or more Blink-bucketed selectors.
- * Only modifies selectors whose rightmost compound currently lands in `UNIVERSAL`.
- */
-function rewriteSingleSelector(sel, context, depth = 0) {
+const ACCENT =
+  /^:where\(\[class\*=["']?accent["']?\]:not\(\[data-slot\],\s*\[class\*=["']?pk-["']?\],\s*\[class\*=["']?accent-foreground["']?\]\)\)$/;
+const ANIMATE =
+  /^:is\(\[class~=["']?animate-in["']?\],\s*\[class~=["']?animate-out["']?\],\s*\[class\*=["']:animate-in["']\],\s*\[class\*=["']:animate-out["']\]\)$/;
+
+/** One complex selector as one or more that are filed; as it is, where there is no way. */
+function rewrite(sel, classes, depth = 0) {
   const s = sel.trim();
   if (!s || depth > 4) return [s];
-
-  // Special case 1: `:where([class*=accent]:not([data-slot],[class*=pk-],[class*=accent-foreground]))`
-  // Replace substring scan on every DOM node with explicit class-bucketed selectors collected
-  // from the stylesheet itself.
-  if (
-    context.accentClasses &&
-    context.accentClasses.length > 0 &&
-    /^:where\(\[class\*=["']?accent["']?\]:not\(\[data-slot\],\s*\[class\*=["']?pk-["']?\],\s*\[class\*=["']?accent-foreground["']?\]\)\)$/.test(
-      s,
-    )
-  ) {
-    return context.accentClasses.map(
-      (cls) => `:where(${cls}:not([data-slot],[class*=pk-],[class*=accent-foreground]))`,
-    );
-  }
-
-  // Special case 2: tw-animate-css `:is([class~=animate-in],[class~=animate-out],[class*=":animate-in"],[class*=":animate-out"])`
-  if (
-    context.animateClasses &&
-    context.animateClasses.length > 0 &&
-    /^:is\(\[class~=["']?animate-in["']?\],\s*\[class~=["']?animate-out["']?\],\s*\[class\*=["']:animate-in["']\],\s*\[class\*=["']:animate-out["']\]\)$/.test(
-      s,
-    )
-  ) {
-    return context.animateClasses;
-  }
+  // A search for a word in every element's classes: the sheet itself knows the classes that have it.
+  if (classes.accent.length && ACCENT.test(s))
+    return classes.accent.map((name) => `:where(${name}:not([data-slot],[class*=pk-],[class*=accent-foreground]))`);
+  if (ANIMATE.test(s)) return classes.animate;
+  if (isBucketed(s)) return [s];
 
   const { prefix, combinator, right } = splitRightmost(s);
-  if (bucketOfCompound(right) !== "UNIVERSAL") {
-    return [s];
+  const list = /^:(?:is|where)\(/.exec(right)?.[0];
+  if (!list) return [s];
+  const close = after(right, list.length - 1);
+  const inner = right.slice(list.length, close - 1).trim();
+  const tail = right.slice(close);
+  const branches = splitTopLevel(inner, ",");
+
+  // `a > :where(p, h1):last-child`: one selector for each, still in its `:where()`.
+  if (list === ":where(") {
+    const each = branches.map((one) => `${prefix}${combinator}:where(${one})${tail}`);
+    return branches.length >= 2 && branches.length <= 30 && each.every(isBucketed) ? each : [s];
   }
 
-  // Pattern A: `:is(X>*):is(Y)<tail>` or `:is(X *):is(Y)<tail>` (Tailwind `*:[svg]:...`, `**:[...]:...`)
-  // and Pattern E: single-argument top-level `:is(X)` (e.g. `:is(.style-penguin .pk-alert>*)`)
-  // -> `X` so Blink's ancestor Bloom filter can fast-reject on `.pk-alert` without entering `:is(...)`.
-  if (!prefix && right.startsWith(":is(")) {
-    const close1 = findMatchingParen(right, 3);
-    if (close1 === right.length - 1 && close1 > 4) {
-      const inner1 = right.slice(4, close1).trim();
-      if (splitTopLevel(inner1, ",").length === 1) {
-        return rewriteSingleSelector(inner1, context, depth + 1);
-      }
-    }
-    if (close1 > 4 && right.slice(close1 + 1).startsWith(":is(")) {
-      const inner1 = right.slice(4, close1).trim();
-      const open2 = close1 + 4;
-      const close2 = findMatchingParen(right, open2);
-      if (close2 > open2) {
-        const inner2 = right.slice(open2 + 1, close2).trim();
-        const tail = right.slice(close2 + 1);
-        const branches1 = splitTopLevel(inner1, ",");
-        const branches2 = splitTopLevel(inner2, ",");
-        if (branches1.length === 1 && branches2.length === 1) {
-          const b1 = branches1[0];
-          const b2 = branches2[0];
-          if (b1.endsWith(">*") && !hasCombinator(b2) && isBucketed(b2)) {
-            const rewritten = `${b1.slice(0, -2).trim()}>${b2}${tail}`;
-            return rewriteSingleSelector(rewritten, context, depth + 1);
-          }
-          if (/\s\*$/.test(b1) && isBucketed(b2)) {
-            const rewritten = `${b1.slice(0, -1).trim()} ${b2}${tail}`;
-            return rewriteSingleSelector(rewritten, context, depth + 1);
-          }
-        }
-      }
-    }
+  if (branches.length === 1) {
+    // `:is(X)` is X.
+    if (!prefix && !tail) return rewrite(inner, classes, depth + 1);
+    // `:is(X > *):is(Y)` is `X > Y`, and with a space the same.
+    const second = tail.startsWith(":is(") ? after(tail, 3) : 0;
+    const names = second ? splitTopLevel(tail.slice(4, second - 1), ",") : [];
+    const around = /^([\s\S]*?)\s*(>|\s)\*$/.exec(inner);
+    if (!prefix && names.length === 1 && around && isBucketed(names[0]) && !(around[2] === ">" && hasCombinator(names[0])))
+      return rewrite(`${around[1]}${around[2] === ">" ? ">" : " "}${names[0]}${tail.slice(second)}`, classes, depth + 1);
+    // `a > :is(.style-penguin .b)` is `a > .b:is(.style-penguin *)`.
+    const own = /^\.style-penguin ([\s\S]+)$/.exec(inner)?.[1].trim();
+    return prefix && own && !hasCombinator(own) && isBucketed(own)
+      ? [`${prefix}${combinator}${own}:is(.style-penguin *)${tail}`]
+      : [s];
   }
 
-  // Pattern B: `<prefix><comb>:is(.style-penguin <compound>)<tail>`
-  // Exact equivalence: `<prefix><comb><compound>:is(.style-penguin *)<tail>`
-  // Works for ALL combinators (` `, `>`, `+`, `~`) and preserves exact specificity & DOM order.
-  if (prefix && right.startsWith(":is(")) {
-    const close = findMatchingParen(right, 3);
-    if (close > 4) {
-      const inner = right.slice(4, close).trim();
-      const tail = right.slice(close + 1);
-      if (splitTopLevel(inner, ",").length === 1 && inner.startsWith(".style-penguin ")) {
-        const restInner = inner.slice(".style-penguin ".length).trim();
-        if (restInner && !hasCombinator(restInner) && bucketOfCompound(restInner) !== "UNIVERSAL") {
-          const rewritten = `${prefix}${combinator}${restInner}:is(.style-penguin *)${tail}`;
-          return [rewritten];
-        }
-      }
-    }
-  }
-
-  // Pattern C: `[<prefix><comb>]:is(b1, b2, ...)<tail>` -> flat list of bucketed selectors
-  if (right.startsWith(":is(")) {
-    const close = findMatchingParen(right, 3);
-    if (close > 4) {
-      const inner = right.slice(4, close).trim();
-      const tail = right.slice(close + 1);
-      const branches = splitTopLevel(inner, ",");
-      if (branches.length >= 2 && branches.length <= 100) {
-        // When prefix ends with `>`, `+`, `~`, every branch must be a single compound selector
-        // (no combinators inside) so `<prefix><comb><branch>` has identical semantics.
-        const nonDescendantComb = combinator && combinator !== " ";
-        const safeCombinators = !nonDescendantComb || branches.every((b) => !hasCombinator(b));
-        // Only expand if every branch can be bucketed (or recursively expanded to bucketed)
-        // and no branch is `*` or ends in `*`.
-        const noStarTail = branches.every((b) => {
-          const r = splitRightmost(b).right;
-          return r !== "*" && !r.endsWith("*");
-        });
-        if (safeCombinators && noStarTail) {
-          const weight = selectorSpecificity(s);
-          const expanded = [];
-          let allBucketed = true;
-          for (const b of branches) {
-            const candidate = prefix ? `${prefix}${combinator}${b}${tail}` : `${b}${tail}`;
-            const sub = rewriteSingleSelector(candidate, context, depth + 1);
-            for (const item of sub) {
-              // `:is(a, .b)` weighs as much as `.b`, whichever of the two an element is.
-              const kept = withSpecificity(item, weight);
-              if (kept === null || !isBucketed(kept)) {
-                allBucketed = false;
-                break;
-              }
-              expanded.push(kept);
-            }
-            if (!allBucketed || expanded.length > 120) break;
-          }
-          if (allBucketed && expanded.length > 0 && expanded.length <= 120) {
-            return expanded;
-          }
-        }
-      }
-    }
-  }
-
-  // Pattern D: `[<prefix><comb>]:where(b1, b2, ...)<tail>` -> one selector for each, still in its
-  // `:where()`: a list of one is looked up fast and weighs what the list weighed.
-  // e.g. `.style-penguin .pk-markdown>:where(p,h1):last-child` -> `...>:where(p):last-child, ...`
-  if (right.startsWith(":where(")) {
-    const close = findMatchingParen(right, 6);
-    const branches = splitTopLevel(right.slice(7, close), ",");
-    if (branches.length >= 2 && branches.length <= 30) {
-      const expanded = branches.map(
-        (b) => `${prefix}${combinator}:where(${b})${right.slice(close + 1)}`,
-      );
-      if (expanded.every(isBucketed)) return expanded;
-    }
-  }
-
-  return [s];
+  // `a :is(b, c)` is `a b, a c`, if every one of them is filed then. After `>`, `+` and `~` a branch
+  // with a combinator of its own would mean something else.
+  if (branches.length > 100 || branches.some((one) => splitRightmost(one).right.endsWith("*"))) return [s];
+  if (/[>+~]/.test(combinator) && branches.some(hasCombinator)) return [s];
+  // `:is(a, .b)` weighs as much as `.b`, whichever of the two an element is.
+  const weight = selectorSpecificity(s);
+  const out = branches
+    .flatMap((one) => rewrite(`${prefix}${combinator}${one}${tail}`, classes, depth + 1))
+    .map((one) => withSpecificity(one, weight));
+  return out.length <= 120 && out.every((one) => one !== null && isBucketed(one)) ? out : [s];
 }
 
-/**
- * Scan compiled CSS to collect all class names matching a predicate, for replacing
- * universal substring `[class*=...]` selectors with exact O(1) class-bucketed rules.
- */
-function collectMatchingClasses(css) {
-  const accentSet = new Set();
-  const animateSet = new Set([".animate-in", ".animate-out"]);
-  // Match CSS class tokens like `.bg-accent`, `.bg-accent\/10`, `.hover\:bg-accent`, etc.
-  const re = /\.((?:[A-Za-z0-9_-]|\\.)+)/g;
-  let m;
-  while ((m = re.exec(css)) !== null) {
-    const raw = m[1];
-    const unescaped = raw.replace(/\\(.)/g, "$1");
+/** The sheet's classes that the two searches above find. */
+function classesOf(css) {
+  const accent = new Set();
+  const animate = new Set([".animate-in", ".animate-out"]);
+  for (const [name, raw] of css.matchAll(/\.((?:[A-Za-z0-9_-]|\\.)+)/g)) {
+    const word = raw.replace(/\\(.)/g, "$1");
+    // Not the utilities that read `--ui-accent-*` themselves instead of `--accent`.
     if (
-      unescaped.includes("accent") &&
-      !unescaped.includes("pk-") &&
-      !unescaped.includes("accent-foreground") &&
-      !unescaped.includes("sidebar-accent") &&
-      // Skip theme-unrelated utility families that read --ui-accent-* directly instead of --accent
-      !/(?:^|:)(?:bg-accent-fg|bg-accent-muted|bg-accent-tint|ring-accent-line|text-accent-fg|bg-accent-hover|accent-muted)$/.test(
-        unescaped,
-      )
-    ) {
-      accentSet.add(`.${raw}`);
-    }
-    if (/(?:^|:)animate-(?:in|out)$/.test(unescaped)) {
-      animateSet.add(`.${raw}`);
-    }
+      word.includes("accent") &&
+      !/pk-|accent-foreground|sidebar-accent/.test(word) &&
+      !/(?:^|:)(?:bg-accent-fg|bg-accent-muted|bg-accent-tint|ring-accent-line|text-accent-fg|bg-accent-hover|accent-muted)$/.test(word)
+    )
+      accent.add(name);
+    if (/(?:^|:)animate-(?:in|out)$/.test(word)) animate.add(name);
   }
-  return {
-    accentClasses: [...accentSet].sort(),
-    animateClasses: [...animateSet].sort(),
-  };
+  return { accent: [...accent].sort(), animate: [...animate].sort() };
 }
 
-const SKIP_BLOCK_ATRULES = new Set([
-  "keyframes",
-  "-webkit-keyframes",
-  "font-face",
-  "property",
-  "page",
-  "font-palette-values",
-  "counter-style",
-  "position-try",
-  "font-feature-values",
-]);
+const NOT_RULES =
+  /^@(?:(?:-webkit-)?keyframes|font-face|property|page|font-palette-values|counter-style|position-try|font-feature-values)\b/i;
 
-/**
- * Rewrite a compiled CSS string, moving universal-bucket selectors into Blink's O(1)
- * class/tag/attribute buckets.
- */
 export function optimizeBlinkSelectors(css) {
-  const { accentClasses, animateClasses } = collectMatchingClasses(css);
+  const classes = classesOf(css);
   let rewrittenRules = 0;
 
-  function transformBlock(src, start, end, currentLayer) {
-    let out = "";
-    let i = start;
-    while (i < end) {
-      // Preserve whitespace & comments verbatim
-      const wsStart = i;
-      while (i < end) {
-        if (isSpace(src[i])) {
-          i++;
-        } else if (src[i] === "/" && src[i + 1] === "*") {
-          const close = src.indexOf("*/", i + 2);
-          i = close < 0 || close + 2 > end ? end : close + 2;
-        } else {
-          break;
-        }
-      }
-      if (i > wsStart) out += src.slice(wsStart, i);
-      if (i >= end) break;
-
-      // Read prelude up to `{` or `;`
-      const preludeStart = i;
-      let paren = 0;
-      let bracket = 0;
-      let quote = "";
-      while (i < end) {
-        const ch = src[i];
-        if (quote) {
-          if (ch === "\\" && i + 1 < end) i += 2;
-          else {
-            if (ch === quote) quote = "";
-            i++;
-          }
-          continue;
-        }
-        if (ch === "\\" && i + 1 < end) {
-          i += 2;
-          continue;
-        }
-        if (ch === '"' || ch === "'") {
-          quote = ch;
-          i++;
-          continue;
-        }
-        if (ch === "/" && src[i + 1] === "*") {
-          const close = src.indexOf("*/", i + 2);
-          i = close < 0 || close + 2 > end ? end : close + 2;
-          continue;
-        }
-        if (ch === "(") paren++;
-        else if (ch === ")") paren--;
-        else if (ch === "[") bracket++;
-        else if (ch === "]") bracket--;
-        if (paren === 0 && bracket === 0 && (ch === "{" || ch === ";" || ch === "}")) {
-          break;
-        }
-        i++;
-      }
-
-      if (i >= end) {
-        out += src.slice(preludeStart, end);
-        break;
-      }
-
-      const delim = src[i];
-      if (delim === ";" || delim === "}") {
-        out += src.slice(preludeStart, i + 1);
-        i++;
-        continue;
-      }
-
-      // delim === '{': find matching '}'
-      const prelude = src.slice(preludeStart, i);
-      const bodyStart = i + 1;
-      let depth = 1;
-      i++;
-      quote = "";
-      while (i < end && depth > 0) {
-        const ch = src[i];
-        if (quote) {
-          if (ch === "\\" && i + 1 < end) i += 2;
-          else {
-            if (ch === quote) quote = "";
-            i++;
-          }
-          continue;
-        }
-        if (ch === "\\" && i + 1 < end) {
-          i += 2;
-          continue;
-        }
-        if (ch === '"' || ch === "'") {
-          quote = ch;
-          i++;
-          continue;
-        }
-        if (ch === "/" && src[i + 1] === "*") {
-          const close = src.indexOf("*/", i + 2);
-          i = close < 0 || close + 2 > end ? end : close + 2;
-          continue;
-        }
-        if (ch === "{") depth++;
-        else if (ch === "}") depth--;
-        i++;
-      }
-      const bodyEnd = i - 1;
-
-      const trimmedPrelude = prelude.trim();
-      if (trimmedPrelude.startsWith("@")) {
-        const atMatch = trimmedPrelude.match(/^@([A-Za-z0-9_-]+)/);
-        const atName = atMatch ? atMatch[1].toLowerCase() : "";
-        if (SKIP_BLOCK_ATRULES.has(atName)) {
-          out += src.slice(preludeStart, i);
-        } else {
-          let nextLayer = currentLayer;
-          if (atName === "layer") {
-            nextLayer = trimmedPrelude.slice("@layer".length).trim();
-          }
-          out += prelude + "{" + transformBlock(src, bodyStart, bodyEnd, nextLayer) + "}";
-        }
-      } else {
-        // Style rule: optimize its selector list
-        const context = { layer: currentLayer, accentClasses, animateClasses };
-        const originalBranches = splitTopLevel(trimmedPrelude, ",");
-        let changed = false;
-        const nextBranches = [];
-        for (const branch of originalBranches) {
-          const weight = selectorSpecificity(branch.trim());
-          const kept = rewriteSingleSelector(branch, context).map((r) =>
-            weight === null ? null : withSpecificity(r, weight),
-          );
-          const rewritten = kept.includes(null) ? [branch] : kept;
-          if (rewritten.length !== 1 || rewritten[0] !== branch) {
-            changed = true;
-          }
-          for (const r of rewritten) nextBranches.push(r);
-        }
-        if (changed) {
-          rewrittenRules++;
-          const deduped = [...new Set(nextBranches)];
-          out += deduped.join(",") + src.slice(bodyStart - 1, i);
-        } else {
-          out += src.slice(preludeStart, i);
-        }
-      }
-    }
-    return out;
+  function selectors(prelude) {
+    const branches = splitTopLevel(prelude.trim(), ",");
+    const next = branches.flatMap((branch) => {
+      const weight = selectorSpecificity(branch);
+      const kept = rewrite(branch, classes).map((one) => (weight === null ? null : withSpecificity(one, weight)));
+      return kept.includes(null) ? [branch] : kept;
+    });
+    if (next.join() === branches.join()) return prelude;
+    rewrittenRules++;
+    return [...new Set(next)].join(",");
   }
 
-  const code = transformBlock(css, 0, css.length, "");
-  return { code, rewrittenRules };
+  function block(src) {
+    let out = "";
+    let from = 0;
+    for (let i = 0; i < src.length; ) {
+      if (src[i] === "/" && src[i + 1] === "*" && !src.slice(from, i).trim()) {
+        i = after(src, i);
+        out += src.slice(from, i);
+        from = i;
+      } else if (src[i] === "{") {
+        const end = after(src, i);
+        const lead = /^\s*/.exec(src.slice(from, i))[0];
+        const prelude = src.slice(from + lead.length, i);
+        const body = src.slice(i, end);
+        if (!prelude.startsWith("@")) out += lead + selectors(prelude) + body;
+        else out += lead + prelude + (NOT_RULES.test(prelude) ? body : `{${block(body.slice(1, -1))}}`);
+        from = i = end;
+      } else {
+        const next = after(src, i);
+        if (src[i] === ";") {
+          out += src.slice(from, next);
+          from = next;
+        }
+        i = next;
+      }
+    }
+    return out + src.slice(from);
+  }
+
+  return { code: block(css), rewrittenRules };
 }

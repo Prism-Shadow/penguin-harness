@@ -16,41 +16,22 @@
  * Text inside strings, `url()` and parentheses is never split.
  */
 
-/** Splits `css` at top level into tokens: "{", "}", ";" and the text between. */
+import { after } from "./css-scan.mjs";
+
+/** Splits `css` into tokens: "{", "}", ";" and the text between. */
 function tokenize(css) {
   const out = [];
-  let cur = "";
-  let depth = 0;
-  let quote = "";
-  for (let i = 0; i < css.length; i++) {
-    const ch = css[i];
-    if (quote) {
-      cur += ch;
-      if (ch === "\\" && i + 1 < css.length) cur += css[++i];
-      else if (ch === quote) quote = "";
+  let from = 0;
+  for (let i = 0; i < css.length; ) {
+    if (!/[{};]/.test(css[i])) {
+      i = after(css, i);
       continue;
     }
-    if (ch === "\\" && i + 1 < css.length) {
-      // An escaped character is part of a name (`.content-\[\'\'\]`), so it opens no string.
-      cur += ch + css[++i];
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-      cur += ch;
-    } else if (ch === "(" || ch === "[") {
-      depth++;
-      cur += ch;
-    } else if (ch === ")" || ch === "]") {
-      depth--;
-      cur += ch;
-    } else if (depth === 0 && (ch === "{" || ch === "}" || ch === ";")) {
-      if (cur) out.push(cur);
-      out.push(ch);
-      cur = "";
-    } else {
-      cur += ch;
-    }
+    if (i > from) out.push(css.slice(from, i));
+    out.push(css[i]);
+    from = ++i;
   }
-  if (cur) out.push(cur);
+  if (from < css.length) out.push(css.slice(from));
   return out;
 }
 
