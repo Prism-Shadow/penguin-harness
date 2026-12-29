@@ -59,4 +59,5 @@ packages/kit/
 # the pages of packages/outer-pages, written by its scripts/generate.mjs, whose --check compares
 # them byte for byte
 packages/desktop/src/start-window-page.generated.ts
+packages/server/src/hmr/starting-page.generated.ts
 library/model/src/sign-in-page.generated.ts
