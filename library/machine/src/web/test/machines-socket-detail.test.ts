@@ -18,7 +18,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { MachineInfo, MachineSocketFact } from "@prismshadow/penguin-library-machine/contract";
 import {
-  MachineSocketDetails as MachineRecord,
+  MachineSocketRow as MachineRecord,
   TONE_INK as toneInk,
 } from "@prismshadow/penguin-library-machine/web/machine-detail-dialog";
 import { formatRelativeShort, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
