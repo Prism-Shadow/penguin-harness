@@ -232,16 +232,36 @@ async def evaluate(
     # caller, so a mid-run edit to a prompt, a case id or the array cannot mix scoring under the
     # digest sealed here. Every later read uses this snapshot, never the caller.
     raw_benchmark = benchmark
-    raw_cases = raw_benchmark.get("cases") if isinstance(raw_benchmark, dict) else None
+    benchmark_is_dict = isinstance(raw_benchmark, dict)
+    raw_cases = raw_benchmark.get("cases") if benchmark_is_dict else None
+    has_cases_list = isinstance(raw_cases, list)
+    clone_failed = False
+    cloned_cases = []
+    raw_id = ""
+    raw_status = "draft"
+    if benchmark_is_dict:
+        try:
+            raw_id = deepcopy(raw_benchmark.get("id"))
+            raw_status = deepcopy(raw_benchmark.get("status"))
+        except Exception:  # noqa: BLE001 - non-cloneable fields return benchmark_invalid
+            clone_failed = True
+        if has_cases_list:
+            try:
+                cloned_cases = [deepcopy(c) for c in raw_cases]
+            except Exception:  # noqa: BLE001 - non-cloneable cases return benchmark_invalid
+                clone_failed = True
+                cloned_cases = []
     benchmark = {
-        "id": raw_benchmark.get("id") if isinstance(raw_benchmark, dict) else "",
-        "status": raw_benchmark.get("status") if isinstance(raw_benchmark, dict) else "draft",
-        "cases": [deepcopy(c) for c in raw_cases] if isinstance(raw_cases, list) else [],
+        "id": raw_id,
+        "status": raw_status,
+        "cases": cloned_cases,
     }
-    try:
-        benchmark_sha = benchmark_content_sha256(benchmark)
-    except (ValueError, TypeError):
-        benchmark_sha = ""
+    benchmark_sha = ""
+    if not clone_failed:
+        try:
+            benchmark_sha = benchmark_content_sha256(benchmark)
+        except (ValueError, TypeError):
+            benchmark_sha = ""
     base = {
         "evaluation_id": None,
         "benchmark_id": benchmark["id"],
@@ -255,14 +275,13 @@ async def evaluate(
         "per_case": [],
         "failed_runs": [],
     }
-    ids = [c.get("id") if isinstance(c, dict) else None for c in benchmark["cases"]]
     if (
-        not isinstance(raw_benchmark, dict)
+        clone_failed
+        or not benchmark_is_dict
         or not isinstance(benchmark["id"], str)
         or not benchmark["id"]
-        or not isinstance(raw_cases, list)
+        or not has_cases_list
         or not benchmark["cases"]
-        or len(set(ids)) != len(ids)
         or any(
             not isinstance(c, dict)
             or not isinstance(c.get("id"), str)
@@ -271,6 +290,7 @@ async def evaluate(
             or not c["prompt"]
             for c in benchmark["cases"]
         )
+        or len({c["id"] for c in benchmark["cases"]}) != len(benchmark["cases"])
         or not benchmark_sha
     ):
         return {**base, "failure_code": "benchmark_invalid"}

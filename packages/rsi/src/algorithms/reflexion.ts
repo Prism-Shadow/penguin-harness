@@ -31,6 +31,14 @@ export interface ReflexionOptions {
 
 export async function reflexionLoop(options: ReflexionOptions): Promise<AlgorithmReport> {
   const {
+    tree,
+    bank,
+    benchmark: rawBenchmark,
+    mutation,
+    reflector,
+    rollout,
+    evaluator,
+    runtime: rawRuntime,
     runs_per_case: runs = 2,
     rounds: totalRounds = 3,
     concurrency = DEFAULT_CONCURRENCY,
@@ -51,19 +59,19 @@ export async function reflexionLoop(options: ReflexionOptions): Promise<Algorith
   }
   const rng = mulberry32(seed);
   const draw = (): number => Math.floor(rng() * 4294967296);
-  const benchmark = structuredClone(options.benchmark);
-  const runtime = structuredClone(options.runtime);
+  const benchmark = structuredClone(rawBenchmark);
+  const runtime = structuredClone(rawRuntime);
 
-  let current = options.tree.current();
+  let current = tree.current();
   let currentEval = await evaluate({
     benchmark,
     candidate: current,
-    rollout: options.rollout,
-    evaluator: options.evaluator,
+    rollout,
+    evaluator,
     runs_per_case: runs,
     concurrency,
   });
-  options.tree.attachEvaluation(currentEval);
+  tree.attachEvaluation(currentEval);
   const baseline = currentEval;
 
   const rounds: RoundReport[] = [];
@@ -72,25 +80,25 @@ export async function reflexionLoop(options: ReflexionOptions): Promise<Algorith
     const reflectionSeed = draw();
     let lesson: string | undefined;
     if (currentEval.metrics !== null) {
-      lesson = await options.reflector.reflect({
+      lesson = await reflector.reflect({
         agent_state_version: current.agent_state_version,
         // A deep copy: an in-place edit or a throw by the reflector cannot reach the
         // evaluation the loop holds, the tree's attached record, or a later round.
         evaluation: copyRecord(currentEval),
-        lessons: options.bank.list(),
+        lessons: bank.list(),
         seed: reflectionSeed,
         round,
       });
-      await options.bank.append({
+      await bank.append({
         text: lesson,
         agent_state_version: current.agent_state_version,
         benchmark_id: benchmark.id,
       });
     }
     const [candidate] = await sample({
-      tree: options.tree,
-      mutation: options.mutation,
-      bank: options.bank,
+      tree,
+      mutation,
+      bank,
       parent_version: current.version,
       count: 1,
       concurrency,
@@ -101,14 +109,14 @@ export async function reflexionLoop(options: ReflexionOptions): Promise<Algorith
     const evaluation = await evaluate({
       benchmark,
       candidate: candidate!,
-      rollout: options.rollout,
-      evaluator: options.evaluator,
+      rollout,
+      evaluator,
       runs_per_case: runs,
       concurrency,
     });
-    options.tree.attachEvaluation(evaluation);
+    tree.attachEvaluation(evaluation);
     const result = await update({
-      tree: options.tree,
+      tree,
       benchmark,
       baseline: currentEval,
       challenger: evaluation,

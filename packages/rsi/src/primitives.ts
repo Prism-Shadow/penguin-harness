@@ -181,20 +181,29 @@ export interface SampleOptions {
  * order, so the same seed names the same versions regardless of how the pool interleaves.
  */
 export async function sample(options: SampleOptions): Promise<Candidate[]> {
-  const { tree, mutation, round } = options;
-  const { count = 1, concurrency = DEFAULT_CONCURRENCY } = options;
+  const {
+    tree,
+    mutation,
+    bank,
+    parent_version: parentVersion,
+    count = 1,
+    concurrency = DEFAULT_CONCURRENCY,
+    seed: baseSeed,
+    round,
+    history: rawHistory,
+  } = options;
   if (!isPositiveInteger(count)) throw new Error("count must be a positive integer");
   if (!isPositiveInteger(concurrency)) throw new Error("concurrency must be a positive integer");
   if (!isNonNegativeInteger(round)) throw new Error("round must be a non-negative integer");
-  if (options.parent_version !== undefined && !isPositiveInteger(options.parent_version)) {
+  if (parentVersion !== undefined && !isPositiveInteger(parentVersion)) {
     throw new Error("parent_version must be a positive integer");
   }
-  const parent = tree.get(options.parent_version ?? tree.current().version);
-  const rng = mulberry32(options.seed);
+  const parent = tree.get(parentVersion ?? tree.current().version);
+  const rng = mulberry32(baseSeed);
   const seeds = Array.from({ length: count }, () => Math.floor(rng() * 4294967296));
-  const lessons = options.bank.list();
+  const lessons = bank.list();
   // Project once before any port runs. Each proposal receives its own copy below.
-  const history = (options.history ?? []).map(({ agent_state_version, metrics }) => ({
+  const history = (rawHistory ?? []).map(({ agent_state_version, metrics }) => ({
     agent_state_version,
     metrics: metrics === null ? null : copyMetrics(metrics),
   }));
@@ -248,6 +257,8 @@ function stddev(values: readonly number[], mean: number): number {
  */
 export async function evaluate(options: EvaluateOptions): Promise<EvaluationRecord> {
   const {
+    benchmark: rawBenchmark,
+    candidate: rawCandidate,
     runs_per_case: runs = 2,
     rollout,
     evaluator,
@@ -256,16 +267,19 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
   } = options;
   // Capture the candidate once at entry: every cell evaluates this same snapshot, so a
   // caller editing its candidate after the first run cannot mix scoring or seal a stale hash.
-  const agentStateVersion = options.candidate.agent_state_version;
-  const files = copyFiles(options.candidate.files);
+  const agentStateVersion = rawCandidate.agent_state_version;
+  const files = copyFiles(rawCandidate.files);
   // Capture the benchmark once at entry, before any async yield, callback or digest: the id
   // and an ordered copy of every case (id, prompt and any other field the digest hashes) are
-  // detached from the caller, so a mid-run edit to a prompt, a case id or the array cannot mix
-  // scoring under the digest sealed here. Every later read uses this snapshot, never the caller.
-  const rawCases = isPlainObject(options.benchmark) ? options.benchmark.cases : undefined;
+  // detached from the caller, so a mid-run edit to a prompt, a case id, the array or the
+  // caller's options object cannot mix scoring or invalidate the run under the sealed digest.
+  // Every later read uses this snapshot, never the caller.
+  const benchmarkIsObject = isPlainObject(rawBenchmark);
+  const rawCases = benchmarkIsObject ? rawBenchmark.cases : undefined;
+  const hasCasesArray = Array.isArray(rawCases);
   let cloneFailed = false;
   let clonedCases: Benchmark["cases"] = [];
-  if (Array.isArray(rawCases)) {
+  if (hasCasesArray) {
     try {
       clonedCases = Array.from(rawCases, (c) => structuredClone(c));
     } catch {
@@ -273,11 +287,19 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
       clonedCases = [];
     }
   }
+  let rawId: unknown = "";
+  let rawStatus: unknown = "draft";
+  if (benchmarkIsObject) {
+    try {
+      rawId = structuredClone(rawBenchmark.id);
+      rawStatus = structuredClone(rawBenchmark.status);
+    } catch {
+      cloneFailed = true;
+    }
+  }
   const benchmark: Benchmark = {
-    id: isPlainObject(options.benchmark) ? (options.benchmark.id as string) : ("" as string),
-    status: isPlainObject(options.benchmark)
-      ? (options.benchmark.status as Benchmark["status"])
-      : "draft",
+    id: rawId as string,
+    status: rawStatus as Benchmark["status"],
     cases: clonedCases,
   };
   let benchmarkSha = "";
@@ -302,15 +324,13 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
     per_case: [],
     failed_runs: [],
   };
-  const ids = benchmark.cases.map((c) => (isPlainObject(c) ? c.id : undefined));
   if (
     cloneFailed ||
-    !isPlainObject(options.benchmark) ||
+    !benchmarkIsObject ||
     typeof benchmark.id !== "string" ||
     !benchmark.id ||
-    !Array.isArray(rawCases) ||
+    !hasCasesArray ||
     benchmark.cases.length === 0 ||
-    new Set(ids).size !== ids.length ||
     benchmark.cases.some(
       (c) =>
         !isPlainObject(c) ||
@@ -319,6 +339,7 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
         typeof c.prompt !== "string" ||
         !c.prompt,
     ) ||
+    new Set(benchmark.cases.map((c) => c.id)).size !== benchmark.cases.length ||
     !benchmarkSha
   ) {
     return { ...base, failure_code: "benchmark_invalid" };

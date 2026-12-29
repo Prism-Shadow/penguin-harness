@@ -14,6 +14,12 @@
 - Given a failed record with invalid failed_runs (case_id "missing", run_index 3), When
   replayed across SDKs, Then both sides refuse with incomplete_matrix without rejecting the
   challenger; a legitimate failed record rejects the challenger identically on both sides.
+- Given a TS evaluate(opts) call where opts.benchmark is deleted before await, When the
+  resulting baseline record is replayed alongside promoted v2 in Python and TS update(),
+  Then all 3 rounds ran and both SDKs preserve v2 without reverting to v1.
+- Given invalid/unhashable task IDs (including id: [], id: {}, 123, null, "", duplicates,
+  non-dict tasks) and benchmark shapes, When evaluated in Python and TS, Then both return
+  identical structured benchmark_invalid records with zero rollout calls (and agree on "   ").
 """
 
 import json
@@ -121,6 +127,62 @@ if (action === "evaluate_pair") {
       gate_policy,
     });
     out.push({ result, tree_after: tree.toJSON() });
+  }
+  process.stdout.write(JSON.stringify(out));
+} else if (action === "evaluate_delete_benchmark") {
+  const tree = rsi.CandidateTree.fromJSON(payload.tree_json);
+  let calls = 0;
+  const opts = {
+    benchmark,
+    candidate: tree.get(1),
+    rollout: {
+      async run({ files }) {
+        calls += 1;
+        return {
+          output: files["AGENTS.md"],
+          cost_usd: 0.01,
+          duration_ms: 10,
+          tokens: { input: 1, output: 1 },
+        };
+      },
+    },
+    evaluator: {
+      async judge({ output }) {
+        return { score: output === "v2" ? 90 : 50 };
+      },
+    },
+    runs_per_case: payload.runs_per_case,
+    concurrency: 1,
+  };
+  const pending = rsi.evaluate(opts);
+  delete opts.benchmark;
+  const record = await pending;
+  process.stdout.write(JSON.stringify({ record, rollout_calls: calls }));
+} else if (action === "batch_evaluate") {
+  const tree = new rsi.CandidateTree(payload.root_files);
+  const candidate = tree.get(1);
+  const runs = payload.runs_per_case;
+  const out = [];
+  for (const bench of payload.benchmarks) {
+    let calls = 0;
+    const record = await rsi.evaluate({
+      benchmark: bench,
+      candidate,
+      rollout: {
+        async run() {
+          calls += 1;
+          return { output: "ok", cost_usd: 0.01, duration_ms: 10, tokens: { input: 1, output: 1 } };
+        },
+      },
+      evaluator: {
+        async judge() {
+          return { score: 50 };
+        },
+      },
+      runs_per_case: runs,
+      concurrency: 1,
+    });
+    out.push({ record, rollout_calls: calls });
   }
   process.stdout.write(JSON.stringify(out));
 } else {
@@ -637,6 +699,147 @@ class TestCrossSdkReplay(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(ts_valid["result"]["approved"])
         self.assertEqual(ts_valid["result"]["reasons"], ["incomplete_matrix"])
         self.assertEqual(ts_valid["tree_after"], py_valid_tree.to_json())
+
+    async def test_ts_delete_opts_benchmark_preserves_promoted_v2_in_python_and_ts(self):
+        benchmark = {
+            "id": "bench-delete-opt-parity",
+            "status": "published",
+            "cases": [{"id": "CASE-1", "prompt": "Solve the task."}],
+        }
+        tree = CandidateTree({"AGENTS.md": "v1"})
+        v2 = tree.commit(1, {"AGENTS.md": "v2"})
+
+        class FileRollout:
+            async def run(self, inp):
+                return {
+                    "output": inp["files"]["AGENTS.md"],
+                    "cost_usd": 0.01,
+                    "duration_ms": 10,
+                    "tokens": {"input": 1, "output": 1},
+                }
+
+        class ScoreJudge:
+            async def judge(self, inp):
+                return {"score": 90 if inp["output"] == "v2" else 50}
+
+        control_baseline = await evaluate(
+            benchmark, tree.get(1), FileRollout(), ScoreJudge(), runs_per_case=3, concurrency=1
+        )
+        challenger = await evaluate(
+            benchmark, v2, FileRollout(), ScoreJudge(), runs_per_case=3, concurrency=1
+        )
+        initial = await update(
+            tree, benchmark, control_baseline, challenger, RUNTIME, gate_policy="score_strict"
+        )
+        self.assertTrue(initial["approved"])
+        self.assertEqual(tree.current()["version"], 2)
+        promoted_tree_json = tree.to_json()
+
+        ts_eval = call_node(
+            {
+                "action": "evaluate_delete_benchmark",
+                "benchmark": benchmark,
+                "tree_json": promoted_tree_json,
+                "runs_per_case": 3,
+            }
+        )
+        self.assertEqual(ts_eval["rollout_calls"], 3)
+        baseline = ts_eval["record"]
+        self.assertIsNone(baseline["failure_code"])
+        self.assertEqual(baseline["evaluation_id"], control_baseline["evaluation_id"])
+        self.assertEqual(baseline["metrics"], control_baseline["metrics"])
+
+        py_tree = CandidateTree.from_json(promoted_tree_json)
+        py_result = await update(
+            py_tree, benchmark, baseline, challenger, RUNTIME, gate_policy="score_strict"
+        )
+        self.assertTrue(py_result["approved"])
+        self.assertEqual(py_result["reasons"], [])
+        self.assertEqual(py_tree.current()["version"], 2)
+        self.assertEqual(py_tree.get(2)["status"], "committed")
+
+        ts_update = call_node(
+            {
+                "action": "update",
+                "benchmark": benchmark,
+                "tree_json": promoted_tree_json,
+                "baseline": baseline,
+                "challenger": challenger,
+                "runtime": RUNTIME,
+                "gate_policy": "score_strict",
+            }
+        )
+        self.assertTrue(ts_update["result"]["approved"])
+        self.assertEqual(ts_update["result"]["reasons"], [])
+        self.assertEqual(ts_update["result"]["proof"], py_result["proof"])
+        self.assertEqual(ts_update["tree_after"]["current_version"], 2)
+        self.assertEqual(ts_update["tree_after"], py_tree.to_json())
+
+    async def test_invalid_and_unhashable_task_id_parity_with_ts(self):
+        cases = [
+            ("list task id", {"id": "B", "status": "published", "cases": [{"id": [], "prompt": "p"}]}, "benchmark_invalid", 0),
+            ("dict task id", {"id": "B", "status": "published", "cases": [{"id": {}, "prompt": "p"}]}, "benchmark_invalid", 0),
+            ("number task id", {"id": "B", "status": "published", "cases": [{"id": 123, "prompt": "p"}]}, "benchmark_invalid", 0),
+            ("bool task id", {"id": "B", "status": "published", "cases": [{"id": True, "prompt": "p"}]}, "benchmark_invalid", 0),
+            ("null task id", {"id": "B", "status": "published", "cases": [{"id": None, "prompt": "p"}]}, "benchmark_invalid", 0),
+            ("empty task id", {"id": "B", "status": "published", "cases": [{"id": "", "prompt": "p"}]}, "benchmark_invalid", 0),
+            (
+                "mixed valid and list task id",
+                {"id": "B", "status": "published", "cases": [{"id": "C1", "prompt": "a"}, {"id": [], "prompt": "b"}]},
+                "benchmark_invalid",
+                0,
+            ),
+            (
+                "duplicate task ids",
+                {"id": "B", "status": "published", "cases": [{"id": "C1", "prompt": "a"}, {"id": "C1", "prompt": "b"}]},
+                "benchmark_invalid",
+                0,
+            ),
+            ("null task entry", {"id": "B", "status": "published", "cases": [None]}, "benchmark_invalid", 0),
+            ("list task entry", {"id": "B", "status": "published", "cases": [[]]}, "benchmark_invalid", 0),
+            ("str task entry", {"id": "B", "status": "published", "cases": ["C1"]}, "benchmark_invalid", 0),
+            ("list benchmark id", {"id": [], "status": "published", "cases": [{"id": "C1", "prompt": "p"}]}, "benchmark_invalid", 0),
+            ("null benchmark", None, "benchmark_invalid", 0),
+            ("list benchmark", [], "benchmark_invalid", 0),
+            ("whitespace-only task id", {"id": "B", "status": "published", "cases": [{"id": "   ", "prompt": "p"}]}, None, 3),
+        ]
+
+        root_files = {"AGENTS.md": "v1"}
+        tree = CandidateTree(root_files)
+        candidate = tree.get(1)
+        py_results = []
+        for _, bench, _, _ in cases:
+            calls = 0
+
+            class R:
+                async def run(self, inp):
+                    nonlocal calls
+                    calls += 1
+                    return {"output": "ok", "cost_usd": 0.01, "duration_ms": 10, "tokens": {"input": 1, "output": 1}}
+
+            class J:
+                async def judge(self, inp):
+                    return {"score": 50}
+
+            rec = await evaluate(bench, candidate, R(), J(), runs_per_case=3, concurrency=1)
+            py_results.append({"record": rec, "rollout_calls": calls})
+
+        ts_results = call_node(
+            {
+                "action": "batch_evaluate",
+                "root_files": root_files,
+                "benchmarks": [bench for _, bench, _, _ in cases],
+                "runs_per_case": 3,
+            }
+        )
+
+        for i, (label, _, expected_failure, expected_calls) in enumerate(cases):
+            with self.subTest(label=label):
+                self.assertEqual(py_results[i]["record"]["failure_code"], expected_failure)
+                self.assertEqual(py_results[i]["rollout_calls"], expected_calls)
+                self.assertEqual(ts_results[i]["record"]["failure_code"], expected_failure)
+                self.assertEqual(ts_results[i]["rollout_calls"], expected_calls)
+                self.assertEqual(py_results[i]["record"], ts_results[i]["record"])
 
 
 if __name__ == "__main__":

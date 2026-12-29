@@ -784,20 +784,101 @@ describe("option and config validation across primitives and algorithms", () => 
     const sparseCases: Benchmark["cases"] = [];
     sparseCases[0] = { id: "C1", prompt: "hi" };
     sparseCases[2] = { id: "C3", prompt: "yo" };
-    for (const badBench of [
-      { id: "", status: "published", cases: [{ id: "C1", prompt: "hi" }] },
-      { id: "b", status: "published", cases: sparseCases },
-      { id: "b", status: "published", cases: [{ id: 123 as never, prompt: "hi" }] },
-    ]) {
+    const invalidBenchmarks: Array<[string, unknown]> = [
+      ["empty benchmark id", { id: "", status: "published", cases: [{ id: "C1", prompt: "hi" }] }],
+      ["array benchmark id", { id: [], status: "published", cases: [{ id: "C1", prompt: "hi" }] }],
+      ["object benchmark id", { id: {}, status: "published", cases: [{ id: "C1", prompt: "hi" }] }],
+      ["null benchmark", null],
+      ["array benchmark", []],
+      ["sparse cases", { id: "b", status: "published", cases: sparseCases }],
+      ["list case id", { id: "b", status: "published", cases: [{ id: [], prompt: "hi" }] }],
+      ["dict case id", { id: "b", status: "published", cases: [{ id: {}, prompt: "hi" }] }],
+      ["numeric case id", { id: "b", status: "published", cases: [{ id: 123, prompt: "hi" }] }],
+      ["boolean case id", { id: "b", status: "published", cases: [{ id: true, prompt: "hi" }] }],
+      ["null case id", { id: "b", status: "published", cases: [{ id: null, prompt: "hi" }] }],
+      ["empty case id", { id: "b", status: "published", cases: [{ id: "", prompt: "hi" }] }],
+      ["missing case id", { id: "b", status: "published", cases: [{ prompt: "hi" }] }],
+      [
+        "mixed valid and list case id",
+        {
+          id: "b",
+          status: "published",
+          cases: [
+            { id: "C1", prompt: "a" },
+            { id: [], prompt: "b" },
+          ],
+        },
+      ],
+      [
+        "duplicate case ids",
+        {
+          id: "b",
+          status: "published",
+          cases: [
+            { id: "C1", prompt: "a" },
+            { id: "C1", prompt: "b" },
+          ],
+        },
+      ],
+      ["null case entry", { id: "b", status: "published", cases: [null] }],
+      ["array case entry", { id: "b", status: "published", cases: [[]] }],
+      ["string case entry", { id: "b", status: "published", cases: ["C1"] }],
+      ["array prompt", { id: "b", status: "published", cases: [{ id: "C1", prompt: [] }] }],
+    ];
+    for (const [label, badBench] of invalidBenchmarks) {
       const rec = await evaluate({
         benchmark: badBench as Benchmark,
         candidate: tree.get(1),
         rollout: { run: rolloutSpy },
         evaluator: fixedJudge(50),
       });
-      expect(rec.failure_code).toBe("benchmark_invalid");
+      expect(rec.failure_code, label).toBe("benchmark_invalid");
+      expect(rec.metrics, label).toBeNull();
+      expect(rec.evaluation_id, label).toBeNull();
+      expect(rec.per_case, label).toEqual([]);
+      expect(rec.failed_runs, label).toEqual([]);
     }
     expect(rolloutSpy).not.toHaveBeenCalled();
+
+    const baseline = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: tree.get(1),
+      rollout: okRollout(),
+      evaluator: fixedJudge(50),
+      runs_per_case: 2,
+    });
+    const v2 = tree.commit(1, { "AGENTS.md": "better" });
+    const challenger = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: v2,
+      rollout: okRollout(),
+      evaluator: fixedJudge(90),
+      runs_per_case: 2,
+    });
+    const before = tree.toJSON();
+    for (const [label, badBench] of invalidBenchmarks) {
+      const res = await update({
+        tree,
+        benchmark: badBench as Benchmark,
+        baseline,
+        challenger,
+        runtime,
+      });
+      expect(res.approved, label).toBe(false);
+      expect(res.reasons, label).toEqual(["benchmark_mismatch"]);
+      expect(tree.toJSON(), label).toEqual(before);
+    }
+
+    // Non-empty whitespace-only case ID is accepted as a non-empty string consistently across SDKs.
+    const wsRecord = await evaluate({
+      benchmark: { id: "b", status: "published", cases: [{ id: "   ", prompt: "hi" }] },
+      candidate: tree.get(1),
+      rollout: okRollout(),
+      evaluator: fixedJudge(50),
+      runs_per_case: 2,
+    });
+    expect(wsRecord.failure_code).toBeNull();
+    expect(wsRecord.per_case.map((c) => c.case_id)).toEqual(["   "]);
   });
 
   it("rejects explicit null and invalid options before any port runs in oproSearch and reflexionLoop", async () => {

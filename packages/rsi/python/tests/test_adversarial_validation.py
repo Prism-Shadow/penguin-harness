@@ -458,14 +458,64 @@ class TestOptionValidationAndAtomicity(unittest.IsolatedAsyncioTestCase):
             rec = await evaluate(ONE_CASE, tree.get(1), rollout, FixedJudge(50), **kwargs)
             self.assertEqual(rec["failure_code"], "invalid_request")
 
-        for bad_bench in (
-            {"id": "", "status": "published", "cases": [{"id": "C1", "prompt": "hi"}]},
-            {"id": "b", "status": "published", "cases": [{"id": 123, "prompt": "hi"}]},
-            {"id": "b", "status": "published", "cases": None},
-        ):
-            rec = await evaluate(bad_bench, tree.get(1), rollout, FixedJudge(50))
-            self.assertEqual(rec["failure_code"], "benchmark_invalid")
+        invalid_benchmarks = [
+            ("empty benchmark id", {"id": "", "status": "published", "cases": [{"id": "C1", "prompt": "hi"}]}),
+            ("list benchmark id", {"id": [], "status": "published", "cases": [{"id": "C1", "prompt": "hi"}]}),
+            ("dict benchmark id", {"id": {}, "status": "published", "cases": [{"id": "C1", "prompt": "hi"}]}),
+            ("None benchmark", None),
+            ("list benchmark", []),
+            ("None cases", {"id": "b", "status": "published", "cases": None}),
+            ("list case id", {"id": "b", "status": "published", "cases": [{"id": [], "prompt": "hi"}]}),
+            ("dict case id", {"id": "b", "status": "published", "cases": [{"id": {}, "prompt": "hi"}]}),
+            ("numeric case id", {"id": "b", "status": "published", "cases": [{"id": 123, "prompt": "hi"}]}),
+            ("bool case id", {"id": "b", "status": "published", "cases": [{"id": True, "prompt": "hi"}]}),
+            ("None case id", {"id": "b", "status": "published", "cases": [{"id": None, "prompt": "hi"}]}),
+            ("empty case id", {"id": "b", "status": "published", "cases": [{"id": "", "prompt": "hi"}]}),
+            ("missing case id", {"id": "b", "status": "published", "cases": [{"prompt": "hi"}]}),
+            (
+                "mixed valid and list case id",
+                {"id": "b", "status": "published", "cases": [{"id": "C1", "prompt": "a"}, {"id": [], "prompt": "b"}]},
+            ),
+            (
+                "duplicate case ids",
+                {"id": "b", "status": "published", "cases": [{"id": "C1", "prompt": "a"}, {"id": "C1", "prompt": "b"}]},
+            ),
+            ("None case entry", {"id": "b", "status": "published", "cases": [None]}),
+            ("list case entry", {"id": "b", "status": "published", "cases": [[]]}),
+            ("str case entry", {"id": "b", "status": "published", "cases": ["C1"]}),
+            ("list prompt", {"id": "b", "status": "published", "cases": [{"id": "C1", "prompt": []}]}),
+        ]
+        for label, bad_bench in invalid_benchmarks:
+            with self.subTest(label=label):
+                rec = await evaluate(bad_bench, tree.get(1), rollout, FixedJudge(50))
+                self.assertEqual(rec["failure_code"], "benchmark_invalid")
+                self.assertIsNone(rec["metrics"])
+                self.assertIsNone(rec["evaluation_id"])
+                self.assertEqual(rec["per_case"], [])
+                self.assertEqual(rec["failed_runs"], [])
         self.assertEqual(rollout.calls, 0)
+
+        baseline = await evaluate(ONE_CASE, tree.get(1), OkRollout(), FixedJudge(50), runs_per_case=2)
+        v2 = tree.commit(1, {"AGENTS.md": "better"})
+        challenger = await evaluate(ONE_CASE, v2, OkRollout(), FixedJudge(90), runs_per_case=2)
+        before = tree.to_json()
+        for label, bad_bench in invalid_benchmarks:
+            with self.subTest(update_label=label):
+                res = await update(tree, bad_bench, baseline, challenger, RUNTIME)
+                self.assertFalse(res["approved"])
+                self.assertEqual(res["reasons"], ["benchmark_mismatch"])
+                self.assertEqual(tree.to_json(), before)
+
+        # Non-empty whitespace-only case ID is accepted as a non-empty string consistently across SDKs.
+        ws_rec = await evaluate(
+            {"id": "b", "status": "published", "cases": [{"id": "   ", "prompt": "hi"}]},
+            tree.get(1),
+            OkRollout(),
+            FixedJudge(50),
+            runs_per_case=2,
+        )
+        self.assertIsNone(ws_rec["failure_code"])
+        self.assertEqual([c["case_id"] for c in ws_rec["per_case"]], ["   "])
 
     async def test_algorithms_reject_invalid_options_before_calling_any_port(self):
         class CountingMut:

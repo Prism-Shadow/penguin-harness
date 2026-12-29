@@ -10,10 +10,32 @@
  *   and order, scores the entry prompts, and seals the entry digest.
  * - Given a genuinely better candidate, When the benchmark is snapshotted, Then normal
  *   improvement still promotes.
+ * - Given a valid single-task 3-round evaluate(opts) call, When the caller deletes opts.benchmark
+ *   (or other opts properties) before awaiting, Then all 3 rounds run, the baseline matches an
+ *   unmodified control, and passing it alongside a promoted v2 into update preserves v2.
+ * - Given sample, update, oproSearch, and reflexionLoop calls, When the caller deletes options
+ *   properties synchronously after invoking, Then each call still completes from its entry snapshot.
  */
 import { describe, expect, it } from "vitest";
-import { CandidateTree, evaluate, update } from "../src/index.js";
-import type { Benchmark, EvaluatorPort, RolloutPort } from "../src/index.js";
+import {
+  CandidateTree,
+  ExperienceBank,
+  evaluate,
+  oproSearch,
+  reflexionLoop,
+  sample,
+  update,
+} from "../src/index.js";
+import type {
+  Benchmark,
+  EvaluateOptions,
+  EvaluatorPort,
+  MutationPort,
+  ReflectorPort,
+  RolloutPort,
+  SampleOptions,
+  UpdateOptions,
+} from "../src/index.js";
 
 const runtime = { provider: "custom", model_id: "m" };
 const files = { "AGENTS.md": "x" };
@@ -208,5 +230,213 @@ describe("evaluate snapshots the benchmark at entry", () => {
     expect(challenger.per_case[0]!.scores).toEqual([100, 100]);
     expect(result.approved).toBe(true);
     expect(tree.current().version).toBe(2);
+  });
+
+  it("completes all 3 rounds and preserves promoted v2 when opts.benchmark is deleted before await", async () => {
+    const benchmark: Benchmark = {
+      id: "B",
+      status: "published",
+      cases: [{ id: "C1", prompt: "solve" }],
+    };
+    const tree = new CandidateTree({ "AGENTS.md": "50" });
+    const v2 = tree.commit(1, { "AGENTS.md": "90" });
+    let rolloutCalls = 0;
+    const makeRollout = (countCalls: boolean): RolloutPort => ({
+      async run(input) {
+        if (countCalls) rolloutCalls += 1;
+        return {
+          output: input.files["AGENTS.md"] ?? "",
+          cost_usd: 0.01,
+          duration_ms: 10,
+          tokens: { input: 2, output: 1 },
+        };
+      },
+    });
+
+    const controlBaseline = await evaluate({
+      benchmark,
+      candidate: tree.get(1),
+      rollout: makeRollout(false),
+      evaluator: numericJudge,
+      runs_per_case: 3,
+      concurrency: 1,
+    });
+    const challenger = await evaluate({
+      benchmark,
+      candidate: v2,
+      rollout: makeRollout(false),
+      evaluator: numericJudge,
+      runs_per_case: 3,
+      concurrency: 1,
+    });
+    const initialPromotion = await update({
+      tree,
+      benchmark,
+      baseline: controlBaseline,
+      challenger,
+      runtime,
+    });
+    expect(initialPromotion.approved).toBe(true);
+    expect(tree.current().version).toBe(2);
+
+    const opts: Partial<EvaluateOptions> = {
+      benchmark,
+      candidate: tree.get(1),
+      rollout: makeRollout(true),
+      evaluator: numericJudge,
+      runs_per_case: 3,
+      concurrency: 1,
+    };
+    const pending = evaluate(opts as EvaluateOptions);
+    delete opts.benchmark;
+    delete opts.candidate;
+    delete opts.rollout;
+    delete opts.evaluator;
+    const baseline = await pending;
+
+    expect(rolloutCalls).toBe(3);
+    expect(baseline.failure_code).toBeNull();
+    expect(baseline.evaluation_id).toBe(controlBaseline.evaluation_id);
+    expect(baseline.metrics).toEqual(controlBaseline.metrics);
+    expect(baseline.per_case).toEqual(controlBaseline.per_case);
+
+    const recheck = await update({
+      tree,
+      benchmark,
+      baseline,
+      challenger,
+      runtime,
+    });
+    expect(recheck.approved).toBe(true);
+    expect(recheck.reasons).toEqual([]);
+    expect(tree.current().version).toBe(2);
+    expect(tree.get(2).status).toBe("committed");
+  });
+
+  it("isolates sample, update, oproSearch, and reflexionLoop when caller deletes options before await", async () => {
+    const benchmark: Benchmark = {
+      id: "B",
+      status: "published",
+      cases: [{ id: "C1", prompt: "solve" }],
+    };
+    const fileRollout: RolloutPort = {
+      async run(input) {
+        return {
+          output: input.files["AGENTS.md"] ?? "0",
+          cost_usd: 0.01,
+          duration_ms: 1,
+          tokens: { input: 1, output: 1 },
+        };
+      },
+    };
+    const mutation: MutationPort = {
+      async propose() {
+        return { "AGENTS.md": "100" };
+      },
+    };
+    const reflector: ReflectorPort = {
+      async reflect() {
+        return "use 100";
+      },
+    };
+
+    const tree = new CandidateTree({ "AGENTS.md": "0" });
+    const sampleOpts: Partial<SampleOptions> = {
+      tree,
+      mutation,
+      bank: new ExperienceBank(),
+      seed: 7,
+      round: 1,
+      count: 1,
+    };
+    const samplePending = sample(sampleOpts as SampleOptions);
+    delete sampleOpts.tree;
+    delete sampleOpts.mutation;
+    delete sampleOpts.bank;
+    const [v2] = await samplePending;
+    expect(v2!.version).toBe(2);
+
+    const baseline = await evaluate({
+      benchmark,
+      candidate: tree.get(1),
+      rollout: fileRollout,
+      evaluator: numericJudge,
+      runs_per_case: 2,
+    });
+    const challenger = await evaluate({
+      benchmark,
+      candidate: v2!,
+      rollout: fileRollout,
+      evaluator: numericJudge,
+      runs_per_case: 2,
+    });
+    const updateOpts: Partial<UpdateOptions> = {
+      tree,
+      benchmark,
+      baseline,
+      challenger,
+      runtime,
+    };
+    const updatePending = update(updateOpts as UpdateOptions);
+    delete updateOpts.tree;
+    delete updateOpts.benchmark;
+    delete updateOpts.baseline;
+    delete updateOpts.challenger;
+    delete updateOpts.runtime;
+    expect((await updatePending).approved).toBe(true);
+    expect(tree.current().version).toBe(2);
+
+    const oproTree = new CandidateTree({ "AGENTS.md": "0" });
+    const oproOpts: Partial<Parameters<typeof oproSearch>[0]> = {
+      tree: oproTree,
+      bank: new ExperienceBank(),
+      benchmark,
+      mutation,
+      rollout: fileRollout,
+      evaluator: numericJudge,
+      runtime,
+      rounds: 1,
+      candidates_per_round: 1,
+      runs_per_case: 2,
+      seed: 1,
+    };
+    const oproPending = oproSearch(oproOpts as Parameters<typeof oproSearch>[0]);
+    delete oproOpts.tree;
+    delete oproOpts.bank;
+    delete oproOpts.benchmark;
+    delete oproOpts.mutation;
+    delete oproOpts.rollout;
+    delete oproOpts.evaluator;
+    delete oproOpts.runtime;
+    const oproReport = await oproPending;
+    expect(oproReport.best_version).toBe(2);
+    expect(oproTree.current().version).toBe(2);
+
+    const reflexionTree = new CandidateTree({ "AGENTS.md": "0" });
+    const reflexionOpts: Partial<Parameters<typeof reflexionLoop>[0]> = {
+      tree: reflexionTree,
+      bank: new ExperienceBank(),
+      benchmark,
+      mutation,
+      reflector,
+      rollout: fileRollout,
+      evaluator: numericJudge,
+      runtime,
+      rounds: 1,
+      runs_per_case: 2,
+      seed: 1,
+    };
+    const reflexionPending = reflexionLoop(reflexionOpts as Parameters<typeof reflexionLoop>[0]);
+    delete reflexionOpts.tree;
+    delete reflexionOpts.bank;
+    delete reflexionOpts.benchmark;
+    delete reflexionOpts.mutation;
+    delete reflexionOpts.reflector;
+    delete reflexionOpts.rollout;
+    delete reflexionOpts.evaluator;
+    delete reflexionOpts.runtime;
+    const reflexionReport = await reflexionPending;
+    expect(reflexionReport.best_version).toBe(2);
+    expect(reflexionTree.current().version).toBe(2);
   });
 });

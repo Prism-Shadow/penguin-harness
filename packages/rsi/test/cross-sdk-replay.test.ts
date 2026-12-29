@@ -15,6 +15,12 @@
  * - Given a failed record with invalid failed_runs (case_id "missing", run_index 3), When
  *   replayed across SDKs, Then both sides refuse with incomplete_matrix without rejecting the
  *   challenger; a legitimate failed record rejects the challenger identically on both sides.
+ * - Given a TS evaluate(opts) call where opts.benchmark is deleted before await, When the
+ *   resulting baseline record is replayed alongside promoted v2 in both TS and Python update(),
+ *   Then all 3 rounds ran and both SDKs preserve v2 without reverting to v1.
+ * - Given invalid/unhashable task IDs (including id: [], id: {}, 123, null, "", duplicates,
+ *   non-object tasks) and benchmark shapes, When evaluated in TS and Python, Then both return
+ *   identical structured benchmark_invalid records with zero rollout calls (and agree on "   ").
  */
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -27,7 +33,13 @@ import {
   update,
   verifyProofIntegrity,
 } from "../src/index.js";
-import type { Benchmark, EvaluationRecord, Runtime, UpdateResult } from "../src/index.js";
+import type {
+  Benchmark,
+  EvaluateOptions,
+  EvaluationRecord,
+  Runtime,
+  UpdateResult,
+} from "../src/index.js";
 
 const PYTHON_ROOT = fileURLToPath(new URL("../python", import.meta.url));
 
@@ -53,8 +65,9 @@ function resolvePythonBin(): string {
 const PYTHON_BIN = resolvePythonBin();
 
 interface PythonBridgePayload {
-  action: "evaluate_pair" | "update" | "batch_update";
-  benchmark: Benchmark;
+  action: "evaluate_pair" | "update" | "batch_update" | "batch_evaluate";
+  benchmark?: Benchmark;
+  benchmarks?: unknown[];
   root_files?: Record<string, string>;
   challenger_files?: Record<string, string>;
   baseline_scores?: Record<string, number[]>;
@@ -70,8 +83,13 @@ interface PythonBridgePayload {
     baseline: EvaluationRecord;
     challenger: EvaluationRecord;
   }>;
-  runtime: Runtime;
-  gate_policy: "score_strict" | "pareto";
+  runtime?: Runtime;
+  gate_policy?: "score_strict" | "pareto";
+}
+
+interface PythonBatchEvaluateItem {
+  record: EvaluationRecord;
+  rollout_calls: number;
 }
 
 interface PythonEvaluatePairResponse {
@@ -95,9 +113,9 @@ payload = json.loads(sys.stdin.read())
 
 async def main():
     action = payload["action"]
-    benchmark = payload["benchmark"]
-    runtime = payload["runtime"]
-    gate_policy = payload["gate_policy"]
+    benchmark = payload.get("benchmark")
+    runtime = payload.get("runtime")
+    gate_policy = payload.get("gate_policy")
 
     if action == "evaluate_pair":
         tree = CandidateTree(payload["root_files"])
@@ -157,6 +175,32 @@ async def main():
                 gate_policy=gate_policy,
             )
             out.append({"result": result, "tree_after": tree.to_json()})
+        print(json.dumps(out))
+    elif action == "batch_evaluate":
+        tree = CandidateTree(payload["root_files"])
+        candidate = tree.get(1)
+        runs = payload["runs_per_case"]
+        out = []
+        for bench in payload["benchmarks"]:
+            calls = 0
+
+            class R:
+                async def run(self, inp):
+                    nonlocal calls
+                    calls += 1
+                    return {
+                        "output": "ok",
+                        "cost_usd": 0.01,
+                        "duration_ms": 10,
+                        "tokens": {"input": 1, "output": 1},
+                    }
+
+            class J:
+                async def judge(self, inp):
+                    return {"score": 50}
+
+            record = await evaluate(bench, candidate, R(), J(), runs_per_case=runs, concurrency=1)
+            out.append({"record": record, "rollout_calls": calls})
         print(json.dumps(out))
     else:
         raise ValueError(f"unknown action: {action}")
@@ -752,5 +796,244 @@ describe("bidirectional TS <-> Python JSON replay", () => {
     expect(pyValid!.result.approved).toBe(false);
     expect(pyValid!.result.reasons).toEqual(["incomplete_matrix"]);
     expect(pyValid!.tree_after).toEqual(tsValidTree.toJSON());
+  });
+
+  it("preserves promoted v2 in both TS and Python update() after deleting opts.benchmark before await", async () => {
+    const benchmark: Benchmark = {
+      id: "bench-delete-opt-parity",
+      status: "published",
+      cases: [{ id: "CASE-1", prompt: "Solve the task." }],
+    };
+    const tree = new CandidateTree({ "AGENTS.md": "v1" });
+    const v2 = tree.commit(1, { "AGENTS.md": "v2" });
+    const makeRollout = (onCall?: () => void) => ({
+      async run({ files }: { files: Record<string, string> }) {
+        onCall?.();
+        return {
+          output: files["AGENTS.md"]!,
+          cost_usd: 0.01,
+          duration_ms: 10,
+          tokens: { input: 1, output: 1 },
+        };
+      },
+    });
+    const judge = {
+      async judge({ output }: { output: string }) {
+        return { score: output === "v2" ? 90 : 50 };
+      },
+    };
+
+    const controlBaseline = await evaluate({
+      benchmark,
+      candidate: tree.get(1),
+      rollout: makeRollout(),
+      evaluator: judge,
+      runs_per_case: 3,
+      concurrency: 1,
+    });
+    const challenger = await evaluate({
+      benchmark,
+      candidate: v2,
+      rollout: makeRollout(),
+      evaluator: judge,
+      runs_per_case: 3,
+      concurrency: 1,
+    });
+    const initial = await update({
+      tree,
+      benchmark,
+      baseline: controlBaseline,
+      challenger,
+      runtime: RUNTIME,
+      gate_policy: "score_strict",
+    });
+    expect(initial.approved).toBe(true);
+    expect(tree.current().version).toBe(2);
+    const promotedTreeJson = tree.toJSON();
+
+    let calls = 0;
+    const opts: Partial<EvaluateOptions> = {
+      benchmark,
+      candidate: tree.get(1),
+      rollout: makeRollout(() => {
+        calls += 1;
+      }),
+      evaluator: judge,
+      runs_per_case: 3,
+      concurrency: 1,
+    };
+    const pending = evaluate(opts as EvaluateOptions);
+    delete opts.benchmark;
+    const baseline = await pending;
+
+    expect(calls).toBe(3);
+    expect(baseline.failure_code).toBeNull();
+    expect(baseline.evaluation_id).toBe(controlBaseline.evaluation_id);
+    expect(baseline.metrics).toEqual(controlBaseline.metrics);
+
+    const tsTree = CandidateTree.fromJSON(promotedTreeJson);
+    const tsResult = await update({
+      tree: tsTree,
+      benchmark,
+      baseline,
+      challenger,
+      runtime: RUNTIME,
+      gate_policy: "score_strict",
+    });
+    expect(tsResult.approved).toBe(true);
+    expect(tsResult.reasons).toEqual([]);
+    expect(tsTree.current().version).toBe(2);
+    expect(tsTree.get(2).status).toBe("committed");
+
+    const pyResult = callPython<PythonUpdateResponse>({
+      action: "update",
+      benchmark,
+      tree_json: promotedTreeJson,
+      baseline,
+      challenger,
+      runtime: RUNTIME,
+      gate_policy: "score_strict",
+    });
+    expect(pyResult.result.approved).toBe(true);
+    expect(pyResult.result.reasons).toEqual([]);
+    expect(pyResult.result.proof).toEqual(tsResult.proof);
+    expect(pyResult.tree_after.current_version).toBe(2);
+    expect(pyResult.tree_after).toEqual(tsTree.toJSON());
+  });
+
+  it("matches Python evaluate() across invalid/unhashable task IDs and benchmark shapes", async () => {
+    const cases: Array<[string, unknown, string | null, number]> = [
+      [
+        "list task id",
+        { id: "B", status: "published", cases: [{ id: [], prompt: "p" }] },
+        "benchmark_invalid",
+        0,
+      ],
+      [
+        "dict task id",
+        { id: "B", status: "published", cases: [{ id: {}, prompt: "p" }] },
+        "benchmark_invalid",
+        0,
+      ],
+      [
+        "number task id",
+        { id: "B", status: "published", cases: [{ id: 123, prompt: "p" }] },
+        "benchmark_invalid",
+        0,
+      ],
+      [
+        "boolean task id",
+        { id: "B", status: "published", cases: [{ id: true, prompt: "p" }] },
+        "benchmark_invalid",
+        0,
+      ],
+      [
+        "null task id",
+        { id: "B", status: "published", cases: [{ id: null, prompt: "p" }] },
+        "benchmark_invalid",
+        0,
+      ],
+      [
+        "empty task id",
+        { id: "B", status: "published", cases: [{ id: "", prompt: "p" }] },
+        "benchmark_invalid",
+        0,
+      ],
+      [
+        "mixed valid and list task id",
+        {
+          id: "B",
+          status: "published",
+          cases: [
+            { id: "C1", prompt: "a" },
+            { id: [], prompt: "b" },
+          ],
+        },
+        "benchmark_invalid",
+        0,
+      ],
+      [
+        "duplicate task ids",
+        {
+          id: "B",
+          status: "published",
+          cases: [
+            { id: "C1", prompt: "a" },
+            { id: "C1", prompt: "b" },
+          ],
+        },
+        "benchmark_invalid",
+        0,
+      ],
+      ["null task entry", { id: "B", status: "published", cases: [null] }, "benchmark_invalid", 0],
+      ["list task entry", { id: "B", status: "published", cases: [[]] }, "benchmark_invalid", 0],
+      [
+        "string task entry",
+        { id: "B", status: "published", cases: ["C1"] },
+        "benchmark_invalid",
+        0,
+      ],
+      [
+        "list benchmark id",
+        { id: [], status: "published", cases: [{ id: "C1", prompt: "p" }] },
+        "benchmark_invalid",
+        0,
+      ],
+      ["null benchmark", null, "benchmark_invalid", 0],
+      ["array benchmark", [], "benchmark_invalid", 0],
+      [
+        "whitespace-only task id",
+        { id: "B", status: "published", cases: [{ id: "   ", prompt: "p" }] },
+        null,
+        3,
+      ],
+    ];
+
+    const rootFiles = { "AGENTS.md": "v1" };
+    const tree = new CandidateTree(rootFiles);
+    const candidate = tree.get(1);
+    const tsResults: PythonBatchEvaluateItem[] = [];
+    for (const [, bench] of cases) {
+      let calls = 0;
+      const record = await evaluate({
+        benchmark: bench as Benchmark,
+        candidate,
+        rollout: {
+          async run() {
+            calls += 1;
+            return {
+              output: "ok",
+              cost_usd: 0.01,
+              duration_ms: 10,
+              tokens: { input: 1, output: 1 },
+            };
+          },
+        },
+        evaluator: {
+          async judge() {
+            return { score: 50 };
+          },
+        },
+        runs_per_case: 3,
+        concurrency: 1,
+      });
+      tsResults.push({ record: JSON.parse(JSON.stringify(record)), rollout_calls: calls });
+    }
+
+    const pyResults = callPython<PythonBatchEvaluateItem[]>({
+      action: "batch_evaluate",
+      root_files: rootFiles,
+      benchmarks: cases.map(([, bench]) => bench),
+      runs_per_case: 3,
+    });
+
+    for (let i = 0; i < cases.length; i++) {
+      const [label, , expectedFailure, expectedCalls] = cases[i]!;
+      expect(tsResults[i]!.record.failure_code, `TS ${label}`).toBe(expectedFailure);
+      expect(tsResults[i]!.rollout_calls, `TS calls ${label}`).toBe(expectedCalls);
+      expect(pyResults[i]!.record.failure_code, `Py ${label}`).toBe(expectedFailure);
+      expect(pyResults[i]!.rollout_calls, `Py calls ${label}`).toBe(expectedCalls);
+      expect(pyResults[i]!.record, `Parity ${label}`).toEqual(tsResults[i]!.record);
+    }
   });
 });

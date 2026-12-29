@@ -30,6 +30,13 @@ export interface OproOptions {
 
 export async function oproSearch(options: OproOptions): Promise<AlgorithmReport> {
   const {
+    tree,
+    bank,
+    benchmark: rawBenchmark,
+    mutation,
+    rollout,
+    evaluator,
+    runtime: rawRuntime,
     runs_per_case: runs = 2,
     rounds: totalRounds = 3,
     candidates_per_round: candidatesPerRound = 2,
@@ -58,29 +65,29 @@ export async function oproSearch(options: OproOptions): Promise<AlgorithmReport>
   }
   const rng = mulberry32(seed);
   const draw = (): number => Math.floor(rng() * 4294967296);
-  const benchmark = structuredClone(options.benchmark);
-  const runtime = structuredClone(options.runtime);
+  const benchmark = structuredClone(rawBenchmark);
+  const runtime = structuredClone(rawRuntime);
   const history: Array<{ agent_state_version: string; metrics: Metrics | null }> = [];
 
-  let best = options.tree.current();
+  let best = tree.current();
   let bestEval = await evaluate({
     benchmark,
     candidate: best,
-    rollout: options.rollout,
-    evaluator: options.evaluator,
+    rollout,
+    evaluator,
     runs_per_case: runs,
     concurrency,
   });
-  options.tree.attachEvaluation(bestEval);
+  tree.attachEvaluation(bestEval);
   history.push({ agent_state_version: best.agent_state_version, metrics: bestEval.metrics });
   const baseline = bestEval;
 
   const rounds: RoundReport[] = [];
   for (let round = 1; round <= totalRounds; round++) {
     const candidates = await sample({
-      tree: options.tree,
-      mutation: options.mutation,
-      bank: options.bank,
+      tree,
+      mutation,
+      bank,
       parent_version: best.version,
       count: candidatesPerRound,
       concurrency,
@@ -93,18 +100,18 @@ export async function oproSearch(options: OproOptions): Promise<AlgorithmReport>
       const evaluation = await evaluate({
         benchmark,
         candidate,
-        rollout: options.rollout,
-        evaluator: options.evaluator,
+        rollout,
+        evaluator,
         runs_per_case: runs,
         concurrency,
       });
-      options.tree.attachEvaluation(evaluation);
+      tree.attachEvaluation(evaluation);
       history.push({
         agent_state_version: candidate.agent_state_version,
         metrics: evaluation.metrics,
       });
       const result = await update({
-        tree: options.tree,
+        tree,
         benchmark,
         baseline: bestEval,
         challenger: evaluation,
