@@ -109,6 +109,9 @@
 @source "../web-app/page-strip.tsx";
 @source "../web-app/server-away-notice.tsx";
 @source "../lib/report";
+@source "../lib/app-crash-boundary.tsx";
+@source "../lib/offer-undo.tsx";
+@source "../web-app/router.tsx";
 @source "../components/find";
 @source "../reply-cards";
 @source "../../../../library/session/src/web/chat";

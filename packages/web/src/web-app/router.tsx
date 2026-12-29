@@ -36,10 +36,19 @@ import {
   useLocation,
   useRouteError,
 } from "react-router";
-import { CrashNotice } from "@prismshadow/penguin-ui";
-import { setReportRoute } from "../lib/report";
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import { exceptionReport, openReport, setReportRoute } from "../lib/report";
 import { releaseBootWallpaper } from "@prismshadow/penguin-ui/boot";
 import { routePattern } from "../lib/route-pattern";
+import { S } from "../lib/strings";
 import { NavigationGuard } from "../lib/unsaved/navigation-guard";
 import { useAuth } from "../state/auth";
 import { useRuntimeLanguages } from "../lib/use-runtime-languages";
@@ -159,11 +168,32 @@ function BarePage({ id }: { id: string }) {
 
 /**
  * What the router shows in place of a route that crashed outside a page body's own boundary (the
- * shell, a guard): the crash notice over the whole window, with Reload and Report.
+ * shell, a guard): the kit's `Empty` over the whole window, saying so, with Reload and the
+ * problem report (the error, its stack and the route's pattern, redacted like every report).
  */
 function RouteCrash() {
   const error = useRouteError();
-  return <CrashNotice error={error} className="h-dvh" />;
+  return (
+    <Empty role="alert" className="style-penguin h-dvh">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <TriangleAlertIcon />
+        </EmptyMedia>
+        <EmptyTitle>{S.nav.routeCrashed}</EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent className="flex-row flex-wrap justify-center gap-2">
+        <Button onClick={() => window.location.reload()}>{S.report.reload}</Button>
+        <Button
+          variant="outline"
+          onClick={() =>
+            openReport(exceptionReport(error, { what: "the page crashed while rendering" }))
+          }
+        >
+          {S.report.action}
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
 }
 
 /**

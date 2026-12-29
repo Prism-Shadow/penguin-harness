@@ -27,6 +27,7 @@ export {
   STEER_MODE_KEY,
   UPLOAD_ORIGINAL_KEY,
 } from "./lib/account-sync/prefs";
+export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";

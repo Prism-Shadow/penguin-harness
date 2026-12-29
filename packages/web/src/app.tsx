@@ -20,7 +20,6 @@ import { useEffect, type ComponentType } from "react";
 import {
   ClipboardWriterProvider,
   CodeHighlighterProvider,
-  CrashBoundary,
   Toaster,
   TooltipLayer,
 } from "@prismshadow/penguin-ui";
@@ -43,6 +42,7 @@ import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
 import { highlightCode } from "./lib/highlight/code-highlight";
 import { WindowChrome } from "./web-app/window-chrome";
+import { AppCrashBoundary } from "./lib/app-crash-boundary";
 import { CornerStack } from "./web-app/corner-stack";
 
 /**
@@ -81,13 +81,13 @@ export function App({
                     {/* What every problem report knows of where it ran. */}
                     <ReportEnvironmentSync />
                     {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
-                        CrashBoundary is the last line against a blank window if even the rescue
+                        AppCrashBoundary is the last line against a blank window if even the rescue
                         panel crashes. */}
-                    <CrashBoundary className="h-dvh">
+                    <AppCrashBoundary className="style-penguin h-dvh">
                       <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
                         <Root {...(initialPath === undefined ? {} : { initialPath })} />
                       </ErrorBoundary>
-                    </CrashBoundary>
+                    </AppCrashBoundary>
                     <ErrorBoundary fallback={() => null}>
                       <SafeModeMarker />
                     </ErrorBoundary>
