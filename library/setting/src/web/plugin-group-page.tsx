@@ -1,27 +1,11 @@
 /**
- * One settings group on its plugin's page, drawn as the Settings route's sections (the card's
- * form, switches and Save stay plugin-config-card.tsx's; this is only how they are laid out):
+ * One settings group laid out on its plugin's page: a Status card (the summary with the plugin's
+ * primary actions, and the program it runs beside itself), the checks, the notices, then the options
+ * with the Security card, the Advanced fold and the nested groups. plugin-config-card.tsx holds the
+ * form; while the group's switch is off the page draws the switch alone.
  *
- * 1. Status — a card of the summary (its dot in the row's tile, the plugin's primary actions —
- *    every action the report does not place — at its end) and the version element of the program
- *    the plugin runs beside itself; with no summary and no version there is no Status card: the
- *    actions sit at the Options heading's end, or, with no options, each on a row that names it;
- * 2. Checks — every precondition a row of one card, the one "check again" at its heading's other
- *    end (when the report has checks; otherwise it is one of the primary actions), a row's own
- *    action on its row and, where it names another page (a sandbox backend's plugin page), a link
- *    to it, details folded under it;
- * 3. the group's notices, as the card draws them, for a plugin that has not moved to the report;
- * 4. Options — the switches and fields as rows, what the group is under its heading; those the
- *    group marks `security` in a Security card, the `advanced` ones in a card in their fold; then
- *    the nested groups' cards, each with a Reset and a Save of its own. The group's are the footer
- *    of its last card outside the fold, else they follow everything.
- *
- * While the group's switch is off (as drafted) the page draws the switch alone: the status, the
- * checks and the notices concern the group in use. Every word a plugin sends comes in both
- * languages and is shown in the interface's; an action's description is its button's hint. A
- * state this page has no word for (a newer plugin's, read through an older server) shows the
- * plugin's own value and draws as not known. Whether an action asks before it runs is the
- * settings page's decision (plugins-section.tsx), not this layout's.
+ * A state this page has no word for, a newer plugin's, shows the plugin's own value and draws as not
+ * known.
  */
 import type { ReactNode, Ref } from "react";
 import type {
@@ -45,6 +29,7 @@ import {
   ItemMedia,
   ItemTitle,
   Progress,
+  Status,
   StatusDot,
   StatusIcon,
   Tooltip,
@@ -60,11 +45,11 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { PackageIcon as PackageLineIcon, PlayIcon } from "kubai-icons-react/line";
-import { ControlIcon, S, localizedText } from "@prismshadow/penguin-web/internal";
+import { ControlIcon, S } from "@prismshadow/penguin-web/internal";
 import type { Locale } from "@prismshadow/penguin-web/internal";
 import { AdvancedFold } from "./advanced-fold";
 import { ConfigNotices } from "./plugin-config-heading";
-import { StateMark } from "./plugin-config-parts";
+import { pluginWords } from "./plugin-config-parts";
 import { useSettingsNavigation } from "./settings-navigation";
 import { SettingsCard, SettingsRow } from "./settings-kit";
 
@@ -98,161 +83,66 @@ const CHECK_MARK: Readonly<Record<string, { status: RunStatus; glyph: typeof Che
 };
 
 /**
- * The program the plugin runs beside itself, as an Item: its name with the version and build
- * target, its state in words, the action the state offers; while preparing, how far it has got;
- * one line of why, and a tool's own words folded.
+ * A row of what the group reports, with its details, in the tool's own words, folded under it.
+ * `detailsName` says what they are about where several rows have some.
  */
-function InstalledVersion({
-  name,
-  version,
-  platform,
-  state,
-  stateLabel,
-  progress,
-  text,
+function ReportRow({
+  media,
+  title,
+  description,
+  under,
   details,
-  detailsLabel,
-  action,
-}: {
-  name: string;
-  version?: string;
-  platform?: string;
-  state: string;
-  stateLabel: string;
-  progress?: number;
-  text?: string;
-  details?: string;
-  detailsLabel: string;
-  action?: ReactNode;
-}) {
-  const hasDetails = details !== undefined && details !== "";
-  return (
-    <Collapsible>
-      <Item data-version-state={state} size="sm" className="flex-wrap">
-        <ItemMedia variant="icon">
-          <ControlIcon icon={PackageLineIcon} />
-        </ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle className="flex-wrap font-normal">
-            {name}
-            {version !== undefined && (
-              <Badge variant="secondary" className="font-mono tabular-nums">
-                {version}
-              </Badge>
-            )}
-            {platform !== undefined && (
-              <Badge variant="outline" className="font-mono text-muted-foreground">
-                {platform}
-              </Badge>
-            )}
-          </ItemTitle>
-          <ItemDescription className="flex flex-col gap-1.5">
-            <StateMark status={VERSION_STATUS[state] ?? "idle"} label={stateLabel} />
-            {text !== undefined && text !== "" && <span className="break-words">{text}</span>}
-          </ItemDescription>
-          {state === "preparing" && (
-            <Progress
-              aria-label={text ?? stateLabel}
-              value={progress === undefined ? null : progress * 100}
-              className="mt-1 max-w-xs"
-            />
-          )}
-        </ItemContent>
-        {(hasDetails || action !== undefined) && (
-          <ItemActions>
-            {hasDetails && <DetailsTrigger label={detailsLabel} />}
-            {action}
-          </ItemActions>
-        )}
-      </Item>
-      {hasDetails && <DetailsPanel>{details}</DetailsPanel>}
-    </Collapsible>
-  );
-}
-
-/** The "Details" toggle of a collapsible row; its full name may say what it is about. */
-function DetailsTrigger({ label, name }: { label: string; name?: string }) {
-  return (
-    <CollapsibleTrigger
-      render={
-        <Button
-          variant="ghost"
-          size="sm"
-          className="group"
-          {...(name !== undefined ? { "aria-label": name } : {})}
-        />
-      }
-    >
-      {label}
-      <ChevronDownIcon className="motion-chevron group-data-[panel-open]:rotate-180" />
-    </CollapsibleTrigger>
-  );
-}
-
-/** A tool's own words under a row, kept in the DOM while folded. */
-function DetailsPanel({ children }: { children: ReactNode }) {
-  return (
-    <CollapsibleContent keepMounted>
-      <CodeBlock className="mx-4 mb-3">
-        <CodeBlockContent wrap className="text-muted-foreground">
-          {children}
-        </CodeBlockContent>
-      </CodeBlock>
-    </CollapsibleContent>
-  );
-}
-
-/**
- * One check as an Item: its mark (the state's word is its name and its tooltip), what is checked,
- * what was found; at its end the details toggle and the row's action; the details under it.
- */
-function CheckRow({
-  id,
-  label,
-  state,
-  stateLabel,
-  text,
-  details,
-  detailsLabel,
   detailsName,
   action,
+  className,
+  ...marks
 }: {
-  id: string;
-  label: string;
-  state: string;
-  stateLabel: string;
-  text?: string;
-  details?: string;
-  detailsLabel: string;
-  detailsName: string;
-  action?: ReactNode;
+  media: ReactNode;
+  title: ReactNode;
+  description?: ReactNode;
+  under?: ReactNode;
+  details: string | undefined;
+  detailsName?: string;
+  action: ReactNode;
+  className?: string;
+  "data-version-state"?: string;
+  "data-check"?: string;
+  "data-state"?: string;
 }) {
-  const mark = CHECK_MARK[state] ?? CHECK_MARK.unknown!;
-  const hasDetails = details !== undefined && details !== "";
   return (
-    <Collapsible data-check={id} data-state={state}>
-      <Item size="sm">
-        <ItemMedia variant="icon">
-          <Tooltip>
-            {/* An icon in a tile takes no pointer itself. */}
-            <TooltipTrigger render={<span className="flex" />}>
-              <StatusIcon aria-label={stateLabel} {...mark} />
-            </TooltipTrigger>
-            <TooltipContent>{stateLabel}</TooltipContent>
-          </Tooltip>
-        </ItemMedia>
+    <Collapsible {...marks}>
+      <Item size="sm" className={className}>
+        <ItemMedia variant="icon">{media}</ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle className="font-normal">{label}</ItemTitle>
-          {text !== undefined && text !== "" && <ItemDescription>{text}</ItemDescription>}
+          {title}
+          {description}
+          {under}
         </ItemContent>
-        {(hasDetails || action !== undefined) && (
+        {(details || action !== undefined) && (
           <ItemActions>
-            {hasDetails && <DetailsTrigger label={detailsLabel} name={detailsName} />}
+            {details && (
+              <CollapsibleTrigger
+                render={
+                  <Button variant="ghost" size="sm" className="group" aria-label={detailsName} />
+                }
+              >
+                {S.settings.pluginPage.details}
+                <ChevronDownIcon className="motion-chevron group-data-[panel-open]:rotate-180" />
+              </CollapsibleTrigger>
+            )}
             {action}
           </ItemActions>
         )}
       </Item>
-      {hasDetails && <DetailsPanel>{details}</DetailsPanel>}
+      {details && (
+        <CollapsibleContent keepMounted>
+          <CodeBlock className="mx-4 mb-3">
+            <CodeBlockContent wrap className="text-muted-foreground">
+              {details}
+            </CodeBlockContent>
+          </CodeBlock>
+        </CollapsibleContent>
+      )}
     </Collapsible>
   );
 }
@@ -313,29 +203,24 @@ export function PluginGroupPage({
   nested,
   footer,
 }: PluginGroupPageProps) {
-  const localized = (en: string | undefined, zh: string | undefined) =>
-    en === undefined ? undefined : localizedText(locale, en, zh);
-  const say = (en: string, zh: string | undefined) => localizedText(locale, en, zh);
-  const title = localized(entry.configuration.title, entry.configuration.titleZh) ?? entry.name;
-  const description = localized(entry.configuration.description, entry.configuration.descriptionZh);
+  const say = pluginWords(locale);
+  const title = say(entry.configuration.title, entry.configuration.titleZh) ?? entry.name;
+  const description = say(entry.configuration.description, entry.configuration.descriptionZh);
   const report = live ? entry.report : undefined;
   const actions = live ? (entry.actions ?? []) : [];
   const placed = placedActions(report);
   const words = S.settings.pluginPage;
   const navigation = useSettingsNavigation();
 
-  /**
-   * An action's button. `sm` on a row's end or a heading's rule (the proxy page's Test, the
-   * checks' recheck); `default` where it is a form column's control (settings-kit.tsx).
-   */
-  const button = (id: string | undefined, size: "sm" | "default" = "sm"): ReactNode => {
+  /** An action's button; what it does, which its title does not say, is on hover. */
+  const button = (id: string | undefined): ReactNode => {
     const action = actions.find((a) => a.id === id);
     if (action === undefined) return undefined;
-    const hint = localized(action.description, action.descriptionZh);
+    const hint = say(action.description, action.descriptionZh);
     const run = (
       <Button
         key={action.id}
-        size={size}
+        size="sm"
         variant="outline"
         disabled={disabled}
         onClick={() => onAction(action.id)}
@@ -344,7 +229,6 @@ export function PluginGroupPage({
       </Button>
     );
     if (hint === undefined) return run;
-    // What the action does, which its title does not say, on hover.
     return (
       <Tooltip key={action.id}>
         <TooltipTrigger render={run} />
@@ -362,9 +246,9 @@ export function PluginGroupPage({
           {words.openPage}
         </Button>
       ) : undefined;
-    if (run === undefined) return link;
-    if (link === undefined) return run;
-    return (
+    return run === undefined || link === undefined ? (
+      (run ?? link)
+    ) : (
       <>
         {run}
         {link}
@@ -373,15 +257,16 @@ export function PluginGroupPage({
   };
 
   const version = report?.version;
+  const versionState = version && wordFor(words.versionState, version.state);
+  const versionText = version && say(version.text, version.textZh);
   const summary = report?.summary;
   const primary = actions.filter((a) => !placed.has(a.id));
   const checks = report?.checks ?? [];
   const basic = drawn.filter(([, f]) => f.advanced !== true && f.security !== true);
   const security = drawn.filter(([, f]) => f.advanced !== true && f.security === true);
   const advanced = drawn.filter(([, f]) => f.advanced === true);
-  // A strip of actions alone (no summary, no version) would sit under the page's first row as a
-  // section with no title. The actions go to the end of the Options rule instead, as the proxy
-  // page's Test does; with no options, each takes a row of its own that names it.
+  // With no summary and no version there is no Status card: the actions go to the end of the
+  // Options heading or, with no options, each to a row of its own that names it.
   const strip = version !== undefined || summary !== undefined;
   const loose = strip ? [] : primary;
 
@@ -413,27 +298,50 @@ export function PluginGroupPage({
           {summary !== undefined && (
             <SettingsRow
               tile={<StatusDot status={SUMMARY_DOT[summary.state] ?? "idle"} />}
-              label={<SummaryText text={say(summary.text, summary.textZh)} />}
-              description={
-                summary.hint !== undefined ? say(summary.hint, summary.hintZh) : undefined
-              }
+              label={<span data-slot="plugin-summary">{say(summary.text, summary.textZh)}</span>}
+              description={say(summary.hint, summary.hintZh)}
             >
               {primary.length > 0 ? primary.map((a) => button(a.id)) : undefined}
             </SettingsRow>
           )}
           {version !== undefined && (
-            <InstalledVersion
-              name={version.name}
-              state={version.state}
-              stateLabel={wordFor(words.versionState, version.state)}
-              {...(version.version !== undefined ? { version: version.version } : {})}
-              {...(version.platform !== undefined ? { platform: version.platform } : {})}
-              {...(version.progress !== undefined ? { progress: version.progress } : {})}
-              {...(version.text !== undefined ? { text: say(version.text, version.textZh) } : {})}
-              {...(version.details !== undefined
-                ? { details: say(version.details, version.detailsZh) }
-                : {})}
-              detailsLabel={words.details}
+            <ReportRow
+              data-version-state={version.state}
+              className="flex-wrap"
+              media={<ControlIcon icon={PackageLineIcon} />}
+              title={
+                <ItemTitle className="flex-wrap font-normal">
+                  {version.name}
+                  {version.version !== undefined && (
+                    <Badge variant="secondary" className="font-mono tabular-nums">
+                      {version.version}
+                    </Badge>
+                  )}
+                  {version.platform !== undefined && (
+                    <Badge variant="outline" className="font-mono text-muted-foreground">
+                      {version.platform}
+                    </Badge>
+                  )}
+                </ItemTitle>
+              }
+              description={
+                <ItemDescription className="flex flex-col gap-1.5">
+                  <Status status={VERSION_STATUS[version.state] ?? "idle"} className="text-xs">
+                    {versionState}
+                  </Status>
+                  {versionText && <span className="break-words">{versionText}</span>}
+                </ItemDescription>
+              }
+              under={
+                version.state === "preparing" && (
+                  <Progress
+                    aria-label={versionText ?? versionState}
+                    value={version.progress === undefined ? null : version.progress * 100}
+                    className="mt-1 max-w-xs"
+                  />
+                )
+              }
+              details={say(version.details, version.detailsZh)}
               action={
                 summary === undefined && primary.length > 0 ? (
                   <>
@@ -450,22 +358,35 @@ export function PluginGroupPage({
       )}
       {checks.length > 0 && (
         <SettingsCard title={headed(words.checks, button(report?.recheck))}>
-          {checks.map((check) => (
-            <CheckRow
-              key={check.id}
-              id={check.id}
-              label={say(check.label, check.labelZh)}
-              state={check.state}
-              stateLabel={wordFor(words.checkState, check.state)}
-              {...(check.text !== undefined ? { text: say(check.text, check.textZh) } : {})}
-              {...(check.details !== undefined
-                ? { details: say(check.details, check.detailsZh) }
-                : {})}
-              detailsLabel={words.details}
-              detailsName={words.detailsAbout(say(check.label, check.labelZh))}
-              action={rowEnd(check.action, check.page)}
-            />
-          ))}
+          {checks.map((check) => {
+            const label = say(check.label, check.labelZh);
+            const text = say(check.text, check.textZh);
+            const state = wordFor(words.checkState, check.state);
+            return (
+              <ReportRow
+                key={check.id}
+                data-check={check.id}
+                data-state={check.state}
+                media={
+                  <Tooltip>
+                    {/* An icon in a tile takes no pointer itself. */}
+                    <TooltipTrigger render={<span className="flex" />}>
+                      <StatusIcon
+                        aria-label={state}
+                        {...(CHECK_MARK[check.state] ?? CHECK_MARK.unknown!)}
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent>{state}</TooltipContent>
+                  </Tooltip>
+                }
+                title={<ItemTitle className="font-normal">{label}</ItemTitle>}
+                description={text && <ItemDescription>{text}</ItemDescription>}
+                details={say(check.details, check.detailsZh)}
+                detailsName={words.detailsAbout(label)}
+                action={rowEnd(check.action, check.page)}
+              />
+            );
+          })}
         </SettingsCard>
       )}
       {live && (entry.notices ?? []).length > 0 && (
@@ -484,7 +405,7 @@ export function PluginGroupPage({
               key={a.id}
               icon={PlayIcon}
               label={say(a.title, a.titleZh)}
-              description={localized(a.description, a.descriptionZh)}
+              description={say(a.description, a.descriptionZh)}
             >
               <Button
                 size="sm"
@@ -526,9 +447,4 @@ export function PluginGroupPage({
       {footerOn === "none" && footer}
     </div>
   );
-}
-
-/** The summary's words as the row's name. */
-function SummaryText({ text }: { text: string }) {
-  return <span data-slot="plugin-summary">{text}</span>;
 }

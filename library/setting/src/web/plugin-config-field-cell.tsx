@@ -1,14 +1,7 @@
 /**
- * One field cell of a settings table's row, by its column's type: a `string` cell is a box
- * holding the effective text (an empty override shows the declared text, in the page's
- * language; clearing it or typing the declared text back restores it), which wraps; a `boolean`
- * cell is a switch, or a pin toggle for the column the table's `pin` names; an `enum` cell is its
- * value's full title as text, which opens a menu of the options (plugin-config-enum-cell.tsx). A
- * cell the row locks is the value's text alone, with "locked" in its tooltip and in visually
- * hidden text.
- *
- * The row's name cell also carries the row's marks after the name: the chosen row's marker
- * ("(Default)") and the "?" saying what the row is for.
+ * One cell of a settings table's row, by its column's type: a text box that wraps, a switch or pin
+ * toggle, or a menu of options. A cell the row locks is the value's text alone. The row's name cell
+ * also carries the chosen row's marker ("(Default)") and the "?" saying what the row is for.
  */
 import type { ReactNode } from "react";
 import type {
@@ -40,7 +33,7 @@ export interface DrawnRow {
 /** What follows the name in a row's name cell. */
 export interface RowMarks {
   /** The chosen row's marker, "(Default)". */
-  marker?: string;
+  marker?: string | undefined;
   /** What the row is for, behind a "?" named after the row. */
   help?: ReactNode;
 }
@@ -93,7 +86,7 @@ export function Cell({
   rowName: string;
   pinned: PluginConfigField["pin"];
   /** Set on the row's name cell only. */
-  marks?: RowMarks;
+  marks: RowMarks | undefined;
   localized: (en: string, zh: string | undefined) => string;
   disabled: boolean;
   onCell: (value: string | boolean) => void;
@@ -121,9 +114,7 @@ export function Cell({
           ? S.settings.pluginCellOn
           : S.settings.pluginCellOff;
   const body = locked ? (
-    // The value alone: no control to suggest it could change. "Locked" is in the tooltip and,
-    // for a screen reader, in visually hidden text after the value — an aria-label on a span
-    // without a role is not announced.
+    // Hidden text says it is locked: an aria-label on a span without a role is not announced.
     <Tooltip>
       <TooltipTrigger
         render={

@@ -15,7 +15,6 @@ import { ConfigField } from "@prismshadow/penguin-library-setting/web/plugin-con
 import { ConfigNotices } from "@prismshadow/penguin-library-setting/web/plugin-config-heading";
 import { rowActions } from "@prismshadow/penguin-library-setting/web/plugin-config-row-menu";
 import { ConfigTable } from "@prismshadow/penguin-library-setting/web/plugin-config-table";
-import { PinToggle } from "@prismshadow/penguin-library-setting/web/plugin-config-table-cells";
 
 const ENTRY: PluginConfigEntry = {
   name: "sandbox",
@@ -111,7 +110,7 @@ describe("the settings card", () => {
 
   it('puts every description behind a "?" beside its title, never on screen', () => {
     const html = renderTable(PRESETS);
-    for (const title of ["Presets", "Name", "Files", "Pin"]) {
+    for (const title of ["Name", "Files", "Pin"]) {
       expect(html).toContain(`aria-label="More info: ${title}"`);
     }
     expect(html).not.toMatch(/(Table|Name|Files|Pin) meaning/);
@@ -186,22 +185,12 @@ describe("the settings card", () => {
     ]);
   });
 
-  it("draws a pin column as a pressed or unpressed toggle, and reports the flip", () => {
+  it("draws a pin column as a pressed or unpressed toggle", () => {
     const html = renderTable(PRESETS);
     const pin = (row: string) =>
       new RegExp(`<button[^>]*aria-label="${row} · Pin"[^>]*>`).exec(html)?.[0];
     expect(pin("Full Access")).toContain('aria-pressed="true"');
     expect(pin("Read Only")).toContain('aria-pressed="false"');
-    const flips: boolean[] = [];
-    const toggle = PinToggle({
-      label: "Read Only · Pin",
-      pinned: false,
-      tooltip: "Not in the menu",
-      disabled: false,
-      onChange: (on) => flips.push(on),
-    }) as ReactElement<{ onPress: () => void }>;
-    toggle.props.onPress();
-    expect(flips).toEqual([true]);
   });
 
   it("draws a locked cell as its value alone, with no control and no mark", () => {

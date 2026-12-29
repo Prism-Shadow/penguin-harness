@@ -1,17 +1,8 @@
 /**
- * Which page of the Settings dialog's Plugins group draws a settings group (an entry of
- * `/api/admin/plugin-config`): every group lands on exactly one.
- *
- * - A group drawn inside another listed group's card stays with that card (an index's sources
- *   inside plugin sources).
- * - A group a plugin declares (`plugin` names its package) is on that plugin's page, on whichever
- *   machine declares it: a plugin that only a machine has gets a page of its own too
- *   (lib/plugin-pages.ts), so plugin sources never draws a plugin's group.
- * - The host's own groups: its sandbox on the Agent sandbox page, Agent State History on the
- *   Developer page (agent-state-engine-row.tsx), and the rest (plugin sources) on the plugin
- *   sources page. These are the host's features, named by the host; no plugin is. A machine on a build
- *   older than `plugin` names no group's plugin, so all its groups except those with their own
- *   dedicated settings home land on plugin sources.
+ * Which page draws a settings group (an entry of `/api/admin/plugin-config`): every group lands on
+ * exactly one. A group a plugin declares is on that plugin's page, on whichever machine declares it
+ * (lib/plugin-pages.ts). Of the host's own, the sandbox and Agent State History have pages, and the
+ * rest are on plugin sources; so are the groups of a machine too old to name their plugins.
  */
 import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 import { entryPlugin } from "./lib/plugin-pages";
