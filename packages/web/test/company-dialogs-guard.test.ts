@@ -17,7 +17,7 @@
  * - A desk renewal is valid untouched — a plain renewal, writing no workspace — and asks before
  *   Esc drops a changed workspace. Once it has renewed, nothing is left unsaved by the time the
  *   page is told, so the page's move to the new desk session is not held by the leave guard.
- * - A new ticket (library/organization/src/web/company/tickets-page.tsx) checks its title and its slug's
+ * - A new ticket (library/organization/src/web/company/create-ticket-dialog.tsx) checks its title and its slug's
  *   rule when Create is pressed (always pressable), each problem said under its field.
  * - Hire is always pressable: on an empty form it asks for the name and hires nothing. A new
  *   employee takes only a name: the id is made from it, and the rest stands under Details. A thinking level picked there is written to the new
@@ -52,7 +52,7 @@ import {
 } from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
 import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
 import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-event-dialog";
-import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/tickets-page";
+import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/create-ticket-dialog";
 import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
