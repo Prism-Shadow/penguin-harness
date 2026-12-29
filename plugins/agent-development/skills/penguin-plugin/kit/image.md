@@ -9,7 +9,7 @@ Import from `@prismshadow/penguin-kit`: `Image`, `ImageGrid`, `ImageLightbox`, `
 - **Image** `variant?: "default" | "ghost" | "outline"`, `alt: string`, `fit?: "contain" | "cover"`
 - **ImageLightbox** `open?: boolean`, `defaultOpen?: boolean`, `modal?: "trap-focus" | boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disablePointerDismissal?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
 - **ImageLightboxTrigger** `payload?: unknown`, `id?: string`
-- **ImageLightboxContent** `initialFocus?`, `finalFocus?`, `src: string`, `alt: string`
+- **ImageLightboxContent** `src: string`, `alt: string`, `initialFocus?`, `finalFocus?`
 
 ## Usage
 

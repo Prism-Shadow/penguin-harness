@@ -9,7 +9,7 @@ Import from `@prismshadow/penguin-kit`: `Trace`, `TraceLine`, `TraceIcon`, `Trac
 - **TraceLine** `status?: "error" | "pending" | "running"`
 - **TraceIcon** `kind?: 1 | 2 | 3 | 4 | 5 | 6 | 7`
 - **TraceTarget** `code?: boolean`, `position?: "end" | "middle"`
-- **TraceCollapsible** `disabled?: boolean`, `onOpenChange?: (open: boolean) => void`, `defaultOpen?: boolean`, `variant?: "default" | "group"`, `sticky?: boolean`, `open?: `
+- **TraceCollapsible** `variant?: "default" | "group"`, `sticky?: boolean`, `open?: `, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `disabled?: boolean`
 - **TraceCollapsibleTrigger** `matched?: boolean`
 - **TraceCollapsibleContent** `hiddenUntilFound?: boolean`, `keepMounted?: boolean`
 

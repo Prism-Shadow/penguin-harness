@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `Avatar`, `AvatarImage`, `AvatarFallback
 
 - **Avatar** `size?: "default" | "lg" | "sm"`
 - **AvatarImage** `onLoadingStatusChange?: (status: ImageLoadingStatus) => void`, `keepMounted?: boolean`
-- **AvatarFallback** `delay?: number`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `kind?: "group" | "person"`
+- **AvatarFallback** `kind?: "group" | "person"`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `delay?: number`
 - **AvatarBadge** `variant?: "default" | "plain" | "success"`
 - **AgentAvatar** `id: string`, `src?: string`, `size?: "default" | "lg" | "sm" | "xs" | number`
 

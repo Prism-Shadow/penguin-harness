@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `CodeEditor`.
 
 ## Props
 
-- **CodeEditor** `autoFocus?: boolean`, `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `onSave?: (value: string) => void`, `language?: string`, `lineNumbers?: boolean`, `wrap?: boolean`, `readOnly?: boolean`, `placeholder?: string`
+- **CodeEditor** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `onSave?: (value: string) => void`, `language?: string`, `lineNumbers?: boolean`, `wrap?: boolean`, `readOnly?: boolean`, `placeholder?: string`, `autoFocus?: boolean`
 
 ## Usage
 

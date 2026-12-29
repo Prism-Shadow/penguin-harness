@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `Dialog`, `DialogBody`, `DialogClose`, `
 ## Props
 
 - **Dialog** `open?: boolean`, `defaultOpen?: boolean`, `modal?: "trap-focus" | boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disablePointerDismissal?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
-- **DialogContent** `initialFocus?`, `finalFocus?`, `showCloseButton?: boolean`, `placement?: "center" | "top"`
+- **DialogContent** `showCloseButton?: boolean`, `placement?: "center" | "top"`, `initialFocus?`, `finalFocus?`
 - **DialogFooter** `showCloseButton?: boolean`
 - **DialogOverlay** `forceRender?: boolean`
 - **DialogPortal** `keepMounted?: boolean`, `container?: HTMLElement | RefObject<HTMLElement | ShadowRoot | null> | ShadowRoot`

@@ -6,9 +6,9 @@ Import from `@prismshadow/penguin-kit`: `Context`, `ContextTrigger`, `ContextRin
 
 ## Props
 
-- **Context** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `modal?: "trap-focus" | boolean`, `triggerId?: string`, `defaultTriggerId?: string`, `usedTokens: number`, `maxTokens: number`, `usage?: ContextTokenUsage`, `modelId?: string`
-- **ContextTrigger** `id?: string`, `payload?: unknown`, `openOnHover?: boolean`, `delay?: number`, `closeDelay?: number`
-- **ContextContent** `initialFocus?`, `finalFocus?`, `align?: "center" | "end" | "start"`, `anchor?`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `animateSize?: boolean`, `variant?: "default" | "surface"`
+- **Context** `usedTokens: number`, `maxTokens: number`, `usage?: ContextTokenUsage`, `modelId?: string`, `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `modal?: "trap-focus" | boolean`, `triggerId?: string`, `defaultTriggerId?: string`
+- **ContextTrigger** `payload?: unknown`, `id?: string`, `openOnHover?: boolean`, `delay?: number`, `closeDelay?: number`
+- **ContextContent** `animateSize?: boolean`, `variant?: "default" | "surface"`, `anchor?`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `initialFocus?`, `finalFocus?`
 - **ContextItem** `value: number`
 
 ## Usage

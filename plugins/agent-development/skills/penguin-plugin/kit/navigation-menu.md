@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `NavigationMenu`, `NavigationMenuContent
 
 ## Props
 
-- **NavigationMenu** `onOpenChangeComplete?: (open: boolean) => void`, `value?: any`, `defaultValue?: any`, `onValueChange?: (value: any) => void`, `delay?: number`, `closeDelay?: number`, `orientation?: "horizontal" | "vertical"`, `align?: "center" | "end" | "start"`
+- **NavigationMenu** `align?: "center" | "end" | "start"`, `onOpenChangeComplete?: (open: boolean) => void`, `value?: any`, `defaultValue?: any`, `onValueChange?: (value: any) => void`, `delay?: number`, `closeDelay?: number`, `orientation?: "horizontal" | "vertical"`
 - **NavigationMenuContent** `keepMounted?: boolean`
 - **NavigationMenuItem** `value?: any`
 - **NavigationMenuLink** `active?: boolean`, `closeOnClick?: boolean`

@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `InfoPopover`.
 
 ## Props
 
-- **InfoPopover** `align?: "center" | "end" | "start"`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `subject?: string`, `contentClassName?: string`, `delay?: number`, `closeDelay?: number`
+- **InfoPopover** `subject?: string`, `contentClassName?: string`, `delay?: number`, `closeDelay?: number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `align?: "center" | "end" | "start"`
 
 ## Usage
 

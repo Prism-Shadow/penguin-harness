@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `DescriptionList`, `DescriptionListItem`
 
 ## Props
 
-- **DescriptionList** `variant?: "default" | "outline"`, `size?: "default" | "sm"`, `orientation?: "horizontal" | "vertical"`
+- **DescriptionList** `orientation?: "horizontal" | "vertical"`, `variant?: "default" | "outline"`, `size?: "default" | "sm"`
 
 ## Usage
 

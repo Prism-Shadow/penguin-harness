@@ -14,12 +14,12 @@ Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarColumn`, `SidebarCont
 - **SidebarMenuSubButton** `size?: "md" | "sm"`, `isActive?: boolean`
 - **SidebarOpenOnly** `list?: boolean`
 - **SidebarProvider** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `keyboardShortcut?: false | string`
-- **SidebarSearch** `defaultValue?: string`, `value?: string`, `variant?: "default" | "plain"`, `icon?`, `touch?: boolean`, `onValueChange?: (value: string) => void`, `onClear?: () => void`
+- **SidebarSearch** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `onClear?: () => void`, `variant?: "default" | "plain"`, `touch?: boolean`, `icon?`
 - **SidebarSeparator** `orientation?: "horizontal" | "vertical"`
 - **SidebarSplitRow** `actions`
-- **SidebarTrigger** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
-- **SidebarResizeHandle** `onReset?: ReactEventHandler<HTMLDivElement> & (() => void)`, `min?: number`, `max?: number`, `step?: number`, `defaultWidth?: number`, `onValueChange?: (width: number) => void`, `onValueCommitted?: (width: number) => void`
-- **SidebarMenuButton** `isActive?: boolean`, `tooltip?`, `icon?`, `variant?: "default" | "filled" | "outline"`, `size?: "compact" | "default" | "lg" | "sm"`
+- **SidebarTrigger** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`, `focusableWhenDisabled?: boolean`
+- **SidebarResizeHandle** `min?: number`, `max?: number`, `step?: number`, `defaultWidth?: number`, `onReset?: ReactEventHandler<HTMLDivElement> & (() => void)`, `onValueChange?: (width: number) => void`, `onValueCommitted?: (width: number) => void`
+- **SidebarMenuButton** `variant?: "default" | "filled" | "outline"`, `size?: "compact" | "default" | "lg" | "sm"`, `isActive?: boolean`, `tooltip?`, `icon?`
 
 ## Usage
 

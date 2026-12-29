@@ -6,8 +6,8 @@ Import from `@prismshadow/penguin-kit`: `Tool`, `ToolHeader`, `ToolAction`, `Too
 
 ## Props
 
-- **Tool** `disabled?: boolean`, `onOpenChange?: (open: boolean) => void`, `defaultOpen?: boolean`, `variant?: "default" | "group"`, `sticky?: boolean`, `open?: `, `state?`
-- **ToolHeader** `matched?: boolean`, `type?: "dynamic-tool" | `tool-${string}``, `toolName?: string`, `title?`, `input?: unknown`, `state?`
+- **Tool** `state?`, `variant?: "default" | "group"`, `sticky?: boolean`, `open?: `, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `disabled?: boolean`
+- **ToolHeader** `type?: "dynamic-tool" | `tool-${string}``, `toolName?: string`, `title?`, `input?: unknown`, `state?`, `matched?: boolean`
 - **ToolTarget** `code?: boolean`, `position?: "end" | "middle"`
 - **ToolContent** `hiddenUntilFound?: boolean`, `keepMounted?: boolean`
 - **ToolInput** `input?: unknown`

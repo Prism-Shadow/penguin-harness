@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `FloatingPanel`, `FloatingPanelTrigger`,
 
 - **FloatingPanel** `open?: boolean`, `defaultOpen?: boolean`, `modal?: "trap-focus" | boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disablePointerDismissal?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
 - **FloatingPanelTrigger** `payload?: unknown`, `id?: string`
-- **FloatingPanelContent** `initialFocus?`, `finalFocus?`, `placement?: "bottom-left" | "bottom-right" | "top-left" | "top-right"`, `resizable?: boolean`, `showCloseButton?: boolean`, `container?: HTMLElement | RefObject<HTMLElement | ShadowRoot | null> | ShadowRoot`
+- **FloatingPanelContent** `placement?: "bottom-left" | "bottom-right" | "top-left" | "top-right"`, `resizable?: boolean`, `showCloseButton?: boolean`, `container?: HTMLElement | RefObject<HTMLElement | ShadowRoot | null> | ShadowRoot`, `initialFocus?`, `finalFocus?`
 
 ## Usage
 

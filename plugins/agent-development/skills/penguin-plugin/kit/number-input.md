@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `NumberInput`, `NumberInputDecrement`, `
 
 ## Props
 
-- **NumberInput** `id?: string`, `min?: number`, `max?: number`, `allowOutOfRange?: boolean`, `smallStep?: number`, `step?: "any" | number`, `largeStep?: number`, `required?: boolean`, `disabled?: boolean`, `readOnly?: boolean`, `name?: string`, `form?: string`, `value?: number`, `defaultValue?: number`, `allowWheelScrub?: boolean`, `snapOnStep?: boolean`, `format?: NumberFormatOptions`, `onValueChange?: (value: number | null) => void`, `onValueCommitted?: (value: number | null) => void`, `locale?: Locale | readonly (string | Locale)[] | string`, `inputRef?`, `placeholder?: string`
+- **NumberInput** `placeholder?: string`, `id?: string`, `min?: number`, `max?: number`, `allowOutOfRange?: boolean`, `smallStep?: number`, `step?: "any" | number`, `largeStep?: number`, `required?: boolean`, `disabled?: boolean`, `readOnly?: boolean`, `name?: string`, `form?: string`, `value?: number`, `defaultValue?: number`, `allowWheelScrub?: boolean`, `snapOnStep?: boolean`, `format?: NumberFormatOptions`, `onValueChange?: (value: number | null) => void`, `onValueCommitted?: (value: number | null) => void`, `locale?: Locale | readonly (string | Locale)[] | string`, `inputRef?`
 - **NumberInputInput** `aria-roledescription?: string`
 - **NumberInputScrubArea** `direction?: "horizontal" | "vertical"`, `pixelSensitivity?: number`, `teleportDistance?: number`
 

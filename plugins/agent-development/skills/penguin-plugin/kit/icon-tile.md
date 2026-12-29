@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `IconTile`.
 
 ## Props
 
-- **IconTile** `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `size?: number`, `variant?: "brand" | "dashed" | "muted"`
+- **IconTile** `size?: number`, `variant?: "brand" | "dashed" | "muted"`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`
 
 ## Usage
 

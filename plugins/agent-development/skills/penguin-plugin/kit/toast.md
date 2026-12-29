@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `Toaster`, `Toast`, `ToastAction`, `Toas
 
 ## Props
 
-- **Toaster** `timeout?: number`, `limit?: number`, `toastManager?: ToastManager<any>`, `position?: "bottom-center" | "bottom-left" | "bottom-right" | "top-center" | "top-left" | "top-right"`, `closeButton?: boolean`, `duration?: number`
+- **Toaster** `position?: "bottom-center" | "bottom-left" | "bottom-right" | "top-center" | "top-left" | "top-right"`, `closeButton?: boolean`, `duration?: number`, `timeout?: number`, `limit?: number`, `toastManager?: ToastManager<any>`
 - **Toast** `toast: ToastRootToastObject<any>`, `swipeDirection?: "down" | "left" | "right" | "up" | ("left" | "right" | "up" | "down")[]`
 - **ToastPortal** `container?: HTMLElement | RefObject<HTMLElement | ShadowRoot | null> | ShadowRoot`
 - **ToastProvider** `timeout?: number`, `limit?: number`, `toastManager?: ToastManager<any>`

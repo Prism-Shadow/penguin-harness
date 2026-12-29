@@ -7,8 +7,8 @@ Import from `@prismshadow/penguin-kit`: `SubagentTree`, `SubagentTreeItem`, `Sub
 ## Props
 
 - **SubagentTree** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `expanded?: string[]`, `defaultExpanded?: string[]`, `onExpandedChange?: (expanded: string[]) => void`, `foldable?: boolean`
-- **SubagentTreeItem** `disabled?: boolean`, `branch?: boolean`, `status?: "done" | "error" | "running" | "stopped" | "waiting"`
-- **SubagentTreeRow** `dropTarget?: boolean`, `marked?: boolean`, `statusLabel?`
+- **SubagentTreeItem** `status?: "done" | "error" | "running" | "stopped" | "waiting"`, `disabled?: boolean`, `branch?: boolean`
+- **SubagentTreeRow** `statusLabel?`, `dropTarget?: boolean`, `marked?: boolean`
 
 ## Usage
 

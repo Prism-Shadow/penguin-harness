@@ -14,19 +14,17 @@
  *   node packages/kit-site/scripts/gen-agent-kit.mjs           write the files
  *   node packages/kit-site/scripts/gen-agent-kit.mjs --check   exit 1 if any file is stale
  *
- * Both stop when a line of the index names a component, a flow, a start or a composition that is not
+ * The names and the props come from packages/kit/scripts/agent-pages.mjs, which keeps them right
+ * without this site. Both stop when a line of the index names a component, a flow, a start or a composition that is not
  * there, and when one of them stands in no line.
  */
 import fs from "node:fs"
 import path from "node:path"
-import { createRequire } from "node:module"
 
-import { agentNotesMarkdown, exampleSource, kitDir, kitExportsOf, loadSite, mdxToMarkdown, parseFrontmatter, readKitStrings, sections, siteDir } from "./lib/agent-docs.mjs"
+import { importLine, kitExportsOf, misfits, pagesDir as outDir, propsSection, skillDir, toCopy, withIndex } from "../../kit/scripts/agent-pages.mjs"
+import { agentNotesMarkdown, exampleSource, loadSite, mdxToMarkdown, parseFrontmatter, readKitStrings, sections, siteDir } from "./lib/agent-docs.mjs"
 
-const ts = createRequire(import.meta.url)("typescript")
 const repo = path.resolve(siteDir, "../..")
-const skillDir = path.join(repo, "plugins/agent-development/skills/penguin-plugin")
-const outDir = path.join(skillDir, "kit")
 const check = process.argv.includes("--check")
 /** The longest example a file carries, in lines. */
 const EXAMPLE_LINES = 90
@@ -74,48 +72,6 @@ const tidy = (md) =>
     .trim()
     .concat("\n")
 
-// The props of each exported component: the kit's own and those of Base UI under it. What any
-// element takes (`onClick`, `aria-label`) goes without saying.
-const index = path.join(kitDir, "src/index.ts")
-const { options } = ts.parseJsonConfigFileContent(ts.readConfigFile(path.join(kitDir, "tsconfig.json"), ts.sys.readFile).config, ts.sys, kitDir)
-const program = ts.createProgram([index], { ...options, noEmit: true })
-const checker = program.getTypeChecker()
-const exported = new Map(
-  checker.getExportsOfModule(checker.getSymbolAtLocation(program.getSourceFile(index))).map((s) => [s.name, s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s])
-)
-const own = (node) => /\/packages\/kit\/src\/|\/@base-ui\/react\//.test(node?.getSourceFile().fileName ?? "")
-/** On every part, or nothing a page needs. */
-const LEFT_OUT = new Set(["className", "children", "ref", "render", "style", "nativeButton", "actionsRef", "handle", "aria-label", "aria-labelledby", "aria-describedby"])
-/** Tells no more than the prop's name: a page looks it up in the types when it needs it. */
-const LONGEST_TYPE = 90
-const FLAGS = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope
-/** A type on one line, the strings of a union in one order, without `null` and `undefined`. */
-function typeText(type) {
-  const parts = type.isUnion() ? type.types : [type]
-  const texts = [...new Set(parts.map((t) => checker.typeToString(t, undefined, FLAGS)))].filter((t) => t !== "undefined" && t !== "null")
-  const text = (texts.includes("true") && texts.includes("false") ? ["boolean", ...texts.filter((t) => t !== "true" && t !== "false")] : texts).sort().join(" | ")
-  return text.replace(/\b(?:React|JSX)\.(?=[A-Z])/g, "").replace(/\s+/g, " ")
-}
-function propsOf(name) {
-  const symbol = exported.get(name)
-  const node = symbol?.valueDeclaration
-  if (!node || !/^[A-Z]/.test(name)) return ""
-  const signature = checker.getTypeOfSymbolAtLocation(symbol, node).getCallSignatures()[0]
-  const param = signature?.parameters[0]
-  if (!param) return ""
-  const type = checker.getTypeOfSymbolAtLocation(param, node)
-  const seen = new Map()
-  for (const part of type.isUnion() ? type.types : [type])
-    for (const prop of checker.getPropertiesOfType(part)) {
-      const at = prop.valueDeclaration ?? prop.declarations?.[0]
-      if (seen.has(prop.name) || !own(at) || LEFT_OUT.has(prop.name)) continue
-      const text = typeText(checker.getTypeOfSymbolAtLocation(prop, node)).replace(/, (?:eventDetails|event): [^)]*\)/g, ")")
-      const name = `${prop.name}${prop.flags & ts.SymbolFlags.Optional ? "?" : ""}`
-      seen.set(prop.name, `\`${text.length > LONGEST_TYPE ? name : `${name}: ${text}`}\``)
-    }
-  return [...seen.values()].join(", ")
-}
-
 /** Whether code runs in a page as it stands: only what a page may import, and no build of its own. */
 const runs = (src) => [...src.matchAll(/from "([^"]+)"/g)].every((m) => IMPORTS.has(m[1])) && !src.includes("import.meta")
 /** A part that is off or wrong is one state of it, and no example to start from. */
@@ -158,7 +114,6 @@ for (const p of site.components) {
   const usage = keep.map((k) => k.text).join("\n")
   const listed = kitExportsOf(p.slug).filter((e) => !e.type).map((e) => e.name)
   const names = listed.length ? listed : [...new Set([...usage.matchAll(/import \{([^}]+)\} from "@prismshadow\/penguin-kit"/g)].flatMap((m) => m[1].split(",").map((n) => n.trim()).filter(Boolean)))]
-  const props = names.map((n) => [n, propsOf(n)]).filter(([, text]) => text)
   // A block that needs a file or a build that a page doesn't have.
   const fits = (text) => text.replace(/```tsx[^\n]*\n[\s\S]*?```\n?/g, (block) => (runs(block) ? block : ""))
   files.set(
@@ -169,10 +124,10 @@ for (const p of site.components) {
         "",
         p.description,
         "",
-        `Import from \`@prismshadow/penguin-kit\`: ${names.map((n) => `\`${n}\``).join(", ")}.`,
+        importLine(names),
         "",
         ...(/<(KitProvider|Toaster|TooltipProvider)\b/.test(keep.map((k) => k.text).join("") + (example?.src ?? "")) ? [SET_UP, ""] : []),
-        ...(props.length ? ["## Props", "", ...props.map(([n, text]) => `- **${n}** ${text}`), ""] : []),
+        ...propsSection(names),
         ...keep.flatMap((s) => [`## ${s.heading}`, "", mdxToMarkdown(fits(s.text), { examples: "omit", kitStrings, link: linkFrom("") }), ""]),
         ...(example ? ["## A whole example", "", "```tsx", example.src.trim(), "```", ""] : []),
       ].join("\n")
@@ -203,31 +158,13 @@ ${indexText}
 )
 
 const skillFile = path.join(skillDir, "SKILL.md")
-const skill = fs.readFileSync(skillFile, "utf8")
-const block = /<!-- generated:kit-index -->[\s\S]*?<!-- \/generated:kit-index -->/
-if (!block.test(skill)) throw new Error("penguin-plugin/SKILL.md has no <!-- generated:kit-index --> block")
-files.set(skillFile, skill.replace(block, () => `<!-- generated:kit-index -->\n${indexText}\n<!-- /generated:kit-index -->`))
+files.set(skillFile, withIndex(fs.readFileSync(skillFile, "utf8"), indexText))
 
 // The starts and the compositions are copied as they stand, so each page has to fit the kit of this commit. Their
 // handlers are checked where the server loads them.
 if (check) {
-  const modules = (name) => path.join(kitDir, "node_modules", name)
-  const all = [...[...starts].map((s) => path.join(skillDir, "starts", s, "ui/app.tsx")), ...[...compositions].map((c) => path.join(skillDir, "compositions", `${c}.tsx`)), ...written.map((s) => path.join(forPages, `${s}.tsx`))]
-  const pages = ts.createProgram(all, {
-    ...options,
-    noEmit: true,
-    paths: {
-      "@prismshadow/penguin-kit": [index],
-      "lucide-react": [modules("lucide-react")],
-      recharts: [modules("recharts")],
-      react: [modules("@types/react")],
-      "react/jsx-runtime": [modules("@types/react/jsx-runtime")],
-      "react-dom/client": [modules("@types/react-dom/client")],
-    },
-  })
-  const bad = all.flatMap((f) => [...pages.getSyntacticDiagnostics(pages.getSourceFile(f)), ...pages.getSemanticDiagnostics(pages.getSourceFile(f))])
-  for (const d of bad)
-    console.error(`${path.relative(repo, d.file.fileName)}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1} ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`)
+  const bad = misfits([...toCopy(), ...written.map((s) => path.join(forPages, `${s}.tsx`))])
+  for (const line of bad) console.error(line)
   if (bad.length) process.exit(1)
 }
 

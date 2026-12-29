@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `DatePicker`.
 
 ## Props
 
-- **DatePicker** `id?: string`, `name?: string`, `placeholder?: string`, `disabled?: boolean`, `required?: boolean`, `clearable?: boolean`, `min?: string`, `max?: string`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `align?: "center" | "end" | "start"`, `size?: "default" | "sm"`, `aria-invalid?: "false" | "true" | boolean`, `mode?: "single"`, `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `minuteStep?: number`, `hourCycle?: "h12" | "h23"`
+- **DatePicker** `id?: string`, `name?: string`, `placeholder?: string`, `disabled?: boolean`, `required?: boolean`, `clearable?: boolean`, `min?: string`, `max?: string`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `align?: "center" | "end" | "start"`, `size?: "default" | "sm"`, `aria-invalid?: "false" | "true" | boolean`, `minuteStep?: number`, `hourCycle?: "h12" | "h23"`, `mode?: "single"`, `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`
 
 ## Usage
 
