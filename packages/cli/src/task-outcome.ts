@@ -44,6 +44,34 @@ function errorOf(
   return { code: p.error_code ?? fallback.code, message: p.error_message ?? "" };
 }
 
+/** The last Task in a Session's whole history. */
+export interface LastRun {
+  end: TaskEnd;
+  /** Nothing closes it: it is still under way, or what ran it is gone, and then `end` holds. */
+  open: boolean;
+}
+
+/**
+ * How the last Task in a Session's whole history ended, or null when that is not told: before the
+ * first Task, and in a history written before Tasks were recorded. What comes after the Task's own
+ * end, such as a compaction somebody started by hand, decides nothing.
+ */
+export function lastRunEnd(records: readonly AmspRecord[]): LastRun | null {
+  const is = (rec: AmspRecord, type: string): boolean =>
+    isMain(rec) && rec.type === "event_msg" && (rec.payload as { type?: string }).type === type;
+  const begin = records.findLastIndex((rec) => is(rec, "task_begin"));
+  if (begin === -1) return null;
+  const outcome = new TaskOutcome();
+  // A restart closes the Task it cut off with an `abort` alone.
+  let stopped = false;
+  for (const rec of records.slice(begin)) {
+    outcome.add(rec);
+    if (is(rec, "abort")) stopped = true;
+    if (is(rec, "task_end")) return { end: outcome.end(), open: false };
+  }
+  return { end: outcome.end({ abortCloses: true }), open: !stopped };
+}
+
 export class TaskOutcome {
   /** The main Session's Task as this watcher saw it: no `task_begin` seen, one open, or closed. */
   private task: "unseen" | "open" | "closed" = "unseen";
@@ -104,8 +132,8 @@ export class TaskOutcome {
   }
 
   /** The Task's end, once its run is over (the Session went idle). */
-  end(): TaskEnd {
-    if (this.task === "open") {
+  end({ abortCloses = false } = {}): TaskEnd {
+    if (this.task === "open" && !(abortCloses && this.abort !== null)) {
       return {
         status: "failed",
         error: { code: "internal", message: "The run did not reach its end." },

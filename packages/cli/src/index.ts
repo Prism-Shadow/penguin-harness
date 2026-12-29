@@ -19,6 +19,7 @@ import type { CliCommandProgram } from "@prismshadow/penguin-core/cli";
 import { bootBuiltinCommands } from "./cli-commands.js";
 import { withShippedCommands } from "./cli-modules.js";
 import { bootCompanyCommands } from "@prismshadow/penguin-server/cli";
+import { jsonFailure, resetJsonFailure } from "./json-failure.js";
 import { getMessages, resolveLanguage } from "./messages/index.js";
 import { dispatchPluginCommand, serverPluginCommands } from "./plugin-cli-commands.js";
 import { reportCommanderError } from "./usage-error.js";
@@ -108,11 +109,14 @@ export async function cli(argv: string[]): Promise<number> {
 
   const priorExitCode = process.exitCode;
   process.exitCode = undefined;
+  resetJsonFailure();
   try {
     await program.parseAsync(argv, { from: "user" });
     return typeof process.exitCode === "number" ? process.exitCode : 0;
   } catch (err) {
     if (err instanceof CommanderError) return reportCommanderError(err, program, argv, t);
+    const object = jsonFailure(err);
+    if (object !== null) process.stdout.write(object);
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     return 1;
   } finally {

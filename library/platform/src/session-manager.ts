@@ -4935,7 +4935,11 @@ export class SessionsModule {
       assertValidId("agent_id", agentId);
       return agentDir(config.root, projectId, agentId);
     };
-    const openAgent = async (projectId: string, agentId: string): Promise<AgentSessions> => {
+    const openAgent = async (
+      projectId: string,
+      agentId: string,
+      onProjectConfig?: (config: ProjectConfig) => void,
+    ): Promise<AgentSessions> => {
       const dir = resolveAgentDir(projectId, agentId);
       await ensureDataRootLayout(config.root);
       return this.agentOpener.openExisting(dir, {
@@ -4944,6 +4948,7 @@ export class SessionsModule {
             throw err instanceof ProjectConfigSyntaxError ? unreadableConfig(err) : err;
           });
           manager.noticeModelConfigSnapshot(projectId, cfg);
+          onProjectConfig?.(cfg);
           return cfg;
         },
         // COMPAT (remove `root` at 0.3.0): kept only for core Agent's residual legacy helpers

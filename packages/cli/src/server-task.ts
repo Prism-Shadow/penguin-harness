@@ -18,11 +18,17 @@ import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
-import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+import {
+  ApiError,
+  denyActivePrompt,
+  ServerClient,
+  humanizeTokens,
+} from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
+import { ConnectionLostError } from "./json-failure.js";
 
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
@@ -142,10 +148,13 @@ export class SessionStream {
   }
 
   private async backoff(err?: unknown): Promise<void> {
+    // Answered and refused (no such Session, a token that does not count): asking again gets the
+    // same answer, and nothing was lost.
+    if (err instanceof ApiError && err.status < 500) throw err;
     this.attempts += 1;
     if (this.attempts > SessionStream.MAX_RECONNECTS) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
-      throw new Error(this.t.client.streamLost(detail));
+      throw new ConnectionLostError(this.t.client.streamLost(detail));
     }
     await new Promise((resolve) => setTimeout(resolve, 300 * this.attempts));
   }
@@ -158,7 +167,9 @@ export class SessionStream {
   async waitReady(): Promise<"idle" | "running" | "compacting"> {
     for (;;) {
       const frame = await this.next();
-      if (frame === null) throw new Error(this.t.client.streamLost("closed before ready"));
+      if (frame === null) {
+        throw new ConnectionLostError(this.t.client.streamLost("closed before ready"));
+      }
       if (frame.event !== "server_event") continue;
       const ev = JSON.parse(frame.data) as ServerEventFrame;
       if (ev.type === "task_state" && ev.state !== undefined) {
@@ -178,9 +189,12 @@ export interface WatchTaskOptions {
   /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
-   * `--json` collectors) must never decide another surface's approvals.
+   * `--json` collectors) must never decide another surface's approvals. Answering null does the
+   * same for one call, and ends the watch: nobody here can decide it.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | null>;
+  /** Told of every `approval_request` a passive watcher leaves pending; the watch goes on. */
+  onApprovalLeft?: () => void;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -280,6 +294,8 @@ export async function watchTask(
   let queuedIn: string | undefined;
   let withdrawn = false;
   let timedOut = false;
+  /** The run is over, or the stream lost for good: an answer given now has no use. */
+  let ended = false;
   /** Idle after a completed Task while background reports are owed (see `untilQuiescent`). */
   let awaitingReports = false;
   let outcome: GoalOutcome | undefined;
@@ -290,21 +306,31 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
+  /** The watch ended with a question on this command's input: it is taken back, and nothing decided. */
+  let takenBack = false;
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
-    if (tc === undefined || opts.approvalPrompt === undefined) return;
+    if (tc === undefined) return;
+    if (opts.approvalPrompt === undefined) return opts.onApprovalLeft?.();
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
-      let decision: ApprovalDecision = "deny";
+      // Its turn came after the watch ended: nobody would take the answer.
+      if (timedOut || ended) return;
+      let decision: ApprovalDecision | null = "deny";
       renderer?.beginUserPrompt(tc);
       try {
         decision = await prompt(tc);
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
+        if (decision !== null && !takenBack) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
+      }
+      if (takenBack) return;
+      if (decision === null) {
+        stream.close();
+        return;
       }
       try {
         await opts.client.request(
@@ -319,8 +345,23 @@ export async function watchTask(
     promptChain = promptChain.then(run, run);
   };
 
+  /** At the end of the watch: takes an open question back, and waits for any prompt in flight. */
+  const settlePrompts = async (): Promise<void> => {
+    // A question still open here has no use for an answer once the watch is over, and at the
+    // deadline the command leaves it to others: the input, which may never answer, is not waited
+    // for.
+    if (timedOut || ended) takenBack = denyActivePrompt();
+    // The cursor stands behind the question; without a renderer (--json) that is on stderr.
+    if (takenBack) (renderer === undefined ? process.stderr : process.stdout).write("\n");
+    await promptChain.catch(() => undefined);
+  };
+
   for (;;) {
-    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs);
+    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs).catch(async (err: unknown) => {
+      ended = true;
+      await settlePrompts();
+      throw err;
+    });
     if (frame === "timeout") {
       timedOut = true;
       break;
@@ -362,7 +403,10 @@ export async function watchTask(
             opts.untilQuiescent !== undefined &&
             ev.quiescent === false &&
             tally.end().status === "completed";
-          if (!owed) break;
+          if (!owed) {
+            ended = true;
+            break;
+          }
           if (!awaitingReports) {
             awaitingReports = true;
             opts.untilQuiescent?.onWaiting?.(true);
@@ -421,8 +465,7 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // Settle any prompt still in flight (the run ended while a question was open).
-  await promptChain.catch(() => undefined);
+  await settlePrompts();
   renderer?.endTask(Date.now() - segmentStartedAt);
   if (opts.goal && outcome) {
     opts.goal.out.write(

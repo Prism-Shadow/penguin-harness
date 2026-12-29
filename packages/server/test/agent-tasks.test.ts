@@ -120,6 +120,10 @@ describe("AgentTasks", { timeout: 30_000 }, () => {
 
   it("opens the person's own conversation, Skills first, driven by them, each in a fresh Workspace", async () => {
     script.push("Evaluated.", "Evaluated again.");
+    // The plugin names the mode, so the Project's own default does not apply.
+    const person = apiClient(t.app, cookie);
+    const defaults = `/api/projects/${projectId}/chat-defaults`;
+    expect((await person.put(defaults, { approvalMode: "always-ask" })).status).toBe(200);
     const first = await tasks().start(
       task({ skills: ["benchmark-design"], approvalMode: "read-only" }),
     );

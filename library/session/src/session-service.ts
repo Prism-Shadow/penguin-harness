@@ -1,6 +1,6 @@
 /**
  * Session index service. Moved from the server's services (services+http+cli restack S14) — it
- * speaks library vocabulary and the structural ports (SessionRuntimes, SessionDefaultModel); the
+ * speaks library vocabulary and the structural ports (SessionRuntimes); the
  * server keeps the assembly.
  *
  * Lists are served from the DB index alone — no Trace directory scanning in steady state
@@ -30,7 +30,7 @@ import {
   isSystemAgent,
   normalizeSessionSource,
 } from "@prismshadow/penguin-core";
-import type { ThinkingLevelName } from "@prismshadow/penguin-core";
+import type { ProjectConfig, ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { SandboxDimension, SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import {
   HttpError,
@@ -48,7 +48,7 @@ import type {
   SessionSandboxPreset,
   UnavailableSandboxBackend,
 } from "./session.js";
-import type { SessionRuntimes, SessionDefaultModel, SessionServiceEvent } from "./ports.js";
+import type { SessionRuntimes, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import {
   listCategory,
@@ -94,6 +94,17 @@ function networkOf(policy: SandboxSettings): SessionSandbox["network"] {
  * (`ceiling`), each preset wider than them is marked `aboveCeiling`, by the comparison
  * `applySandboxPick` refuses a non-admin's pick with.
  */
+
+/** The approval modes, the one that asks least first. */
+const APPROVALS_LOOSE_FIRST: readonly ApprovalMode[] = [
+  "allow-all",
+  "read-only",
+  "always-ask",
+  "deny-all",
+];
+
+const stricterApproval = (a: ApprovalMode, b: ApprovalMode): ApprovalMode =>
+  APPROVALS_LOOSE_FIRST.indexOf(a) < APPROVALS_LOOSE_FIRST.indexOf(b) ? b : a;
 
 /**
  * The refusal of a Session created with no model in a Project that has no default model: a new
@@ -233,11 +244,16 @@ export type SessionListPaging =
 export interface SessionServiceDeps {
   root: string;
   sessions: SessionIndex;
-  /** Opens an existing Agent via the host-bound `AgentOpener` plugin capability. */
-  openAgent: (projectId: string, agentId: string) => Promise<SessionCreator>;
+  /**
+   * Opens an existing Agent via the host-bound `AgentOpener` plugin capability. `onProjectConfig`
+   * hears the Project config that each operation on the Agent reads.
+   */
+  openAgent: (
+    projectId: string,
+    agentId: string,
+    onProjectConfig?: (config: ProjectConfig) => void,
+  ) => Promise<SessionCreator>;
   manager: SessionRuntimes;
-  /** Retained optional for caller compatibility; createSession resolves defaults via core's single read. */
-  projectConfig?: SessionDefaultModel;
   /** In-process origin registry derived from session_meta (the DB stores no source column). */
   sources: SessionOrigins;
   /** Trace-file index: discovery / adoption / stats serve from it (mtime-gated reconciler; no per-request walks). */
@@ -283,7 +299,7 @@ export interface SessionServiceDeps {
   sandboxPresets?: () => readonly SessionSandboxPreset[];
   /** The Sandbox card's switch: whether new Sessions start confined (absent: not reported). */
   sandboxSwitchOn?: () => boolean;
-  /** The approval mode a new Session starts with when its request names none (the default preset's). */
+  /** The default preset's approval mode: a new Session's when neither its request nor its Project names one. */
   sandboxDefaultApproval?: () => ApprovalMode | undefined;
 }
 
@@ -333,15 +349,28 @@ export class SessionService {
   }
 
   /**
-   * The approval mode a Session created without one starts with. An organization's Session
-   * keeps `allow-all`: its runtime names the mode it wants, and nobody is there to answer an
-   * ask a preset might bring. The other unattended creators — a scheduled run, a workbench —
-   * pass `allow-all` themselves (scheduler.ts, workbenches/service.ts).
+   * The approval mode a Session created without one starts with: the one its Project pins for new
+   * chats, else the default preset's, else `allow-all`. The pin is read here, not only by the page
+   * that prefills from it, so a caller that never learned of it (a page whose read failed, the CLI
+   * without `--approve`) cannot start a Session looser than the Project asks. `config` is the
+   * Project config the Session was created from: one that cannot be read creates no Session, since
+   * what it pins is unknown, not absent. A default loosened since the caller showed it to a person
+   * (`shownApprovalMode`) does not apply.
+   *
+   * An organization's Session keeps `allow-all`: its runtime names the mode it wants, and nobody
+   * is there to answer an ask a pin or a preset might bring. The other unattended creators — a
+   * scheduled run, a workbench — pass `allow-all` themselves (scheduler.ts, workbenches/service.ts).
    */
-  private startApproval(requested: ApprovalMode | undefined, client?: string): ApprovalMode {
-    if (requested !== undefined) return requested;
-    if (client === "org") return "allow-all";
-    return this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+  private startApproval(
+    args: { approvalMode?: ApprovalMode; shownApprovalMode?: ApprovalMode; client?: string },
+    config: ProjectConfig | undefined,
+  ): ApprovalMode {
+    if (args.approvalMode !== undefined) return args.approvalMode;
+    if (args.client === "org") return "allow-all";
+    if (config === undefined) throw new Error("The Agent was opened without its Project's config.");
+    const pinned = config.default_chat?.approval_mode;
+    const byDefault = pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+    return stricterApproval(byDefault, args.shownApprovalMode ?? byDefault);
   }
 
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */
@@ -804,6 +833,8 @@ export class SessionService {
     workspace?: string;
     thinkingLevel?: ThinkingLevelName;
     approvalMode?: ApprovalMode;
+    /** The default the person saw and left; the Session starts no looser than this. */
+    shownApprovalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
     /** Whether the creator is an administrator (may loosen past the settings). Default false. */
@@ -844,9 +875,13 @@ export class SessionService {
     // Opening the Agent never initializes a missing Agent as a side effect, and
     // `agent.createSession` reads ProjectConfig once to resolve the default model (when omitted),
     // validate the entry, record model-config changes, and build runtime policy.
+    // The approval mode comes from that same read.
+    let config: ProjectConfig | undefined;
     let agent;
     try {
-      agent = await this.deps.openAgent(args.projectId, args.agentId);
+      agent = await this.deps.openAgent(args.projectId, args.agentId, (read) => {
+        config = read;
+      });
     } catch (err) {
       if (isAgentNotFoundError(err)) {
         throw new HttpError(
@@ -890,6 +925,7 @@ export class SessionService {
         err instanceof Error ? err.message : String(err),
       );
     }
+    const approvalMode = this.startApproval(args, config);
     // The source is read from the just-created core Session's session_meta (the single
     // source of truth) rather than echoing args.source back: what the registry serves is
     // exactly what the Trace will record.
@@ -909,7 +945,7 @@ export class SessionService {
       // The level core pinned at creation — the one asked for, else the config's, as it applies
       // on this model — stored so every surface shows what the Session sends.
       ...(session.thinkingLevel !== undefined ? { thinkingLevel: session.thinkingLevel } : {}),
-      approvalMode: this.startApproval(args.approvalMode, args.client),
+      approvalMode,
       sandbox,
       title: null,
       // The creator's hint: "cli" when the CLI created this Session through the API,

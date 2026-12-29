@@ -6,6 +6,7 @@
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ModelRef } from "@prismshadow/penguin-core";
 import type {
+  ApprovalMode,
   ModelRefDto,
   RuntimeSession,
   SessionBackgroundTasks,

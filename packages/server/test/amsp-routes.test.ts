@@ -544,6 +544,9 @@ describe("Agent API: runs", () => {
 
   it("the created Session carries the Agent's API approval mode; the tab does not move it, a PATCH on the Session does", async () => {
     const tab = `/api/projects/${P}/agents/${A}/api`;
+    // The Project's own default is not the Agent API's: the tab names the mode.
+    const defaults = `/api/projects/${P}/chat-defaults`;
+    expect((await admin.put(defaults, { approvalMode: "always-ask" })).status).toBe(200);
     await admin.put(tab, { approvalMode: "read-only" });
     try {
       const first = await stream(
@@ -565,6 +568,7 @@ describe("Agent API: runs", () => {
       const next = sessionOf(second);
       expect((await session(next)).approvalMode).toBe("deny-all");
     } finally {
+      await admin.put(defaults, {});
       await admin.put(tab, { approvalMode: "allow-all" });
     }
   });
