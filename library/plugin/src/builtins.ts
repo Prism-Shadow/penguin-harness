@@ -64,7 +64,7 @@ export async function installBuiltinPackage(
           await fs.mkdir(archivesDir, { recursive: true });
           await tar.c(
             {
-              gzip: true,
+              gzip: { level: 1 },
               cwd: path.dirname(staged),
               file: path.join(archivesDir, archive),
               portable: true,
