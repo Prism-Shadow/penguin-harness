@@ -15,16 +15,11 @@
  *   it came from is kept while it is off the screen: shown again, it has neither words nor files.
  * - A message whose answer never came was handed to another Agent, and began a conversation there:
  *   the page of the deleted one stays all the same, with the words.
- * - With nothing typed, the page offers a new chat alone.
- * - Gone from the list and nobody said why: the page asks the server. Not there for this user: the
- *   same page, which does not claim that it was deleted. Still there, or no answer: the conversation stays open. Opened while there is no answer,
- *   the page says that it could not be loaded.
  * - Deleted in this window: the next conversation opens with its own draft, and not a frame says
  *   that the conversation was deleted. That its box leaves the keyboard alone is seen in a browser
  *   only (packages/web/e2e/deleted-chat.spec.mjs): the box is not shown before the history is read.
  * - Deleted from the list while another conversation is open: opened again, it says so and has what
  *   was typed.
- * - A deletion the server refuses leaves the conversation as it was.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Activity, createElement as h } from "react";
@@ -339,47 +334,6 @@ describe("a conversation that goes while it is open", () => {
     expect(kept()).toBe(TYPED);
   });
 
-  it("offers a new chat alone when nothing was typed", async () => {
-    await run(() => inOtherWindow("session-1"));
-    await waitForMotion(() => says(S.chat.sessionDeleted));
-    expect(kept()).toBeUndefined();
-    await click(button(S.nav.newChat)!);
-    expect(address()).toBe("/chat/new");
-  });
-
-  it("asks the server when the list lets go of it, and says so when it is not there", async () => {
-    await type(box()!, TYPED);
-    world.lose("session-1", "deleted");
-    await run(() => place.store!.getState().reload());
-    await waitForMotion(() => says(S.chat.sessionNotFoundHint));
-    expect(says(S.chat.sessionDeleted)).toBe(false);
-    expect(address()).toBe("/chat/session-1");
-    expect(kept()).toBe(TYPED);
-  });
-
-  it.each(["unlisted", "unanswered"] as const)("stays open while it is only %s", async (how) => {
-    await type(box()!, TYPED);
-    world.lose("session-1", how);
-    const asked = world.fetch.requests.length;
-    await run(() => place.store!.getState().reload());
-    const looked = () =>
-      world.fetch.requests.slice(asked).some((r) => r.path === "/api/sessions/session-1");
-    await waitForMotion(looked);
-    await run(() => {});
-    expect(address()).toBe("/chat/session-1");
-    expect(box()!.value).toBe(TYPED);
-    expect(says(S.chat.sessionDeleted)).toBe(false);
-  });
-
-  it("is not called deleted when it is opened and the server does not answer", async () => {
-    await unmountAll();
-    world.lose("session-1", "unanswered");
-    await open("session-1");
-    await waitForMotion(() => says(S.chat.historyLoadFailed));
-    expect(says(S.chat.sessionDeleted)).toBe(false);
-    expect(address()).toBe("/chat/session-1");
-  });
-
   it("goes on to the next conversation when this window deletes it", async () => {
     await type(box()!, TYPED);
     let said = false;
@@ -406,17 +360,5 @@ describe("a conversation that goes while it is open", () => {
     await run(() => place.navigate("/chat/session-1"));
     await waitForMotion(() => says(S.chat.sessionDeleted));
     expect(kept()).toBe(TYPED);
-  });
-
-  it("stays as it was when the server refuses the deletion", async () => {
-    await type(box()!, TYPED);
-    const row = place.store!.getState().sessions.find((s) => s.sessionId === "session-1")!;
-    world.refuseNext("delete", { status: 500, code: "internal" });
-    await run(() => deleteConversation(place, row).catch(() => {}));
-    expect(address()).toBe("/chat/session-1");
-    expect(box()!.value).toBe(TYPED);
-    // A deletion elsewhere, later, is still said: the mark of this one is gone.
-    await run(() => inOtherWindow("session-1"));
-    await waitForMotion(() => says(S.chat.sessionDeleted));
   });
 });

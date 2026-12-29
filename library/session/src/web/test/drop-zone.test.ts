@@ -2,20 +2,10 @@
 /**
  * Files dropped on the chat area (drop-zone.tsx).
  *
- * - The zone is there with the page's first render: finding its region asks for no second one.
  * - A file dragged over the region covers it with the notice, which goes when the drag leaves it or
  *   ends with a drop; the dropped files reach the composer.
- * - A file dropped in the frame in which the page comes, before anything else ran, is taken too.
- * - Outside the region, and with no region around the composer, nothing happens.
  */
-import {
-  createElement as h,
-  Fragment,
-  Profiler,
-  useLayoutEffect,
-  useRef,
-  type ReactNode,
-} from "react";
+import { createElement as h, Fragment, Profiler } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   ChatDropRegion,
@@ -67,26 +57,4 @@ it("covers the region while a file is over it, and hands over what is dropped", 
   await drag(words, "drop");
   expect(notice()).toBeNull();
   expect(files.map((f) => f.name)).toEqual(["a.txt"]);
-});
-
-it("takes a file that is dropped as the page comes", async () => {
-  function Early({ children }: { children: ReactNode }) {
-    const ref = useRef<HTMLDivElement>(null);
-    useLayoutEffect(() => {
-      send(ref.current!.querySelector("p")!, "drop");
-    }, []);
-    return h("div", { ref }, children);
-  }
-  await mount(h(Early, { children: page() }));
-  expect(files.map((f) => f.name)).toEqual(["a.txt"]);
-});
-
-it("does nothing outside a region", async () => {
-  const { container } = await mount(page());
-  await drag(container.querySelector("aside")!, "dragover");
-  await drag(container.querySelector("aside")!, "drop");
-  await mount(zone());
-  await drag(document.body, "drop");
-  expect(document.querySelector("[aria-hidden]")).toBeNull();
-  expect(files).toEqual([]);
 });

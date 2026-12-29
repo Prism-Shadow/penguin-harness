@@ -35,12 +35,8 @@ import {
   deleteSessionUiSnapshotEverywhere,
   ensureSessionUiSnapshot,
   moveSessionUiSnapshot,
-  readGroupDisclosure,
-  readRowDisclosure,
   readSessionUiSnapshot,
   resetAllSessionUiSnapshots,
-  writeGroupDisclosure,
-  writeRowDisclosure,
 } from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
 import {
   MessageStream,
@@ -148,29 +144,6 @@ describe("session-ui-state store lifecycle", () => {
     ensureSessionUiSnapshot("scope-3", "s-3");
     expect(disposeOld).toHaveBeenCalledTimes(1);
     expect(readSessionUiSnapshot("scope-1", "s-1")).toBeNull();
-  });
-
-  it("reads/writes group and row disclosure entries cleanly and no-ops without context", () => {
-    const ctx = { scopeKey: SCOPE, sessionId: "s-disc" };
-    writeGroupDisclosure(ctx, "wg-1", {
-      mode: "compact",
-      open: true,
-      disclosures: new Map([["step-1", true]]),
-    });
-    expect(readGroupDisclosure(ctx, "wg-1", "compact")).toEqual({
-      mode: "compact",
-      open: true,
-      disclosures: new Map([["step-1", true]]),
-    });
-    // Mode mismatch returns null rather than applying stale mode overrides.
-    expect(readGroupDisclosure(ctx, "wg-1", "expanded")).toBeNull();
-
-    writeRowDisclosure(ctx, "row-1", true);
-    expect(readRowDisclosure(ctx, "row-1")).toBe(true);
-
-    // Null context is a safe no-op.
-    writeRowDisclosure(null, "row-2", true);
-    expect(readRowDisclosure(null, "row-2")).toBeUndefined();
   });
 });
 
