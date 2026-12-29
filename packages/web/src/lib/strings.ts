@@ -1570,16 +1570,107 @@ export const zh = {
   },
 
   commandPalette: {
-    title: "命令面板",
+    title: "搜索与命令",
     placeholder: "输入以筛选命令…",
-    noResults: "没有匹配的命令",
-    openAgentPage: "打开 Agent 页面",
     /** Footer of the palette; `toggle` is the formatted palette.toggle chord, null while unbound. */
     hint: (toggle: string | null): string =>
       toggle === null ? "↑↓ 选择 · Enter 执行" : `${toggle} 切换 · ↑↓ 选择 · Enter 执行`,
+    tabs: {
+      all: "全部",
+      conversations: "对话",
+      agents: "Agent",
+      workspaces: "工作区与文件",
+      apps: "应用",
+      commands: "命令",
+      settings: "设置",
+    },
+    /** The filter tabs' group, for a screen reader. */
+    tabsLabel: "筛选结果",
+    /** Group headings in the result list. */
+    headings: {
+      underWay: "进行中",
+      underWayElsewhere: "其他项目正在进行",
+      /** A group's heading when it lists only the first of what there is. */
+      ofMany: (heading: string, n: number) => `${heading}（共 ${n} 个）`,
+      recentQueries: "最近搜索",
+      conversations: "对话",
+      agents: "Agent",
+      workspaces: "工作区",
+      files: "文件",
+      apps: "应用",
+      commands: "命令",
+      navigation: "前往",
+      settings: "设置",
+      /** The last group: rows found by their detail, when names come before them. */
+      others: "其他匹配",
+    },
+    /** The meta row's title while the field is empty: what each filter tab lists. */
+    listed: {
+      all: "建议",
+      conversations: "最近对话",
+      agents: "Agent",
+      workspaces: "最近工作区",
+      apps: "应用",
+      commands: "命令",
+      settings: "设置",
+    },
+    /** The meta row's title once something is typed. */
+    results: "搜索结果",
+    searching: "正在搜索…",
+    /** `more`: there are at least so many; how many is not known. */
+    count: (n: number, more = false): string => `${n}${more ? "+" : ""} 个`,
+    /** At a group's heading: goes to the group's own tab, which lists all of its finds. */
+    showAll: (n: string): string => `查看全部 ${n} 个`,
+    /** Under a tab's rows, when it lists only the first of what there is. */
+    latestListed: (n: number): string => `这里列出最近的 ${n} 个，输入关键词可找到其余的。`,
+    firstListed: (n: number): string => `这里列出前 ${n} 个，再输入几个字可缩小范围。`,
+    /** A conversation's state where the panel is narrow. */
+    waitsShort: "等你审批",
+    keySelect: "选择",
+    keyOpen: "打开",
+    keyTabs: "切换",
+    noResults: "没有找到搜索结果",
+    noResultsHint: "换个关键词试试，比如对话标题、Agent 名称、文件名或命令。",
+    /** A filter tab with no finds: only it was searched. */
+    noResultsInTab: (tab: string): string => `「${tab}」中没有匹配项`,
+    noResultsInTabHint: "其他分类里可能有。",
+    searchAll: "在全部中搜索",
+    /** Nothing found, and a server did not answer: there may be something. */
+    unfinished: "搜索没有完成",
+    unfinishedHint: "服务器没有回应，可能有结果没找到。",
+    searchAgain: "再搜一次",
+    noRecents: "还没有最近记录",
+    noRecentsHint: "输入关键词开始搜索。",
+    /** The place picker beside the count. */
+    placeLabel: "搜索范围",
+    placeProjects: "项目",
+    placeMachines: "机器",
+    allPlaces: "所有位置",
+    allProjects: "所有项目",
+    allMachines: "所有机器",
+    thisComputer: "这台电脑",
+    placeShortcut: (chord: string): string => `${chord} 打开`,
+    /** Forgets every recent search: the word at their heading, and its full name. */
+    clear: "清除",
+    /** Forgets one recent search. */
+    forgetQuery: "移除",
+    /** What Enter does on a row whose meaning is not its title. */
+    newChatHere: "在此新建对话",
+    showConversations: "显示对话",
+    openAgentPage: "打开 Agent 页面",
+    /** Commands the palette offers on its own. */
+    newChat: "新建对话",
+    goTo: (page: string): string => `前往${page}`,
+    openSettings: "打开设置",
+    themeLight: "切换到浅色外观",
+    themeDark: "切换到深色外观",
+    themeSystem: "外观跟随系统",
+    switchLanguage: "Switch to English",
     harnessHistory: "Harness 历史",
     /** The desktop shell's native actions, offered here because its menu bar stays hidden. */
     installCli: "安装 penguin 命令…",
+    /** Beside a sentence that already names the command (the strip over the page). */
+    installCliShort: "安装…",
     checkUpdates: "检查桌面版更新…",
     checkingUpdates: "正在检查更新…",
     openDevTools: "打开开发者工具",
