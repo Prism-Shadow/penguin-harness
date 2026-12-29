@@ -7,7 +7,8 @@
      code block takes both lists; the later one counts. */
   .pk-tabs-list:is(:where(.group\/tabs[data-orientation="horizontal"]) *),
   .pk-table-container,
-  .pk-page-frame-bleed {
+  .pk-page-frame-bleed,
+  .pk-dock-tab-list {
     @apply scroll-fade-x;
   }
 
@@ -27,6 +28,7 @@
   }
 
   .pk-alert-dialog-content,
+  .pk-combobox-list,
   .pk-command-list,
   .pk-context-menu-content,
   .pk-context-menu-sub-content,
@@ -39,6 +41,7 @@
   }
 
   .pk-alert-dialog-content::after,
+  .pk-combobox-list::after,
   .pk-command-list::after,
   .pk-context-menu-content::after,
   .pk-context-menu-sub-content::after,
@@ -72,7 +75,8 @@
 
   .pk-tabs-trigger:focus-visible,
   .pk-segmented-item:focus-visible,
-  .pk-item:has(.pk-item-link):has(.pk-item-link:focus-visible) {
+  .pk-item:has(.pk-item-link):has(.pk-item-link:focus-visible),
+  .pk-dock-tab:has([data-slot="dock-tab-trigger"]:focus-visible) {
     @apply ring-2 ring-ring ring-inset;
   }
 
@@ -85,6 +89,7 @@
 
   /* How what opens comes and goes, and how a marker slides to the chosen one: base.css and tokens.css say it,
      each kind once. */
+  .pk-combobox-content,
   .pk-context-menu-content,
   .pk-context-menu-sub-content,
   .pk-dropdown-menu-content,
@@ -108,7 +113,8 @@
 
   .pk-sidebar-menu-indicator,
   .pk-tabs-pill,
-  .pk-segmented-indicator {
+  .pk-segmented-indicator,
+  .pk-dock-tab-indicator {
     @apply motion-indicator;
   }
 
@@ -767,27 +773,77 @@
   }
 
   /* MARK: Combobox */
+  /* As wide as its anchor (a long item wraps). A search field inside the popup is a borderless
+     row over a hairline, as the command palette's is: a bordered field 4px inside the popup's own
+     ring would run its focus halo into that ring. The caret marks the focus. */
+  .pk-combobox-content {
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground max-h-72 min-w-36 overflow-hidden rounded-lg;
 
+    & > [data-slot="input-group"] {
+      @apply h-9 border-b border-border;
+    }
+  }
+
+  .pk-combobox-label {
+    @apply text-muted-foreground px-2 py-1.5 text-xs;
+  }
+
+  /* Options read at the field's size: 16px under md (the Input's size there), 14px from md. */
+  .pk-combobox-item {
+    @apply wrap-anywhere data-highlighted:bg-accent data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:[&_*]:text-accent-foreground gap-2 rounded-md py-1 pr-8 pl-1.5 text-base md:text-sm [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-combobox-item-indicator,
   .pk-select-item-indicator {
     @apply pointer-events-none absolute right-2 flex size-4 items-center justify-center;
+  }
+
+  .pk-combobox-empty {
+    @apply text-muted-foreground hidden w-full justify-center py-2 text-center text-sm group-data-empty/combobox-content:flex;
+  }
+
+  .pk-combobox-list {
+    @apply no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] scroll-py-1 overflow-y-auto p-1 data-empty:p-0 [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-select-item-text {
     @apply flex flex-1 gap-2;
   }
 
+  .pk-combobox-separator,
   .pk-context-menu-separator,
   .pk-dropdown-menu-separator,
   .pk-select-separator {
     @apply bg-border -mx-1 my-1 h-px;
   }
 
+  .pk-combobox-trigger svg:not([class*="size-"]),
   .pk-item-media-variant-icon svg:not([class*="size-"]) {
     @apply size-4;
   }
 
+  /* A trigger that shows the value (the popup variant) is a form field: the Input's 16px under md
+     and 14px from md, unless the caller made it a toolbar-size button. The 20px line keeps the
+     button at its control height. */
+  .pk-combobox-trigger-field:not(.pk-button-size-sm, .pk-button-size-xs) {
+    @apply text-base/5 md:text-sm;
+  }
+
+  .pk-combobox-trigger-icon,
   .pk-select-trigger-icon {
     @apply text-muted-foreground size-4;
+  }
+
+  .pk-combobox-chips {
+    @apply dark:bg-input-fill/30 border-input has-aria-invalid:border-destructive flex min-h-8 flex-wrap items-center gap-1 rounded-lg border bg-transparent bg-clip-padding px-2.5 py-1 text-sm transition-colors has-data-[slot=combobox-chip]:px-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-offset-1 focus-within:ring-offset-ring focus-within:has-aria-invalid:border-destructive focus-within:has-aria-invalid:ring-destructive/30 focus-within:has-aria-invalid:ring-offset-destructive;
+  }
+
+  .pk-combobox-chip {
+    @apply bg-muted text-foreground flex h-[calc(--spacing(5.25))] w-fit items-center justify-center gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap has-data-[slot=combobox-chip-remove]:pr-0;
+  }
+
+  .pk-combobox-chip-remove {
+    @apply -ml-1 opacity-50 hover:opacity-100;
   }
 
   /* MARK: Command */
@@ -1829,6 +1885,7 @@
   .pk-context-menu-content,
   .pk-context-menu-sub-content,
   .pk-select-content,
+  .pk-combobox-content,
   .pk-tooltip-content {
     @apply border border-transparent;
   }
@@ -1855,6 +1912,7 @@
   .pk-dropdown-menu-content:is(.dark *),
   .pk-context-menu-content:is(.dark *),
   .pk-select-content:is(.dark *),
+  .pk-combobox-content:is(.dark *),
   .pk-info-popover-content:is(.dark *),
   .pk-chart-tooltip:is(.dark *) {
     --popover: var(--flyout);
@@ -3079,6 +3137,7 @@
   [role="listbox"],
   [role="tooltip"],
   [data-slot="popover-content"],
+  .pk-dock-header,
   [data-no-drag] {
     -webkit-app-region: no-drag;
     app-region: no-drag;
@@ -3189,6 +3248,62 @@
   }
 
   /* MARK: Dock */
+  /* Opening and closing animate the box's height (bottom) or width (right): the page beside it has
+     to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size.
+     It opens on spatial.default and closes on spatial.fast: leaving is quicker than arriving. */
+  /* The dock takes the surface it sits on (the inset's background, a card's card), so in dark it
+     never reads as a hole cut into its pane. */
+  /* --dock-gutter is the one inset of everything inside, so switching tabs moves nothing
+     sideways. Panels pad with `px-(--dock-gutter)`. */
+  .pk-dock {
+    --dock-gutter: --spacing(3);
+    /* A shell names the line of what stands in it (`AppShell variant="panes"`). */
+    border-color: var(--shell-line, var(--border));
+    @apply relative flex shrink-0 flex-col overflow-clip bg-inherit data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-dock:data-[side=right]:absolute max-dock:data-[side=right]:inset-y-0 max-dock:data-[side=right]:end-0 max-dock:data-[side=right]:z-20 max-dock:data-[side=right]:max-w-full transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-dock:data-[side=right]:bg-sidebar max-dock:data-[side=right]:shadow-lg max-dock:data-[state=closed]:shadow-none;
+
+    /* Cut at its edge but for the 3px the resize handle reaches out over it. */
+    &[data-state="open"] {
+      overflow-clip-margin: 3px;
+    }
+  }
+
+  @media (width >= 48rem) {
+    /* The same by a path: a clip on one axis has no margin, and one on both shows what the box has not
+       opened to yet. Not while its content stands over the page (`data-fullscreen`), which a path
+       would cut as well. */
+    .pk-dock[data-state="open"]:not([data-fullscreen]) {
+      overflow: visible;
+      clip-path: inset(0 -3px 0);
+
+      &[data-side="bottom"] {
+        clip-path: inset(-3px 0 0);
+      }
+    }
+
+    /* `topRow`: the header is a part of the window's top row, whose line runs on under it, so the
+       dock's own line starts there. */
+    .pk-dock[data-on-top-row] {
+      border-inline-start: 0;
+
+      &[data-state="open"]:not([data-fullscreen])::before {
+        content: "";
+        position: absolute;
+        z-index: var(--layer-sticky, 10);
+        pointer-events: none;
+        inset-block: var(--shell-row, 0px) 0;
+        inset-inline-start: 0;
+        width: 1px;
+        background-color: var(--shell-line, var(--border));
+      }
+
+      & .pk-dock-header {
+        --pane-header-height: var(--shell-row);
+        border-block-end-width: 0;
+        /* Clear of what the window has at the end of that row. */
+        padding-inline-end: calc(var(--dock-end, 0px) + var(--spacing) * 0.75);
+      }
+    }
+  }
 
   /* In a window narrower than 38rem a right dock lies over its parent, which is its containing
      block. Zero specificity, so a parent that positions itself keeps its own position. The
@@ -3197,6 +3312,125 @@
     :where([data-dock-host]) {
       position: relative;
     }
+
+    .pk-dock[data-side="right"] > .pk-dock-inner {
+      @apply max-w-full;
+    }
+  }
+
+  /* --dock-box is for a dock that gives way as its parent shrinks: its size in the parent's own
+     terms, `min(640px, calc(100% - 486px))`. px written on each step would start the opening
+     motion again each time; a percentage follows in the same layout. A drag draws --dock-size. */
+  .pk-dock[data-state="open"]:not([data-resizing]) {
+    &[data-side="bottom"] {
+      height: var(--dock-box, var(--dock-size));
+    }
+
+    &[data-side="right"] {
+      width: var(--dock-box, var(--dock-size));
+    }
+
+    /* A dock that arrives with the page's next step, and not with the page itself, opens. */
+    @starting-style {
+      &[data-appear][data-side="bottom"] {
+        height: 0;
+      }
+
+      &[data-appear][data-side="right"] {
+        width: 0;
+      }
+    }
+  }
+
+  /* Laid out at the open size whatever the box's size, anchored to the edge the dock opens from. */
+  .pk-dock-inner {
+    @apply relative flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size);
+
+    /* A drag writes the size on every move: nothing under here inherits it, so none of it is
+       restyled. */
+    & > * {
+      --dock-size: initial;
+      --dock-box: initial;
+    }
+  }
+
+  .pk-dock[data-side="bottom"] {
+    --dock-size: 16rem;
+  }
+
+  .pk-dock[data-side="right"] {
+    --dock-size: 22rem;
+  }
+
+  /* On the dock's own surface with a hairline under it, as the chat header beside it. A side
+     dock's header has the pane-header height (MARK: Chat Header), so the two rules are one line
+     across the seam; a bottom dock's is a 36px strip. */
+  /* Its actions end with their glyphs on the gutter: the padding at the end is the gutter less an
+     icon button's inset. */
+  .pk-dock-header {
+    @apply h-9 gap-1 border-b ps-1.5 pe-[calc(var(--dock-gutter)-var(--spacing)*1.5)] in-data-[side=right]:h-(--pane-header-height) in-data-[side=right]:ps-2;
+  }
+
+  /* A panel's own bar: the same height and rule as the header over it, padded to the gutter.
+     Compact, it is the 36px strip of a bottom dock's header. */
+  .pk-dock-sub-bar {
+    @apply h-(--pane-header-height) gap-1 border-b px-(--dock-gutter) data-[size=sm]:h-9;
+  }
+
+  /* An icon button at either end of a bar (or at either end of a group there) pulls out by its
+     inset, so its glyph, not its box, is on the gutter. icon-sm and icon-xs both inset their
+     glyph by --spacing(1.5). The focus guards an open menu puts beside its button don't count. */
+  .pk-dock-sub-bar > .pk-button-size-icon-sm:nth-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])),
+  .pk-dock-sub-bar > .pk-button-size-icon-xs:nth-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])),
+  .pk-dock-sub-bar > :first-child > .pk-button-size-icon-sm:nth-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])),
+  .pk-dock-sub-bar > :first-child > .pk-button-size-icon-xs:nth-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])) {
+    @apply -ms-1.5;
+  }
+
+  .pk-dock-sub-bar > .pk-button-size-icon-sm:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])),
+  .pk-dock-sub-bar > .pk-button-size-icon-xs:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])),
+  .pk-dock-sub-bar > :last-child > .pk-button-size-icon-sm:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])),
+  .pk-dock-sub-bar > :last-child > .pk-button-size-icon-xs:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])) {
+    @apply -me-1.5;
+  }
+
+  /* The strip fades over 24px at the edge it can scroll toward, at full strength as soon as a
+     tab is hidden there, so no label is cut hard against the actions. */
+  .pk-dock-tab-list {
+    @apply no-scrollbar flex min-w-0 flex-1 items-center overflow-x-auto relative isolate h-full gap-0.5 [--scroll-fade-reveal:--spacing(2)] [--scroll-fade-size:--spacing(6)];
+  }
+
+  /* The active tab's fill is one indicator that slides along the row (lib/indicator.ts). */
+  .pk-dock-tab-indicator {
+    @apply rounded-md bg-accent;
+  }
+
+  .pk-dock-tab-list:not([data-indicator]) > .pk-dock-tab:has([data-active]) {
+    @apply bg-accent;
+  }
+
+  /* No wider than the strip: the only tab of a narrow dock cuts its label and keeps its close button. */
+  .pk-dock-tab {
+    @apply relative flex shrink-0 items-center text-muted-foreground hover:not-has-data-active:bg-muted hover:text-foreground has-data-active:text-foreground max-w-[min(--spacing(48),100%)] rounded-md text-xs;
+    height: var(--bar-control, calc(var(--spacing) * 7));
+  }
+
+  .pk-dock-tab-trigger {
+    @apply flex h-full min-w-0 items-center outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0 gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab][data-closable]]:pe-1;
+  }
+
+  .pk-dock-tab-action {
+    @apply flex shrink-0 items-center justify-center text-muted-foreground hover:bg-foreground/8 hover:text-foreground last:me-1 size-5 rounded-sm transition-colors [&_svg]:size-3.5 data-[slot=dock-tab-close]:[&_svg]:size-3;
+  }
+
+  .pk-dock-actions {
+    @apply gap-0.5;
+  }
+
+  /* It lies over the edge's line and 2px of the page before it, as well as inside the dock: one
+     grabs the line one sees. */
+  .pk-dock-resize-handle {
+    @apply absolute z-20 touch-none in-data-[side=bottom]:inset-x-0 in-data-[side=bottom]:-top-[3px] in-data-[side=bottom]:h-[9px] in-data-[side=right]:inset-y-0 in-data-[side=right]:-start-[3px] in-data-[side=right]:w-[9px] outline-none after:absolute after:transition-colors hover:after:bg-ring/60 data-hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-px in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-px in-data-[side=right]:after:w-0.5 in-[.pk-dock[data-resizing]]:after:bg-ring;
   }
 
   /* MARK: PageHeader */
@@ -4146,6 +4380,7 @@
   .pk-switch:not(.pk-button),
   .pk-table-row:not(.pk-button),
   .pk-table-cell:not(.pk-button),
+  .pk-combobox-chip-remove:not(.pk-button),
   .pk-select-trigger:not(.pk-button),
   .pk-input:not(.pk-button),
   .pk-input-group:not(.pk-button),
@@ -4175,7 +4410,8 @@
   /* The labels over a sliding indicator (a segmented option, a tab, a dock tab) change ink on the
      indicator's own spring, so a label is fully dark as the chip arrives under it, not before. */
   .pk-segmented-item,
-  .pk-tabs-trigger {
+  .pk-tabs-trigger,
+  .pk-dock-tab {
     transition-property: color, background-color, border-color, box-shadow, opacity;
     transition-duration: var(--duration-spring-spatial-fast);
     transition-timing-function: var(--ease-spring-spatial-fast);
@@ -4184,7 +4420,9 @@
   .pk-segmented-item:focus-visible,
   .pk-segmented-item:has(:focus-visible),
   .pk-tabs-trigger:focus-visible,
-  .pk-tabs-trigger:has(:focus-visible) {
+  .pk-tabs-trigger:has(:focus-visible),
+  .pk-dock-tab:focus-visible,
+  .pk-dock-tab:has(:focus-visible) {
     transition-property: color, background-color, opacity;
   }
 
