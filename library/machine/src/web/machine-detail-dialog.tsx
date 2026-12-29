@@ -31,11 +31,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Item,
-  ItemContent,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
   LogFold,
   Section,
   SectionContent,
@@ -46,25 +41,17 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
-  Spinner,
   Status,
   StatusIcon,
-  Stepper,
-  StepperContent,
-  StepperIndicator,
-  StepperItem,
-  StepperTitle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   cn,
   useIsMobile,
-  type StepStatus,
 } from "@prismshadow/penguin-kit";
 import {
   CircleAlertIcon,
   EllipsisIcon,
-  MinusIcon,
   RotateCcwIcon,
   TriangleAlertIcon,
   XIcon,
@@ -81,7 +68,6 @@ import {
   MENU_KEY,
   S,
   toldNode,
-  type Tone,
 } from "@prismshadow/penguin-web/internal";
 import {
   machineConfigSyncFailure,
@@ -97,17 +83,15 @@ import {
   machineToolbar,
   reconnectView,
   skippedItems,
-  type CheckLine,
   type ConfigSyncView,
   type Fact,
-  type JobStep,
-  type StepState,
   type ToolbarItem,
   type ToolbarVerb,
 } from "./machine-detail-view";
 
 import { outOfDate, readMachine, socketReading } from "./machines-view";
 import { MachineStatus, machineName, retryStatus } from "./machine-card";
+import { CheckList, JobSteps, TONE_INK } from "./machine-steps";
 import { RetryRow } from "./retry-row";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
@@ -139,16 +123,6 @@ const MENU_VERBS: ReadonlyMap<ToolbarVerb, string> = new Map([
   ["reinstall", MENU_KEY.reload],
   ["uninstall", MENU_KEY.remove],
 ]);
-
-/** A tone's ink on the kit's tokens, for a mark beside words that say the same. */
-export const TONE_INK: Record<Tone, string> = {
-  busy: "text-muted-foreground",
-  attention: "text-warning-mark",
-  success: "text-success",
-  link: "text-info",
-  danger: "text-destructive",
-  muted: "text-muted-foreground",
-};
 
 export interface MachineDetailBodyProps {
   machine: MachineInfo;
@@ -239,64 +213,6 @@ function FactRow({ fact, after }: { fact: Fact; after?: ReactNode }) {
         )}
       </DescriptionListDetails>
     </DescriptionListItem>
-  );
-}
-
-/** How the kit's stepper marks each step of the job. */
-const STEP_STATUS: Record<StepState, StepStatus> = {
-  done: "complete",
-  current: "current",
-  failed: "error",
-  pending: "upcoming",
-};
-
-/** The job's steps, each marked done, current, failed or to come. */
-export function JobSteps({ steps }: { steps: readonly JobStep[] }) {
-  return (
-    <Stepper orientation="vertical">
-      {steps.map((step) => (
-        <StepperItem
-          key={step.phase}
-          status={STEP_STATUS[step.state]}
-          data-step={step.phase}
-          data-state={step.state}
-        >
-          <StepperIndicator>{step.state === "current" ? <Spinner /> : undefined}</StepperIndicator>
-          <StepperContent>
-            <StepperTitle>{step.name}</StepperTitle>
-          </StepperContent>
-        </StepperItem>
-      ))}
-    </Stepper>
-  );
-}
-
-/** What a connection check found: a row per check, with ssh's own words under its sentence. */
-function CheckList({ lines, alias }: { lines: readonly CheckLine[]; alias: string }) {
-  return (
-    <ItemGroup flush data-diagnosis={alias}>
-      {lines.map((line) => {
-        const Icon = line.glyph ?? MinusIcon;
-        return (
-          <Item key={line.id} size="xs" data-check={line.id} data-state={line.state}>
-            <ItemMedia variant="icon" className={TONE_INK[line.tone]}>
-              <Icon aria-hidden="true" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle className={cn(line.state === "skip" && "text-muted-foreground")}>
-                {line.text}
-              </ItemTitle>
-              {/* Not ItemDescription: it puts its words on a native title, a second hint. */}
-              {line.detail !== null && (
-                <span className="text-xs whitespace-pre-line text-muted-foreground">
-                  {line.detail}
-                </span>
-              )}
-            </ItemContent>
-          </Item>
-        );
-      })}
-    </ItemGroup>
   );
 }
 
