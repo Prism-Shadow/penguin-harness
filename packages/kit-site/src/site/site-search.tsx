@@ -20,8 +20,8 @@ const OTHER = "~"
 /**
  * The search menu's ranking. Items match on their names (keywords, both languages), never on the
  * value, which is only an id: a fuzzy match over "pattern …" let "area" find every pattern. Every
- * word typed must appear in a name; a name that starts with the query ranks first, then a word
- * that starts with it, then any other place. Below them are the other words a page is found by
+ * word typed must appear in a name; the name itself ranks first, then one whose first
+ * word it is, one that starts with it, a word that starts with it, any other place. Below them are the other words a page is found by
  * (search-words.ts), the first ones first.
  */
 function searchScore(_value: string, search: string, keywords?: string[]) {
@@ -31,6 +31,7 @@ function searchScore(_value: string, search: string, keywords?: string[]) {
   const words = q.split(/\s+/)
   const names = all.filter((k) => !k.startsWith(OTHER))
   if (names.includes(q)) return 2
+  if (names.some((n) => n.startsWith(`${q} `))) return 1.5
   const exact = all.slice(names.length).indexOf(OTHER + q)
   if (exact >= 0) return 1.2 + 0.2 / (1 + exact)
   if (!words.every((w) => names.join(" ").includes(w))) {
