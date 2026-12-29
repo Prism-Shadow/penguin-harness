@@ -66,12 +66,12 @@ import {
   Chevron,
   Fold,
   ICON_SIZE,
-  InfoPopover,
   Pill,
   RuledSection,
   Skeleton,
   Text,
 } from "@prismshadow/penguin-ui";
+import { InfoPopover } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   openHistoryStream,
@@ -931,16 +931,14 @@ function RoundRow({
               (timeline.segments.length > 0 ||
                 timeline.spans.length > 0 ||
                 timeline.otherSpans.length > 0) && (
-                <div>
-                  <Text
-                    variant="eyebrow"
-                    as="p"
-                    className="mb-1.5 flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    {S.traces.timeline}
-                    <InfoPopover label={S.traces.timeline}>{S.traces.linkHint}</InfoPopover>
-                  </Text>
+                <div className="style-penguin">
                   <TimelineChart
+                    heading={
+                      <p className="flex items-center gap-1.5 text-sm font-medium">
+                        {S.traces.timeline}
+                        <InfoPopover subject={S.traces.timeline}>{S.traces.linkHint}</InfoPopover>
+                      </p>
+                    }
                     segments={timeline.segments}
                     toolSpans={timeline.spans}
                     otherSpans={timeline.otherSpans}

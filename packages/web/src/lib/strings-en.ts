@@ -4875,6 +4875,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: (rule: string) => `Confirmation required by command-policy rule ${rule}`,
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "Approved",
+    denied: "Denied",
+    deniedByRule: "Denied by a rule",
     decisionAllow: "Approved",
     decisionDeny: "Denied",
     decisionManual: "manual",
@@ -5392,6 +5396,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workRetryStep: (n: number) => `Retry #${n}`,
     workElapsed: "Activity time",
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "Failed",
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyReply: "Copy reply",
@@ -6286,15 +6292,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
   traces: {
     timeline: "Execution timeline",
     laneLLM: "Model",
-    kindThinking: "thinking",
-    kindModelReply: "model reply",
-    kindToolGen: "tool call gen",
-    legendToolExec: "tool exec",
+    kindThinking: "Thinking",
+    kindModelReply: "Model reply",
+    kindToolGen: "Tool call generation",
+    legendToolExec: "Tool execution",
     legendOther: "Other",
     toolParams: "Parameter schema",
     /** Spoken form of the red "*" in the schema table, where no control carries `aria-required`. */
     requiredParam: "required",
-    legendApprovalWait: "approval wait",
+    legendApprovalWait: "Approval wait",
     task: (n: number) => `Turn ${n}`,
     globalSummary: "Overall",
     tasksLabel: "Turns",
@@ -6304,11 +6310,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Spoken by an open round's placeholder while its messages are being read. */
     roundLoading: "Reading this turn's messages",
     zoom: "Zoom",
-    zoomReset: "Double-click to reset zoom",
+    zoomReset: "Fit the whole turn",
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
-    linkHint:
-      "Hover a timeline segment or event row to cross-highlight, click a segment to jump to its message; legend highlights its kind; drag the bar below to pan/zoom",
+    linkHint: "Drag across the time axis to zoom in; click a segment to go to its step.",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace files",
     fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),
