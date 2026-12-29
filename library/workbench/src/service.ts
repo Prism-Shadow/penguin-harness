@@ -126,7 +126,7 @@ import {
 import { migrateWorkbenches, realpathInTurn, serializeAgentWorkbenches } from "./migrate.js";
 import { WorkbenchSubscriptions } from "./subscribe.js";
 import { BUILD_DIR, pruneBuilds, readLoadStatus, writeLoadStatus } from "./compile.js";
-import { WorkbenchBuilds, type Build } from "./builds.js";
+import { WorkbenchBuilds, packingFromEnv, type Build } from "./builds.js";
 import { normalizeLegacyWorkbenchManifest } from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
@@ -427,6 +427,7 @@ export class WorkbenchService implements Workbenches {
     web: () => this.webFiles(),
     now: () => this.clock.now(),
     log: (line) => this.log.warn(line),
+    packing: packingFromEnv(process.env),
   });
   /** Loaded revisions whose version commit has not yet succeeded (e.g. engine started later). */
   private readonly unrecorded = new Map<string, { revision: string; by?: VersionAuthor }>();
@@ -1017,14 +1018,29 @@ export class WorkbenchService implements Workbenches {
 
   /** What the first of these to be opened would wait for, started while the viewer looks at them. */
   expectOpening(projectId: string, apps: readonly AppCenterShortcut[]): void {
-    // This server has loaded one already, so what it takes is built or known not to build.
-    if (apps.some((app) => this.loaded.has(key(projectId, app.agentId, app.workbenchId)))) return;
+    // This server has loaded one already that did not come with the app, so what it takes is built
+    // or known not to build.
+    const loaded = apps.flatMap(
+      (app) => this.loaded.get(key(projectId, app.agentId, app.workbenchId)) ?? [],
+    );
+    if (loaded.some((app) => !this.builds.cameWithTheApp(app.folder.revision))) return;
     void this.builds.warm(
       apps.map((app) => ({
         agentDir: agentDir(this.paths.root, projectId, app.agentId),
         id: app.workbenchId,
+        dir: path.join(workbenchesDir(this.paths.root, projectId, app.agentId), app.workbenchId),
       })),
     );
+  }
+
+  /** After an app that needed no compiler: the next one opened may. */
+  private async expectAnother(projectId: string): Promise<void> {
+    try {
+      const apps = await this.appCenter(projectId);
+      if (!this.disposed) this.expectOpening(projectId, apps);
+    } catch {
+      // Opening it starts the compiler.
+    }
   }
 
   async appCenterIcon(
@@ -1753,6 +1769,7 @@ export class WorkbenchService implements Workbenches {
       tabs: next.tabs.map((tab) => tab.key),
       hints: hintsOf(next),
     });
+    if (this.builds.cameWithTheApp(folder.revision)) void this.expectAnother(projectId);
     pruneBuilds(folder.dir, folder.revision);
     if (folder.refused.length > 0) {
       this.log.warn(
