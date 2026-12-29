@@ -12,8 +12,7 @@ import type { StreamModel } from "@prismshadow/penguin-web/internal";
 import { useOutlineRailFit } from "../conversation-outline";
 import { buildInputHistory } from "../input-history";
 import { buildOutline } from "../outline-model";
-import { useMemoryListing } from "../use-memory-listing";
-import { deletedChangeKeys } from "../memory-nav";
+import { useDeletedMemories, useMemoryListing } from "../use-memory-listing";
 import { isPanelOpen, panelDock } from "../../dock";
 import { useReturnedMessages } from "../use-returned-messages";
 import { useSessionDraft } from "../use-session-draft";
@@ -276,15 +275,11 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     sessionMemoryChanges,
     sessionId,
   );
-  // Changed files the loaded listing no longer carries: the card drops those rows
-  // (undefined while the listing hasn't loaded — "unknown" must not read as "deleted").
-  const deletedMemoryKeys = useMemo(
-    () =>
-      deletedChangeKeys(
-        memoryListing.settled ? memoryListing.scopes : null,
-        sessionMemoryChanges,
-      ) ?? undefined,
-    [memoryListing.settled, memoryListing.scopes, sessionMemoryChanges],
+  const deletedMemoryKeys = useDeletedMemories(
+    memoryListing,
+    sessionMemoryChanges,
+    scope.uiScopeKey,
+    sessionId,
   );
   // The message stream's scroll container, exposed by MessageStream for the outline's
   // jump/scrollspy (anchors are queried inside it, never document-wide).

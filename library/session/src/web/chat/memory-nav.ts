@@ -9,8 +9,10 @@
  * that memory's detail; entering through the panel toggle (or any entry without a target) lands
  * on the list. Back always returns to the list.
  */
+import { memorySentence } from "@prismshadow/penguin-library-agent/web/agents/memory-text";
 import type {
   SessionMemoryScope,
+  MemoryFileInfo,
   MemoryFolderFile,
 } from "@prismshadow/penguin-library-agent/types";
 import { isFolderFilePath, memoryRowKey } from "@prismshadow/penguin-web/internal";
@@ -29,9 +31,16 @@ export function memoryNavForRequest(
   return request?.target != null ? { kind: "detail", target: request.target } : { kind: "list" };
 }
 
-/** The detail view's back button: always the list. */
-export function memoryNavBack(): MemoryNavMode {
-  return { kind: "list" };
+/** The detail view's back button: a kept file goes back to the memory that keeps it, all else to the list. */
+export function memoryNavBack(
+  mode?: MemoryNavMode,
+  groups?: readonly MemoryListGroup[],
+): MemoryNavMode {
+  if (mode?.kind !== "detail" || !isFolderFilePath(mode.target.file)) return { kind: "list" };
+  const topic = { ...mode.target, file: `${mode.target.file.split("/")[0]}.md` };
+  const key = memoryRowKey(topic);
+  const listed = groups?.some((g) => g.rows.some((r) => memoryRowKey(r.target) === key));
+  return listed ? { kind: "detail", target: topic } : { kind: "list" };
 }
 
 export type ScopeFiles = SessionMemoryScope;
@@ -41,9 +50,10 @@ export interface MemoryListRow {
   target: MemoryLocateTarget;
   /** `topic` — a Markdown fact; `file` — a file kept in a folder, shown by its path. */
   kind: "topic" | "file";
-  /** A topic's listing title (frontmatter `name`); a kept file's path; the file path while the listing hasn't loaded. */
+  /** The sentence a topic goes by (its description, its name without one); a kept file's path; the file path while the listing hasn't loaded. */
   title: string;
-  description?: string;
+  /** The topic as listed, for its page and its actions; absent on a file row and while the listing hasn't loaded. */
+  memory?: MemoryFileInfo;
   /** Frontmatter `updated_at` verbatim / file mtime (ISO); both absent on change-derived rows. */
   updatedAt?: string;
   modifiedAt?: string;
@@ -125,14 +135,16 @@ export function buildMemoryList(
       rows: [],
       orphanRows: [],
     };
-    for (const f of files) {
+    // The newest first: a row shows its sentence and its date, and no file name to go by.
+    const dated = (f: MemoryFileInfo): string => f.updatedAt ?? f.modifiedAt;
+    for (const f of [...files].sort((a, b) => dated(b).localeCompare(dated(a)))) {
       const target = targetOf(group, f.name);
       const changed = changedByKey.get(memoryRowKey(target));
       group.rows.push({
         target,
         kind: "topic",
-        title: f.title,
-        ...(f.description !== "" ? { description: f.description } : {}),
+        title: memorySentence(f),
+        memory: f,
         ...(f.updatedAt !== undefined ? { updatedAt: f.updatedAt } : {}),
         modifiedAt: f.modifiedAt,
         ...(changed !== undefined ? { changed } : {}),

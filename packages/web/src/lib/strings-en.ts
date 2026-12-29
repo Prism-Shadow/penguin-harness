@@ -3916,7 +3916,7 @@ export const en: Strings = {
     /** The delete confirmation's line on what is lost. */
     deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
     /** The panel's body on the draft page, where no Session exists yet. */
-    panelDraftEmpty: "Send the first message, then schedule tasks for this conversation",
+    panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "More actions",
     /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
@@ -6112,9 +6112,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The memory-change card header's text action: opens the Memory panel on its list (a visible label rather than a second brain glyph beside the card's own). */
     memoryOpenList: "Open memory list",
     memoryBack: "Back to the list",
-    memoryEmptyAll: "No memory yet — say “remember …” in a chat to have the agent save one",
+    memoryBackToTopic: "Back to the memory",
+    memoryEmptyAll: "No memories yet",
+    memoryEmptyHow: "Say “remember …” in a chat and the Agent saves it",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
-    openAgentMemory: "Manage in agent settings",
+    openAgentMemory: "Manage in Agent settings",
     memoryShowMore: (n: number) => `Show ${n} more`,
     /** Sidebar group pagination (#139): the pager's step buttons and the "2/5" readout's accessible name. */
     prevGroupPage: "Previous groups",
