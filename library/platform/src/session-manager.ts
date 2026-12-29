@@ -5656,7 +5656,7 @@ export class SessionsModule {
     const openAgent = async (
       projectId: string,
       agentId: string,
-      onProjectConfig?: (config: ProjectConfig) => void,
+      onConfig?: (config: ProjectConfig) => void,
     ): Promise<AgentSessions> => {
       const dir = resolveAgentDir(projectId, agentId);
       await ensureDataRootLayout(config.root);
@@ -5666,7 +5666,7 @@ export class SessionsModule {
             throw err instanceof ProjectConfigSyntaxError ? unreadableConfig(err) : err;
           });
           manager.noticeModelConfigSnapshot(projectId, cfg);
-          onProjectConfig?.(cfg);
+          onConfig?.(cfg);
           return cfg;
         },
         // COMPAT (remove `root` at 0.3.0): kept only for core Agent's residual legacy helpers
@@ -5720,6 +5720,7 @@ export class SessionsModule {
       openAgent,
       sessions: sessionsRepo,
       manager,
+      projectConfig,
       sources,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
@@ -5753,6 +5754,7 @@ export class SessionsModule {
         ).approvalMode,
       sandboxEnforceable: (policy) => enforceable(policy, sandbox.backends()),
     });
+    this.traces.importedApproval = (projectId) => sessionService.tracedApproval(projectId);
     this.manager = manager;
     this.sessionService = sessionService;
     this.env = env;

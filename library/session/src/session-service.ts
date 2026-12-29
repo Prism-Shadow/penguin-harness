@@ -1,6 +1,6 @@
 /**
  * Session index service. Moved from the server's services (services+http+cli restack S14) — it
- * speaks library vocabulary and the structural ports (SessionRuntimes); the
+ * speaks library vocabulary and the structural ports (SessionRuntimes, SessionDefaultModel); the
  * server keeps the assembly.
  *
  * Lists are served from the DB index alone — no Trace directory scanning in steady state
@@ -50,7 +50,12 @@ import type {
   ShownPermission,
   UnavailableSandboxBackend,
 } from "./session.js";
-import type { SessionRuntimes, SessionServiceEvent } from "./ports.js";
+import type {
+  SessionChatDefaults,
+  SessionDefaultModel,
+  SessionRuntimes,
+  SessionServiceEvent,
+} from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import {
   listCategory,
@@ -239,15 +244,17 @@ export interface SessionServiceDeps {
   root: string;
   sessions: SessionIndex;
   /**
-   * Opens an existing Agent via the host-bound `AgentOpener` plugin capability. `onProjectConfig`
-   * hears the Project config that each operation on the Agent reads.
+   * Opens an existing Agent via the host-bound `AgentOpener` plugin capability. `onConfig` is told
+   * the Project config that core's one read of it brings, before the Session is there.
    */
   openAgent: (
     projectId: string,
     agentId: string,
-    onProjectConfig?: (config: ProjectConfig) => void,
+    onConfig?: (config: Pick<ProjectConfig, "default_chat">) => void,
   ) => Promise<SessionCreator>;
   manager: SessionRuntimes;
+  /** What a Project pins for its new chats. The default model is core's to resolve, on its one read of the config. */
+  projectConfig: SessionChatDefaults & Partial<SessionDefaultModel>;
   /** In-process origin registry derived from session_meta (the DB stores no source column). */
   sources: SessionOrigins;
   /** Trace-file index: discovery / adoption / stats serve from it (mtime-gated reconciler; no per-request walks). */
@@ -351,23 +358,32 @@ export class SessionService {
    * The approval mode a Session created without one starts with: the one its Project pins for new
    * chats, else the default preset's, else `allow-all`. The pin is read here, not only by the page
    * that prefills from it, so a caller that never learned of it (a page whose read failed, the CLI
-   * without `--approve`) cannot start a Session looser than the Project asks. `config` is the
-   * Project config the Session was created from: one that cannot be read creates no Session, since
-   * what it pins is unknown, not absent.
+   * without `--approve`) cannot start a Session looser than the Project asks. A Project whose
+   * config cannot be read creates no Session: what it pins is unknown, not absent.
    *
    * An organization's Session keeps `allow-all`: its runtime names the mode it wants, and nobody
    * is there to answer an ask a pin or a preset might bring. The other unattended creators — a
    * scheduled run, a workbench — pass `allow-all` themselves (scheduler.ts, workbenches/service.ts).
    */
-  private startApproval(
-    args: { approvalMode?: ApprovalMode; client?: string },
-    config: ProjectConfig | undefined,
-  ): ApprovalMode {
+  private async startApproval(
+    args: { projectId: string; approvalMode?: ApprovalMode; client?: string },
+    config?: Pick<ProjectConfig, "default_chat">,
+  ): Promise<ApprovalMode> {
     if (args.approvalMode !== undefined) return args.approvalMode;
     if (args.client === "org") return "allow-all";
-    if (config === undefined) throw new Error("The Agent was opened without its Project's config.");
-    const pinned = config.default_chat?.approval_mode;
+    const pinned = config
+      ? config.default_chat?.approval_mode
+      : (await this.deps.projectConfig.getChatDefaults(args.projectId)).approvalMode;
     return pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+  }
+
+  /**
+   * The mode of a Session that comes from its Trace, adopted or imported: the one a new Session of
+   * the Project starts with, since a Trace does not record the one it ran under. A Project whose
+   * config cannot be read may ask for any mode: the Session asks.
+   */
+  tracedApproval(projectId: string): Promise<ApprovalMode> {
+    return this.startApproval({ projectId }).catch(() => "always-ask" as const);
   }
 
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */
@@ -912,8 +928,9 @@ export class SessionService {
     // Opening the Agent never initializes a missing Agent as a side effect, and
     // `agent.createSession` reads ProjectConfig once to resolve the default model (when omitted),
     // validate the entry, record model-config changes, and build runtime policy.
-    // The approval mode comes from that same read.
-    let config: ProjectConfig | undefined;
+    // The pinned approval mode comes from that same read, and a config that cannot be read creates
+    // no Session.
+    let config: Pick<ProjectConfig, "default_chat"> | undefined;
     let agent;
     try {
       agent = await this.deps.openAgent(args.projectId, args.agentId, (read) => {
@@ -965,7 +982,7 @@ export class SessionService {
       );
     }
     const approvalMode = stricterApproval(
-      this.startApproval(args, config),
+      await this.startApproval(args, config),
       args.noLooserThan?.approvalMode,
     );
     // The source is read from the just-created core Session's session_meta (the single
@@ -1081,6 +1098,7 @@ export class SessionService {
   async adoptUnmanagedTraceSessions(): Promise<number> {
     let adopted = 0;
     for (const { id: projectId } of await listProjectDirs(this.deps.root)) {
+      let approval: Promise<ApprovalMode> | undefined;
       const agentIds = await listChildDirs(agentsDir(this.deps.root, projectId));
       for (const agentId of agentIds) {
         // A dot-directory (`.deleting/`, where a deleted Agent's files wait) is never an Agent.
@@ -1090,7 +1108,9 @@ export class SessionService {
         );
         for (const sessionId of await this.discoverTraces(projectId, agentId)) {
           if (known.has(sessionId)) continue;
-          if (this.adoptTraceSession(projectId, agentId, sessionId) !== null) adopted += 1;
+          approval ??= this.tracedApproval(projectId);
+          if (this.adoptTraceSession(projectId, agentId, sessionId, await approval) !== null)
+            adopted += 1;
         }
       }
     }
@@ -1100,12 +1120,14 @@ export class SessionService {
   /**
    * Adopts a Session that exists only in the Trace directory, from the index's
    * registration-time facts (the reconciler head-read the earliest shard's session_meta
-   * once when the file first appeared — adoption itself reads no file).
+   * once when the file first appeared — adoption itself reads no file). `approvalMode` is the
+   * Project's (tracedApproval).
    */
   private adoptTraceSession(
     projectId: string,
     agentId: string,
     sessionId: string,
+    approvalMode: ApprovalMode,
   ): SessionRow | null {
     const facts = this.deps.traceStore.getSession(sessionId);
     if (!facts?.metaRead) return null; // Corrupt/unreadable head: skip (does not block the list; retried by a later reconcile)
@@ -1125,8 +1147,14 @@ export class SessionService {
       provider: facts.provider,
       modelId: facts.modelId,
       workspace: facts.workspace,
-      // The approval mode for an unmanaged Session (started via the CLI) isn't in the Trace, so it's backfilled with the default value.
-      approvalMode: "allow-all",
+      // A subagent's has no mode of its own: it runs under its parent's (SessionRow.approvalMode).
+      // An organization's asks until its runtime names it as its own, and gives it its mode.
+      approvalMode:
+        facts.source === "subagent"
+          ? "allow-all"
+          : facts.source === "company"
+            ? "always-ask"
+            : approvalMode,
       title: null,
       // Adopted = a Trace this server never created, i.e. a legacy CLI-direct run: the
       // row keeps that provenance, and lists serve it like any other.

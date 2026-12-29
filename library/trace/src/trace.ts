@@ -105,7 +105,7 @@ import type { ElidedBody } from "@prismshadow/penguin-core/interfaces";
 
 import { Interface } from "@prismshadow/penguin-core/kernel";
 
-import type { SessionStatus } from "@prismshadow/penguin-library-session";
+import type { ApprovalMode, SessionStatus } from "@prismshadow/penguin-library-session";
 import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 
@@ -372,6 +372,12 @@ export interface UnsettledSubagent extends SubagentRoundOutcome {
 @Interface()
 export abstract class Traces {
   abstract observeShardRead?: ((path: string, bytes: number) => void) | undefined;
+  /**
+   * The approval mode an imported Session starts on in this Project. The session runtime binds it
+   * (SessionService.tracedApproval), since it is assembled on top of this service; without it an
+   * imported Session asks.
+   */
+  abstract importedApproval?: ((projectId: string) => Promise<ApprovalMode>) | undefined;
   abstract spawnerOf(
     child: { sessionId: string; createdAt: string },
     candidates: readonly SpawnerCandidate[],

@@ -17,16 +17,23 @@
  *   is there to answer. (A workbench's, the Agent API's and a plugin's task are the same, over
  *   their own real paths: workbenches.test.ts, amsp-routes.test.ts, agent-tasks.test.ts.)
  * - Given a Project config that cannot be read, a create naming no mode is refused and leaves no
- *   Session, rather than starting one without the pin.
+ *   Session, rather than starting one without the pin. The pin comes from the one read of the
+ *   config that core makes for the Session, so there is no second read that could fail alone.
+ * - Given a Trace this server has no Session for, the Session adopted from it takes the pin, and so
+ *   does one a person imports; one of a Project whose config cannot be read asks, and so does an
+ *   organization's, until its runtime gives it the organization's mode
+ *   (organizations-routes.test.ts).
  *
  * One app for the file; every case works in a Project of its own.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { projectConfigPath } from "@prismshadow/penguin-core";
+import { projectConfigPath, sessionMeta } from "@prismshadow/penguin-core";
+import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectCreateResponse, SessionCreateResponse } from "../src/api/types.js";
-import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
+import { uniqueSessionId } from "./fixtures/session.js";
+import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const MODEL = { provider: "anthropic", modelId: "claude-sonnet-4-6" };
@@ -206,5 +213,64 @@ describe("a Project's pinned approval mode", () => {
     expect(rows()).toEqual([]);
     await fs.writeFile(file, written, "utf8");
     expect(await storedMode(MODEL)).toBe("always-ask");
+  });
+
+  it("comes from the config that core reads for the Session, so no read of its own can fail", async () => {
+    await pin("always-ask");
+    const asked = vi.spyOn(t.deps.projectConfigService, "getChatDefaults");
+    asked.mockRejectedValue(new Error());
+    expect(await storedMode(MODEL)).toBe("always-ask");
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
+  /** The head of the Trace of a Session no server knows. */
+  const head = (sessionId: string, source: SessionMetaPayload["source"]) =>
+    sessionMeta({
+      session_id: sessionId,
+      model_id: MODEL.modelId,
+      provider: MODEL.provider,
+      model_context_window: 1000,
+      system_prompt: "",
+      agent_state: "/a",
+      workspace: "/w",
+      source,
+    });
+  /** Leaves such a Trace on disk, and has the startup sweep adopt it. */
+  const adopt = async (source: SessionMetaPayload["source"]) => {
+    const sessionId = uniqueSessionId();
+    await writeTraceFile(t.root, projectId, "default_agent", sessionId.slice(8, 18), sessionId, 1, [
+      head(sessionId, source),
+    ]);
+    expect(await t.deps.sessionService.adoptUnmanagedTraceSessions()).toBe(1);
+    return t.deps.sessionsRepo.findById(sessionId)?.approvalMode;
+  };
+
+  /** Has the owner upload such a Trace. */
+  const importTrace = async () => {
+    const sessionId = uniqueSessionId();
+    const content = Buffer.from(`${JSON.stringify(head(sessionId, "user"))}\n`).toString("base64");
+    const res = await owner.post(`${agentUrl()}/traces/import`, { dataBase64: content });
+    expect(res.status).toBe(200);
+    return t.deps.sessionsRepo.findById(sessionId)?.approvalMode;
+  };
+
+  it("reaches a Session adopted from its Trace, and one from an imported Trace", async () => {
+    expect(await adopt("user")).toBe("allow-all");
+    expect(await importTrace()).toBe("allow-all");
+    await pin("read-only");
+    expect(await adopt("user")).toBe("read-only");
+    expect(await importTrace()).toBe("read-only");
+  });
+
+  it("is unknown while the Project's config cannot be read: both ask", async () => {
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    await fs.appendFile(file, "\n[default_chat\n");
+    expect(await adopt("user")).toBe("always-ask");
+    expect(await importTrace()).toBe("always-ask");
+  });
+
+  it("is not an organization's: its adopted Session asks", async () => {
+    expect(await adopt("company")).toBe("always-ask");
   });
 });
