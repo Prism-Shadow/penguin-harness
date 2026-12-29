@@ -87,8 +87,7 @@ describe("the kind sub-pages of the Plugins tab", () => {
       at: `${PAGE}?tab=hooks`,
       ready: () => hasButton(MORE("charts")),
     });
-    const selected = document.querySelector('[role="tab"][aria-selected="true"]');
-    expect(selected?.textContent).toBe(en.agent.tabPlugins);
+    expect(document.querySelector("h1")?.textContent).toBe(en.agent.tabPlugins);
     expect(subPageButton(en.agentPlugins.subPages.hooks).getAttribute("aria-checked")).toBe("true");
     expect(markOf(rowOf("charts"))).not.toBeNull();
     expect(switchNamed(en.hooks.injection.enable)).toBeDefined();

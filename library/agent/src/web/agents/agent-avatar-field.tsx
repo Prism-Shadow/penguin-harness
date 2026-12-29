@@ -1,36 +1,15 @@
 /**
- * An Agent's own picture, changed in its Overview tab the way a person changes theirs: a field
- * above the name holding the avatar's preview and the profile row's two controls (the shared
- * AvatarPicker), in its order — Change avatar opens the crop dialog and the crop is saved on
- * confirm; Restore default asks first, since it deletes the picture. A machine's Agent is written
- * through that machine.
- *
- * The field sits in the tab's form but outside its draft. A picture is direct manipulation, with
- * nothing to review before committing, so it is written the moment the crop is confirmed, while
- * the name and description beside it wait for the tab's Save. A write here therefore leaves the
- * form's typed text, its Save and Reset, and the leave guard exactly as they were.
- *
- * Every surface shows what is stored: a write that lands has the Agent list the picture is looked
- * up in (lib/agent-avatar.ts) read again — this server's, or the machine's — so the preview, the
- * page's header, the Agents list and every row that draws the Agent change together. A write
- * that fails says why in a toast and leaves the picture as it was.
+ * An Agent's own picture in its profile dialog. It is written as the crop is confirmed, not with
+ * the form's Save, so the text typed beside it stays as it is. After a write the Agents list is
+ * read again, which every place that draws the picture looks it up in.
  */
 import { useState } from "react";
 
-import {
-  AgentAvatar,
-  FieldLegend,
-  USER_AVATAR_SIZE,
-  toastError,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { AgentAvatar, FieldLegend, FieldSet, toast } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AvatarPicker, S, toastApiError } from "@prismshadow/penguin-web/internal";
-/**
- * The avatar's edge, in the field and in the page's header: the profile row's preview, for the
- * same reason — the avatar is the subject of what stands beside it, one step above it, not a hero.
- */
-export const AGENT_AVATAR_PREVIEW_PX = USER_AVATAR_SIZE.preview;
+/** In the field and in the page's header. */
+export const AGENT_AVATAR_PREVIEW_SIZE = "lg" as const;
 
 export function AgentAvatarField({
   projectId,
@@ -66,35 +45,28 @@ export function AgentAvatarField({
       toastApiError(e);
       return;
     }
-    toastSuccess(S.common.saved);
+    toast.success(S.common.saved);
     await onChanged();
   };
 
   return (
     // A fieldset names the group for assistive technology, so the preview and both controls are
-    // read as the avatar's. The row wraps where a phone-width column cannot hold it, and a button
-    // keeps its label whole rather than shrink (the picker's buttons carry `shrink-0`).
-    <fieldset className="min-w-0">
-      <FieldLegend>{S.profile.avatar}</FieldLegend>
-      <div className="flex flex-wrap items-center gap-3">
-        <AgentAvatar
-          id={agentId}
-          size={AGENT_AVATAR_PREVIEW_PX}
-          src={picture}
-          className="shrink-0"
+    // read as the avatar's. The picker's buttons wrap within their own group beside the preview
+    // where a phone-width column cannot hold them on one line, each keeping its label whole.
+    <FieldSet className="min-w-0 gap-2">
+      <FieldLegend variant="label">{S.profile.avatar}</FieldLegend>
+      <div className="flex items-center gap-3">
+        <AgentAvatar id={agentId} size={AGENT_AVATAR_PREVIEW_SIZE} src={picture} />
+        <AvatarPicker
+          hasPicture={picture !== undefined}
+          busy={busy}
+          run={run}
+          save={save}
+          onError={(message) => {
+            if (message !== null) toast.error(message);
+          }}
         />
-        <div className="flex flex-wrap items-center gap-2">
-          <AvatarPicker
-            hasPicture={picture !== undefined}
-            busy={busy}
-            run={run}
-            save={save}
-            onError={(message) => {
-              if (message !== null) toastError(message);
-            }}
-          />
-        </div>
       </div>
-    </fieldset>
+    </FieldSet>
   );
 }

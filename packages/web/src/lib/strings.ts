@@ -1588,8 +1588,6 @@ export const zh = {
       "关闭后，这个 Agent 的所有工作台都会停用：对话页和应用中心不再显示它们，页面也打不开。每个工作台的开关、数据和历史版本都会保留，重新打开即恢复原样。",
     /** One workbench's own switch (its accessible name). */
     enableOne: (name: string) => `启用 ${name}`,
-    /** The word beside a workbench's own switch, which flips it too. */
-    enableLabel: "启用",
     /** Why a workbench's switch is greyed: the Agent-wide one is off. */
     offByAll: "「启用工作台」已关闭，先打开它",
     /** The full-page route of a switched-off workbench. */
@@ -2087,11 +2085,6 @@ export const zh = {
     /** The Agents page's notice: how many of this server's Agents are behind. */
     agentsOutdated: (n: number): string => `${n} 个 Agent 的默认配置有新版本`,
     agentsUpdate: "更新",
-
-    // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
-
-    /** The notice line on the trails whose objects are upgraded in place (Agents, Plugins). */
-    changesUpgradable: (updated: number): string => `检测到变更：${updated} 个可升级`,
     /** Updates every object the notice counts, behind the page's own confirmation. */
     updateNow: "现在升级",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
@@ -2611,8 +2604,6 @@ export const zh = {
       AgentAuthor,
       string
     >,
-    authorInfo:
-      "这个 Agent 是怎么来的：用户手动创建、智能体在对话中创建，或在公司模式中创建。智能体列表可以按它分组。",
     create: "创建 Agent",
     createTitle: "创建 Agent",
     id: "Agent id",
@@ -2713,6 +2704,9 @@ export const zh = {
     activity: (days: number): string => `近 ${days} 天 Session 活跃度`,
     settings: "Agent 设置",
     backToList: "返回 Agents",
+    /** The settings page of an Agent it could not read: the title over the failure. */
+    notFoundTitle: "找不到这个 Agent",
+    openFailedTitle: "无法打开这个 Agent",
     tabOverview: "概览",
     tabPrompt: "指令",
     tabMemory: "记忆",
@@ -2721,17 +2715,17 @@ export const zh = {
     tabPlugins: "插件",
     tabVault: "密钥",
     tabSchedules: "定时任务",
+    /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
+    scheduleSwitch: (name: string): string => `按计划运行 ${name}`,
     tabApi: "API",
     stateDir: "State 路径",
-    copyStateDir: "复制 State 路径",
     agentsMd: "AGENTS.md",
     systemPrompt: "系统提示词",
-    placeholdersTitle: "可用占位符（点击插入）",
     insertPlaceholder: "插入到系统提示词光标处",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} 等) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "注入 AGENTS.md 内容"],
-      ["{{VAULT}}", "注入保险柜区块（vault.prompt，含键名清单）；开关关闭时为空"],
+      ["{{VAULT}}", "注入密钥区块（vault.prompt，含键名清单）；开关关闭时为空"],
       ["{{SKILLS}}", "注入技能区块（skills.prompt，含已安装技能元数据）；开关关闭时为空"],
       [
         "{{MEMORY}}",
@@ -2773,40 +2767,33 @@ export const zh = {
     ] as ReadonlyArray<readonly [string, string]>,
     compactionPrompt: "摘要提示词",
     maxRounds: "最多工具轮数",
-    maxRoundsInfo:
-      "生成摘要时，模型在给出摘要之前最多可用几轮工具调用（例如写交接文件）；用尽仍没有摘要，下一个上下文以交接说明开头。",
     maxRoundsHint: "0 表示不留工具轮",
     maxRoundsInvalid: "必须是 ≥ 0 的整数",
     compactionReminder: "每轮提醒",
     compactionReminderInfo: "生成摘要期间，每个工具轮之后附在工具输出后面发给模型的一行。",
-    compactionReminderHint:
-      "可用占位符 {{ROUNDS_USED}}、{{ROUNDS_LEFT}}、{{SCRATCHPAD_DIR}}；留空则不发提醒",
+    compactionReminderHint: "留空则不发提醒",
     insertPlaceholderHere: "插入到光标处",
     placeholderChips: "占位符",
     compactionHandoffNote: "交接说明",
     compactionHandoffNoteInfo:
       "取不到摘要时，下一个上下文以这段说明开头：harness 从 Trace 文件填入占位符，不再请求模型。",
-    compactionHandoffNoteHint:
-      "可用占位符 {{ERROR}}、{{USER_MESSAGES}}、{{LAST_TURN}}、{{TRACE_PATH}}、{{SCRATCHPAD_DIR}}；留空则只留引述的内容",
+    compactionHandoffNoteHint: "留空则只留引述的内容",
     numberInvalid: "必须是 > 0 的整数或 -1",
     numberCannotClear: "已保存的值不能清空：请填写数值，或点「重置」还原",
-    toolFieldInvalid: (name: string, field: string) => `${name}: ${field} 必须是 > 0 的整数或 -1`,
     deleteTool: "删除工具",
-    deleteToolNamed: (name: string): string => `删除工具 ${name}`,
     deleteToolBody: (name: string): string =>
       `删除「${name}」后，此 Agent 将无法使用该工具。新会话立即采用，已有会话在下一次重建上下文后采用。其他未保存的设置不会一并提交。`,
-    toolPermission: "访问权限",
+    toolPermission: "权限",
     permissionReadLabel: "只读",
-    permissionReadDescription: "仅读取。审批模式为「只读」时自动放行，无需确认。",
     permissionReadWriteLabel: "可读写",
-    permissionReadWriteDescription: "可修改。审批模式为「只读」时需人工确认。",
-    toolTimeout: "执行超时（毫秒）",
-    toolMaxOutput: "最大输出字符数",
+    toolTimeout: "超时（毫秒）",
+    toolMaxOutput: "最大输出（字符）",
+    toolDefaultValue: (value: number): string => `默认 ${value}`,
     toolCallDescription: "调用说明",
+    toolCallDescriptionUnsupported: "这个工具不带说明参数",
     callDescriptionHint: "模型为每次工具调用写一句说明，在运行时显示。仅支持带说明参数的工具。",
     mcpServers: "MCP Server",
-    mcpDesc:
-      "连接外部 MCP Server：其工具以 mcp__<name>__<tool> 并入本 Agent 的工具列表。此区块的改动即时保存。",
+    mcpDesc: "它们的工具以 mcp__<name>__<tool> 加入这个 Agent 的工具列表。",
     mcpEmpty: "尚未配置 MCP Server",
     mcpAdd: "添加 MCP Server",
     mcpEditTitle: "编辑 MCP Server",
@@ -2814,8 +2801,8 @@ export const zh = {
     mcpName: "名称",
     mcpNameHint: "工具名前缀：mcp__<name>__<tool>；限字母、数字、_ 和 -",
     mcpTransport: "连接方式",
-    mcpTransportStdio: "本地进程：启动 command 后经 stdin/stdout 通信",
-    mcpTransportHttp: "Streamable HTTP：当前规范的远程 transport",
+    mcpTransportStdio: "本地进程：运行启动命令，经 stdin/stdout 通信",
+    mcpTransportHttp: "Streamable HTTP：当前规范的远程传输方式",
     mcpTransportSse: "旧版 HTTP+SSE：仅为未迁移的服务保留",
     mcpTarget: "启动命令 / 地址",
     mcpCommand: "启动命令",
@@ -2823,27 +2810,26 @@ export const zh = {
     mcpArgsHint: "每行一个参数",
     mcpEnv: "环境变量",
     mcpEnvHint:
-      "每行一条 KEY=value；值中的 ${KEY} 在连接时取自该 Agent 的密钥保险柜，保险柜的其余内容不注入 MCP Server 进程",
+      "每行一条 KEY=value；值中的 ${KEY} 在连接时取自该 Agent 的密钥，其他密钥不会注入 MCP Server 进程",
     mcpCwd: "工作目录",
     mcpCwdHint: "留空则使用本次 Session 的 Workspace",
     mcpUrl: "服务地址",
     mcpHeaders: "请求头",
     mcpHeadersHint:
-      "每行一条 Header-Name: value（如 Authorization 等认证头）；值中的 ${KEY} 在连接时取自该 Agent 的密钥保险柜",
+      "每行一条 Header-Name: value（如 Authorization 等认证头）；值中的 ${KEY} 在连接时取自该 Agent 的密钥",
     mcpPermission: "访问权限",
     mcpPermissionAuto: "自动识别",
     mcpPermissionAutoLabel: "自动识别",
     mcpPermissionAutoDescription:
       "每个工具按自己的 readOnlyHint 注解取值：声明了就是只读，否则为读写。",
     mcpPermissionReadDescription:
-      "该 Server 的全部工具一律视为只读，无论其自身声明。审批模式为「只读」时自动放行。",
+      "该 Server 的全部工具一律视为只读，无论其自身声明。审批模式为「放行只读」时自动放行。",
     mcpPermissionReadWriteDescription:
-      "该 Server 的全部工具一律视为读写，无论其自身声明。审批模式为「只读」时需人工确认。",
-    mcpPermissionHint:
-      "只有 read-only 审批模式会读这个等级，allow-all / deny-all / always-ask 一律不看。它不限制 Server 本身能做什么——把并非只读的 Server 标为只读，只是撤掉了 read-only 模式本会索要的那次确认。",
+      "该 Server 的全部工具一律视为读写，无论其自身声明。审批模式为「放行只读」时需人工确认。",
+    mcpPermissionHint: "只有「放行只读」审批模式会读这个等级；它不限制 Server 本身能做什么。",
     mcpConnectTimeout: "连接超时（毫秒）",
     mcpBudgetsHint:
-      "留空使用默认值：connectTimeoutMs 是连接与工具发现预算（默认 10000）；timeoutMs / maxOutputLength 作用于该 Server 的全部工具。",
+      "留空使用默认值。连接超时也用于发现工具（默认 10000）；超时和最大输出作用于该 Server 的全部工具。",
     mcpNameInvalid: "限字母、数字、_ 和 -，且以字母或数字开头",
     mcpUrlInvalid: "必须是合法的 http(s) URL",
     mcpLineInvalid: (line: number): string => `第 ${line} 行格式无效`,
@@ -2853,7 +2839,7 @@ export const zh = {
     /** The MCP table header's button: tests every server in turn (a single one is tested from its edit dialog). */
     mcpTestAll: "全部测试",
     /** A test of an entry that reads the vault and is not saved as it is: the server fills nothing in (the edit dialog's note, the badge's hover). */
-    mcpTestSaveFirst: "先保存，再测试：用到密钥保险柜中的值的条目，只按保存后的内容测试。",
+    mcpTestSaveFirst: "先保存，再测试：用到密钥的条目，只按保存后的内容测试。",
     mcpTestSaveFirstBadge: "先保存",
     mcpTesting: "测试中…",
     mcpTestOk: (toolCount: number, latencyMs?: number): string => {
@@ -2883,8 +2869,6 @@ export const zh = {
     /** The hint on a machine Agent's `[SSH: …]` tag: whose Agent this is, and where its actions go. */
     onMachineHint: (machine: string) =>
       `这个 Agent 在 ${machine} 上：设置、对话与删除都在那台机器上进行，和本服务端同 id 的 Agent 互不相干。`,
-    /** The disabled Usage button on a machine's Agent: what the usage center counts. */
-    usageThisServerOnly: "成本中心只统计本服务端的 Agent",
     /** Why a connected machine's Agent cards wait: its list has not answered in this page load yet. */
     readingMachineAgents: (machine: string): string => `正在读取 ${machine} 的 Agent…`,
     /** Delete's confirmation for a machine's Agent: the machine it is deleted on. */
@@ -2903,21 +2887,13 @@ export const zh = {
       import: "导入 Agent",
       importHint: "从文件，或从 Claude Code、Codex 等",
     },
-    builtinUndeletable: "内置 Agent 不可被删除",
     /** The system Agent (lib/builtin-agents.ts): its name and one line, never read from its file. */
     systemName: "系统",
     systemDescription: "负责模型库、插件市场、机器管理和成本中心。",
-    /** The pill after its name on the Agents page, and what the pill means. */
-    systemTag: "系统",
-    systemTagHint: "系统 Agent 拥有系统应用；它不对话、不装插件，也不能删除或导出。",
     /** Its settings page's Plugins tab: the system apps it owns, listed read-only. */
     systemAppsDesc: "系统 Agent 拥有的系统应用。它们随平台提供，从应用中心打开。",
     systemAppsEmpty: "还没有系统应用。",
-    /** A system app's row there: its tag, and the system Agent's card's count of them. */
-    systemAppTag: "系统应用",
     systemInventoryHint: "系统 Agent 的已装内容可供查看。",
-    pluginCountUnknown: "该来源未提供插件数量",
-    systemAppCount: (n: number) => `${n} 个系统应用`,
     /** The Agents page's notice to the owner: an Agent of theirs holds the id reserved for the system Agent. */
     systemIdHeld: (name: string): string =>
       `Agent「${name}」占用了系统 Agent 的保留 id。导出它，以另一个 id 导入，再删除它；系统 Agent 会在下次加载时补齐。`,
@@ -2953,7 +2929,81 @@ export const zh = {
       `${error}。其余文件会在服务端下次启动时再删除。`,
     home: {
       edit: "编辑资料",
+      updateTitle: "默认配置有新版本",
+      updateHint: (from: string | null, to: string): string =>
+        `${from ?? "很早的版本"} 更新到 ${to}；你改过的部分保持不变。`,
+      update: "更新",
+      updated: "默认配置已更新",
+      keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
+      /** The Instructions row: how much its AGENTS.md says. */
+      instructionsHint: (lines: number): string =>
+        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md，${lines} 行`,
+      toolsHint: (n: number, mcp: number): string =>
+        `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP` : ""}`,
+      /** How many plugins and updates; without a plugin, the first kind of what it has. */
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
+        [
+          p
+            ? `${p} 个插件`
+            : s > 0
+              ? `${s} 个技能`
+              : h > 0
+                ? `${h} 个钩子包`
+                : w > 0
+                  ? `${w} 个工作台`
+                  : "",
+          u > 0 ? `${u} 个更新` : "",
+        ]
+          .filter(Boolean)
+          .join("，") || (p === undefined ? "" : "还没有"),
+      appsHint: (n: number): string => `${n} 个系统应用`,
+      /** The two rows in a card too narrow for the whole of it. */
+      instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
+      turnsShort: (turns: number | undefined): string =>
+        turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
+      limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
+        [
+          thinking ? `思考等级 ${thinking}` : "",
+          turns === undefined || turns < 0 ? "轮数不限" : `单次任务最多 ${turns} 轮`,
+        ]
+          .filter(Boolean)
+          .join("，"),
+      memoryHint: (n: number): string => (n === 0 ? "还没有" : `${n} 条`),
+      off: "已关闭",
+      keysHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
+      schedulesHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
+      on: "已开启",
+      allConversations: "全部对话",
+      moreConversations: "显示更多",
+      conversations: "对话",
+      noConversations: "还没有对话",
+      cost: "费用",
+      costHint: (days: number, n: number): string => `近 ${days} 天 ${n} 次请求`,
+      advancedHolds: "作者、导出、还原",
+      authorHint: "Agent 列表可以按作者分组",
+      exportTitle: (v: number): string => `导出这个 Agent（版本 ${v}）`,
+      exportHint: "存成一个 zip，可以导入到别处",
+      replaceTitle: "从文件替换",
+      replaceHint: "对话、密钥和 API 密钥保留；替换前先自动备份",
       replace: "选择文件…",
+      folder: "文件夹",
+      copyFolder: "复制路径",
+      copyId: "复制 id",
+      toolsFootnote: "审批模式为「放行只读」时，只读的工具直接运行，可读写的先询问。",
+      builtinTools: "内置工具",
+      noTools: "没有内置工具",
+      toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
+        [
+          ms === undefined ? "" : ms < 0 ? "不限时" : `最长 ${ms / 1000} 秒`,
+          max === undefined ? "" : max < 0 ? "输出不限" : `输出最多 ${max} 个字符`,
+        ]
+          .filter(Boolean)
+          .join("，") || undefined,
+      toolEdit: "限制与说明…",
+      task: "每次任务",
+      agentsMdLabel: "这个 Agent 该怎么做",
+      systemPromptLabel: "发给模型的模板，占位符在开始对话时填入",
+      systemPromptHolds: "模板和占位符",
       placeholders: "占位符",
       promptHolds: "发给模型的说明",
       /** The add button at the foot of a card of rows. */
@@ -2961,12 +3011,12 @@ export const zh = {
       showFewer: "收起",
       /** On a fold that may be closed over a text with edits. */
       unsavedInside: "有未保存的修改",
+      defaults: "默认配置",
+      defaultsLatest: "已是最新版本",
+      reset: "还原为默认配置",
+      resetHint: "提示词、工具、运行参数和 MCP Server 全部恢复默认，不能撤销",
+      resetAction: "还原…",
     },
-    /** Agent State section: the State version with the export / replace actions, plus the copyable State path. */
-    stateTitle: "Agent State",
-    stateVersion: "Agent State 版本",
-    transferDesc:
-      "「导出…」把该 Agent 打成一个 zip；「从文件替换…」用导出的文件替换它的 Agent State，对话、保险柜与 API 密钥保留，替换前先写一份备份快照。",
     exportOpen: "导出…",
     replaceOpen: "从文件替换…",
     exportAgent: "导出 Agent",
@@ -3036,25 +3086,16 @@ export const zh = {
     resetConfigConfirmBody:
       "此操作会用当前默认值覆盖该 Agent 的现有配置：自定义系统提示词、工具列表、模型/压缩参数与 MCP Server 全部被替换，仅保留名称、描述与作者。与 Skill 更新一样不可撤销，确认继续？",
     resetConfigDone: "配置已还原为当前默认值",
-    /** Kernel section: which defaults generation the config is based on (dates; unrelated to the optimization counter shown as stateVersion), with the update / restore actions. */
-    kernelTitle: "内核",
-    kernelLegacy: "早于内核版本机制",
     kernelOutdatedHint: "默认配置有新版本",
-    /** The Agents-list card's dark-red capsule on an outdated Agent — a control, not a label: it opens the settings overview where the update runs. */
-    kernelUpdateNeeded: "内核需要更新",
-    kernelUpToDate: "已是最新",
-    kernelUpdateTitle: "更新内核",
-    /** Inline labels around the outdated line's two generation values (the values themselves render dark and semibold). */
-    kernelCurrent: "当前",
+    kernelUpdateTitle: "更新默认配置",
     kernelLatest: "最新",
-    kernelUpdateAction: "更新内核",
+    kernelUpdateAction: "更新",
     kernelUpdateConfirmBody:
       "你没有改过的部分会更新到当前的默认值；改过的部分保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
-        ? `内核已更新至 ${version}，${advanced} 个设置页跟进新默认`
-        : `内核已更新至 ${version}，设置页均已是当前默认或保持自定义`,
-    kernelUpdateKeptIntro: "以下设置页因自定义被整体保留：",
+        ? `默认配置已更新到 ${version}，${advanced} 个部分有变化`
+        : `默认配置已更新到 ${version}，各部分已是最新或保持你的改动`,
     kernelListSeparator: "、",
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
@@ -3092,7 +3133,6 @@ export const zh = {
     /** A day as the lists write it: 今天, 昨天, 12月4日. */
     apiKeyCreated: (day: string): string => `${day}创建`,
     apiKeyUsed: (day: string): string => `${day}用过`,
-    apiKeyLastUsed: "最近使用",
     apiKeyNever: "还没用过",
     apiKeyShownOnce: "此密钥只显示一次，请立即复制。",
     apiCopySecret: "复制密钥",
@@ -3840,7 +3880,6 @@ export const zh = {
       ],
       ["{{WORKSPACE_MEMORY_DIR}}", "当前工作区记忆目录的绝对路径；仅在工作区附加段生效"],
     ],
-    insertToken: "插入到光标处",
     itemCount: (n: number): string => `${n} 条`,
     emptyScope: "这个工作区还没有记忆——Agent 会在会话中自行记下值得保留的信息",
     emptyUserScope: "还没有用户记忆——在对话里说「记住……」即可让 Agent 保存",
@@ -3881,8 +3920,6 @@ export const zh = {
     why: "原因",
     howToApply: "怎么用",
     keptFiles: "文件",
-    keptFilesHint:
-      "这条记忆在同名文件夹里附带的文件：Agent 反复使用的脚本及其所需文件，正文写明各自的用途与运行方式。该 Agent 此后的每个会话都可能经 shell 运行它们，受该会话的沙盒与审批约束；Project 的每位成员都能读到它们。依赖某个脚本之前，先看看它的内容。",
     orphanFiles: "不属于任何记忆的文件",
     orphanFilesHint:
       "旁边没有同名记忆的文件夹，多半是记忆删除后留下的。其中的文件列在这里，不会被隐藏；可以在这里删除，或请 Agent 整理。",
@@ -3894,10 +3931,8 @@ export const zh = {
     editPromptLead: (title: string): string => `请帮我更新一条记忆：${title}`,
     editPromptTail: "修改要求：",
     exportScope: "导出",
-    exportScopeHint: "将该组的文件夹（全部记忆、各自附带的文件与 MEMORY.md）下载为一个 zip",
     exportScopeLabel: (scope: string): string => `导出${scope}`,
     importScope: "导入",
-    importScopeHint: "从导出的 zip 恢复记忆到该组",
     importScopeLabel: (scope: string): string => `导入到${scope}`,
     importTitle: "导入记忆",
     importWhy:
@@ -4208,12 +4243,8 @@ export const zh = {
     stateFailed: "加载失败",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
     stateDisabled: "此构建上已停用",
-    /** Under a running row: this build has no slot for part of what the plugin contributes. */
-    runsPartly: (reason: string) => cjk`此构建上有一部分未生效：${reason}`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) => cjk`${n} 个服务端模块等待启用`,
-    /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
-    moduleRequestsView: "查看",
     /**
      * What an install did about the plugin's server module, after the install's own sentence
      * (`said`): enabled, asked of the admin, stopped by the admin, failed to start, or — on a
@@ -4243,17 +4274,11 @@ export const zh = {
         count > 3 ? cjk`已安装到 ${names} 等 ${count} 个 Agent` : cjk`已安装到 ${names}`,
       installOnAnother: "安装到其他 Agent",
       more: "更多",
-      showFrom: "显示插件来自",
       showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
-      hideIncompatible: "隐藏不兼容的插件",
       installed: "已安装",
       updatable: "可更新",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "当前版本无法完整运行",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} 个可升级`,
-      noticeUnsatisfied: (n: number) => `${n} 个无法在当前版本运行`,
-      noticeUpgrade: "升级",
       installNamed: (title: string) => `安装 ${title}`,
       openNamed: (title: string) => `打开 ${title}`,
       /** Open's marked hint: which Agent opens it, and how. */
@@ -4699,10 +4724,6 @@ export const zh = {
     showAllResults: "在全部中查看",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "精选",
-    /** The cards / list switch: its name, and each icon button's name and hover words. */
-    layoutLabel: "插件布局",
-    cardsLayout: "卡片视图",
-    listLayout: "列表视图",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "全部",
     scrollCategories: { previous: "向左查看更多分类", next: "向右查看更多分类" },
@@ -4783,7 +4804,6 @@ export const zh = {
     linkedDirectory: "链接目录",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
     exportPlugin: "导出为 zip",
-    exportPluginHint: "下载插件包的 zip，可在另一台服务端的「导入插件」中原样导入",
     deletePlugin: "删除",
     deleteConfirmTitle: (name: string) => cjk`从服务端删除 ${name}`,
     deleteConfirmBody: (name: string) =>
@@ -4892,16 +4912,11 @@ export const zh = {
       partly: (why: string) => `此构建上有一部分未生效：${why}。`,
     },
     reasonDetails: "详情",
-    /** Usage count in the card metadata (shows "unused" instead of a bare 0). */
-    usedByAgents: (n: number): string => (n === 0 ? "未被使用" : cjk`${n} 个 Agent 在用`),
     marketAgentInstalls: (n: number): string => cjk`${n} 个 Agent 已装`,
-    marketServerInstalled: "服务端已装",
     quickAction: "快速调用",
     noQuickAction: "这个插件没有快速调用示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
       cjk`将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "在当前 Agent 的新对话中打开示例草稿。",
     quickStartInstallTitle: (plugin: string, agent: string) =>
       cjk`先把 ${plugin} 安装到 ${agent} 再快速开始？`,
     quickStartAfterInstall: "请先安装此插件，再快速开始。",
@@ -4980,7 +4995,6 @@ export const zh = {
     installedSection: "已安装",
     availableSection: "可安装",
     installedEmpty: "这个 Agent 还没有装插件。",
-    libraryEmpty: "插件库里还没有可以装到 Agent 上的插件。",
     /** A plugin's status on this Agent, and what it means on hover. */
     status: {
       installed: "已安装",

@@ -1443,8 +1443,6 @@ export const en: Strings = {
       "With it off, none of this agent's workbenches run: they leave the chat page and the App Center, and their pages stop opening. Each workbench keeps its own switch, its data and its versions, and turning this back on restores them as they were.",
     /** One workbench's own switch (its accessible name). */
     enableOne: (name: string) => `Enable ${name}`,
-    /** The word beside a workbench's own switch, which flips it too. */
-    enableLabel: "Enable",
     /** Why a workbench's switch is greyed: the Agent-wide one is off. */
     offByAll: "Enable workbenches is off. Turn it on first.",
     /** The full-page route of a switched-off workbench. */
@@ -1953,11 +1951,6 @@ export const en: Strings = {
         ? "1 Agent has a new default configuration"
         : `${n} Agents have a new default configuration`,
     agentsUpdate: "Update",
-
-    // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
-
-    /** The notice line on the trails whose objects are upgraded in place (Agents, Plugins). */
-    changesUpgradable: (updated: number): string => `Changes detected: ${updated} to upgrade`,
     /** Updates every object the notice counts, behind the page's own confirmation. */
     updateNow: "Update now",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
@@ -2454,8 +2447,6 @@ export const en: Strings = {
     agentCount: (n: number): string => (n === 1 ? "1 Agent" : `${n} Agents`),
     authorLabel: "Author",
     authors: { user: "User", agent: "Agent", company: "Company mode" },
-    authorInfo:
-      "How this agent came to be: created by a user, created by an agent in a conversation, or created in company mode. The Agents list can be grouped by it.",
     create: "Create agent",
     createTitle: "Create Agent",
     id: "Agent ID",
@@ -2546,6 +2537,9 @@ export const en: Strings = {
     activity: (days: number): string => `${days}-day session activity`,
     settings: "Agent settings",
     backToList: "Back to Agents",
+    /** The settings page of an Agent it could not read: the title over the failure. */
+    notFoundTitle: "Agent not found",
+    openFailedTitle: "Couldn’t open this Agent",
     tabOverview: "Overview",
     tabPrompt: "Instructions",
     tabMemory: "Memory",
@@ -2554,19 +2548,19 @@ export const en: Strings = {
     tabPlugins: "Plugins",
     tabVault: "Keys",
     tabSchedules: "Schedules",
+    /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
+    scheduleSwitch: (name: string): string => `Run ${name} on schedule`,
     tabApi: "API",
     stateDir: "State path",
-    copyStateDir: "Copy State path",
     agentsMd: "AGENTS.md",
     systemPrompt: "System prompt",
-    placeholdersTitle: "Available placeholders (click to insert)",
     insertPlaceholder: "Insert at the system prompt cursor",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} etc.) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "Injects the AGENTS.md content"],
       [
         "{{VAULT}}",
-        "Injects the vault block (vault.prompt with the key-name list); empty when its toggle is off",
+        "Injects the keys block (vault.prompt with the key-name list); empty when its toggle is off",
       ],
       [
         "{{SKILLS}}",
@@ -2586,19 +2580,19 @@ export const en: Strings = {
       ["{{DATE}}", "Current date"],
       [
         "{{PROJECT_DIR}}",
-        "PenguinHarness app data root — all agents' data and project-level data; not the task working directory",
+        "PenguinHarness app data root — all Agents' data and project-level data; not the task working directory",
       ],
-      ["{{AGENT_ID}}", "Current agent id"],
+      ["{{AGENT_ID}}", "Current Agent ID"],
       ["{{CWD}}", "Absolute Workspace path"],
       ["{{PROVIDER}}", "Model provider group"],
-      ["{{MODEL_ID}}", "Upstream model id"],
-      ["{{SESSION_ID}}", "Current Session id"],
+      ["{{MODEL_ID}}", "Upstream model ID"],
+      ["{{SESSION_ID}}", "Current Session ID"],
     ] as ReadonlyArray<readonly [string, string]>,
     maxTurns: "Maximum turns per task",
     maxTurnsHint: "-1 means unlimited",
     maxTokens: "Maximum output tokens",
     maxTokensHint: "-1 means no cap; lowered to fit the model",
-    timeoutMs: "Model response timeout (ms)",
+    timeoutMs: "Response timeout (ms)",
     timeoutMsHint: "Idle budget between upstream events, ms — not a cap on the whole request",
     compaction: "Context compaction",
     maxContextLength: "Context token threshold",
@@ -2621,44 +2615,35 @@ export const en: Strings = {
     ] as ReadonlyArray<readonly [string, string]>,
     compactionPrompt: "Summary prompt",
     maxRounds: "Max tool rounds",
-    maxRoundsInfo:
-      "How many tool rounds (writing hand-off files, for example) a summarize compaction may take before its summary. Once they are used up without one, the next context opens with the hand-off note.",
     maxRoundsHint: "0 allows none",
     maxRoundsInvalid: "Must be an integer of 0 or more",
     compactionReminder: "Per-round reminder",
     compactionReminderInfo:
       "The line sent to the model after the tool outputs of each tool round while it writes the summary.",
-    compactionReminderHint:
-      "Placeholders: {{ROUNDS_USED}}, {{ROUNDS_LEFT}}, {{SCRATCHPAD_DIR}}. Leave blank to send none",
+    compactionReminderHint: "Leave blank to send none",
     insertPlaceholderHere: "Insert at the cursor",
     placeholderChips: "Placeholders",
     compactionHandoffNote: "Hand-off note",
     compactionHandoffNoteInfo:
       "When no summary could be had, the next context opens with this note: the harness fills its placeholders from the Trace file, without asking the model.",
-    compactionHandoffNoteHint:
-      "Placeholders: {{ERROR}}, {{USER_MESSAGES}}, {{LAST_TURN}}, {{TRACE_PATH}}, {{SCRATCHPAD_DIR}}. Leave blank for the quoted data alone",
+    compactionHandoffNoteHint: "Leave blank for the quoted data alone",
     numberInvalid: "Must be a positive integer or -1",
     numberCannotClear: "A saved value can't be cleared: enter a number, or use Reset to restore it",
-    toolFieldInvalid: (name: string, field: string) =>
-      `${name}: ${field} must be a positive integer or -1`,
     deleteTool: "Delete tool",
-    deleteToolNamed: (name: string): string => `Delete tool ${name}`,
     deleteToolBody: (name: string): string =>
       `After deleting ${name}, this Agent can no longer use it. New conversations apply the change immediately; existing conversations apply it when their context is next rebuilt. Other unsaved settings are not submitted.`,
-    toolPermission: "Access permissions",
+    toolPermission: "Permission",
     permissionReadLabel: "Read-only",
-    permissionReadDescription: "Only reads. Auto-approved when the approval mode is read-only.",
-    permissionReadWriteLabel: "Read and write",
-    permissionReadWriteDescription:
-      "Can modify things. Needs manual confirmation when the approval mode is read-only.",
-    toolTimeout: "Execution timeout (ms)",
-    toolMaxOutput: "Maximum output characters",
+    permissionReadWriteLabel: "Read & write",
+    toolTimeout: "Timeout (ms)",
+    toolMaxOutput: "Max output (chars)",
+    toolDefaultValue: (value: number): string => `Default ${value}`,
     toolCallDescription: "Call description",
+    toolCallDescriptionUnsupported: "This tool takes no description",
     callDescriptionHint:
       "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
-    mcpDesc:
-      "Connect external MCP Servers: their tools join this agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
+    mcpDesc: "Their tools join this Agent's as mcp__<name>__<tool>.",
     mcpEmpty: "No MCP Servers configured yet",
     mcpAdd: "Add MCP Server",
     mcpEditTitle: "Edit MCP Server",
@@ -2666,8 +2651,8 @@ export const en: Strings = {
     mcpName: "Name",
     mcpNameHint: "Tool-name prefix: mcp__<name>__<tool>; letters, digits, _ and - only",
     mcpTransport: "Connection type",
-    mcpTransportStdio: "Local process: spawns command and talks over stdin/stdout",
-    mcpTransportHttp: "Streamable HTTP: the current spec's remote transport",
+    mcpTransportStdio: "Local process: runs its launch command and talks over stdin/stdout",
+    mcpTransportHttp: "Streamable HTTP: the current spec's remote connection",
     mcpTransportSse: "Legacy HTTP+SSE: kept for servers that have not migrated",
     mcpTarget: "Command / URL",
     mcpCommand: "Command",
@@ -2675,27 +2660,27 @@ export const en: Strings = {
     mcpArgsHint: "One argument per line",
     mcpEnv: "Environment variables",
     mcpEnvHint:
-      "One KEY=value per line; a ${KEY} in a value is read from the agent's vault when the server connects, and nothing else from the vault reaches the process",
+      "One KEY=value per line; a ${KEY} in a value is one of the Agent's keys, read when the server connects; no other key reaches the process",
     mcpCwd: "Working directory",
     mcpCwdHint: "Leave empty to use the Session's Workspace",
     mcpUrl: "Server URL",
     mcpHeaders: "Request headers",
     mcpHeadersHint:
-      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is read from the agent's vault when the server connects",
+      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is one of the Agent's keys, read when the server connects",
     mcpPermission: "Access permissions",
     mcpPermissionAuto: "Automatic",
     mcpPermissionAutoLabel: "Automatic",
     mcpPermissionAutoDescription:
       "Each tool gets the level its own readOnlyHint annotation implies: read-only when it declares one, read & write otherwise.",
     mcpPermissionReadDescription:
-      "Treat every tool of this server as read-only, whatever it declares. Auto-approved when the approval mode is read-only.",
+      "Treat every tool of this server as read-only, whatever it declares. Approved automatically in the approval mode “Approve read-only”.",
     mcpPermissionReadWriteDescription:
-      "Treat every tool of this server as read & write, whatever it declares. Needs manual confirmation when the approval mode is read-only.",
+      "Treat every tool of this server as read & write, whatever it declares. Needs your approval in the approval mode “Approve read-only”.",
     mcpPermissionHint:
-      "Only the read-only approval mode reads this level; allow-all, deny-all and always-ask ignore it. It never restricts what the server itself can do — marking a server read-only that is not one only drops the confirmation read-only mode would have asked for.",
-    mcpConnectTimeout: "Connection timeout (ms)",
+      "Only the approval mode “Approve read-only” looks at this level; it never limits what the server can do.",
+    mcpConnectTimeout: "Connect timeout (ms)",
     mcpBudgetsHint:
-      "Leave empty for defaults: connectTimeoutMs is the connect + tool-discovery budget (default 10000); timeoutMs / maxOutputLength bound every tool of this Server.",
+      "Leave empty for defaults. Connect timeout also covers tool discovery (default 10000); Timeout and Max output apply to every tool of this server.",
     mcpNameInvalid: "Letters, digits, _ and - only, starting with a letter or digit",
     mcpUrlInvalid: "Must be a valid http(s) URL",
     mcpLineInvalid: (line: number): string => `Line ${line} is not valid`,
@@ -2703,8 +2688,7 @@ export const en: Strings = {
     mcpDuplicateName: "A server with this name already exists",
     mcpTest: "Test connection",
     mcpTestAll: "Test all",
-    mcpTestSaveFirst:
-      "Save it first, then test: an entry that uses values from the vault is tested only as saved.",
+    mcpTestSaveFirst: "Save it first, then test: an entry that uses keys is tested only as saved.",
     mcpTestSaveFirstBadge: "Save first",
     mcpTesting: "Testing…",
     mcpTestOk: (toolCount: number, latencyMs?: number): string => {
@@ -2728,23 +2712,111 @@ export const en: Strings = {
     mcpFromPlugin: (plugin: string): string =>
       `From plugin ${plugin}: reinstalling the plugin replaces this entry.`,
     mcpRemoveFromPlugin: (plugin: string): string =>
-      `The ${plugin} plugin installed it; reinstall it under Plugins in this agent's settings.`,
+      `The ${plugin} plugin installed it; reinstall it under Plugins in this Agent's settings.`,
     defaultValue: "(default)",
     onMachineHint: (machine: string) =>
       `This Agent lives on ${machine}: its settings, chats and deletion all happen on that machine, apart from this server's Agents of the same ID.`,
-    usageThisServerOnly: "The usage center counts this server's agents only",
     readingMachineAgents: (machine: string): string => `Reading the Agents on ${machine}…`,
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
     deleteAgent: "Delete Agent",
     home: {
       edit: "Edit profile",
+      updateTitle: "New default configuration",
+      updateHint: (from: string | null, to: string): string =>
+        `From ${from ?? "a very early version"} to ${to}. What you changed stays as it is.`,
+      update: "Update",
+      updated: "Default configuration updated",
+      keptParts: (parts: string): string => `Left as you changed them: ${parts}`,
+      /** The Instructions row: how much its AGENTS.md says. */
+      instructionsHint: (lines: number): string =>
+        lines === 0
+          ? "AGENTS.md is empty"
+          : `AGENTS.md, ${lines} ${lines === 1 ? "line" : "lines"}`,
+      toolsHint: (n: number, mcp: number): string =>
+        `${n} built-in${mcp > 0 ? `, ${mcp} MCP` : ""}`,
+      /** How many plugins and updates; without a plugin, the first kind of what it has. */
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
+        [
+          p
+            ? `${p} ${p === 1 ? "plugin" : "plugins"}`
+            : s > 0
+              ? `${s} ${s === 1 ? "Skill" : "Skills"}`
+              : h > 0
+                ? `${h} ${h === 1 ? "hook package" : "hook packages"}`
+                : w > 0
+                  ? `${w} ${w === 1 ? "workbench" : "workbenches"}`
+                  : "",
+          u > 0 ? `${u} ${u === 1 ? "update" : "updates"}` : "",
+        ]
+          .filter(Boolean)
+          .join(", ") || (p === undefined ? "" : "None"),
+      appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
+      /** The two rows in a card too narrow for the whole of it. */
+      instructionsShort: (lines: number): string =>
+        lines === 0
+          ? "Empty"
+          : lines < 1000
+            ? `${lines} ${lines === 1 ? "line" : "lines"}`
+            : `${Math.round(lines / 1000)}k lines`,
+      turnsShort: (turns: number | undefined): string =>
+        turns === undefined || turns < 0 ? "No turn limit" : `Up to ${turns} turns`,
+      limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
+        [
+          thinking ? `Thinking level ${thinking}` : "",
+          turns === undefined || turns < 0 ? "no turn limit" : `up to ${turns} turns a task`,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      memoryHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      off: "Off",
+      keysHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      schedulesHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      on: "On",
+      allConversations: "All conversations",
+      moreConversations: "Show more",
+      conversations: "Conversations",
+      noConversations: "No conversations yet",
+      cost: "Cost",
+      costHint: (days: number, n: number): string => `${n} requests in the last ${days} days`,
+      advancedHolds: "Author, export, restore",
+      authorHint: "The Agent list can group by author",
+      exportTitle: (v: number): string => `Export this Agent (version ${v})`,
+      exportHint: "One zip that can be imported elsewhere",
+      replaceTitle: "Replace from a file",
+      replaceHint: "Conversations, keys and API keys stay; a backup is made first",
       replace: "Choose file…",
+      folder: "Folder",
+      copyFolder: "Copy path",
+      copyId: "Copy id",
+      toolsFootnote:
+        "With the approval mode “Approve read-only”, a read-only tool runs at once and a read-write one asks first.",
+      builtinTools: "Built-in tools",
+      noTools: "No built-in tools",
+      toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
+        [
+          ms === undefined ? "" : ms < 0 ? "No time limit" : `Up to ${ms / 1000} s`,
+          max === undefined ? "" : max < 0 ? "any output" : `up to ${max} characters of output`,
+        ]
+          .filter(Boolean)
+          .join(", ") || undefined,
+      toolEdit: "Limits and description…",
+      task: "Each task",
+      agentsMdLabel: "How this Agent should work",
+      systemPromptLabel:
+        "The template the model gets; placeholders are filled when a conversation starts",
+      systemPromptHolds: "The template and its placeholders",
       placeholders: "Placeholders",
       promptHolds: "What the model is told",
       showAll: (n: number): string => `Show all ${n}`,
       showFewer: "Show fewer",
       unsavedInside: "Unsaved changes",
+      defaults: "Default configuration",
+      defaultsLatest: "Up to date",
+      reset: "Restore the default configuration",
+      resetHint:
+        "Prompts, tools, runtime and MCP servers go back to the defaults. This can’t be undone",
+      resetAction: "Restore…",
     },
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `More actions for ${name}`,
@@ -2757,19 +2829,12 @@ export const en: Strings = {
       import: "Import an Agent",
       importHint: "From a file, Claude Code, Codex or others",
     },
-    builtinUndeletable: "Built-in agents cannot be deleted",
     systemName: "System",
     systemDescription: "Owns the Models, Plugins, Machines and Cost Center apps.",
-    systemTag: "System",
-    systemTagHint:
-      "The system agent owns the system apps. It does not chat or take plugins, and cannot be deleted or exported.",
     systemAppsDesc:
       "The system apps this Agent owns. They come with the platform and open from the App Center.",
     systemAppsEmpty: "No system apps yet.",
-    systemAppTag: "System app",
     systemInventoryHint: "Installed components on the system Agent are read-only.",
-    pluginCountUnknown: "Plugin count unavailable from this server",
-    systemAppCount: (n: number) => `${n} ${n === 1 ? "system app" : "system apps"}`,
     systemIdHeld: (name: string): string =>
       `Agent "${name}" holds the ID reserved for the system Agent. Export it, import it under another ID, then delete it; the system Agent is added the next time the Agents load.`,
     employeesSection: "Company employees",
@@ -2794,10 +2859,6 @@ export const en: Strings = {
       `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"} removed`,
     deleteRetryOnRestart: (error: string): string =>
       `${error}. The rest is removed when the server next starts.`,
-    stateTitle: "Agent State",
-    stateVersion: "Agent State version",
-    transferDesc:
-      "Export… packs the agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
     replaceOpen: "Replace from file…",
     exportAgent: "Export Agent",
@@ -2861,24 +2922,18 @@ export const en: Strings = {
     resetConfigTitle: "Restore default configuration",
     resetConfigAction: "Restore default configuration",
     resetConfigConfirmBody:
-      "This overwrites the agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
+      "This overwrites the Agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
     resetConfigDone: "Configuration restored to the current defaults",
-    kernelTitle: "Kernel",
-    kernelLegacy: "predates kernel versioning",
     kernelOutdatedHint: "New default configuration",
-    kernelUpdateNeeded: "Kernel update needed",
-    kernelUpToDate: "Up to date",
-    kernelUpdateTitle: "Update kernel",
-    kernelCurrent: "current",
+    kernelUpdateTitle: "Update the default configuration",
     kernelLatest: "latest",
-    kernelUpdateAction: "Update kernel",
+    kernelUpdateAction: "Update",
     kernelUpdateConfirmBody:
       "The parts you haven’t changed move to the current defaults. The parts you changed stay as they are and are listed in the result. Name, description, author, version and MCP servers are not affected.",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
-        ? `Kernel updated to ${version}; ${advanced} tab(s) now follow the new defaults`
-        : `Kernel updated to ${version}; every tab was already current or kept as customized`,
-    kernelUpdateKeptIntro: "Kept whole because customized:",
+        ? `Default configuration updated to ${version}; ${advanced} part(s) changed`
+        : `Default configuration updated to ${version}; every part was current or kept as you changed it`,
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
@@ -2912,7 +2967,6 @@ export const en: Strings = {
     apiKeyName: "Key name",
     apiKeyCreated: (day: string): string => `Created ${day}`,
     apiKeyUsed: (day: string): string => `Used ${day}`,
-    apiKeyLastUsed: "Last used",
     apiKeyNever: "Not used yet",
     apiKeyShownOnce: "This key is shown once; copy it now.",
     apiCopySecret: "Copy key",
@@ -3563,7 +3617,6 @@ export const en: Strings = {
         "Absolute path of the current workspace's memory directory; effective only in the workspace addendum",
       ],
     ],
-    insertToken: "Insert at the cursor",
     itemCount: (n: number): string => (n === 1 ? "1 item" : `${n} items`),
     emptyScope:
       "No memories for this Workspace yet — the Agent saves what is worth keeping as it works",
@@ -3605,8 +3658,6 @@ export const en: Strings = {
     why: "Why",
     howToApply: "How to apply",
     keptFiles: "Files",
-    keptFilesHint:
-      "Files this memory keeps in its folder of the same name: scripts the agent reuses and what they need, each described in the memory with how to run it. Every later session of this agent may run them through the shell, under that session's sandbox and approvals, and every Project member can read them. Look at a script before you rely on it.",
     orphanFiles: "Files without a memory",
     orphanFilesHint:
       "A folder with no memory of its name beside it, usually left behind when its memory was deleted. Its files are listed here so none is hidden; delete them here, or ask the Agent to tidy up.",
@@ -3618,11 +3669,8 @@ export const en: Strings = {
     editPromptLead: (title: string): string => `Please update a memory: ${title}`,
     editPromptTail: "What to change: ",
     exportScope: "Export",
-    exportScopeHint:
-      "Download this group's folder — every memory, the files each keeps and MEMORY.md — as a zip",
     exportScopeLabel: (scope: string): string => `Export ${scope}`,
     importScope: "Import",
-    importScopeHint: "Restore memories into this group from an exported zip",
     importScopeLabel: (scope: string): string => `Import into ${scope}`,
     importTitle: "Import memories",
     importWhy:
@@ -3941,15 +3989,11 @@ export const en: Strings = {
     stateFailed: "failed to load",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
     stateDisabled: "Disabled on this build",
-    /** Under a running row: this build has no slot for part of what the plugin contributes. */
-    runsPartly: (reason: string) => `Part of it is not in use on this build: ${reason}`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) =>
       n === 1
         ? "1 server module is waiting to be enabled"
         : `${n} server modules are waiting to be enabled`,
-    /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
-    moduleRequestsView: "View",
     /**
      * What an install did about the plugin's server module, after the install's own sentence
      * (`said`): enabled, asked of the admin, stopped by the admin, failed to start, or — on a
@@ -3976,17 +4020,11 @@ export const en: Strings = {
         count > 3 ? `Installed on ${names} and ${count - 3} more` : `Installed on ${names}`,
       installOnAnother: "Install on another Agent",
       more: "More",
-      showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
-      hideIncompatible: "Hide incompatible plugins",
       installed: "Installed",
       updatable: "update available",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "not fully supported by this build",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} can be updated`,
-      noticeUnsatisfied: (n: number) => `${n} cannot run fully on this version`,
-      noticeUpgrade: "Update",
       installNamed: (title: string) => `Install ${title}`,
       openNamed: (title: string) => `Open ${title}`,
       openAppWith: (agent: string) => `Open its app with ${agent}`,
@@ -4456,10 +4494,6 @@ export const en: Strings = {
     showAllResults: "Show all results",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "Selected",
-    /** The cards / list switch: its name, and each icon button's name and hover words. */
-    layoutLabel: "Plugin layout",
-    cardsLayout: "Card view",
-    listLayout: "List view",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "All",
     scrollCategories: { previous: "Show earlier categories", next: "Show more categories" },
@@ -4542,8 +4576,6 @@ export const en: Strings = {
     linkedDirectory: "Linked directory",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
     exportPlugin: "Export as zip",
-    exportPluginHint:
-      "Download the plugin's package as a zip, which another server imports as it is with Import plugin",
     deletePlugin: "Delete",
     deleteConfirmTitle: (name: string) => `Delete ${name} from the server`,
     deleteConfirmBody: (name: string) =>
@@ -4658,16 +4690,11 @@ export const en: Strings = {
       partly: (why: string) => `Part of it is not in use on this build: ${why}.`,
     },
     reasonDetails: "Details",
-    usedByAgents: (n: number): string =>
-      n === 0 ? "not used yet" : n === 1 ? "used by 1 agent" : `used by ${n} agents`,
     marketAgentInstalls: (n: number): string => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
-    marketServerInstalled: "Installed on server",
     quickAction: "Quick start",
     noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `Update ${name} in the plugin library from v${from} to v${to}. You can then update the Agents that use it.`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "Open an example draft in a new chat with the current Agent.",
     quickStartInstallTitle: (plugin: string, agent: string) =>
       `Install ${plugin} on ${agent} to quick-start?`,
     quickStartAfterInstall: "Install this plugin before using Quick start.",
@@ -4742,7 +4769,6 @@ export const en: Strings = {
     installedSection: "Installed",
     availableSection: "Available",
     installedEmpty: "No plugins on this Agent yet.",
-    libraryEmpty: "The plugin library has nothing an agent can take yet.",
     /** A plugin's status on this agent, and what it means on hover. */
     status: {
       installed: "Installed",
@@ -5385,10 +5411,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       } as Record<string, string>,
     },
     approvalModeNames: {
-      "allow-all": "Allow all",
-      "deny-all": "Deny all",
-      "read-only": "Allow reads",
-      "always-ask": "Always ask",
+      "allow-all": "Approve everything",
+      "deny-all": "Deny everything",
+      "read-only": "Approve read-only",
+      "always-ask": "Ask every time",
     } as Record<string, string>,
     approvalModes: {
       "allow-all": "Approve everything (allow-all)",

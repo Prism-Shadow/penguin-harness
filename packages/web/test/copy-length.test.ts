@@ -41,9 +41,6 @@ const PRECISE: ReadonlySet<string> = new Set([
   // The @-chain's hop rules and their limit.
   "company.channels.hopInfo",
   // Where memory and vault data live, who can read them, and when a change takes effect.
-  "memory.desc",
-  "memory.keptFilesHint",
-  "vault.desc",
   // What each messaging platform renders, and why a message did not arrive.
   "messaging.renderMarkdownHelpFeishu",
   "messaging.renderMarkdownHelpQQ",

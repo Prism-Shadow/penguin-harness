@@ -18,10 +18,17 @@ import { createElement as h } from "react";
 import type { Employment } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
-import { agentServer, mountAgentApp } from "@prismshadow/penguin-web/test-helpers/agent-app";
+import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
+import {
+  AGENT_ID,
+  PROJECT_ID,
+  agentServer,
+  mountAgentApp,
+} from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
   button,
   click,
+  hasButton,
   type,
   unmountAll,
   waitFor,
@@ -128,5 +135,29 @@ describe("the Agents page's grouping by author", () => {
 
     await openList();
     flat();
+  });
+});
+
+describe("the author on an Agent's page", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  const shown = () =>
+    button(en.agent.authorLabel).querySelector('[data-slot="select-value"]')?.textContent;
+
+  it("writes the author as it is picked", async () => {
+    const server = agentServer();
+    await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=overview` });
+    await waitFor(() => hasButton(en.agent.home.edit));
+    const configPath = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/config`;
+    expect(shown()).toBe(en.agent.authors.user);
+
+    await pickOption(button(en.agent.authorLabel), en.agent.authors.agent);
+    await waitFor(() => server.writes(configPath).length === 1);
+    expect(server.writes(configPath)[0]!.body).toEqual({ config: { author: "agent" } });
+    expect(shown()).toBe(en.agent.authors.agent);
   });
 });

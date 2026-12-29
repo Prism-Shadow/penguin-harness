@@ -14,9 +14,10 @@
  *   Project's owner is asked to move it to another id, and its card can be deleted as any other;
  *   a member is not asked.
  * - A connected machine's own system Agent is not listed beside this server's Agents.
- * - The system Agent's settings page has only the Overview and Plugins tabs, a deep link to any
- *   other tab included: the overview names it from the dictionary and offers no save or export,
- *   and the Plugins tab lists the system apps the viewer sees, read-only, each opening its page:
+ * - The system Agent's own page leads to its plugins and system apps only, and a link to any other
+ *   part lands on it: it names the Agent from the dictionary and offers no edit, save or export,
+ *   and the Plugins part lists the system apps the viewer sees, read-only, each with its own icon
+ *   (one thing, one icon: owner 2026-12-24) and opening its page:
  *   Machines is available to administrators.
  * - The plugin market's install guide offers neither this server's system Agent nor a
  *   machine's.
@@ -34,7 +35,6 @@ import {
   PROJECT_ID,
   agentConfig,
   agentServer,
-  buttonIn,
   mountAgentApp,
   topDialog,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
@@ -46,6 +46,12 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  cardMenu,
+  menuItemOff,
+  openMenuItem,
+  pressCardMenu,
+} from "@prismshadow/penguin-web/test-helpers/agent-card";
 import { SYSTEM_APP_PAGES } from "@prismshadow/penguin-web/test-helpers/system-app-pages";
 
 /** This server's system Agent, its file naming it otherwise than the dictionary does. */
@@ -88,43 +94,19 @@ describe("the system Agent on the Agents page", () => {
     localStorage.clear();
   });
 
-  it("is a card of its own words with only its settings and a delete it cannot use", async () => {
+  it("is a card of its own words, without a menu: a press on it opens its settings", async () => {
     agentServer(undefined, { moreAgents: [SYSTEM] });
-    await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
-    await waitFor(() => cards().length === 2);
-    const card = cardNamed(en.agent.systemName);
-    expect(card.textContent).not.toContain(SYSTEM.name);
-    expect(card.textContent).toContain(en.agent.systemTag);
-    expect(card.textContent).toContain(en.agent.systemDescription);
-    expect(cardHas(card, en.common.settings)).toBe(true);
-    for (const gone of [
-      en.chat.newSessionMenu,
-      en.nav.usage,
-      en.agent.exportAgent,
-      en.agent.deleteAgent,
-    ]) {
-      expect(cardHas(card, gone)).toBe(false);
-    }
-    expect(card.querySelector(`[aria-label="${en.agent.builtinUndeletable}"]`)).not.toBeNull();
-    const plugins = card.querySelector(`button[aria-label="${en.plugins.pluginCount(0)}"]`);
-    const skills = card.querySelector(`button[aria-label="${en.skills.skillCount(0)}"]`);
-    expect(plugins).not.toBeNull();
-    expect(plugins?.nextElementSibling).toBe(skills);
-    expect(skills).not.toBeNull();
-    expect(card.querySelector(`[data-tooltip="${en.agent.sessionCount(0)}"]`)).toBeNull();
-  });
-
-  it("counts the system apps the viewer sees, and the count opens their list", async () => {
-    agentServer(undefined, { moreAgents: [SYSTEM], admin: false });
     const router = await mountAgentApp(h(AgentsPage), {
       route: "/list",
       at: "/list",
       pages: SYSTEM_APP_PAGES,
     });
     await waitFor(() => cards().length === 2);
-    await click(button(en.agent.systemAppCount(3)));
+    const card = cardNamed(en.agent.systemName);
+    expect(card.textContent).toBe(`${en.agent.systemName}${en.agent.systemDescription}`);
+    expect(card.querySelectorAll("button")).toHaveLength(0);
+    await click(card.querySelector("a")!);
     expect(router.state.location.pathname).toBe("/agents/system_agent");
-    expect(router.state.location.search).toBe("?tab=workbenches");
   });
 
   it("is pinned above the author groups, in none of them and in no count", async () => {
@@ -163,7 +145,8 @@ describe("the system Agent on the Agents page", () => {
     await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
     await waitFor(() => cards().length === 2);
     expect(document.body.textContent).toContain(en.agent.systemIdHeld("Old helper"));
-    expect(cardHas(cardNamed("Old helper"), en.agent.deleteAgent)).toBe(true);
+    await cardMenu(cardNamed("Old helper"));
+    expect(menuItemOff(en.agent.deleteAgent)).toBe(false);
   });
 
   it("asks a member nothing about it", async () => {
@@ -180,7 +163,7 @@ describe("the system Agent on the Agents page", () => {
     agentServer(undefined, { machines: [GPU] });
     await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
     await waitFor(() =>
-      cards().some((c) => c.textContent?.includes(en.chat.machineTag("gpu-box"))),
+      cards().some((c) => c.querySelector('[data-agent-machine="gpu-box"]') !== null),
     );
     expect(cards()).toHaveLength(2);
     expect(document.body.textContent).not.toContain("system_agent");
@@ -206,31 +189,35 @@ describe("the system Agent's settings page", () => {
       pages: SYSTEM_APP_PAGES,
       extra: [{ path: "/models", element: h("p", null, "Models page") }],
     });
-    await waitFor(() => hasButton(en.agent.tabOverview));
+    await waitFor(
+      () => document.querySelector('main a[href="/agents"], a[href="/agents"]') !== null,
+    );
+    await waitFor(() => document.querySelector('[data-slot="settings-hero"]') !== null);
     return router;
   }
 
   /** The system apps' rows on the Plugins tab, by the name each shows. */
   const appRows = () =>
-    [...document.querySelectorAll<HTMLElement>("li")]
-      .filter((row) => row.textContent?.includes(en.agent.systemAppTag))
-      .map((row) => row.textContent!.replace(en.agent.systemAppTag, "").replace(/Open$/, ""));
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        `[role="list"][aria-label="${en.agentPlugins.subPages.workbenches}"] [role="listitem"]`,
+      ),
+    ].map((row) => row.textContent!.replace(/Open$/, ""));
 
-  it("has only the Overview and Plugins tabs, and a deep link to another lands on the overview", async () => {
+  it("leads to its plugins and system apps only, and a link to another part lands on its own page", async () => {
     await openSystemPage("tools");
-    expect(hasButton(en.agent.tabPlugins)).toBe(true);
-    for (const gone of [
-      en.agent.tabPrompt,
-      en.agent.tabRuntime,
-      en.agent.tabTools,
-      en.agent.tabMemory,
-      en.agent.tabVault,
-      en.agent.tabSchedules,
-      en.agent.tabApi,
-    ]) {
-      expect(hasButton(gone)).toBe(false);
-    }
+    const parts = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="tab="]')].map((a) =>
+      new URL(a.href).searchParams.get("tab"),
+    );
+    expect(parts).toEqual(["plugins", "workbenches"]);
     expect(document.body.textContent).toContain(en.agent.systemDescription);
+    // This server doesn't report the number of plugins: the row doesn't call it none.
+    expect(document.querySelector('a[href$="tab=plugins"]')?.textContent).toBe(en.agent.tabPlugins);
+    expect(en.agent.home.pluginsHint(undefined, 0, 0, 0, 0)).toBe("");
+    expect(en.agent.home.pluginsHint(0, 0, 0, 0, 0)).toBe("None");
+    // A summary: the plugins and what waits for them; their parts are counted on their own page.
+    expect(en.agent.home.pluginsHint(18, 34, 2, 3, 3)).toBe("18 plugins, 3 updates");
+    expect(en.agent.home.pluginsHint(0, 0, 1, 2, 0)).toBe("1 hook package");
   });
 
   it("names it from the dictionary on a read-only overview", async () => {
@@ -238,7 +225,12 @@ describe("the system Agent's settings page", () => {
     expect(document.body.textContent).toContain(en.agent.systemName);
     expect(document.body.textContent).not.toContain("Helps");
     expect(document.querySelector("input, textarea, select")).toBeNull();
-    for (const gone of [en.common.save, en.agent.exportOpen, en.agent.resetConfigAction]) {
+    for (const gone of [
+      en.common.save,
+      en.agent.exportOpen,
+      en.agent.home.edit,
+      en.agent.home.resetAction,
+    ]) {
       expect(hasButton(gone)).toBe(false);
     }
   });
@@ -251,6 +243,15 @@ describe("the system Agent's settings page", () => {
     expect(document.querySelector('[role="switch"], input[type="checkbox"]')).toBeNull();
     await click(button(`${en.appCenter.menu.open} Models`));
     expect(router.state.location.pathname).toBe("/models");
+  });
+
+  it("draws each with the icon it has everywhere else", async () => {
+    await openSystemPage("workbenches");
+    await waitFor(() => appRows().length > 0);
+    const drawn = [...document.querySelectorAll('[data-slot="item"] img')].map(
+      (image) => /([\w-]+)\.svg/.exec(image.getAttribute("src")!)?.[1],
+    );
+    expect(drawn).toEqual(["models", "plugins", "machines", "usage"]);
   });
 
   it("lists a member the system apps they can open, without Machines", async () => {
@@ -295,14 +296,15 @@ describe("the plugin market's install guide", () => {
       machines: [{ ...GPU, library: [CHARTS] }],
     });
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins?plugin=charts" });
-    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
-    await click(buttonIn(topDialog(), `${en.skills.install} charts`));
+    await waitFor(() => hasButton(`${en.skills.install} charts`));
+    await click(button(`${en.skills.install} charts`));
     // The install guide's location lists the Agents it can go to (then a new one).
     await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
     const rows = () =>
-      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+      // A native radio or the kit's (a role="radio" beside a nameless hidden input).
+      [...topDialog().querySelectorAll<HTMLElement>('input[type="radio"], [role="radio"]')]
         .map((input) => input.getAttribute("aria-label") ?? "")
-        .filter((name) => name !== en.plugins.blankAgent);
+        .filter((name) => name !== "" && name !== en.plugins.blankAgent);
     const onMachine = (name: string) => name.endsWith(en.chat.machineTag("gpu-box"));
     await waitFor(() => rows().some(onMachine));
     expect(rows()).toHaveLength(2);

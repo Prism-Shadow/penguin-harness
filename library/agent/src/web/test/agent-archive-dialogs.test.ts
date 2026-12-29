@@ -229,6 +229,23 @@ describe("the Agent export and import dialogs", () => {
     expect(hasButton(en.agent.importOverwrite)).toBe(false);
   });
 
+  it("replaces this agent's State from a file on the settings page, only once confirmed", async () => {
+    const server = agentServer();
+    await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}` });
+    await waitFor(() => hasButton(en.agent.home.replace));
+    await click(button(en.agent.home.replace));
+    // Only the file: no migration, no id.
+    expect(hasButton(en.skills.importOpenChat)).toBe(false);
+    expect(topDialog().querySelectorAll('input:not([type="file"])')).toHaveLength(0);
+    await pick("anything.zip");
+    await click(buttonIn(topDialog(), en.agent.replaceAction));
+    await waitFor(() => dialogs().length === 2);
+    expect(uploads(server)).toEqual([]);
+    await click(buttonIn(topDialog(), en.agent.replaceAction));
+    await waitFor(() => dialogs().length === 0);
+    expect(uploads(server)).toEqual([{ agentId: AGENT_ID, overwrite: "1" }]);
+  });
+
   it("opens a chat with the default agent holding the prompt it shows, installing the Skill's plugin only where it is missing", async () => {
     const { server, router } = await openList({ library: [PORTING] });
     await openMigration();
