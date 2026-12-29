@@ -174,7 +174,6 @@ export function AgentPluginsPage({
       entry={entry}
       row={entry.plugin === null ? undefined : rows.get(entry.name)}
       title={agentPluginTitle(entry, locale)}
-      categoryTitle={categoryOf(entry)}
       locale={locale}
       installs={installs}
       isOwner={isOwner}

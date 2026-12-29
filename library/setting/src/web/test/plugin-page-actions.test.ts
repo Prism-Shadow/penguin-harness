@@ -255,7 +255,7 @@ describe("a plugin's page with a connected machine", () => {
     expect(reads.indexOf(null)).toBeLessThan(reads.indexOf(MACHINE));
     expect(button("Machine").textContent).toContain("lab");
     await click(button("Machine"));
-    await choose("This server");
+    await choose("This machine");
     await waitFor(
       () => document.body.textContent?.includes("not installed on this server") === true,
       40,

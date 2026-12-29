@@ -6,9 +6,7 @@
  *   where the section does not already say it (Update available, Newer than library, Incomplete,
  *   Not in library: the glyph in the status's tone, the word in muted ink, the meaning on hover —
  *   naming the library's version where the server named it), the marks of its
- *   MCP servers while they wait for vault keys or a sign-in, and the Plugins page card's tags
- *   (`pluginTags`, each with its hover sentence; the category always, since the sub-page groups by
- *   installed and available rather than by category). The marks wrap under the name as a hook
+ *   MCP servers while they wait for vault keys or a sign-in. The marks wrap under the name as a hook
  *   package's hook points do, and never truncate. A plugin that also ships server modules, whose
  *   module does not run on the Agent's server, has one more mark after the status: why it does
  *   not (off, awaiting the administrator, stopped by them, failed to load, waiting for a
@@ -45,9 +43,6 @@ import {
   McpServerMarks,
   ModuleStatusMark,
   pluginMcpState,
-  pluginTags,
-  rowColorIcon,
-  rowIcon,
   rowShortDescription,
   rowVersion,
   AgentInstalls,
@@ -325,7 +320,6 @@ export function AgentPluginRow({
   entry,
   row,
   title,
-  categoryTitle,
   locale,
   installs,
   isOwner,
@@ -339,7 +333,6 @@ export function AgentPluginRow({
   row: PluginRow | undefined;
   title: string;
   /** The title of the library category the plugin is listed under, as the Plugins page names it. */
-  categoryTitle: string | undefined;
   locale: "zh" | "en";
   installs: AgentInstalls | undefined;
   isOwner: boolean;
@@ -356,18 +349,15 @@ export function AgentPluginRow({
       as="li"
       leading={
         <SkillTile
-          icon={row === undefined ? undefined : rowIcon(row)}
-          colorIcon={row === undefined ? undefined : rowColorIcon(row)}
+          icon={row?.library?.icon}
+          colorIcon={row?.library?.colorIcon}
           name={entry.name}
           fallback={ICONS.puzzle}
         />
       }
       title={title}
       titleTrail={
-        <>
-          <StatusWithMcp entry={entry} installs={installs} isOwner={isOwner} module={module} />
-          {row !== undefined && pluginTags(row, { categoryTitle })}
-        </>
+        <StatusWithMcp entry={entry} installs={installs} isOwner={isOwner} module={module} />
       }
       description={row === undefined ? undefined : rowShortDescription(row, locale)}
       meta={version === undefined ? undefined : `v${version}`}

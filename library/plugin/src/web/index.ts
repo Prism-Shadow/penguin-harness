@@ -10,7 +10,13 @@ export {
 } from "./plugin-status";
 export type { AgentInstalls, AgentModuleMark } from "./plugin-status";
 
-export { agentInstalls, installsKey, installsOf } from "./agent-installs";
+export {
+  agentInstalls,
+  installsKey,
+  installsOf,
+  useInstalledOn,
+  useInstallsAsked,
+} from "./agent-installs";
 
 export {
   askModuleOnAgent,
@@ -27,20 +33,18 @@ export {
   pluginLibrary,
   pluginMarket,
   useLocalPluginIndex,
+  usePluginLibrary,
 } from "./plugin-reads";
 
 export { artOf, isSelected } from "./plugin-market";
 
 export { PluginDetailModal } from "./plugin-detail";
+export { PluginTile } from "./plugin-tile";
 
 export {
   ModuleStatusMark,
   PluginStatusMark,
-  PluginTag,
-  pluginTags,
   rowBuiltin,
-  rowColorIcon,
-  rowIcon,
   rowInstalledOnServer,
   rowShortDescription,
   rowTitle,
@@ -56,7 +60,6 @@ export {
 } from "./plugin-kept-data";
 
 export {
-  filterCompatibleRows,
   isRowCompatible,
   pluginCategories,
   pluginRows,

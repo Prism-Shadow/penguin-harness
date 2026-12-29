@@ -1,19 +1,6 @@
 /**
- * The plugin market's own server reads, kept for the page load (lib/read-store.ts), so a return
- * to the page starts from what it last showed and each answer is read again behind it:
- *
- * - `pluginLibrary`: this server's plugin library (`getPluginLibrary(null)`), under {@link LIBRARY_KEY}.
- * - `pluginIndex`: the registry, every module plugin the deployment could ask for, under
- *   {@link INDEX_KEY}.
- * - `pluginMarket`: the market's curation — the selected plugins and the art — under
- *   {@link MARKET_KEY}.
- * - `installedPlugins`: what a server runs of the module plugins and what the Project's tables
- *   list for it — this server's own (machine null) and a machine's when it is in view — under
- *   {@link installedPluginsKey}.
- *
- * None is remembered across a reload: this server answers them in one request each. The
- * per-Agent installs, which a reload would otherwise lose for every machine, are
- * agent-installs.ts.
+ * The market's reads, kept for the page load: each server's library, the index, the curation, and
+ * what each server runs. None outlives a reload: this server answers them in one request each.
  */
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
 import type {
@@ -24,15 +11,46 @@ import type {
 import { useEffect } from "react";
 import {
   getPluginIndex,
+  getPluginLibrary,
   createReadStore,
   readKey,
+  subscribeUserEvents,
   useRead,
 } from "@prismshadow/penguin-web/internal";
+import type { ReadState } from "@prismshadow/penguin-web/internal";
 
 export const pluginLibrary = createReadStore<PluginLibraryResponse>({
   what: "the plugin library could not be read",
 });
 export const LIBRARY_KEY = "library";
+
+/** The key of a server's plugin library: this server's (null) or a machine's. */
+export const libraryKey = (machineId: string | null): string =>
+  machineId === null ? LIBRARY_KEY : `${LIBRARY_KEY}\0${machineId}`;
+
+subscribeUserEvents((event) => {
+  const machineId = event.type === "machine_event" ? event.machineId : null;
+  const news = event.type === "machine_event" ? event.event : event;
+  if (
+    news.type === "contributions_changed" ||
+    news.type === "plugin_modules_changed" ||
+    news.type === "resync_required"
+  ) {
+    const key = libraryKey(machineId);
+    if (pluginLibrary.keys().includes(key)) pluginLibrary.invalidate(key);
+  }
+});
+
+/** Read when the reader opens, unless answered within two seconds, and again when stale. */
+export function usePluginLibrary(
+  machineId: string | null,
+  ask: boolean,
+): ReadState<PluginLibraryResponse> {
+  return useRead(pluginLibrary, libraryKey(machineId), () => getPluginLibrary(machineId), {
+    enabled: ask,
+    quiet: true,
+  });
+}
 
 export const pluginIndex = createReadStore<PluginIndexResponse>();
 export const INDEX_KEY = "index";
