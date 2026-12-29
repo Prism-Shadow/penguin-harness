@@ -37,7 +37,7 @@ export function OrgRoutes() {
         <Route index element={<Navigate to="overview" replace />} />
         <Route path="overview" element={kit(<OverviewPage />)} />
         <Route path="chart" element={kit(<OrgChartPage />)} />
-        <Route path="calendar" element={<CalendarPage />} />
+        <Route path="calendar" element={kit(<CalendarPage />)} />
         <Route path="tickets" element={kit(<TicketsPage />)} />
         <Route path="finance" element={<FinancePage />} />
         <Route path="handbook" element={<HandbookPage />} />

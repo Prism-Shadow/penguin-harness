@@ -39,7 +39,11 @@ import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
 import { toast, hasUnsaved } from "@prismshadow/penguin-kit";
-import type { OrgEmployeeItem, OrganizationSettings } from "@prismshadow/penguin-server/api";
+import type {
+  OrgCalendarItem,
+  OrgEmployeeItem,
+  OrganizationSettings,
+} from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
@@ -50,12 +54,14 @@ import {
   HireDialog,
 } from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
 import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
+import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-event-dialog";
 import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/create-ticket-dialog";
 import { RejectTicketDialog } from "@prismshadow/penguin-library-organization/web/company/ticket-dialog";
 import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { ProjectProvider } from "../src/state/project";
+import { whenOf } from "../src/lib/schedule-when";
 import { LocaleProvider } from "../src/state/locale";
 import { SessionsProvider } from "../src/state/sessions";
 import "./helpers/kit-beside";
@@ -278,6 +284,125 @@ async function choose(select: string, option: string): Promise<void> {
   await run(() => named()!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
   await click(named()!);
 }
+
+describe("the calendar event dialog", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  const { when: words } = en.schedule;
+  const open = async (over: Partial<Parameters<typeof CalendarEventDialog>[0]>) => {
+    const onSave = vi.fn(async () => true);
+    await mount(
+      h(
+        LocaleProvider,
+        null,
+        h(CalendarEventDialog, {
+          opening: {
+            editing: null,
+            agentId: "writer",
+            name: "",
+            title: "",
+            prompt: "",
+            enabled: true,
+            when: { startAt: "2099-10-12T09:00", period: "", days: [], endAt: "" },
+          },
+          event: undefined,
+          employees: [EMPLOYEE],
+          daysKnown: true,
+          busy: false,
+          onClose: () => {},
+          onSave,
+          onDelete: () => {},
+          onOpenDesk: () => {},
+          ...over,
+        }),
+        h(UnsavedPrompt),
+      ),
+    );
+    return onSave;
+  };
+
+  it("checks the name, the prompt and the period on Create, writes the event once they pass, and asks before Esc drops it", async () => {
+    const onSave = await open({});
+    // Create is always pressable (the kit's Forms pattern): pressing it says what is missing.
+    expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(en.company.calendar.errTitle);
+    expect(document.body.textContent).toContain(en.company.calendar.errPrompt);
+    expect(document.activeElement).toBe(field(en.common.name));
+    await type(field(en.common.name), "Daily sweep");
+    await type(field(en.company.calendar.prompt), "Sweep the inbox.");
+    await choose(words.label, words.repeats.every);
+    await type(field(words.count), "");
+    await click(button(en.common.create));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(words.problems.period);
+    await type(field(words.count), "3");
+    expect(document.body.textContent).not.toContain(words.problems.period);
+
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
+    expect(promptOpen()).toBe(true);
+    await click(button(en.common.keepEditing));
+    await click(button(en.common.create));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Daily sweep", prompt: "Sweep the inbox." }),
+      expect.objectContaining({ period: "3h" }),
+    );
+  });
+
+  const WORKDAYS: OrgCalendarItem = {
+    agentId: "writer",
+    name: "standup",
+    title: "Standup",
+    prompt: "Say what is next.",
+    enabled: true,
+    startAt: "2026-10-12T09:00:00+08:00",
+    period: "1d",
+    days: ["mon", "tue", "wed", "thu", "fri"],
+    status: "active",
+    paused: false,
+  };
+  const editing = {
+    event: WORKDAYS,
+    opening: {
+      editing: { agentId: "writer", name: "standup" },
+      agentId: "writer",
+      name: "standup",
+      title: "Standup",
+      prompt: "Say what is next.",
+      enabled: true,
+      when: whenOf(WORKDAYS),
+    },
+  };
+
+  it("sends the days back as they were when another field is edited", async () => {
+    const onSave = await open(editing);
+    await type(field(en.common.name), "Morning round");
+    await click(button(en.common.save));
+    const { startAt, period, days } = WORKDAYS;
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: "Morning round" }), {
+      startAt,
+      period,
+      days,
+    });
+  });
+
+  it("takes the days away when the event becomes a daily one", async () => {
+    const onSave = await open(editing);
+    await choose(words.label, words.repeats.daily);
+    await click(button(en.common.save));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ period: "1d", days: [] }),
+    );
+  });
+});
 
 describe("the new ticket dialog", () => {
   beforeAll(() => setActiveStrings(en));

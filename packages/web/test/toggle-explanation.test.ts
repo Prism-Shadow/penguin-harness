@@ -56,7 +56,7 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
     "the add dialog pairs each input switch with its own Detect button",
     "Fast mode in the model dialog: FieldLabel and its '?' beside the switch",
   ],
-  "library/organization/src/web/company/calendar-page.tsx": [
+  "library/organization/src/web/company/calendar-event-dialog.tsx": [
     "the event form's Enabled switch: a name only, in the form's field style",
   ],
   "library/organization/src/web/company/tickets-page.tsx": [
