@@ -7,8 +7,9 @@
 // Covers: pairing through the options page (token in the subprotocol, never in a URL); the
 // pages and the toolbar title in Chrome's language (Chinese here) until the user picks another,
 // which turns both over at once, and the manifest's messages from _locales; the pages following
-// the device's dark setting until the user picks a theme; the switches' focus ring, drawn for the
-// keyboard and never left by a click; the hello handshake and pings; open-tab into the "Penguin" group; a scan-like Runtime.evaluate;
+// the device's dark setting until the user picks a theme; the theme switch's focus ring, for the
+// keyboard alone; the hello handshake and pings; open-tab into the "Penguin" group; a scan-like
+// Runtime.evaluate;
 // a trusted click and typing through Input.*; a relayed CDP event; a screenshot; a page the tab
 // opens joining the group; refusals (a cookie method, a tab the server does not drive); all of it
 // with no site access, which installing does not grant; a cookie import, whose first Allow on the
@@ -229,6 +230,22 @@ try {
   check("picking Dark holds it dark on a light device", await becomes(DARK));
   await pickTheme(2);
   check("picking System follows the device again", await becomes(LIGHT));
+
+  // --- the focus ring: a click leaves none, the keyboard draws one -------------------------------
+  const ring = () =>
+    options.evaluate(() => {
+      const { outlineStyle, boxShadow } = getComputedStyle(document.activeElement);
+      return outlineStyle !== "none" || /[1-9]\d*px inset/.test(boxShadow);
+    });
+  const clicked = await ring();
+  await options.keyboard.press("ArrowLeft");
+  const keyed = await ring();
+  check(
+    "the theme switch shows its focus ring to the keyboard alone",
+    !clicked && keyed,
+    JSON.stringify({ clicked, keyed }),
+  );
+  await options.keyboard.press("ArrowRight");
 
   const pairRequest = stub.state.pairRequests[0];
   check(

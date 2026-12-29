@@ -112,11 +112,40 @@ function ThisTab({ state, again }: { state: PopupState; again: () => void }) {
   );
 }
 
+/** The switch that pauses every agent, and how many tabs they have. */
+function Pause({ state }: { state: PopupState }) {
+  const strings = useStrings();
+  const tabs = strings.popupTabs(drivenCount(state.tabSet));
+  return (
+    <>
+      <Separator />
+      <div className="px-1.5 py-2">
+        <Item size="sm">
+          <ItemContent>
+            <ItemTitle id="pause-label">{strings.popupPause}</ItemTitle>
+            <ItemDescription id="count">
+              {state.paused ? strings.popupPaused(tabs) : tabs}
+            </ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Switch
+              id="pause"
+              aria-labelledby="pause-label"
+              checked={state.paused}
+              onCheckedChange={(on) => void setPaused(on)}
+            />
+          </ItemActions>
+        </Item>
+      </div>
+    </>
+  );
+}
+
 function Popup() {
   const strings = useStrings();
   const [state, again] = useStored(readPopup);
   if (state === null) return null;
-  const { servers, status, tabSet, paused } = state;
+  const { servers, status } = state;
   const settings = () => void chrome.runtime.openOptionsPage();
   if (servers.length === 0)
     return (
@@ -133,6 +162,8 @@ function Popup() {
             </Button>
           </EmptyContent>
         </Empty>
+        {/* A pause outlives the last server, and only this switch ends it. */}
+        {state.paused && <Pause state={state} />}
       </main>
     );
   return (
@@ -175,25 +206,7 @@ function Popup() {
           />
         ))}
       </ItemGroup>
-      <Separator />
-      <div className="px-1.5 py-2">
-        <Item size="sm">
-          <ItemContent>
-            <ItemTitle id="pause-label">{strings.popupPause}</ItemTitle>
-            <ItemDescription id="count">
-              {paused ? strings.popupPaused : strings.popupTabs(drivenCount(tabSet))}
-            </ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <Switch
-              id="pause"
-              aria-labelledby="pause-label"
-              checked={paused}
-              onCheckedChange={(on) => void setPaused(on)}
-            />
-          </ItemActions>
-        </Item>
-      </div>
+      <Pause state={state} />
     </main>
   );
 }

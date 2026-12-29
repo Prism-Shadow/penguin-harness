@@ -5,6 +5,8 @@
  */
 import {
   Button,
+  Empty,
+  EmptyTitle,
   Field,
   FieldDescription,
   FieldError,
@@ -70,15 +72,22 @@ const readPaired = async () => {
 function Servers() {
   const strings = useStrings();
   const [paired] = useStored(readPaired);
-  if (paired === null || paired.servers.length === 0) return null;
+  if (paired === null) return null;
   return (
     <InsetGroup>
       <InsetGroupLabel>{strings.pairedTitle}</InsetGroupLabel>
       <InsetGroupContent id="servers">
+        {paired.servers.length === 0 && (
+          <Empty>
+            <EmptyTitle>{strings.pairedNone}</EmptyTitle>
+          </Empty>
+        )}
         {paired.servers.map((server) => (
           <ServerRow
             key={server.origin}
             server={server}
+            // With http:// or https://: it says whether the connection is encrypted.
+            name={server.origin}
             state={paired.status[server.origin]}
             facts={
               <>
@@ -109,7 +118,7 @@ function Servers() {
           />
         ))}
       </InsetGroupContent>
-      <InsetGroupFootnote>{strings.removeHint}</InsetGroupFootnote>
+      {paired.servers.length > 0 && <InsetGroupFootnote>{strings.removeHint}</InsetGroupFootnote>}
     </InsetGroup>
   );
 }
@@ -197,6 +206,7 @@ function PairForm() {
               <Input
                 ref={code}
                 id="code"
+                placeholder={strings.codePlaceholder}
                 autoComplete="off"
                 spellCheck={false}
                 aria-invalid={codeError || undefined}

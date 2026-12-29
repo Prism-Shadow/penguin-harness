@@ -2,14 +2,14 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { toast } from "@prismshadow/penguin-kit";
+import { guardLeave, toast } from "@prismshadow/penguin-kit";
 import { S, useTheme, sameModelRef, useToolBindings } from "@prismshadow/penguin-web/internal";
 import { type UsageTarget } from "./default-models";
 import { EDIT_MODEL_PARAM, EDIT_PRICE_PARAM, EDIT_PROVIDER_PARAM } from "../connect-link";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { nextPointers, refMapKey, rowRef, type RowState } from "./model-rows";
 import type { ModelsTable } from "./use-models-table";
-import { ModelDialog } from "./model-dialog";
+import { MODEL_DRAFT, ModelDialog } from "./model-dialog";
 
 /** The model dialog, opened from a row, a provider's "Add model" or an address. */
 export function useModelEditor(
@@ -35,6 +35,18 @@ export function useModelEditor(
   const [moved, setMoved] = useState(false);
   /** The provider a new model goes to. */
   const [addingTo, setAddingTo] = useState<string | null>(null);
+  /** Counts the openings: each has a draft of its own, one that comes while the last still fades too. */
+  const [opening, setOpening] = useState(0);
+  const start = (
+    what: { editing: ModelRefDto } | { addingTo: string },
+    { at = null, moved = false }: { at?: "key" | "price" | null; moved?: boolean } = {},
+  ) => {
+    setEditing("editing" in what ? what.editing : null);
+    setAddingTo("addingTo" in what ? what.addingTo : null);
+    setOpenAt(at);
+    setMoved(moved);
+    setOpening((n) => n + 1);
+  };
 
   // A failed request's way here, once.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -47,9 +59,10 @@ export function useModelEditor(
     next.delete(EDIT_MODEL_PARAM);
     next.delete(EDIT_PRICE_PARAM);
     setSearchParams(next, { replace: true });
-    setMoved(false);
-    setEditing({ provider: editProvider, modelId: editModel });
-    setOpenAt(searchParams.has(EDIT_PRICE_PARAM) ? "price" : "key");
+    // The page keeps a dialog that was left open: its edits are asked about before another takes its place.
+    const at = searchParams.has(EDIT_PRICE_PARAM) ? "price" : "key";
+    const asked = { provider: editProvider, modelId: editModel };
+    void guardLeave(() => start({ editing: asked }, { at }), MODEL_DRAFT);
   }, [editProvider, editModel, rows, searchParams, setSearchParams]);
 
   /**
@@ -84,6 +97,7 @@ export function useModelEditor(
     >
       {({ projectId, rows, addingTo, editingRow }, presence) => (
         <ModelDialog
+          key={opening}
           projectId={projectId}
           row={addingTo !== null ? null : (editingRow ?? null)}
           addProvider={addingTo ?? "custom"}
@@ -142,10 +156,7 @@ export function useModelEditor(
   );
   return {
     dialog,
-    open: (row: RowState, moved = false) => {
-      setMoved(moved);
-      setEditing(rowRef(row));
-    },
-    add: setAddingTo,
+    open: (row: RowState, moved = false) => start({ editing: rowRef(row) }, { moved }),
+    add: (provider: string) => start({ addingTo: provider }),
   };
 }

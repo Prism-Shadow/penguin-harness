@@ -886,16 +886,17 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         });
 
       /**
-       * The Session this chat created asks, nobody here chose that, and the input is no terminal:
-       * the next line of a pipe is a message, not an answer. A resumed Session still asks here, as
-       * the run under way in it may be somebody else's.
+       * The Session this chat created asks, or a command-policy `rule` does, nobody here chose that,
+       * and the input is no terminal: the next line of a pipe is a message, not an answer. A resumed
+       * Session still asks here, as the run under way in it may be somebody else's.
        */
-      const cannotAsk = (): boolean =>
-        opts.approve === undefined &&
-        opts.resume === undefined &&
-        !isTTY &&
-        session !== null &&
-        modeAsks(session.approvalMode);
+      const cannotAsk = (rule?: string): boolean => {
+        if (opts.resume !== undefined || isTTY || session === null) return false;
+        const asks = modeAsks(session.approvalMode);
+        return opts.approve === undefined
+          ? asks || rule !== undefined
+          : !asks && rule !== undefined;
+      };
 
       /** Stops the run at the first call that needs an approval, and ends the chat with exit 1. */
       let unasked: UnaskedApproval | null = null;
@@ -922,7 +923,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       // with it: they neither answer the next one, which then takes a typed yes only, nor send the
       // message that comes back.
       const interactivePrompt: ApprovalPrompt = async (tc, { rule, signal, swapped, show }) => {
-        if (cannotAsk()) {
+        if (cannotAsk(rule)) {
           show();
           return stopUnasked(tc.payload.name, rule);
         }

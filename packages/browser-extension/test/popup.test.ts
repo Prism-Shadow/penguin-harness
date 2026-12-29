@@ -7,7 +7,8 @@
  * - Given a tab an agent holds, the person takes control, and once they have it, hands it back.
  * - Given a page Chrome keeps to itself, it offers nothing.
  * - Given a connection another Chrome took over, Reconnect asks the worker for that server.
- * - The switch pauses every agent and lets them go on.
+ * - The switch pauses every agent and lets them go on. While paused the popup still says how many
+ *   tabs are handed over, and without a paired server the switch is there to end the pause.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionStatus, PairedServer } from "../src/storage.js";
@@ -144,10 +145,19 @@ describe("the popup", () => {
 
   it("pauses every agent, and lets them go on", async () => {
     await connect({ [HOME]: "connected" });
+    await handOver();
     const popup = await openPage("popup");
     await popup.press(copy.popupPause);
     expect(fake.local.data.paused).toBe(true);
-    expect(popup.text()).toContain(copy.popupPaused);
+    expect(popup.text()).toContain(copy.popupPaused(copy.popupTabs(1)));
+    await popup.press(copy.popupPause);
+    expect(fake.local.data.paused).toBe(false);
+  });
+
+  it("ends a pause that was left on when the last server went", async () => {
+    await fake.local.set({ paused: true });
+    const popup = await openPage("popup");
+    expect(popup.has(copy.popupPair)).toBe(true);
     await popup.press(copy.popupPause);
     expect(fake.local.data.paused).toBe(false);
   });

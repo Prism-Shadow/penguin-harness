@@ -1,6 +1,6 @@
 /**
- * Approvals nobody at this command answers, shared by `penguin run`, `penguin session input` and a
- * new `penguin chat` over a pipe.
+ * Approvals nobody at this command answers, shared by `penguin run`, `penguin session input` and
+ * `penguin chat`.
  *
  * - A call needs one while the command follows the run, and the input is no terminal (a script, a
  *   CI job): asking would wait on a pipe that may never answer. Or it is one, and nothing the

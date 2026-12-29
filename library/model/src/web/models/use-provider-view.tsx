@@ -250,6 +250,7 @@ export function useProviderView({
       <DialogPresence when={rows && settingsFor !== null ? { rows, settingsFor } : null}>
         {({ rows, settingsFor }, presence) => (
           <ProviderSettingsDialog
+            key={settingsFor}
             projectId={projectId}
             provider={providerInfo(settingsFor) ?? userProviderInfo(settingsFor)}
             group={providers[settingsFor]}
