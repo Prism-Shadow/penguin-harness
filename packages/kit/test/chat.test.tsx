@@ -4,6 +4,13 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import {
+  Confirmation,
+  ConfirmationAccepted,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationTitle,
+} from "../src/components/confirmation"
+import {
   Tool,
   ToolContent,
   ToolHeader,
@@ -47,6 +54,45 @@ function render(node: React.ReactNode) {
   act(() => root!.render(node))
   return host
 }
+
+function rerender(node: React.ReactNode) {
+  act(() => root!.render(node))
+}
+
+describe("Confirmation focus (F1-a11y-006)", () => {
+  function Approval({ state, onAllow }: { state: "approval-requested" | "approval-responded"; onAllow?: () => unknown }) {
+    return (
+      <Confirmation state={state} approval={{ approved: state === "approval-responded" ? true : undefined }}>
+        <ConfirmationTitle>Push to origin/main?</ConfirmationTitle>
+        <ConfirmationAccepted>Allowed.</ConfirmationAccepted>
+        <ConfirmationActions>
+          <ConfirmationAction onClick={onAllow}>Allow once</ConfirmationAction>
+        </ConfirmationActions>
+      </Confirmation>
+    )
+  }
+
+  it("keeps the focus on a busy action, then moves it to the announced outcome", async () => {
+    let settle: () => void = () => {}
+    const pending = new Promise<void>((resolve) => (settle = resolve))
+    const el = render(<Approval state="approval-requested" onAllow={() => pending} />)
+    const button = el.querySelector<HTMLButtonElement>('[data-slot="confirmation-action"]')!
+    act(() => button.focus())
+    act(() => button.click())
+    expect(button.getAttribute("aria-disabled")).toBe("true")
+    expect(button.disabled).toBe(false)
+    expect(document.activeElement).toBe(button)
+
+    await act(async () => {
+      settle()
+      await pending
+    })
+    rerender(<Approval state="approval-responded" />)
+    const outcome = el.querySelector<HTMLElement>('[data-slot="confirmation-accepted"]')!
+    expect(outcome.getAttribute("role")).toBe("status")
+    expect(document.activeElement).toBe(outcome)
+  })
+})
 
 describe("Tool (F1-api-004, F1-api-005)", () => {
   it("names the call from `type` and takes `state` on the header", () => {
