@@ -2,12 +2,12 @@
 import { expect, it } from "vitest";
 import { applyFixes, scan, type ScanFile, type Surface } from "../src/index.js";
 
-const fix = (file: ScanFile, surface: Surface = "app-plain") =>
+const fix = (file: ScanFile, surface: Surface = "app-tsx") =>
   applyFixes([file], scan([file], { surface }).findings)[0]?.text ?? file.text;
 
 const CSS = `/* 13px stays in a comment */\r
 .a{font-size:13px;padding:13px}
-.b { font: 600 12px/18px var(--wb-font); color : #c00 ;; }
+.b { font: 600 12px/18px var(--ui-font-ui); color : #c00 ;; }
 .c { font-size: clamp(14px, 2vw, 20px)}
 @media print { .a { font-size: 11px } }
 .d { font-size: 1.5rem }\t`;
@@ -15,7 +15,7 @@ const CSS = `/* 13px stays in a comment */\r
 it("turns px text into rem and leaves every other byte alone", () => {
   expect(fix({ path: "ui/style.css", text: CSS })).toBe(`/* 13px stays in a comment */\r
 .a{font-size:0.8125rem;padding:13px}
-.b { font: 600 0.75rem/1.125rem var(--wb-font); color : #c00 ;; }
+.b { font: 600 0.75rem/1.125rem var(--ui-font-ui); color : #c00 ;; }
 .c { font-size: clamp(0.875rem, 2vw, 1.25rem)}
 @media print { .a { font-size: 11px } }
 .d { font-size: 1.5rem }\t`);
@@ -41,7 +41,7 @@ it("changes nothing the second time", () => {
   expect(
     applyFixes(
       [{ path: "ui/style.css", text: once }],
-      scan([{ path: "ui/style.css", text: once }], { surface: "app-plain" }).findings,
+      scan([{ path: "ui/style.css", text: once }], { surface: "app-tsx" }).findings,
     ),
   ).toEqual([]);
 });

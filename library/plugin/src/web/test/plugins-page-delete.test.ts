@@ -61,14 +61,12 @@ for (const shared of [true, false]) {
     await click(detail!);
     const words = (selector: string) =>
       [...document.querySelectorAll(selector)].map((el) => el.textContent ?? "");
-    expect(words("button").some((text) => text.includes(en.plugins.deletePlugin))).toBe(false);
+    expect(words("button").some((text) => text.includes("Delete"))).toBe(false);
     const more = [
       ...document.querySelectorAll<HTMLElement>('[role="dialog"] button[aria-haspopup="menu"]'),
     ].at(-1);
     await click(more!);
-    expect(words('[role="menuitem"]').some((text) => text.includes(en.plugins.deletePlugin))).toBe(
-      false,
-    );
+    expect(words('[role="menuitem"]').some((text) => text.includes("Delete"))).toBe(false);
     // Shipped with the build: its server module is removed from this Project, never uninstalled.
     const remove = [...document.querySelectorAll('[role="menuitem"]')].find((item) =>
       item.textContent?.includes(en.plugins.uninstallRun.fromProject),

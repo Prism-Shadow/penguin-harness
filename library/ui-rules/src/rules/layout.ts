@@ -1,10 +1,7 @@
 /** Layout: what is on top, how wide a page may insist on being, and what lies under it. */
-import type { CssRule } from "../read/css.js";
 import { ancestors, attribute, type Element } from "../read/markup.js";
-import { classesOf, matches, parseSelector } from "../read/selector.js";
 import { componentAt, type Declaration, type Source } from "../read/source.js";
-import type { Rule, ScanContext } from "../types.js";
-import { named } from "./elements.js";
+import type { Rule } from "../types.js";
 import { resolved } from "./motion.js";
 import { fullHeight, pagePaint, wholePage } from "./page.js";
 import { brief, lengthsIn, widthLimits } from "./values.js";
@@ -13,7 +10,7 @@ export const rawLayer: Rule = {
   id: "raw-z-index",
   level: "problem",
   weight: 68,
-  surfaces: ["product", "app-tsx", "app-plain"],
+  surfaces: ["product", "app-tsx"],
   says: "z-index picked as a number",
   why: "A number is right against the surfaces its author looked at; a menu or a dialog opened later ends up under it.",
   how: "A number in a z-index, a zIndex or a z-… class, or in the variable it reads. In an app page, below 10 is fine: that orders things inside one box.",
@@ -22,16 +19,14 @@ export const rawLayer: Rule = {
       "a layer by what it is for: `z-sticky`, `z-raised`, `z-handle`; a dialog or menu component brings its own, and `z-menu` would cover it",
     "app-tsx":
       "`<Modal>`, `<Menu>` or `<Tooltip>`, which open on top by themselves; `z-index: 1` inside a page's own box",
-    "app-plain":
-      "`<dialog>` with `showModal()`, or the `popover` attribute: both open on top with no number; `z-index: 1` inside a page's own box",
   },
   bad: {
-    surface: "app-plain",
+    surface: "app-tsx",
     path: "ui/style.css",
     text: ".menu {\n  position: absolute;\n  z-index: 9999;\n}\n",
   },
   good: {
-    surface: "app-plain",
+    surface: "app-tsx",
     path: "ui/style.css",
     text: ".sheet {\n  isolation: isolate;\n}\n.sheet header {\n  position: sticky;\n  z-index: 1;\n}\n",
   },
@@ -153,40 +148,6 @@ function columns(value: string): number {
   return sum;
 }
 
-/** The classes and ids a stylesheet gives a sideways scroller of their own. */
-const scrollers = new WeakMap<ScanContext, ReadonlySet<string>>();
-function scrollersOf(context: ScanContext): ReadonlySet<string> {
-  let marks = scrollers.get(context);
-  if (marks === undefined) {
-    const found = context.sources
-      .flatMap((s) => s.rules)
-      .filter((r) =>
-        r.declarations.some(
-          (d) => /^overflow(-x)?$/.test(d.property) && /auto|scroll/.test(d.value),
-        ),
-      )
-      .flatMap((r) => r.selectors.map((s) => parseSelector(s).subject))
-      .filter((s) => s.states.length === 0 && s.pseudo === "" && s.marks.length === 1)
-      .map((s) => s.marks[0]!);
-    scrollers.set(context, (marks = new Set(found)));
-  }
-  return marks;
-}
-
-/** Whether everything the page writes for this rule lies in a box that scrolls sideways. */
-function inScroller(rule: CssRule, context: ScanContext): boolean {
-  const marks = scrollersOf(context);
-  if (marks.size === 0) return false;
-  const elements = rule.selectors.flatMap((s) => {
-    const selector = parseSelector(s);
-    return named(context, selector).filter((e) => matches(e, selector));
-  });
-  const scrolling = (e: Element) =>
-    classesOf(e).some((c) => marks.has(`.${c}`)) ||
-    marks.has(`#${String(attribute(e, "id")?.value)}`);
-  return elements.length > 0 && elements.every((e) => [...ancestors(e)].some(scrolling));
-}
-
 /** Whether a rule for the same thing lifts the width in a narrow page, or caps it in any. */
 function gives(source: Source, d: Declaration, width: number): boolean {
   const own = d.rule!;
@@ -222,21 +183,19 @@ export const fixedWidth: Rule = {
   id: "fixed-width",
   level: "problem",
   weight: 72,
-  surfaces: ["product", "app-tsx", "app-plain", "standalone"],
+  surfaces: ["product", "app-tsx", "standalone"],
   says: "width that cannot shrink to a 320px panel or phone",
   why: "The page is cut off or scrolls sideways when it is opened beside the chat or on a phone.",
   how: "A width, min-width or column set above 320px with nothing that lifts it for a narrow page; wide content in its own scroller, and a blurred shape behind the page, are left alone.",
   instead: {
     product: "`w-full max-w-md`; a wide table or board inside its own `overflow-x-auto` box",
     "app-tsx": "`width: min(480px, 100%)`",
-    "app-plain":
-      "`width: min(480px, 100%)`; columns: `grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`",
     standalone:
       "`width: min(480px, 100%)`; columns: `grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`",
   },
-  bad: { surface: "app-plain", path: "ui/style.css", text: ".form {\n  width: 480px;\n}\n" },
+  bad: { surface: "app-tsx", path: "ui/style.css", text: ".form {\n  width: 480px;\n}\n" },
   good: {
-    surface: "app-plain",
+    surface: "app-tsx",
     path: "ui/style.css",
     text: ".form {\n  width: 480px;\n  max-width: 100%;\n}\n@media (min-width: 800px) {\n  .side {\n    width: 400px;\n  }\n}\n",
   },
@@ -254,11 +213,7 @@ export const fixedWidth: Rule = {
       else if (/^[\d.]+(px|rem|pt)(\s*!important)?$/.test(d.value))
         width = lengthsIn(d.value)[0]?.px ?? null;
       if (width === null || width <= WIDEST) continue;
-      if (
-        d.rule !== null
-          ? gives(source, d, width) || inScroller(d.rule, context)
-          : d.element === null || inline(source, d)
-      )
+      if (d.rule !== null ? gives(source, d, width) : d.element === null || inline(source, d))
         continue;
       if (d.property.startsWith("min-") && scroller) continue;
       yield {
@@ -335,7 +290,7 @@ export const pageBackground: Rule = {
   id: "page-background",
   level: "problem",
   weight: 66,
-  surfaces: ["product", "app-tsx", "app-plain"],
+  surfaces: ["product", "app-tsx"],
   says: "page paints its own background over the app's",
   why: "The person's wallpaper and the theme's page colour show behind every other page and vanish on this one.",
   how: "A background on html, body, the root element or a box as tall as the window. The app's opaque page colour, asked for by its name, is allowed on body.",
@@ -344,23 +299,21 @@ export const pageBackground: Rule = {
       '`data-wallpaper-surface="canvas"` on the element that carries `bg-background`, or no background',
     "app-tsx":
       "no background on the page; for a solid sheet `body { background: var(--ui-canvas); }`",
-    "app-plain":
-      "no background on the page; for a solid sheet `body { background: var(--wb-canvas); }`",
   },
   bad: {
-    surface: "app-plain",
+    surface: "app-tsx",
     path: "ui/style.css",
-    text: "body {\n  margin: 0;\n  background: var(--wb-surface);\n}\n",
+    text: "body {\n  margin: 0;\n  background: var(--ui-surface);\n}\n",
   },
   good: {
-    surface: "app-plain",
+    surface: "app-tsx",
     path: "ui/style.css",
-    text: "body {\n  background: var(--wb-canvas);\n}\n.card {\n  background: var(--wb-surface);\n}\n",
+    text: "body {\n  background: var(--ui-canvas);\n}\n.card {\n  background: var(--ui-surface);\n}\n",
   },
   *find(source, context) {
     const { surface } = context;
     const canvas = (value: string) =>
-      /^var\(\s*--(wb|ui)-canvas\b[^;]*\)$/.test(resolved(value, context));
+      /^var\(\s*--ui-canvas\b[^;]*\)$/.test(resolved(value, context));
     if (surface !== "product")
       for (const rule of source.rules) {
         const page = wholePage(rule);

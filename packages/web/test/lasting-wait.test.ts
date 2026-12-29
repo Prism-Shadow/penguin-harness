@@ -63,26 +63,6 @@ describe("useLastingWait", () => {
     expect(shown()).toBe("waits");
   });
 
-  it("stops once the run has gone on for a moment, counted from the last answer", async () => {
-    const show = await start(true);
-    await show(false);
-    await pass(200);
-    await show(true);
-    await show(false);
-    await pass(WAIT_LASTS_MS - 1);
-    expect(shown()).toBe("waits");
-    await pass(1);
-    expect(shown()).toBe("goes on");
-  });
-
-  it("waits from the render the question comes in", async () => {
-    const show = await start(false);
-    said = [];
-    await show(true);
-    expect(shown()).toBe("waits");
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
   it("is over with the run, from the same render, and doesn't come back with the next", async () => {
     const show = await start(true);
     await show(false, false);
@@ -90,13 +70,5 @@ describe("useLastingWait", () => {
     await show(false, true);
     expect(shown()).toBe("goes on");
     expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it("is over when the run ends just after the answer", async () => {
-    const show = await start(true);
-    await show(false);
-    expect(shown()).toBe("waits");
-    await show(false, false);
-    expect(shown()).toBe("goes on");
   });
 });

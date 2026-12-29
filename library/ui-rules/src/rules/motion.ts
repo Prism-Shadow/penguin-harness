@@ -29,14 +29,13 @@ export const transitionAll: Rule = {
   id: "transition-all",
   level: "problem",
   weight: 50,
-  surfaces: ["product", "app-tsx", "app-plain", "standalone"],
+  surfaces: ["product", "app-tsx", "standalone"],
   says: "transition on every property",
   why: "Whatever changes next moves too: sizes and positions slide about, and scrolling gets rough.",
   how: "`transition: all`, a transition with no property named, `transition-all`, or a variable that holds one of them.",
   instead: {
     product: "`transition-colors`, `transition-opacity` or `transition-transform`",
     "app-tsx": "`transition: background-color var(--ui-dur-fast) var(--ui-ease-out)`",
-    "app-plain": "`transition: background-color var(--ui-dur-fast) var(--ui-ease-out)`",
     standalone: "`transition: background-color 150ms ease-out`",
   },
   bad: {
@@ -76,14 +75,10 @@ const reducing = (rule: CssRule) =>
   // The app's own switch for it, on its root.
   rule.selectors.every((s) => /\[data-motion=["']?reduced/.test(s));
 
-/**
- * The theme's name for about this long. A plain page opened outside the app has no such name, and a
- * declaration with an unknown one is dropped whole: the time it had stays beside it.
- */
+/** The theme's name for about this long. */
 function pace(ms: number, surface: Surface): string {
   if (surface === "product") return ms <= 170 ? "var(--duration-state)" : "var(--duration-enter)";
-  const name = ms <= 160 ? "fast" : ms <= 260 ? "base" : "slow";
-  return `var(--ui-dur-${name}${surface === "app-plain" ? `, ${ms}ms` : ""})`;
+  return `var(--ui-dur-${ms <= 160 ? "fast" : ms <= 260 ? "base" : "slow"})`;
 }
 
 /** The time a transition or an animation takes, when it is written out: not a variable, nor the delay after one. */
@@ -104,7 +99,7 @@ export const fixedDuration: Rule = {
   id: "fixed-duration",
   level: "problem",
   weight: 30,
-  surfaces: ["product", "app-tsx", "app-plain"],
+  surfaces: ["product", "app-tsx"],
   says: "duration written out instead of taken from the theme",
   why: "The page moves at another pace than the app around it, and a theme that slows or stops motion cannot reach it.",
   how: "A time in a transition or a one-off animation, a duration-… class or a duration number in code; loops and times under a reduced-motion query are left alone.",
@@ -112,7 +107,6 @@ export const fixedDuration: Rule = {
     product:
       "`duration-(--duration-state)` for a state, `duration-(--duration-enter)` for an entrance",
     "app-tsx": "`transition: opacity var(--ui-dur-fast) var(--ui-ease-out)`",
-    "app-plain": "`transition: opacity var(--ui-dur-fast, 150ms)`",
   },
   bad: {
     surface: "app-tsx",
@@ -222,15 +216,14 @@ export const reducedMotion: Rule = {
   id: "reduced-motion",
   level: "problem",
   weight: 58,
-  surfaces: ["product", "app-tsx", "app-plain", "standalone"],
+  surfaces: ["product", "app-tsx", "standalone"],
   says: "motion that ignores “reduce motion”",
   why: "People turn motion off because it makes them ill; this keeps moving.",
-  how: "A CSS animation no reduced-motion query stops, or element.animate() and smooth scrolling in a page whose scripts never ask. The kit's rules already stop the product's CSS animations, and /workbench-ui.css those of a plain page's elements, not of its ::before and ::after.",
+  how: "A CSS animation no reduced-motion query stops, or element.animate() and smooth scrolling in a page whose scripts never ask. The kit's rules already stop the product's CSS animations.",
   instead: {
     product:
       '`behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"`; time an animation from a token (`var(--duration-enter)`)',
     "app-tsx": STILL,
-    "app-plain": STILL,
     standalone: STILL,
   },
   bad: {
@@ -244,12 +237,6 @@ export const reducedMotion: Rule = {
     text: ".hero {\n  animation: float 4s infinite;\n}\n@media (prefers-reduced-motion: reduce) {\n  .hero {\n    animation: none;\n  }\n}\n",
   },
   *find(source, context) {
-    const sheet = context.surface === "app-tsx" || context.surface === "standalone";
-    // `* { animation: none !important }` in a plain page's base reaches no ::before, and no !important.
-    const past = (d: Declaration) =>
-      context.surface === "app-plain" &&
-      (/!important/.test(d.value) ||
-        (d.rule?.selectors.some((s) => /::?(before|after)\b|::/.test(s)) ?? false));
     for (const d of source.declarations) {
       if (d.rule === null) continue;
       const animates =
@@ -258,10 +245,7 @@ export const reducedMotion: Rule = {
         !/\b0m?s\b/.test(d.value) &&
         !scrolled(d, context);
       const smooth = d.property === "scroll-behavior" && d.value === "smooth";
-      if (
-        (((sheet || past(d)) && animates) || (smooth && context.surface !== "product")) &&
-        !stops(d, context)
-      )
+      if (context.surface !== "product" && (animates || smooth) && !stops(d, context))
         yield { at: d.at, found: `${d.property}: ${d.value.slice(0, 40)}` };
     }
     if (asks(context.surface === "product" ? [source] : context.sources)) return;

@@ -4,8 +4,6 @@
  * banner), over the page's real socket client. Where it stands, and that it moves nothing, needs a
  * layout: e2e/server-away.spec.mjs.
  *
- * - Given the connection drops for a moment, when it is back within the grace, then nothing is
- *   said.
  * - Given the server is gone, then the page says so in one banner, which stays for as long as it
  *   is true, says what to do once it has lasted, and goes by itself when the server answers.
  * - Given nothing on the page waits for the server, when the banner stands, then the page still
@@ -14,8 +12,7 @@
  *   it failed in a drop that turned out a blip, then its toast comes once that is known.
  * - Given a server that hangs or a line that died (the connection stands, and nothing comes over
  *   it), when a request goes unanswered, then the banner comes within seconds and no toast; when
- *   nothing is asked, once two beats stay out. It goes with the next word of the server, and its
- *   button makes a new connection.
+ *   nothing is asked, once two beats stay out. It goes with the next word of the server.
  * - Given a request that only its endpoint left unanswered, then the server is not said to be
  *   away, however silent the line is meanwhile: it still answers what the page asks to find out.
  * - Given a request the server refused, then its toast comes as ever.
@@ -97,13 +94,6 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-it("says nothing about a drop that is over at once", async () => {
-  await goAway();
-  await backAtOnce();
-  await pass(AWAY_LONG_MS);
-  expect(banner()).toBeNull();
-});
-
 it("says so for as long as it lasts, then goes by itself", async () => {
   await goAway();
   await pass(AWAY_GRACE_MS);
@@ -166,16 +156,6 @@ it("notices a server that hangs, and that it goes on", async () => {
   up = false;
   await pass(40_000 + AWAY_GRACE_MS);
   expect(banner()).not.toBeNull();
-});
-
-it("replaces the silent connection when the person presses the button", async () => {
-  await writeInVain();
-  await pass(ANSWER_TIMEOUT_MS + AWAY_GRACE_MS);
-  await act(async () => tryNow().click());
-  await pass(1_000);
-  await pass(0);
-  expect(FakeSocket.instances).toHaveLength(2);
-  expect(banner()).toBeNull();
 });
 
 it("does not call the server away for one request it leaves unanswered", async () => {

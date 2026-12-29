@@ -14,7 +14,8 @@ vi.mock("../src/api/endpoints", () => ({ batchSessions: vi.fn() }));
 
 import * as api from "../src/api/endpoints";
 import { ApiError } from "../src/api/client";
-import { MACHINE_REST_MIN_MS, createSessionsStore } from "../src/state/sessions";
+import { MACHINE_REST_MIN_MS } from "../src/state/machine-rest";
+import { createSessionsStore } from "../src/state/sessions-store";
 
 const batchSessions = vi.mocked(api.batchSessions);
 const COUNTS = { active: 0, background: 0, archived: 0 };

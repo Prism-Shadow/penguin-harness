@@ -1,25 +1,18 @@
 /**
- * Reading a list the page cannot do without (the Projects, a Project's Agents) until it is there.
- *
- * A read that fails is made again by itself: soon at first, since most failures are a server that
- * is just starting or swapping, then at a growing distance for as long as the list is missing, and
- * at once when the server comes back after it was out of reach. So a list that could be read again
- * never waits for a press.
- *
- * `failed` is told the cause once the list has been missing for AWAY_GRACE_MS, the time after which
- * a drop counts as one: a shorter failure is over before it could be read. While the shell's own
- * notice says that the server is away, that is the whole story and nothing is said here
- * (lib/server-reach.ts). A refusal (403) is final and said at once; a sign-in that ended (401, a
- * revoked session) belongs to the sign-in page.
+ * What could not be read is asked for again by itself, at a growing distance, and at once when the
+ * server comes back after it was out of reach: nobody has to press Retry for something that works
+ * again.
  */
+import { useEffect, useRef } from "react";
 import { ApiError } from "../api/client";
 import { apiSocket } from "../api/socket";
 import { AWAY_GRACE_MS, unlessServerAway } from "./server-reach";
 
-/** The waits between the reads, in order; the last one repeats. */
-export const LIST_REREAD_MS: readonly number[] = [
-  1_000, 2_000, 4_000, 5_000, 10_000, 30_000, 60_000,
-];
+/** The waits between the asks for what is on screen as failed; the last one repeats. */
+export const ASK_AGAIN_MS: readonly number[] = [5_000, 10_000, 30_000, 60_000];
+/** The same for a list no page can do without: mostly, the server is just starting. */
+const LIST_REREAD_MS: readonly number[] = [1_000, 2_000, 4_000, 5_000, 10_000, 30_000, 60_000];
+const waitOf = (waits: readonly number[], step: number) => waits[Math.min(step, waits.length - 1)]!;
 
 /** Calls `back` whenever the server answers again after it was out of reach; returns the stop. */
 export function onServerBack(back: () => void): () => void {
@@ -28,25 +21,57 @@ export function onServerBack(back: () => void): () => void {
   });
 }
 
+/** Whether asking again may bring another answer: the server's trouble may, a refusal stays one. */
+export function mayPass(cause: unknown): boolean {
+  return cause instanceof ApiError && (cause.status === 0 || cause.status >= 500);
+}
+
+/** `failed`: what failed, by a key that is the same for every try; null while nothing has. */
+export function useAskAgain(failed: string | null, ask: () => void): void {
+  const now = useRef(ask);
+  now.current = ask;
+  useEffect(() => {
+    if (failed === null) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const later = (step: number) => {
+      timer = setTimeout(
+        () => {
+          now.current();
+          later(step + 1);
+        },
+        waitOf(ASK_AGAIN_MS, step),
+      );
+    };
+    later(0);
+    const off = onServerBack(() => now.current());
+    return () => {
+      clearTimeout(timer);
+      off();
+    };
+  }, [failed]);
+}
+
 /** The sign-in this page has is over: the sign-in page takes it from here. */
 const signedOut = (err: unknown): boolean =>
   err instanceof ApiError &&
   (err.status === 401 ||
     ["identity_changed", "session_revoked", "host_upgrade_required"].includes(err.code));
 
+/**
+ * Reads the Projects or a Project's Agents until they are there. `failed` hears the cause once the
+ * list has been missing for AWAY_GRACE_MS, a refusal at once; while the shell says that the server
+ * is away, nothing more is said.
+ */
 export function readUntilListed({
   read,
   missing,
   reading,
   failed,
 }: {
-  /** Reads the list; rejects when it could not. */
   read: () => Promise<void>;
-  /** Whether the list is still missing. */
   missing: () => boolean;
   /** Whether somebody else's read of it is under way. */
   reading: () => boolean;
-  /** The list is missing, and this is why. */
   failed: (cause: unknown) => void;
 }): () => void {
   let stopped = false;
@@ -74,8 +99,7 @@ export function readUntilListed({
         });
       if (refused) return;
     }
-    if (over()) return;
-    later(LIST_REREAD_MS[Math.min(step++, LIST_REREAD_MS.length - 1)]!);
+    if (!over()) later(waitOf(LIST_REREAD_MS, step++));
   };
   void load(true);
   const off = onServerBack(() => {

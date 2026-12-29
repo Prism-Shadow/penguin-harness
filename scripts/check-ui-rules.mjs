@@ -53,8 +53,7 @@ import { loose, raised, whereItBegan } from "./lib/ui-limits.mjs";
 const root = resolve(import.meta.dirname, "..");
 const baselineFile = join(root, "library/ui-rules/baseline.json");
 const load = (path) => tsImport(join(root, "library/ui-rules/src", path), import.meta.url);
-const { applyFixes, formatFindings, formatPlace, NOT_READ, pageSurface, readable, scan } =
-  await load("index.ts");
+const { applyFixes, formatFindings, formatPlace, readable, scan } = await load("index.ts");
 const { baselineOf, compare, lowered } = await load("baseline.ts");
 const { countOld, lowerOld, moreOld, newHome } = await load("old-library.ts");
 
@@ -111,9 +110,7 @@ function checkSome(paths) {
     PRODUCT.test(path)
       ? "product"
       : PAGE.test(path)
-        ? path.endsWith(".tsx")
-          ? "app-tsx"
-          : pageSurface(files)
+        ? "app-tsx"
         : SHARED.test(path)
           ? "standalone"
           : surfaceOf(path),
@@ -209,10 +206,7 @@ const groups = [
     surface: "standalone",
     files: listed.filter((path) => SHARED.test(path)).map(read),
   },
-  ...[...apps].map(([name, paths]) => {
-    const files = paths.map(read);
-    return { name, surface: pageSurface(files), files };
-  }),
+  ...[...apps].map(([name, paths]) => ({ name, surface: "app-tsx", files: paths.map(read) })),
 ];
 
 const check = () => groups.map(({ files, surface }) => scan(files, { surface }));
@@ -269,7 +263,7 @@ groups.forEach(({ name, surface, files }, i) => {
 
 const skipped = results.flatMap((r) => r.skipped);
 if (skipped.length > 0) console.log(`Not read: ${skipped.length}`);
-for (const { path, why } of skipped) console.log(`  ${path}: ${NOT_READ[why]}`);
+for (const path of skipped) console.log(`  ${path}: a library`);
 
 const cut = (line) => (line.length > 140 ? `${line.slice(0, 140)}…` : line);
 const allowed = results.flatMap((r) => r.excused);

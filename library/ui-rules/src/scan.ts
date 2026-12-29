@@ -1,44 +1,12 @@
 /** Reads the files, asks every rule of the surface, and sets aside what a comment excuses. */
-import type { Element } from "./read/markup.js";
-import { leftOut, readable, readSource, type Source } from "./read/source.js";
+import { isLibrary, readable, readSource, type Source } from "./read/source.js";
 import { ruleOf, rulesFor } from "./rules/index.js";
-import type {
-  Excused,
-  Finding,
-  ScanContext,
-  ScanFile,
-  ScanResult,
-  Skipped,
-  Surface,
-} from "./types.js";
+import type { Excused, Finding, ScanContext, ScanFile, ScanResult, Surface } from "./types.js";
 
 export interface ScanOptions {
   readonly surface: Surface;
   /** Only these rules; all of the surface's when left out. */
   readonly rules?: readonly string[];
-}
-
-/** A scan that was given nothing it can read: a wrong path would otherwise look like a clean page. */
-export class NothingScanned extends Error {
-  constructor(given: number) {
-    super(
-      given === 0
-        ? "No files to scan: check the path."
-        : `None of the ${given} files given is a stylesheet, a page or a script: check the path.`,
-    );
-    this.name = "NothingScanned";
-  }
-}
-
-/**
- * Which kind of workbench page these files make. The components of a TSX page come with their own
- * stylesheet; a page that asks for the plain one, `/workbench-ui.css`, has its variables too.
- */
-export function pageSurface(files: readonly ScanFile[]): "app-tsx" | "app-plain" {
-  const plain = files.some(
-    (f) => /\.(css|html?)$/.test(f.path) && f.text.includes("/workbench-ui.css"),
-  );
-  return !plain && files.some((f) => f.path.endsWith(".tsx")) ? "app-tsx" : "app-plain";
 }
 
 /** `ui-allow raw-z-index: the vendored player sets 40`; the reason runs to the comment's end. */
@@ -159,42 +127,12 @@ export function allowances(source: Source): Allowance[] {
 export const isReason = (text: string) =>
   (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= (/\p{Script=Han}/u.test(text) ? 4 : 10);
 
-/** What `read` gives, or null where the file is nested deeper than this program can follow. */
-function shallow<T>(read: () => T): T | null {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof RangeError) return null;
-    throw error;
-  }
-}
-
-/** Nested deeper than any page: the rules, which look at what lies around a place, would not end. */
-function isDeep(source: Source): boolean {
-  if (source.declarations.some((d) => (d.rule?.parents.length ?? 0) > 100)) return true;
-  const depth = new Map<Element, number>();
-  return source.elements.some((e) => {
-    const own = e.parent === null ? 0 : (depth.get(e.parent) ?? 0) + 1;
-    depth.set(e, own);
-    return own > 1000;
-  });
-}
-
 /**
  * Reads the files, and once more the ones another file takes a style from: `styles.ts` is a table
  * of data until somebody writes `style={styles.card}`.
  */
-function readAll(given: readonly ScanFile[], skip: (path: string) => void): Source[] {
-  const files: ScanFile[] = [];
-  const sources: Source[] = [];
-  for (const file of given) {
-    const source = shallow(() => readSource(file));
-    if (source === null || isDeep(source)) skip(file.path);
-    else {
-      files.push(file);
-      sources.push(source);
-    }
-  }
+function readAll(files: readonly ScanFile[]): Source[] {
+  const sources = files.map((file) => readSource(file));
   const byPath = new Map(files.map((file, i) => [file.path.replace(/(\/index)?\.\w+$/, ""), i]));
   const taken = new Map<number, Map<string, string>>();
   for (const source of sources)
@@ -216,21 +154,16 @@ function readAll(given: readonly ScanFile[], skip: (path: string) => void): Sour
 export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResult {
   const { surface } = options;
   const known = files.filter((file) => readable(file.path));
-  if (known.length === 0) throw new NothingScanned(files.length);
-  const skipped: Skipped[] = [];
-  const wanted = known.filter((file) => {
-    const why = leftOut(file);
-    if (why !== null) skipped.push({ path: file.path, why });
-    return why === null;
-  });
+  // A wrong path would otherwise look like a clean page.
+  if (known.length === 0) throw new Error("No stylesheet, page or script to scan: check the path.");
+  const skipped = known.filter(isLibrary).map((file) => file.path);
   for (const id of options.rules ?? [])
     if (ruleOf(id) === undefined) throw new Error(`No rule is named ${id}.`);
   const rules = rulesFor(surface).filter(
     (rule) => options.rules === undefined || options.rules.includes(rule.id),
   );
 
-  const tooDeep = (path: string) => skipped.push({ path, why: "depth" });
-  const sources = readAll(wanted, tooDeep);
+  const sources = readAll(known.filter((file) => !isLibrary(file)));
   const declared = new Set<string>();
   for (const source of sources)
     for (const d of source.declarations) if (d.property.startsWith("--")) declared.add(d.property);
@@ -239,25 +172,15 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
   const findings: Finding[] = [];
   const excused: (Omit<Excused, "lines"> & { lines: string[] })[] = [];
   const unused: Omit<Excused, "lines">[] = [];
-  const read: string[] = [];
   for (const source of sources) {
-    const hits = shallow(() =>
-      rules.map((rule) => [rule, [...rule.find(source, context)]] as const),
-    );
-    if (hits === null) {
-      tooDeep(source.path);
-      continue;
-    }
-    read.push(source.path);
     const allowed = allowances(source);
     const lines = source.text.split("\n");
     const met = new Set<string>();
-    for (const [rule, own] of hits) {
-      const places = new Set<string>();
-      for (const hit of own) {
-        const place = `${hit.at}`;
-        if (places.has(place)) continue;
-        places.add(place);
+    for (const rule of rules) {
+      const places = new Set<number>();
+      for (const hit of rule.find(source, context)) {
+        if (places.has(hit.at)) continue;
+        places.add(hit.at);
         const line = source.line(hit.at);
         const lineText = lines[line - 1]!.replace(/\s+/g, " ").trim();
         const allowance = allowed.find(
@@ -306,7 +229,7 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
   }
   findings.sort(worstFirst);
   excused.sort((a, b) => compare(a.path, b.path) || a.line - b.line);
-  return { surface, files: read, skipped, findings, excused, unused };
+  return { surface, files: sources.map((s) => s.path), skipped, findings, excused, unused };
 }
 
 /** The order of a message: the rule that hurts most people first, then by place. */
