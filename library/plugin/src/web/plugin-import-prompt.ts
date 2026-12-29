@@ -1,13 +1,6 @@
 /**
- * The Plugins page's import dialog, its pure half (unit tested): which pasted sources the server
- * installs as they are — an npm package name on the npm tab, an https link to a git repository
- * or a tarball on the link tab: the server's two kinds of source (its plugin/source.ts; the
- * server stays the authority) — and the prompt that hands anything else to an Agent. A link to a
- * folder or a file inside a GitHub repository is not a source the server installs (npm installs
- * a whole repository or nothing), so it goes to the Agent too. The Agent reviews the source and
- * installs it with `penguin plugin install`; what is not a PenguinHarness package yet (a
- * repository folder, a Codex or Claude Code plugin) it first ports into one with the
- * `plugin-porting` skill.
+ * Which sources the server installs as they are, and the prompt that hands anything else to an
+ * Agent, which reviews it, ports it where needed and installs it. The server stays the authority.
  */
 import { S } from "@prismshadow/penguin-web/internal";
 
@@ -84,12 +77,7 @@ export function classifyPluginSource(input: string): PluginSourceKind {
   return "reference";
 }
 
-/**
- * The prompt for one source: its kind's first sentence, then the fixed tail — what a plugin
- * package is, a review before installing anything, the command that installs a package (from
- * npm, a link or a local folder) in this Project, and the `plugin-porting` skill for anything
- * that is not a package yet. Reads S at call time, so it follows a language switch.
- */
+/** What the source is, then the review, the command, and the Skill for what is no package yet. */
 export function buildPluginImportPrompt(input: string, projectId: string): string {
   const lead = S.plugins.importPromptLead[classifyPluginSource(input)](input);
   return `${lead}\n${S.plugins.importPromptTail(projectId)}`;

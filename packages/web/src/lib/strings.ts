@@ -4367,7 +4367,7 @@ export const zh = {
       toAgents: "继续选择 Agent",
       ready: "服务端已准备好",
       /** Where the plugin installs, under its name, when no machine is selected. */
-      thisServer: "这台服务器",
+      thisServer: "本机",
       installDetails: "对服务端的影响",
       chooseAgent: "选择智能体",
       chooseAgentHelp: "选择要使用这款插件的智能体。你可以依次添加给多个智能体。",
@@ -4421,13 +4421,15 @@ export const zh = {
         "建议检查或配置插件下载源与镜像（例如 npmmirror 或 gh-proxy.com），你可以手动设置，或让智能体帮你配置，也可以从文件导入。",
       configureWithAi: "让 Agent 帮忙配置",
       configureWithAiNoAgent:
-        "当前项目还没有可用的智能体，无法发起配置对话。请先手动打开插件源设置进行配置。",
+        "当前项目还没有可用的 Agent，无法发起配置对话。请先手动打开插件源设置进行配置。",
       configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
         [
           "以下插件下载或安装失败，请帮我排查网络并配置合适的插件下载源/镜像（例如 npm registry 设为 npmmirror，或在插件镜像中启用 gh-proxy.com / npm-registry / github-raw），配置完成后告诉我如何重试：",
           ...failed.map((f) => cjk`- ${f.specifier}: ${f.error}`),
         ].join("\n"),
       batch: {
+        /** The fold over what the download changes on the machine. */
+        impactTitle: "会有什么影响",
         headerReview: (count: number) => cjk`下载 ${count} 个插件`,
         headerRunning: (current: number, total: number) =>
           cjk`正在下载 ${current}/${total} 个插件…`,
@@ -4498,7 +4500,7 @@ export const zh = {
           : cjk`将从这台机器的所有项目中卸载 ${name}。目前有 ${agents} 个 Agent 安装了这款插件。`,
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的数据与历史。",
-      uninstallCopiesKeep: "将删除这些 Agent 的插件副本、本地改动和工作台历史。",
+      uninstallCopiesKeep: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的历史。",
       /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
       uninstallKeptData: (agents: number, size: string) =>
         cjk`工作台的数据保留在各 Agent 目录的 app/data/ 下：${agents} 个 Agent，共 ${size}。重新安装该插件即可找回。`,
@@ -4755,6 +4757,9 @@ export const zh = {
     /** The npm tab: a package name, which the server installs from the registry itself. */
     importNpmWhy: "npm 包名，可带版本、范围或标签，由服务端直接从 npm 仓库安装。",
     importNpmLabel: "npm 包名",
+    /** Under an empty npm or link field, after Install. */
+    importNpmRequired: "请输入 npm 包名，例如 @acme/notes。",
+    importLinkRequired: "请输入仓库或 tarball 链接，例如 https://github.com/acme/notes。",
     importNpmPlaceholder: "@scope/name 或 name@1.2.0",
     importNpmInvalid: "请输入 npm 包名；链接请用「链接」，其他来源请用「Agent 安装」。",
     /** The link tab: an https link npm fetches, from wherever the server's network reaches. */
@@ -4772,6 +4777,8 @@ export const zh = {
     importAgentWhy:
       "Agent 审阅来源，必要时转换格式，再用 penguin plugin install 安装。支持 Codex 和 Claude Code 插件。",
     importSourceLabel: "插件来源",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写插件从哪里来：链接、本地路径或一段描述。",
     importSourcePlaceholder: "链接、本地路径或描述",
     importSourceToken: "<插件来源>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */
@@ -4783,10 +4790,14 @@ export const zh = {
         cjk`找到下面描述的 PenguinHarness 插件并安装到本服务端：${source}`,
     },
     importPromptTail: (projectId: string) =>
-      cjk`PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要为这些服务器在密钥保险柜中设置的键，以及你舍弃了哪些内容。`,
+      cjk`PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要在 Agent 的「密钥」里为这些服务器填写的键，以及你舍弃了哪些内容。`,
     importUploadDesc:
       "zip 或 npm 打包的 .tgz：package.json 位于根目录或唯一顶层目录，不含 node_modules。",
     importUploadAction: "选择 zip 或 .tgz 文件",
+    /** A dropped file that is neither a zip nor a .tgz. */
+    importZipOnly: "只能导入 .zip 或 .tgz 文件。",
+    /** The drop target's line under its action. */
+    importUploadDrop: "或拖放到这里",
     importExamples: [
       {
         key: "browser-automation",
@@ -4963,7 +4974,7 @@ export const zh = {
     /** The uninstall confirm's account of the workbench data it leaves in place. */
     keptDataTitle: "以下内容保留在 Agent 上：",
     keptDataLine: (workbench: string, size: string) => cjk`${workbench} 的数据（${size}）`,
-    keptDataNote: "移除插件会删除工作台的历史版本。重新安装后可继续使用保留的数据。",
+    keptDataNote: "重新安装该插件即可找回这些数据。工作台的历史版本会一起删除。",
     deleteDataOption: (size: string) => cjk`同时删除其数据（${size}）`,
     dataMeasuring: "正在统计工作台数据…",
     /** A data folder's contents; `complete` false when the count stopped early (at least that much). */

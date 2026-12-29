@@ -182,7 +182,8 @@ import { MarketNotice } from "./market-notice";
 import { ServerKeptPluginData } from "./plugin-kept-data";
 import { SourceFailuresNotice } from "./source-failures-notice";
 import { ImportPluginModal } from "./plugin-import-modal";
-import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-install";
+import type { BatchPluginItem } from "./batch-items";
+import { PluginBatchInstallModal } from "./plugin-batch-install";
 import { usePluginSourceAssist } from "./plugin-source-assist";
 import { groupRows, pluginCategories, rowMatches, type PluginRow } from "./plugin-groups";
 import {
@@ -268,7 +269,7 @@ export function PluginsPage() {
   const userId = user?.userId ?? null;
   const { currentProject, agents, agentsLoading, currentAgent, setCurrentAgentId, reloadAgents } =
     useProject();
-  const configureSourcesWithAi = usePluginSourceAssist(agents);
+  const configureSourcesWithAi = usePluginSourceAssist();
   const projectId = currentProject?.projectId ?? null;
   /** Batch multi-plugin download selection mode (keyed by `machineId::specifier`) and active modal job. */
   const [batchMode, setBatchMode] = useState(false);
@@ -952,9 +953,7 @@ export function PluginsPage() {
         },
   );
   // A machine's plugin is repaired there, by one of its Agents.
-  const { repair, modal: repairModal } = usePluginRepair(agents, (machineId) =>
-    targets.filter((t) => t.machine?.machineId === machineId).map((t) => t.agent),
-  );
+  const { repair, modal: repairModal } = usePluginRepair();
   const installsTargets: InstallsTarget[] = placed.map(({ agent, on }) => ({
     key: on === null ? agent.agentId : agentKey(on.machine.machineId, agent.agentId),
     agentId: agent.agentId,
@@ -1891,14 +1890,12 @@ export function PluginsPage() {
                                 {
                                   kind: "requester",
                                   label: S.plugins.installModel.batch.reasonManual,
-                                  manual: true,
                                 },
                               ]
                             : [
                                 {
                                   kind: "requester",
                                   label: S.plugins.installModel.batch.reasonManual,
-                                  manual: true,
                                 },
                               ];
                         items.push({
@@ -2167,9 +2164,9 @@ export function PluginsPage() {
             });
           }}
           onConfigureWithAi={(failed) => {
-            if (configureSourcesWithAi(failed)) {
-              setBatchModal(null);
-            }
+            void configureSourcesWithAi(failed).then((opened) => {
+              if (opened) setBatchModal(null);
+            });
           }}
           onImportFile={() => {
             setBatchModal(null);
