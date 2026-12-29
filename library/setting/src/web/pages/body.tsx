@@ -9,8 +9,9 @@ import { CategoryHero } from "../settings-heroes";
 import * as access from "./access/page";
 import * as account from "./account/page";
 import * as chat from "./chat/page";
-import { BeforeAppearance, BeforeGeneral, BeforeKeyboard } from "./before";
+import { BeforeAppearance, BeforeGeneral } from "./before";
 import { ContributedRest } from "./contributed";
+import * as keyboard from "./keyboard/page";
 import type { PageProps } from "./page";
 import * as server from "./server/page";
 import * as storage from "./storage/page";
@@ -27,7 +28,7 @@ interface Entry {
 const PAGES: Readonly<Record<SettingsPageKey, Entry>> = {
   appearance: { Page: BeforeAppearance, file: {} },
   chat: { Page: chat.ChatPage, file: chat },
-  keyboard: { Page: BeforeKeyboard, file: {} },
+  keyboard: { Page: keyboard.KeyboardPage, file: keyboard },
   account: { Page: account.AccountPage, file: account },
   access: {
     Page: access.AccessPage,

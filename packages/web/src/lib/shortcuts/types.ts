@@ -39,7 +39,8 @@ export type CommandId =
   | "terminal.new"
   | "terminal.close"
   | "editor.save"
-  | "settings.open";
+  | "settings.open"
+  | "appearance.reset";
 
 /**
  * One key combination. `code` is the `KeyboardEvent.code` of the non-modifier key ("KeyW",
@@ -65,6 +66,11 @@ export interface ShortcutCommand {
   group: ShortcutGroup;
   /** Allows the recovery palette to run over an open dialog or menu. */
   overDialogs?: true;
+  /**
+   * Runs only at times and leaves its key alone at others, so it takes nothing over: what the
+   * browser or the desktop menu does with the same chord goes on working.
+   */
+  sharesKey?: true;
   /**
    * Serialized chords ("Mod+Shift+KeyW"); null = unbound by default. `default` covers every
    * platform without an entry of its own.

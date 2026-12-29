@@ -463,7 +463,7 @@ export const en: Strings = {
   shortcuts: {
     commands: {
       "palette.toggle": "Command palette",
-      "sessions.search": "Search sessions",
+      "sessions.search": "Search chats",
       "chat.new": "New chat",
       "find.open": "Find in page",
       "find.all": "Find in all areas",
@@ -488,10 +488,18 @@ export const en: Strings = {
       terminal: "the terminal",
       editor: "the editor",
     },
+    /** What keeps some keys for itself, for `kept`. */
+    keptNames: {
+      copy: "Copy",
+      cut: "Cut",
+      paste: "Paste",
+      selectAll: "Select all",
+      quit: "Quit",
+    },
     unbound: "Not set",
     /** The recorder button's tooltip. */
-    rebind: "Change shortcut",
-    record: "Press the new shortcut…",
+    rebind: "Click to change",
+    record: "Press keys…",
     recordHint: "Esc cancels · Backspace clears",
     needsModifier:
       "Hold Ctrl or Alt (⌘ or ⌃ on macOS); Shift only together with them. Or use an F key",
@@ -499,12 +507,20 @@ export const en: Strings = {
     resetAll: "Reset all",
     resetAllBody: (n: number): string =>
       n === 1 ? "Restore 1 shortcut to its default?" : `Restore ${n} shortcuts to their defaults?`,
+    conflictWins: (other: string): string => `Same keys as "${other}"`,
+    conflictLoses: (other: string): string => `Taken by "${other}"`,
     conflictShadowed: (other: string, surface: string): string =>
-      `In ${surface}, "${other}" takes this shortcut first`,
+      `Taken by "${other}" in ${surface}`,
+    groupConflict: (n: number): string => `${n}, some keys are taken twice`,
     browserReserved:
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
       "The browser also uses this combination; in a browser tab it takes over that browser function",
+    browserMarks:
+      "The browser also uses the combinations with ⓘ or a warning sign beside the name; the sign says more.",
+    more: "Panels, terminal, editor",
+    systemReserved: "The system keeps this combination for itself; no app receives it",
+    kept: (name: string): string => `Kept for ${name}, so no command can use these keys`,
     desktopMenuReserved: "Overrides the desktop app's menu shortcut of the same keys",
     saveFailed: "Shortcuts could not be saved to the account",
 
@@ -704,10 +720,27 @@ export const en: Strings = {
       nickname: "Shown in the sidebar and chats; blank shows your username.",
       password: "After a change, you sign in with the new one.",
       signOut: "To come back, you sign in again with your username and password.",
+      resetShortcuts: "Every shortcut you changed goes back to its default keys.",
       proxyForApp:
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
       createUser: "You set their initial password; they can change it once signed in.",
+    },
+    commandHints: {
+      "palette.toggle": "Search and run any command, or jump to a page.",
+      "sessions.search": "Find a chat among all of yours.",
+      "chat.new": "Open an empty chat.",
+      "find.open": "Find text in the area you are working in.",
+      "find.all": "Find text in every area of the page at once.",
+      "sidebar.toggle": "Your chats and pages, on the left.",
+      "dock.toggleRight": "The tools to the right of a chat.",
+      "dock.toggleBottom": "The tools below a chat.",
+      "terminal.toggle": "The terminal of the chat you are in.",
+      "terminal.new": "Open one more terminal in this chat’s Workspace.",
+      "terminal.close": "End the terminal you are typing in. It asks first.",
+      "editor.save": "Save the file you are editing.",
+      "settings.open": "Appearance, keyboard, account and every other option.",
+      "appearance.reset": "Theme, accent, fonts, sidebar transparency. Keeps your own themes.",
     },
     pluginOptions: "This plugin’s options.",
     open: "Open",

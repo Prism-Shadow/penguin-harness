@@ -181,6 +181,7 @@
     "./web/background-controls": "./src/web/background-controls.tsx",
     "./web/company-section": "./src/web/company-section.tsx",
     "./web/contributed-sections": "./src/web/contributed-sections.ts",
+    "./web/keyboard-page": "./src/web/keyboard-page.tsx",
     "./web/lib/plugin-pages": "./src/web/lib/plugin-pages.ts",
     "./web/lib/sandbox-backend-prompt": "./src/web/lib/sandbox-backend-prompt.ts",
     "./web/lib/shortcuts/conflicts": "./src/web/lib/shortcuts/conflicts.ts",
@@ -210,7 +211,6 @@
     "./web/settings-sidebar": "./src/web/settings-sidebar.tsx",
     "./web/settings-trail": "./src/web/settings-trail.tsx",
     "./web/shortcut-runtime": "./src/web/shortcut-runtime.tsx",
-    "./web/shortcuts-section": "./src/web/shortcuts-section.tsx",
     "./web/theme-packs-section": "./src/web/theme-packs-section.tsx",
     "./web/trace-import-row": "./src/web/trace-import-row.tsx",
     "./web/uploads-section": "./src/web/uploads-section.tsx"

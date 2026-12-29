@@ -542,7 +542,7 @@ export const zh = {
   shortcuts: {
     commands: {
       "palette.toggle": "命令面板",
-      "sessions.search": "搜索会话",
+      "sessions.search": "搜索对话",
       "chat.new": "新建对话",
       "find.open": "页内查找",
       "find.all": "在所有区域查找",
@@ -567,19 +567,39 @@ export const zh = {
       terminal: "终端",
       editor: "编辑器",
     },
+    /** What keeps some keys for itself, for `kept`. */
+    keptNames: {
+      copy: "复制",
+      cut: "剪切",
+      paste: "粘贴",
+      selectAll: "全选",
+      quit: "退出",
+    },
     unbound: "未设置",
     /** The recorder button's tooltip. */
-    rebind: "更改快捷键",
-    record: "按下新的快捷键…",
+    rebind: "点按更改",
+    record: "按下快捷键…",
     recordHint: "Esc 取消 · Backspace 清除",
     needsModifier: "需要配合 Ctrl 或 Alt（macOS 为 ⌘ 或 ⌃），Shift 只能与它们一起使用；或使用 F 键",
     resetRow: "恢复默认",
     resetAll: "全部恢复默认",
     resetAllBody: (n: number): string => `将 ${n} 条快捷键恢复为默认值？`,
+    /** Two commands with the same keys: on the row that fires, and on the one that does not. */
+    conflictWins: (other: string): string => `与「${other}」重复`,
+    conflictLoses: (other: string): string => `已被「${other}」占用`,
     conflictShadowed: (other: string, surface: string): string =>
       `在${surface}里会被「${other}」抢先`,
+    /** On the fold, while a key in it is taken twice. */
+    groupConflict: (n: number): string => `${n} 条，有重复的快捷键`,
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",
     browserCommon: "浏览器本身也用这个组合，在浏览器里会取代它的那个功能",
+    /** Said once over the list, while a name in it carries one of the two marks. */
+    browserMarks: "名称旁有 ⓘ 或警告标记的组合，浏览器自己也在用；标记上有说明。",
+    /** What the page's fold holds. */
+    more: "面板、终端、编辑器",
+    systemReserved: "系统保留了这个组合，应用收不到",
+    /** For keys that no command may take: Copy, Cut, Paste, Select all and Quit. */
+    kept: (name: string): string => `这组键要留给「${name}」，不能用作快捷键`,
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
     saveFailed: "快捷键未能保存到账号",
 
@@ -823,10 +843,28 @@ export const zh = {
       nickname: "侧栏和对话里显示的名字；留空时显示用户名。",
       password: "修改后，下次登录要用新密码。",
       signOut: "退出后，要用用户名和密码重新登录。",
+      resetShortcuts: "你改过的快捷键都回到默认的按键。",
       proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
       createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
     },
+    /** Keyboard: what a command does, where its name alone does not say. */
+    commandHints: {
+      "palette.toggle": "搜索并运行任意命令，或跳到一个页面。",
+      "sessions.search": "在你所有的对话里查找。",
+      "chat.new": "打开一个空白对话。",
+      "find.open": "在你正在使用的区域里查找文字。",
+      "find.all": "同时在页面的每个区域里查找文字。",
+      "sidebar.toggle": "左侧的对话列表和页面入口。",
+      "dock.toggleRight": "对话右侧的工具区。",
+      "dock.toggleBottom": "对话下方的工具区。",
+      "terminal.toggle": "当前对话的终端。",
+      "terminal.new": "在当前对话的工作区里再开一个终端。",
+      "terminal.close": "结束你正在输入的终端，结束前会先询问。",
+      "editor.save": "保存你正在编辑的文件。",
+      "settings.open": "外观、键盘、账户等所有选项。",
+      "appearance.reset": "主题、强调色、字体和侧边栏透明度回到默认，自定义主题会保留。",
+    } satisfies Record<CommandId, string>,
     /** A plugin's row in Settings, where the plugin does not say what it is. */
     pluginOptions: "这个插件的选项。",
     /** A row's button to a screen outside Settings. */
