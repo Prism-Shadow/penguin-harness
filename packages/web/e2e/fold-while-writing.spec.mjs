@@ -120,7 +120,10 @@ async function startWriting(page, project, folded, prompt = "scroll bounce test 
 
 const WAYS = [
   { name: "folds", folded: false },
+  { name: "unfolds", folded: true },
   { name: "folds and is turned back", folded: false, backAfter: 150 },
+  // The page has only just begun its way, behind the edge.
+  { name: "folds and is turned back at once", folded: false, backAfter: 70 },
   // The browser scrolls after the text when the lines over it wrap anew, but not in every frame.
   { name: "folds and is turned back, not held by the browser,", backAfter: 150, unheld: true },
 ];
