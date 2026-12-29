@@ -213,6 +213,8 @@ describe("session subagent routes and liveness", () => {
     }
 
     it("keeps the conversation whose child runs, or ran, as a Session of its own", async () => {
+      // As its spawning wrote it.
+      t.deps.sessionsRepo.updateParent(CHILD_RELEASED, SID);
       const until = await now();
       let end = (): void => undefined;
       const ended = new Promise<void>((resolve) => (end = resolve));
@@ -232,6 +234,8 @@ describe("session subagent routes and liveness", () => {
       expect(await deleted(await now())).toMatchObject({ done: 0, kept: [SID] });
       end();
       await waitFor(() => t.deps.manager.statusOf(CHILD_RELEASED) === "idle");
+      // In the lists the conversation moves up with it.
+      expect(lastActive(SID) > until).toBe(true);
       expect(await deleted(until)).toMatchObject({ done: 0, kept: [SID] });
       expect(t.deps.sessionsRepo.findById(CHILD_RELEASED)).not.toBeNull();
       expect(await deleted(await now())).toMatchObject({ done: 1 });

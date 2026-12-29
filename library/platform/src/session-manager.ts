@@ -875,9 +875,18 @@ export class SessionManager {
     return this.childRoots.get(sessionId) ?? sessionId;
   }
 
-  /** The conversation a Session belongs to: itself, or a subagent's root while that is known. */
+  /**
+   * The conversation a Session belongs to: itself, or for a subagent the one it was spawned in,
+   * also when it runs on its own and this process never saw the parent.
+   */
   private chatOf(sessionId: string): string {
-    return this.rootSessionOf(sessionId);
+    let chat = this.rootSessionOf(sessionId);
+    for (let hops = 0; hops < 8; hops++) {
+      const parent = this.deps.sessions.findById(chat)?.parentSessionId;
+      if (!parent || parent === chat) break;
+      chat = parent;
+    }
+    return chat;
   }
   /** Per-Session mutex (serializes get-or-load and status flips); auto-cleaned once the chain drains. */
   private readonly locks: Map<string, Promise<unknown>>;
