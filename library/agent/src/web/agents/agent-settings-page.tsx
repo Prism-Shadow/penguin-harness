@@ -449,7 +449,11 @@ export function AgentSettingsPage() {
               onConfigChanged={refreshConfig}
             />
           )}
-          {tab === "vault" && <VaultTab agentId={agentId} onConfigChanged={refreshConfig} />}
+          {tab === "vault" && (
+            <div className="style-penguin">
+              <VaultTab agentId={agentId} onConfigChanged={refreshConfig} />
+            </div>
+          )}
           {tab === "schedules" && (
             <SchedulesTab agentId={agentId} onConfigChanged={refreshConfig} />
           )}

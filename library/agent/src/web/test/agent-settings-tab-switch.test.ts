@@ -43,7 +43,10 @@ const NIGHTLY: ScheduleItem = {
   queued: false,
 };
 
-const waits = () => document.querySelectorAll(".ui-waiting");
+/** A tab's waiting state: penguin-ui's, or kit-parts' Loading, a status region that is pending or shown. */
+const WAIT =
+  '.ui-waiting, [role="status"][data-state="pending"], [role="status"][data-state="shown"]';
+const waits = () => document.querySelectorAll(WAIT);
 const switches = () => document.querySelectorAll('[role="switch"]');
 
 /**
@@ -56,8 +59,8 @@ function watchWaits() {
     for (const record of records) {
       for (const node of record.addedNodes) {
         if (!(node instanceof Element)) continue;
-        if (node.matches(".ui-waiting")) entered++;
-        entered += node.querySelectorAll(".ui-waiting").length;
+        if (node.matches(WAIT)) entered++;
+        entered += node.querySelectorAll(WAIT).length;
       }
     }
   };

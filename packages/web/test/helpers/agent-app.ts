@@ -153,7 +153,8 @@ import { UnsavedPrompt } from "../../src/lib/unsaved/unsaved-prompt";
 import { PagesContext } from "../../src/lib/web-app-pages";
 import type { WebAppPage } from "../../src/web-app/page-table";
 import { ADMIN_ME } from "./admin-settings";
-import { mount } from "./dom";
+import { en } from "../../src/lib/strings-en";
+import { button, click, hasButton, menuItem, mount, waitFor } from "./dom";
 import { SignedIn } from "./signed-in";
 import { apiError, json, stubFetch, type FakeFetch, type FetchRequest } from "./fetch";
 
@@ -1789,4 +1790,11 @@ export function buttonIn(scope: ParentNode, name: string): HTMLButtonElement {
   );
   if (found === undefined) throw new Error(`no button named ${JSON.stringify(name)}`);
   return found;
+}
+
+/** Opens the form of a new key on an Agent's Keys page: Add, then the way that is typed by hand. */
+export async function openAddKey(): Promise<void> {
+  await waitFor(() => hasButton(en.vault.add));
+  await click(button(en.vault.add));
+  await click(menuItem(en.vault.create.own));
 }

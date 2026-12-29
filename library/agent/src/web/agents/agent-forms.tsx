@@ -1,0 +1,137 @@
+/**
+ * The two shapes of form an Agent's page has: a card with its own Save and Reset row, and a dialog
+ * that writes on its button and asks before typed words are thrown away.
+ */
+import { useState, type ReactNode } from "react";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+  useFormDraft,
+  useGuardedClose,
+} from "@prismshadow/penguin-kit";
+import { S } from "@prismshadow/penguin-web/internal";
+import { SettingsFormFooter } from "@prismshadow/penguin-library-setting/web/settings-kit";
+
+export interface CardForm<T> {
+  form: ReturnType<typeof useFormDraft<T>>;
+  busy: boolean;
+  /**
+   * Writes the draft; what was stored becomes what it is compared with. A refusal keeps it, and so
+   * does the answer with what was typed while it was on its way: that stays, unsaved.
+   */
+  submit: () => Promise<void>;
+}
+
+/** A card's draft over what is stored. `write` resolves with what is stored now, null on a refusal. */
+export function useCardForm<T>(
+  stored: T,
+  write: (draft: T, baseline: T) => Promise<T | null>,
+  normalize?: (draft: T) => unknown,
+): CardForm<T> {
+  const form = useFormDraft(stored, normalize === undefined ? {} : { normalize });
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await form.save((draft) => write(draft, form.baseline));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { form, busy, submit };
+}
+
+/** The card's Save and Reset, there while something is unsaved. */
+export function CardFormFooter<T>({
+  at,
+  onSave = () => void at.submit(),
+  onReset = at.form.reset,
+}: {
+  at: CardForm<T>;
+  onSave?: () => void;
+  onReset?: () => void;
+}) {
+  return (
+    <SettingsFormFooter
+      dirty={at.form.dirty}
+      busy={at.busy}
+      onReset={onReset}
+      onSave={onSave}
+      saveLabel={S.common.save}
+      resetLabel={S.common.reset}
+    />
+  );
+}
+
+/** A dialog's draft: `requestClose` is every way out of it, `run` the write its button starts. */
+export function useDialogForm<T>(
+  initial: T,
+  onClose: () => void,
+  normalize?: (draft: T) => unknown,
+) {
+  const form = useFormDraft(initial, normalize === undefined ? {} : { normalize });
+  const [busy, setBusy] = useState(false);
+  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  /** Closes the dialog once `work` says it is stored. */
+  const run = async (work: () => Promise<boolean>) => {
+    setBusy(true);
+    try {
+      if (await work()) onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { form, busy, requestClose, run };
+}
+
+/** The dialog around such a form: its fields, Cancel and the one button that writes. */
+export function FormDialog({
+  at,
+  title,
+  submitLabel,
+  submitDisabled = false,
+  onSubmit,
+  children,
+  open,
+  onOpenChangeComplete,
+}: {
+  at: { busy: boolean; requestClose: () => void };
+  title: ReactNode;
+  submitLabel: string;
+  submitDisabled?: boolean;
+  onSubmit: () => void;
+  children: ReactNode;
+  open: boolean;
+  onOpenChangeComplete?: (open: boolean) => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      {...(onOpenChangeComplete !== undefined ? { onOpenChangeComplete } : {})}
+      onOpenChange={(next) => {
+        if (!next) at.requestClose();
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {children}
+        <DialogFooter>
+          <Button variant="outline" onClick={at.requestClose}>
+            {S.common.cancel}
+          </Button>
+          <Button disabled={at.busy || submitDisabled} onClick={onSubmit}>
+            {at.busy && <Spinner />}
+            {submitLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
