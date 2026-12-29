@@ -440,3 +440,4 @@ export * from "./lib/install-scope";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";
+export { focusFirstInvalid } from "./lib/kit-layers";

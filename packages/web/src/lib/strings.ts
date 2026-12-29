@@ -1903,6 +1903,12 @@ export const zh = {
    * an Agent's, an organization's and a channel's.
    */
   semanticId: {
+    /** The fold a create dialog keeps the id in: left empty, the id is made from the name. */
+    details: "详细",
+    /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
+    createdAnyway: (name: string): string => `「${name}」已创建`,
+    /** Said when it failed after the dialog was closed. */
+    notCreated: (name: string, reason: string): string => `「${name}」没有创建成功：${reason}`,
     /**
      * The id field's generate button — its label says who proposes the id, its tooltip says
      * what the proposal is derived from — and the clause the hint appends for it. The clause
