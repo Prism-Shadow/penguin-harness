@@ -1,14 +1,9 @@
 /**
- * Project settings, Members: who can open the Project, as the kit's item list (the person glyph,
- * user id, the role in the reader's language on one badge style, Remove), with the owner's add
- * row above it. Adding writes at once; removing
- * revokes access at once, so it asks first.
+ * Project settings, Members: who can open the Project, with the owner's add row above. Adding writes
+ * at once; removing revokes access at once, so it asks first.
  */
-import { useEffect, useState, type ReactNode } from "react";
-import type { MemberInfo } from "@prismshadow/penguin-server/api";
+import { useState } from "react";
 import {
-  Alert,
-  AlertDescription,
   Avatar,
   AvatarFallback,
   Badge,
@@ -21,41 +16,29 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
-  Skeleton,
 } from "@prismshadow/penguin-kit";
 import {
   ConfirmDialog,
   SettingsSection,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, toastApiError, useAuth, failureNode } from "@prismshadow/penguin-web/internal";
+import { S, toastApiError, useAuth } from "@prismshadow/penguin-web/internal";
+import { PageLoading, usePageRead } from "./shared";
 
 export function MembersSection({ projectId, isOwner }: { projectId: string; isOwner: boolean }) {
   const { user } = useAuth();
-  const [members, setMembers] = useState<MemberInfo[] | null>(null);
+  const {
+    value: members,
+    setValue: setMembers,
+    error,
+  } = usePageRead(
+    async () => (await api.listMembers(projectId)).members,
+    "a Project's members could not be listed",
+  );
   const [newMemberId, setNewMemberId] = useState("");
-  const [loadError, setLoadError] = useState<ReactNode>(null);
   /** The member whose removal awaits confirmation: it revokes their access at once. */
   const [removing, setRemoving] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setMembers(null);
-    setLoadError(null);
-    api
-      .listMembers(projectId)
-      .then((res) => {
-        if (!cancelled) setMembers(res.members);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setLoadError(failureNode(e, { what: "a Project's members could not be listed" }));
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
+  const reload = async () => setMembers((await api.listMembers(projectId)).members);
 
   const addMember = async () => {
     if (!newMemberId.trim()) return;
@@ -63,8 +46,7 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
       await api.addMember(projectId, { userId: newMemberId.trim() });
       // Emptied only of what was sent: more may have been typed while it was on its way.
       setNewMemberId((id) => (id === newMemberId ? "" : id));
-      const res = await api.listMembers(projectId);
-      setMembers(res.members);
+      await reload();
     } catch (e) {
       toastApiError(e);
     }
@@ -73,27 +55,19 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
   const doRemove = async (memberId: string) => {
     try {
       await api.removeMember(projectId, memberId);
-      const res = await api.listMembers(projectId);
-      setMembers(res.members);
+      await reload();
     } catch (e) {
       toastApiError(e);
     }
   };
 
-  if (loadError) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>{loadError}</AlertDescription>
-      </Alert>
-    );
-  }
   if (members === null) {
     return (
-      <div className="flex flex-col gap-2" aria-busy="true" aria-label={S.common.loading}>
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-2/3" />
-      </div>
+      <PageLoading
+        error={error}
+        className="gap-2"
+        rows={["h-12 w-full", "h-12 w-full", "h-12 w-2/3"]}
+      />
     );
   }
   return (
@@ -132,9 +106,7 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
             <ItemContent>
               <ItemTitle>{m.userId}</ItemTitle>
             </ItemContent>
-            {/* Every row is a button's height, with or without Remove; while the viewer can
-                remove members, Remove has a slot of its own on every row (empty on the owner's
-                and the viewer's own), so the role badges end on one x. */}
+            {/* Remove has a slot on every row, empty where it isn't offered: the roles end on one x. */}
             <ItemActions className="min-h-7">
               <Badge variant="secondary">{S.project.roleName(m.role)}</Badge>
               {isOwner && (
