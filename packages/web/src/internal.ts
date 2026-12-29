@@ -137,6 +137,8 @@ export * from "./components/ui/session-row-menu";
 export * from "./components/ui/row-menu";
 export * from "./components/ui/thing-menu";
 export { onSelection, restoreSelection } from "./components/ui/text-selection";
+export * from "./components/ui/work-mark";
+export * from "./components/waiting-chats";
 export * from "./components/ui/truncated";
 export { MENU_KEY, menuGroups, type MenuGroup } from "./lib/menu-keys";
 export { a2uiDrafts } from "./lib/a2ui-drafts";

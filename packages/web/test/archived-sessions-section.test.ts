@@ -11,14 +11,18 @@
  * - Given a group of more than ten, it shows ten rows and a pager; while the next page loads the
  *   rows on screen stay as they are and both steps are off, then the next page's rows replace
  *   them, and stepping back shows the first page again.
+ * - Given a row shown running, its own Delete says that the run is stopped and sends the time of
+ *   its list; a chat that stayed is said in a toast, and its row stands.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { Fragment, createElement as h, type ReactElement } from "react";
 import type { SessionInfo, SessionSource } from "@prismshadow/penguin-server/api";
+import { Toaster } from "@prismshadow/penguin-kit";
 import { ArchivedSessionsSection } from "@prismshadow/penguin-library-setting/web/archived-sessions-section";
 import { AuthProvider } from "../src/state/auth";
 import { LocaleProvider } from "../src/state/locale";
 import { ProjectProvider } from "../src/state/project";
+import { SessionsProvider } from "../src/state/sessions";
 import { S } from "../src/lib/strings";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { button, click, mount, settle, unmountAll, waitFor, watchText } from "./helpers/dom";
@@ -169,23 +173,36 @@ const unmatchedQuery = (media: string) => ({
  * The page as the app mounts it, its fetch answered by `stub`. Under the app's `LocaleProvider`,
  * the shared package's controls (the pager) speak the same dictionary `S` reads.
  */
-async function open(stub: () => unknown = serve) {
+async function open(stub: () => unknown = serve, beside: ReactElement | null = null) {
   stub();
   vi.stubGlobal("matchMedia", unmatchedQuery);
   const mounted = await mount(
     h(
-      LocaleProvider,
+      Fragment,
       null,
-      h(AuthProvider, null, h(ProjectProvider, null, h(ArchivedSessionsSection))),
+      h(
+        LocaleProvider,
+        null,
+        h(
+          AuthProvider,
+          null,
+          h(
+            ProjectProvider,
+            null,
+            h(SessionsProvider, { userEvents: [], children: h(ArchivedSessionsSection) }),
+          ),
+        ),
+      ),
+      beside,
     ),
   );
   await settle();
   return mounted.container;
 }
 
-/** Each listed row: its title and the source its pill names. */
+/** Each listed row (a kit Item in its group's list): its title and the source its badge names. */
 const listed = (container: HTMLElement) =>
-  [...container.querySelectorAll("li")].map((li) => li.textContent ?? "");
+  [...container.querySelectorAll('[role="listitem"]')].map((row) => row.textContent ?? "");
 
 describe("the archive page's rows", () => {
   it("names every row's source in a pill, a person's conversation included", async () => {
@@ -229,7 +246,7 @@ describe("the archive page's pages", () => {
     const back = button(S.common.previousPage);
     expect(back.disabled).toBe(true);
 
-    const list = watchText("ul");
+    const list = watchText('[data-slot="item-group"]');
     await click(next);
     // The second page is on its way: the first stays, and neither step can be pressed.
     expect(titles()).toEqual(local.slice(0, 10).map((s) => s.title));
@@ -247,5 +264,34 @@ describe("the archive page's pages", () => {
 
     await click(back);
     expect(titles()).toEqual(local.slice(0, 10).map((s) => s.title));
+  });
+});
+
+describe("a row's own Delete", () => {
+  it("says that the run is stopped, sends its list's time, and says when the chat stayed", async () => {
+    const running = { ...row("l-1", "Quarterly report", "user"), status: "running" } as SessionInfo;
+    let sent: unknown;
+    const page = await open(() => {
+      const serveList = serveOneGroup([running]);
+      const list = globalThis.fetch;
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).endsWith("/api/me/archived-sessions/delete")) return list(input, init);
+        sent = JSON.parse(String(init?.body));
+        return json({ done: 0, missing: [], kept: ["l-1"] });
+      });
+      return serveList;
+    }, h(Toaster));
+    await waitFor(() => listed(page).length === 1);
+    await click(button(`${S.common.delete} · Quarterly report`));
+    expect(document.body.textContent).toContain(S.archivedSessions.deleteStopsRun.trim());
+    await click(button(S.common.delete));
+    await waitFor(() => document.body.textContent!.includes(S.archivedSessions.stayed(1, 0)));
+    expect(document.body.textContent).toContain(S.archivedSessions.stayed(1, 0));
+    expect(sent).toEqual({
+      sessionIds: ["l-1"],
+      until: "2026-10-15T10:00:00.000Z",
+      evenInUse: true,
+    });
+    expect(listed(page)).toHaveLength(1);
   });
 });

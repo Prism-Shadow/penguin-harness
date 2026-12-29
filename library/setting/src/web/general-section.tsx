@@ -42,7 +42,6 @@ import {
   type CurrencyPref,
 } from "@prismshadow/penguin-web/internal";
 
-import { TraceImportRow } from "./trace-import-row";
 
 export function GeneralSection() {
   const { lang, locale, setLang } = useLocale();
@@ -143,7 +142,6 @@ export function GeneralSection() {
           onChange={setPersonalEnabled}
         />
       )}
-      <TraceImportRow />
     </SettingsGroup>
   );
 }

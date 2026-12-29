@@ -714,9 +714,9 @@ export const zh = {
     search: "搜索已归档对话",
     /** The two filters' accessible names. */
     sourceFilter: "来源",
-    projectFilter: "项目",
+    projectFilter: "Project",
     allSources: "全部来源",
-    allProjects: "全部项目",
+    allProjects: "全部 Project",
     /** A group's count beside its header. */
     count: (n: number): string => `${n} 条对话`,
     /** A group header's button: choose every Session of the group, loaded or not; and its undo once all of it is chosen. */
@@ -724,16 +724,38 @@ export const zh = {
     deselectAll: "取消全选",
     /** A row's checkbox, named by the conversation's title. */
     select: (title: string): string => `选择「${title}」`,
+    /** A row's menu at phone width (Unarchive, Delete), named by the conversation's title. */
+    rowActions: (title: string): string => `「${title}」的操作`,
     selected: (n: number): string => `已选 ${n} 项`,
     clearSelection: "清除选择",
     /** The reveal row under the groups shown: how many groups are still hidden. */
     moreGroups: (n: number): string => `更多分组（${n}）`,
-    empty: "没有已归档的对话",
-    noMatches: "没有匹配的对话",
+    empty: "没有已归档的对话。",
+    noMatches: "没有匹配的已归档对话。",
     /** The busy glyph's tooltip on a row whose Session is running. */
     running: "运行中",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** In the confirm while a long delete runs, and once Stop is pressed. */
+    stop: "停止",
+    deleting: (done: number, of: number): string => `正在删除 ${done} / ${of}`,
+    stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
+    /** Before the reason, when a delete stopped on the way: how far it came. Short: a message shows three lines. */
+    cameTo: (done: number, left: number): string => `已删除 ${done} 个，还剩 ${left} 个。`,
+    /** After the question about one conversation that is running. */
+    deleteStopsRun: "它正在运行，会先被停止。",
+    /** A delete nobody answered: how far it came is not known, and it may still be under way. */
+    deleteUnanswered: (reason: string): string =>
+      `没有回应：部分对话可能已删除，或还在删除。${reason}`,
+    /** After a delete that left some: used since they were picked, not deletable, or out of the archive by then. */
+    stayed: (kept: number, failed: number, gone = 0): string =>
+      [
+        kept > 0 ? `${kept} 个对话在列出之后有了变化或正在使用，已保留` : "",
+        failed > 0 ? `${failed} 个对话没能删除，还在` : "",
+        gone > 0 ? `${gone} 个对话已不在归档里，没有动` : "",
+      ]
+        .filter((part) => part !== "")
+        .join("。"),
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
     deleteTitle: (n: number): string => (n === 1 ? "删除对话" : `删除 ${n} 个对话`),
     deleteConfirm: (n: number): string =>
@@ -790,6 +812,7 @@ export const zh = {
     signedInAs: (name: string): string => `已登录：${name}`,
     /** Section headings the pages share. */
     sections: {
+      conversations: "对话",
       profile: "个人资料",
       signIn: "登录",
       agentApi: "Agent API",
@@ -806,6 +829,8 @@ export const zh = {
     },
     /** A plugin's row in Settings, where the plugin does not say what it is. */
     pluginOptions: "这个插件的选项。",
+    /** A row's button to a screen outside Settings. */
+    open: "打开",
     /** Developer: where each Agent's own API is switched. */
     agentApiPerAgent: "每个 Agent 的 API 在该 Agent 设置的「API」中单独开启。",
     /** Agent sandbox: the card of backend pages. */
@@ -908,18 +933,17 @@ export const zh = {
     shortcutsInfo: "按账户和平台分别保存。",
     accountTitle: "账户",
     /** Import of a conversation's Trace: its row, the question after a file is picked, the outcomes. */
-    importTrace: "导入 Trace",
-    importTraceInfo:
-      "上传从其他部署导出的 .jsonl 轨迹文件，它会成为这里所选 Project 与 Agent 的一个会话，不必是当前打开的 Project。导出在对话的 Trace 面板中进行。",
-    importTracePick: "选择文件",
+    importTrace: "导入对话记录",
+    importTraceInfo: "别处导出的 .jsonl 文件；选好文件后再问放进哪个 Project 和 Agent。",
+    importTracePick: "选择文件…",
     importTraceTo: "放进哪里？",
-    importTraceProject: "导入到 Project",
+    importTraceProject: "Project",
     importTraceProjectHint: "只列出你拥有的 Project。",
-    importTraceAgent: "导入到 Agent",
+    importTraceAgent: "Agent",
     importTraceNoAgent: "这个 Project 里没有可以放进去的 Agent。",
     importTraceRun: "导入",
     importTraceRunning: "导入中…",
-    importTraceDone: (target: string) => `轨迹已导入到 ${target}`,
+    importTraceDone: (target: string) => `已导入到 ${target}`,
     importTraceTooLarge: "文件超过 14MB 上限。",
     proxyInfo:
       "服务器全局设置，保存后立即生效，无需重启。回环地址始终直连。" +
@@ -5176,6 +5200,10 @@ export const zh = {
     /** The start page's dashboard (features/chat/start-dashboard.tsx): three counts beside the brand, and the examples block under the composer. */
     start: {
       tagline: "创建你的第一个自进化 Harness OS",
+      /** The one row under the quick starts while a conversation waits on an approval. */
+      waiting: "等你确认",
+      waitingCount: (count: number) => `${count} 项等你确认`,
+      review: "去确认",
       examplesTitle: "示例与快捷指令",
       appsSearchPlaceholder: "搜索应用…",
       appsEmptyHint: "还没有应用，先点「构建新应用」做一个",
@@ -5318,7 +5346,7 @@ export const zh = {
     statusRunning: "运行中",
     statusCompacting: "压缩中",
     /** Settled Session that finished since the user last opened it (the unread dot; a Session already read shows no glyph, so it needs no label). */
-    statusCompletedUnread: "运行完毕，未读",
+    statusCompletedUnread: "运行结束，未读",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => `${n} 个后台任务`,
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */

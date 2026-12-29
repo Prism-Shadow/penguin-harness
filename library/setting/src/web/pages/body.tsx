@@ -9,10 +9,11 @@ import { CategoryHero } from "../settings-heroes";
 import * as access from "./access/page";
 import * as account from "./account/page";
 import * as chat from "./chat/page";
-import { BeforeAppearance, BeforeGeneral, BeforeKeyboard, BeforeStorage } from "./before";
+import { BeforeAppearance, BeforeGeneral, BeforeKeyboard } from "./before";
 import { ContributedRest } from "./contributed";
 import type { PageProps } from "./page";
 import * as server from "./server/page";
+import * as storage from "./storage/page";
 
 interface Entry {
   Page: ComponentType<PageProps>;
@@ -35,7 +36,12 @@ const PAGES: Readonly<Record<SettingsPageKey, Entry>> = {
     // A sandbox backend's package; any other first name is a contributed part's key.
     isSubPage: (sub, { model }) => model.viewer.isAdmin && isSandboxBackend(sub.join("/")),
   },
-  storage: { Page: BeforeStorage, file: {} },
+  storage: {
+    Page: storage.StoragePage,
+    file: storage,
+    SubPage: storage.StorageSubPage,
+    isSubPage: (sub) => sub.length === 1 && storage.SUB_PAGES.includes(sub[0]!),
+  },
   server: { Page: server.ServerPage, file: server },
   general: { Page: BeforeGeneral, file: {} },
 };
