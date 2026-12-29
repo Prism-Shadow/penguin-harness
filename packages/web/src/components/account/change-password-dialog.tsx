@@ -3,21 +3,37 @@
  * the two new-password entries match; refreshes /api/me on success. The initial-password
  * notice banner disappears once passwordIsInitial clears. Shared by the sidebar user menu and the notice banner.
  *
- * A typed form under the settings commit model: Save is live only once every field it needs is
- * filled and the two new entries match (a mismatch is named under the confirmation as soon as
- * it is typed), and closing the dialog — Cancel, Esc, the × or a press outside it — with
+ * A typed form under the settings commit model. Save is always pressable (the kit's Forms
+ * pattern): pressing it checks that every field it needs is filled and that the two new entries
+ * match, says what is wrong under each field and puts the caret in the first; after that the
+ * fields are rechecked as they change. Closing the dialog — Cancel, Esc, the × or a press outside it — with
  * anything typed asks before the typing is thrown away. The form is mounted only while the
  * dialog is open, so every opening starts empty.
  */
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+
 import {
   Button,
-  Modal,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   PasswordInput,
+  Spinner,
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import { S } from "../../lib/strings";
@@ -25,14 +41,24 @@ import { apiErrorText } from "../../lib/api-error";
 import { useAuth } from "../../state/auth";
 import { omitsOldPassword } from "../../lib/account-menu";
 import { failureNode } from "../../lib/failure";
+import { focusFirstInvalid } from "../../lib/kit-layers";
 
 export function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return open ? <ChangePasswordForm onClose={onClose} /> : null;
+  // Mounted only while open (and through its exit, DialogPresence), so every opening starts blank.
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) => <ChangePasswordForm onClose={onClose} {...presence} />}
+    </DialogPresence>
+  );
 }
 
 const EMPTY = { oldPassword: "", newPassword: "", confirmPassword: "" };
 
-function ChangePasswordForm({ onClose }: { onClose: () => void }) {
+function ChangePasswordForm({
+  onClose,
+  open,
+  onOpenChangeComplete,
+}: { onClose: () => void } & Required<DialogPresenceProps>) {
   const { refresh, sessionVia } = useAuth();
   // The shell's own window and a first-login session set the password without the old one —
   // for them the current password is random and was never shown (see omitsOldPassword, which
@@ -52,6 +78,14 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   const complete =
     (noOldPassword || oldPassword !== "") && newPassword !== "" && confirmPassword !== "";
   const valid = complete && !mismatch;
+  // Checked on Save; after the first press, as the fields change.
+  const [submitted, setSubmitted] = useState(false);
+  const missing = (value: string, text: string) => (submitted && value === "" ? text : undefined);
+  const oldError = refused.old ?? missing(oldPassword, S.account.oldPasswordRequired);
+  const newError = refused.new ?? missing(newPassword, S.account.newPasswordRequired);
+  const confirmError =
+    missing(confirmPassword, S.account.confirmPasswordRequired) ??
+    (submitted && mismatch ? S.account.passwordMismatch : undefined);
 
   const edit = (patch: Partial<typeof EMPTY>) => {
     form.patch(patch);
@@ -59,7 +93,12 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   };
 
   const submit = async () => {
-    if (!valid || busy) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (!valid) {
+      focusFirstInvalid();
+      return;
+    }
     setBusy(true);
     setRefused({});
     try {
@@ -83,62 +122,112 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal
-      open
-      title={S.account.changePassword}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!form.dirty || !valid || busy}
-            onClick={() => void submit()}
-          >
-            {S.common.save}
-          </Button>
-        </>
-      }
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
-      <div className="space-y-3">
-        {!noOldPassword && (
-          <PasswordInput
-            label={S.account.oldPassword}
-            required
-            size="sm"
-            value={oldPassword}
-            onChange={(e) => edit({ oldPassword: e.target.value })}
-            error={refused.old}
-            autoComplete="current-password"
-            info={S.account.oldPasswordHint}
-            infoLabel={S.account.oldPassword}
-            autoFocus
-          />
-        )}
-        <PasswordInput
-          label={S.account.newPassword}
-          required
-          size="sm"
-          value={newPassword}
-          onChange={(e) => edit({ newPassword: e.target.value })}
-          error={refused.new}
-          autoComplete="new-password"
-          hint={S.auth.passwordHint}
-          autoFocus={noOldPassword}
-        />
-        <PasswordInput
-          label={S.account.confirmPassword}
-          required
-          size="sm"
-          value={confirmPassword}
-          onChange={(e) => edit({ confirmPassword: e.target.value })}
-          error={mismatch ? S.account.passwordMismatch : undefined}
-          autoComplete="new-password"
-        />
-      </div>
-    </Modal>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.account.changePassword}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <FieldGroup className="gap-4">
+            {!noOldPassword && (
+              <PasswordField
+                label={S.account.oldPassword}
+                value={oldPassword}
+                onChange={(value) => edit({ oldPassword: value })}
+                error={oldError}
+                description={S.account.oldPasswordHint}
+                autoComplete="current-password"
+                autoFocus
+              />
+            )}
+            <PasswordField
+              label={S.account.newPassword}
+              value={newPassword}
+              onChange={(value) => edit({ newPassword: value })}
+              error={newError}
+              description={S.auth.passwordHint}
+              autoComplete="new-password"
+              autoFocus={noOldPassword}
+            />
+            <PasswordField
+              label={S.account.confirmPassword}
+              value={confirmPassword}
+              onChange={(value) => edit({ confirmPassword: value })}
+              error={confirmError}
+              autoComplete="new-password"
+            />
+          </FieldGroup>
+          {/* A submit button inside the form: Enter in a field saves, as Save does. */}
+          <DialogFooter className="mt-2">
+            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy && <Spinner />}
+              {S.common.save}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * One password field: its label, the field, and under it what the server refused (or the
+ * mismatch) in place of its standing hint. The field is described by whichever shows, so a
+ * screen reader hears the refusal with the field.
+ */
+function PasswordField({
+  label,
+  value,
+  onChange,
+  error,
+  description,
+  autoComplete,
+  autoFocus,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error: ReactNode | undefined;
+  description?: string;
+  autoComplete: string;
+  autoFocus?: boolean;
+}) {
+  const id = useId();
+  const under = `${id}-under`;
+  const invalid = error !== undefined && error !== null && error !== false;
+  return (
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <PasswordInput
+        id={id}
+        required
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={invalid || undefined}
+        {...(invalid || description !== undefined ? { "aria-describedby": under } : {})}
+        autoComplete={autoComplete}
+        autoFocus={autoFocus}
+      />
+      {invalid ? (
+        <FieldError id={under}>{error}</FieldError>
+      ) : (
+        description !== undefined && <FieldDescription id={under}>{description}</FieldDescription>
+      )}
+    </Field>
   );
 }

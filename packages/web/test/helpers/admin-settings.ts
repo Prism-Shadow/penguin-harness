@@ -1,5 +1,5 @@
 /**
- * A server behind the package's fetch fake ({@link stubFetch}) for the Settings dialog's suites:
+ * A server behind the package's fetch fake ({@link stubFetch}) for the suites of Settings:
  * the signed-in admin (`/api/me`) and the server-global settings (`/api/admin/settings`), which
  * a PUT merges into and echoes, the way the real route does. A test can refuse the next PUT
  * with {@link AdminSettingsServer.refuseNext}, or keep writes in flight with
@@ -7,6 +7,7 @@
  */
 import type { MeResponse, ServerSettings } from "@prismshadow/penguin-server/api";
 import { apiError, json, stubFetch, type FakeFetch, type FetchRequest } from "./fetch";
+import { adminGetSettings } from "../../src/api/endpoints";
 
 export const ADMIN_ME: MeResponse = {
   user: {
@@ -41,6 +42,9 @@ export const STORED_SETTINGS: ServerSettings = {
   browserExtensionsEnabled: true,
   agentApiEnabled: true,
 };
+
+/** What a page hands to its cards: the settings, asked for (server-settings.tsx). */
+export const readSettings = () => adminGetSettings().then(({ settings }) => settings);
 
 export interface AdminSettingsServer {
   fetch: FakeFetch;

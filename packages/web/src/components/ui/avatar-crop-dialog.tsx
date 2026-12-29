@@ -6,6 +6,9 @@
  * exactly what is stored (lib/avatar-image.ts draws that same rectangle), so there is no
  * preview beside it to disagree with.
  *
+ * Composition: `Dialog` > `DialogHeader` (the title, and how to crop as its description) > the
+ * frame (a drag-and-wheel surface the kit has no part for) and the zoom `Slider` > `DialogFooter`.
+ *
  * One dialog for every avatar the product has — a person's own, an employee's and an Agent's
  * own — since all are stored by the same rule. It owns nothing but the choice: the picker
  * (avatar-picker.tsx) decodes the file, and gets the crop back to encode and send.
@@ -18,7 +21,16 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from "react";
 
-import { Button, Modal } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Slider,
+} from "@prismshadow/penguin-kit";
 import { AVATAR_MAX_ZOOM, clampCrop, initialCrop, type AvatarCrop } from "../../lib/avatar-image";
 
 import { S } from "../../lib/strings";
@@ -75,62 +87,67 @@ export function AvatarCropDialog({
   };
 
   return (
-    <Modal
+    <Dialog
       open={image !== null}
-      title={S.profile.cropAvatar}
-      onClose={() => (busy ? undefined : onCancel())}
-      widthClass="max-w-sm"
-      footer={
-        <>
-          <Button size="sm" onClick={onCancel} disabled={busy}>
+      onOpenChange={(open) => {
+        if (!open && !busy) onCancel();
+      }}
+    >
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{S.profile.cropAvatar}</DialogTitle>
+          <DialogDescription>{S.profile.cropAvatarHint}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col items-center gap-3">
+          {/* ui-allow hand-box: the picture in it follows the hand, at the size the crop is computed for */}
+          <div
+            role="img"
+            aria-label={S.profile.cropAvatarHint}
+            className="relative touch-none overflow-hidden rounded-xl bg-muted select-none"
+            style={{ width: FRAME, height: FRAME, cursor: busy ? "default" : "grab" }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onWheel={onWheel}
+          >
+            {image !== null && (
+              <img
+                src={image.src}
+                alt=""
+                draggable={false}
+                className="pointer-events-none absolute max-w-none"
+                style={{
+                  width: width * scale,
+                  height: height * scale,
+                  left: FRAME / 2 - crop.cx * scale,
+                  top: FRAME / 2 - crop.cy * scale,
+                }}
+              />
+            )}
+          </div>
+          <Slider
+            aria-label={S.profile.cropZoom}
+            className="w-full"
+            min={1}
+            max={AVATAR_MAX_ZOOM}
+            step={0.01}
+            value={crop.zoom}
+            disabled={busy}
+            onValueChange={(value) =>
+              move({ ...crop, zoom: Array.isArray(value) ? (value[0] ?? crop.zoom) : value })
+            }
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel} disabled={busy}>
             {S.common.cancel}
           </Button>
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => onConfirm(crop)}>
+          <Button disabled={busy} onClick={() => onConfirm(crop)}>
             {S.profile.useAvatar}
           </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col items-center gap-3">
-        <div
-          role="img"
-          aria-label={S.profile.cropAvatarHint}
-          className="relative touch-none select-none overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800"
-          style={{ width: FRAME, height: FRAME, cursor: busy ? "default" : "grab" }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onWheel={onWheel}
-        >
-          {image !== null && (
-            <img
-              src={image.src}
-              alt=""
-              draggable={false}
-              className="pointer-events-none absolute max-w-none"
-              style={{
-                width: width * scale,
-                height: height * scale,
-                left: FRAME / 2 - crop.cx * scale,
-                top: FRAME / 2 - crop.cy * scale,
-              }}
-            />
-          )}
-        </div>
-        <input
-          type="range"
-          aria-label={S.profile.cropZoom}
-          className="w-full"
-          min={1}
-          max={AVATAR_MAX_ZOOM}
-          step={0.01}
-          value={crop.zoom}
-          disabled={busy}
-          onChange={(e) => move({ ...crop, zoom: Number(e.target.value) })}
-        />
-        <p className="text-xs text-gray-500 dark:text-gray-400">{S.profile.cropAvatarHint}</p>
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

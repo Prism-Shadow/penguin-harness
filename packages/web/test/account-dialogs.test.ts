@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 /**
- * The account forms reached from the Settings dialog — changing one's password
+ * The account forms reached from Settings — changing one's password
  * (components/account/change-password-dialog.tsx) and adding a user
  * (library/auth/src/web/admin-users-page.tsx) — under the settings commit model.
  *
- * - Save waits until every field it needs is filled and the two new passwords match; a mismatch
- *   is named under the confirmation as soon as it is typed.
+ * - Save is always pressable: pressed on an empty form it names each field under it and sends
+ *   nothing; a mismatch is named under the confirmation on Save, then rechecked as it changes.
  * - Cancel with anything typed asks first: "keep editing" keeps the dialog and the typing,
  *   "discard" closes it. An untouched dialog closes at once.
  * - A refused password is named under its field and offers no report; a save the server could
  *   not complete is named there too, with 「[报告问题]」 after it, which opens its report.
  * - Add user's Create is always pressable: pressed empty it names the username and the password
  *   and sends nothing; a broken id is named under its box on Create.
+ * - A list of users that can't be read says so in one notice, and Retry brings it.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -43,7 +44,7 @@ let server: ReturnType<typeof adminSettingsServer>;
 const writes = () => server.fetch.requests.filter((r) => r.method !== "GET");
 
 async function openChangePassword() {
-  adminSettingsServer();
+  server = adminSettingsServer();
   const onClose = vi.fn();
   await mount(
     h(AuthProvider, null, h(ChangePasswordDialog, { open: true, onClose }), h(UnsavedPrompt)),
@@ -59,17 +60,26 @@ describe("changing one's password", () => {
     await unmountAll();
   });
 
-  it("waits for every field and a matching confirmation before Save goes live", async () => {
+  it("checks on Save: an empty form names each field, and nothing is sent", async () => {
     await openChangePassword();
-    expect(button("Save").disabled).toBe(true);
+    expect(button("Save").disabled).toBe(false);
+    await click(button("Save"));
+    expect(document.body.textContent).toContain(en.account.oldPasswordRequired);
+    expect(document.body.textContent).toContain(en.account.newPasswordRequired);
+    expect(document.body.textContent).toContain(en.account.confirmPasswordRequired);
+    expect(writes()).toEqual([]);
+  });
+
+  it("names a mismatched confirmation on Save, and clears it once the two match", async () => {
+    await openChangePassword();
     await type(field("Current password"), "old-secret");
     await type(field("New password"), "n3w-Secret!");
     await type(field("Confirm new password"), "n3w-Secret");
-    expect(button("Save").disabled).toBe(true);
-    expect(document.body.textContent).toContain("New passwords do not match");
+    expect(document.body.textContent).not.toContain(en.account.passwordMismatch);
+    await click(button("Save"));
+    expect(document.body.textContent).toContain(en.account.passwordMismatch);
     await type(field("Confirm new password"), "n3w-Secret!");
-    expect(button("Save").disabled).toBe(false);
-    expect(document.body.textContent).not.toContain("New passwords do not match");
+    expect(document.body.textContent).not.toContain(en.account.passwordMismatch);
   });
 
   it("asks before Cancel throws the typing away, and closes on discard", async () => {
@@ -197,5 +207,28 @@ describe("adding a user", () => {
     expect(field("Username").getAttribute("aria-invalid")).toBe("true");
     await type(field("Username"), "alice");
     expect(field("Username").getAttribute("aria-invalid")).toBeNull();
+  });
+});
+
+describe("the list of users", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(unmountAll);
+
+  it("says that it can't be read, and Retry brings it", async () => {
+    let down = true;
+    stubFetch((request) => {
+      if (request.path === "/api/me") return json(ADMIN_ME);
+      if (request.path !== "/api/admin/users") return apiError(404, "not_found");
+      return down ? apiError(500, "internal") : json({ users: [ADMIN_ME.user] });
+    });
+    const failed = () => document.querySelectorAll("[data-read-failed]").length;
+    await mount(h(AuthProvider, null, h(AdminUsersSection)));
+    await waitFor(() => failed() === 1);
+    expect(document.body.textContent).toContain(en.readFailed.users);
+    down = false;
+    await click(button(en.common.retry));
+    await waitFor(() => failed() === 0);
+    expect(hasButton(en.admin.rowActions("admin"))).toBe(true);
   });
 });

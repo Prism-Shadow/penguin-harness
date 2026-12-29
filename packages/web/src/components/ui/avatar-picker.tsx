@@ -1,10 +1,14 @@
 /**
- * The two controls every avatar's settings have, in the order a person's profile row set them:
+ * The two controls every avatar's settings have (the kit's `FileUpload` trigger and a `Button`,
+ * with an `AlertDialog` before the reset), in the order a person's profile row set them:
  * Change avatar — a picked file is decoded, its square chosen in the crop dialog, and the crop
  * encoded and stored on confirm — then Restore default, which removes the picture once it is
  * confirmed: it deletes the uploaded picture, and only a fresh upload brings it back. One picker for
  * a person's own avatar, an employee's and an Agent's own, since all three are stored by the same
- * rule (lib/avatar-image.ts encodes for it). The caller draws the preview beside it.
+ * rule (lib/avatar-image.ts encodes for it). The caller draws the preview beside it and puts the
+ * picker next to it with no wrapper: the buttons are one group of their own (`avatar-actions`)
+ * that takes the rest of the row and wraps inside itself, so where they do not fit on one line
+ * both start on the same edge beside the preview, never one beside it and one under it.
  *
  * The picker owns the choice, not the write. The caller hands it `save` and runs every write
  * through its own `run`, so the busy window and the failure's words are the page's: a write here
@@ -13,9 +17,21 @@
  * photograph is long enough to click twice through — and the crop dialog stays open, held still,
  * until the write answers. Nothing is applied optimistically: the preview shows what is stored.
  */
-import { useState, type ChangeEvent } from "react";
+import { useState, type ReactNode } from "react";
 
-import { Button, ConfirmModal, HiddenFileInput, buttonClass } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  FileUpload,
+  FileUploadTrigger,
+} from "@prismshadow/penguin-kit";
 import {
   avatarDataUrlFromImage,
   loadAvatarImage,
@@ -28,13 +44,8 @@ import { AvatarCropDialog } from "./avatar-crop-dialog";
 /** What the picker offers — the three formats the server stores, spelled the way `accept` wants. */
 const AVATAR_ACCEPT = "image/png,image/jpeg,image/webp";
 
-const CHANGE_CLASS = buttonClass("secondary", "sm");
-
-/**
- * A label has no disabled state: ignore pointer input while a write runs, including hover
- * styling. The input inside is disabled too, so Tab skips it.
- */
-const CHANGE_BUSY_CLASS = `${CHANGE_CLASS} pointer-events-none opacity-60`;
+/** The picker holds no files of its own: each pick goes straight to the crop dialog. */
+const NO_FILES: File[] = [];
 
 export interface AvatarPickerProps {
   /** A picture is stored: Restore default is live only then. */
@@ -50,9 +61,21 @@ export interface AvatarPickerProps {
    * and `null` as a new file is picked, clearing what was said before.
    */
   onError: (message: string | null) => void;
+  /** The buttons' size: a settings row's own actions are `sm`, a form's the default. */
+  size?: "default" | "sm";
+  /** Drawn after the buttons, in their group: the caller's progress mark for the write. */
+  children?: ReactNode;
 }
 
-export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPickerProps) {
+export function AvatarPicker({
+  hasPicture,
+  busy,
+  run,
+  save,
+  onError,
+  size = "default",
+  children,
+}: AvatarPickerProps) {
   /** The picked image, decoded and waiting for its crop to be chosen. */
   const [cropping, setCropping] = useState<HTMLImageElement | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -62,10 +85,8 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
     setCropping(null);
   };
 
-  const onPickFile = (e: ChangeEvent<HTMLInputElement>): void => {
-    const file = e.target.files?.[0];
-    // Reset before reading so re-picking the same file fires change again.
-    e.target.value = "";
+  const onPickFile = (files: File[]): void => {
+    const file = files[0];
     if (file === undefined) return;
     onError(null);
     loadAvatarImage(file).then(setCropping, () => onError(S.profile.avatarUnreadable));
@@ -88,17 +109,24 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
   const restoreLabel = S.profile.restoreDefaultOf(S.profile.avatar);
 
   return (
-    <>
-      {/* A label rather than a Button: the hidden file input has to be labelled for a click to
-          open the native picker. Same two records Button reads, at the form rung its neighbours
-          sit on. */}
-      <label className={`shrink-0 ${busy ? CHANGE_BUSY_CLASS : CHANGE_CLASS}`}>
-        <HiddenFileInput accept={AVATAR_ACCEPT} disabled={busy} onChange={onPickFile} />
-        {S.profile.changeAvatar}
-      </label>
+    <div data-slot="avatar-actions" className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      {/* The kit's FileUpload around its trigger: a click browses, and a picture dropped on the
+          button is taken the same way. A file of another type is said to be unreadable. */}
+      <FileUpload
+        className="contents"
+        accept={AVATAR_ACCEPT}
+        disabled={busy}
+        value={NO_FILES}
+        onValueChange={onPickFile}
+        onFileReject={() => onError(S.profile.avatarUnreadable)}
+      >
+        <FileUploadTrigger render={<Button variant="outline" size={size} className="shrink-0" />}>
+          {S.profile.changeAvatar}
+        </FileUploadTrigger>
+      </FileUpload>
       <Button
-        size="sm"
-        variant="secondary"
+        variant="outline"
+        size={size}
         className="shrink-0"
         aria-label={restoreLabel}
         disabled={busy || !hasPicture}
@@ -106,20 +134,27 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
       >
         {S.profile.restoreDefault}
       </Button>
+      {children}
       <AvatarCropDialog image={cropping} busy={busy} onCancel={endCrop} onConfirm={onCropped} />
-      <ConfirmModal
-        open={confirming}
-        title={restoreLabel}
-        onClose={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false);
-          restore();
-        }}
-        confirmLabel={S.profile.restoreDefault}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.profile.avatarResetConfirm}</p>
-      </ConfirmModal>
-    </>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{restoreLabel}</AlertDialogTitle>
+            <AlertDialogDescription>{S.profile.avatarResetConfirm}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirming(false);
+                restore();
+              }}
+            >
+              {S.profile.restoreDefault}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }

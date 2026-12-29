@@ -140,7 +140,8 @@ describe("a consequential action asks first", () => {
     const writes = await action.open();
     const before = writes().length;
     await action.press();
-    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
+    // A confirmation drawn by the kit is an alert dialog.
+    await waitFor(() => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null);
     expect(writes()).toHaveLength(before);
 
     await click(buttonIn(topDialog(), action.confirm));
