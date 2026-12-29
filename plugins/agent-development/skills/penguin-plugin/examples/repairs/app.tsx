@@ -43,12 +43,12 @@ type Repair = {
   parts?: string;
 };
 
+const days = (n: number) => (n === 1 ? "1 day" : `${n} days`);
 const en = {
   name: "Repair bench",
   add: "Take one in",
   today: "Due today",
-  left: (n: number) =>
-    n === 0 ? "today" : n < 0 ? `${-n} ${n === -1 ? "day" : "days"} late` : `in ${n} days`,
+  left: (n: number) => (n === 0 ? "today" : n < 0 ? `${days(-n)} late` : `in ${days(n)}`),
   stages: { ready: "Ready to collect", bench: "On the bench", quote: "Waiting for a yes" },
   all: "All",
   next: { ready: "Collected", bench: "Done", quote: "They said yes" },
