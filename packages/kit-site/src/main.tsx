@@ -84,18 +84,23 @@ const within = (ms: number, what: Promise<unknown>) => Promise.race([what.catch(
 async function start() {
   const root = document.getElementById("root")!
   await within(PATIENCE.page, preload(location.pathname.slice(import.meta.env.BASE_URL.length - 1), startLang()))
-  root.style.visibility = "hidden"
-  flushSync(() =>
-    createRoot(root).render(
-      <React.StrictMode>
-        <App />
-      </React.StrictMode>
+  // Whatever goes wrong with the letters, or in a browser that can't tell of them, the page is shown.
+  try {
+    root.style.visibility = "hidden"
+    flushSync(() =>
+      createRoot(root).render(
+        <React.StrictMode>
+          <App />
+        </React.StrictMode>
+      )
     )
-  )
-  // Which slices of the font the page needs is known once it is laid out.
-  root.getBoundingClientRect()
-  await within(PATIENCE.letters, document.fonts.ready)
-  root.style.visibility = ""
+    // Which slices of the font the page needs is known once it is laid out.
+    root.getBoundingClientRect()
+    if (document.fonts) await within(PATIENCE.letters, document.fonts.ready)
+  } finally {
+    root.style.visibility = ""
+  }
+  if (!document.fonts) return
   // The Latin letters in the weights and the faces a page uses, so the next one comes in them at once.
   const css = getComputedStyle(document.documentElement)
   for (const family of [getComputedStyle(document.body).fontFamily, css.getPropertyValue("--font-mono"), css.getPropertyValue("--font-heading")])

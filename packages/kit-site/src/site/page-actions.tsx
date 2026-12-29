@@ -18,6 +18,7 @@ import {
 import { brandMark } from "./brand-mark"
 import { usePrefs } from "./prefs"
 import { strings } from "./strings"
+import { useCopy } from "./use-copy"
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 
@@ -55,16 +56,15 @@ export function PageActions({
 }) {
   const { lang } = usePrefs()
   const t = strings[lang]
-  const [copied, setCopied] = React.useState(false)
+  const { copied, copy } = useCopy()
   const md = `${base}${route}${lang === "zh" && zh ? ".zh" : ""}.md`
   const absolute = typeof location === "undefined" ? md : new URL(md, location.origin).href
 
-  const copy = async () => {
-    const text: string = agentText !== undefined ? agentText : await fetch(md).then((r) => r.text())
-    await navigator.clipboard.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
+  const load = () =>
+    fetch(md).then((r) => {
+      if (!r.ok) throw new Error(`${md}: ${r.status}`)
+      return r.text()
+    })
 
   return (
     <div className="flex shrink-0 items-center gap-1" data-page-actions>
@@ -74,7 +74,7 @@ export function PageActions({
       </span>
       {/* Below sm only the arrows stay: the row has the page's name in it too. */}
       <ButtonGroup className="hidden sm:flex">
-        <Button variant="ghost" size="sm" onClick={copy} title={agentText ? t.copyForAgentsHint : undefined}>
+        <Button variant="ghost" size="sm" onClick={() => copy(agentText ?? load())} title={agentText ? t.copyForAgentsHint : undefined}>
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? t.copied : agentText || forAgents ? t.copyForAgents : t.copyPage}
         </Button>

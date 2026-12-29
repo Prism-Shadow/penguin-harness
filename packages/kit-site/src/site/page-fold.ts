@@ -29,7 +29,8 @@ export function usePageFold(open: boolean) {
         // On a phone the sidebar lies over the page, and there is no edge to go with.
         if (!edge || !timing) return
         running.current = moves.map(({ el, x, y }) => {
-          // Added to a place that the part has of its own.
+          // Added to a place that the part has of its own. Without `add` it goes from another place, and
+          // ends in the right one all the same: an animation that is over leaves the part's own style.
           const move = el.animate([{ translate: `${x}px ${y}px` }, { translate: "0 0" }], { duration: timing.duration, easing: timing.easing, composite: "add" })
           if (edge.startTime !== null) move.startTime = edge.startTime
           return move

@@ -1,9 +1,10 @@
 import * as React from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
-import { Button, cn, FileIcon, highlightCode, useCopyToClipboard } from "@prismshadow/penguin-kit"
+import { Button, cn, FileIcon, highlightCode } from "@prismshadow/penguin-kit"
 
 import { htmlLang, usePrefs } from "./prefs"
 import { strings } from "./strings"
+import { useCopy } from "./use-copy"
 
 /**
  * A docs code block. Highlighting is the kit's own (highlightCode, with the token-drawn
@@ -86,7 +87,7 @@ export function CodeView({
 export function CopyCode({ code, className }: { code: string | (() => Promise<string | null>); className?: string }) {
   const { lang } = usePrefs()
   const t = strings[lang]
-  const { copied, copy } = useCopyToClipboard()
+  const { copied, copy } = useCopy()
   return (
     <>
       <Button
@@ -96,7 +97,7 @@ export function CopyCode({ code, className }: { code: string | (() => Promise<st
         aria-label={copied ? t.copied : t.copy}
         // Always shown, as on ui.shadcn.com: on a phone there is no hover to reveal it.
         className={className}
-        onClick={async () => copy(((typeof code === "string" ? code : await code()) ?? "").trimEnd())}
+        onClick={() => copy(typeof code === "string" ? code.trimEnd() : code().then((source) => (source ?? "").trimEnd()))}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
       </Button>

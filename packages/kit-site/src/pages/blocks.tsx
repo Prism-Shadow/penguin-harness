@@ -24,6 +24,7 @@ import { SiteFrame } from "../site/site-frame"
 import { PageHero } from "../site/page-hero"
 import { SectionChoice } from "../site/section-choice"
 import { useKept } from "../site/keep"
+import { useCopy } from "../site/use-copy"
 import { frameQuery, htmlLang, usePrefs } from "../site/prefs"
 
 const copy = {
@@ -118,7 +119,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
   const narrow = useIsNarrow()
   const [view, setView] = React.useState<"preview" | "code">("preview")
   const [viewport, setViewport] = React.useState<Viewport>("desktop")
-  const [copied, setCopied] = React.useState(false)
+  const { copied, copy: copySource } = useCopy()
   const [reload, setReload] = React.useState(0)
   const height = meta.height ?? 720
   const src = `${base}/view/blocks/${name}?${frameQuery(prefs)}`
@@ -168,11 +169,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
           <Button
             variant="outline"
             className="font-mono"
-            onClick={async () => {
-              await navigator.clipboard.writeText((await loadBlockSource(name)) ?? "")
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            }}
+            onClick={() => copySource(loadBlockSource(name).then((source) => source ?? ""))}
             aria-label={`${t.copySource}: ${name}.tsx`}
           >
             {copied ? <CheckIcon /> : <CopyIcon />}

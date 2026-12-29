@@ -36,6 +36,7 @@ import { CodeView } from "../site/code"
 import { useKept } from "../site/keep"
 import { SectionChoice } from "../site/section-choice"
 import { usePrefs, type Lang } from "../site/prefs"
+import { useCopy } from "../site/use-copy"
 
 /**
  * The chart gallery: a page per chart type (`/charts/<type>`), the type's interactive chart across the
@@ -154,15 +155,10 @@ export function ChartsPage() {
 function ChartCell({ chart, type }: { chart: Chart; type: (typeof TYPES)[number] }) {
   const { lang } = usePrefs()
   const t = STRINGS[lang]
-  const [copied, setCopied] = React.useState(false)
+  const { copied, copy } = useCopy()
   const Icon = type.icon
   const variant = variantOf(chart.title)
   const { Comp } = chart
-  const copy = async () => {
-    await navigator.clipboard.writeText(await loadChartSource(chart.name))
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
   return (
     <div className="flex min-w-0 flex-col gap-2" data-chart={chart.name}>
       <div className="flex items-center gap-2">
@@ -173,13 +169,16 @@ function ChartCell({ chart, type }: { chart: Chart; type: (typeof TYPES)[number]
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label={copied ? t.copied : t.copy} onClick={copy} />
+              <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label={copied ? t.copied : t.copy} onClick={() => copy(loadChartSource(chart.name))} />
             }
           >
             {copied ? <CheckIcon /> : <CopyIcon />}
           </TooltipTrigger>
           <TooltipContent>{copied ? t.copied : t.copy}</TooltipContent>
         </Tooltip>
+        <span role="status" aria-live="polite" className="sr-only">
+          {copied ? t.copied : ""}
+        </span>
         <Sheet>
           <SheetTrigger render={<Button variant="outline" size="sm" />}>{t.viewCode}</SheetTrigger>
           <SheetContent side="right" className="w-full gap-0 sm:max-w-2xl">
