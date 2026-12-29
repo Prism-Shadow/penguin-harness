@@ -45,7 +45,7 @@
     "build": "node scripts/build-css.mjs",
     "check:css": "node scripts/build-css.mjs --check",
     "check:limits": "node scripts/check-limits.mjs",
-    "lint:styles": "stylelint \"src/styles/{style-penguin,reader,marks,theme-pack}.css\"",
+    "lint:styles": "stylelint --config stylelint.config.mjs \"src/styles/{style-penguin,reader,marks,theme-pack,tokens,base}.css\" \"src/themes/**/*.css\" \"../web/src/*.css\"",
     "build:workbench": "node scripts/build-workbench.mjs"
   },
   "peerDependencies": {
