@@ -467,7 +467,8 @@ export function PluginsPage() {
     setWriting((m) => (m.size === 0 ? m : new Map()));
     setBatchSelected([]);
     setBatchMode(false);
-    setBatchModal((prev) => (batchRunningRef.current ? prev : null));
+    // This runs too as the page comes back to the screen: what its own download came to stays.
+    setBatchModal((prev) => (batchRunningRef.current || prev?.visit === visit ? prev : null));
   }, [visit]);
   const selfId = deployment?.machineId;
   /** Each machine's library, index and running modules, read on that machine (machine-markets.ts). */

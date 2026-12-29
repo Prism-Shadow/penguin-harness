@@ -2,7 +2,7 @@
  * Page ID descriptor vs live-Page boundary (`WorkbenchService`):
  *
  * - A disabled or never-opened workbench is a descriptor, not a live Page: read-only `list()`,
- *   `one()`, and `describe()` must omit `pageId`, write zero `scope_id_reservations` rows (even
+ *   `one()`, and `describe()` must omit `pageId`, `known()` must not name it, and all must write zero `scope_id_reservations` rows (even
  *   across process restarts on the same `web.db`), and never write a `.page-id` file on disk.
  * - Live loaded Page minting, reuse, external removal, uninstall, agent release, and restart
  *   are exercised end-to-end against the real production `WorkbenchService` in
@@ -79,6 +79,7 @@ describe("a disabled workbench descriptor does not mint Page IDs", () => {
 
       const described = await first.workbenches.describe(PROJECT, AGENT, "demo");
       expect(described.pageId).toBeUndefined();
+      expect(first.workbenches.known(PROJECT, AGENT)).toEqual([]);
       expect(first.reservationCount()).toBe(0);
 
       const entries = await fs.readdir(dir);

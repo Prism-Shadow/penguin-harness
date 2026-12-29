@@ -608,6 +608,14 @@ describe("the Storage page", () => {
     t.deps.manager.abortTask(running);
   });
 
+  it("measures again after the modules were put together anew, as when a plugin is added", async () => {
+    const before = await measured(await admin());
+    expect(await t.reload()).toBe(true);
+    const after = await measured(await admin());
+    expect(Date.parse(after.measuredAt!)).toBeGreaterThanOrEqual(Date.parse(before.measuredAt!));
+    expect(after.projects.length).toBe(before.projects.length);
+  });
+
   it("answers a malformed request with a 400, and a Project the user cannot open with a 404", async () => {
     const client = await admin();
     for (const days of ["0", "3651", "1.5", "x"]) {

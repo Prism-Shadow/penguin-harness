@@ -21,12 +21,14 @@
  * `<workbench>/.build/<revision>/` — inside the folder, so the emitted code resolves the
  * workbench's own dependencies the way its source does; a dot-directory, so it is no part
  * of the revision, the recorded versions or what the watcher reacts to. Pages written in TSX
- * are a second program of the same load, emitted beside it into `ui/` (./compile-ui.ts).
+ * are a second program of the same load, emitted beside it into `ui/` (./compile-ui.ts). A
+ * later start loads the same output again without compiling (./builds.ts).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
-import { UI_DIR } from "./store.js";
+import { UI_DIR, type WorkbenchFolder } from "./store.js";
+import { digest, serveSource, type Source } from "./source-host.js";
 
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */
 type TypeScript = typeof import("typescript");
@@ -55,19 +57,44 @@ const MAX_DIAGNOSTICS = 12;
 
 export class WorkbenchCompileError extends Error {}
 
+/** What one program emitted. */
+export interface Emitted {
+  /** Each file by its path below `.build/<revision>/`. */
+  files: Map<string, string>;
+  /** Whether the source and this server's own declarations were all it read (./source-host.ts). */
+  closed: boolean;
+}
+
 /**
- * Type-checks the workbench in `dir` and emits it; resolves to the emitted entry file.
+ * An entry the source holds none of may still be compiled from disk: a link, which is no source,
+ * or a name in another case on a disk that folds it. A plain file there now came after the source
+ * was read, and is the next load's.
+ */
+function readFromDisk(entry: string, source: Source): boolean {
+  const found = fs.lstatSync(entry, { throwIfNoEntry: false });
+  return (
+    found !== undefined &&
+    (found.isSymbolicLink()
+      ? fs.existsSync(entry)
+      : [...source.keys()].some((rel) => rel.toLowerCase() === ENTRY))
+  );
+}
+
+/**
+ * Type-checks the workbench and emits it. The files read are `source`, the bytes the folder's
+ * revision was taken from, so an edit made meanwhile never ends up under an older revision.
  * `nodeTypes` is the `@types` folder holding `@types/node`, or null when this installation
  * carries none (a `node:` import then fails the load).
  */
 export function compileWorkbench(
   ts: TypeScript,
-  dir: string,
-  revision: string,
+  folder: WorkbenchFolder,
+  source: Source,
   nodeTypes: string | null,
-): string {
+): Emitted {
+  const { dir, revision } = folder;
   const entry = path.join(dir, ENTRY);
-  if (!fs.existsSync(entry)) {
+  if (!source.has(ENTRY) && !readFromDisk(entry, source)) {
     const js = ["index.mjs", "index.js"].find((f) => fs.existsSync(path.join(dir, f)));
     throw new WorkbenchCompileError(
       js === undefined
@@ -105,7 +132,7 @@ export function compileWorkbench(
     extension: ts.Extension.Dts,
     isExternalLibraryImport: false,
   };
-  host.resolveModuleNameLiterals = (literals, containingFile, redirected, opts, source) =>
+  host.resolveModuleNameLiterals = (literals, containingFile, redirected, opts, sourceFile) =>
     literals.map((literal) =>
       literal.text === TYPES_MODULE
         ? { resolvedModule: types }
@@ -116,11 +143,12 @@ export function compileWorkbench(
             host,
             undefined,
             redirected,
-            ts.getModeForUsageLocation(source, literal, opts),
+            ts.getModeForUsageLocation(sourceFile, literal, opts),
           ),
     );
 
   keepDeclarationFiles(ts, host, options);
+  const reads = serveSource(ts, host, dir, source, [harnessTypesFile(dir), checkFile]);
 
   const program = ts.createProgram([entry, checkFile], options, host);
   const all = ts.getPreEmitDiagnostics(program);
@@ -130,26 +158,49 @@ export function compileWorkbench(
   const diagnostics = authored.length > 0 ? authored : all;
   if (diagnostics.length > 0) throw new WorkbenchCompileError(describe(ts, dir, diagnostics));
 
+  const files = new Map<string, string>();
+  for (const authoredFile of program.getSourceFiles()) {
+    if (authoredFile.isDeclarationFile || same(authoredFile.fileName)) continue;
+    if (program.isSourceFileFromExternalLibrary(authoredFile)) continue;
+    const result = program.emit(authoredFile, (fileName, text) => {
+      files.set(path.relative(outDir, fileName).split(path.sep).join("/"), text);
+    });
+    if (result.emitSkipped) {
+      throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
+    }
+  }
+
   // Everything but the pages' emit (./compile-ui.ts), which replaces itself only once a load
   // succeeds: a failed reload of this same revision leaves the serving pages in place.
+  // A file that already holds what would be written stays: the instance now serving may be of
+  // this revision too, and may import one of its files only later.
   let previous: string[] = [];
   try {
     previous = fs.readdirSync(outDir);
   } catch {
     // Nothing emitted for this revision yet.
   }
+  const kept = new Set([...files.keys()].map((rel) => rel.split("/")[0]));
   for (const name of previous) {
-    if (name !== UI_DIR) fs.rmSync(path.join(outDir, name), { recursive: true, force: true });
-  }
-  for (const source of program.getSourceFiles()) {
-    if (source.isDeclarationFile || same(source.fileName)) continue;
-    if (program.isSourceFileFromExternalLibrary(source)) continue;
-    const result = program.emit(source);
-    if (result.emitSkipped) {
-      throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
+    if (name !== UI_DIR && !kept.has(name)) {
+      fs.rmSync(path.join(outDir, name), { recursive: true, force: true });
     }
   }
-  return path.join(outDir, "index.js");
+  for (const [rel, text] of files) {
+    const file = path.join(outDir, ...rel.split("/"));
+    if (digestOnDisk(file) === digest(text)) continue;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+  return { files, closed: reads.closed(program) };
+}
+
+function digestOnDisk(file: string): string | null {
+  try {
+    return digest(fs.readFileSync(file));
+  } catch {
+    return null;
+  }
 }
 
 /** What the last load came to, beside the emitted code: see {@link writeLoadStatus}. */

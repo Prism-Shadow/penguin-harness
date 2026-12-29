@@ -99,6 +99,24 @@ async function convertHistory(base: string): Promise<void> {
   }
 }
 
+const lookups = new Map<string, Promise<string>>();
+
+/**
+ * The on-disk path of an Agent's directory, answered in the order it was asked for. Every write
+ * asks for it before it can take its place on the barrier below, and on a slow disk the later of
+ * two reads can be the first one back: a switch thrown twice would then end the wrong way round.
+ */
+export function realpathInTurn(agentDir: string): Promise<string> {
+  const place = path.resolve(agentDir).toLowerCase();
+  const read = fs.realpath(agentDir).catch(() => path.resolve(agentDir));
+  const turn = (lookups.get(place) ?? Promise.resolve()).then(() => read);
+  lookups.set(place, turn);
+  void turn.then(() => {
+    if (lookups.get(place) === turn) lookups.delete(place);
+  });
+  return turn;
+}
+
 const agentMutations = new Map<string, Promise<unknown>>();
 const activeAgentLocks = new AsyncLocalStorage<Set<string>>();
 
@@ -112,7 +130,7 @@ export async function serializeAgentWorkbenches<T>(
 ): Promise<T> {
   // Resolve the on-disk canonical path so case-variant Agent IDs on macOS/Windows share one
   // barrier while distinct IDs on case-sensitive filesystems stay separate.
-  const key = await fs.realpath(agentDir).catch(() => path.resolve(agentDir));
+  const key = await realpathInTurn(agentDir);
   const held = activeAgentLocks.getStore();
   if (held?.has(key)) return run();
   const next = (agentMutations.get(key) ?? Promise.resolve())

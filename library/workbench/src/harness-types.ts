@@ -36,6 +36,7 @@ import {
 } from "@prismshadow/penguin-library-http/iface-check";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
 import type { WorkbenchPlatformTable } from "./ports.js";
+import { digest } from "./source-host.js";
 import { IDLE_RELEASE_MS } from "./subscribe.js";
 
 export const HARNESS_DIR = ".harness";
@@ -443,6 +444,17 @@ export function installHarnessTypes(
   );
   fs.renameSync(staging, target);
   writeReadme(target);
+}
+
+/** The types and the table a workbench was written against, as a text that differs when they do; null without them. */
+export function harnessIdentity(dir: string): string | null {
+  try {
+    return [TYPES_FILE, TABLE_FILE]
+      .map((name) => digest(fs.readFileSync(path.join(dir, HARNESS_DIR, name))))
+      .join(":");
+  } catch {
+    return null;
+  }
 }
 
 function readHarnessHash(dir: string): string | null {
