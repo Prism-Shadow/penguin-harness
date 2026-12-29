@@ -3,6 +3,7 @@
 - **Date:** 2026-12-29
 - **Type:** feature
 - **Scope:** `project`, `web`
+- **PR:** [#2586](https://github.com/Prism-Shadow/penguin-harness/pull/2586)
 
 [English](2026-12-29-project-needs-a-name.md)
 

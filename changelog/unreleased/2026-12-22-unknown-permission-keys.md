@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** feature
 - **Scope:** `core`, `project`, `web`, `docs`
+- **PR:** [#2586](https://github.com/Prism-Shadow/penguin-harness/pull/2586)
 
 [中文版](2026-12-22-unknown-permission-keys.zh.md)
 
