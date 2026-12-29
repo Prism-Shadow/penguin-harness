@@ -19,7 +19,7 @@ import type { BuiltinBrowserStatus } from "@prismshadow/penguin-server/api";
 import { AppWindow, DockFrame, WindowStack } from "@prismshadow/penguin-ui";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
-import { BuiltinBrowserPanel } from "../../src/web/browser-panel";
+import { mainPanelDefinition } from "../../src/web/main-dock-panel";
 import { dispatchBrowser } from "../../src/web/browser-store";
 import { hasVisibleSlot } from "../../src/web/slot-registry";
 import { LocaleProvider } from "@prismshadow/penguin-web/internal";
@@ -113,7 +113,7 @@ describe("the built-in browser's page", () => {
   });
 
   it("leaves its slot while its window is hidden, and comes back with it", async () => {
-    await mount(h(Page, { body: h(BuiltinBrowserPanel, { active: true }) }));
+    await mount(h(Page, { body: h(mainPanelDefinition.Body, { active: true }) }));
     expect(hasVisibleSlot()).toBe(true);
 
     await switchWindows();
