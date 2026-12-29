@@ -1,5 +1,6 @@
 import { useContext, useState, type DragEvent as ReactDragEvent } from "react";
-import { withEntries, MainRowExtensions } from "../index";
+import { MainRowExtensions } from "../index";
+import { withEntries } from "./with-entries";
 import {
   S,
   Truncated,

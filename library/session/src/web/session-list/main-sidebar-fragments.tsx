@@ -20,9 +20,10 @@ export function MainSessionListSection() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `gates` is what says the gates moved
   const rows = useMemo(() => shownRows(contributed), [contributed, gates]);
   const fragments = useContext(MainSidebarFragments);
+  const extValue = useMemo(() => ({ rows, marks }), [rows, marks]);
   if (fragments === null) throw new Error("Main session list mounted outside its sidebar owner");
   return (
-    <MainRowExtensions.Provider value={{ rows, marks }}>
+    <MainRowExtensions.Provider value={extValue}>
       {fragments.sessionList}
     </MainRowExtensions.Provider>
   );
