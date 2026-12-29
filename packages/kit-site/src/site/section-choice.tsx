@@ -1,3 +1,4 @@
+import * as React from "react"
 import { Link, useLocation } from "react-router"
 import { cn, useSidebar } from "@prismshadow/penguin-kit"
 
@@ -9,9 +10,19 @@ export function SectionChoice({ section, label }: { section: SectionKey; label: 
   const { lang } = usePrefs()
   const { pathname } = useLocation()
   const { state, isMobile } = useSidebar()
+  // The page that is open stands in the row where it can be seen, as near the middle as the row goes.
+  const row = React.useCallback(
+    (nav: HTMLElement | null) => {
+      const here = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+      if (!nav || !here || !pathname) return
+      const [a, box] = [here.getBoundingClientRect(), nav.getBoundingClientRect()]
+      nav.scrollLeft += a.left + a.width / 2 - box.left - box.width / 2
+    },
+    [pathname]
+  )
   if (state === "expanded" && !isMobile) return null
   return (
-    <nav aria-label={label} className="scroll-fade-x -mx-1 mb-6 flex gap-1 overflow-x-auto px-1 pb-1">
+    <nav ref={row} aria-label={label} className="scroll-fade-x -mx-1 mb-6 flex gap-1 overflow-x-auto px-1 pb-1">
       {sectionTree(section, lang).pages.map((p) => {
         const here = isCurrent(p, pathname)
         return (
