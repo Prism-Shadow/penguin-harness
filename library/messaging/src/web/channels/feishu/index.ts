@@ -34,13 +34,9 @@ export const feishuForm: MessagingChannelForm<
   secretMasked: (info) => info.appSecretMasked,
   put: (sessionId, body) => api.putFeishuBinding(sessionId, body),
   test: async (sessionId, body) => plainTestOutcome(await api.testFeishuBinding(sessionId, body)),
-  enableFocus: "credential",
-  credentialFields: (fields) => [
-    ["app-id", fields.appId],
-    ["app-secret", fields.appSecret],
-  ],
   Fields: FeishuFields,
   copy: () => S.feishu,
+  source: { href: "https://open.feishu.cn/app", label: () => S.messaging.console },
   renderMarkdownHelp: () => S.messaging.renderMarkdownHelpFeishu,
   troubles: () => [],
   // Feishu's own echo-bot walkthrough: creating a self-built app and its long connection.

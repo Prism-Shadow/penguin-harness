@@ -5610,23 +5610,34 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Once bound, messages sent to the Feishu bot flow into this conversation, and the AI's replies are sent back to Feishu as plain text. You need a self-built Feishu app with the bot capability and the message-receive event subscribed in long-connection mode.",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "Enter the App ID from the Feishu developer console.",
+    appSecretRequired: "Enter the App Secret from the Feishu developer console.",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
     clearSecret: "Clear stored App Secret",
-    baseDomain: "API domain",
+    /** Which platform the app is on: one of the two, or an own address typed under it. */
+    platform: "Platform",
+    platformName: { feishu: "Feishu", lark: "Lark", own: "Another address" },
+    baseDomain: "API address",
+    baseDomainRequired: "Enter the platform’s API address, starting with https://.",
     baseDomainHint: "https://open.feishu.cn for Feishu, https://open.larksuite.com for Lark",
     invalidDomain: "The domain must be an http(s) URL",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "Message the bot once in Feishu first, so it knows which chat to send to",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "Create a bot in the Feishu developer console",
     setupSteps: [
-      "Create a self-built app in the Feishu developer console",
+      "Create a self-built app",
       "Enable the bot capability for the app",
       "Subscribe to the message-receive event, with the subscription mode set to long connection",
-      "Copy the App ID and App Secret from the credentials page into the form above",
-      "Publish an app version, get it approved, then message the bot once in Feishu",
     ],
+    connectTitle: "Enter the App ID and App Secret",
+    connectHint: "Both are on the app’s credentials page.",
+    finishTitle: "Publish the app, then message the bot",
+    finishHint:
+      "Once the version is approved, find the bot in Feishu. Your messages arrive in this conversation.",
   },
 
   /** Telegram-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -5635,6 +5646,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     intro:
       "Once bound, messages sent to the Telegram bot flow into this conversation, and the AI's replies are sent back to Telegram as plain text. Create a bot with @BotFather and paste its Bot Token — no public URL is needed.",
     botToken: "Bot Token",
+    /** Under an empty token, after Save: what to put there. */
+    botTokenRequired: "Paste the Bot Token @BotFather gave you.",
     /** Shown while a saved token exists: submitting an empty field keeps it. */
     botTokenKeepHint: "Leave empty to keep the saved Bot Token",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
@@ -5648,12 +5661,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     invalidToken: "The Bot Token looks like <digits>:<secret>, as issued by @BotFather",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "Message the bot once in Telegram first, so it knows which chat to send to",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "Create a bot in Telegram",
     setupSteps: [
-      "Open @BotFather in Telegram and send /newbot to create a bot",
-      "Name it as prompted, then copy the Bot Token @BotFather returns into the form above",
-      "Find the bot in Telegram and send it one message",
+      "Open @BotFather and send /newbot",
+      "Name the bot, then copy the Bot Token it returns",
     ],
+    connectTitle: "Paste the Bot Token",
+    finishTitle: "Message the bot",
+    finishHint: "Find it in Telegram. Your messages arrive in this conversation.",
   },
 
   /** QQ-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -5663,6 +5679,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Once bound, messages sent to the bot in QQ flow into this conversation, and the AI's replies are sent back to QQ. Create a bot on the QQ open platform and set its event subscription to WebSocket — no public URL is needed.",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "Enter the App ID from the QQ open platform, or scan instead.",
+    appSecretRequired: "Enter the App Secret from the QQ open platform, or scan instead.",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5693,8 +5712,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Why the secret is safe to obtain this way — the question a careful user will ask. */
     scanPrivacy:
       "The credentials are received and stored by the server; the decryption key never reaches this browser.",
-    scanDone: (appId: string): string =>
-      `Saved the credentials for bot ${appId} — the connection can be enabled now`,
+    scanDone: (appId: string): string => `Saved the credentials for bot ${appId}`,
     scanFailed: (reason: string): string => `Scan-to-connect failed: ${reason}`,
     /** Shown when replacing lapsed codes stopped being worth another round trip. */
     scanExpiredRepeatedly:
@@ -5703,14 +5721,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
     scanDisableFirst: "Disable the connection before rebinding by scan",
     /** Separates the scan path from the manual one; the fields below are the fallback, not the default. */
     scanOrManual: "Or enter them by hand",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "Create a bot on the QQ open platform",
     setupSteps: [
-      "Register as a developer on the QQ open platform and create a bot",
-      "Copy the App ID and App Secret from the development settings page into the form above",
-      "Set the event subscription mode to WebSocket — leave the callback URL empty",
+      "Register as a developer and create a bot",
+      "Set the event subscription mode to WebSocket and leave the callback URL empty",
       "Add your own QQ account or a test group to the sandbox allowlist",
-      "Find the bot in QQ and send it one message",
     ],
+    connectTitle: "Scan with QQ on your phone",
+    /** The other way to connect, folded under the scan. */
+    manual: "Enter the App ID and App Secret instead",
+    manualHint: "Both are on the development settings page.",
+    finishTitle: "Message the bot",
+    finishHint: "Find it in QQ. Your messages arrive in this conversation.",
   },
 
   /** WeChat-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -5737,8 +5760,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Text, images and files travel in both directions. A voice message arrives as WeChat's own transcription of it; a recording WeChat could not transcribe cannot be read.",
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "Connect by scanning",
-    /** The same control once a binding exists: scanning again replaces the stored credential. */
-    scanRescan: "Scan again",
+    /** The same control once a binding exists: scanning again replaces the stored credential and
+     *  turns the bot on, unless another channel holds the connection. */
+    scanRescan: "Scan again to connect",
     scanStarting: "Generating the code…",
     scanQrLabel: "WeChat bot authorization QR code",
     scanWaiting: "Waiting for the code to be scanned in WeChat…",
@@ -5750,8 +5774,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Why the credential is safe to obtain this way — the question a careful user will ask. */
     scanPrivacy:
       "The credential is received and stored by the server; it never reaches the browser.",
-    scanDone: (botId: string): string =>
-      `Saved the credential for bot ${botId} — the connection can be enabled now`,
+    scanDone: (botId: string): string => `Saved the credential for bot ${botId}`,
     scanFailed: (reason: string): string => `Connecting by scan failed: ${reason}`,
     /** Shown when replacing lapsed codes stopped being worth another round trip. */
     scanExpiredRepeatedly:
@@ -5767,16 +5790,23 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The pairing-code step: WeChat shows digits on the phone that must be typed here. */
     verifyPrompt: "Your phone is showing a number. Enter it to continue:",
     verifyLabel: "Pairing code",
+    /** Verify pressed with no code typed. */
+    verifyRequired: "Enter the pairing code WeChat shows.",
     verifySubmit: "Confirm",
     verifySubmitting: "Submitting…",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    /** Nothing to prepare at a platform: the scan is the first step. */
     setupSteps: [
-      "Press “Connect by scanning” above to generate the code",
-      "Scan it with WeChat on your phone",
+      "Scan the code with WeChat on your phone",
       "If your phone shows a number, type it into the panel",
       "Confirm the authorization on your phone; the credential is saved automatically",
-      "Find the bot in WeChat and send it one message",
     ],
+    connectTitle: "Scan with WeChat on your phone",
+    /** Why there is nothing to type here. */
+    connectHint:
+      "This is the only way to get a WeChat bot’s credential: there is no App ID or secret to type.",
+    finishTitle: "Message the bot",
+    finishHint: "Find it in WeChat. Your messages arrive in this conversation.",
   },
 
   /**
@@ -5809,9 +5839,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     enabled: "Enable connection",
     /** The toggle's own tooltip: the switch IS the bind/unbind control, which a label reading "enable" does not say. */
     bindByEnableHint:
-      "Enabling binds this bot to this conversation; turning it off releases it. The credentials stay saved either way.",
+      "Send and receive messages in this conversation. Your key stays saved when this is off.",
+    /** The first connection's button: saves the credentials and binds the bot, in one press. */
+    connect: "Connect",
+    /** The set-up form: the probes' row, the delivery switches' card, and the fold with the credentials. */
+    testLabel: "Test",
+    repliesTitle: "Replies",
+    changeCredentials: "Change credentials",
     /** Why the toggle is gated while the form has unsaved edits. */
-    saveBeforeEnable: "Save the credentials first, then enable the connection",
+    saveBeforeEnable: "Save your changes first, then enable the connection",
     test: "Test connection",
     testing: "Testing…",
     testOk: (ms: number): string => `Connected (${ms}ms)`,
@@ -5835,16 +5871,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Why the enable switch is gated while the OTHER channel holds the connection. */
     otherEnabledHint: (other: string): string =>
       `Only one channel can be enabled per conversation: turn off the ${other} connection first`,
-    /**
-     * Why the enable switch is gated while the selected channel has no stored credential — one
-     * per channel, because what is missing differs: a scan, typed fields, or either.
-     */
-    credentialMissingHint: {
-      feishu: "Enter and save the App ID and App Secret first, then enable the connection",
-      telegram: "Enter and save the Bot Token first, then enable the connection",
-      qq: "Scan the QR code, or enter and save the App ID and App Secret, then enable the connection",
-      wechat: "Scan the QR code to link WeChat first, then enable the connection",
-    },
     /** Why the clear checkbox is gated while the channel's connection is enabled. */
     disableBeforeClearHint: "Disable the connection before clearing the credential",
     /** The saved delivery option: render a reply's Markdown in the channel's own markup. */

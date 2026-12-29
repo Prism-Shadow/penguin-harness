@@ -5918,23 +5918,33 @@ export const zh = {
       "绑定后，发给飞书机器人的消息会进入本对话，AI 的回复会以纯文本发回飞书。需要一个开通了机器人能力、订阅了接收消息事件（长连接方式）的飞书自建应用。",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "请填写飞书开发者后台里的 App ID。",
+    appSecretRequired: "请填写飞书开发者后台里的 App Secret。",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "留空保持已保存的 App Secret 不变",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
     clearSecret: "清除已存 App Secret",
-    baseDomain: "API 域名",
+    /** Which platform the app is on: one of the two, or an own address typed under it. */
+    platform: "平台",
+    platformName: { feishu: "飞书", lark: "Lark", own: "其他地址" },
+    baseDomain: "API 地址",
+    baseDomainRequired: "请填写平台的 API 地址，以 https:// 开头。",
     baseDomainHint: "飞书为 https://open.feishu.cn，Lark 为 https://open.larksuite.com",
     invalidDomain: "域名需为 http(s):// 地址",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "先在飞书中给机器人发一条消息，机器人才知道要发到哪个会话",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "在飞书开发者后台创建机器人",
     setupSteps: [
-      "在飞书开发者后台创建一个企业自建应用",
+      "创建一个企业自建应用",
       "为应用开通机器人能力",
       "订阅「接收消息」事件，事件订阅方式选择「长连接」",
-      "在「凭证与基础信息」页取得 App ID 与 App Secret，填入上方表单",
-      "发布应用版本并通过审核，然后在飞书中给机器人发一条消息",
     ],
+    connectTitle: "填写 App ID 和 App Secret",
+    connectHint: "都在应用的「凭证与基础信息」页。",
+    finishTitle: "发布应用，然后给机器人发一条消息",
+    finishHint: "应用版本通过审核后，在飞书里找到机器人，消息会进入本对话。",
   },
 
   /** Telegram-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -5943,6 +5953,8 @@ export const zh = {
     intro:
       "绑定后，发给 Telegram 机器人的消息会进入本对话，AI 的回复会以纯文本发回 Telegram。用 @BotFather 创建机器人并粘贴其 Bot Token 即可，无需公网地址。",
     botToken: "Bot Token",
+    /** Under an empty token, after Save: what to put there. */
+    botTokenRequired: "请粘贴 @BotFather 签发的 Bot Token。",
     /** Shown while a saved token exists: submitting an empty field keeps it. */
     botTokenKeepHint: "留空保持已保存的 Bot Token 不变",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
@@ -5956,12 +5968,12 @@ export const zh = {
     invalidToken: "Bot Token 形如「数字:密钥」，由 @BotFather 签发",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "先在 Telegram 中给机器人发一条消息，机器人才知道要发到哪个会话",
-    /** The setup FAQ fold's steps. */
-    setupSteps: [
-      "在 Telegram 中打开 @BotFather，发送 /newbot 创建机器人",
-      "按提示取名后，复制 @BotFather 返回的 Bot Token，填入上方表单",
-      "在 Telegram 中找到这个机器人，给它发一条消息",
-    ],
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "在 Telegram 里创建机器人",
+    setupSteps: ["打开 @BotFather，发送 /newbot", "按提示取名，复制它返回的 Bot Token"],
+    connectTitle: "粘贴 Bot Token",
+    finishTitle: "给机器人发一条消息",
+    finishHint: "在 Telegram 里找到它，消息会进入本对话。",
   },
 
   /** QQ-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -5971,6 +5983,9 @@ export const zh = {
       "绑定后，在 QQ 中发给机器人的消息会进入本对话，AI 的回复会发回 QQ。需要在 QQ 开放平台创建一个机器人，事件订阅方式选择 WebSocket，无需公网地址。",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "请填写 QQ 开放平台里的 App ID，或改用扫码。",
+    appSecretRequired: "请填写 QQ 开放平台里的 App Secret，或改用扫码。",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "留空保持已保存的 App Secret 不变",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5998,7 +6013,7 @@ export const zh = {
     scanRefreshed: "上一个二维码已过期，这是新的。",
     /** Why the secret is safe to obtain this way — the question a careful user will ask. */
     scanPrivacy: "凭据由服务端直接接收并保存，解密密钥不会进入浏览器。",
-    scanDone: (appId: string): string => `已保存机器人 ${appId} 的凭据，可以启用连接了`,
+    scanDone: (appId: string): string => `已保存机器人 ${appId} 的凭据`,
     scanFailed: (reason: string): string => `扫码连接失败：${reason}`,
     /** Shown when replacing lapsed codes stopped being worth another round trip. */
     scanExpiredRepeatedly: "二维码多次在扫描前就已过期。请稍后重新发起扫码。",
@@ -6006,14 +6021,19 @@ export const zh = {
     scanDisableFirst: "先停用连接，再重新扫码绑定",
     /** Separates the scan path from the manual one; the fields below are the fallback, not the default. */
     scanOrManual: "或手动填写",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "在 QQ 开放平台创建机器人",
     setupSteps: [
-      "在 QQ 开放平台注册开发者，创建一个机器人",
-      "在「开发设置」页取得 App ID 与 App Secret，填入上方表单",
+      "注册开发者，创建一个机器人",
       "在「开发配置」中把事件订阅方式设为 WebSocket，无需填写回调地址",
       "在沙箱配置中把自己的 QQ 号或测试群加入白名单",
-      "在 QQ 中找到这个机器人，给它发一条消息",
     ],
+    connectTitle: "用手机 QQ 扫码",
+    /** The other way to connect, folded under the scan. */
+    manual: "手动填写 App ID 和 App Secret",
+    manualHint: "都在「开发设置」页。",
+    finishTitle: "给机器人发一条消息",
+    finishHint: "在 QQ 里找到它，消息会进入本对话。",
   },
 
   /** WeChat-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -6037,8 +6057,9 @@ export const zh = {
       "文字、图片和文件都能双向传输。语音消息按微信自带的语音转文字结果进入对话，微信没能转写的语音则无法处理。",
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "扫码连接",
-    /** The same control once a binding exists: scanning again replaces the stored credential. */
-    scanRescan: "重新扫码",
+    /** The same control once a binding exists: scanning again replaces the stored credential and
+     *  turns the bot on, unless another channel holds the connection. */
+    scanRescan: "重新扫码连接",
     scanStarting: "生成二维码…",
     scanQrLabel: "微信机器人授权二维码",
     scanWaiting: "等待在微信中扫码…",
@@ -6049,7 +6070,7 @@ export const zh = {
     scanRefreshed: "上一个二维码已过期，这是新的。",
     /** Why the credential is safe to obtain this way — the question a careful user will ask. */
     scanPrivacy: "凭据由服务端直接接收并保存，不会经过浏览器。",
-    scanDone: (botId: string): string => `已保存机器人 ${botId} 的凭据，可以启用连接了`,
+    scanDone: (botId: string): string => `已保存机器人 ${botId} 的凭据`,
     scanFailed: (reason: string): string => `扫码连接失败：${reason}`,
     /** Shown when replacing lapsed codes stopped being worth another round trip. */
     scanExpiredRepeatedly: "二维码多次在扫描前就已过期。请稍后重新发起扫码。",
@@ -6063,16 +6084,22 @@ export const zh = {
     /** The pairing-code step: WeChat shows digits on the phone that must be typed here. */
     verifyPrompt: "手机上显示了一组数字，输入它以继续连接：",
     verifyLabel: "配对码",
+    /** Verify pressed with no code typed. */
+    verifyRequired: "请输入微信里显示的配对码。",
     verifySubmit: "确认",
     verifySubmitting: "提交中…",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    /** Nothing to prepare at a platform: the scan is the first step. */
     setupSteps: [
-      "点击上方的「扫码连接」，生成授权二维码",
-      "用手机微信扫描这个二维码",
+      "用手机微信扫描二维码",
       "如果手机上显示了一组数字，把它输入到面板中",
       "在手机上确认授权，凭据会自动保存",
-      "在微信中找到这个机器人，给它发一条消息",
     ],
+    connectTitle: "用手机微信扫码",
+    /** Why there is nothing to type here. */
+    connectHint: "微信机器人的凭据只能这样获得，没有可手动填写的 App ID 或密钥。",
+    finishTitle: "给机器人发一条消息",
+    finishHint: "在微信里找到它，消息会进入本对话。",
   },
 
   /**
@@ -6104,9 +6131,15 @@ export const zh = {
     /** The connection toggle (flips immediately, using the stored credentials). */
     enabled: "启用连接",
     /** The toggle's own tooltip: the switch IS the bind/unbind control, which a label reading "enable" does not say. */
-    bindByEnableHint: "启用即把该机器人绑定到本对话，停用即解除绑定；凭证在两种状态下都保留。",
+    bindByEnableHint: "在这个对话里收发消息。关掉后密钥仍保留。",
+    /** The first connection's button: saves the credentials and binds the bot, in one press. */
+    connect: "连接",
+    /** The set-up form: the probes' row, the delivery switches' card, and the fold with the credentials. */
+    testLabel: "测试",
+    repliesTitle: "回复方式",
+    changeCredentials: "更换凭证",
     /** Why the toggle is gated while the form has unsaved edits. */
-    saveBeforeEnable: "先保存凭证，再启用连接",
+    saveBeforeEnable: "先保存改动，再启用连接",
     test: "测试连接",
     testing: "测试中…",
     testOk: (ms: number): string => `连接成功（${ms}ms）`,
@@ -6130,16 +6163,6 @@ export const zh = {
     },
     /** Why the enable switch is gated while the OTHER channel holds the connection. */
     otherEnabledHint: (other: string): string => `同一会话只能启用一个渠道：先停用${other}连接`,
-    /**
-     * Why the enable switch is gated while the selected channel has no stored credential — one
-     * per channel, because what is missing differs: a scan, typed fields, or either.
-     */
-    credentialMissingHint: {
-      feishu: "先填写 App ID 与 App Secret 并保存，再启用连接",
-      telegram: "先填写 Bot Token 并保存，再启用连接",
-      qq: "先扫码，或填写 App ID 与 App Secret 并保存，再启用连接",
-      wechat: "先扫码绑定微信，再启用连接",
-    },
     /** Why the clear checkbox is gated while the channel's connection is enabled. */
     disableBeforeClearHint: "先停用连接，才能清除凭证",
     /** The saved delivery option: render a reply's Markdown in the channel's own markup. */
