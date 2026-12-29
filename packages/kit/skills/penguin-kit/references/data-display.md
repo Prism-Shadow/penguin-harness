@@ -380,7 +380,7 @@ Put the mark last in a `relative` box, and say the same in the box’s own name.
 
 A photo that falls back to a person glyph, or to a penguin for an Agent.
 
-- Exports: `AgentAvatar`, `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`
+- Exports: `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`, `AgentAvatar`
 - Base UI: https://base-ui.com/react/components/avatar
 - Full page, every example's source inline: `/docs/components/avatar.md` on the kit site
 

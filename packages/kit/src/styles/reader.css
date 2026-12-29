@@ -3,7 +3,8 @@
   --code-pad-x: calc(var(--spacing) * 3);
   --code-pad-y: calc(var(--spacing) * 2.5);
 }
-.pk-source-code :is(pre, textarea) {
+.pk-source-code pre,
+.pk-source-code textarea {
   margin: 0;
   border: 0;
   border-radius: 0;
@@ -19,11 +20,13 @@
   color: var(--foreground);
 }
 
-.pk-source-wrap :is(pre, textarea) {
+.pk-source-wrap pre,
+.pk-source-wrap textarea {
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
-.pk-source-nowrap :is(pre, textarea) {
+.pk-source-nowrap pre,
+.pk-source-nowrap textarea {
   white-space: pre;
   overflow-wrap: normal;
 }
@@ -147,7 +150,9 @@
 }
 
 /* Let a classified table scroll horizontally before splitting numbers, file names or code. */
-.pk-markdown .pk-table :is([data-cell="num"], [data-cell="short"], code:not(pre > code)) {
+.pk-markdown .pk-table [data-cell="num"],
+.pk-markdown .pk-table [data-cell="short"],
+.pk-markdown .pk-table code:not(pre > code) {
   min-width: 0;
   white-space: nowrap;
   overflow-wrap: normal;
@@ -223,7 +228,8 @@
      keeps that it has played (the `animationend` of the reply's own box, which has no other
      animation). What a host draws in a reply whole, a card for one, arrives the same way in every
      theme: it carries `data-reveal` itself. */
-  :root:not([data-motion="reduced"]) :is(.pk-markdown[data-reveal="instant"], .pk-markdown [data-reveal="true"]) {
+  :root:not([data-motion="reduced"]) .pk-markdown[data-reveal="instant"],
+  :root:not([data-motion="reduced"]) .pk-markdown [data-reveal="true"] {
     animation: pk-reply-arrival var(--ui-dur-reveal, 0ms) var(--ui-ease-out, ease-out) backwards;
   }
 }

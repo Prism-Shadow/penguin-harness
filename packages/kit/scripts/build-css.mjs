@@ -16,7 +16,6 @@ import { Scanner } from "@tailwindcss/oxide";
 import { dropDeadDeclarations, dropUnreadTailwindVariables } from "./dedupe-declarations.mjs";
 import { classWordsUsed, NOT_CLASSES } from "./not-classes.mjs";
 import { withoutComments } from "./without-comments.mjs";
-import { optimizeBlinkSelectors } from "./optimize-selectors.mjs";
 import { optimizeSurely } from "../../../scripts/tailwind-optimize.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -140,8 +139,7 @@ async function compilePrebuiltCss() {
     // Tailwind writes every translucent colour twice: opaque first, for a browser without
     // `color-mix()`, then the real one in an `@supports` block. Every colour token is `oklch()`,
     // and a browser that reads those and runs Tailwind 4 (Chrome 111, Safari 16.4, Firefox 128)
-    // has `color-mix()`, so the first is never seen. The web build drops it too
-    // (packages/web/scripts/optimize-web-css.mjs). The initial values it repeats for browsers
+    // has `color-mix()`, so the first is never seen. The initial values it repeats for browsers
     // without `@property` stand behind a condition that all three fail.
     polyfills: Polyfills.None,
     onDependency() {},
@@ -159,9 +157,8 @@ async function compilePrebuiltCss() {
     { file: "prebuilt.css", minify: true },
     import.meta.url,
   );
-  const { code: selected } = optimizeBlinkSelectors(minified);
   // A declaration the same block repeats or always overrides later does nothing.
-  const { code } = dropUnreadTailwindVariables(dropDeadDeclarations(selected).code);
+  const { code } = dropUnreadTailwindVariables(dropDeadDeclarations(minified).code);
 
   const missing = missingKeyframes(code);
   if (missing.length > 0) {

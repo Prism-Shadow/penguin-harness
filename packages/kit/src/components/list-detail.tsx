@@ -78,7 +78,7 @@ function ListDetail({
           // Left for something else, or for the page's ground by a press: not lost.
           if (event.target.getClientRects().length) last.current = null
         }}
-        className={cn("group/list-detail @container/list-detail w-full min-w-0", className)}
+        className={cn("@container/list-detail w-full min-w-0", className)}
         {...props}
       >
         <div className="flex items-start gap-4 @[40rem]/list-detail:gap-6 @[56rem]/list-detail:gap-12">{children}</div>
@@ -99,7 +99,7 @@ function ListDetailList({ className, ref, ...props }: React.ComponentProps<"nav"
       ref={setRef}
       data-slot="list-detail-list"
       className={cn(
-        "pk-list-detail-list w-full shrink-0 @max-lg/list-detail:group-data-open/list-detail:hidden @lg/list-detail:sticky @lg/list-detail:top-0 @lg/list-detail:-m-0.5 @lg/list-detail:w-40 @[40rem]/list-detail:w-53 @lg/list-detail:p-0.5 @lg/list-detail:scroll-fade-y @lg/list-detail:overflow-y-auto",
+        "pk-list-detail-list w-full shrink-0 @max-lg/list-detail:in-[[data-slot=list-detail][data-open]]:hidden @lg/list-detail:sticky @lg/list-detail:top-0 @lg/list-detail:-m-0.5 @lg/list-detail:w-40 @[40rem]/list-detail:w-53 @lg/list-detail:p-0.5 @lg/list-detail:scroll-fade-y @lg/list-detail:overflow-y-auto",
         className,
       )}
       {...props}
@@ -111,7 +111,7 @@ function ListDetailList({ className, ref, ...props }: React.ComponentProps<"nav"
 const ListDetailContent = part(
   "div",
   "pk-list-detail-content",
-  "min-w-0 flex-1 @max-lg/list-detail:group-not-data-open/list-detail:hidden",
+  "min-w-0 flex-1 @max-lg/list-detail:in-[[data-slot=list-detail]:not([data-open])]:hidden",
 )
 
 /** The way back to the list, there only while the detail stands alone. Its words name the list. */

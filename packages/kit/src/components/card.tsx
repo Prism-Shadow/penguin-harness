@@ -40,7 +40,7 @@ function Card({
   )
 }
 
-const CardHeader = part("div", "pk-card-header", "group/card-header @container/card-header grid grid-cols-[minmax(0,1fr)] *:min-w-0 auto-rows-min items-start has-data-[slot=card-action]:not-data-stacked:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]")
+const CardHeader = part("div", "pk-card-header", "group/card-header @container/card-header grid grid-cols-[minmax(0,1fr)] [&>*]:min-w-0 auto-rows-min items-start has-data-[slot=card-action]:not-data-stacked:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]")
 
 const CardTitle = part("div", "pk-card-title", "pk-font-heading")
 

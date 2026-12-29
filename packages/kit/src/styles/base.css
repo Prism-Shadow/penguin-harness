@@ -53,30 +53,34 @@
   }
 }
 
+/* The box's own text. Tailwind's `selection:` names the text of every element inside as well, a rule
+   that is then tried on the whole page. */
+@custom-variant selection {
+  &::selection {
+    @slot;
+  }
+}
+
 @custom-variant data-open {
-  &:where([data-state="open"]),
-  &:where([data-open]:not([data-open="false"])) {
+  &:where([data-state="open"], [data-open]:not([data-open="false"])) {
     @slot;
   }
 }
 
 @custom-variant data-closed {
-  &:where([data-state="closed"]),
-  &:where([data-closed]:not([data-closed="false"])) {
+  &:where([data-state="closed"], [data-closed]:not([data-closed="false"])) {
     @slot;
   }
 }
 
 @custom-variant data-checked {
-  &:where([data-state="checked"]),
-  &:where([data-checked]:not([data-checked="false"])) {
+  &:where([data-state="checked"], [data-checked]:not([data-checked="false"])) {
     @slot;
   }
 }
 
 @custom-variant data-unchecked {
-  &:where([data-state="unchecked"]),
-  &:where([data-unchecked]:not([data-unchecked="false"])) {
+  &:where([data-state="unchecked"], [data-unchecked]:not([data-unchecked="false"])) {
     @slot;
   }
 }
@@ -88,15 +92,13 @@
 }
 
 @custom-variant data-disabled {
-  &:where([data-disabled="true"]),
   &:where([data-disabled]:not([data-disabled="false"])) {
     @slot;
   }
 }
 
 @custom-variant data-active {
-  &:where([data-state="active"]),
-  &:where([data-active]:not([data-active="false"])) {
+  &:where([data-state="active"], [data-active]:not([data-active="false"])) {
     @slot;
   }
 }
@@ -226,6 +228,14 @@
   }
 }
 
+/* The way a line of text runs, for the fades of the inline axis. */
+[dir="ltr"] {
+  --inline-end: to right;
+}
+[dir="rtl"] {
+  --inline-end: to left;
+}
+
 @utility scroll-fade {
   --_scroll-fade-size-t: var(
     --scroll-fade-t-size,
@@ -314,21 +324,12 @@
     var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
   );
   --scroll-fade-inline: linear-gradient(
-    to right,
+    var(--inline-end, to right),
     transparent 0,
     #000 var(--scroll-fade-s, 0px),
     #000 calc(100% - var(--scroll-fade-e, 0px)),
     transparent 100%
   );
-  &:where([dir="rtl"], [dir="rtl"] *) {
-    --scroll-fade-inline: linear-gradient(
-      to left,
-      transparent 0,
-      #000 var(--scroll-fade-s, 0px),
-      #000 calc(100% - var(--scroll-fade-e, 0px)),
-      transparent 100%
-    );
-  }
   -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-inline));
   mask-image: var(--scroll-fade-mask, var(--scroll-fade-inline));
   -webkit-mask-composite: source-in;
@@ -453,19 +454,11 @@
     var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
   );
   --scroll-fade-mask: linear-gradient(
-    to right,
+    var(--inline-end, to right),
     transparent 0,
     #000 var(--scroll-fade-s, 0px),
     #000 100%
   );
-  &:where([dir="rtl"], [dir="rtl"] *) {
-    --scroll-fade-mask: linear-gradient(
-      to left,
-      transparent 0,
-      #000 var(--scroll-fade-s, 0px),
-      #000 100%
-    );
-  }
   -webkit-mask-image: var(--scroll-fade-mask);
   mask-image: var(--scroll-fade-mask);
   -webkit-mask-composite: source-in;
@@ -482,19 +475,11 @@
     var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
   );
   --scroll-fade-mask: linear-gradient(
-    to right,
+    var(--inline-end, to right),
     #000 0,
     #000 calc(100% - var(--scroll-fade-e, 0px)),
     transparent 100%
   );
-  &:where([dir="rtl"], [dir="rtl"] *) {
-    --scroll-fade-mask: linear-gradient(
-      to left,
-      #000 0,
-      #000 calc(100% - var(--scroll-fade-e, 0px)),
-      transparent 100%
-    );
-  }
   -webkit-mask-image: var(--scroll-fade-mask);
   mask-image: var(--scroll-fade-mask);
   -webkit-mask-composite: source-in;
@@ -707,6 +692,14 @@
 }
 
 @utility scroll-hint-b {
+  @apply scroll-hint-host;
+  &::after {
+    @apply scroll-hint-shade;
+  }
+}
+
+/* The two halves by themselves, for a rule that names many boxes: `.a, .b` and `.a::after, .b::after`. */
+@utility scroll-hint-host {
   --pk-sh-surface: var(--scroll-hint-surface, var(--popover));
   --pk-sh-gap: var(--scroll-hint-gap, 0px);
   --pk-sh-pad: var(--scroll-hint-pad, 0px);
@@ -715,37 +708,36 @@
      theme pack that changes the unit (DESIGN.md §Theme packs). */
   --pk-sh-size: calc(var(--spacing) * 6);
   --pk-sh-cover: calc(var(--spacing) * 16);
-  &::after {
-    content: "";
-    display: block;
-    position: sticky;
-    bottom: calc(var(--pk-sh-pad) * -1);
-    height: var(--pk-sh-size);
-    margin-top: calc(var(--pk-sh-size) * -1 - var(--pk-sh-gap));
-    /* Edge to edge: across the container's declared side padding. */
-    margin-inline: calc(var(--pk-sh-pad-x) * -1);
-    flex-shrink: 0;
-    pointer-events: none;
-    /* The fade: content dissolves into the surface, reaching it at the bottom edge. */
-    background: linear-gradient(
-      to bottom,
-      transparent,
-      color-mix(in oklab, var(--pk-sh-surface) 70%, transparent) 55%,
-      var(--pk-sh-surface)
-    );
-    /* The cover: solid surface from the fade's top edge downward and sideways (offset = spread,
-       so nothing is added above), over whatever padding lies beyond the sticky box. */
-    box-shadow: 0 var(--pk-sh-cover) 0 var(--pk-sh-cover) var(--pk-sh-surface);
-    opacity: 0;
-  }
+}
+
+@utility scroll-hint-shade {
+  content: "";
+  display: block;
+  position: sticky;
+  bottom: calc(var(--pk-sh-pad) * -1);
+  height: var(--pk-sh-size);
+  margin-top: calc(var(--pk-sh-size) * -1 - var(--pk-sh-gap));
+  /* Edge to edge: across the container's declared side padding. */
+  margin-inline: calc(var(--pk-sh-pad-x) * -1);
+  flex-shrink: 0;
+  pointer-events: none;
+  /* The fade: content dissolves into the surface, reaching it at the bottom edge. */
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in oklab, var(--pk-sh-surface) 70%, transparent) 55%,
+    var(--pk-sh-surface)
+  );
+  /* The cover: solid surface from the fade's top edge downward and sideways (offset = spread,
+     so nothing is added above), over whatever padding lies beyond the sticky box. */
+  box-shadow: 0 var(--pk-sh-cover) 0 var(--pk-sh-cover) var(--pk-sh-surface);
+  opacity: 0;
   @supports (animation-timeline: scroll()) {
-    &::after {
-      animation: pk-scroll-hint-b 1ms linear both;
-      animation-timeline: scroll(nearest y);
-      /* Fades over the last 3rem of scroll; an overflow shorter than that starts the fade at
-         scrollTop 0, so the hint is at full strength at rest however little is hidden. */
-      animation-range: max(0px, calc(100% - var(--spacing) * 12)) 100%;
-    }
+    animation: pk-scroll-hint-b 1ms linear both;
+    animation-timeline: scroll(nearest y);
+    /* Fades over the last 3rem of scroll; an overflow shorter than that starts the fade at
+       scrollTop 0, so the hint is at full strength at rest however little is hidden. */
+    animation-range: max(0px, calc(100% - var(--spacing) * 12)) 100%;
   }
 }
 

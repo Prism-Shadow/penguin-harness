@@ -30,20 +30,20 @@
    it from these. */
 @media (width >= 48rem), (pointer: fine) {
   /* ui-allow hand-css: this window's thin row gives its controls their size */
-  .ui-shell
-    :is(
-      .pk-app-shell-header,
-      .shell-nav-line,
-      .panel-switches,
-      .pk-page-bar-row,
-      [data-top-row],
-      .pk-dock[data-side="right"] .pk-dock-header
-    ) {
+  .ui-shell .pk-app-shell-header,
+  .ui-shell .shell-nav-line,
+  .ui-shell .panel-switches,
+  .ui-shell .pk-page-bar-row,
+  .ui-shell [data-top-row],
+  .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
     --bar-control: var(--row-control);
     --bar-field: var(--row-field);
     --bar-inset: 0px;
     /* What a plugin draws itself is no taller than the row's own either, whatever it says of itself. */
-    & :is(button, select, input, [role="button"]):not([class*="pk-"]) {
+    & button:not([class*="pk-"]),
+    & select:not([class*="pk-"]),
+    & input:not([class*="pk-"]),
+    & [role="button"]:not([class*="pk-"]) {
       min-height: 0 !important;
       max-height: var(--row-control) !important;
       padding-block: 0 !important;
@@ -168,7 +168,8 @@
 /* A channel's row too: its container then has the width that is left. On a phone's width the window's
    buttons are on the row above. */
 @media (width >= 48rem) {
-  :root[data-window-controls] .ui-shell :is([data-top-row="padded"], [data-top-row="blank"]) {
+  :root[data-window-controls] .ui-shell [data-top-row="padded"],
+  :root[data-window-controls] .ui-shell [data-top-row="blank"] {
     padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
   }
 }
@@ -177,7 +178,8 @@
    the traffic lights. */
 @media (width < 48rem) {
   /* ui-allow hand-css: the page's row is this window's top row: its height */
-  .ui-shell :is([data-top-row], .pk-app-shell-header) {
+  .ui-shell [data-top-row],
+  .ui-shell .pk-app-shell-header {
     --pane-header-height: var(--shell-row);
   }
   /* The bar's buttons stand centred above its hairline. */
