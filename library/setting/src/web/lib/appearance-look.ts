@@ -75,31 +75,18 @@ export function useLook(): {
   const theme = useTheme();
   const { own, settings, setImage, setSettings } = useBackground();
   const sidebarClarity = useSidebarClarity();
-  const {
-    mode,
-    themeId,
-    ownThemes,
-    ownTheme,
-    accent,
-    textSize,
-    fontLatin,
-    fontCjk,
-    fontMono,
-    ownFonts,
-    terminalMode,
-  } = theme;
   const look: Look = {
-    mode,
-    themeId,
-    ownThemes,
-    ownTheme: ownTheme?.id ?? null,
-    accent,
-    textSize,
-    fontLatin,
-    fontCjk,
-    fontMono,
-    ownFonts,
-    terminalMode,
+    mode: theme.mode,
+    themeId: theme.themeId,
+    ownThemes: theme.ownThemes,
+    ownTheme: theme.ownTheme?.id ?? null,
+    accent: theme.accent,
+    textSize: theme.textSize,
+    fontLatin: theme.fontLatin,
+    fontCjk: theme.fontCjk,
+    fontMono: theme.fontMono,
+    ownFonts: theme.ownFonts,
+    terminalMode: theme.terminalMode,
     image: own,
     background: settings,
     sidebarClarity,
@@ -108,38 +95,23 @@ export function useLook(): {
   const now = useRef(look);
   now.current = look;
 
-  const {
-    setMode,
-    setThemeId,
-    setOwnThemes,
-    setOwnTheme,
-    setAccent,
-    setTextSize,
-    setFontLatin,
-    setFontCjk,
-    setFontMono,
-    setOwnFonts,
-    setTerminalMode,
-  } = theme;
-  const plain: LookSetters = {
-    mode: setMode,
-    themeId: setThemeId,
-    ownThemes: setOwnThemes,
-    ownTheme: setOwnTheme,
-    accent: setAccent,
-    textSize: setTextSize,
-    fontLatin: setFontLatin,
-    fontCjk: setFontCjk,
-    fontMono: setFontMono,
-    ownFonts: setOwnFonts,
-    terminalMode: setTerminalMode,
+  const latest = useRef<LookSetters>(null!);
+  latest.current = {
+    mode: theme.setMode,
+    themeId: theme.setThemeId,
+    ownThemes: theme.setOwnThemes,
+    ownTheme: theme.setOwnTheme,
+    accent: theme.setAccent,
+    textSize: theme.setTextSize,
+    fontLatin: theme.setFontLatin,
+    fontCjk: theme.setFontCjk,
+    fontMono: theme.setFontMono,
+    ownFonts: theme.setOwnFonts,
+    terminalMode: theme.setTerminalMode,
     image: setImage,
     background: setSettings,
     sidebarClarity: setSidebarClarity,
   };
-  const latest = useRef(plain);
-  latest.current = plain;
-
   const set = useMemo(() => {
     const setter =
       <Key extends keyof Look>(key: Key) =>
