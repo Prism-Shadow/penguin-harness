@@ -125,7 +125,11 @@ export abstract class AgentIndex {
   abstract deleteByProject(projectId: string): void;
 }
 
-/** Access: the mechanism ProjectAccess implements. */
+/**
+ * Administrators can list and open every Project. For a Project they do not own,
+ * `member` describes their access, not a stored membership. Use `requireProjectOwner`
+ * for operations such as renaming a Project.
+ */
 @Interface()
 export abstract class Access {
   abstract find(userId: string, projectId: string): (ProjectRow & { role: ProjectRole }) | null;

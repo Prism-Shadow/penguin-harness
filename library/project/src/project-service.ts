@@ -1,15 +1,4 @@
-/**
- * Project service.
- *
- * The single implementation point for authorization rules: `requireProjectAccess`
- * (owner or member, otherwise 404 without leaking existence) and
- * `requireProjectOwner` (owner only; 403 when known to be accessible, 404 when not)
- * are reused by every route; the non-throwing `canAccess` (for error attribution)
- * is likewise just a sibling wrapper around them — all three share the single
- * `resolveAccess` decision, with no second rule set maintained separately.
- * Also handles Project create / list / delete, member authorization, and initial
- * Project provisioning at signup.
- */
+/** Project lifecycle and membership management. ProjectAccess decides who may open a Project. */
 import type {
   ProjectRole,
   Access,
