@@ -5,6 +5,7 @@ import { defineConfig } from "tsup";
 import { buildGitDefine } from "./scripts/build-git-stamp.mjs";
 import { JS_ONLY, declarations } from "./scripts/declarations.mjs";
 import { ESM_CJS_BANNER } from "./scripts/esm-cjs-banner.mjs";
+import { namedEntries } from "./scripts/named-entries.mjs";
 
 /** Private source-only workspace packages with no built JS in node_modules. */
 const PRIVATE_SOURCE_PKG = /^@prismshadow\/penguin-(?:ui|library-toolchain|theme-pack)(?:\/|$)/;
@@ -60,13 +61,13 @@ export function libraryPluginTsupConfig() {
 
   return defineConfig([
     {
-      entry: entries,
+      entry: namedEntries(entries),
       format: ["esm"],
       platform: "node",
       target: "node24",
       splitting: true,
       noExternal: [PRIVATE_SOURCE_PKG],
-      dts: declarations().dts && { entry: entries },
+      dts: declarations().dts && { entry: namedEntries(entries) },
       clean: false,
       sourcemap: true,
       banner: { js: ESM_CJS_BANNER },
