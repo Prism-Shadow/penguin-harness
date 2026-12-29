@@ -43,7 +43,6 @@ export const en: Strings = {
     record: "Dictate",
     recording: "Recording",
     permission: "Waiting for microphone",
-    inputLevel: "Microphone level",
     quiet: "Quiet",
     soundDetected: "Sound detected",
     finish: "Finish recording",
@@ -175,7 +174,6 @@ export const en: Strings = {
     localTitle: "This machine",
     noneInUse: "No other machines yet.",
     host: {
-      configureVerb: "Configure",
       name: "Name",
       nameHint: "One word. This page and `ssh <name>` both call the machine by it.",
       namePlaceholder: "build-box",
@@ -302,7 +300,6 @@ export const en: Strings = {
     },
     restartNeededReason:
       "This machine is on a different version, so its conversations won't update by themselves. Click Restart server; if that doesn't help, click Reinstall.",
-    agentsUnreachable: "That machine is not connected — use it from the Machines page",
     adminOnly: "Only an admin can manage machines.",
     /** The page notice over the machines that carry another build, naming them. */
     updateNotice: (aliases: readonly string[]) =>
@@ -354,7 +351,6 @@ export const en: Strings = {
       },
       copyMachineId: "Copy machine id",
       lastJobDone: "The last job finished.",
-      failedAtStep: (step: string, message: string) => `Failed at "${step}": ${message}`,
       showLog: "Show log",
       logLabel: "Job log",
       copyLog: "Copy log",
@@ -687,9 +683,6 @@ export const en: Strings = {
     killConfirmBody: (name: string): string =>
       `This ends the shell "${name}" — it cannot be restored.`,
     launcher: "Shortcuts",
-    launcherCaption: "Shortcuts",
-    launcherOpen: "Open",
-    launcherClose: "Close",
     launcherPending: "a subagent awaits approval",
     launcherPanels: "Shortcuts",
     openAppCenter: "Open App Center",
@@ -1600,8 +1593,6 @@ export const en: Strings = {
       "With it off, none of this agent's workbenches run: they leave the chat page and the App Center, and their pages stop opening. Each workbench keeps its own switch, its data and its versions, and turning this back on restores them as they were.",
     /** One workbench's own switch (its accessible name). */
     enableOne: (name: string) => `Enable ${name}`,
-    /** The word beside a workbench's own switch, which flips it too. */
-    enableLabel: "Enable",
     /** Why a workbench's switch is greyed: the Agent-wide one is off. */
     offByAll: "Enable workbenches is off. Turn it on first.",
     /** The full-page route of a switched-off workbench. */
@@ -2251,10 +2242,6 @@ export const en: Strings = {
     saving: "Saving…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */
     noChangesToSave: "No changes to save",
-    /** Confirm-before-save dialog shared by the settings forms (writes go to server-side config files). */
-    confirmSaveTitle: "Save changes",
-    confirmSaveBody:
-      "Save these changes? They will be written to the configuration files on the server.",
     /**
      * The one prompt every way of leaving a form with unsaved edits shows (lib/unsaved/
      * unsaved-prompt.tsx): its title, which asks, the line under it saying what is lost, the
@@ -2393,7 +2380,6 @@ export const en: Strings = {
     avatarUnreadable: "That image could not be read. Please pick another file.",
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
-    displayNameInfo: "1–32 characters; leave blank to clear",
   },
 
   account: {
@@ -2519,7 +2505,6 @@ export const en: Strings = {
       "windows-fork-bomb": "Commands that copy themselves until the system hangs",
     } as Readonly<Record<string, string>>,
     commandPolicyDeleteRule: "Delete rule",
-    commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
     commandPolicyRestoreConfirm:
@@ -2600,8 +2585,6 @@ export const en: Strings = {
     agentCount: (n: number): string => (n === 1 ? "1 Agent" : `${n} Agents`),
     authorLabel: "Author",
     authors: { user: "User", agent: "Agent", company: "Company mode" },
-    authorInfo:
-      "Who created this Agent: a person, another Agent in a chat, or company mode. The Agents list can group by it.",
     create: "Create Agent",
     createTitle: "Create Agent",
     id: "Agent ID",
@@ -2704,7 +2687,6 @@ export const en: Strings = {
     tabApi: "API",
     agentsMd: "AGENTS.md",
     systemPrompt: "System prompt",
-    placeholdersTitle: "Available placeholders (click to insert)",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} etc.) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "Injects the AGENTS.md content"],
@@ -2765,8 +2747,6 @@ export const en: Strings = {
     ] as ReadonlyArray<readonly [string, string]>,
     compactionPrompt: "Summary prompt",
     maxRounds: "Max tool rounds",
-    maxRoundsInfo:
-      "How many tool rounds (writing hand-off files, for example) a summarize compaction may take before its summary. Once they are used up without one, the next context opens with the hand-off note.",
     maxRoundsHint: "0 allows none",
     maxRoundsInvalid: "Must be an integer of 0 or more",
     compactionReminder: "Per-round reminder",
@@ -2781,10 +2761,7 @@ export const en: Strings = {
     compactionHandoffNoteHint: "Leave blank for the quoted data alone",
     numberInvalid: "Must be a positive integer or -1",
     numberCannotClear: "A saved value can't be cleared: enter a number, or use Reset to restore it",
-    toolFieldInvalid: (name: string, field: string) =>
-      `${name}: ${field} must be a positive integer or -1`,
     deleteTool: "Delete tool",
-    deleteToolNamed: (name: string): string => `Delete tool ${name}`,
     deleteToolBody: (name: string): string =>
       `After deleting ${name}, this Agent can no longer use it. New conversations apply the change immediately; existing conversations apply it when their context is next rebuilt. Other unsaved settings are not submitted.`,
     toolPermission: "Permission",
@@ -3020,8 +2997,6 @@ export const en: Strings = {
       `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"} removed`,
     deleteRetryOnRestart: (error: string): string =>
       `${error}. The rest is removed when the server next starts.`,
-    transferDesc:
-      "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations and all its keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
     replaceOpen: "Replace from file…",
     exportAgent: "Export Agent",
@@ -3175,7 +3150,6 @@ export const en: Strings = {
 
   models: {
     title: "Models",
-    addCustom: "Add custom model",
     /** The list's first entry: which models are used where none is named. */
     defaultsEntry: "Used by default",
     usableNow: "Ready to use",
@@ -3266,7 +3240,6 @@ export const en: Strings = {
     /** Connectivity test on a hand-added row: replaces MMSP's "No client for model" sentence, which names client types the user has no way to act on. */
     testNotRoutable:
       "Failed: this model ID cannot be routed. A vendor provider only routes IDs that begin with a known vendor prefix — move it to a custom provider and pick or detect its protocol.",
-    addGroup: "Add provider",
     addGroupTitle: "Add provider",
     addGroupDesc: "It appears in the list once its first model is saved.",
     groupImportFetch: "Fetch model list",
@@ -3400,8 +3373,6 @@ export const en: Strings = {
     speedTest: "Speed test",
     /** The same icon button while its group's run is going: stops after the probe in flight. */
     speedTestStop: "Stop speed test",
-    /** A group header's word while that group's speed test runs. */
-    speedTesting: "Testing speed…",
     speedTestTitle: "Speed test",
     speedTestConfirm: (n: number): string =>
       `This sends one real request to ${n === 1 ? "the model in this provider" : `each of the ${n} models in this provider, one at a time,`} to measure time-to-first-token (TTFT) and output rate (TPS). It consumes a small amount of API quota. Continue?`,
@@ -3438,7 +3409,6 @@ export const en: Strings = {
       "google-genai": "Google GenAI (generateContent)",
       mmsp: "MMSP",
     } satisfies Record<ProtocolClientType, string> as Record<string, string | undefined>,
-    protocolTriggerTitle: (name: string): string => `Protocol: ${name}. Click to change it.`,
     /** Suffix placeholder while no protocol is selected — never a protocol name, so nothing looks pre-chosen. */
     protocolUnset: "Select protocol",
     detectProtocol: "Detect",
@@ -3519,14 +3489,10 @@ export const en: Strings = {
     },
     visionModelBadge: "Vision model",
     usedTokens: (v: string) => `${v} tokens`,
-    /** A model card's meta line: the context window, then the price billed now, each labelled. */
-    cardContext: (v: string) => `${v} context`,
     cardContextUnknown: "Context unknown",
     cardPrice: (input: string, output: string) => `in ${input} / out ${output}`,
     cardPriceTitle: (hit: string, miss: string, output: string) =>
       `Per 1M tokens: cache hit ${hit}, cache miss ${miss}, output ${output}`,
-    visionModelHint:
-      "Make this the vision model: it reads images for models without vision, and runs penguin tools i2t",
     priceUnitShort: "/M tok",
     testConnection: "Test",
     testing: "Testing…",
@@ -3576,8 +3542,6 @@ export const en: Strings = {
     getApiKey: "Manage keys",
     getModelIds: "Get model IDs",
     modelList: "Model list",
-    groupSettings: "Settings",
-    groupMenuTitle: (sort: string): string => `Settings · Sort: ${sort}`,
     sortHeading: "Sort",
     sortModes: {
       newest: "Newest first",
@@ -3650,8 +3614,6 @@ export const en: Strings = {
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
     pinBalance: "Pin to bottom-left",
     unpinBalance: "Unpin",
-    /** The banner above every group: TokenDance's own connect flow, pitched as the way to skip keys. */
-    tokenDanceBanner: "Connect your TokenDance wallet — no model keys to set by hand",
     oauthTitle: (label: string): string => `Authorize a new ${label} API key`,
     oauthIntro: (label: string, n: number): string =>
       `A new API key will be created on your ${label} account and set as this provider's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
@@ -3793,7 +3755,6 @@ export const en: Strings = {
         "Absolute path of the current workspace's memory directory; effective only in the workspace addendum",
       ],
     ],
-    insertToken: "Insert at the cursor",
     itemCount: (n: number): string => (n === 1 ? "1 item" : `${n} items`),
     emptyScope:
       "No memories for this Workspace yet — the Agent saves what is worth keeping as it works",
@@ -3837,8 +3798,6 @@ export const en: Strings = {
     why: "Why",
     howToApply: "How to apply",
     keptFiles: "Files",
-    keptFilesHint:
-      "Files this memory keeps in its folder of the same name: scripts the Agent reuses and what they need, each described in the memory with how to run it. Every later session of this Agent may run them through the shell, under that session's sandbox and approvals, and every Project member can read them. Look at a script before you rely on it.",
     orphanFiles: "Files without a memory",
     orphanFilesHint:
       "A folder with no memory of its name beside it, usually left behind when its memory was deleted. Its files are listed here so none is hidden; delete them here, or ask the Agent to tidy up.",
@@ -3850,11 +3809,8 @@ export const en: Strings = {
     editPromptLead: (title: string): string => `Please update a memory: ${title}`,
     editPromptTail: "What to change: ",
     exportScope: "Export",
-    exportScopeHint:
-      "Download this group's folder — every memory, the files each keeps and MEMORY.md — as a zip",
     exportScopeLabel: (scope: string): string => `Export ${scope}`,
     importScope: "Import",
-    importScopeHint: "Restore memories into this group from an exported zip",
     importScopeLabel: (scope: string): string => `Import into ${scope}`,
     importTitle: "Import memories",
     importWhy:
@@ -3976,8 +3932,6 @@ export const en: Strings = {
     colStatus: "Status",
     colPeriod: "Period",
     colTarget: "Target",
-    colFireTimes: "Next / last fired",
-    colQueued: "Queue",
     statusNames: {
       active: "Active",
       disabled: "Disabled",
@@ -3989,8 +3943,6 @@ export const en: Strings = {
     queued: "Queued",
     once: "One-off",
     newSession: "New chat",
-    /** A task row's labelled facts on the Agent's Schedule tab: its repeat period and the Session it posts into. */
-    periodFact: (period: string): string => `Every ${period}`,
     targetFact: (chatTitle: string): string => `Into the chat “${chatTitle}”`,
     invalidFiles: "Files that failed to parse (skipped by the scheduler)",
     empty: "No scheduled tasks yet",
@@ -4194,12 +4146,8 @@ export const en: Strings = {
     builtin: "Built in",
     builtinHint:
       "Ships with this build, so installing it downloads nothing. Removing it keeps the built-in files.",
-    installedRestart: "Restart to load",
-    stateFailed: "Failed to load",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
     stateDisabled: "Disabled on this build",
-    /** Under a running row: this build has no slot for part of what the plugin contributes. */
-    runsPartly: (reason: string) => `Part of it is not in use on this build: ${reason}`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) =>
       n === 1
@@ -4231,9 +4179,7 @@ export const en: Strings = {
       installedOn: (names: string, count: number) =>
         count > 3 ? `Installed on ${names} and ${count - 3} more` : `Installed on ${names}`,
       installOnAnother: "Install on another Agent",
-      showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
-      hideIncompatible: "Hide incompatible plugins",
       installed: "Installed",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "not fully supported by this build",
@@ -4377,29 +4323,16 @@ export const en: Strings = {
       adminOnly: "Only an admin can change the server",
       installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
-      backToServer: "Back to server install",
-      toAgents: "Continue to Agents",
       ready: "Ready on this server",
       thisServer: "This machine",
-      installDetails: "How this affects the server",
       chooseAgent: "Choose an Agent",
-      chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one Agent.",
-      chooseAfterInstall:
-        "The plugin is installed. Choose an Agent to use it; until you add it to one, no Agent has it.",
-      chooseLater: "Choose later",
-      addAnother: "Add to another Agent",
       projectServiceOff:
         "This project’s service is off. You can still install the plugin on an Agent.",
       projectReady: "The plugin’s service is enabled for this project.",
       add: "Add",
-      addToAgent: (name: string) => `Add to ${name}`,
-      addedToAgent: "Added",
-      serverDone: (name: string) => `${name} is on the server, shared by every Project.`,
-      askTitle: "An admin needs to install this",
       askBody:
         "This plugin is not on this server yet, and only an admin can install it. Use the button below to let an admin know, then come back to choose an Agent once it is installed.",
       askAdmin: "Ask an admin to install",
-      askedTitle: "The admin has been told",
       asked: "Once the admin has installed it, come back here to choose the Agent that uses it.",
       finish: "Done",
       starting: "Getting ready…",
@@ -4441,10 +4374,6 @@ export const en: Strings = {
         headerReview: (count: number) => `Download ${count} ${count === 1 ? "plugin" : "plugins"}`,
         headerRunning: (current: number, total: number) =>
           `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
-        headerDone: (done: number, total: number) =>
-          `${done}/${total} ${total === 1 ? "plugin" : "plugins"} installed`,
-        headerQueued: (queued: number, total: number) =>
-          `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`,
         headerCompleted: (installed: number, queued: number, loading: number, total: number) => {
           if (queued === 0 && loading === 0) {
             return `${installed}/${total} ${total === 1 ? "plugin" : "plugins"} installed`;
@@ -4480,8 +4409,6 @@ export const en: Strings = {
           `${count} ${count === 1 ? "plugin" : "plugins"} to download`,
         foldedRunning: (current: number, total: number) =>
           `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
-        foldedDone: (done: number, total: number) =>
-          `${done}/${total} ${total === 1 ? "plugin" : "plugins"} installed`,
         foldedCompleted: (installed: number, queued: number, loading: number, total: number) => {
           if (queued === 0 && loading === 0) {
             return `${installed}/${total} ${total === 1 ? "plugin" : "plugins"} installed`;
@@ -4542,8 +4469,6 @@ export const en: Strings = {
           : `Uninstalled ${name} from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}`,
       uninstalledPartly: (name: string, parts: string) =>
         `Uninstalled ${name} from the server; these parts could not be deleted: ${parts}`,
-      machineKeepsCopies: (machine: string) =>
-        `${machine} runs an older server: its Agents keep their copies.`,
       failedNote: (reason: string) => `Install failed: ${reason}`,
       sourcesSettings: "Plugin sources",
       importFromFile: "Import from file",
@@ -4585,7 +4510,6 @@ export const en: Strings = {
         "Find out why this build and the plugin disagree, then fix it. Installed plugins are under the server's data root in `plugins/node_modules/`; a plugin that ships with the build is under the build's own `plugins/` directory. The usual fixes are installing a version of the plugin that matches this build, or changing the plugin so it no longer needs what this build lacks. If only a newer build of the server can fix it, say so and change nothing.",
         "Tell me what you intend to change before you change an installed plugin.",
       ].join("\n\n"),
-    replacesLabel: "replaces",
     restartPending:
       "A listed plugin is not running and this server could not apply it without a restart: restart the server to load it.",
     install: "Install",
@@ -4620,8 +4544,6 @@ export const en: Strings = {
     thisServer: "This machine",
     /** The machine picker's first choice: every machine's cards at once (the default). */
     allMachines: "All machines",
-    /** A row the Project lists for a machine that has not reported it running yet. */
-    notSynced: "not on that machine yet",
     /** The tag on a row the shared table lists, and its tooltip (Remove is unavailable on it). */
     sharedTag: "Shared by all machines",
     sharedHint: "Managed in the Project config for every machine; it cannot be removed here.",
@@ -4652,8 +4574,6 @@ export const en: Strings = {
       mcp: "MCP servers",
       modules: "Server modules",
     },
-    /** The category of the sandbox backends, and of a plugin whose category the page does not know. */
-    sandboxCategory: "Agent Sandbox",
     otherCategory: "Other",
     /** A plugin's install status: the word beside the status glyph, and the grouping's section titles. */
     status: {
@@ -4764,7 +4684,6 @@ export const en: Strings = {
     detailOverview: "Overview",
     /** The detail's section of the package's own facts. */
     detailDetails: "Details",
-    detailSkills: "Skills",
     uninstallWorkbenchRecords:
       "Its workbenches go too; their data stays in the agent's folder, where installing the plugin again finds it.",
     detailHooks: "Hooks",
@@ -4785,11 +4704,6 @@ export const en: Strings = {
     linkedDirectory: "Linked directory",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
     exportPlugin: "Export as zip",
-    deletePlugin: "Delete",
-    deleteConfirmTitle: (name: string) => `Delete ${name} from the server`,
-    deleteConfirmBody: (name: string) =>
-      `${name} leaves the server and the plugin library; the copies of its skills and hooks installed on Agents stay.`,
-    deletedToast: (name: string) => `Deleted ${name} from the server`,
     /** The import dialog (admin): a tab for each way in — npm, a link, a package file, or an Agent in a chat. */
     importDestination: "Server plugin library",
     /** The heading when the Plugins page views a machine: the install goes into that machine's library. */
@@ -4900,8 +4814,6 @@ export const en: Strings = {
       partly: (why: string) => `Part of it is not in use on this build: ${why}.`,
     },
     reasonDetails: "Details",
-    quickAction: "Quick start",
-    noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `Update ${name} in the plugin library from v${from} to v${to}. You can then update the Agents that use it.`,
     quickStartInstallTitle: (plugin: string, agent: string) =>
@@ -4977,7 +4889,6 @@ export const en: Strings = {
     installedSection: "Installed",
     availableSection: "Available",
     installedEmpty: "No plugins on this Agent yet.",
-    libraryEmpty: "The plugin library has nothing an Agent can take yet.",
     /** A plugin's status on this agent, and what it means on hover. */
     status: {
       installed: "Installed",
@@ -5182,7 +5093,6 @@ export const en: Strings = {
 
   pluginRegistry: {
     empty: "No plugins yet",
-    specifierHint: "Package name, as a Project's plugin list names it",
     /** Shown above the list when a source answered with nothing, so a short list is not read as a complete one. */
     sourceUnavailable: (count: number): string =>
       count === 1
@@ -5330,8 +5240,6 @@ export const en: Strings = {
     modelSwitchInSessionDirectConfirm: "Switch",
     modelSwitchInSessionBody: (from: string, to: string): string =>
       `The context is compacted on the current model "${from}" first, and this conversation then continues on "${to}". If the compaction fails, "${to}" gets this conversation's Trace file path instead.`,
-    modelSwitchInSessionHandoverBody: (from: string, to: string): string =>
-      `"${from}" is unavailable right now, so nothing is summarized: "${to}" gets this conversation's Trace file path and reads the earlier history from it when it needs to.`,
     modelSwitchInSessionDirectBody: (to: string): string =>
       `This conversation has no context yet, so it switches to "${to}" right away.`,
     modelSwitchInSessionCompactedBody: (to: string): string =>
@@ -5396,7 +5304,6 @@ export const en: Strings = {
       /** Accessible name of the breadcrumb trail. */
       path: "Current path",
       columnName: "Name",
-      columnModified: "Date modified",
       /** Tooltip on a file row: files are listed for context but cannot be picked. */
       fileNotSelectable: "Only folders can be chosen",
       /** The new-folder row's field: what an empty field asks for. */
@@ -6022,8 +5929,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast when Retry finds nothing held: the unfinished turn's input already went out with a later message. */
     retryNothing: "Nothing to retry: that turn's input has already been sent.",
     imageAlt: "Image uploaded by user",
-    /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
-    imageUnavailable: "This image could not be loaded",
     toolImageAlt: "Image from tool output",
     /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
     imagesAsFileNote: "No vision: sent as a file",
@@ -6255,7 +6160,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     audioInMessage: (n: number) => `${n} audio ${n === 1 ? "clip" : "clips"}`,
     imagesInMessage: (n: number) => `${n} ${n === 1 ? "image" : "images"}`,
     openPreview: "Click to preview",
-    showMoreFiles: (n: number) => `Show ${n} more ${n === 1 ? "file" : "files"}`,
     showLess: "Show less",
     memoryChangesTitle: (n: number) => `${n} memory ${n === 1 ? "update" : "updates"}`,
     memoryScopeWorkspace: (key: string) => `Workspace memory (${key})`,
@@ -6272,7 +6176,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     memoryEmptyHow: "Say “remember …” in a chat and the Agent saves it",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "Manage in Agent settings",
-    memoryShowMore: (n: number) => `Show ${n} more`,
     /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
     contextUsage: "Context usage",
@@ -7458,7 +7361,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     kindToolGen: "Tool call generation",
     legendToolExec: "Tool execution",
     legendOther: "Other",
-    toolParams: "Parameter schema",
     /** Spoken form of the red "*" in the schema table, where no control carries `aria-required`. */
     requiredParam: "required",
     legendApprovalWait: "Approval wait",
@@ -7548,7 +7450,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     nameRequired: "Enter a name for the organization.",
     missionRequired: "Write the organization's mission: what it is there to get done.",
     timezoneRequired: "Enter an IANA timezone, such as Asia/Shanghai.",
-    modeCompany: "Company",
     modeDev: "Development",
     workMode: "Work mode",
     /**
@@ -7683,12 +7584,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       count === null
         ? "Also delete this company's agents"
         : `Also delete this company's agents (${count})`,
-    deleteOrgWillDelete: (names: string) => `Will be deleted permanently: ${names}`,
-    deleteOrgWillKeep: (names: string) => `Will be kept: ${names}`,
-    deleteOrgKeptBuiltin: (name: string) => `${name} (built-in)`,
-    deleteOrgKeptElsewhere: (name: string, orgNames: string) =>
-      `${name} (also employed by ${orgNames})`,
-    deleteOrgKeptUnknown: (name: string) => `${name} (employment unknown)`,
     /** Under the checkbox while another organization's chart cannot be read: nobody is deleted then. */
     deleteOrgChartUnreadable: (orgNames: string) =>
       `The chart of ${orgNames} cannot be read, so nobody is known to work only here; no agent is deleted until it is fixed.`,
@@ -7962,7 +7857,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
           : `${day}, ${n} ${n === 1 ? "event" : "events"}, open day`,
       openDay: "Open the day",
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as readonly string[],
-      allDay: "All day",
       promptHint: "For example: check the board, push your tickets, report in the channel",
       monthTitle: (year: number, month: number): string =>
         `${
@@ -8043,7 +7937,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       notifyInfo: "These employees and members are notified when the ticket's status changes",
       priority: "Priority",
       due: "Due",
-      noDue: "None",
       blocked: "Blocked",
       blockedReason: "Blocked reason",
       blockedBy: "Waiting on",
