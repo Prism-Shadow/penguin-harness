@@ -15,8 +15,8 @@ export function atOnce<T>(steps: Generator<void, T>): T {
   }
 }
 
-/** How long steps run before the event loop turns; with the step under way then, a slice is some 3 ms. */
-const SLICE_MS = 2;
+/** How long steps run before the event loop turns. */
+const SLICE_MS = 3;
 
 /** Runs steps to their end a few milliseconds at a time, so what else is asked meanwhile is answered between. */
 export async function inSlices<T>(steps: Generator<void, T>): Promise<T> {

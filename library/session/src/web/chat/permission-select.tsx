@@ -1,35 +1,11 @@
 /**
- * The permission in the row under the message box (the kit's `PromptInputDetails`): Lucide's shield
- * icon for the level (see lib/permission-level.ts) — a different icon per level, coloured by it, so
- * the level never depends on colour alone — and the level's name, which a narrow row leaves to the
- * hint. The menu lists the server's sandbox presets
- * that are in the menu — each a named mode, network level and approval mode, its name led by the
- * shield of the level it sets, so a row shows beforehand the mark the button takes once it is
- * picked — and, for an administrator, More…, which opens Settings on the Agent sandbox page, where
- * the presets are renamed, remapped and put in or out of the menu, and where the full settings
- * stay.
+ * The permission in the row under the message box: the level's shield and name, and the menu that
+ * changes it. The menu lists the server's presets, each a sandbox mode, a network level and an
+ * approval mode; with the server's sandbox off, the approval modes alone. One the server can't or
+ * won't enforce here is grey, with the reason.
  *
- * A pick edits the Session's own policy and approval mode in one save: a Session keeps the
- * policy it was created with, so the Settings page only decides what NEW Sessions start from.
- * The Session stores the three values, never the preset: the button names it by the first row
- * matching them, and says custom when none does. A preset this server cannot enforce is greyed
- * out rather than hidden, marked with why — with no sandbox backend installed, every preset
- * that confines. So is, for a non-admin, a preset wider than the server's sandbox settings
- * (`aboveCeiling`), which the server would refuse: marked admin-only, unless it is the current one.
- *
- * With the server's Sandbox switch off, new Sessions start unconfined and the menu lists the
- * approval modes alone (permissionMenu), each led by its level's shield the same way; a pick
- * changes only the approval mode.
- *
- * The menu offers only presets whose approval mode is among the modes the composer passes in
- * (see approval-mode.ts): an organization's Session is not offered an `always-ask` preset unless
- * it is the current one.
- *
- * A level that is still being read, or could not be, is said as that: a plain shield, dimmed while
- * it is on its way, with a question mark once reading it failed, when pressing it reads it again.
- *
- * Popup direction depends on context: the draft card has room below and opens downward; the
- * chat input docked at the bottom of the screen opens upward.
+ * A pick changes this Session's own three values in one save. The preset isn't stored: the button
+ * is named after the first one that matches, else "custom".
  */
 import { useId, useState, type ComponentType } from "react";
 import {
@@ -85,14 +61,9 @@ import type {
   PermissionLevel,
   PermissionPick,
   PresetBlock,
-  ReadOnlyApprovalGuidance,
 } from "@prismshadow/penguin-web/internal";
 
-/**
- * One shield per level, so the level reads without colour: the exclamation (all), the half
- * (partial), the check (read-only) and the struck-through shield (off). Anything that may write
- * unasked is the warning hue, read-only the success hue, off recedes (lib/permission-level.ts).
- */
+/** Another shield for each level, so that it reads without its colour. */
 const LEVEL_ICON: Record<PermissionLevel, ComponentType<{ className?: string }>> = {
   all: ShieldAlertIcon,
   partial: ShieldHalfIcon,
@@ -106,20 +77,12 @@ const LEVEL_INK: Record<PermissionLevel, string> = {
   off: "text-muted-foreground",
 };
 
-/**
- * A level's shield in the level's tone: the button's mark, and the mark ahead of each row's name.
- * Not decorative — the shape and the tone are the level, which the row's name does not say.
- */
 function LevelIcon({ level, className }: { level: PermissionLevel; className?: string }) {
   const Icon = LEVEL_ICON[level];
   return <Icon className={cn(LEVEL_INK[level], className)} />;
 }
 
-/**
- * One preset row: the shield of the level it sets, its name, and a check when it is the
- * Session's level. Its one line says what it blocks; an unenforceable one stays listed, greyed
- * out, with a short note and the reason in place of that line.
- */
+/** One row: the level it sets, its name, and under it what it stops or why it can't be had. */
 function Choice({
   value,
   label,
@@ -127,43 +90,41 @@ function Choice({
   onPick,
   hint,
   unavailable,
-  note,
   hintId,
 }: {
   value: string;
   label: string;
   level: PermissionLevel;
   onPick: () => void;
-  hint: string;
-  unavailable: boolean;
-  note?: string;
-  /** The id of the row's one line, which describes the row to a screen reader. */
+  hint: string | null;
+  /** In short why it can't be had; the hint says it whole. */
+  unavailable?: string | undefined;
   hintId: string;
 }) {
-  // As the kit's permission-modes pattern: each mode says what it still asks about, in the row.
   return (
     <DropdownMenuRadioItem
       value={value}
-      disabled={unavailable}
+      disabled={unavailable !== undefined}
       closeOnClick={false}
       onClick={onPick}
-      aria-describedby={hintId}
-      className="items-start"
+      {...(hint !== null ? { className: "items-start", "aria-describedby": hintId } : {})}
     >
       <LevelIcon level={level} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="font-medium">
-          {label}
-          {unavailable && (
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              {note ?? S.chat.permission.unsupported}
-            </span>
-          )}
+      {hint === null ? (
+        label
+      ) : (
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="font-medium">
+            {label}
+            {unavailable !== undefined && (
+              <span className="ml-2 text-xs font-normal text-muted-foreground">{unavailable}</span>
+            )}
+          </span>
+          <span id={hintId} className="text-xs text-muted-foreground">
+            {hint}
+          </span>
         </span>
-        <span id={hintId} className="text-xs text-muted-foreground">
-          {hint}
-        </span>
-      </span>
+      )}
     </DropdownMenuRadioItem>
   );
 }
@@ -178,87 +139,63 @@ export function PermissionSelect({
   machineId,
   onReadAgain,
 }: {
-  /**
-   * Null while it is not known yet — a draft whose server has not answered: the button draws no
-   * level and stays shut until it is, rather than show a mode another server would start with.
-   */
+  /** Null while it is not known: the button then shows no level and opens nothing. */
   approvalMode: ApprovalMode | null;
-  /**
-   * The approval modes the Session may be given, in order (`approvalModeChoices`): a preset
-   * holding any other is not offered, unless it is the current one.
-   */
+  /** The modes the Session may be given: a preset with another one is not offered. */
   approvalModes: readonly ApprovalMode[];
   sandbox: SessionSandbox;
-  /** Saves a preset's three values together; a returned promise keeps the pick on screen until it settles. */
+  /** The pick stays on screen until the returned promise settles. */
   onChange: (pick: PermissionPick) => void | Promise<unknown>;
-  /** Blocks a second pick while one saves; deliberately NOT drawn dimmed (that read as a flicker). */
+  /** One pick is being saved. The button isn't dimmed for it: that would flicker. */
   disabled: boolean;
   direction?: "up" | "down";
-  /** The machine whose Sandbox settings More… opens (null = this server). */
+  /** Whose sandbox settings More… opens. */
   machineId: string | null;
-  /** Reads the level again: given once reading it failed, while `approvalMode` is null. */
+  /** Given once reading the level failed: a press reads it again. */
   onReadAgain?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [tipOpen, setTipOpen] = useState(false);
-  // The pick shows the moment it is made: waiting for the server's row would draw the old
-  // level, then the new one — the flicker. When the save settles the saved values take over
-  // (on a refusal those are the old ones, and the toast says why).
+  // Shown at once. When the save is over, what is saved stands: the old level after a refusal.
   const [pending, setPending] = useState<PermissionPick | null>(null);
   const approvalMode = pending?.approvalMode ?? savedApprovalMode;
   const sandbox: SessionSandbox = { ...savedSandbox, ...pending?.sandbox };
-  // The Agent sandbox page is an administrator's alone.
   const isAdmin = useAuth().user?.isAdmin === true;
   const { locale } = useLocale();
   const P = S.chat.permission;
   const nameOf = (p: SessionSandboxPreset) => localizedText(locale, p.name, p.nameZh);
   const presets = presetsOf(sandbox);
   const current = approvalMode === null ? null : matchPreset(presets, approvalMode, sandbox);
-  // A preset this server cannot enforce stays listed, greyed out, saying why — with no backend
-  // mounted, every preset that confines: not installed, or enabled but failing its check, with
-  // the first such backend's reason.
   const failed = firstUnavailableBackend(sandbox);
   const inUse = sandbox.backendsInUse?.join(", ");
-  const blockText = (block: PresetBlock): { reason: string; note?: string } =>
-    block === "above-ceiling"
-      ? { reason: P.aboveCeiling, note: P.adminOnly }
-      : block === "no-backend"
-        ? { reason: P.noBackend, note: P.notInstalled }
-        : block === "unavailable" && failed !== null
-          ? { reason: P.backendUnavailable(failed.name, failed.reason), note: P.notAvailable }
-          : {
-              reason:
-                block === "local-unsupported"
-                  ? P.localUnsupported
-                  : block === "mask-unsupported"
-                    ? P.maskUnsupported(inUse)
-                    : P.noNetworkUnsupported(inUse),
-            };
-  // How Approve read-only treats shell commands, where it matters: which preset lets a read-only
-  // command run unasked, or that an administrator has to enable the sandbox first.
-  const formatReadOnlyHint = (g: ReadOnlyApprovalGuidance | null): string | null => {
+  /** Why a preset can't be had here, whole and in short. */
+  const blockText = (block: PresetBlock): [string, string] => {
+    if (block === "above-ceiling") return [P.aboveCeiling, P.adminOnly];
+    if (block === "no-backend") return [P.noBackend, P.notInstalled];
+    if (block === "unavailable" && failed !== null)
+      return [P.backendUnavailable(failed.name, failed.reason), P.notAvailable];
+    if (block === "local-unsupported") return [P.localUnsupported, P.unsupported];
+    if (block === "mask-unsupported") return [P.maskUnsupported(inUse), P.unsupported];
+    return [P.noNetworkUnsupported(inUse), P.unsupported];
+  };
+  /** How "approve read-only" treats shell commands under a policy, where that matters. */
+  const readOnlyHintOf = (
+    mode: ApprovalMode | null,
+    policy: SessionSandbox,
+    named: SessionSandboxPreset | null = current,
+  ): string | null => {
+    const g = readOnlyApprovalGuidance(mode, policy, { approvalModes, isAdmin, current: named });
     if (g === null) return null;
-    if (g.kind === "pick-preset") {
+    if (g.kind === "pick-preset")
       return P.readOnlyPickPresetHint(nameOf(g.preset), g.reopensNetwork);
-    }
-    if (g.kind === "admin-enable-sandbox") {
+    if (g.kind === "admin-enable-sandbox")
       return P.readOnlyAdminEnableHint(nameOf(g.preset), g.reopensNetwork);
-    }
     return P.readOnlyApprovalRule;
   };
-  // One line per row, as the kit's permission-modes pattern: what the preset stops, or, where
-  // this machine cannot enforce it, why, or how its Approve read-only treats shell commands.
-  // What it allows is the name's to say.
-  const hintOf = (p: SessionSandboxPreset, block: PresetBlock | null) => {
-    if (block !== null) return blockText(block).reason;
-    const presetReadOnlyHint = formatReadOnlyHint(
-      readOnlyApprovalGuidance(
-        p.approvalMode,
-        { ...sandbox, mode: p.mode, network: p.network },
-        { approvalModes, isAdmin, current: p },
-      ),
-    );
-    if (presetReadOnlyHint !== null) return presetReadOnlyHint;
+  const hintOf = (p: SessionSandboxPreset): string => {
+    const { mode, network } = p;
+    const readOnly = readOnlyHintOf(p.approvalMode, { ...sandbox, mode, network }, p);
+    if (readOnly !== null) return readOnly;
     const { blocks } = presetEffects(p);
     return blocks.length === 0
       ? P.blocksNothing
@@ -267,18 +204,16 @@ export function PermissionSelect({
   const baseId = useId();
   const triggerHintId = `${baseId}-ro-trigger`;
   const level = approvalMode === null ? null : permissionLevel(approvalMode, sandbox);
-  const readOnlyHint = formatReadOnlyHint(
-    readOnlyApprovalGuidance(approvalMode, sandbox, { approvalModes, isAdmin, current }),
-  );
-  // With the Sandbox switch off the menu is the approval modes, so the button names the mode.
+  const readOnlyHint = readOnlyHintOf(approvalMode, sandbox);
   const switchOff = sandboxSwitchOff(sandbox);
+  const modeName = (mode: ApprovalMode) => S.chat.approvalModeNames[mode] ?? mode;
   const levelName =
     approvalMode === null
       ? onReadAgain !== undefined
         ? P.unread
         : P.reading
       : switchOff
-        ? (S.chat.approvalModeNames[approvalMode] ?? approvalMode)
+        ? modeName(approvalMode)
         : current !== null
           ? nameOf(current)
           : P.custom;
@@ -288,25 +223,12 @@ export function PermissionSelect({
       : [
           `${P.fs}: ${P.fsModes[sandbox.mode] ?? sandbox.mode}`,
           `${P.network}: ${P.networkModes[sandbox.network] ?? sandbox.network}`,
-          `${P.approval}: ${S.chat.approvalModeNames[approvalMode] ?? approvalMode}`,
+          `${P.approval}: ${modeName(approvalMode)}`,
         ].join(" · ");
-  const pick = (p: SessionSandboxPreset) => {
-    if (current?.id === p.id) {
-      setOpen(false);
-      return;
-    }
-    save(presetPick(p));
-  };
-  // Switch off: only the approval mode changes; the pick carries no policy (see PermissionPick).
-  const pickMode = (mode: ApprovalMode) => {
-    if (mode === approvalMode) {
-      setOpen(false);
-      return;
-    }
-    save(approvalModePick(mode));
-  };
-  const save = (next: PermissionPick) => {
+  /** What is in force already only closes the menu. */
+  const save = (next: PermissionPick, inForce: boolean) => {
     setOpen(false);
+    if (inForce) return;
     setPending(next);
     const saved = onChange(next);
     if (saved instanceof Promise) void saved.finally(() => setPending(null));
@@ -320,8 +242,6 @@ export function PermissionSelect({
       <DropdownMenu
         open={open}
         onOpenChange={(next) => {
-          // Blocks a second pick while one saves, and stays shut while the level is unknown —
-          // without dimming the button, which read as a flicker.
           if (next && level === null) onReadAgain?.();
           if (next && inert) return;
           setOpen(next);
@@ -336,7 +256,6 @@ export function PermissionSelect({
                     type="button"
                     variant="ghost"
                     aria-label={trigger}
-                    // What the level holds, for a screen reader without the hover tip.
                     {...(summary !== null ? { "aria-description": summary } : {})}
                     {...(readOnlyHint !== null ? { "aria-describedby": triggerHintId } : {})}
                     aria-disabled={disabled || reading || undefined}
@@ -347,9 +266,6 @@ export function PermissionSelect({
               />
             }
           >
-            {/* A new level swaps the icon at once: a pick is frequent and often from the
-                keyboard, and the name beside it already says what changed. Unknown, the shield is
-                in no level's tone. */}
             {reading ? (
               <ShieldIcon className="text-muted-foreground opacity-50" />
             ) : level === null ? (
@@ -366,9 +282,6 @@ export function PermissionSelect({
             {readOnlyHint !== null && <span className="text-background/70">{readOnlyHint}</span>}
           </PromptInputDetailsHint>
         </Tooltip>
-        {/* A row's name does not widen the panel past its widest row; the floor keeps the
-            longest built-in row whole in Chinese: its shield, the Workspace Write name, an
-            "Admin only" note and the check. */}
         <DropdownMenuContent
           side={direction === "up" ? "top" : "bottom"}
           align="start"
@@ -380,8 +293,7 @@ export function PermissionSelect({
               switchOff ? (approvalMode ?? "") : current !== null ? `preset:${current.id}` : ""
             }
           >
-            {/* The notes head the group they qualify (a menu label lives in a group). */}
-            {/* The two views say the same policy: what the presets cannot show is flagged here. */}
+            {/* What the presets can't show of the settings. */}
             {sandbox.advanced === true && !switchOff && (
               <Tooltip>
                 <TooltipTrigger render={<DropdownMenuLabel />}>{P.advancedActive}</TooltipTrigger>
@@ -401,53 +313,33 @@ export function PermissionSelect({
               </Tooltip>
             )}
             {permissionMenu(sandbox, approvalModes, current).map((row, idx) => {
-              const rowHintId = `${baseId}-row-${idx}`;
-              if (row.kind === "approval") {
-                // Approve read-only says in the row how it treats shell commands here.
-                const rowHint = formatReadOnlyHint(
-                  readOnlyApprovalGuidance(row.mode, sandbox, { approvalModes, isAdmin, current }),
-                );
+              const hintId = `${baseId}-row-${idx}`;
+              const level = menuRowLevel(row, sandbox);
+              if (row.kind === "approval")
                 return (
-                  <DropdownMenuRadioItem
+                  <Choice
                     key={row.mode}
                     value={row.mode}
-                    closeOnClick={false}
-                    onClick={() => pickMode(row.mode)}
-                    {...(rowHint !== null
-                      ? { className: "items-start", "aria-describedby": rowHintId }
-                      : {})}
-                  >
-                    <LevelIcon level={menuRowLevel(row, sandbox)} />
-                    {rowHint === null ? (
-                      (S.chat.approvalModeNames[row.mode] ?? row.mode)
-                    ) : (
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="font-medium">
-                          {S.chat.approvalModeNames[row.mode] ?? row.mode}
-                        </span>
-                        <span id={rowHintId} className="text-xs text-muted-foreground">
-                          {rowHint}
-                        </span>
-                      </span>
-                    )}
-                  </DropdownMenuRadioItem>
+                    label={modeName(row.mode)}
+                    level={level}
+                    hint={readOnlyHintOf(row.mode, sandbox)}
+                    hintId={hintId}
+                    onPick={() => save(approvalModePick(row.mode), row.mode === approvalMode)}
+                  />
                 );
-              }
               const p = row.preset;
               const block = presetBlock(sandbox, p, { isAdmin, current });
+              const [why, inShort] = block === null ? [hintOf(p)] : blockText(block);
               return (
                 <Choice
                   key={p.id}
                   value={`preset:${p.id}`}
                   label={nameOf(p)}
-                  level={menuRowLevel(row, sandbox)}
-                  hint={hintOf(p, block)}
-                  hintId={rowHintId}
-                  unavailable={block !== null}
-                  {...(block !== null && blockText(block).note !== undefined
-                    ? { note: blockText(block).note }
-                    : {})}
-                  onPick={() => pick(p)}
+                  level={level}
+                  hint={why}
+                  hintId={hintId}
+                  unavailable={inShort}
+                  onPick={() => save(presetPick(p), current?.id === p.id)}
                 />
               );
             })}
@@ -455,8 +347,6 @@ export function PermissionSelect({
           {isAdmin && (
             <>
               <DropdownMenuSeparator />
-              {/* More…: the presets table and the full settings (masked paths, the temp
-                directory, the backends) are on Settings' Agent sandbox page. */}
               <DropdownMenuItem
                 onClick={() => {
                   setOpen(false);

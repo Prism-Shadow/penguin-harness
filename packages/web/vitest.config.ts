@@ -7,7 +7,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { configDefaults, defineConfig, type Plugin } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
 import { libraryWebAliases } from "./vite.config";
 
 /**
@@ -125,9 +125,6 @@ export default defineConfig({
       "../../library/*/src/web/test/**/*.test.{ts,tsx}",
       "../../plugins/*/test/web/**/*.test.{ts,tsx}",
     ],
-    // The build-time Base UI patches are tested against the transformed modules by their own
-    // config (vitest.patches.config.ts); inlining all of Base UI here would slow every suite.
-    exclude: [...configDefaults.exclude, "test/base-ui-patches/**"],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
     // `vitest run --coverage`: branch and line coverage of the app's own source, including the
