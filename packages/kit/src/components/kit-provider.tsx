@@ -40,6 +40,9 @@ const en = {
   discardChanges: "Discard changes",
   keepEditing: "Keep editing",
   optional: "(optional)",
+  allTabs: "All tabs",
+  stepCompleted: "Completed",
+  stepFailed: "Failed",
   find: "Find",
 }
 
@@ -75,6 +78,9 @@ const zh: KitStrings = {
   discardChanges: "放弃修改",
   keepEditing: "继续编辑",
   optional: "（可选）",
+  allTabs: "全部标签页",
+  stepCompleted: "已完成",
+  stepFailed: "失败",
 
   find: "查找",
 }

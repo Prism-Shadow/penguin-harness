@@ -5,6 +5,7 @@
      first in the file so that a recipe's own rules win. Every selector of a list weighs one
      class (put a condition in :where): nested rules weigh as much as its heaviest. A wrapped
      code block takes both lists; the later one counts. */
+  .pk-tabs-list:is(:where(.group\/tabs[data-orientation="horizontal"]) *),
   .pk-table-container {
     @apply scroll-fade-x;
   }
@@ -48,6 +49,7 @@
      that has a neighbour; and inside the edge of a region that scrolls. Written once for all of them, first,
      so that a part's own rule still wins. */
   .pk-button:focus-visible,
+  .pk-checkbox:focus-visible,
   .pk-info-popover-trigger:focus-visible,
   .pk-select-trigger:focus-visible {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
@@ -60,6 +62,7 @@
     @apply ring-2 ring-ring;
   }
 
+  .pk-tabs-trigger:focus-visible,
   .pk-segmented-item:focus-visible,
   .pk-item:has(.pk-item-link):has(.pk-item-link:focus-visible) {
     @apply ring-2 ring-ring ring-inset;
@@ -96,8 +99,35 @@
   }
 
   .pk-sidebar-menu-indicator,
+  .pk-tabs-pill,
   .pk-segmented-indicator {
     @apply motion-indicator;
+  }
+
+  /* MARK: Accordion */
+  .pk-accordion-item {
+    @apply not-last:border-b;
+  }
+
+  /* The trigger reaches 1.5 units past the item on both sides (padding cancelled by a negative
+     margin), so the inset focus ring has air around the label and the chevron while the text
+     stays where it is at rest. */
+  .pk-accordion-trigger {
+    @apply focus-visible:ring-ring [&_[data-slot=accordion-trigger-icon]]:text-muted-foreground rounded-lg -mx-1.5 px-1.5 py-2.5 text-left text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-offset-0 focus-visible:ring-offset-background [&_[data-slot=accordion-trigger-icon]]:ml-auto [&_[data-slot=accordion-trigger-icon]]:size-4;
+  }
+
+  /* Base UI disables the trigger with `disabled` and data-disabled, not aria-disabled. */
+  .pk-accordion-trigger:is(:disabled, [data-disabled]) {
+    @apply pointer-events-none opacity-50 hover:no-underline;
+  }
+
+  .pk-accordion-content {
+    @apply h-(--accordion-panel-height) motion-panel text-sm;
+  }
+
+  /* Pretty, so a Chinese answer does not end on one character alone (「价。」). */
+  .pk-accordion-content-inner {
+    @apply pt-0 pb-2.5 text-pretty;
   }
 
   /* MARK: Alert */
@@ -598,6 +628,29 @@
 
   .pk-card-footer {
     @apply bg-muted/50 rounded-b-xl border-t p-(--card-spacing);
+  }
+
+  /* MARK: Checkbox */
+  .pk-checkbox {
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-control-on data-checked:text-control-on-foreground dark:data-checked:bg-control-on data-checked:border-control-on data-indeterminate:bg-control-on data-indeterminate:text-control-on-foreground dark:data-indeterminate:bg-control-on data-indeterminate:border-control-on aria-invalid:aria-checked:border-control-on aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive flex size-4 items-center justify-center rounded-mark border group-data-[has-disabled]/field:opacity-50 group-data-[focus-visible]/field-label:not-data-checked:not-data-indeterminate:border-control-edge group-data-[focus-visible]/field-label:data-checked:border-control-on group-data-[focus-visible]/field-label:data-indeterminate:border-control-on;
+  }
+
+  /* The check draws in from its start (a clip-path wipe on the fast spatial spring) and fades out
+     on the fast effects spring as the box empties. The resting clip is inset(0), not none, so the
+     wipe has two insets to interpolate between. */
+  .pk-checkbox-indicator {
+    @apply [&>svg]:size-3.5 [clip-path:inset(0)] [transition:clip-path_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast)] data-starting-style:[clip-path:inset(0_100%_0_0)] data-ending-style:opacity-0;
+  }
+
+  /* Indeterminate (some of a set selected) is the checked fill with a dash, never a check in a
+     hollow box. */
+  .pk-checkbox-indicator > [data-slot="checkbox-dash"],
+  .pk-checkbox[data-indeterminate] .pk-checkbox-indicator > [data-slot="checkbox-check"] {
+    display: none;
+  }
+
+  .pk-checkbox[data-indeterminate] .pk-checkbox-indicator > [data-slot="checkbox-dash"] {
+    display: block;
   }
 
   /* MARK: Collapsible */
@@ -1126,6 +1179,7 @@
   /* A checkbox, radio or switch inside a choice card (a FieldLabel holding a Field) draws no ring
      of its own: the card carries the one focus ring. A plain rule, because Tailwind's group-has
      variant has less weight than the control's own focus-visible ring and loses to it. */
+  .pk-field-label[data-has-field] .pk-checkbox:focus-visible,
   .pk-field-label[data-has-field] .pk-switch:focus-visible {
     box-shadow: none;
   }
@@ -2289,6 +2343,49 @@
     @apply text-muted-foreground mt-4 text-sm;
   }
 
+  /* MARK: Tabs */
+  .pk-tabs {
+    @apply gap-2;
+  }
+
+  /* A horizontal list never widens the page: past its container it scrolls sideways, without a bar.
+     It never shrinks either: while the tabs' box glides to a new panel's height, the panel gives. */
+  .pk-tabs-list {
+    @apply relative inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:overflow-y-hidden group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col no-scrollbar shrink-0 rounded-lg p-rim group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
+  }
+
+  /* In the pill list the tabs share its width; line tabs keep their label width from the leading
+     edge, even when the list (and its rule) spans the container. A choice that should span the
+     width is a Segmented control. */
+  .pk-tabs-trigger {
+    @apply relative inline-flex h-[calc(100%-1px)] items-center justify-center whitespace-nowrap text-muted-foreground group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground outline-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 data-active:text-foreground flex-1 group-data-[variant=line]/tabs-list:flex-none gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium [&_svg:not([class*='size-'])]:size-4 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1;
+  }
+
+  /* Under the active tab, inside the list's box so the sideways-scrolling list doesn't clip it.
+     It transitions its width: Base UI gives the tab's size only in px, and a 2px bar's layout is
+     cheap. */
+  .pk-tabs-indicator {
+    @apply pointer-events-none absolute top-0 left-0 bg-foreground transition-[translate,width,height] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) group-data-horizontal/tabs:h-0.5 group-data-horizontal/tabs:w-(--active-tab-width) group-data-horizontal/tabs:translate-x-(--active-tab-left) group-data-horizontal/tabs:top-auto group-data-horizontal/tabs:bottom-0 group-data-vertical/tabs:w-0.5 group-data-vertical/tabs:h-(--active-tab-height) group-data-vertical/tabs:translate-x-[calc(var(--active-tab-left)+var(--active-tab-width)+2px)] group-data-vertical/tabs:translate-y-(--active-tab-top);
+  }
+
+  /* The pill list's chosen tab is one raised pill that slides to it (lib/indicator.ts), on the
+     same spring as the line indicator. Until it is placed, the tab carries the pill itself. */
+  .pk-tabs-pill {
+    @apply rounded-md border border-transparent bg-background shadow-sm dark:border-input dark:bg-input-fill/30;
+  }
+
+  .pk-tabs-list[data-variant=default] {
+    @apply isolate;
+  }
+
+  .pk-tabs-list[data-variant=default]:not([data-indicator]) > .pk-tabs-trigger[data-active] {
+    @apply bg-background shadow-sm dark:border-input dark:bg-input-fill/30;
+  }
+
+  .pk-tabs-content {
+    @apply text-sm;
+  }
+
   /* MARK: Textarea */
    .pk-textarea {
     @apply border-input dark:bg-input-fill/30 aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 py-2 text-base transition-[color,background-color,border-color,box-shadow] md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
@@ -2851,6 +2948,11 @@
   .pk-progress-root[data-color] .pk-progress-indicator {
     background-color: var(--hue);
   }
+
+  /* MARK: Meta Line */
+  .pk-stepper-description {
+    @apply text-muted-foreground text-xs;
+  }
   /* A card surface (Card's radius, fill and ring). With a stretched title link it is an
      interactive card (MARK: Card) and keyboard focus rings the whole card. The surface itself is
      in MARK: Card. */
@@ -2945,6 +3047,77 @@
     @apply gap-1.5;
   }
 
+  /* MARK: Stepper */
+  .pk-stepper {
+    @apply text-sm;
+  }
+
+  /* In a row, steps share the width and titles wrap. Below 28rem only the current step keeps its
+     title: the row of numbers still shows where the process stands. */
+  .pk-stepper-orientation-horizontal {
+    @apply @container/stepper;
+  }
+
+  .pk-stepper-orientation-horizontal > .pk-stepper-item {
+    @apply flex-[1_1_0] items-start gap-2 last:max-w-2/5 last:flex-[0_1_auto];
+  }
+
+  .pk-stepper-orientation-horizontal > .pk-stepper-item:not([data-status='current'], [data-status='error']) > .pk-stepper-content {
+    @apply @max-md/stepper:sr-only;
+  }
+
+  .pk-stepper-orientation-vertical > .pk-stepper-item {
+    @apply gap-3 pb-5 last:pb-0;
+  }
+
+  /* The current and failed steps draw their 2px edge as the 1px border plus a 1px inset ring, so
+     the edge fades in with the colour instead of jumping from 1px to 2px (which also shifted the
+     number by a pixel). */
+  .pk-stepper-indicator {
+    @apply bg-background text-muted-foreground size-6 rounded-full border text-xs font-medium tabular-nums transition-[color,background-color,border-color,box-shadow] [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-stepper-item[data-status='complete'] .pk-stepper-indicator {
+    @apply bg-primary text-primary-foreground border-primary;
+  }
+
+  .pk-stepper-item[data-status='current'] .pk-stepper-indicator {
+    @apply border-primary text-foreground inset-ring inset-ring-primary font-semibold;
+  }
+
+  .pk-stepper-item[data-status='error'] .pk-stepper-indicator {
+    @apply border-destructive text-destructive inset-ring inset-ring-destructive;
+  }
+
+  .pk-stepper-content {
+    @apply gap-0.5 pt-0.5;
+  }
+
+  .pk-stepper-title {
+    @apply font-medium leading-5;
+  }
+
+  .pk-stepper-item[data-status='upcoming'] .pk-stepper-title {
+    @apply text-muted-foreground font-normal;
+  }
+
+  /* The line to the next step: across in a row, down in a column. Done steps draw it in ink. */
+  .pk-stepper-separator {
+    @apply bg-border transition-colors;
+  }
+
+  .pk-stepper-orientation-horizontal .pk-stepper-separator {
+    @apply mt-3 h-px min-w-4 flex-1;
+  }
+
+  .pk-stepper-orientation-vertical .pk-stepper-separator {
+    @apply absolute start-3 top-7 bottom-1 w-px;
+  }
+
+  .pk-stepper-item[data-status='complete'] > .pk-stepper-separator {
+    @apply bg-primary;
+  }
+
   /* MARK: Find Bar */
 
   @container find-row ((width < 20rem) or (24rem <= width < 32rem)) {
@@ -3006,7 +3179,8 @@
   .pk-item-description,
   .pk-popover-description,
   .pk-section-description,
-  .pk-entity-card-description {
+  .pk-entity-card-description,
+  .pk-stepper-description {
     @apply text-pretty;
   }
 }
@@ -3049,6 +3223,7 @@
   .pk-field-title:not(.pk-button),
   .pk-field-label-row:not(.pk-button),
   .pk-label:not(.pk-button),
+  .pk-checkbox:not(.pk-button),
   .pk-switch:not(.pk-button),
   .pk-table-row:not(.pk-button),
   .pk-table-cell:not(.pk-button),
@@ -3078,14 +3253,17 @@
 
   /* The labels over a sliding indicator (a segmented option, a tab, a dock tab) change ink on the
      indicator's own spring, so a label is fully dark as the chip arrives under it, not before. */
-  .pk-segmented-item {
+  .pk-segmented-item,
+  .pk-tabs-trigger {
     transition-property: color, background-color, border-color, box-shadow, opacity;
     transition-duration: var(--duration-spring-spatial-fast);
     transition-timing-function: var(--ease-spring-spatial-fast);
   }
 
   .pk-segmented-item:focus-visible,
-  .pk-segmented-item:has(:focus-visible) {
+  .pk-segmented-item:has(:focus-visible),
+  .pk-tabs-trigger:focus-visible,
+  .pk-tabs-trigger:has(:focus-visible) {
     transition-property: color, background-color, opacity;
   }
 
