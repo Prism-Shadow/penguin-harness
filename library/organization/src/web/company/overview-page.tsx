@@ -78,7 +78,8 @@ import {
 import { useCompany } from "./company-state";
 
 import { CHANNEL_ICON } from "./channel-sidebar";
-import { OrgEmptyLine, OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
+import { OrgEmptyLine, OrgPage, OrgPageSkeleton } from "./older-org-page";
+import { useOrg } from "./org-layout";
 import {
   BudgetBar,
   ErrorLine,

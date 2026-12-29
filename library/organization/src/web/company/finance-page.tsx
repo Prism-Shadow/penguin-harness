@@ -84,7 +84,8 @@ import { useCompany } from "./company-state";
 
 import { EmployeeAvatar } from "./older-employee-avatar";
 
-import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
+import { OrgPage, OrgPageSkeleton } from "./older-org-page";
+import { useOrg } from "./org-layout";
 import {
   ErrorLine,
   INVALID_ICON,
