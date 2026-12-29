@@ -1761,6 +1761,11 @@
     @apply wrap-break-word text-destructive text-sm;
   }
 
+  /* MARK: Hover Card */
+  .pk-hover-card-content {
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm;
+  }
+
   /* MARK: Input */
    .pk-input {
     @apply dark:bg-input-fill/30 border-input aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 text-base file:h-6 file:text-sm file:font-medium md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
