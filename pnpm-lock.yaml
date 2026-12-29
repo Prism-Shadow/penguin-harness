@@ -884,6 +884,9 @@ importers:
       safe-regex:
         specifier: ^2.1.1
         version: 2.1.1
+      smol-toml:
+        specifier: ^1.9.1
+        version: 1.9.1
       tar:
         specifier: ^8.1.6
         version: 8.1.6
@@ -12148,6 +12151,7 @@ snapshots:
       minimatch: 11.0.12
       parse5: 8.0.1
       safe-regex: 2.1.1
+      smol-toml: 1.9.1
       tar: 8.1.6
       which: 5.0.0
     transitivePeerDependencies:
@@ -12184,6 +12188,7 @@ snapshots:
       minimatch: 11.0.12
       parse5: 8.0.1
       safe-regex: 2.1.1
+      smol-toml: 1.9.1
       tar: 8.1.6
       which: 5.0.0
     transitivePeerDependencies:
@@ -12220,6 +12225,7 @@ snapshots:
       minimatch: 11.0.12
       parse5: 8.0.1
       safe-regex: 2.1.1
+      smol-toml: 1.9.1
       tar: 8.1.6
       which: 5.0.0
     transitivePeerDependencies:
@@ -12256,6 +12262,7 @@ snapshots:
       minimatch: 11.0.12
       parse5: 8.0.1
       safe-regex: 2.1.1
+      smol-toml: 1.9.1
       tar: 8.1.6
       which: 5.0.0
     transitivePeerDependencies:
