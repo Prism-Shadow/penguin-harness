@@ -43,6 +43,7 @@ import type {
   SessionSandboxPreset,
   SessionStatus,
   SessionUnsaved,
+  ShownPermission,
   SubagentRuntimeInfo,
   UnavailableSandboxBackend,
 } from "./contract.js";
@@ -62,6 +63,7 @@ export type {
   SessionSandboxPreset,
   SessionStatus,
   SessionUnsaved,
+  ShownPermission,
   SubagentRuntimeInfo,
   UnavailableSandboxBackend,
 } from "./contract.js";

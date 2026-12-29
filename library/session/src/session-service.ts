@@ -15,7 +15,7 @@
  * Project's default reference, 400 if there is none); the new Session is
  * added to session-manager's active table (state idle).
  */
-import type { SessionCategory, SessionCategoryCounts } from "./contract.js";
+import type { SessionCategory, SessionCategoryCounts, SessionCreateRequest } from "./contract.js";
 import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import type { SessionSource } from "@prismshadow/amsp";
 import fs from "node:fs/promises";
@@ -47,6 +47,7 @@ import type {
   SessionOrigins,
   SessionSandbox,
   SessionSandboxPreset,
+  ShownPermission,
   UnavailableSandboxBackend,
 } from "./session.js";
 import type { SessionRuntimes, SessionServiceEvent } from "./ports.js";
@@ -66,6 +67,7 @@ import { stricterMode } from "./approval-order.js";
 export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
+import { stricterApproval, stricterSandbox } from "./starting-permission.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 import { isAgentNotFoundError, type SessionCreator } from "./agent.js";
 
@@ -96,17 +98,6 @@ function networkOf(policy: SandboxSettings): SessionSandbox["network"] {
  * (`ceiling`), each preset wider than them is marked `aboveCeiling`, by the comparison
  * `applySandboxPick` refuses a non-admin's pick with.
  */
-
-/** The approval modes, the one that asks least first. */
-const APPROVALS_LOOSE_FIRST: readonly ApprovalMode[] = [
-  "allow-all",
-  "read-only",
-  "always-ask",
-  "deny-all",
-];
-
-const stricterApproval = (a: ApprovalMode, b: ApprovalMode): ApprovalMode =>
-  APPROVALS_LOOSE_FIRST.indexOf(a) < APPROVALS_LOOSE_FIRST.indexOf(b) ? b : a;
 
 /**
  * The refusal of a Session created with no model in a Project that has no default model: a new
@@ -362,23 +353,21 @@ export class SessionService {
    * that prefills from it, so a caller that never learned of it (a page whose read failed, the CLI
    * without `--approve`) cannot start a Session looser than the Project asks. `config` is the
    * Project config the Session was created from: one that cannot be read creates no Session, since
-   * what it pins is unknown, not absent. A default loosened since the caller showed it to a person
-   * (`shownApprovalMode`) does not apply.
+   * what it pins is unknown, not absent.
    *
    * An organization's Session keeps `allow-all`: its runtime names the mode it wants, and nobody
    * is there to answer an ask a pin or a preset might bring. The other unattended creators — a
    * scheduled run, a workbench — pass `allow-all` themselves (scheduler.ts, workbenches/service.ts).
    */
   private startApproval(
-    args: { approvalMode?: ApprovalMode; shownApprovalMode?: ApprovalMode; client?: string },
+    args: { approvalMode?: ApprovalMode; client?: string },
     config: ProjectConfig | undefined,
   ): ApprovalMode {
     if (args.approvalMode !== undefined) return args.approvalMode;
     if (args.client === "org") return "allow-all";
     if (config === undefined) throw new Error("The Agent was opened without its Project's config.");
     const pinned = config.default_chat?.approval_mode;
-    const byDefault = pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
-    return stricterApproval(byDefault, args.shownApprovalMode ?? byDefault);
+    return pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
   }
 
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */
@@ -403,6 +392,26 @@ export class SessionService {
   /** Stores one Session's policy (`pickSandbox`'s): its next command runs under it. */
   updateSandbox(sessionId: string, policy: SandboxSettings): void {
     this.deps.sessions.updateSandbox(sessionId, policy);
+  }
+
+  /**
+   * Makes a Session as strict as the page that sends to it showed it (TaskCreateRequest
+   * `noLooserThan`), for good, as the pick made there would. It only ever tightens, so the
+   * non-admin ceiling has no say in it.
+   */
+  holdToShown(sessionId: string, shown: ShownPermission | undefined): void {
+    const row = shown === undefined ? null : this.deps.sessions.findById(sessionId);
+    if (!shown || !row) return;
+    const { mode, network } = { ...this.sandboxOf(row), network: networkOf(this.sandboxOf(row)) };
+    const tighter = stricterSandbox({ mode, network }, shown.sandbox ?? {});
+    // The half that can be refused comes first: a level no backend here enforces.
+    if (Object.keys(tighter).length > 0) {
+      this.updateSandbox(sessionId, this.pickSandbox(row, tighter, true));
+    }
+    const approvalMode = stricterApproval(row.approvalMode, shown.approvalMode);
+    if (approvalMode !== row.approvalMode) {
+      this.deps.sessions.updateApprovalMode(sessionId, approvalMode);
+    }
   }
 
   /**
@@ -861,10 +870,10 @@ export class SessionService {
     workspace?: string;
     thinkingLevel?: ThinkingLevelName;
     approvalMode?: ApprovalMode;
-    /** The default the person saw and left; the Session starts no looser than this. */
-    shownApprovalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
+    /** What the creator's page showed: neither half starts looser (starting-permission.ts). */
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     /** Whether the creator is an administrator (may loosen past the settings). Default false. */
     isAdmin?: boolean;
     /**
@@ -955,7 +964,10 @@ export class SessionService {
         err instanceof Error ? err.message : String(err),
       );
     }
-    const approvalMode = this.startApproval(args, config);
+    const approvalMode = stricterApproval(
+      this.startApproval(args, config),
+      args.noLooserThan?.approvalMode,
+    );
     // The source is read from the just-created core Session's session_meta (the single
     // source of truth) rather than echoing args.source back: what the registry serves is
     // exactly what the Trace will record.
@@ -1006,18 +1018,18 @@ export class SessionService {
   /** A new Session's snapshot: the settings, with the creator's picks (checked) on top. */
   private snapshotSandbox(args: {
     sandbox?: Partial<SessionSandbox>;
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     isAdmin?: boolean;
   }): SandboxSettings {
     const defaults = this.defaultSandbox();
-    return args.sandbox === undefined
-      ? defaults
-      : applySandboxPick(
-          defaults,
-          args.sandbox,
-          defaults,
-          args.isAdmin ?? false,
-          this.localNetworkSupported(),
-        );
+    const pick = (base: SandboxSettings, picked: Partial<SessionSandbox>) =>
+      applySandboxPick(base, picked, defaults, args.isAdmin ?? false, this.localNetworkSupported());
+    const policy = args.sandbox === undefined ? defaults : pick(defaults, args.sandbox);
+    const tighter = stricterSandbox(
+      { mode: policy.mode, network: networkOf(policy) },
+      args.noLooserThan?.sandbox ?? {},
+    );
+    return Object.keys(tighter).length === 0 ? policy : pick(policy, tighter);
   }
 
   /**

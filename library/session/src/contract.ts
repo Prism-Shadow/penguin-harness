@@ -175,6 +175,12 @@ export interface SessionCreateRequest {
    */
   sandbox?: Partial<SessionSandbox>;
   /**
+   * What the sender's page showed of the two: the Session starts with this or stricter, whatever
+   * the defaults have become since the page read them. It holds for a value named above too, so
+   * a page leaves out the half the person picked.
+   */
+  noLooserThan?: ShownPermission;
+  /**
    * Creating-client hint stored on the Session row: "cli" when the CLI creates the
    * Session through the API, "org" when the organization runtime opened it (a desk or a
    * ticket session — company mode's own, kept out of development mode's lists whether or
@@ -219,6 +225,10 @@ export interface SessionForkResponse {
 export type SessionDeleteResponse = SkippedPaths;
 
 export interface SessionPatchRequest {
+  /**
+   * 409 `approval_follows_parent` on a subagent's Session when it is looser than the mode of the
+   * Session that spawned it: a subagent's never is.
+   */
   approvalMode?: ApprovalMode;
   /**
    * Change this Session's sandbox policy; applies from its next command. A non-admin may not
@@ -338,6 +348,8 @@ export interface SteerRequest {
    * An image or a file may name a staged upload (`{ uploadId }`), as a task input's part can.
    */
   files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
+  /** What the sender's page showed of the Session's permission, as TaskCreateRequest.noLooserThan. */
+  noLooserThan?: ShownPermission;
   /** Audio clips riding the steering message — WAV / MP3 data URLs, the rule of a task input's `{type:"audio"}` parts (PRFC-0041). */
   audio?: string[];
 }
@@ -644,6 +656,12 @@ export interface SessionSandbox {
    * its own policy either way). A server that does not report it is read as on.
    */
   switchOn?: boolean;
+}
+
+/** A Session's permission as a page showed it at the moment it sent something. */
+export interface ShownPermission {
+  approvalMode?: ApprovalMode;
+  sandbox?: Partial<Pick<SessionSandbox, "mode" | "network">>;
 }
 
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
