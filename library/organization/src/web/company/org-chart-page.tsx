@@ -28,14 +28,6 @@ import {
   Alert,
   AlertAction,
   AlertDescription,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   Empty,
   EmptyHeader,
@@ -46,7 +38,6 @@ import {
   SectionContent,
   SectionHeader,
   SectionTitle,
-  Spinner,
   toast,
 } from "@prismshadow/penguin-kit";
 import {
@@ -79,6 +70,7 @@ import { liveEmployeeStates } from "./org-sessions";
 import { buildChartTree, chartNodes } from "./org-chart-tree";
 import { OrgPerson } from "./org-person";
 import { DeskRenewDialog, EmployeeEditDialog, HireDialog } from "./employee-dialogs";
+import { ConfirmDialog } from "./form-fields";
 
 /** Node-menu glyphs: the open door of a desk session, a plus person for hiring, a pen for editing the person, a turning arrow for a fresh desk; leaving has a door out. */
 const MENU_ICONS = {
@@ -366,6 +358,7 @@ export function OrgChartPage() {
       <DialogPresence when={editFor}>
         {(editing, presence) => (
           <EmployeeEditDialog
+            key={editing.agentId}
             {...presence}
             projectId={projectId}
             orgId={orgId}
@@ -400,32 +393,17 @@ export function OrgChartPage() {
           />
         )}
       </DialogPresence>
-      <AlertDialog
+      <ConfirmDialog
         open={leaveFor !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) setLeaveFor(null);
-        }}
+        title={S.company.chart.leave}
+        confirmLabel={S.company.chart.leave}
+        busy={busy}
+        destructive
+        onClose={() => setLeaveFor(null)}
+        onConfirm={() => void runLeave()}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{S.company.chart.leave}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {leaveFor === null ? "" : S.company.chart.leaveConfirm(leaveFor.name)}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={busy}
-              onClick={() => void runLeave()}
-            >
-              {busy && <Spinner />}
-              {S.company.chart.leave}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {leaveFor === null ? "" : S.company.chart.leaveConfirm(leaveFor.name)}
+      </ConfirmDialog>
     </OrgPage>
   );
 }

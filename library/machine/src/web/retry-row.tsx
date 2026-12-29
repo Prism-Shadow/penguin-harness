@@ -1,24 +1,8 @@
 /**
- * Where bringing a machine back stands, with its presses: the kit's "retrying in" composition
- * (`Status` + `Countdown` + `Button`, as the Elapsed Time page's countdown example and the
- * Degraded service pattern write it). The machine's row and the Machine sheet's Reconnection
- * section show it.
- *
- * Each phase is one `Status` — its mark and its sentence:
- *
- * - `trying` — an attempt runs: `running`, quiet, its spinner the only motion.
- * - `waiting` — the next attempt is scheduled: `pending`, the seconds ticking in the sentence
- *   (kit `Countdown`); once the moment has come, the plain sentence.
- * - `gaveUp` — the attempts ran out: `error`.
- * - `cancelled` — a person stopped retrying: `stopped`.
- * - `blocked` — retrying cannot help until someone acts (a refused password): `error`.
- *
- * The last failure, or the fix, is a muted line under the status, cut at two lines with Show more
- * (kit `ClampedText`). The presses follow: Retry now (or Retry) in the outline look, Stop retrying
- * as a ghost. A press belongs to one attempt: it holds both until the attempt changes, spinning
- * while its promise is pending; a promise that rejects releases them, since the request did not
- * go through. The whole is a `role="status"` region: a change of phase is announced, never the
- * seconds.
+ * Where bringing a machine back stands, with its presses: in the machine's row and in the Machine
+ * sheet. A press belongs to one attempt: it holds both until the attempt changes; a promise that
+ * rejects releases them, since the request did not go through. A change of phase is announced, never
+ * the seconds.
  */
 import { useState } from "react";
 import {
@@ -44,8 +28,6 @@ export interface RetryAction {
   onClick: () => unknown;
   /** Something else is in flight on this surface: the press is not taken. */
   disabled?: boolean;
-  /** This action's own request is in flight, as the caller knows it: it spins. */
-  busy?: boolean;
 }
 
 export interface RetryRowProps {
@@ -79,23 +61,9 @@ const STATUS: Record<RetryPhase, RunStatus> = {
 /** A number no countdown sentence holds by itself: where it lands is where the seconds go. */
 const PROBE = 987_654_321;
 
-/** The sentence around its seconds, so the seconds can tick in a slot of their own. */
-function countdownParts(
-  countdown: (seconds: number) => string,
-): { before: string; after: string } | null {
-  const probe = String(PROBE);
-  const sentence = countdown(PROBE);
-  const at = sentence.indexOf(probe);
-  if (at < 0) return null;
-  return { before: sentence.slice(0, at), after: sentence.slice(at + probe.length) };
-}
-
 const secondsOf = (ms: number) => String(Math.max(0, Math.ceil(ms / 1000)));
 
-/**
- * The waiting sentence: the words around a kit `Countdown` of the seconds; the plain sentence
- * once the moment has come.
- */
+/** The waiting sentence with its seconds ticking; the plain one once the moment has come. */
 function WaitSentence({
   nextAt,
   countdown,
@@ -105,34 +73,26 @@ function WaitSentence({
   countdown: (seconds: number) => string;
   label: string;
 }) {
-  const [due, setDue] = useState<number | null>(() => (nextAt <= Date.now() ? nextAt : null));
-  if (due === nextAt) return <>{label}</>;
-  const around = countdownParts(countdown);
+  const [due, setDue] = useState(() => nextAt <= Date.now());
+  if (due) return <>{label}</>;
+  const [before, after] = countdown(PROBE).split(String(PROBE));
   return (
     <span aria-live="off" data-retry-countdown="">
-      {around === null ? (
-        countdown(Number(secondsOf(nextAt - Date.now())))
-      ) : (
-        <>
-          {around.before}
-          <Countdown to={nextAt} format={secondsOf} onComplete={() => setDue(nextAt)} />
-          {around.after}
-        </>
-      )}
+      {before}
+      <Countdown to={nextAt} format={secondsOf} onComplete={() => setDue(true)} />
+      {after}
     </span>
   );
 }
 
 type Which = "retry" | "secondary";
 
-/** The press the row is holding for: which one, and whether its promise is still pending. */
+/** The press the row is holding for, and whether its promise is still pending. */
 interface Press {
   which: Which;
+  attemptKey: string;
   pending: boolean;
-  token: number;
 }
-
-let pressTokens = 0;
 
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
   typeof (value as PromiseLike<unknown> | null)?.then === "function";
@@ -150,29 +110,19 @@ function RetryActions({
   size: "xs" | "sm";
 }) {
   const [press, setPress] = useState<Press | null>(null);
-  const [seenKey, setSeenKey] = useState(attemptKey);
-  // A new attempt began: whatever was pressed belonged to the last one.
-  const current = seenKey === attemptKey ? press : null;
-  if (seenKey !== attemptKey) {
-    setSeenKey(attemptKey);
-    setPress(null);
-  }
+  const current = press?.attemptKey === attemptKey ? press : null;
   const pressOn = (which: Which, action: RetryAction) => {
-    if (current !== null) return;
-    const token = ++pressTokens;
     const outcome = action.onClick();
-    if (!isThenable(outcome)) {
-      setPress({ which, pending: false, token });
-      return;
-    }
-    setPress({ which, pending: true, token });
+    const made: Press = { which, attemptKey, pending: isThenable(outcome) };
+    setPress(made);
+    if (!isThenable(outcome)) return;
     outcome.then(
-      () => setPress((was) => (was?.token === token ? { ...was, pending: false } : was)),
-      () => setPress((was) => (was?.token === token ? null : was)),
+      () => setPress((was) => (was === made ? { ...made, pending: false } : was)),
+      () => setPress((was) => (was === made ? null : was)),
     );
   };
   const button = (which: Which, action: RetryAction) => {
-    const spinning = action.busy === true || (current?.which === which && current.pending);
+    const spinning = current?.which === which && current.pending;
     return (
       <Button
         key={which}

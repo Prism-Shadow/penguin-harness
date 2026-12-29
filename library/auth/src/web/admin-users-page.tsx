@@ -5,11 +5,8 @@
  * communicated offline; deleting a user also deletes all their Projects (including data directories),
  * with a confirmation dialog.
  *
- * The create and reset dialogs are typed forms under the settings commit model. Their footer
- * verb is always pressable (the kit's Forms pattern): pressing it checks the fields, says what is
- * wrong under each and puts the caret in the first; after that the fields are rechecked as they
- * change. Closing one with anything typed asks first. Each form is mounted
- * only while its dialog is open, so every opening starts empty.
+ * Each form is mounted only while its dialog is open, so every opening starts empty; its button checks
+ * the fields, and closing one with anything typed asks first.
  */
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import type { UserInfo } from "@prismshadow/penguin-server/api";
@@ -203,15 +200,22 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
       {listError && <ErrorNote>{listError}</ErrorNote>}
       {arrived && children}
 
-      <CreateUserDialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onDone={() => {
-          setCreateOpen(false);
-          void reload();
-        }}
-      />
-      <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />
+      {createOpen && (
+        <CreateUserDialog
+          onClose={() => setCreateOpen(false)}
+          onDone={() => {
+            setCreateOpen(false);
+            void reload();
+          }}
+        />
+      )}
+      {resetting !== null && (
+        <ResetPasswordDialog
+          key={resetting.userId}
+          user={resetting}
+          onClose={() => setResetting(null)}
+        />
+      )}
       <DeleteUserDialog
         user={deleting}
         onClose={() => setDeleting(null)}
@@ -263,19 +267,7 @@ function FormField({
   );
 }
 
-function CreateUserDialog({
-  open,
-  onClose,
-  onDone,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  return open ? <CreateUserForm onClose={onClose} onDone={onDone} /> : null;
-}
-
-function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function CreateUserDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const form = useFormDraft({ userId: "", password: "" });
   /** What the server refused, on the field it is about. Cleared by the next keystroke. */
   const [refused, setRefused] = useState<{ userId?: ReactNode; password?: ReactNode }>({});
@@ -398,13 +390,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
   );
 }
 
-function ResetPasswordDialog({ user, onClose }: { user: UserInfo | null; onClose: () => void }) {
-  return user === null ? null : (
-    <ResetPasswordForm key={user.userId} user={user} onClose={onClose} />
-  );
-}
-
-function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => void }) {
+function ResetPasswordDialog({ user, onClose }: { user: UserInfo; onClose: () => void }) {
   const form = useFormDraft("");
   const [refused, setRefused] = useState<ReactNode>(undefined);
   const [busy, setBusy] = useState(false);

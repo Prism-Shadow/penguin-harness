@@ -1,20 +1,9 @@
 /**
- * Settings › Storage & backup, the backup plugin's part, for an administrator: one card.
- *
- * - Four rows, a part each (the Projects, the plugin list, the Agents, the conversations), all
- *   ticked to begin with: a tick says that part goes into the backup. The choice is kept while the
- *   reader is on another page.
- * - Under them what no backup holds, then Restore from a file… and the one button that backs up,
- *   which says how much of it: everything, or how many parts. With nothing ticked it waits.
- * - The backup runs through the app's one downloader (backup-downloads.ts), listed in its download
- *   panel like every export. The card follows that download on one line: packing (and the button
- *   waits), then the file's name and size once the file is really there, with Show in folder in the
- *   desktop app, or why it failed, with Retry.
- * - A restore opens the file picker, then the restore dialog (restore-dialog.tsx), which takes any
- *   backup and asks which of its parts to restore. When it closes, the card says what was restored
- *   and skipped, and what is left to do.
- *
- * The restore's state lives in backup-state.ts; this renders it.
+ * Settings › Storage & backup, the backup plugin's part, for an administrator: one card. A row per
+ * part with a tick (the choice is kept while the reader is on another page), what no backup holds,
+ * Restore from a file… and the button that backs up. The backup is a download of the app's one
+ * downloader, which the card follows on one line (backup-downloads.ts); a restore runs in its dialog
+ * (restore-dialog.tsx), and the card says afterwards what came and what is left to do.
  */
 import { useId, useState, type ReactNode } from "react";
 import { useStore } from "zustand/react";
@@ -286,13 +275,10 @@ function ResultLine({
         <p className="text-foreground">{r.restored(added, skipped)}</p>
       )}
       {replaced !== "" && <p className="text-foreground">{r.replaced(replaced)}</p>}
-      {/* The app's Project and Agent lists are read when the app opens and on its own changes;
-          what a restore adds reaches them on the next load. */}
-      {result.added.projects +
-        result.added.agents +
-        result.replaced.projects +
-        result.replaced.agents >
-        0 && (
+      {/* The app read its lists when it opened: what a restore adds shows on the next load. */}
+      {(["projects", "agents"] as const).some(
+        (kind) => result.added[kind] + result.replaced[kind] > 0,
+      ) && (
         <p>
           {r.reloadHint}{" "}
           <Button variant="link" size="xs" onClick={() => window.location.reload()}>

@@ -10,42 +10,27 @@
  * own configured/enabled state); enabling one channel while another is enabled is gated
  * with a "turn that one off first" hint (the server refuses it too, 409).
  *
- * A channel with nothing stored shows the steps of a first connection, in the order one does them
- * (the kit's Stepper): prepare the bot at the platform, hand over its credentials (typed, or by a
- * scan), write to it. One button saves the credentials and binds the bot; a finished scan binds it
- * by itself. While another channel holds the connection the button only saves, and a line says why.
+ * A channel with nothing stored shows the steps of a first connection (the kit's Stepper), whose one
+ * button saves the credentials and binds the bot; a finished scan binds it by itself. A channel with
+ * stored credentials shows the connection, the delivery switches, then the credentials in a fold. The
+ * connection switch IS the bind/unbind control, and the credentials stay saved through both, so several
+ * conversations may keep one bot and take turns holding it (the server refuses a second live one with
+ * 409 `account_enabled_elsewhere`).
  *
- * A channel with stored credentials shows the connection: the switch, its state and the probes, then
- * the delivery switches, then the credentials in a fold. The connection switch IS the bind/unbind
- * control: enabling binds the bot to this conversation, turning it off releases it, and the
- * credentials stay saved through both, so several conversations may keep one bot saved and take
- * turns holding it (the server refuses a second live one with 409 `account_enabled_elsewhere`).
+ * Secrets: the field always starts empty, blank keeps the stored value, and clearing it requires the
+ * channel's connection to be off first.
  *
- * Secrets: the field always starts empty, a stored secret shows as its mask with a "clear stored …"
- * checkbox (typing unchecks it; applied on Save), blank keeps the stored value, and clearing
- * requires the channel's connection to be disabled first.
- *
- * This file is the shell, and names no channel: whatever differs (a channel's steps, fields, how
- * its draft validates and saves, its probe, its copy) is that channel's half of the form
+ * This file is the shell, and names no channel: whatever differs is that channel's half of the form
  * (`channels/<name>/`, listed once in `channels/registry.ts`).
- *
- * The GET is re-polled while the host shows the editor (the hook's `poll` flag) so
- * connect/error flips show up live.
  *
  * A binding lives on the server that runs its Session, and for a Session on a machine that is
  * the machine (`messaging-binding-location.ts`): the editor says where the bot connects from,
  * asks the machine only while it can be asked, and otherwise shows what it last answered
- * (`messaging-binding-cache.ts`) read-only under a notice naming the machine's state. Turning a
- * bot on asks this server first which servers already hold it, and refuses when another one does.
+ * (`messaging-binding-cache.ts`) read-only. Turning a bot on asks this server first which servers
+ * already hold it, and refuses when another one does.
  *
- * Under the settings commit model a delivery switch writes itself, and the credentials wait for Save,
- * which hosts show once the selected channel's form differs from what
- * is stored. Pressing it (or Connect) checks the form (the kit's Forms pattern): each missing or
- * malformed value is said under its field with what to put there, and nothing is sent; after that
- * press the fields are rechecked as they change. The connection switch is the instant control
- * beside them, gated while the form holds unsaved edits. Each host registers the editor's unsaved
- * edits with the shared guard under a scope of its own, so leaving it asks first: the dialog's
- * close, the dock tab's ×, a route change.
+ * A delivery switch writes itself; the credentials wait for Save, which checks the form. Each host
+ * registers the unsaved edits with the shared guard under a scope of its own, so leaving asks first.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -707,8 +692,8 @@ export function useMessagingBinding(
 }
 
 /**
- * One delivery preference: a row with its switch, written as it is flipped, and its semantics behind the label's "?".
- * What the option does to a reply is read once, then stepped over on every later visit.
+ * One delivery preference: a row with its switch, written as it is flipped, and its semantics behind
+ * the label's "?".
  */
 function DeliveryOptionRow({
   id,
@@ -1134,7 +1119,7 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
       readOnly={readOnly}
       fieldId={fieldId}
       submit={submit}
-      onBound={(binding) => b.adoptBinding(binding)}
+      onBound={b.adoptBinding}
     />
   );
   return (

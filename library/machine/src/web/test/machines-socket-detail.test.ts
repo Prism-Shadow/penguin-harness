@@ -17,10 +17,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { MachineInfo, MachineSocketFact } from "@prismshadow/penguin-library-machine/contract";
-import {
-  MachineSocketDetails as MachineRecord,
-  TONE_INK as toneInk,
-} from "@prismshadow/penguin-library-machine/web/machine-detail-dialog";
+import { MachineSocketRow as MachineRecord } from "@prismshadow/penguin-library-machine/web/machine-detail-dialog";
+import { TONE_INK as toneInk } from "@prismshadow/penguin-library-machine/web/machine-steps";
 import { formatRelativeShort, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 
 afterEach(() => setActiveStrings(zh));

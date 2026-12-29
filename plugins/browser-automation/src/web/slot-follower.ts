@@ -1,19 +1,12 @@
 /**
- * Tells the browser layer when the slot on screen may have moved, so it lays the page over it
- * again. The layer cannot look in every frame for as long as a page is on screen: an app that asks
- * for frames never comes to rest.
+ * Tells the browser layer when the slot on screen may have moved, so it lays the page over it again.
+ * Looking in every frame would work too, but an app that asks for frames never comes to rest.
  *
- * What moves a slot is announced in one of these ways, and each of them places the page in the
- * frame it happens in:
- *
- * - its size, or that of a box that clips it, changes (a dock's edge dragged, a window resized);
- * - a box around it scrolls, or the window is resized;
- * - a transition or an animation starts on a box around it (a dock sliding open);
- * - a box around it becomes inert, or stops being so (a cover over the dock's panels).
- *
- * Whatever else moves it is seen by an observer of its place, in the frame after. From the first
- * sign on, the page is placed in every frame until the slot has stood still for `REST_MS` and
- * nothing around it is in motion any more; then no frame is asked for.
+ * What is announced places the page in the frame it happens in: a change of size of the slot or of a
+ * box that clips it, a scroll, a window resized, a transition or an animation that starts around it,
+ * a box around it that becomes inert or stops being so. Whatever else moves it is seen by an observer
+ * of its place, in the frame after. From the first sign on, the page is placed in every frame until
+ * the slot has stood still for `REST_MS` and nothing around it is in motion.
  */
 
 /** How long a slot has to stand still before frames are no longer asked for (ms). */

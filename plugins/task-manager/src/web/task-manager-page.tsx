@@ -1,42 +1,23 @@
 /**
- * The Task Manager page: what runs right now, read from `/api/me/tasks` and kept live from the
- * user event stream (`/api/events`).
+ * The Task Manager page: what runs right now, read from `/api/me/tasks` and kept live from the user
+ * event stream (`/api/events`), every 2.5 s while a session runs, and by the header's refresh button.
  *
- * Supports two views, defaulting to `flat`:
- * - `flat`: what runs first, each row with what it does now and a Stop; the idle sessions folded
- *   under it (5 by default, more loaded on demand from `/api/me/tasks?idleLimit=…`).
+ * - `flat`, the default view: what runs first, each row with what it does now and a Stop; the idle
+ *   sessions folded under it (5 by default, more loaded on demand).
  * - `tree`: grouped as `user` → `app / direct sessions` → `session` → `process`.
  *
- * A row says only what differs from row to row: the Agent while there are several, where a session
- * came from when no person started it. Ids and pids are copied from its menu. Stop ends what runs
- * and keeps the conversation; Kill & archive, in the menu, is the other one, and asks first.
+ * Stop ends what runs and keeps the conversation; Kill & archive, in the row's menu, asks first.
  *
- * Clicking column headers (`Status`, `Tokens`, `CPU`, `Memory`) sorts sessions. A row is a line
- * of a process list, not a link: clicking it (or focusing it) only selects it, and nothing on the
- * page leaves for another page by itself. The one exception is a row that waits for an approval: a
- * click opens its question. Opening any other conversation is an explicit action —
- * the row's open button (shown on hover, focus and selection), Enter on the selected row, or
- * 「打开会话」 in its context menu (right-click, Shift+F10 or a long press). The same holds
- * for a subagent's process row and the subagent's conversation. Up and Down move the selection
- * between rows; Right and Left, or the leading chevron, expand or fold a session's active tool
- * calls and background commands. A status reads as words beside its icon, never as a pill.
- *
- * The tree is read again whenever the user event stream announces a change, every 2.5 s while a
- * session runs, and on the header's refresh button; a refresh keeps the selection, the expanded
- * rows and the scroll position, since it only replaces the data under the same rows.
+ * A row is a line of a process list, not a link: clicking or focusing it only selects it. Opening the
+ * conversation is an explicit action: the row's open button, Enter, or its context menu. The one
+ * exception is a row that waits for an approval, where a click opens its question. Up and Down move
+ * the selection; Right and Left, or the leading chevron, expand or fold a session's processes.
  *
  * CPU and memory are sampled only while an administrator has turned collection on (the plugin's
- * setting, off by default; `systemUsage` in the answer). While it is off the two columns are not
- * drawn. An administrator turns it on and off in the header's "…" menu; the title's "?" tells a
- * member who has it.
+ * setting, off by default; `systemUsage` in the answer); while it is off their columns are not drawn.
  *
- * Composition: a PageFrame; PageHeader with a Segmented view switch and the refresh button; one
- * line of numbers; an InsetGroup for what runs and a Fold for the idle ones, each a Table in a
- * Card, with sortable heads and ContextMenus on the rows.
- *
- * The table answers the width the page is given, not the window's (the PageFrame's container): under
- * 56rem — a phone, a small window, or the largest text in a usual one — the status and figure columns fold into
- * each row (STACKED / WIDE below), so nothing the row is for is ever off-screen.
+ * The table answers the width the page is given, not the window's: under 56rem the status and figure
+ * columns fold into each row (STACKED / WIDE below), so nothing the row is for is ever off-screen.
  */
 import {
   createContext,
@@ -46,6 +27,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
@@ -279,10 +261,26 @@ function handleRowKeys(
   }
 }
 
+/** An icon button named by its tooltip. */
+function IconAction({
+  label,
+  children,
+  ...button
+}: { label: string } & Omit<ComponentProps<typeof Button>, "aria-label">) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button variant="ghost" aria-label={label} {...button} />}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /**
- * A row's open button: the only pointer way into the conversation. It keeps its place while
- * hidden (opacity only), so the row never shifts as the pointer moves; it shows on hover, while
- * focus is inside the row, on the selected row, and always on a screen without hover.
+ * A row's open button. It keeps its place while hidden (opacity only), so the row never shifts as the
+ * pointer moves; it shows on hover, while focus is inside the row, on the selected row, and always on
+ * a screen without hover.
  */
 function OpenRowAction({
   label,
@@ -304,55 +302,75 @@ function OpenRowAction({
         className,
       )}
     >
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={label}
-              className="text-muted-foreground"
-              onClick={(event) => {
-                event.stopPropagation();
-                onOpen();
-              }}
-            />
-          }
-        >
-          <ArrowRightIcon />
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+      <IconAction
+        label={label}
+        size="icon-xs"
+        className="text-muted-foreground"
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpen();
+        }}
+      >
+        <ArrowRightIcon />
+      </IconAction>
     </span>
   );
 }
 
-/**
- * The header's refresh: reads the tree at once. While the read runs the glyph turns into the
- * spinner in the same box, so nothing around it moves.
- */
-function RefreshButton({ busy, onRefresh }: { busy: boolean; onRefresh: () => void }) {
-  const words = S.tasks;
+/** A question before what cannot be taken back. */
+function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  body,
+  action,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  body: string;
+  action: string;
+  onConfirm: () => void;
+}) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={words.refresh}
-            data-testid="task-refresh"
-            aria-busy={busy || undefined}
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{body}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{S.tasks.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
             onClick={() => {
-              if (!busy) onRefresh();
+              onOpenChange(false);
+              onConfirm();
             }}
-          />
-        }
+          >
+            {action}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** The two menu entries that open a conversation: here, and in a new tab. */
+function OpenItems({ path }: { path: string }) {
+  return (
+    <>
+      <ContextMenuItem hotkey="o" onClick={() => navigate(path)}>
+        {S.tasks.openSession}
+      </ContextMenuItem>
+      <ContextMenuItem
+        hotkey="w"
+        onClick={() => window.open(path, "_blank", "noopener,noreferrer")}
       >
-        {busy ? <Spinner aria-label={words.refreshing} /> : <RefreshCwIcon />}
-      </TooltipTrigger>
-      <TooltipContent>{words.refresh}</TooltipContent>
-    </Tooltip>
+        {S.tasks.openInNewTab}
+      </ContextMenuItem>
+    </>
   );
 }
 
@@ -477,30 +495,20 @@ export function compareSessionsBySort(
   b: TaskSessionInfo,
   sort: SortState,
 ): number {
-  if (sort.key === "status") {
-    const diff = sort.dir === "desc" ? rank(a) - rank(b) : rank(b) - rank(a);
-    if (diff !== 0) return diff;
-    return sort.dir === "desc"
-      ? b.lastActiveAt.localeCompare(a.lastActiveAt) || a.sessionId.localeCompare(b.sessionId)
-      : a.lastActiveAt.localeCompare(b.lastActiveAt) || a.sessionId.localeCompare(b.sessionId);
-  }
-  if (sort.key === "tokens") {
-    const diff =
-      sort.dir === "desc" ? b.tokens.total - a.tokens.total : a.tokens.total - b.tokens.total;
-    return diff !== 0 ? diff : compareSessions(a, b);
-  }
-  if (sort.key === "cpu") {
-    if (a.cpu === null && b.cpu === null) return compareSessions(a, b);
-    if (a.cpu === null) return 1;
-    if (b.cpu === null) return -1;
-    const diff = sort.dir === "desc" ? b.cpu - a.cpu : a.cpu - b.cpu;
-    return diff !== 0 ? diff : compareSessions(a, b);
-  }
-  if (a.memory === null && b.memory === null) return compareSessions(a, b);
-  if (a.memory === null) return 1;
-  if (b.memory === null) return -1;
-  const diff = sort.dir === "desc" ? b.memory - a.memory : a.memory - b.memory;
-  return diff !== 0 ? diff : compareSessions(a, b);
+  const sign = sort.dir === "desc" ? 1 : -1;
+  if (sort.key === "status")
+    return (
+      sign * (rank(a) - rank(b) || b.lastActiveAt.localeCompare(a.lastActiveAt)) ||
+      a.sessionId.localeCompare(b.sessionId)
+    );
+  const key = sort.key;
+  const [x, y] = [a, b].map((s) => (key === "tokens" ? s.tokens.total : s[key])) as [
+    number | null,
+    number | null,
+  ];
+  // What was not measured is last, whichever way they are sorted.
+  if (x === null || y === null) return x === y ? compareSessions(a, b) : x === null ? 1 : -1;
+  return sign * (y - x) || compareSessions(a, b);
 }
 
 /**
@@ -766,22 +774,15 @@ function TasksHeader({
                 ))}
               </SelectContent>
             </Select>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    data-testid="sort-direction"
-                    aria-label={words.sortDirection(desc)}
-                    onClick={() => onSort({ key: sort.key, dir: desc ? "asc" : "desc" })}
-                  />
-                }
-              >
-                <Arrow />
-              </TooltipTrigger>
-              <TooltipContent>{words.sortDirection(desc)}</TooltipContent>
-            </Tooltip>
+            <IconAction
+              label={words.sortDirection(desc)}
+              variant="outline"
+              size="icon-sm"
+              data-testid="sort-direction"
+              onClick={() => onSort({ key: sort.key, dir: desc ? "asc" : "desc" })}
+            >
+              <Arrow />
+            </IconAction>
           </div>
           <Segmented
             size="sm"
@@ -792,7 +793,18 @@ function TasksHeader({
             <SegmentedItem value="flat">{words.viewFlat}</SegmentedItem>
             <SegmentedItem value="tree">{words.viewTree}</SegmentedItem>
           </Segmented>
-          <RefreshButton busy={refreshing} onRefresh={onRefresh} />
+          {/* The glyph turns into the spinner in the same box, so nothing around it moves. */}
+          <IconAction
+            label={words.refresh}
+            size="icon-sm"
+            data-testid="task-refresh"
+            aria-busy={refreshing || undefined}
+            onClick={() => {
+              if (!refreshing) onRefresh();
+            }}
+          >
+            {refreshing ? <Spinner aria-label={words.refreshing} /> : <RefreshCwIcon />}
+          </IconAction>
           {usage?.canChange === true && (
             <PageHeaderMore>
               <Button size="sm" variant="outline" onClick={() => onCollect(!usage.collecting)}>
@@ -1074,6 +1086,9 @@ export function TaskManagerPage() {
   const appNames = new Map(
     tree.users.flatMap((u) => u.apps.map((a) => [a.pageId, a.workbenchName] as const)),
   );
+  const rows = (session: TaskSessionInfo) => (
+    <SessionRows key={session.sessionId} session={session} onRefresh={retry} appNames={appNames} />
+  );
   const idleTotal = tree.idleTotal ?? idle.length;
   const remainingIdleCount = Math.max(0, idleTotal - idle.length);
   const canCollapseIdle = idleLimit > DEFAULT_IDLE_LIMIT && idle.length > DEFAULT_IDLE_LIMIT;
@@ -1115,14 +1130,7 @@ export function TaskManagerPage() {
             <InsetGroup>
               <InsetGroupLabel>{words.runningCount(running.length)}</InsetGroupLabel>
               <SessionTable kind="running" sort={sort} onSort={handleSort}>
-                {running.map((session) => (
-                  <SessionRows
-                    key={session.sessionId}
-                    session={session}
-                    onRefresh={retry}
-                    appNames={appNames}
-                  />
-                ))}
+                {running.map(rows)}
               </SessionTable>
             </InsetGroup>
           )}
@@ -1131,14 +1139,7 @@ export function TaskManagerPage() {
               <FoldTrigger data-testid="idle-sessions">{words.idleCount(idleTotal)}</FoldTrigger>
               <FoldContent className="pt-2">
                 <SessionTable kind="idle" sort={sort} onSort={handleSort} footer={idleMore}>
-                  {idle.map((session) => (
-                    <SessionRows
-                      key={session.sessionId}
-                      session={session}
-                      onRefresh={retry}
-                      appNames={appNames}
-                    />
-                  ))}
+                  {idle.map(rows)}
                 </SessionTable>
               </FoldContent>
             </Fold>
@@ -1419,12 +1420,7 @@ function StopCell({ children }: { children?: ReactNode }) {
   return <TableCell className={cn("w-32 text-end", WIDE)}>{children}</TableCell>;
 }
 
-/**
- * A state as the kit's Status with its mark at the text's own scale (14px beside 12–14px words;
- * the kit's default 16px mark stood taller than the row's figures). In a table cell it is a
- * block (`flex`): as an inline box it sat on the cell's baseline, a pixel and a half above the
- * figures' centre line.
- */
+/** A state with its mark at the text's own scale; `flex` in a table cell, to sit on its centre line. */
 function StateMark({
   status,
   className,
@@ -1669,16 +1665,7 @@ function originWords(
   return app === undefined ? null : S.tasks.fromApp(app);
 }
 
-/**
- * One session's row and, while unfolded, its processes' rows.
- * - Clicking or focusing the row selects it. Only a click on one that waits for an approval also
- *   opens it, at the question.
- * - The open button after the title, Enter on the row, or 「打开会话」 in the context menu opens
- *   `/chat/<sessionId>` in this window; the menu also opens it in a new tab.
- * - Right-click, Shift+F10, the ContextMenu key or a long press opens the session's menu.
- * - A session with processes leads with a toggle (or Right / Left on the row) that folds them in
- *   and out.
- */
+/** One session's row and, while unfolded, its processes' rows. */
 function SessionRows({
   session,
   onRefresh,
@@ -1769,28 +1756,20 @@ function SessionRows({
                 title's own line. */}
             <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
               {hasProcesses ? (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        data-testid="toggle-session-processes"
-                        aria-expanded={open}
-                        aria-label={words.toggleProcesses}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          select(rowKey);
-                          toggleProcesses();
-                        }}
-                        className="text-muted-foreground"
-                      />
-                    }
-                  >
-                    <ChevronRightIcon className={cn("motion-chevron", open && "rotate-90")} />
-                  </TooltipTrigger>
-                  <TooltipContent>{words.toggleProcesses}</TooltipContent>
-                </Tooltip>
+                <IconAction
+                  label={words.toggleProcesses}
+                  size="icon-xs"
+                  data-testid="toggle-session-processes"
+                  aria-expanded={open}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    select(rowKey);
+                    toggleProcesses();
+                  }}
+                  className="text-muted-foreground"
+                >
+                  <ChevronRightIcon className={cn("motion-chevron", open && "rotate-90")} />
+                </IconAction>
               ) : (
                 <span aria-hidden className="size-6 shrink-0" />
               )}
@@ -1830,19 +1809,7 @@ function SessionRows({
           <StopCell>{stopProps !== null && <StopButton {...stopProps} />}</StopCell>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem hotkey="o" onClick={openSession}>
-            {words.openSession}
-          </ContextMenuItem>
-          <ContextMenuItem
-            hotkey="w"
-            onClick={() => {
-              if (typeof window !== "undefined") {
-                window.open(sessionPath, "_blank", "noopener,noreferrer");
-              }
-            }}
-          >
-            {words.openInNewTab}
-          </ContextMenuItem>
+          <OpenItems path={sessionPath} />
           {hasProcesses && (
             <ContextMenuItem hotkey="p" onClick={toggleProcesses}>
               {open ? words.collapseProcesses : words.expandProcesses}
@@ -1872,26 +1839,14 @@ function SessionRows({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
-      <AlertDialog open={confirmKill} onOpenChange={setConfirmKill}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{words.killSessionConfirmTitle(sessionTitle)}</AlertDialogTitle>
-            <AlertDialogDescription>{words.killSessionConfirmBody(working)}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{words.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                setConfirmKill(false);
-                handleKillSession();
-              }}
-            >
-              {words.killSessionConfirmAction}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmKill}
+        onOpenChange={setConfirmKill}
+        title={words.killSessionConfirmTitle(sessionTitle)}
+        body={words.killSessionConfirmBody(working)}
+        action={words.killSessionConfirmAction}
+        onConfirm={handleKillSession}
+      />
       {open &&
         session.processes.map((process) => (
           <ProcessRow
@@ -1997,12 +1952,7 @@ function formatProcessDisplay(
   return { label, code: process.name };
 }
 
-/**
- * One process under its session: what it is, its command (cut to one line, the whole of it a
- * hover away), and its figures in the session table's columns. A click or focus selects it; a
- * sub-agent's process opens that sub-agent's session only through its open button, Enter or its
- * menu; every process has a menu of signals and copies.
- */
+/** One process under its session, in the session table's columns, with a menu of signals and copies. */
 function ProcessRow({
   sessionId,
   process,
@@ -2022,12 +1972,7 @@ function ProcessRow({
   const display = formatProcessDisplay(process, words);
   const fullTitle =
     display.subtitle !== undefined ? `${display.code} — ${display.subtitle}` : display.code;
-  const subagentSessionId =
-    process.subagentSessionId !== undefined &&
-    process.subagentSessionId !== null &&
-    process.subagentSessionId.length > 0
-      ? process.subagentSessionId
-      : null;
+  const subagentSessionId = process.subagentSessionId || null;
   const subagentSessionPath =
     subagentSessionId !== null ? `/chat/${encodeURIComponent(subagentSessionId)}` : null;
   const openSubagentSession =
@@ -2074,11 +2019,8 @@ function ProcessRow({
           }}
         >
           <TableCell className="whitespace-normal">
-            {/* Wide, one line: what it is, its target or command, its pid. A target with no space
-                (a path) is cut in the middle, so its file name stays; a command is cut at its end,
-                as the kit's TraceTarget cuts one, so its program and first arguments stay. Stacked, the command takes a line of its own and
-                the pid drops under it: the command is what the row is for, so it is set at the
-                figures' 14px and the words around it at 12px. */}
+            {/* A target with no space (a path) is cut in the middle, so its file name stays; a
+                command at its end, so its program does. Stacked, it takes a line of its own. */}
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @4xl/page-frame:flex-nowrap">
               <span className="shrink-0 text-xs font-medium text-muted-foreground">
                 {display.label}
@@ -2136,19 +2078,7 @@ function ProcessRow({
         <ContextMenuContent>
           {subagentSessionPath !== null && (
             <>
-              <ContextMenuItem hotkey="o" onClick={() => openSubagentSession?.()}>
-                {words.openSession}
-              </ContextMenuItem>
-              <ContextMenuItem
-                hotkey="w"
-                onClick={() => {
-                  if (typeof window !== "undefined") {
-                    window.open(subagentSessionPath, "_blank", "noopener,noreferrer");
-                  }
-                }}
-              >
-                {words.openInNewTab}
-              </ContextMenuItem>
+              <OpenItems path={subagentSessionPath} />
               <ContextMenuSeparator />
             </>
           )}
@@ -2198,26 +2128,14 @@ function ProcessRow({
           )}
         </ContextMenuContent>
       </ContextMenu>
-      <AlertDialog open={confirmKill} onOpenChange={setConfirmKill}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{words.sigkillConfirmTitle(display.code)}</AlertDialogTitle>
-            <AlertDialogDescription>{words.sigkillConfirmBody}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{words.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                setConfirmKill(false);
-                sendSignal("SIGKILL");
-              }}
-            >
-              {words.sigkillConfirmAction}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmKill}
+        onOpenChange={setConfirmKill}
+        title={words.sigkillConfirmTitle(display.code)}
+        body={words.sigkillConfirmBody}
+        action={words.sigkillConfirmAction}
+        onConfirm={() => sendSignal("SIGKILL")}
+      />
     </>
   );
 }

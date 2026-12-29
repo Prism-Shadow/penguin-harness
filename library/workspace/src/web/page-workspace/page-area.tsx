@@ -11,7 +11,6 @@ import {
   useEscapeLeaves,
   usePaletteActions,
   type PaletteAction,
-  slotDomId,
   pageSessionId,
   useRunningAppRecords,
   usePageReloads,
@@ -30,7 +29,7 @@ import { timing, usePresence } from "../motion";
 import { HOLDING } from "./composer-hold";
 import { giveKeyboard } from "./give-keyboard";
 import { pageOnScreen, usePageSwitch } from "./page-switch";
-import { MAX_MOUNTED_SESSIONS, selectMountedPages, staysOpen } from "./session-mount-cap";
+import { selectMountedPages, staysOpen } from "./session-mount-cap";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
  * distinguish an explicit New chat from resuming the already-open draft. The page area renders for
@@ -122,21 +121,15 @@ export function PageArea({
   const { current, layout } = workspace;
   // Release any session's parked stream when its page leaves the open workspace layout (e.g.
   // page closed or project/account switched).
-  const openSessionIdsRef = useRef<Set<string>>(new Set());
+  const openSessions = useRef<string[]>([]);
   useEffect(() => {
-    const next = new Set<string>();
-    for (const page of layout.pages) {
-      if (page.kind === "session") {
-        const sid = pageSessionId(page);
-        if (sid) next.add(sid);
-      }
-    }
-    for (const prevSid of openSessionIdsRef.current) {
-      if (!next.has(prevSid)) {
-        evictParkedControllersForSession(prevSid);
-      }
-    }
-    openSessionIdsRef.current = next;
+    const next = layout.pages.flatMap((page) => {
+      const id = page.kind === "session" ? pageSessionId(page) : null;
+      return id ? [id] : [];
+    });
+    for (const id of openSessions.current)
+      if (!next.includes(id)) evictParkedControllersForSession(id);
+    openSessions.current = next;
   }, [layout.pages]);
   // A pointer landing inside a live frame transfers focus to its browsing context, so
   // its pointer event never reaches the wrapper in this document.
@@ -164,8 +157,6 @@ export function PageArea({
     workspace.exitFullScreen ? current : pageOnScreen(layout, current),
     location.pathname,
   );
-  // The full-page exit fades in with the full page and out when it ends; it keeps its last way
-  // out while it leaves.
   // The list of Projects could not be read: no page that works inside one can stand, so the shell
   // says it in their place. The address stays, and with the list the page opens as if it had been
   // there at once.
@@ -178,6 +169,8 @@ export function PageArea({
       mainRef.current?.focus({ preventScroll: true });
     wasUnread.current = unread !== null;
   }, [unread]);
+  // The full-page exit fades in with the full page and out when it ends; it keeps its last way
+  // out while it leaves.
   const ballBox = useRef<HTMLDivElement>(null);
   const exitFullScreen = workspace.exitFullScreen;
   const lastExit = useRef(exitFullScreen);
@@ -207,67 +200,27 @@ export function PageArea({
   );
   // A conversation left stays mounted while it stands in for one that loads (page-switch.ts), and
   // until the page arriving is settled, so that unmounting its transcript does not land in that
-  // page's frames; at rest only MAX_MOUNTED_SESSIONS are kept.
+  // page's frames; at rest one conversation is kept.
   const activeSessionId =
     current?.kind === "session"
       ? current.id
       : (visibleCandidates.find((p) => p.kind === "session" && layout.visible.includes(p.id))?.id ??
         null);
-  const [prevActiveSessionId, setPrevActiveSessionId] = useState<string | null>(activeSessionId);
-  const [lingeringSessionIds, setLingeringSessionIds] = useState<readonly string[]>([]);
-  if (prevActiveSessionId !== activeSessionId) {
-    const leaving = prevActiveSessionId;
-    setPrevActiveSessionId(activeSessionId);
-    const shouldAddLeaving =
-      leaving !== null &&
-      leaving !== activeSessionId &&
-      visibleCandidates.some((p) => p.kind === "session" && p.id === leaving);
-    const shouldRemoveActive =
-      activeSessionId !== null && lingeringSessionIds.includes(activeSessionId);
-    if (shouldAddLeaving || shouldRemoveActive) {
-      const next = lingeringSessionIds.filter((id) => id !== activeSessionId);
-      if (shouldAddLeaving && !next.includes(leaving)) next.push(leaving);
-      setLingeringSessionIds(next);
-    }
+  const [lastActive, setLastActive] = useState(activeSessionId);
+  const [lingering, setLingering] = useState<readonly string[]>([]);
+  if (lastActive !== activeSessionId) {
+    setLastActive(activeSessionId);
+    setLingering([...lingering, lastActive ?? ""].filter((id) => id && id !== activeSessionId));
   }
-  const lingeringCleanupsRef = useRef(new Map<string, () => void>());
   useEffect(() => {
-    const cleanups = lingeringCleanupsRef.current;
-    const activeSet = new Set(lingeringSessionIds);
-    for (const [id, cleanup] of [...cleanups]) {
-      if (!activeSet.has(id) || id === activeSessionId) {
-        cleanup();
-        cleanups.delete(id);
-      }
-    }
-    const wait = Number(timing("effects-default").duration) || 0;
-    for (const id of lingeringSessionIds) {
-      if (id === activeSessionId || cleanups.has(id)) continue;
-      const stop = onceLeft(
-        () => document.getElementById(slotDomId(id)),
-        wait,
-        () => {
-          cleanups.delete(id);
-          setLingeringSessionIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur));
-        },
-      );
-      cleanups.set(id, stop);
-    }
-  }, [lingeringSessionIds, activeSessionId]);
-  useEffect(
-    () => () => {
-      for (const stop of lingeringCleanupsRef.current.values()) stop();
-      lingeringCleanupsRef.current.clear();
-    },
-    [],
-  );
-  const pages = selectMountedPages(
-    visibleCandidates,
-    layout,
-    current?.id ?? null,
-    MAX_MOUNTED_SESSIONS,
-    lingeringSessionIds,
-  );
+    if (lingering.length === 0) return;
+    return onceLeft(
+      () => mainRef.current?.querySelector("[data-stands]") ?? null,
+      Number(timing("effects-default").duration) || 0,
+      () => setLingering([]),
+    );
+  }, [lingering]);
+  const pages = selectMountedPages(visibleCandidates, layout, current?.id ?? null, lingering);
   return (
     <main
       ref={mainRef}

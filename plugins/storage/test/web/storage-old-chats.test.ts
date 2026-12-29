@@ -11,8 +11,9 @@
  * - nothing can be deleted from the change of a filter until its list has landed, so the question
  *   never changes under the reader's eyes;
  * - a chat pinned in the sidebar says so, and the one press over the list leaves it out;
- * - while many go, the dialog counts them and can stop; whoever leaves is told all the same, and
- *   finds the count again on coming back.
+ * - while many go, the dialog counts them and can stop.
+ *
+ * What the server kept, and why, is storage-sessions-state.test.ts's.
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
@@ -184,37 +185,6 @@ describe("clean up old chats", () => {
     expect(deletes()).toEqual([{ sessionIds: ["s-1", "s-3"], until: AS_OF }]);
   });
 
-  it("says that a chat used since it was listed was kept", async () => {
-    await open([row(1), row(2), row(3)]);
-    usedAgain = ["s-2"];
-    await click(button(chats().selectShown(3)));
-    await click(footButton());
-    await click(inConfirm(chats().confirmDelete(3)));
-    await waitFor(() => notice() !== undefined);
-    expect(notice()).toBe(outcome({ deleted: 2, kept: 1 }));
-    expect(toasts).toEqual([]);
-  });
-
-  it("deletes nothing on a server that doesn't say when it read the list, and says so", async () => {
-    oldServer = true;
-    await open([row(1), row(2)]);
-    expect(document.body.textContent).toContain(chats().oldServer);
-    await click(button(chats().selectShown(2)));
-    expect(footButton().disabled || footButton().getAttribute("aria-disabled") === "true").toBe(
-      true,
-    );
-  });
-
-  it("says how many went and how many stayed when some could not be deleted", async () => {
-    await open([row(1), row(2), row(3)]);
-    stuck = ["s-3"];
-    await click(button(chats().selectShown(3)));
-    await click(footButton());
-    await click(inConfirm(chats().confirmDelete(3)));
-    await waitFor(() => notice() !== undefined);
-    expect(notice()).toBe(outcome({ deleted: 2, failed: 1 }));
-  });
-
   it("chooses all it shows in one press, and asks for the count above ten", async () => {
     await open([...Array.from({ length: 11 }, (_, i) => row(i + 1)), row(12, true)]);
     await click(button(chats().selectShown(11)));
@@ -295,24 +265,5 @@ describe("clean up old chats", () => {
     // The words stay until the next question, and no toast says them again.
     expect(notice()).toBeUndefined();
     expect(toasts).toEqual([]);
-  });
-
-  it("goes on for a reader who left, counts again on coming back, and tells the end", async () => {
-    const kept = new Map<string, unknown>();
-    await open(many, kept);
-    turns = [];
-    await deleteAll(30);
-    await answerOne();
-    await unmountAll();
-    await show(kept);
-    await waitFor(() => dialogs().length > 0);
-    expect(dialogs().at(-1)!.textContent).toContain(chats().deleting(10, 30));
-    await unmountAll();
-    await answerOne();
-    // The list read after the delete never lands; the message does not wait for it.
-    held = new Promise(() => {});
-    await answerOne();
-    await waitFor(() => toasts.length > 0);
-    expect(toasts).toEqual([["success", outcome({ deleted: 30 })]]);
   });
 });

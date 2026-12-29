@@ -1,13 +1,7 @@
 /**
- * The pieces the channels' credential sections are built from, in the kit's form parts: the
- * credential field (Field, FieldLabel, the control, FieldDescription, FieldError), the external
- * link, the stored-secret row (a horizontal Field with a Checkbox), and the text for a field's
- * validation code.
- *
- * The forms pattern: a field's rule is a description the reader sees before typing, never a
- * placeholder that goes at the first key; an error says what to type instead, once Save was
- * pressed. Required fields carry no mark (the control's own `required` tells assistive
- * technology); an optional one says so through the kit's `FieldLabel optional`.
+ * The pieces the channels' credential sections are built from: a typed credential, a secret with the
+ * row that clears the stored one, and the text for a field's validation code. A field's rule is a
+ * line the reader sees before typing; an error says what to type instead, once Save was pressed.
  */
 import type { ReactNode } from "react";
 import {
@@ -17,10 +11,12 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
+  Input,
   Link,
+  PasswordInput,
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
-import type { MessagingFormErrors } from "./channel-form";
+import type { MessagingChannelFacts, MessagingFormErrors } from "./channel-form";
 
 /** What a field's error code says; `required` is the field's own "what to put here". */
 export function errorText(
@@ -42,36 +38,102 @@ export function ExternalLink({ href, label }: { href: string; label: string }) {
   );
 }
 
-/**
- * One credential field: its label, the control, what to know before typing (the rule, or that a
- * blank keeps the stored value), and the error under it all.
- */
+/** A credential typed in the open (an App ID, a domain). */
 export function CredentialField({
+  id,
   label,
-  htmlFor,
-  hint,
   error,
-  optional = false,
-  children,
+  value,
+  placeholder,
+  readOnly,
+  onChange,
 }: {
+  id: string;
   label: string;
-  /** The control's id, which the label clicks through to. */
-  htmlFor: string;
-  hint?: string | undefined;
-  error?: string | undefined;
-  /** Left empty, the field takes a default: its label says (optional). */
-  optional?: boolean;
-  children: ReactNode;
+  error: string | undefined;
+  value: string;
+  placeholder: string;
+  readOnly: boolean;
+  onChange: (value: string) => void;
 }) {
   return (
     <Field data-invalid={error !== undefined || undefined}>
-      <FieldLabel htmlFor={htmlFor} optional={optional}>
-        {label}
-      </FieldLabel>
-      {children}
-      {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        disabled={readOnly}
+        required
+        aria-invalid={error !== undefined || undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="font-mono"
+        placeholder={placeholder}
+        autoComplete="off"
+      />
       <FieldError>{error}</FieldError>
     </Field>
+  );
+}
+
+/**
+ * A secret: the box starts empty, and with one stored a line says that blank keeps it, with the row
+ * that clears it under the box while nothing is typed.
+ */
+export function SecretField({
+  id,
+  clearId,
+  label,
+  keepHint,
+  clearLabel,
+  error,
+  value,
+  clearing,
+  facts,
+  readOnly,
+  onChange,
+  onClearing,
+}: {
+  id: string;
+  clearId: string;
+  label: string;
+  keepHint: string;
+  clearLabel: string;
+  error: string | undefined;
+  value: string;
+  clearing: boolean;
+  facts: MessagingChannelFacts;
+  readOnly: boolean;
+  onChange: (value: string) => void;
+  onClearing: (clearing: boolean) => void;
+}) {
+  return (
+    <>
+      <Field data-invalid={error !== undefined || undefined}>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <PasswordInput
+          id={id}
+          disabled={readOnly}
+          required={!facts.secretConfigured}
+          aria-invalid={error !== undefined || undefined}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          autoComplete="off"
+        />
+        {facts.secretConfigured && <FieldDescription>{keepHint}</FieldDescription>}
+        <FieldError>{error}</FieldError>
+      </Field>
+      {facts.secretMasked !== null && value === "" && (
+        <StoredSecretRow
+          id={clearId}
+          masked={facts.secretMasked}
+          clearLabel={clearLabel}
+          checked={clearing}
+          enabled={facts.enabled}
+          readOnly={readOnly}
+          onChange={onClearing}
+        />
+      )}
+    </>
   );
 }
 
@@ -89,7 +151,6 @@ export function StoredSecretRow({
   readOnly,
   onChange,
 }: {
-  /** The checkbox's id, which its label clicks through to. */
   id: string;
   masked: string;
   clearLabel: string;

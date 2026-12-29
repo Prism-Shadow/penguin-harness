@@ -1,26 +1,11 @@
 /**
- * The Storage page's two breakdowns (Settings › Storage):
+ * The Storage page's two breakdowns. By Project: largest first, each opening onto its Agents, with
+ * every bar on one scale, the largest Project's; an admin also gets one row for the Projects of other
+ * users, their number and size and never their names. By folder: the data root for an admin, each
+ * Project's folder for a member.
  *
- * - By Project: one row per Project — its name, a thin usage bar by category and its size —
- *   largest first, each opening onto its Agents in rows of the same shape and type, one step in
- *   and muted. The chevron of a row that opens sits in a gutter every row keeps, so all the names
- *   of a level start at one edge. On a phone the
- *   name and the size share the first line and the bar takes the second, so a name is never
- *   squeezed by the bar. Every bar in the
- *   section is drawn on one scale, the largest Project's, so the rows compare at a glance. An
- *   admin also gets one muted row for the Projects of other users: how many and their size,
- *   never their names, and nothing to open.
- * - By folder: the data root for an admin, each Project's folder for a member — the path in the
- *   code face on one line, cut in the middle so its last folder always shows (the whole path is in
- *   the DOM and its title, and a copy button takes it), a copy button, the size, and in
- *   the desktop shell's own window a button that shows the folder in the file manager. An admin
- *   also gets a row that opens onto the data root's top-level entries that are not Projects,
- *   largest first.
- *
- * Until a first measurement has ended the server knows the Projects and not their sizes. Each row
- * then stands in its place with quiet bars for its name, its bar and its size: the order comes with
- * the sizes, so a name shown sooner would jump. With no size on its way (`waiting` is off: a read or
- * the measurement failed) the names and paths stand there without one, in rows of the same height.
+ * Until a first measurement has ended each row stands in its place with quiet bars: the order comes
+ * with the sizes. With no size on its way (`waiting` is off) the names stand there without one.
  */
 import type { ReactNode } from "react";
 import {

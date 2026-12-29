@@ -1,24 +1,7 @@
 /**
- * Which icon an App Center entry wears, on every surface that draws one through `TileIcon` (the
- * App Center's cards and folders, the sidebar's app rows, the new-folder dialog's list): our own
- * drawings, by app id, through the kit's `AppIcon`.
- *
- * An entry is named by its app id (`appIdOf`), as main names it: a session tool by its dock
- * panel's kind (the Terminal card, `session-tools-terminal`, is `terminal`), a system app by its
- * page key, an installed workbench by `<plugin>/<workbench id>`, the plugin being the short name
- * that installed it. The kit holds the drawings and knows which ids have one. Only system apps,
- * session tools and plugins' workbenches are looked up: a workbench an Agent wrote is its own
- * app, whatever its id (`TileIcon`).
- *
- * What an entry the drawings do not cover wears, first that applies (main's order, with the
- * manifest's Lucide icon that this branch added):
- * - a third party's full-colour icon (`colorIcon`), filling the tile;
- * - its manifest's Lucide icon (`lucide`, an id Lucide has), in white on a saturated tile: the hue
- *   it names, else one its id picks by a stable hash (main's `markTileOf`, web's `markHueOf`), so
- *   neighbours usually differ;
- * - its monochrome SVG icon (`icon` with `tint`), the same way;
- * - for a system page a server module contributes, its registry glyph, the same way;
- * - else the default app icon. Never a letter.
+ * Which icon an App Center entry wears. Ours have a drawing of their own, by app id (the kit's
+ * `AppIcon`). For any other, the first there is of: its colour icon; its manifest's Lucide icon, its
+ * monochrome SVG or a system page's registry glyph, in white on a tile of its hue; the default icon.
  */
 import {
   Suspense,

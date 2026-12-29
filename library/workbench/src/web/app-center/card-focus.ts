@@ -1,17 +1,9 @@
 /**
- * Where the focus goes when the card that had it leaves the page: an app hidden, moved into a group
- * or out of one, a group ungrouped. Left to the browser it would fall to the top of the page, and
- * the next key would start from there.
- *
- * What an action does to a card is told before it (`follow`), with the cards that may take the
- * focus, first choice first. The focus moves once that card is gone: on the page's own update, or,
- * when the action was in a menu or a dialog, as that has faded out (`finalFocus`). Whoever has the
- * focus by then keeps it: another card a person has gone to, or the dialog that a menu's entry
- * opened. An Undo is an action like the others: when it takes away the card that has the focus, the
- * focus goes to what it brought back (`back`).
- *
- * All of it is for the keyboard. With the mouse in hand nothing has the focus after it: a Space
- * would open the card, and a letter typed then searches.
+ * Where the focus goes when the card that had it leaves the page: an app hidden or moved, a group
+ * ungrouped. An action tells before it which cards may take the focus (`follow`), or after an Undo
+ * what it brought back (`back`). The focus moves once the card is gone, or as the menu or dialog the
+ * action was in has faded out (`finalFocus`), unless somebody has it by then. With the mouse in hand
+ * nothing takes it: a Space would open the card.
  */
 import { mouseInHand } from "@prismshadow/penguin-kit";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";

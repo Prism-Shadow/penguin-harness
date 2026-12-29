@@ -1,5 +1,3 @@
-/** Whether a page is laid out behind the one that still stands, for those who wait with it. */
-
 let waiting = false;
 const listeners = new Set<() => void>();
 /** Told by the change of page itself (page-workspace/page-switch.ts), and by nothing else. */

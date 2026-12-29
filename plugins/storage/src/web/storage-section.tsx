@@ -2,21 +2,9 @@
  * Settings › Storage & backup, the storage plugin's part: what the data takes, and making room. A
  * member sees the Projects they can open; an admin (the answer carries `server`) the whole data root.
  *
- * - The space used in a large figure, beside it when it was measured (the exact time in its tooltip)
- *   — or, while a measurement runs, a spinner and "Measuring…" with the numbers before it left in
- *   place — and Measure again; under them the kit's UsageBar, a colour of its own for each kind of
- *   data, with its legend of sizes. Why the last measurement failed, when it did, is one muted line.
- *   Until a first measurement has ended the card stands at the height it will have, with quiet bars
- *   where the numbers go, so nothing under it moves when the numbers arrive.
- * - Free up space: caches and temporary files, the chats, and the archived chats, with what the
- *   first two can give back in room kept for it. Each opens a page of its own: the reviews of
- *   settings-page.ts, and the app's own archived chats.
- *
- * What each Project and folder takes is the plugin's second part (StorageByProject below), which the
- * page puts further down.
- *
- * The usage and its polling live in storage-state.ts; this renders it. The last usage and what was
- * opened on the page are kept while the reader is elsewhere (storage-kept.ts).
+ * The numbers from before stay while a measurement runs, and the card has its height before the first
+ * has ended, so nothing under it moves when they arrive. The usage and its polling are in
+ * storage-state.ts; what the page holds while the reader is elsewhere in storage-kept.ts.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -59,7 +47,6 @@ import { categorySegments, formatSize } from "./storage-format";
 import { useSharedUsageStore, useUsageStore } from "./storage-kept";
 import type { StorageState } from "./storage-state";
 import { S } from "./strings";
-import { useSwapFade } from "./swap-fade";
 
 /** The reviews: their pages' names in the address, and their rows' anchors. */
 export type StorageReview = "temporary-files" | "old-chats" | "all-chats";
@@ -96,11 +83,10 @@ export function StorageSection({ openPage, openSubPage, kept }: SettingsPageProp
     if (settled) void store.getState().loadFreeable();
   }, [store, usage, settled]);
 
-  // DESIGN.md §Motion, presence: the card fades in where the failure of its first read was. One box
-  // holds both, so it stays.
+  // The card fades in where the failure of its first read was.
   const view = useRef<HTMLDivElement>(null);
   const failed = usage === null && state.loadError !== null;
-  useSwapFade([view], failed);
+  useSwapAnimation(view, failed);
   const problem = problemOf(state);
 
   return (
@@ -320,13 +306,9 @@ function LoadFailure({ reason, onRetry }: { reason: string; onRetry: () => void 
 }
 
 /**
- * The space used, when it was measured, Measure again, and the bar by category. The page's title is
- * its heading; the group is named for a screen reader.
- *
- * It keeps its height as the numbers come. The card's width alone says what shares a line: under
- * 36rem the status has its own, under 22rem the button too, however wide the figure is. The legend
- * names every category from the start, those without a byte too, and each has room for the widest
- * size: the numbers come into their places.
+ * The space used, when it was measured, Measure again, and the bar by category. The card's width
+ * alone says what shares a line, and the legend names every category from the start, so the numbers
+ * come into their places.
  */
 function UsageOverview({
   usage,
