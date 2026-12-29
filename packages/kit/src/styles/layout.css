@@ -14,6 +14,7 @@
 @source inline("@container/card-header");
 @source inline("@container/entity-card");
 @source inline("@container/field-group");
+@source inline("@container/find-row");
 @source inline("@container/list-detail");
 @source inline("@container/stat");
 @source inline("@container/toast");
@@ -159,6 +160,7 @@
 @source inline("[contain-intrinsic-size:auto_10rem]");
 @source inline("[content-visibility:auto]");
 @source inline("[overflow-clip-margin:--spacing(0.5)]");
+@source inline("[scrollbar-gutter:stable]");
 @source inline("absolute");
 @source inline("after:-inset-2");
 @source inline("after:-inset-x-3");
@@ -240,9 +242,11 @@
 @source inline("border-2");
 @source inline("border-[1.5px]");
 @source inline("border-b");
+@source inline("border-border");
 @source inline("border-collapse");
 @source inline("border-dashed");
 @source inline("border-foreground/20");
+@source inline("border-l");
 @source inline("border-primary");
 @source inline("border-transparent");
 @source inline("border-x");
@@ -340,6 +344,7 @@
 @source inline("data-fresh:[content-visibility:visible]");
 @source inline("data-hidden:hidden");
 @source inline("data-horizontal:flex-col");
+@source inline("data-horizontal:h-full");
 @source inline("data-horizontal:h-px");
 @source inline("data-horizontal:mx-px");
 @source inline("data-horizontal:w-auto");
@@ -354,9 +359,13 @@
 @source inline("data-starting-style:opacity-0");
 @source inline("data-vertical:flex-col");
 @source inline("data-vertical:h-auto");
+@source inline("data-vertical:h-full");
 @source inline("data-vertical:items-stretch");
 @source inline("data-vertical:my-px");
 @source inline("data-vertical:self-stretch");
+@source inline("data-vertical:touch-pan-x");
+@source inline("data-vertical:w-auto");
+@source inline("data-vertical:w-full");
 @source inline("data-vertical:w-px");
 @source inline("data-wrap:whitespace-pre-wrap");
 @source inline("data-wrap:wrap-anywhere");
@@ -366,10 +375,12 @@
 @source inline("disabled:pointer-events-none");
 @source inline("duration-(--duration-enter)");
 @source inline("duration-(--duration-spring-effects-default)");
+@source inline("duration-(--duration-spring-effects-fast)");
 @source inline("duration-(--duration-spring-spatial-default)");
 @source inline("duration-(--duration-state)");
 @source inline("ease-(--ease-out)");
 @source inline("ease-(--ease-spring-effects-default)");
+@source inline("ease-(--ease-spring-effects-fast)");
 @source inline("ease-(--ease-spring-spatial-default)");
 @source inline("empty:hidden");
 @source inline("end-0");
@@ -403,6 +414,7 @@
 @source inline("focus-visible:ring-offset-2");
 @source inline("focus-visible:ring-offset-background");
 @source inline("focus-visible:ring-ring");
+@source inline("focus-visible:ring-ring/50");
 @source inline("focus-visible:z-10");
 @source inline("focus-visible:z-20");
 @source inline("focus:z-10");
@@ -412,6 +424,7 @@
 @source inline("font-normal");
 @source inline("font-sans");
 @source inline("font-semibold");
+@source inline("gap-0.5");
 @source inline("gap-1");
 @source inline("gap-1.5");
 @source inline("gap-2");
@@ -564,6 +577,7 @@
 @source inline("last:mt-0");
 @source inline("leading-none");
 @source inline("leading-normal");
+@source inline("leading-relaxed");
 @source inline("leading-snug");
 @source inline("left-0");
 @source inline("left-1/2");
@@ -665,6 +679,7 @@
 @source inline("p-0");
 @source inline("p-1");
 @source inline("p-2");
+@source inline("p-3");
 @source inline("p-4");
 @source inline("p-6");
 @source inline("pb-1.5");
@@ -689,12 +704,15 @@
 @source inline("pointer-events-none");
 @source inline("ps-(--search-input-start)");
 @source inline("ps-3");
+@source inline("ps-6");
+@source inline("ps-9");
 @source inline("pt-3");
 @source inline("px-(--cell-size)");
 @source inline("px-0.5");
 @source inline("px-1");
 @source inline("px-1.5");
 @source inline("px-2");
+@source inline("px-2.5");
 @source inline("px-3");
 @source inline("px-3.5");
 @source inline("px-4");
@@ -820,6 +838,7 @@
 @source inline("top-1/3");
 @source inline("top-2");
 @source inline("touch-none");
+@source inline("touch-pan-y");
 @source inline("tracking-normal");
 @source inline("transition-[color,background-color,border-color,box-shadow]");
 @source inline("transition-[scale,opacity]");
@@ -842,6 +861,7 @@
 @source inline("w-2");
 @source inline("w-2.5");
 @source inline("w-4");
+@source inline("w-56");
 @source inline("w-6.5");
 @source inline("w-80");
 @source inline("w-[calc(100%-var(--sidebar-row-end))]");
