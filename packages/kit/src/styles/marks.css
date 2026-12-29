@@ -1,0 +1,10 @@
+.style-penguin {
+  .pk-agent-avatar {
+    @apply rounded-[20%] after:rounded-[inherit];
+  }
+
+  .pk-agent-avatar > .pk-avatar-image,
+  .pk-agent-avatar > .pk-avatar-fallback {
+    @apply rounded-[inherit];
+  }
+}
