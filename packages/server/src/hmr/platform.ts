@@ -442,7 +442,8 @@ async function listProjectPlugins(resources: PlatformResources, tree: ModuleTree
   const requiredSet = new Set(required);
   const machineId = new MachinesRepo(caps.db).ownId();
   const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
-  if (tree !== null) {
+  // Recovery can start after the previous tree has already released its repositories.
+  if (tree?.has("PluginModuleRequestsRepo")) {
     const ledger = tree.api<PluginModuleRequests>(
       "PluginModuleRequestsRepo",
       "PluginModuleRequests",
