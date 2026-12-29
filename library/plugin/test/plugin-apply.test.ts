@@ -185,10 +185,12 @@ describe("loadPluginHost", () => {
       const heldReq = first.allEntries().get("@acme/req");
       const heldOpt = first.allEntries().get("@acme/opt");
       resources.register(PLUGINS_RESOURCE_ID, first);
-      const second = await loadRootPluginHost(resources, root, ["@acme/opt"], null, {
-        required: ["@acme/req"],
+      const second = await loadRootPluginHost(resources, root, ["@acme/req"], null, {
+        required: ["@acme/opt"],
       });
-      expect(second.allEntries().get("@acme/req")?.modules).toBe(heldReq?.modules);
+      expect(second.entries().get("@acme/req")).toBe(heldReq);
+      expect(second.entries().has("@acme/opt")).toBe(false);
+      expect([...first.entries().keys()]).toEqual(["@acme/opt"]);
       expect(second.allEntries().get("@acme/opt")).toBe(heldOpt);
     } finally {
       await rm(root, { recursive: true, force: true });

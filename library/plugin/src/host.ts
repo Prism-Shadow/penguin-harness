@@ -36,11 +36,9 @@ export interface LoadedPlugin {
   replaces: ModuleDef[];
   /** The interfaces and types the package's `ifaces.json` carries; absent for a module built in code. */
   ifaces?: IfaceTable;
-  /** Policy flag: required platform library plugin (strict boot, no replacements, hidden from optional Plugins UI). */
-  required?: true;
 }
 
-/** One host per server process; load order is the order the modules join the tree. */
+/** One host per platform generation; load order is the order the modules join the tree. */
 export class PluginHost {
   private readonly plugins: LoadedPlugin[] = [];
   /** specifier → why a listed plugin is not here; what a surface reports beside its row. */
@@ -48,10 +46,13 @@ export class PluginHost {
   /** specifier → a loaded plugin the generation holding this host could not fully run. */
   private unmet = new Map<string, UnsatisfiedPlugin>();
 
+  // Required status belongs to this generation, not to an entry reused by the next one.
+  constructor(private readonly required: ReadonlySet<string> = new Set()) {}
+
   /** Registers a plugin; a module name already taken within the same policy group is refused. */
   use(plugin: LoadedPlugin): void {
-    const isReq = plugin.required === true;
-    const sameGroup = this.plugins.filter((p) => (p.required === true) === isReq);
+    const isReq = this.required.has(plugin.specifier);
+    const sameGroup = this.plugins.filter((p) => this.required.has(p.specifier) === isReq);
     const taken = new Set(sameGroup.flatMap((p) => p.modules).map((m) => m.manifest.name));
     for (const m of plugin.modules) {
       if (taken.has(m.manifest.name)) {
@@ -78,7 +79,7 @@ export class PluginHost {
 
   /** Required platform library modules, in load order. */
   requiredModules(): readonly ModuleDef[] {
-    return this.plugins.filter((e) => e.required === true).flatMap((e) => e.modules);
+    return this.plugins.filter((e) => this.required.has(e.specifier)).flatMap((e) => e.modules);
   }
 
   /** The nodes plugins stand in for, by name — what the platform builds instead of its own. */
@@ -105,11 +106,13 @@ export class PluginHost {
 
   /** Optional/operator-loaded plugins, by specifier — what Plugins UI and contribution routes read. */
   entries(): ReadonlyMap<string, LoadedPlugin> {
-    return new Map(this.plugins.filter((e) => e.required !== true).map((e) => [e.specifier, e]));
+    const entries = this.allEntries();
+    for (const name of this.required) entries.delete(name);
+    return entries;
   }
 
   /** Every loaded plugin (required and optional), by specifier — the shared cross-generation reuse map. */
-  allEntries(): ReadonlyMap<string, LoadedPlugin> {
+  allEntries(): Map<string, LoadedPlugin> {
     return new Map(this.plugins.map((e) => [e.specifier, e]));
   }
 

@@ -913,7 +913,7 @@ export async function loadPluginHost(
  * Loads required platform library plugins and optional active plugins into ONE unified
  * `PluginHost` strictly from `<root>/plugins/node_modules/`, sharing one cross-generation `reuse`
  * map from `resources`. Required and optional plugins differ by policy only: required plugins
- * fail closed on any load error, may not declare `replaces`, and are marked `required: true`.
+ * fail closed on any load error and may not declare `replaces`.
  */
 export async function loadRootPluginHost(
   resources: Resources,
@@ -925,8 +925,9 @@ export async function loadRootPluginHost(
   const reuse = reuseMapFrom(resources);
   const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
   const rootBase = rootPluginBase(root);
-  const host = new PluginHost();
   const required = options.required ?? [];
+  const requiredSet = new Set(required);
+  const host = new PluginHost(requiredSet);
   if (required.length > 0) {
     const requiredResult = await loadPluginSpecifiers(required, [rootBase], {
       dependencies: options.dependencies,
@@ -946,11 +947,9 @@ export async function loadRootPluginHost(
           `App plugin '${entry.specifier}' must provide modules directly, not replacements`,
         );
       }
-      const reqEntry: LoadedPlugin = entry.required === true ? entry : { ...entry, required: true };
-      host.use(reqEntry);
+      host.use(entry);
     }
   }
-  const requiredSet = new Set(required);
   const optionalSpecifiers = specifiers.filter((s) => !requiredSet.has(s));
   const optionalResult = await loadPluginSpecifiers(optionalSpecifiers, [rootBase], {
     assetsDir: pushedAssets,
@@ -962,16 +961,9 @@ export async function loadRootPluginHost(
 
 function populatePluginHost(host: PluginHost, result: PluginLoadResult): PluginHost {
   for (const entry of result.loaded) {
-    // Strip any carried `required` policy flag when reusing an entry on the optional path,
-    // while keeping object identity when already optional.
-    let optionalEntry = entry;
-    if (entry.required === true) {
-      const { required: _drop, ...rest } = entry;
-      optionalEntry = rest;
-    }
     // A module name clash is a LOAD failure, isolated per entry like an import failure.
     try {
-      host.use(optionalEntry);
+      host.use(entry);
     } catch (err) {
       result.failed.set(entry.specifier, err instanceof Error ? err.message : String(err));
     }
