@@ -14,6 +14,7 @@ import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { Authenticator } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { HttpModule } from "../src/http/app.js";
 import { WebModule } from "../src/http/routes/contributions.js";
@@ -23,7 +24,15 @@ import {
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 
 const TOKEN = "good-token";
-const USER = { userId: "u1", isAdmin: false };
+const USER: UserRow = {
+  userId: "u1",
+  isAdmin: false,
+  passwordHash: "",
+  passwordIsInitial: false,
+  displayName: null,
+  avatar: null,
+  createdAt: "",
+};
 
 interface Group {
   id: string;
@@ -52,16 +61,25 @@ function assemble(groups: Group[]): {
   const http = wire(HttpModule, {
     config: { trustProxy: false },
     log: sinkLog(() => {}),
-    auth: {
-      sessionTtlMs: 1000,
-      authenticateApiToken: (token: string) => {
-        authentications += 1;
-        return token === TOKEN ? { user: USER, via: "token" } : null;
+    authenticator: {
+      verifyRequest({ bearer, apiTokenOnly, cookies }) {
+        let via: "token" | "remote";
+        if (bearer != null) {
+          authentications += 1;
+          if (bearer !== TOKEN) return null;
+          via = "token";
+        } else {
+          if (apiTokenOnly || !cookies?.some(({ token }) => token === "remote-cookie")) return null;
+          via = "remote";
+        }
+        return {
+          user: USER,
+          via,
+          context: { principalId: USER.userId, isAdmin: false, amr: [via] },
+        };
       },
-      authenticateWithMeta: (token: string) =>
-        token === "remote-cookie" ? { user: USER, via: "remote", renewed: false } : null,
-      sessionIsLive: (token: string) => token === "remote-cookie",
-    },
+    } satisfies Pick<Authenticator, "verifyRequest">,
+    users: { findById: (id: string) => (id === USER.userId ? USER : null) },
     errors: { record: () => {} },
     settings: {
       getAttachmentLimitsMb: () => ({
