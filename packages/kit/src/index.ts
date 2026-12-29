@@ -8,6 +8,7 @@ export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highligh
 export { spring, type SpringPreset } from "./lib/spring"
 export { KIND_COLORS, kindColorOf, kindColorsOf, kindPaint, type KindColor } from "./lib/kind-color"
 export { agentColorOf } from "./lib/agent-mascot"
+export { formatTokenCount } from "./lib/format"
 export { fitPromptInputDetails } from "./lib/prompt-input-layout"
 export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"
 export { moveFocusInGrid } from "./lib/grid-focus"

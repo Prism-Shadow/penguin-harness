@@ -100,6 +100,10 @@ const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
     "library/messaging/src/web/messaging-binding-editor.tsx",
     "the first connection's button in the remote control panel and dialog, which register the whole form themselves",
   ],
+  [
+    "library/model/src/web/models/model-dialog-confirms.tsx",
+    "the model dialog's question before a save; the dialog registers the form",
+  ],
 ];
 
 const TYPED = new Set(["Input", "Textarea", "PasswordInput", "TagInput"]);
