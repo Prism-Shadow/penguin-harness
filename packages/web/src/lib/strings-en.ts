@@ -1941,6 +1941,14 @@ export const en: Strings = {
     dismiss: "Dismiss",
     /** The cost center's wording: nothing is being updated there, the errors are simply read. */
     markRead: "Mark as read",
+    // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
+
+    /** The notice line on the trails whose objects are updated in place (Agents, Plugins). */
+    agentsOutdated: (n: number): string =>
+      n === 1
+        ? "1 Agent has a new default configuration"
+        : `${n} Agents have a new default configuration`,
+    agentsUpdate: "Update",
 
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
@@ -1951,7 +1959,10 @@ export const en: Strings = {
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "This will touch:",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
-    agentsConfirmTitle: (n: number): string => `Update the kernel of ${n} agent(s)`,
+    agentsConfirmTitle: (n: number): string =>
+      n === 1
+        ? "Update the default configuration of 1 Agent"
+        : `Update the default configuration of ${n} Agents`,
     /** Bulk plugin update confirmation. Same warning as the per-plugin confirm, with no single subject. */
     pluginsConfirmTitle: (n: number): string => `Update ${n} plugin(s)`,
     pluginsConfirmBody:
@@ -2427,25 +2438,26 @@ export const en: Strings = {
     takesEffectSuffix:
       " — new conversations pick it up right away, running ones after their next compaction",
     listTitle: "Agents",
-    searchPlaceholder: "Search agents: id / name / description",
-    searchEmpty: "No agent matches that.",
-    groupByLabel: "Group agents by",
+    searchPlaceholder: "Search Agents",
+    searchEmpty: "No Agent matches that.",
+    groupByLabel: "Group Agents by",
     groupBy: { author: "Group by author", none: "No grouping" },
     authorGroups: {
       user: "Created by users",
-      agent: "Created by agents",
+      agent: "Created by Agents",
       company: "Created in company mode",
     },
-    agentCount: (n: number): string => (n === 1 ? "1 agent" : `${n} agents`),
+    agentCount: (n: number): string => (n === 1 ? "1 Agent" : `${n} Agents`),
     authorLabel: "Author",
     authors: { user: "User", agent: "Agent", company: "Company mode" },
     authorInfo:
       "How this agent came to be: created by a user, created by an agent in a conversation, or created in company mode. The Agents list can be grouped by it.",
     create: "Create agent",
-    createTitle: "Create agent",
-    id: "Agent id",
+    createTitle: "Create Agent",
+    id: "Agent ID",
     idHint:
-      "2–64 chars: starts with a lowercase letter; lowercase letters, digits and underscores only; cannot be changed later",
+      "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
+    nameRequired: "Enter a name for the Agent.",
     /** The id field's generation clause: the create dialog's name field is labelled Name, not display name. */
     idGenerateHint: "; you can also generate one from the name",
     nameHint: "Leave empty to use the agent id as the name",
@@ -2453,34 +2465,31 @@ export const en: Strings = {
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
     createPluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} selected`,
-    createPluginsHint:
-      "Installed on the agent when it is created (skills, hook packages, MCP servers and workbenches); add or remove them later under Plugins in its settings.",
+    createPluginsHint: "Installed with the Agent; change them later in its Plugins tab.",
     createPluginsEmpty: "The plugin library has nothing to install.",
     createLocation: "Location",
-    createLocationHere: "This server",
+    createLocationHere: "This machine",
     createLocationInfo:
-      "Which server the new agent is created on. An agent created on a machine belongs to that machine: its plugins come from that machine's library, and its settings, chats and deletion all happen there.",
+      "An Agent created on a machine belongs to it: its plugins, settings and chats all live there.",
     createStdioQuestion: (agent: string): string => `Create ${agent}?`,
     /** The directory-skills picker's trigger (the field's own label is createDirSkills). */
     createSkillsPlaceholder: "No skills selected",
     createSkillsPicked: (n: number): string => `${n} skill${n === 1 ? "" : "s"} selected`,
     createDirSkills: "Import Skills from a project directory",
     createDirSkillsPick: "No directory selected",
-    createDirSkillsHint:
-      "Pick a project directory to read the Skills under its .agents/skills and .claude/skills",
+    createDirSkillsHint: "Reads the Skills under its .agents/skills and .claude/skills",
     createDirSkillsEmpty: "This directory carries no installable Skills",
     createDirSkillsFound: (n: number): string =>
       `${n} skill${n === 1 ? "" : "s"} found in this directory`,
     createDirSkillsClear: "Don't import from a directory",
-    createFromFileHint: "Creating an agent from an exported file?",
-    aiCreateTitle: "Create an agent with AI",
-    aiCreateIntro:
-      "Describe what the agent does, for whom, and what it produces; the agent doing the work uses the agent-initialization skill to create it in the current Project.",
-    aiCreatePlaceholder: "e.g. Create an agent that turns my meeting recordings into to-do lists…",
+    createFromFileHint: "Creating an Agent from an exported file?",
+    aiCreateTitle: "Create an Agent with AI",
+    aiCreateIntro: "Describe what the Agent does, for whom, and what it produces.",
+    aiCreatePlaceholder: "e.g. Create an Agent that turns my meeting recordings into to-do lists…",
     aiExamples: [
       {
         key: "jotting",
-        label: "Jotting agent",
+        label: "Jotting Agent",
         description: "Fragments of thought filed into a Markdown file system",
         prompt:
           "Create a jotting agent: I will keep sending it fragments of thoughts and half-sentences, and it organizes them into a Markdown file system in the Workspace (one file per topic, an index file it maintains, duplicates merged, a timeline kept), replying after each message with where it filed the content.",
@@ -2494,22 +2503,22 @@ export const en: Strings = {
       },
       {
         key: "rag",
-        label: "Document RAG agent",
+        label: "Document RAG Agent",
         description: "Indexes docs/ first, then answers with citations",
         prompt:
           "Create a document Q&A agent: I will put material into the Workspace's docs/ directory; it first builds an index (a summary per file and section), cites the specific file and passage in every answer, and says plainly that it does not know when the material gives no basis for an answer.",
       },
       {
         key: "research",
-        label: "Deep research report agent",
+        label: "Deep research report Agent",
         description: "Outline, multi-round search, cross-checked, a cited report",
         prompt:
           "Create a deep research report agent: given a topic, it first drafts a research outline, then searches and reads sources over several rounds and cross-checks the facts, and finally writes a Markdown report in the Workspace with a table of contents, citations and appendices.",
       },
       {
         key: "report-writer",
-        label: "Report-writing agent",
-        description: "Structured reports from loose material; id report-writer",
+        label: "Report-writing Agent",
+        description: "Structured reports from loose material; ID report-writer",
         prompt:
           "Create a report-writing agent with the agent id report-writer: it turns loose material into structured business or technical reports (summary, background, analysis, conclusions and recommendations), produces Markdown files, and attaches a writing checklist.",
       },
@@ -2522,8 +2531,8 @@ export const en: Strings = {
       "- Do not touch any other agent; run the skill's validation when done.",
       "Finish by telling me the new agent's id, the skills you installed, and how to start a conversation with it (the New chat button on its card on the Agents page).",
     ].join("\n"),
-    firstAgentTitle: "No agent of your own yet",
-    firstAgentDesc: "Describe the agent you want and let AI create it — or set one up manually.",
+    firstAgentTitle: "No Agent of your own yet",
+    firstAgentDesc: "Describe the Agent you want and let AI create it — or set one up manually.",
     sessionCount: (n: number): string => `${n} session${n === 1 ? "" : "s"}`,
     toolCount: (n: number): string => `${n} tool${n === 1 ? "" : "s"}`,
     vaultKeyCount: (n: number): string => `${n} vault key${n === 1 ? "" : "s"}`,
@@ -2534,12 +2543,12 @@ export const en: Strings = {
     settings: "Agent settings",
     backToList: "Back to Agents",
     tabOverview: "Overview",
-    tabPrompt: "System Prompt",
+    tabPrompt: "Instructions",
     tabMemory: "Memory",
     tabRuntime: "Runtime",
     tabTools: "Tools",
     tabPlugins: "Plugins",
-    tabVault: "Vault",
+    tabVault: "Keys",
     tabSchedules: "Schedules",
     tabApi: "API",
     stateDir: "State path",
@@ -2716,12 +2725,27 @@ export const en: Strings = {
       `The ${plugin} plugin installed it; reinstall it under Plugins in this agent's settings.`,
     defaultValue: "(default)",
     onMachineHint: (machine: string) =>
-      `This agent lives on ${machine}: its settings, chats and deletion all happen on that machine, apart from this server's agents of the same id.`,
+      `This Agent lives on ${machine}: its settings, chats and deletion all happen on that machine, apart from this server's Agents of the same ID.`,
     usageThisServerOnly: "The usage center counts this server's agents only",
-    readingMachineAgents: (machine: string): string => `Reading the agents on ${machine}…`,
+    readingMachineAgents: (machine: string): string => `Reading the Agents on ${machine}…`,
     deleteConfirmOnMachine: (name: string, machine: string): string =>
-      `Delete agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
-    deleteAgent: "Delete agent",
+      `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
+    deleteAgent: "Delete Agent",
+    home: {
+      edit: "Edit profile",
+      replace: "Choose file…",
+    },
+    /** A list row's menu of its other actions (settings, usage, export, delete). */
+    actionsFor: (name: string) => `More actions for ${name}`,
+    newAgent: "New Agent",
+    ways: {
+      ai: "Have AI create it",
+      aiHint: "Say what it is for, and AI writes it",
+      manual: "Fill it in yourself",
+      manualHint: "Name, description and plugins",
+      import: "Import an Agent",
+      importHint: "From a file, Claude Code, Codex or others",
+    },
     builtinUndeletable: "Built-in agents cannot be deleted",
     systemName: "System",
     systemDescription: "Owns the Models, Plugins, Machines and Cost Center apps.",
@@ -2736,17 +2760,17 @@ export const en: Strings = {
     pluginCountUnknown: "Plugin count unavailable from this server",
     systemAppCount: (n: number) => `${n} ${n === 1 ? "system app" : "system apps"}`,
     systemIdHeld: (name: string): string =>
-      `Agent "${name}" holds the id reserved for the system agent. Export it, import it under another id, then delete it; the system agent is added the next time the agents load.`,
+      `Agent "${name}" holds the ID reserved for the system Agent. Export it, import it under another ID, then delete it; the system Agent is added the next time the Agents load.`,
     employeesSection: "Company employees",
     employeesSectionInfo:
-      "These agents are employees of an organization and work in company mode. You can still chat with them and change their settings here; one can be deleted only after it leaves its organization in company mode.",
+      "These Agents are employees of an organization and work in company mode. You can still chat with them and change their settings here; one can be deleted only after it leaves its organization in company mode.",
     employmentLine: (orgName: string, title: string): string => `${orgName} · ${title}`,
     employedUndeletable: (employments: ReadonlyArray<{ orgName: string; title: string }>): string =>
-      `This agent is an employee of ${employments.map((e) => `organization "${e.orgName}" (${e.title})`).join(", ")}; make it leave ${employments.length > 1 ? "those organizations" : "the organization"} in company mode first`,
+      `This Agent is an employee of ${employments.map((e) => `organization "${e.orgName}" (${e.title})`).join(", ")}; make it leave ${employments.length > 1 ? "those organizations" : "the organization"} in company mode first`,
     employeeMark: (employments: ReadonlyArray<{ orgName: string; title: string }>): string =>
       `Company employee: ${employments.map((e) => `${e.orgName} · ${e.title}`).join(", ")}`,
     deleteConfirm: (name: string): string =>
-      `Delete agent "${name}"? Its directory (including all Traces) will be removed recursively and cannot be recovered.`,
+      `Delete Agent "${name}"? Its directory (including all Traces) will be removed recursively and cannot be recovered.`,
     deletingAgent: (name: string): string => `Deleting agent "${name}"`,
     deletedAgent: (name: string): string => `Deleted agent "${name}"`,
     deleteIncomplete: (name: string): string =>
@@ -2765,9 +2789,9 @@ export const en: Strings = {
       "Export… packs the agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
     replaceOpen: "Replace from file…",
-    exportAgent: "Export agent",
-    importAgent: "Import agent",
-    exportTitle: (name: string): string => `Export agent: ${name}`,
+    exportAgent: "Export Agent",
+    importAgent: "Import Agent",
+    exportTitle: (name: string): string => `Export Agent: ${name}`,
     exportInclude: "Include",
     exportSkills: "Skills",
     exportHooks: "Hooks",
@@ -2780,13 +2804,13 @@ export const en: Strings = {
     exportTracesRange: "Date range",
     exportTracesCount: "Number of conversations",
     exportVaultNote:
-      "The vault never goes into the zip; a value written into the config itself travels as it is.",
+      "Keys never go into the zip; a value written into the config itself travels as it is.",
     exportAction: "Export",
     exporting: "Exporting…",
     replaceTitle: (name: string): string => `Replace from file: ${name}`,
     migrateTitle: "Migrate from another framework",
     migrateInfo:
-      "The Project's default agent reads the source in a new conversation with the agent-porting skill, creates the new agent, and says what it could not move. The prompt only lands in the message box; sending it is up to you.",
+      "The Project's default Agent reads the source in a new conversation with the agent-porting skill, creates the new Agent, and says what it could not move. The prompt only lands in the message box; sending it is up to you.",
     migrateFramework: "Source framework",
     migrateOther: "Other",
     migratePath: "Path",
@@ -2801,22 +2825,28 @@ export const en: Strings = {
         "- Never copy the value of a key, token or password; note only the names that need filling in.",
         "- Write the new agent in a scratch folder, in the agent zip layout the skill describes.",
         `- Import it with \`penguin agent import <that folder> --project-id ${projectId}\`; if the id is taken, pick another with --agent-id.`,
-        "- Finally tell me the new agent's id, what was mapped, what was not and why, and the vault keys to fill in.",
+        "- Finally tell me the new agent's id, what was mapped, what was not and why, and the keys to fill in.",
       ].join("\n"),
+    importWayLabel: "Import from",
+    importWayFile: "From a file",
+    importWayFramework: "From another framework",
     importFileTitle: "Import a file",
     importFileHint: ".zip, or an older .tar.gz package until 1.0",
     importPick: "Choose a file",
+    importFileRequired: "Choose an exported Agent package (.zip) to import.",
+    importFileType: "That file is not an Agent package. Choose a .zip export, or an older .tar.gz.",
+    migratePathRequired: "Enter the folder to read, or say where the Agent lives.",
     importAction: "Import",
     importing: "Importing…",
-    importExists: (id: string): string => `The id ${id} is taken`,
-    importRename: "Use another id",
-    importOverwrite: "Overwrite the existing agent",
+    importExists: (id: string): string => `The ID ${id} is taken`,
+    importRename: "Use another ID",
+    importOverwrite: "Overwrite the existing Agent",
     replaceAction: "Replace",
     overwriteTitle: "Replace the Agent State",
     overwriteBody: (agentId: string, file: string): string =>
-      `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations, vault and API keys stay. A backup snapshot is written first.`,
+      `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations and all its keys stay. A backup snapshot is written first.`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
-      `${overwritten ? "Overwrote" : "Imported"} the agent ${name}; conversations: ${imported} imported, ${skipped} already here and skipped`,
+      `${overwritten ? "Overwrote" : "Imported"} the Agent ${name}; conversations: ${imported} imported, ${skipped} already here and skipped`,
     resetConfigTitle: "Restore default configuration",
     resetConfigAction: "Restore default configuration",
     resetConfigConfirmBody:
@@ -2824,7 +2854,7 @@ export const en: Strings = {
     resetConfigDone: "Configuration restored to the current defaults",
     kernelTitle: "Kernel",
     kernelLegacy: "predates kernel versioning",
-    kernelOutdatedHint: "Kernel update available",
+    kernelOutdatedHint: "New default configuration",
     kernelUpdateNeeded: "Kernel update needed",
     kernelUpToDate: "Up to date",
     kernelUpdateTitle: "Update kernel",
@@ -2832,7 +2862,7 @@ export const en: Strings = {
     kernelLatest: "latest",
     kernelUpdateAction: "Update kernel",
     kernelUpdateConfirmBody:
-      "Settings tabs you have not customized will be updated to the current built-in defaults; a tab you have edited stays unchanged in full and is listed in the result. Name, description, author, the State version and MCP servers are unaffected. Continue?",
+      "The parts you haven’t changed move to the current defaults. The parts you changed stay as they are and are listed in the result. Name, description, author, version and MCP servers are not affected.",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
         ? `Kernel updated to ${version}; ${advanced} tab(s) now follow the new defaults`
@@ -4552,7 +4582,7 @@ export const en: Strings = {
     updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
-      `Updating ${name} reinstalls the library copy over each agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
+      `Updating ${name} reinstalls the library copy over each Agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
     updatedToast: (plugin: string, n: number): string =>
       `Updated ${plugin} to the latest version (${n} agent(s))`,
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
@@ -4754,6 +4784,8 @@ export const en: Strings = {
     skillsEmpty: "No skills on this agent yet.",
     hooksEmpty: "No hook packages on this agent yet.",
     workbenchesEmpty: "No workbenches on this agent yet.",
+    importWayChat: "In a chat (recommended)",
+    importWayZip: "Upload a zip",
   },
 
   /** An agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */

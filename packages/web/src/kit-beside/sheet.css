@@ -77,4 +77,5 @@
 @source "../../../../library/terminal/src/web";
 @source "../../../../library/workbench/src/web";
 @source "../../../../library/model/src/web";
-@source "../../../../library/agent/src/web/ai-create";
+@source "../../../../library/agent/src/web";
+@source "../lib/workbench-actions.tsx";

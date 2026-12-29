@@ -29,7 +29,6 @@ export {
   AgentSelect,
   CreateAgentDialog,
   defaultPicks,
-  pluginPickItems,
 } from "@prismshadow/penguin-library-agent/web";
 export type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-library-agent/web";
 export {

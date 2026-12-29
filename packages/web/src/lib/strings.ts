@@ -124,7 +124,7 @@ export const zh = {
   nav: {
     chat: "对话",
     newChat: "新建对话",
-    agents: "智能体",
+    agents: "Agent",
     plugins: "插件市场",
     usage: "成本中心",
     traces: "Trace 观测",
@@ -2078,6 +2078,11 @@ export const zh = {
     dismiss: "忽略",
     /** The cost center's wording: nothing is being updated there, the errors are simply read. */
     markRead: "标记为已读",
+    // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
+
+    /** The Agents page's notice: how many of this server's Agents are behind. */
+    agentsOutdated: (n: number): string => `${n} 个 Agent 的默认配置有新版本`,
+    agentsUpdate: "更新",
 
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
@@ -2088,7 +2093,7 @@ export const zh = {
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "将影响以下对象：",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
-    agentsConfirmTitle: (n: number): string => `更新 ${n} 个 Agent 的内核`,
+    agentsConfirmTitle: (n: number): string => `更新 ${n} 个 Agent 的默认配置`,
     /** Bulk plugin update confirmation. Same warning as the per-plugin confirm, with no single subject. */
     pluginsConfirmTitle: (n: number): string => `更新 ${n} 个插件`,
     pluginsConfirmBody:
@@ -2582,8 +2587,8 @@ export const zh = {
     savedTakesEffectNow: "已保存，立即生效（包括进行中的对话）。",
     /** Appended to an action's own toast (skill install / uninstall) — same timing statement. */
     takesEffectSuffix: "；新对话立即生效，进行中的对话在下一次压缩后生效",
-    listTitle: "Agents",
-    searchPlaceholder: "搜索 Agent：id / 名称 / 描述",
+    listTitle: "Agent",
+    searchPlaceholder: "搜索 Agent",
     searchEmpty: "没有匹配的 Agent",
     /** The list's grouping select: its accessible name, and its options, each a phrase that says what it does. */
     groupByLabel: "Agent 分组方式",
@@ -2591,14 +2596,14 @@ export const zh = {
     /** The section titles of the grouping by author, in the order the list shows them. */
     authorGroups: {
       user: "用户创建",
-      agent: "智能体创建",
+      agent: "Agent 创建",
       company: "公司模式创建",
     } satisfies Record<AgentAuthor, string>,
     /** A group header's count. */
     agentCount: (n: number): string => `${n} 个 Agent`,
     /** The Overview tab's author select: its label, its options and what the "?" beside it says. */
     authorLabel: "作者",
-    authors: { user: "用户", agent: "智能体", company: "公司模式" } satisfies Record<
+    authors: { user: "用户", agent: "Agent", company: "公司模式" } satisfies Record<
       AgentAuthor,
       string
     >,
@@ -2607,7 +2612,9 @@ export const zh = {
     create: "创建 Agent",
     createTitle: "创建 Agent",
     id: "Agent id",
-    idHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线；创建后不可修改",
+    idHint: "2~64 位，小写字母开头，仅小写字母、数字和下划线；创建后不可改",
+    /** Under an empty name, after Create, while no id is typed either. */
+    nameRequired: "请填写 Agent 名称。",
     /** The id field's generation clause: the create dialog's name field is labelled Name, not display name. */
     idGenerateHint: "；也可以从名称生成",
     nameHint: "留空则使用 Agent id 作为名称",
@@ -2616,14 +2623,12 @@ export const zh = {
     createPlugins: "插件",
     createPluginsPlaceholder: "未选择插件",
     createPluginsPicked: (n: number): string => `已选 ${n} 个插件`,
-    createPluginsHint:
-      "创建时安装到该 Agent（技能、钩子包、MCP 服务器与工作台），之后可在其设置的「插件」里增删",
+    createPluginsHint: "随 Agent 一起安装；之后可在它的「插件」页增删",
     createPluginsEmpty: "插件库暂无可安装的插件",
     /** Where the new Agent is created (shown once a machine is connected), and its "?". */
     createLocation: "位置",
     createLocationHere: "本机",
-    createLocationInfo:
-      "新 Agent 建在哪台服务端上。建在机器上的 Agent 归那台机器所有：插件取那台机器的插件库，之后的设置、对话与删除也都在那台机器上进行。",
+    createLocationInfo: "建在机器上的 Agent 归那台机器所有：插件、设置和对话都在那台机器上。",
     /** The confirmation a picked plugin's stdio MCP server asks for before the Agent is created: the question; the commands follow it. */
     createStdioQuestion: (agent: string): string => `创建 ${agent}？`,
     /** The directory-skills picker's trigger (the field's own label is createDirSkills). */
@@ -2631,7 +2636,7 @@ export const zh = {
     createSkillsPicked: (n: number): string => `已选 ${n} 个技能`,
     createDirSkills: "从项目目录导入技能",
     createDirSkillsPick: "未选择目录",
-    createDirSkillsHint: "选择一个项目目录，读取其 .agents/skills 与 .claude/skills 下的技能",
+    createDirSkillsHint: "读取它的 .agents/skills 与 .claude/skills 下的技能",
     createDirSkillsEmpty: "该目录下没有可安装的技能",
     createDirSkillsFound: (n: number): string => `该目录下找到 ${n} 个技能`,
     createDirSkillsClear: "不从目录导入",
@@ -2645,57 +2650,56 @@ export const zh = {
      * other agent touched, the id reported at the end.
      */
     aiCreateTitle: "用 AI 创建 Agent",
-    aiCreateIntro:
-      "描述这个智能体要做什么、面向谁、产出什么；执行的智能体会用 agent-initialization 技能在当前 Project 里创建它。",
-    aiCreatePlaceholder: "例如：创建一个帮我把会议录音整理成待办清单的智能体…",
+    aiCreateIntro: "描述这个 Agent 要做什么、面向谁、产出什么。",
+    aiCreatePlaceholder: "例如：创建一个把会议录音整理成待办清单的 Agent…",
     aiExamples: [
       {
         key: "jotting",
-        label: "随记智能体",
-        description: "零碎想法整理成一套 Markdown 文件体系",
+        label: "随记 Agent",
+        description: "零碎想法整理成 Markdown 文件",
         prompt:
-          "创建一个随记智能体：我会不断向它发送零碎的想法和只言片语，它要在工作区里把这些内容整理成一套 Markdown 文件体系（按主题建文件、维护一个索引文件、合并重复内容、保留时间线），每次收到内容后回复归档到了哪个文件。",
+          "创建一个随记 Agent：我会不断向它发送零碎的想法和只言片语，它要在工作区里把这些内容整理成一套 Markdown 文件体系（按主题建文件、维护一个索引文件、合并重复内容、保留时间线），每次收到内容后回复归档到了哪个文件。",
       },
       {
         key: "finance",
         label: "金融 Copilot",
-        description: "财报、行情与新闻的基本面与估值分析",
+        description: "分析财报、行情、新闻与估值",
         prompt:
-          "创建一个金融 Copilot 智能体：能读取我提供的财报、行情数据与新闻链接，做基本面与估值分析，用表格与要点输出结论，标注不确定性与数据来源，不给出直接的买卖建议。",
+          "创建一个金融 Copilot Agent：能读取我提供的财报、行情数据与新闻链接，做基本面与估值分析，用表格与要点输出结论，标注不确定性与数据来源，不给出直接的买卖建议。",
       },
       {
         key: "rag",
-        label: "文档 RAG 智能体",
+        label: "文档 RAG Agent",
         description: "先给 docs/ 建索引，回答时引用出处",
         prompt:
-          "创建一个文档问答智能体：我会把资料放进工作区的 docs/ 目录，它要先建立索引（按文件与章节写摘要），回答问题时引用具体文件与段落，没有依据时明确说不知道。",
+          "创建一个文档问答 Agent：我会把资料放进工作区的 docs/ 目录，它要先建立索引（按文件与章节写摘要），回答问题时引用具体文件与段落，没有依据时明确说不知道。",
       },
       {
         key: "research",
-        label: "深度研究报告智能体",
+        label: "深度研究报告 Agent",
         description: "提纲、多轮检索与交叉验证，产出带引用的报告",
         prompt:
-          "创建一个深度研究报告智能体：给定一个课题，它要先制定研究提纲，多轮检索与阅读资料并交叉验证事实，最后在工作区生成一份带目录、引用与附录的 Markdown 报告。",
+          "创建一个深度研究报告 Agent：给定一个课题，它要先制定研究提纲，多轮检索与阅读资料并交叉验证事实，最后在工作区生成一份带目录、引用与附录的 Markdown 报告。",
       },
       {
         key: "report-writer",
-        label: "报告写作智能体",
-        description: "零散材料整理成结构化报告；id 为 report-writer",
+        label: "报告写作 Agent",
+        description: "零散材料成报告；id 为 report-writer",
         prompt:
-          "创建一个报告写作智能体，agent id 用 report-writer：擅长把零散材料整理成结构化的商业或技术报告（摘要、背景、分析、结论与建议），产出 Markdown 文件，并附一份写作检查清单。",
+          "创建一个报告写作 Agent，agent id 用 report-writer：擅长把零散材料整理成结构化的商业或技术报告（摘要、背景、分析、结论与建议），产出 Markdown 文件，并附一份写作检查清单。",
       },
     ],
     aiCreateTail: [
-      "请使用 agent-initialization 技能，在当前 Project 中按上面的描述新建一个智能体：",
+      "请使用 agent-initialization 技能，在当前 Project 中按上面的描述新建一个 Agent：",
       "- 上面给了 agent id 就用它，否则取一个简短的语义 id（小写字母开头，可含数字、下划线或连字符）；目标目录已存在时停下来告诉我，不要覆盖。",
-      "- 以 default_agent 的 system_config.yaml 为底，设置它的 name、description 与 version，并把 author 设为 agent（由智能体创建），把角色与行为规则写进它的 agent_state/AGENTS.md。",
+      "- 以 default_agent 的 system_config.yaml 为底，设置它的 name、description 与 version，并把 author 设为 agent（由 Agent 创建），把角色与行为规则写进它的 agent_state/AGENTS.md。",
       "- 只从插件库（default_agent 已安装的技能目录）复制它真正需要的技能，不要多装。",
-      "- 不要改动其他智能体；完成后按技能要求做校验。",
-      "最后告诉我：新智能体的 id、安装了哪些技能，以及怎样开始和它对话（Agents 页该智能体卡片上的「新建对话」）。",
+      "- 不要改动其他 Agent；完成后按技能要求做校验。",
+      "最后告诉我：新 Agent 的 id、安装了哪些技能，以及怎样开始和它对话（Agents 页该 Agent 一行上的「新建对话」）。",
     ].join("\n"),
     /** The list's call to action while the Project has no agent beyond the built-in default. */
-    firstAgentTitle: "还没有自己的智能体",
-    firstAgentDesc: "描述你想要的智能体，让 AI 帮你创建；也可以手动配置。",
+    firstAgentTitle: "还没有自己的 Agent",
+    firstAgentDesc: "描述你想要的 Agent，让 AI 帮你创建；也可以手动配置。",
     sessionCount: (n: number): string => `${n} 个 Session`,
     toolCount: (n: number): string => `${n} 个工具`,
     vaultKeyCount: (n: number): string => `${n} 个密钥`,
@@ -2706,12 +2710,12 @@ export const zh = {
     settings: "Agent 设置",
     backToList: "返回 Agents",
     tabOverview: "概览",
-    tabPrompt: "系统提示词",
+    tabPrompt: "指令",
     tabMemory: "记忆",
     tabRuntime: "运行参数",
     tabTools: "工具",
     tabPlugins: "插件",
-    tabVault: "密钥保险柜",
+    tabVault: "密钥",
     tabSchedules: "定时任务",
     tabApi: "API",
     stateDir: "State 路径",
@@ -2881,6 +2885,18 @@ export const zh = {
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `确认删除 ${machine} 上的 Agent「${name}」？它在那台机器上的目录（含全部 Trace）将被递归删除，不可恢复。`,
     deleteAgent: "删除 Agent",
+    /** A list row's menu of its other actions (settings, usage, export, delete). */
+    actionsFor: (name: string) => `「${name}」的更多操作`,
+    /** The Agents page's one button for a new Agent; its menu holds the ways. */
+    newAgent: "新建 Agent",
+    ways: {
+      ai: "让 AI 创建",
+      aiHint: "说出用途，AI 写好它",
+      manual: "自己填写",
+      manualHint: "名称、描述和要装的插件",
+      import: "导入 Agent",
+      importHint: "从文件，或从 Claude Code、Codex 等",
+    },
     builtinUndeletable: "内置 Agent 不可被删除",
     /** The system Agent (lib/builtin-agents.ts): its name and one line, never read from its file. */
     systemName: "系统",
@@ -2929,6 +2945,10 @@ export const zh = {
     /** A removal that stopped short: the operating system's reason, and when the rest goes. */
     deleteRetryOnRestart: (error: string): string =>
       `${error}。其余文件会在服务端下次启动时再删除。`,
+    home: {
+      edit: "编辑资料",
+      replace: "选择文件…",
+    },
     /** Agent State section: the State version with the export / replace actions, plus the copyable State path. */
     stateTitle: "Agent State",
     stateVersion: "Agent State 版本",
@@ -2951,13 +2971,13 @@ export const zh = {
     exportTracesLast: "最近 N 条",
     exportTracesRange: "日期范围",
     exportTracesCount: "对话条数",
-    exportVaultNote: "保险柜从不进包；配置里直接写的字面值会原样带出。",
+    exportVaultNote: "密钥从不进包；配置里直接写的字面值会原样带出。",
     exportAction: "导出",
     exporting: "导出中…",
     replaceTitle: (name: string): string => `从文件替换：${name}`,
     migrateTitle: "从其他框架迁移",
     migrateInfo:
-      "Project 的默认 Agent 会在新对话里用 agent-porting 技能读取来源、建好新的 Agent，并说明哪些内容没能迁移。Prompt 只填进输入框，发送由你决定。",
+      "Project 的默认 Agent 会在新对话里用 agent-porting 技能读取来源、建好新的 Agent，并说明哪些内容没能迁移。提示词只填进输入框，发送由你决定。",
     migrateFramework: "来源框架",
     /** The framework list's last choice; the products keep their own names (agent-migration.ts). */
     migrateOther: "其他",
@@ -2975,11 +2995,18 @@ export const zh = {
         "- 绝不复制密钥、令牌或密码的值，只记下需要填写的键名。",
         "- 在临时目录里按技能说明的 Agent zip 布局写出新 Agent。",
         `- 运行 \`penguin agent import <该目录> --project-id ${projectId}\` 导入；id 已被占用时用 --agent-id 换一个。`,
-        "- 最后告诉我：新 Agent 的 id，映射了哪些内容，哪些没能映射及原因，以及需要在保险柜里填写的键。",
+        "- 最后告诉我：新 Agent 的 id，映射了哪些内容，哪些没能映射及原因，以及需要在「密钥」里填写的键。",
       ].join("\n"),
+    /** The import dialog's two ways in: the choice's accessible name and its segments. */
+    importWayLabel: "导入方式",
+    importWayFile: "从文件",
+    importWayFramework: "从其他框架",
     importFileTitle: "导入文件",
     importFileHint: ".zip；1.0 之前也接受旧的 .tar.gz 快照包",
     importPick: "选择文件",
+    importFileRequired: "请选择要导入的 Agent 导出包（.zip）。",
+    importFileType: "这个文件不是 Agent 导出包。请选择 .zip 导出包，或旧版 .tar.gz。",
+    migratePathRequired: "请填写要读取的目录，或说明 Agent 在哪里。",
     importAction: "导入",
     importing: "导入中…",
     importExists: (id: string): string => `id ${id} 已存在`,
@@ -2988,7 +3015,7 @@ export const zh = {
     replaceAction: "替换",
     overwriteTitle: "替换 Agent State",
     overwriteBody: (agentId: string, file: string): string =>
-      `用「${file}」替换「${agentId}」的 Agent State？文件里没有的部件、它的对话、保险柜与 API 密钥保留；替换前会先写一份备份快照。`,
+      `用「${file}」替换「${agentId}」的 Agent State？文件里没有的部件、它的对话与全部密钥保留；替换前会先写一份备份快照。`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
       `${overwritten ? "已覆盖" : "已导入"} Agent「${name}」；对话：导入 ${imported} 个，略过已有的 ${skipped} 个`,
     resetConfigTitle: "还原为默认配置",
@@ -2999,7 +3026,7 @@ export const zh = {
     /** Kernel section: which defaults generation the config is based on (dates; unrelated to the optimization counter shown as stateVersion), with the update / restore actions. */
     kernelTitle: "内核",
     kernelLegacy: "早于内核版本机制",
-    kernelOutdatedHint: "内核有更新",
+    kernelOutdatedHint: "默认配置有新版本",
     /** The Agents-list card's dark-red capsule on an outdated Agent — a control, not a label: it opens the settings overview where the update runs. */
     kernelUpdateNeeded: "内核需要更新",
     kernelUpToDate: "已是最新",
@@ -3009,7 +3036,7 @@ export const zh = {
     kernelLatest: "最新",
     kernelUpdateAction: "更新内核",
     kernelUpdateConfirmBody:
-      "将把未自定义的设置页更新为当前内置默认值；改动过的设置页整页保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。确认继续？",
+      "你没有改过的部分会更新到当前的默认值；改过的部分保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
         ? `内核已更新至 ${version}，${advanced} 个设置页跟进新默认`
@@ -4986,6 +5013,9 @@ export const zh = {
     skillsEmpty: "这个 Agent 还没有技能。",
     hooksEmpty: "这个 Agent 还没有钩子包。",
     workbenchesEmpty: "这个 Agent 还没有工作台。",
+    /** The import dialog's two ways (its segmented choice), and Import pressed with no zip picked. */
+    importWayChat: "在对话中导入（推荐）",
+    importWayZip: "上传 zip",
   },
 
   /** An Agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
