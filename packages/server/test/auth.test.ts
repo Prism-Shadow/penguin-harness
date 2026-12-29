@@ -30,6 +30,7 @@ import type { Server } from "node:http";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentApiKeyCreateResponse, MeResponse, ProjectsResponse } from "../src/api/types.js";
+import { presetPromotions } from "../src/model-catalog/index.js";
 import { bootAppDeps } from "../src/app.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
@@ -600,6 +601,31 @@ describe("auth", () => {
       body: "userId=a&password=b",
     });
     expect(res.status).toBe(415);
+  });
+
+  it("retrying the first Project insert keeps the preset discounts", async () => {
+    const root = await makeTempRoot();
+    const deps = flattenForTests(
+      await bootAppDeps(testConfig(root), replacementsFor({ log: () => {} })),
+    );
+    try {
+      deps.db.exec(`CREATE TEMP TRIGGER fail_insert BEFORE INSERT ON projects
+        BEGIN SELECT RAISE(ABORT, 'project insert failed'); END`);
+      await expect(deps.authService.seedAdmin()).rejects.toThrow("project insert failed");
+      deps.db.exec("DROP TRIGGER fail_insert");
+      await deps.authService.seedAdmin();
+      const discounts = deps.db
+        .prepare(
+          "SELECT provider, model_id AS modelId, discount FROM model_promotions WHERE project_id = ?",
+        )
+        .all("default_project");
+      expect(discounts).toEqual(expect.arrayContaining(presetPromotions()));
+    } finally {
+      deps.hmr.dispose();
+      deps.channels.dispose();
+      deps.db.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 
   it("seedAdmin rejects an override below the password policy before creating the account", async () => {
