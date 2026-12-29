@@ -1405,6 +1405,8 @@ describe("organization runtime", () => {
         { title: "Closed one", slug: "a-closed", owner: `agent:${HR}` },
         alice,
       );
+      // A closed ticket keeps the reason it was held up for, and is held up no more.
+      await service.blockTicket(P, ORG, closed.ticketId, "a missing key", "user:alice", alice);
       await service.moveTicket(P, ORG, closed.ticketId, "done", undefined, alice);
       const open = await service.createTicket(
         P,
@@ -1412,6 +1414,12 @@ describe("organization runtime", () => {
         { title: "Still open", slug: "c-open", owner: `agent:${HR}` },
         alice,
       );
+
+      // The list tells a board of closed tickets from an empty one.
+      expect(await service.list(P)).toMatchObject([
+        { openTickets: 2, blockedTickets: 1, ticketCount: 3 },
+      ]);
+      expect((await service.detail(P, ORG, "alice")).pending!.blockedByMe).toEqual([]);
 
       const inbox = (await service.detail(P, ORG, "alice")).inbox!;
       // Newest first, and only the lines that name this person (the ticket changes the

@@ -151,6 +151,10 @@ export interface EmploymentCensus {
   unreadableCharts: UnreadableChart[];
 }
 
+/** Whether a ticket waits for something: a closed one may still carry its reason, and waits no more. */
+const isHeldUp = (status: OrgTicketStatus, blocked: string | undefined): boolean =>
+  status !== "done" && status !== "rejected" && (blocked ?? "") !== "";
+
 const notFound = (orgId: string): HttpError =>
   new HttpError(404, "org_not_found", `Organization does not exist: ${orgId}`);
 
@@ -372,8 +376,8 @@ export class OrganizationService {
       runningCount: running,
       pausedCount: paused.size,
       openTickets: tickets.filter((t) => t.column !== "done" && t.column !== "rejected").length,
-      blockedTickets: tickets.filter((t) => t.doc.blocked !== undefined && t.doc.blocked !== "")
-        .length,
+      blockedTickets: tickets.filter((t) => isHeldUp(t.column, t.doc.blocked)).length,
+      ticketCount: tickets.length,
       createdBy: org.config.createdBy,
       spend: {
         period: spend.period,
@@ -467,7 +471,7 @@ export class OrganizationService {
       pending: {
         mentions,
         reviewTickets: items.filter((t) => t.status === "review"),
-        blockedByMe: items.filter((t) => t.blockedBy === me),
+        blockedByMe: items.filter((t) => isHeldUp(t.status, t.blocked) && t.blockedBy === me),
       },
       recentMessages: recent?.messages.slice(-20) ?? [],
       inbox: this.inbox(spend, items, tickets, recent?.messages ?? [], me),
@@ -482,7 +486,7 @@ export class OrganizationService {
    *
    * - `mentions`: the all-hands messages of the window `recentMessages` reads (the
    *   organization's current day) that name the caller or `all`, newest first.
-   * - `blockedTickets`: every ticket carrying a `blocked` reason, whoever it waits on —
+   * - `blockedTickets`: every open ticket carrying a `blocked` reason, whoever it waits on —
    *   uncapped, because a blocked ticket is work nobody is doing.
    * - `doneTickets`: tickets in `done` that closed in the current budget period, `closedAt`
    *   taken from the last `moved`-to-`done` history entry. A ticket whose file was moved by
@@ -505,11 +509,6 @@ export class OrganizationService {
     const newestFirst = <T extends { ticketId: string }>(a: T, b: T): number =>
       (ticketCreatedDate(b.ticketId) ?? "").localeCompare(ticketCreatedDate(a.ticketId) ?? "") ||
       b.ticketId.localeCompare(a.ticketId);
-    const closedAt = new Map<string, string>();
-    for (const t of tickets) {
-      const at = lastClosedAt(t.doc);
-      if (at !== null) closedAt.set(t.ticketId, at);
-    }
     const inPeriod = (iso: string): boolean => {
       const ms = Date.parse(iso);
       // An unparsable stamp is a hand-edited line, not evidence the ticket closed elsewhen.
@@ -517,16 +516,12 @@ export class OrganizationService {
     };
     const doneTickets = items
       .filter((t) => t.status === "done")
-      .map((t): OrgInbox["doneTickets"][number] => {
-        const at = closedAt.get(t.ticketId);
-        return { ...t, ...(at !== undefined ? { closedAt: at } : {}) };
-      })
       .filter((t) => t.closedAt === undefined || inPeriod(t.closedAt))
       .sort(newestFirst)
       .slice(0, INBOX_PAGE);
     return {
       mentions,
-      blockedTickets: items.filter((t) => (t.blocked ?? "") !== "").sort(newestFirst),
+      blockedTickets: items.filter((t) => isHeldUp(t.status, t.blocked)).sort(newestFirst),
       doneTickets,
     };
   }
@@ -1422,6 +1417,7 @@ export class OrganizationService {
   private ticketItem(t: LoadedTicket, spend: OrgSpend, known: ReadonlySet<string>): OrgTicketItem {
     const d = t.doc;
     const running = d.sessions.some((s) => this.deps.runner.statusOf(s) !== "idle");
+    const closedAt = lastClosedAt(d);
     return {
       ticketId: t.ticketId,
       title: d.title,
@@ -1434,6 +1430,7 @@ export class OrganizationService {
       ...(d.blocked !== undefined && d.blocked !== "" ? { blocked: d.blocked } : {}),
       ...(d.blockedBy !== undefined && d.blockedBy !== "" ? { blockedBy: d.blockedBy } : {}),
       sessions: d.sessions,
+      ...(closedAt !== null ? { closedAt } : {}),
       running,
       cost: spend.ticket.get(t.ticketId) ?? 0,
       ...(d.parent !== undefined && !known.has(d.parent)
@@ -2721,18 +2718,17 @@ function requireHandbookPath(rel: string): void {
 /** How many rows one inbox list carries: a page, the same cap the overview renders. */
 const INBOX_PAGE = 20;
 
-/** The `note` a `moved` history entry carries when a ticket lands in `done`, reason or not. */
-const MOVED_TO_DONE = /^done(?::|$)/;
-
 /**
- * The time a ticket last moved into `done`, from its history. Null when the history has no
+ * The time a closed ticket was moved into the column it stands in, from its history (the entry's
+ * `note` is the column, with or without a reason). Null for an open ticket, and when there is no
  * such entry, which is what a ticket moved by editing its file — or one converted from the
  * format that predates the history — looks like.
  */
 function lastClosedAt(doc: TicketDoc): string | null {
   for (let i = doc.history.length - 1; i >= 0; i -= 1) {
     const entry = doc.history[i]!;
-    if (entry.action === "moved" && MOVED_TO_DONE.test(entry.note ?? "")) return entry.at;
+    if (entry.action === "moved" && (entry.note ?? "").split(":", 1)[0] === doc.status)
+      return entry.at;
   }
   return null;
 }
