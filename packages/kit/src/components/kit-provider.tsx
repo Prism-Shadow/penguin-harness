@@ -166,6 +166,8 @@ const en = {
   closeFind: "Close find",
   noResults: "No results",
   matchCount: "{index} of {count}",
+  diffStat: "{added} added, {removed} removed",
+  unchangedLines: "{count} unchanged lines",
   jumpToLatest: "Jump to latest",
   source: "Source",
   qrCode: "QR code",
@@ -181,6 +183,7 @@ const en = {
   playbackSpeedRate: "Playback speed: {rate}×",
   videoError: "The video couldn’t load. Check the link, then try again.",
   matchCase: "Match case",
+  noChanges: "No changes",
   // Read before a task list item's text.
   taskDone: "Done:",
   taskToDo: "To do:",
@@ -337,6 +340,8 @@ const zh: KitStrings = {
   closeFind: "关闭查找",
   noResults: "没有结果",
   matchCount: "第 {index} 项，共 {count} 项",
+  diffStat: "新增 {added} 行，删除 {removed} 行",
+  unchangedLines: "{count} 行未改动",
   jumpToLatest: "跳到最新",
   source: "源代码",
   qrCode: "二维码",
@@ -352,6 +357,7 @@ const zh: KitStrings = {
   playbackSpeedRate: "播放速度：{rate}×",
   videoError: "视频加载失败，请检查链接后重试。",
   matchCase: "区分大小写",
+  noChanges: "没有改动",
   taskDone: "已完成：",
   taskToDo: "待办：",
 }

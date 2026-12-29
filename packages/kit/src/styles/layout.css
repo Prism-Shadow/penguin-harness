@@ -266,12 +266,14 @@
 @source inline("border-foreground/20");
 @source inline("border-l");
 @source inline("border-primary");
+@source inline("border-t");
 @source inline("border-transparent");
 @source inline("border-x");
 @source inline("bottom-0");
 @source inline("bottom-3");
 @source inline("bottom-[calc(50%+var(--spacing)*0.875)]");
 @source inline("box-border");
+@source inline("col-span-3");
 @source inline("col-span-full");
 @source inline("col-start-1");
 @source inline("contain-content");
@@ -467,6 +469,9 @@
 @source inline("grid");
 @source inline("grid-cols-1");
 @source inline("grid-cols-3");
+@source inline("grid-cols-[auto_auto_auto_1fr]");
+@source inline("grid-cols-[auto_auto_auto_minmax(0,1fr)]");
+@source inline("grid-cols-[auto_auto_minmax(14rem,1fr)_auto_auto_minmax(14rem,1fr)]");
 @source inline("grid-cols-[auto_minmax(0,1fr)]");
 @source inline("grid-cols-[fit-content(40%)_minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)]");
@@ -523,6 +528,9 @@
 @source inline("group-data-copied/button:opacity-100");
 @source inline("group-data-copied/button:scale-100");
 @source inline("group-data-copied/button:scale-50");
+@source inline("group-data-exact/diff:[font-variant-ligatures:none]");
+@source inline("group-data-exact/diff:break-all");
+@source inline("group-data-exact/diff:whitespace-break-spaces");
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0");
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l");
 @source inline("group-data-over/dock-drop:bg-ring/15");

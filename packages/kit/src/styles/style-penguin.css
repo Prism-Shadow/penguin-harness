@@ -7108,6 +7108,106 @@
   }
 
   /* MARK: Diff */
+  /* The code-block surface. Added and removed lines take a 10% wash of the code's inserted and
+     deleted colours, with a +/− sign so the change never rests on colour; changed words a
+     stronger wash. Red appears only here (DESIGN.md §Color). */
+  .pk-diff {
+    @apply rounded-lg border border-border text-sm text-foreground dark:bg-input-fill/30;
+  }
+
+  :is(.pk-diff-header, .pk-log-view-header, .pk-html-preview-header) {
+    @apply gap-2 border-b px-3 py-2 text-muted-foreground;
+  }
+
+  /* A file path, set as ChangesPath: code face at 13px, the directory muted; the sans title's line
+     height, so the header keeps its height. */
+  .pk-diff-title {
+    @apply font-mono text-13/[1.25rem] font-normal text-foreground [&_svg:not([class*='size-'])]:size-3.5 *:[svg]:me-1.5;
+  }
+
+  .pk-diff-title :is([data-truncate-part=head], [data-truncate-ellipsis], [data-truncate-name-part=sep]) {
+    @apply text-muted-foreground;
+  }
+
+  .pk-diff-actions {
+    @apply -my-1 -me-1.5 gap-1;
+  }
+
+  .pk-diff-stat {
+    @apply gap-1.5 font-sans text-xs font-medium;
+  }
+
+  .pk-diff-stat-added {
+    @apply text-(--code-inserted);
+  }
+
+  .pk-diff-stat-removed {
+    @apply text-(--code-deleted);
+  }
+
+  .pk-diff-content {
+    @apply py-1.5 text-13 leading-relaxed outline-none;
+  }
+
+  .pk-diff-line {
+    @apply min-h-lh;
+
+    &[data-kind="add"] {
+      @apply bg-(--code-inserted)/10;
+    }
+
+    &[data-kind="del"] {
+      @apply bg-(--code-deleted)/9;
+    }
+
+    &[data-kind="empty"] {
+      @apply bg-muted/40;
+    }
+  }
+
+  [data-view="split"] .pk-diff-line[data-side="right"] {
+    @apply border-s;
+  }
+
+  .pk-diff-line-number {
+    @apply ps-3 pe-1 text-end text-(--code-number) tabular-nums;
+  }
+
+  .pk-diff-sign {
+    @apply w-5 text-center text-muted-foreground;
+
+    [data-kind="add"] > & {
+      @apply text-(--code-inserted);
+    }
+
+    [data-kind="del"] > & {
+      @apply text-(--code-deleted);
+    }
+  }
+
+  .pk-diff-code {
+    @apply pe-3 whitespace-pre [[data-wrap]_&]:wrap-anywhere [[data-wrap]_&]:whitespace-pre-wrap;
+  }
+
+  .pk-diff-word {
+    @apply rounded-xs text-inherit;
+
+    [data-kind="add"] & {
+      @apply bg-(--code-inserted)/24;
+    }
+
+    [data-kind="del"] & {
+      @apply bg-(--code-deleted)/22;
+    }
+  }
+
+  .pk-diff-fold {
+    @apply my-1 bg-muted/60 px-3 py-1 font-sans text-xs text-muted-foreground;
+  }
+
+  .pk-diff-empty {
+    @apply px-3 py-2 text-sm text-muted-foreground;
+  }
 
   .pk-log-view-header {
     @apply gap-2 border-b px-3 py-2 text-muted-foreground;

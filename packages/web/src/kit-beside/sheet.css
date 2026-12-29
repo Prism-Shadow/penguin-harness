@@ -72,7 +72,6 @@
 @source "../../../../library/setting/src/web";
 @source "../../../../plugins/{storage,backup}/src/web";
 @source "../lib/route-sidebar.tsx";
-@source "../../../../plugins/browser-automation/src/web/{browser-kit,browser-*section,chrome-extension-section,chrome-confirm,pairing-dialog}.tsx";
 @source "../components/account/{app-info-dialog,change-password-dialog,release-notes-list,credits-list}.tsx";
 @source "../web-app/sidebar/nav-icon.tsx";
 @source "../../../../plugins/task-manager/src/web";
