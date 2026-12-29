@@ -3293,15 +3293,17 @@ export function ChatInput({
           <>
             {/* Draft state (model still changeable = no session created yet) has no context usage to speak of: the ring isn't shown, it displays as usual once the session is created. */}
             {!onChangeModel && (
-              <ContextGauge
-                now={contextNow}
-                unknown={contextStale}
-                {...(contextWindow !== undefined ? { window: contextWindow } : {})}
-                {...(compactionLimit !== undefined ? { compactionLimit } : {})}
-                {...(sessionId !== undefined ? { sessionId } : {})}
-                agentName={currentAgentName}
-                {...(onChangeCompactionLimit ? { onChangeCompactionLimit } : {})}
-              />
+              <span className="style-penguin contents">
+                <ContextGauge
+                  now={contextNow}
+                  unknown={contextStale}
+                  {...(contextWindow !== undefined ? { window: contextWindow } : {})}
+                  {...(compactionLimit !== undefined ? { compactionLimit } : {})}
+                  {...(sessionId !== undefined ? { sessionId } : {})}
+                  agentName={currentAgentName}
+                  {...(onChangeCompactionLimit ? { onChangeCompactionLimit } : {})}
+                />
+              </span>
             )}
             {/* The pickers are the kit's, the toolbar is not yet. */}
             <span className="style-penguin contents">

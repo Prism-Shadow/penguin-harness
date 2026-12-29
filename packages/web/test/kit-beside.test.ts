@@ -100,7 +100,7 @@ it("reads every file its sources name", () => {
   for (const [, source] of lines) {
     const [before, names, after] = source!.split(/[{}]/);
     for (const one of names?.split(",").map((name) => before + name + after) ?? [source!]) {
-      const files = globSync(one.endsWith(".tsx") ? one : `${one}/**/*.{ts,tsx}`, { cwd: base });
+      const files = globSync(/\.tsx?$/.test(one) ? one : `${one}/**/*.{ts,tsx}`, { cwd: base });
       if (files.length === 0) missing.push(one);
       missing.push(...files.filter((file) => !read.has(path.resolve(base, file))));
     }

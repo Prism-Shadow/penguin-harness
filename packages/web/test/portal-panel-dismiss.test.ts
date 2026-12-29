@@ -1,12 +1,12 @@
 /**
  * Guard: every consumer of the shared portal panel (the UI package's use-portal-panel.ts, which
- * OptionMenu, Select, InfoPopover and the composer's context ring open through) attaches the
+ * OptionMenu, Select and InfoPopover open through) attaches the
  * hook's `triggerRef`. The scroll-dismissal rule asks whether a scroll moved the panel's trigger
  * (`scrollMovesAnchor`, tested in the package's portal-panel.test.ts); a consumer without the ref
  * hands it a null owner and silently gets close-on-any-scroll back. The consumers are discovered,
  * not listed, so a new one is covered the day it is written.
  *
- * - The scan finds the call sites the rule covers, the reported one (the context ring) among them.
+ * - The scan finds the call sites the rule covers, Select among them.
  * - Each attaches the hook's triggerRef.
  */
 import { describe, expect, it } from "vitest";
@@ -22,12 +22,12 @@ describe("use-portal-panel consumers", () => {
     .filter((file) => file.id !== HOOK && file.text.includes("usePortalPanel({"))
     .map((file) => file.id);
 
-  it("finds the call sites the rule has to cover, including the reported one", () => {
+  it("finds the call sites the rule has to cover, including the select's", () => {
     // A scan that silently matched nothing would pass every assertion below. The context
-    // ring is the panel the failure was reported against: it is opened to watch the context
-    // fill while a run streams, which is exactly when the message list scrolls itself.
+    // ring, the panel the failure was reported against, now opens through the kit's Popover
+    // (Context), which keeps its panel anchored instead of closing on scroll.
     expect(consumers.length).toBeGreaterThanOrEqual(4);
-    expect(consumers).toContain("library/session/src/web/chat/context-gauge.tsx");
+    expect(consumers).toContain("packages/ui/src/components/forms/select/select.tsx");
   });
 
   it("each attaches the hook's triggerRef, so the ownership test has an element to read", () => {
