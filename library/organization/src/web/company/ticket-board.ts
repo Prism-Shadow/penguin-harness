@@ -1,6 +1,6 @@
 /**
  * The ticket board's shaping (pure, unit tested): the five columns in lifecycle order, how
- * cards sort inside one, the blocked-only filter and the search box, which moves need a
+ * cards sort inside one, what asks for a hand and the search box, which moves need a
  * reason, the per-column counts the overview shows, the shape an id slug must take, and the
  * two facts a card reads off a ticket's own fields — whether its due date has passed and the
  * day its id was minted.
@@ -38,15 +38,83 @@ export function isBlocked(t: Pick<OrgTicketItem, "blocked">): boolean {
   return t.blocked !== undefined && t.blocked !== "";
 }
 
+/** Whether anything is still to be done about it. */
+export function isOpen(status: OrgTicketStatus): boolean {
+  return status !== "done" && status !== "rejected";
+}
+
+/** What the board shows: everything, what asks for a hand, or what is the reader's own. */
+export const TICKET_SHOWS = ["all", "blocked", "overdue", "mine"] as const;
+export type TicketShow = (typeof TICKET_SHOWS)[number];
+
+/** The choice an address names: `?blocked=1` or `?show=`. */
+export function showOf(params: URLSearchParams): TicketShow {
+  if (params.get("blocked") === "1") return "blocked";
+  const named = params.get("show");
+  return TICKET_SHOWS.find((s) => s === named) ?? "all";
+}
+
+/** An open ticket that is held up until the reader, whose principal `me` is, has decided. */
+export function waitsForMe(
+  t: Pick<OrgTicketItem, "status" | "blockedBy" | "blocked">,
+  me: string | null,
+): boolean {
+  return me !== null && isOpen(t.status) && isBlocked(t) && t.blockedBy === me;
+}
+
+/** Whether a ticket is among those `show` asks for. */
+export function isShown(
+  t: OrgTicketItem,
+  show: TicketShow,
+  { me, todayKey }: { me: string | null; todayKey: string },
+): boolean {
+  if (show === "blocked") return isOpen(t.status) && isBlocked(t);
+  if (show === "overdue") return isOpen(t.status) && isOverdue(t.due, todayKey);
+  if (show === "mine") return isOpen(t.status) && t.owner === me;
+  return true;
+}
+
+/** How many tickets each choice shows. */
+export function showCounts(
+  res: Pick<OrgTicketsResponse, "columns">,
+  about: { me: string | null; todayKey: string },
+): Record<TicketShow, number> {
+  const counts: Record<TicketShow, number> = { all: 0, blocked: 0, overdue: 0, mine: 0 };
+  for (const t of allTickets(res))
+    for (const show of TICKET_SHOWS) if (isShown(t, show, about)) counts[show] += 1;
+  return counts;
+}
+
+/** Whole days a due day (`yyyy-mm-dd`) lies before today, 0 for none. */
+export function daysLate(due: string, todayKey: string): number {
+  if (!isOverdue(due, todayKey)) return 0;
+  return Math.round((Date.parse(todayKey) - Date.parse(due.slice(0, 10))) / 86_400_000);
+}
+
+/** A due day in short: without its year when that is this year's. */
+export function shortDay(due: string, todayKey: string): string {
+  return due.startsWith(todayKey.slice(0, 5)) ? due.slice(5) : due;
+}
+
+/** What asks for a hand stands first: what only the reader moves on, what is held up, what is late. */
+function needRank(t: OrgTicketItem, about: { me: string | null; todayKey: string }): number {
+  if (waitsForMe(t, about.me)) return 0;
+  if (isShown(t, "blocked", about)) return 1;
+  if (isShown(t, "mine", about)) return 0;
+  return isShown(t, "overdue", about) ? 2 : 3;
+}
+
 /**
- * A column's cards: priority first (P0 above P2), earlier due date next, then the id — so the
- * urgent and the overdue rise, and equal tickets keep a stable place across refetches.
+ * A column's cards: what asks for a hand first, then by priority (P0 above P2), the earlier due
+ * date and the id, so equal tickets keep their place when the board is read again.
  */
-export function sortTickets<T extends Pick<OrgTicketItem, "priority" | "due" | "ticketId">>(
-  tickets: readonly T[],
-): T[] {
+export function sortTickets(
+  tickets: readonly OrgTicketItem[],
+  about: { me: string | null; todayKey: string } = { me: null, todayKey: "" },
+): OrgTicketItem[] {
   return [...tickets].sort(
     (a, b) =>
+      needRank(a, about) - needRank(b, about) ||
       (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9) ||
       (a.due ?? "￿").localeCompare(b.due ?? "￿") ||
       a.ticketId.localeCompare(b.ticketId),
@@ -77,18 +145,43 @@ export function matchesTicketQuery(
   );
 }
 
-/** The board as rendered: every column, cards sorted, narrowed by the blocked-only switch and the search box. */
+/** Closed tickets, the last one closed first; one without a stamp by its id, which carries its day. */
+function sortClosed(tickets: readonly OrgTicketItem[]): OrgTicketItem[] {
+  const key = (t: OrgTicketItem) => t.closedAt ?? /\d{4}-\d{2}-\d{2}/.exec(t.ticketId)?.[0] ?? "";
+  return [...tickets].sort(
+    (a, b) => key(b).localeCompare(key(a)) || a.ticketId.localeCompare(b.ticketId),
+  );
+}
+
+/** How many of its closed tickets a column shows before "all": they grow for ever. */
+const CLOSED_SHOWN = 5;
+
+/** What a column draws at first; the rest of a long closed column comes on request. */
+export function firstOf(column: BoardColumn): OrgTicketItem[] {
+  const cut = !isOpen(column.status) && column.tickets.length > CLOSED_SHOWN + 1;
+  return cut ? column.tickets.slice(0, CLOSED_SHOWN) : column.tickets;
+}
+
+/** The board as rendered: every column, cards sorted, narrowed by what is shown and the search box. */
 export function boardColumns(
   res: Pick<OrgTicketsResponse, "columns">,
-  opts: { blockedOnly?: boolean; query?: string; names?: ReadonlyMap<string, string> } = {},
+  opts: {
+    show?: TicketShow;
+    me?: string | null;
+    todayKey?: string;
+    query?: string;
+    names?: ReadonlyMap<string, string>;
+  } = {},
 ): BoardColumn[] {
+  const about = { me: opts.me ?? null, todayKey: opts.todayKey ?? "" };
   return TICKET_COLUMNS.map((status) => {
     const all = res.columns[status] ?? [];
     const kept = all.filter(
       (t) =>
-        (!opts.blockedOnly || isBlocked(t)) && matchesTicketQuery(t, opts.query ?? "", opts.names),
+        isShown(t, opts.show ?? "all", about) &&
+        matchesTicketQuery(t, opts.query ?? "", opts.names),
     );
-    return { status, tickets: sortTickets(kept) };
+    return { status, tickets: isOpen(status) ? sortTickets(kept, about) : sortClosed(kept) };
   });
 }
 

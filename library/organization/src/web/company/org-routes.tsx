@@ -38,7 +38,7 @@ export function OrgRoutes() {
         <Route path="overview" element={kit(<OverviewPage />)} />
         <Route path="chart" element={kit(<OrgChartPage />)} />
         <Route path="calendar" element={<CalendarPage />} />
-        <Route path="tickets" element={<TicketsPage />} />
+        <Route path="tickets" element={kit(<TicketsPage />)} />
         <Route path="finance" element={<FinancePage />} />
         <Route path="handbook" element={<HandbookPage />} />
         <Route path="channels/:channelId" element={<ChannelView />} />

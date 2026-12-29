@@ -19,6 +19,8 @@
  *   page is told, so the page's move to the new desk session is not held by the leave guard.
  * - A new ticket (library/organization/src/web/company/create-ticket-dialog.tsx) checks its title and its slug's
  *   rule when Create is pressed (always pressable), each problem said under its field.
+ * - Rejecting a ticket closes once the server has the reason: until then nothing can be pressed, and
+ *   a refused one keeps the reason and says which ticket.
  * - Hire is always pressable: on an empty form it asks for the name and hires nothing. A new
  *   employee takes only a name: the id is made from it, and the rest stands under Details. A thinking level picked there is written to the new
  *   Agent; when that fails, the hire stands. A hire that got no answer is looked for on the chart
@@ -48,6 +50,8 @@ import {
   HireDialog,
 } from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
 import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
+import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/create-ticket-dialog";
+import { RejectTicketDialog } from "@prismshadow/penguin-library-organization/web/company/ticket-dialog";
 import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
@@ -55,6 +59,7 @@ import { ProjectProvider } from "../src/state/project";
 import { LocaleProvider } from "../src/state/locale";
 import { SessionsProvider } from "../src/state/sessions";
 import "./helpers/kit-beside";
+import { ApiError } from "../src/api/client";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { buttonIn, topDialog } from "./helpers/agent-app";
 import { PROJECT } from "./helpers/project-settings";
@@ -273,6 +278,91 @@ async function choose(select: string, option: string): Promise<void> {
   await run(() => named()!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
   await click(named()!);
 }
+
+describe("the new ticket dialog", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  it("checks the title and the slug's rule on Create, and asks before Cancel drops the typing", async () => {
+    stubFetch(() => apiError(404, "not_found"));
+    const onClose = vi.fn();
+    await mount(
+      h(
+        Fragment,
+        null,
+        h(CreateTicketDialog, {
+          open: true,
+          projectId: "p1",
+          orgId: "acme",
+          employees: [],
+          tickets: [],
+          onClose,
+          onCreated: () => {},
+        }),
+        h(UnsavedPrompt),
+      ),
+    );
+    expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(document.body.textContent).toContain(en.company.tickets.errTitle);
+    await type(field(en.company.tickets.ticketTitle), "Write the FAQ");
+    expect(document.body.textContent).not.toContain(en.company.tickets.errTitle);
+    expect(document.body.textContent).not.toContain(en.company.tickets.slug);
+    await click(button(en.semanticId.details));
+    await type(field(en.company.tickets.slug), "Bad Slug");
+    expect(document.body.textContent).toContain(en.company.tickets.slugInvalid);
+
+    await click(button(en.common.cancel));
+    expect(promptOpen()).toBe(true);
+    await click(button(en.common.discard));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("rejecting a ticket", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  it("keeps the reason until the server has it, and names the ticket it refused", async () => {
+    let answer = { ok: () => {}, refuse: (_: Error) => {} };
+    const onConfirm = vi.fn(
+      (_reason: string) =>
+        new Promise<void>((ok, refuse) => {
+          answer = { ok, refuse };
+        }),
+    );
+    const onClose = vi.fn();
+    await mount(h(RejectTicketDialog, { title: "Paint the oars", onClose, onConfirm }));
+    const reason = () => field(en.company.tickets.rejectReason);
+    const reject = () => buttonIn(topDialog(), en.company.tickets.reject);
+    await type(reason(), "Painted last week");
+    await click(reject());
+    expect(reject().disabled).toBe(true);
+    expect(buttonIn(topDialog(), en.common.cancel).disabled).toBe(true);
+    await run(() =>
+      topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+
+    await run(() => answer.refuse(new ApiError(500, "internal", "out of paint")));
+    expect(topDialog().textContent).toContain(
+      en.company.tickets.notRejected("Paint the oars", "").trim(),
+    );
+    expect(reason().value).toBe("Painted last week");
+    expect(onClose).not.toHaveBeenCalled();
+
+    await click(reject());
+    await run(() => answer.ok());
+    expect(onConfirm.mock.calls).toEqual([["Painted last week"], ["Painted last week"]]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("a desk renewal", () => {
   beforeAll(() => setActiveStrings(en));

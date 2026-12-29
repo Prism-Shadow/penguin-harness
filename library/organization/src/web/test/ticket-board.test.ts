@@ -25,7 +25,10 @@ import {
   isTicketStatus,
   matchesTicketQuery,
   moveNeedsReason,
+  firstOf,
+  showCounts,
   sortTickets,
+  waitsForMe,
   ticketCreatedDate,
 } from "@prismshadow/penguin-library-organization/web/company/ticket-board";
 
@@ -76,15 +79,16 @@ describe("columns", () => {
       ],
       review: [ticket({ ticketId: "c", status: "review" })],
     });
+    // What is held up stands first.
     expect(boardColumns(res).map((c) => c.tickets.map((t) => t.ticketId))).toEqual([
-      ["a", "b"],
+      ["b", "a"],
       [],
       ["c"],
       [],
       [],
     ]);
     expect(
-      boardColumns(res, { blockedOnly: true }).map((c) => c.tickets.map((t) => t.ticketId)),
+      boardColumns(res, { show: "blocked" }).map((c) => c.tickets.map((t) => t.ticketId)),
     ).toEqual([["b"], [], [], [], []]);
     expect(allTickets(res).map((t) => t.ticketId)).toEqual(["a", "b", "c"]);
   });
@@ -113,10 +117,86 @@ describe("columns", () => {
     ).toEqual([["2026-09-02-site"], [], [], ["y"], []]);
     // Both narrowings apply at once.
     expect(
-      boardColumns(res, { query: "seo", blockedOnly: true }).map((c) =>
+      boardColumns(res, { query: "seo", show: "blocked" }).map((c) =>
         c.tickets.map((x) => x.ticketId),
       ),
     ).toEqual([["x"], [], [], [], []]);
+  });
+});
+
+describe("what asks for a hand", () => {
+  const about = { me: "user:carol", todayKey: "2026-09-10" };
+  const res = board({
+    in_progress: [
+      ticket({ ticketId: "urgent", priority: "P0" }),
+      ticket({ ticketId: "late", priority: "P2", due: "2026-09-08" }),
+      ticket({ ticketId: "stuck", priority: "P1", blocked: "no key", blockedBy: "user:bob" }),
+      ticket({
+        ticketId: "asked",
+        priority: "P2",
+        blocked: "which name?",
+        blockedBy: "user:carol",
+      }),
+      ticket({ ticketId: "own", priority: "P1", owner: "user:carol" }),
+    ],
+    done: [ticket({ ticketId: "past", status: "done", owner: "user:carol", due: "2026-09-01" })],
+  });
+
+  it("stands above priority: the reader's word, then what is held up, then what is late", () => {
+    const [, inProgress] = boardColumns(res, about);
+    expect(inProgress!.tickets.map((t) => t.ticketId)).toEqual([
+      "own",
+      "asked",
+      "stuck",
+      "late",
+      "urgent",
+    ]);
+  });
+
+  it("is counted for the row above the board, and a closed ticket asks for nothing", () => {
+    expect(showCounts(res, about)).toEqual({ all: 6, blocked: 2, overdue: 1, mine: 1 });
+    // A closed ticket may still carry its reason; it is held up no more.
+    const shut = ticket({ ticketId: "shut", status: "done", blocked: "no key" });
+    expect(showCounts(board({ done: [shut] }), about)).toMatchObject({ all: 1, blocked: 0 });
+  });
+
+  it("waits for the reader where their word is missing, and one's own is another matter", () => {
+    const waiting = res.columns.in_progress.filter((t) => waitsForMe(t, about.me));
+    expect(waiting.map((t) => t.ticketId)).toEqual(["asked"]);
+    // The reader's own ticket stays theirs while somebody else holds it up.
+    const own = ticket({
+      ticketId: "own",
+      owner: "user:carol",
+      blocked: "x",
+      blockedBy: "user:bob",
+    });
+    expect(waitsForMe(own, about.me)).toBe(false);
+    expect(showCounts(board({ proposed: [own] }), about)).toMatchObject({ blocked: 1, mine: 1 });
+  });
+});
+
+describe("closed columns", () => {
+  const closed = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      ticket({
+        ticketId: `ticket-2026-09-01-${i}`,
+        status: "done",
+        closedAt: `2026-09-${String(i + 1).padStart(2, "0")}T08:00:00.000Z`,
+      }),
+    );
+
+  it("show the last closed first, and only the last five of many", () => {
+    const [done] = boardColumns(board({ done: closed(9) })).filter((c) => c.status === "done");
+    expect(firstOf(done!).map((t) => t.closedAt!.slice(8, 10))).toEqual([
+      "09",
+      "08",
+      "07",
+      "06",
+      "05",
+    ]);
+    // One more than that is shown rather than announced.
+    const [six] = boardColumns(board({ done: closed(6) })).filter((c) => c.status === "done");
+    expect(firstOf(six!)).toHaveLength(6);
   });
 });
 
