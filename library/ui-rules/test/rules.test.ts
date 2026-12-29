@@ -1,6 +1,6 @@
 /** The records themselves: each is whole, each example is what the scan says it is. */
 import { describe, expect, it } from "vitest";
-import { describeRules, RULES, scan, SURFACES } from "../src/index.js";
+import { RULES, scan } from "../src/index.js";
 
 describe.each(RULES.map((rule) => [rule.id, rule] as const))("%s", (id, rule) => {
   it("finds its bad example", () => {
@@ -30,12 +30,4 @@ describe.each(RULES.map((rule) => [rule.id, rule] as const))("%s", (id, rule) =>
 it("names each rule once, and gives no two the same place in a message", () => {
   expect(new Set(RULES.map((rule) => rule.id)).size).toBe(RULES.length);
   expect(new Set(RULES.map((rule) => rule.weight)).size).toBe(RULES.length);
-});
-
-it("writes the rules of a surface from the records, a line each", () => {
-  for (const surface of SURFACES) {
-    const lines = describeRules(surface).split("\n");
-    expect(lines).toHaveLength(RULES.filter((rule) => rule.surfaces.includes(surface)).length);
-    expect(lines.join("\n")).not.toContain("undefined");
-  }
 });

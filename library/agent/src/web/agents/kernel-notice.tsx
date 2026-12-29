@@ -95,6 +95,7 @@ export function useKernelUpdates() {
         </Button>
         <IconAction
           label={S.todo.dismiss}
+          className="text-muted-foreground hover:text-foreground"
           disabled={kernelRunning}
           onClick={() => dismissTodo(projectId ?? null, "agents", kernelNotice.signature)}
         >

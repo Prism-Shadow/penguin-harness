@@ -24,7 +24,7 @@ import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/proje
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
 import { keepEqual } from "../lib/keep-equal";
 import { rereadWhileEmpty } from "../lib/empty-project-reread";
-import { readUntilListed } from "../lib/read-until-listed";
+import { readUntilListed } from "../lib/ask-again";
 import { S } from "../lib/strings";
 import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
 
@@ -56,7 +56,7 @@ interface ProjectContextValue {
   noProjects: boolean;
   /**
    * The list could not be read, and this page has none: nothing is known about the Projects, which
-   * is not the same as having none. It is read again by itself (lib/read-until-listed.ts);
+   * is not the same as having none. It is read again by itself (lib/ask-again.ts);
    * `reloadProjects` reads it now. Null while it is read for the first time, and once it is there.
    */
   projectsFailure: ListFailure | null;

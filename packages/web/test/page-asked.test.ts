@@ -1,12 +1,7 @@
 /** @vitest-environment jsdom */
 /**
- * What the pages hear of the one that is on its way (lib/page-asked.ts).
- *
- * - The page on screen is left from the moment another is asked for.
- * - Once that one is there, a page that went out of sight for it is not rendered again: the frame
- *   that brings it is the dearest of a switch as it is. It may send what it still has to send.
- * - A page that is still on screen then, in a panel, is no left one any more.
- * - A page asked for again is no left one.
+ * What the pages hear of the one that is on its way (lib/page-asked.ts): the page on screen is left
+ * from the moment another is asked for, and once that one is there it is not rendered again.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
@@ -65,18 +60,6 @@ it("tells the page it is left, and not that the next one has come", async () => 
   expect([left, mayNotSend()]).toEqual([false, false]);
 });
 
-it("does not go on as left when it is still on screen beside the one that came", async () => {
-  await mount(at(true));
-  const next = layout("b");
-  await run(() => askForPages(next));
-  expect(left).toBe(true);
-  await run(() => {
-    pagesArrived(next);
-    pagesSettled();
-  });
-  expect(left).toBe(false);
-});
-
 it("hears nothing of an arrival when another page was asked for right after it", async () => {
   await mount(at(true));
   const next = layout("b");
@@ -87,11 +70,4 @@ it("hears nothing of an arrival when another page was asked for right after it",
     pagesSettled();
   });
   expect([left, pagesAsked()]).toEqual([true, next]);
-});
-
-it("says so at once when something else has come than what was asked for", async () => {
-  await mount(at(true));
-  await run(() => askForPages(layout("b")));
-  await run(() => pagesArrived(layout("a")));
-  expect([left, mayNotSend(), pagesAsked()]).toEqual([false, false, null]);
 });

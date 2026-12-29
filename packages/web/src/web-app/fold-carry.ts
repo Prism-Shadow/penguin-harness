@@ -425,6 +425,8 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       );
     });
     apply(roots);
+    // From here on the text is drawn on its way.
+    before.holdPlace = () => undefined;
   };
   // Where something measures the page: after every other observer's turn in this frame, when it has
   // its width. Otherwise at once, which spares the browser a second round of the frame's work.

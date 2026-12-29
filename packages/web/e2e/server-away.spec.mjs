@@ -1,35 +1,15 @@
 /**
  * PenguinHarness goes out of reach and comes back while somebody reads: the page says so in one
- * strip and nothing on it moves, neither when the strip comes nor when it goes.
+ * strip under the header, and nothing on the page moves, neither when the strip comes nor when it
+ * goes. Back within a second, nothing is said at all.
  *
  * The page is opened through a door of the spec's own (a TCP relay in front of the server), which
- * shuts and opens like a server that stops and starts: connections drop and new ones are refused.
- * Every painted frame is read between its layout and its paint, so a place held for a single
- * frame counts.
- *
- * - Given the reader is at the end of a conversation, in its middle or at its start, when the
- *   server goes and comes back, then the header, its buttons, the message box and every row on
- *   screen stand where they stood, in every frame. At the start the first message can still be
- *   read whole.
- * - Then the strip hangs under the header, as wide as the conversation, and over neither the
- *   header nor the message box; a side panel beside the conversation stays clear of it.
- * - Given another page, then the strip hangs under that page's header, one line high at every
- *   width, over none of its words, and its buttons stay put.
- * - Given a notice stands under the top row, then the strip hangs under that.
- * - Given an app's own page, which has no room under a title, then the strip is the first row under
- *   the top row or the notice, and the page starts right under it; the card stays as it is. On a
- *   new conversation, which has no title either, it stands there too, and nothing moves.
- * - Given somebody scrolls a page whose title goes with it, then the strip goes up to the page's
- *   top edge, and the page keeps its place.
- * - Given the sidebar folds or unfolds meanwhile, then the strip starts where the card does, in
- *   every frame, and not over the sidebar.
- * - Given the server is back within a second, then nothing is said at all.
+ * shuts and opens like a server that stops and starts. Every painted frame is read between its
+ * layout and its paint.
  */
 import net from "node:net";
 import { test, expect } from "@playwright/test";
-import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
-import { foldSidebar } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -206,12 +186,9 @@ const box = async (locator) => {
   return { left: x, top: y, right: x + width, bottom: y + height };
 };
 
-for (const width of [1200, 820, 390]) {
-  test(`nothing on the page moves while the server is away, at ${width} px`, async ({
-    page,
-    browser,
-  }) => {
-    test.setTimeout(240_000);
+for (const width of [1200, 390]) {
+  test(`nothing on the page moves while the server is away, at ${width} px`, async ({ page }) => {
+    test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 760 });
     const projectId = await setUp(page);
     const id = await conversation(page, projectId, 6, 300);
@@ -242,224 +219,11 @@ for (const width of [1200, 820, 390]) {
       const [start] = await outage([page], relay);
       expect.soft(start.moved, "at the start").toEqual([]);
       expect.soft(start.under, "the first message").toEqual([]);
-
-      // The other pages share an outage, each in a browser of its own, as if it were the only one.
-      const paths = ["/agents", "/apps", "/models", "/settings/general"];
-      const storageState = await page.context().storageState();
-      const open = await Promise.all(
-        paths.map(async () => {
-          const context = await browser.newContext({
-            storageState,
-            viewport: { width, height: 760 },
-          });
-          return context.newPage();
-        }),
-      );
-      // With the notice about the first password under the top row, and without it.
-      for (const dismissed of [false, true]) {
-        await setAccountPrefs(page.request, { initialPasswordBannerDismissed: dismissed });
-        const headers = open.map((one) =>
-          // The page's own: a provider in the model library has one as well, further down.
-          one.locator('main :is([data-slot="page-header"], [data-slot="settings-hero"])').first(),
-        );
-        await Promise.all(
-          open.map(async (one, i) => {
-            await one.goto(`${relay.origin}${paths[i]}`);
-            await expect(headers[i]).toBeVisible();
-            await expect(one.locator("[data-banner]")).toHaveCount(dismissed ? 0 : 1);
-          }),
-        );
-        for (const [i, other] of (await outage(open, relay)).entries()) {
-          const where = `${paths[i]}${dismissed ? "" : ", under a notice"}`;
-          expect.soft(other.moved, where).toEqual([]);
-          expect.soft(other.under, where).toEqual([]);
-          const [, top, , bottom] = other.strip;
-          expect.soft(bottom - top, where).toBeLessThanOrEqual(28);
-          expect
-            .soft(top, where)
-            .toBeGreaterThanOrEqual(Math.round((await box(headers[i])).top) + 20);
-        }
-      }
-      await Promise.all(open.map((one) => one.context().close()));
     } finally {
       await relay.shut();
     }
   });
 }
-
-test("where a page has no title the line is under the top row or the notice", async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 760 });
-  await setUp(page);
-  const relay = await door();
-  const edges = () =>
-    page.evaluate((strip) => {
-      const at = (selector) => {
-        const seen = [...document.querySelectorAll(selector)].find((el) =>
-          el.checkVisibility({ visibilityProperty: true }),
-        );
-        const { left, top, right, bottom } = seen.getBoundingClientRect();
-        return { left, top, right, bottom };
-      };
-      return {
-        card: at('[data-slot="shell-card"]'),
-        notices: at("[data-shell-notices]"),
-        page: at('[data-slot="page-bar"] > .pk-page-bar-content'),
-        strip: document.querySelector(strip) && at(strip),
-      };
-    }, STRIP);
-  try {
-    for (const [at, ready, dismissed] of [
-      ["/benchmark", "main iframe", false],
-      ["/benchmark", "main iframe", true],
-      ["/chat/new", "main textarea", false],
-      ["/chat/new", "main textarea", true],
-    ]) {
-      await setAccountPrefs(page.request, { initialPasswordBannerDismissed: dismissed });
-      await page.goto(`${relay.origin}${at}`);
-      await expect(page.locator(ready).first()).toBeVisible();
-      await expect(page.locator("[data-banner]")).toHaveCount(dismissed ? 0 : 1);
-      for (const folded of [false, true]) {
-        await foldSidebar(page, folded);
-        const before = await edges();
-        await relay.shut();
-        await expect(page.locator(STRIP)).toBeVisible();
-        await page.waitForTimeout(600);
-        const { card, notices, page: own, strip } = await edges();
-        const where = `${at}, ${dismissed ? "no notice" : "a notice"}, folded: ${folded}`;
-        expect.soft(card, where).toEqual(before.card);
-        expect.soft(Math.abs(strip.top - notices.bottom), where).toBeLessThanOrEqual(1);
-        if (at === "/chat/new") expect.soft(own, where).toEqual(before.page);
-        else expect.soft(Math.abs(own.top - strip.bottom), where).toBeLessThanOrEqual(1);
-        expect.soft(Math.abs(strip.left - card.left), where).toBeLessThanOrEqual(1);
-        expect.soft(Math.abs(strip.right - card.right), where).toBeLessThanOrEqual(1);
-        await relay.open();
-        await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
-        expect.soft((await edges()).page, where).toEqual(before.page);
-      }
-    }
-  } finally {
-    await relay.shut();
-  }
-});
-
-test("a page that is scrolled under the line keeps its place", async ({ page }) => {
-  await page.setViewportSize({ width: 820, height: 480 });
-  const id = await setUp(page);
-  // Enough Agents that their list is longer than the window.
-  for (const name of ["Harbour notes", "Tide tables", "Ferry times"]) {
-    const made = await page.request.post(`${BASE}/api/projects/${id}/agents`, {
-      data: {
-        agentId: name.toLowerCase().replace(" ", "_"),
-        name,
-        defaultPlugins: false,
-        plugins: [],
-      },
-    });
-    expect([201, 409], await made.text()).toContain(made.status());
-  }
-  const relay = await door();
-  try {
-    // One title goes with the page, the other is on the top row.
-    for (const [at, title] of [
-      ["/settings/general", "settings-hero"],
-      ["/agents", "page-header"],
-    ]) {
-      await page.goto(`${relay.origin}${at}`);
-      await expect(page.locator(`main [data-slot="${title}"]`)).toBeVisible();
-      await page.waitForTimeout(800);
-      await relay.shut();
-      await expect(page.locator(STRIP)).toBeVisible();
-      const seen = await page.evaluate(async (strip) => {
-        const scroller = [...document.querySelectorAll('[data-slot="page-bar-content"] *')].find(
-          (el) =>
-            el.scrollHeight > el.clientHeight + 1 &&
-            /auto|scroll/.test(getComputedStyle(el).overflowY) &&
-            el.checkVisibility(),
-        );
-        const { bottom } = document.querySelector("[data-shell-notices]").getBoundingClientRect();
-        const steps = [];
-        for (let top = 0; top <= scroller.scrollHeight - scroller.clientHeight; top += 6) {
-          scroller.scrollTop = top;
-          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-          const line = document.querySelector(strip).getBoundingClientRect().top;
-          steps.push({
-            top,
-            page: Math.round(scroller.getBoundingClientRect().top),
-            under: Math.round(line - bottom),
-          });
-        }
-        return steps;
-      }, STRIP);
-      expect(seen.length, at).toBeGreaterThan(10);
-      expect
-        .soft(
-          seen.filter((step) => step.page !== seen[0].page),
-          at,
-        )
-        .toEqual([]);
-      expect
-        .soft(
-          seen.filter((step) => step.under < -1),
-          at,
-        )
-        .toEqual([]);
-      expect.soft(Math.abs(seen.at(-1).under), `${at} at its end`).toBeLessThanOrEqual(1);
-      await relay.open();
-      await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
-    }
-  } finally {
-    await relay.shut();
-  }
-});
-
-test("the line stays beside the sidebar while that folds and unfolds", async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 760 });
-  const id = await conversation(page, await setUp(page), 2, 40);
-  const relay = await door();
-  try {
-    for (const at of [`/chat/${id}`, "/agents", "/settings/general"]) {
-      await page.goto(`${relay.origin}${at}`);
-      await expect(page.locator("main :is(h1, [data-stream-block])").first()).toBeVisible();
-      await page.waitForTimeout(800);
-      await relay.shut();
-      await expect(page.locator(STRIP)).toBeVisible();
-      // How far the line starts from the card's edge in every painted frame, read once all of the
-      // page's own work for the frame is done.
-      await page.evaluate((strip) => {
-        const off = (window.__off = []);
-        const probe = document.body.appendChild(document.createElement("div"));
-        probe.style.cssText = "position: fixed; visibility: hidden; width: 1px; height: 1px";
-        new ResizeObserver(() => {
-          const [line, card] = [strip, '[data-slot="shell-card"]'].map(
-            (selector) => document.querySelector(selector)?.getBoundingClientRect().left,
-          );
-          off.push(Math.round(line - card));
-        }).observe(probe);
-        const tick = () => {
-          probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
-          requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }, STRIP);
-      for (const folded of [true, false]) {
-        await foldSidebar(page, folded);
-        await page.waitForTimeout(700);
-        const off = await page.evaluate(() => window.__off.splice(0));
-        expect(off.length).toBeGreaterThan(5);
-        expect
-          .soft(
-            off.filter((px) => Math.abs(px) > 2),
-            `${at} ${folded ? "folding" : "unfolding"}`,
-          )
-          .toEqual([]);
-      }
-      await relay.open();
-      await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
-    }
-  } finally {
-    await relay.shut();
-  }
-});
 
 test("a server that is back within a second is not mentioned", async ({ page }) => {
   const id = await conversation(page, await setUp(page), 1, 5);

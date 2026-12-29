@@ -4,6 +4,7 @@
  * Agent's guide. Ten at most, the worst first; nothing for a page that has none. It says what to
  * mend and stops nothing: a page that runs goes on running.
  */
+import { grouped } from "./grouped.js";
 import { kitUse, type Hand, type HandKind, type LibraryParts } from "./kit-use.js";
 import type { ScanFile } from "./types.js";
 
@@ -15,12 +16,6 @@ const TOLD: readonly HandKind[] = ["raw-control", "role", "before"];
 const MOST = 10;
 /** Places named before the rest is only counted. */
 const PLACES = 3;
-
-function grouped<T>(all: readonly T[], keyOf: (one: T) => string): Map<string, T[]> {
-  const by = new Map<string, T[]>();
-  for (const one of all) by.set(keyOf(one), [...(by.get(keyOf(one)) ?? []), one]);
-  return by;
-}
 
 const imports = (text: string, from: string) =>
   new RegExp(`\\bfrom\\s*["']${from}(/[^"']*)?["']`).test(text);

@@ -39,6 +39,21 @@
 
 export const REDACTED = "[redacted]";
 
+/** `text` written anew, front to back, with what is cut out of it replaced. */
+class Cut {
+  private out = "";
+  done = 0;
+  constructor(private readonly text: string) {}
+  /** Takes out `start` to `end`, which stands after what was taken out before. */
+  take(start: number, end: number, by = REDACTED): void {
+    this.out += this.text.slice(this.done, start) + by;
+    this.done = end;
+  }
+  written(): string {
+    return this.out + this.text.slice(this.done);
+  }
+}
+
 /* Names ------------------------------------------------------------------------------------- */
 
 /** A value under one of these is a secret, also when it is a plain word. */
@@ -269,16 +284,16 @@ const FULL_WIDTH_COLON = 0xff1a;
 
 /** `NAME=value`, `name: value`, `"name": "value"`, `name => "value"`, also in escaped JSON. */
 function redactNamed(text: string): string {
-  let out = "";
-  let done = 0;
+  const cut = new Cut(text);
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
     if (code !== 61 && code !== 58 && code !== FULL_WIDTH_COLON) continue;
     // `std::x` assigns nothing; of `==` the last one stands before the value.
     if (text.charCodeAt(i + 1) === code || (code === 58 && text.charCodeAt(i - 1) === 58)) continue;
     let sep = i;
-    while (sep > Math.max(done, i - 3) && (text[sep - 1] === "=" || text[sep - 1] === ":")) sep--;
-    const named = nameBefore(text, sep, done);
+    while (sep > Math.max(cut.done, i - 3) && (text[sep - 1] === "=" || text[sep - 1] === ":"))
+      sep--;
+    const named = nameBefore(text, sep, cut.done);
     if (named === null) continue;
     let from = i + 1;
     if (code === 61 && text[from] === ">") from++;
@@ -289,11 +304,10 @@ function redactNamed(text: string): string {
       continue;
     const value = valueAfter(text, from, named);
     if (value === null) continue;
-    out += text.slice(done, value.start) + REDACTED;
-    done = value.end;
+    cut.take(value.start, value.end);
     i = value.end - 1;
   }
-  return out + text.slice(done);
+  return cut.written();
 }
 
 /** `--api-key value`, and the same as two entries of a list of arguments. */
@@ -311,8 +325,7 @@ const LISTED_HEADER = /["']([A-Za-z][\w-]{1,63})["'],\s{0,40}(?=["'](?:[^"'\s]*\
 
 /** Takes out the value that stands right after each hit whose first group names a secret. */
 function redactAfter(text: string, pattern: RegExp, skip?: (hit: RegExpExecArray) => boolean) {
-  let out = "";
-  let done = 0;
+  const cut = new Cut(text);
   pattern.lastIndex = 0;
   for (let hit = pattern.exec(text); hit !== null; hit = pattern.exec(text)) {
     const strength = readName(hit[1]!);
@@ -321,11 +334,10 @@ function redactAfter(text: string, pattern: RegExp, skip?: (hit: RegExpExecArray
     const named = { name: hit[1]!, strength, assigned: true, prose: false, before: "" };
     const value = valueAfter(text, from, named);
     if (value === null) continue;
-    out += text.slice(done, value.start) + REDACTED;
-    done = value.end;
+    cut.take(value.start, value.end);
     pattern.lastIndex = value.end;
   }
-  return out + text.slice(done);
+  return cut.written();
 }
 
 /** `['key', 'value1']`: columns, not a header. */
@@ -454,8 +466,7 @@ function isNamedHash(text: string, at: number, run: string): boolean {
 
 /** Keys with a known beginning, and the rest of one that goes on in the next line. */
 function redactPrefixed(text: string): string {
-  let out = "";
-  let done = 0;
+  const cut = new Cut(text);
   KEY_PREFIXES.lastIndex = 0;
   for (let hit = KEY_PREFIXES.exec(text); hit !== null; hit = KEY_PREFIXES.exec(text)) {
     // `sk-learn-contrib`, `secret_manager_client`: words, not a key.
@@ -466,27 +477,23 @@ function redactPrefixed(text: string): string {
     const more = BROKEN_LINE.exec(text.slice(end, end + 300));
     if (more !== null && [/\d/, /[A-Z]/, /[a-z]/].every((kind) => kind.test(more[2]!)))
       end += more[0].length;
-    out += text.slice(done, hit.index) + REDACTED;
-    done = end;
+    cut.take(hit.index, end);
     KEY_PREFIXES.lastIndex = end;
   }
-  return out + text.slice(done);
+  return cut.written();
 }
 
 function redactPrivateKeys(text: string): string {
-  let out = "";
-  let done = 0;
+  const cut = new Cut(text);
   PEM_BEGIN.lastIndex = 0;
   for (let hit = PEM_BEGIN.exec(text); hit !== null; hit = PEM_BEGIN.exec(text)) {
-    out += text.slice(done, hit.index) + REDACTED;
     const end = text.indexOf("-----END", PEM_BEGIN.lastIndex);
     // One that was cut off has no end: what follows it can't be told from the key.
-    if (end === -1) return out;
-    const close = text.indexOf("-----", end + 8);
-    done = close === -1 ? text.length : close + 5;
-    PEM_BEGIN.lastIndex = done;
+    const close = end === -1 ? -1 : text.indexOf("-----", end + 8);
+    cut.take(hit.index, close === -1 ? text.length : close + 5);
+    PEM_BEGIN.lastIndex = cut.done;
   }
-  return out + text.slice(done);
+  return cut.written();
 }
 
 /* URLs -------------------------------------------------------------------------------------- */
@@ -499,8 +506,7 @@ const ENCODED_CREDENTIALS =
 
 /** Everything between `://` and the `@` before the host. A password may hold `@`, `/` or `:`. */
 function redactUrlCredentials(text: string): string {
-  let out = "";
-  let done = 0;
+  const cut = new Cut(text);
   for (let at = text.indexOf("://"); at !== -1;) {
     const start = at + 3;
     // Cut at the next address before it is read: a long list of them stays quick.
@@ -515,13 +521,10 @@ function redactUrlCredentials(text: string): string {
       end = rest.split(/[?#]/, 1)[0]!.lastIndexOf("@");
       if (end === -1) end = rest.lastIndexOf("@");
     }
-    if (end > 0) {
-      out += text.slice(done, start) + REDACTED;
-      done = start + end;
-    }
+    if (end > 0) cut.take(start, start + end);
     at = next;
   }
-  return (out + text.slice(done)).replace(ENCODED_CREDENTIALS, `$1${REDACTED}`);
+  return cut.written().replace(ENCODED_CREDENTIALS, `$1${REDACTED}`);
 }
 
 /* Everything that is a secret --------------------------------------------------------------- */
@@ -629,8 +632,7 @@ function restOfAccount(text: string, path: number, at: number, first: string): n
 }
 
 export function redactHomePaths(text: string): string {
-  let out = "";
-  let done = 0;
+  const cut = new Cut(text);
   HOMES.lastIndex = 0;
   for (let hit = HOMES.exec(text); hit !== null; hit = HOMES.exec(text)) {
     const [whole, lead, folder, sep] = hit as unknown as [string, string, string, string];
@@ -646,11 +648,11 @@ export function redactHomePaths(text: string): string {
     const end = start + account.length;
     // `GET /home/feed`: an address of some API.
     if (REQUEST.test(drive) && !/[/\\]/.test(text[end] ?? "")) continue;
-    out += `${text.slice(done, start)}<user>`;
-    done = end + (pattern === ACCOUNT ? restOfAccount(text, hit.index, end, account) : 0);
-    HOMES.lastIndex = done;
+    const rest = pattern === ACCOUNT ? restOfAccount(text, hit.index, end, account) : 0;
+    cut.take(start, end + rest, "<user>");
+    HOMES.lastIndex = cut.done;
   }
-  return (out + text.slice(done)).replace(ACCOUNT_ELSEWHERE, "$1$2$3<user>");
+  return cut.written().replace(ACCOUNT_ELSEWHERE, "$1$2$3<user>");
 }
 
 /* Everything a report masks ----------------------------------------------------------------- */
@@ -677,21 +679,19 @@ const MAIL_DOMAIN =
 
 function maskEmails(text: string): string {
   const at = /@|%(?:25)?40/g;
-  let out = "";
-  let done = 0;
+  const cut = new Cut(text);
   for (let hit = at.exec(text); hit !== null; hit = at.exec(text)) {
     let start = hit.index;
-    const far = Math.max(done, start - 64);
+    const far = Math.max(cut.done, start - 64);
     while (start > far && MAIL_NAME.test(text[start - 1]!)) start--;
     if (start === hit.index) continue;
     MAIL_DOMAIN.lastIndex = at.lastIndex;
     const domain = MAIL_DOMAIN.exec(text)?.[0];
     if (domain === undefined) continue;
-    out += `${text.slice(done, start)}<email>`;
-    done = at.lastIndex + domain.length;
-    at.lastIndex = done;
+    cut.take(start, at.lastIndex + domain.length, "<email>");
+    at.lastIndex = cut.done;
   }
-  return out + text.slice(done);
+  return cut.written();
 }
 
 const OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
@@ -714,34 +714,8 @@ const SEMVER = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
  */
 const HOST_NAME =
   /(?<![\w.\\-])(?<![^/]\/)(?<!^\/)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63})(?![\w-])/gim;
-const FILE_EXTENSIONS = new Set([
-  "js",
-  "mjs",
-  "cjs",
-  "ts",
-  "tsx",
-  "jsx",
-  "json",
-  "md",
-  "txt",
-  "log",
-  "yaml",
-  "yml",
-  "toml",
-  "lock",
-  "map",
-  "html",
-  "css",
-  "py",
-  "sh",
-  "exe",
-  "dll",
-  "so",
-  "dylib",
-  "node",
-  "pem",
-  "pub",
-]);
+const FILE_EXTENSION =
+  /^(?:js|mjs|cjs|ts|tsx|jsx|json|md|txt|log|yaml|yml|toml|lock|map|html|css|py|sh|exe|dll|so|dylib|node|pem|pub)$/i;
 
 export function maskPrivate(text: string, options: MaskOptions = {}): string {
   const hosts = options.hosts === true;
@@ -768,9 +742,7 @@ export function maskPrivate(text: string, options: MaskOptions = {}): string {
     });
   if (hosts) {
     out = out.replace(HOST_NAME, (host, tld: string) =>
-      FILE_EXTENSIONS.has(tld.toLowerCase()) || host.toLowerCase() === "localhost"
-        ? host
-        : "<host>",
+      FILE_EXTENSION.test(tld) || host.toLowerCase() === "localhost" ? host : "<host>",
     );
   }
   // Last, so a known alias inside a host name does not leave the rest of the name behind; longest

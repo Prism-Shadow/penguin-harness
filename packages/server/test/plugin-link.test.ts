@@ -103,17 +103,18 @@ describe("plugin link", () => {
   });
 
   it("refuses a directory that is not a package, leaving the prefix untouched", async () => {
+    const beforeDeps = await prefixDependencies(prefix());
     const empty = path.join(scratch, "empty");
     await fs.mkdir(empty);
     await expect(linkPluginDirectory(t.root, empty)).rejects.toBeInstanceOf(PluginInstallError);
-    expect(existsSync(path.join(prefix(), "node_modules"))).toBe(false);
+    expect(await prefixDependencies(prefix())).toEqual(beforeDeps);
 
     // A manifest without a legal npm name refuses too.
     const nameless = path.join(scratch, "nameless");
     await fs.mkdir(nameless);
     await fs.writeFile(path.join(nameless, "package.json"), "{}", "utf8");
     await expect(linkPluginDirectory(t.root, nameless)).rejects.toBeInstanceOf(PluginInstallError);
-    expect(await prefixDependencies(prefix())).toEqual({});
+    expect(await prefixDependencies(prefix())).toEqual(beforeDeps);
   });
 
   it("a second link of the same name replaces it, npm's own reconciliation", async () => {

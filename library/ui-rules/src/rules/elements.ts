@@ -1,6 +1,6 @@
 /** The elements a page is written with, found by the tag, class or id a selector names. */
 import { attribute, type Attribute, type Element } from "../read/markup.js";
-import { classesOf, type Selector } from "../read/selector.js";
+import { marksOf } from "../read/selector.js";
 import type { Source } from "../read/source.js";
 import type { ScanContext } from "../types.js";
 
@@ -27,7 +27,7 @@ function index(context: ScanContext): Map<string, Element[]> {
       const id = literal(attribute(element, "id"));
       for (const mark of [
         element.tag,
-        ...classesOf(element).map((c) => `.${c}`),
+        ...(literal(attribute(element, "class"))?.match(/\S+/g) ?? []).map((c) => `.${c}`),
         ...(id === undefined ? [] : [`#${id}`]),
       ]) {
         const list = all.get(mark);
@@ -38,12 +38,13 @@ function index(context: ScanContext): Map<string, Element[]> {
   return all;
 }
 
-/** The elements that carry the most telling mark of the selector's subject: an id, a class, a tag. */
-export function named(context: ScanContext, { subject }: Selector): readonly Element[] {
+/** The elements that carry the most telling mark of what the selector styles: an id, a class, a tag. */
+export function named(context: ScanContext, selector: string): readonly Element[] {
+  const marks = marksOf(selector);
   const mark =
-    subject.marks.find((m) => m.startsWith("#")) ??
-    subject.marks.find((m) => m.startsWith(".")) ??
-    subject.marks.find((m) => /^[a-z]/.test(m));
+    marks.find((m) => m.startsWith("#")) ??
+    marks.find((m) => m.startsWith(".")) ??
+    marks.find((m) => /^[a-z]/.test(m));
   return mark === undefined ? [] : (index(context).get(mark) ?? []);
 }
 

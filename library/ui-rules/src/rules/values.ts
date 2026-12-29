@@ -124,21 +124,8 @@ export function inkOf(text: string): Ink {
   if (name === "oklch")
     return { light: scale(x, 1), chroma: scale(y, 0.4), hue: scale(z, 360), alpha };
   if (name === "oklab") return fromLab(scale(x, 1), scale(y, 0.4), scale(z, 0.4), alpha);
-  // CIE's scales run to 100 and to about 150; near enough to tell a pale red from a deep one.
-  if (name === "lch")
-    return { light: scale(x, 100) / 100, chroma: scale(y, 150) / 400, hue: scale(z, 360), alpha };
-  if (name === "lab")
-    return fromLab(scale(x, 100) / 100, scale(y, 125) / 400, scale(z, 125) / 400, alpha);
-  // hwb(): the hue between a share of white and a share of black.
-  const white = scale(y, 1);
-  const black = scale(z, 1);
-  const pure = inkOf(`hsl(${parseFloat(x ?? "0")} 100% 50%)`);
-  return {
-    light: pure.light * (1 - white - black) + white,
-    chroma: pure.chroma * Math.max(0, 1 - white - black),
-    hue: pure.hue,
-    alpha,
-  };
+  // `lab()`, `lch()` and `hwb()`: nobody writes them here; a middle grey answers for them.
+  return fromHex("808080");
 }
 
 /** Below this a colour is a grey to anyone who is not told otherwise. */
@@ -211,7 +198,3 @@ export function brief(value: string): string {
   const text = value.replace(/\s+/g, " ").trim();
   return text.length <= 44 ? text : `${text.slice(0, 40).replace(/[^,)]*$/, "")}…`;
 }
-
-/** Whether every bracket is closed: where one is not, a browser reads something else. */
-export const closed = (value: string): boolean =>
-  value.split("(").length === value.split(")").length;

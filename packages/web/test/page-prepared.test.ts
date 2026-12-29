@@ -2,8 +2,9 @@
 /**
  * A conversation that is still being prepared (lib/page-workspace.tsx, lib/page-asked.ts), with the
  * page on screen standing until it is whole: what is typed meanwhile is held for the one that was
- * asked for, never for the one left or pressed past; after a deletion nothing is held, since it was
- * meant for the conversation that has gone.
+ * asked for, never for the one left or pressed past. An entry of a menu leads there too: the words
+ * are held as the menu closes, before it gives the keyboard back to its button, and not while it is
+ * open. After a deletion nothing is held, since it was meant for the conversation that has gone.
  */
 import { createElement as h, use, useLayoutEffect } from "react";
 import { useLocation } from "react-router";
@@ -17,7 +18,7 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { agentServer, mountAgentApp } from "./helpers/agent-app";
-import { run, unmountAll, waitFor } from "./helpers/dom";
+import { run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
 
 let ready: () => void;
@@ -106,6 +107,44 @@ const mountPages = async () => {
   await waitFor(() => page("chat:here") !== null);
   return router;
 };
+
+it("holds what is typed after an entry of a menu that led to another conversation", async () => {
+  const router = await mountPages();
+  const menu = document.body.appendChild(document.createElement("div"));
+  menu.setAttribute("role", "menu");
+  menu.dataset.slot = "dropdown-menu-content";
+  const entry = menu.appendChild(document.createElement("button"));
+  const open = () => {
+    menu.dataset.open = "";
+    delete menu.dataset.closed;
+    entry.focus();
+  };
+  const close = () => {
+    delete menu.dataset.open;
+    menu.dataset.closed = "";
+  };
+  vi.spyOn(entry, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+
+  // A page that comes by itself while a person looks through a menu.
+  open();
+  await run(() => router.navigate("/chat/held"));
+  await settle();
+  expect(document.activeElement).toBe(entry);
+  await run(() => router.navigate(-1));
+
+  // The menu closes in the step that asks for the page.
+  open();
+  let next: string | undefined;
+  await run(() => {
+    void router.navigate("/chat/held");
+    close();
+    // The menu gives the focus back to its button now, and the next letter may come.
+    queueMicrotask(() => (next = typedFor()));
+  });
+  expect(next).toBe("held");
+  expect(typedFor()).toBe("held");
+  menu.remove();
+});
 
 it("holds nothing that is typed as a deletion leads to another conversation", async () => {
   const router = await mountPages();

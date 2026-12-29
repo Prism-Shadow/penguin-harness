@@ -1,11 +1,7 @@
 /** Icons: one drawn set, so a page's marks share a weight and follow the text colour. */
 import { attribute, type Child, type Element } from "../read/markup.js";
 import { componentAt, type Source } from "../read/source.js";
-import type { Hit, Rule, Surface } from "../types.js";
-
-/** With its size: an svg without one is as wide as a heading and has no width at all in a badge. */
-const DRAWING =
-  '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">';
+import type { Hit, Rule } from "../types.js";
 
 const DRAWN = /^(path|line|polyline|circle|rect|polygon|ellipse)$/;
 
@@ -61,11 +57,7 @@ const PICTOGRAPH =
 /** Marks that are text wherever they stand: signs, list dots, footnote marks. */
 const TEXT = /^\s*[©®™✓✗•‣]/u;
 
-/** A drawn shape such as ● or ▾, which on a plain page, where there is no icon set, is a fair mark. */
-const SHAPE = /^\s*(?!\p{Extended_Pictographic})./u;
-
-const marked = (text: string, surface: Surface) =>
-  PICTOGRAPH.test(text) && !TEXT.test(text) && !(surface === "app-plain" && SHAPE.test(text));
+const marked = (text: string) => PICTOGRAPH.test(text) && !TEXT.test(text);
 
 /** Where people react with an emoji, the emoji is what they said. */
 const reaction = (element: Element): boolean =>
@@ -98,7 +90,7 @@ export const emojiIcon: Rule = {
   id: "emoji-icon",
   level: "advice",
   weight: 18,
-  surfaces: ["product", "app-tsx", "app-plain"],
+  surfaces: ["product", "app-tsx"],
   says: "emoji or symbol used as an icon",
   why: "Every system draws it differently, in colours of its own, and it ignores the theme.",
   how: "Shown text that is a pictograph, or starts with one; emoji people type are not looked at.",
@@ -106,17 +98,16 @@ export const emojiIcon: Rule = {
     product: "an icon component from `lucide-react`, or a `Badge` for a state",
     "app-tsx":
       '`<GlyphIcon d={ICONS.check} />` or `<Badge tone="done">`, from "@prismshadow/penguin-ui"',
-    "app-plain": `\`${DRAWING}\` with one path`,
   },
-  bad: { surface: "app-plain", path: "ui/index.html", text: "<h2>🚀 Launches</h2>\n" },
+  bad: { surface: "app-tsx", path: "ui/index.html", text: "<h2>🚀 Launches</h2>\n" },
   good: {
-    surface: "app-plain",
+    surface: "app-tsx",
     path: "ui/index.html",
-    text: `<h2>${DRAWING}<path d="M4 12h16" /></svg> Launches</h2>\n`,
+    text: "<h2>Launches</h2>\n",
   },
-  *find(source, { surface }) {
+  *find(source) {
     for (const { text, at } of shown(source))
-      if (marked(text, surface))
+      if (marked(text))
         yield {
           at: at + (text.length - text.trimStart().length),
           found: PICTOGRAPH.exec(text)![0].trim(),

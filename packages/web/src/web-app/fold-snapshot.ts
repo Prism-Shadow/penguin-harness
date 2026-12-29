@@ -1,6 +1,7 @@
 /**
  * Where every part of a page stands, for the way it is carried (fold-carry.ts).
  */
+import { HOLD_PLACE } from "../lib/reader-jump";
 import { readSeen, type Place, type Seen } from "./fold-copy";
 import { readForms, type Forms } from "./fold-forms";
 import { readColumns } from "./fold-grid";
@@ -15,7 +16,9 @@ export const TITLES = "[data-fold-title]";
 const FIND = "[data-find-slot]";
 export const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
-/** Goes to its end with every line that comes in (message-stream.tsx). */
+/** A conversation's own, which puts its view where its reader is when it is told to (reader-jump.ts). */
+const HOLDS_PLACE = "[data-holds-place]";
+/** One of those that goes to its end with every line that comes in (message-stream.tsx). */
 const FOLLOWS = "[data-following]";
 /** A conversation, and its right dock beside it. */
 export const COLUMN = "[data-session-column]";
@@ -71,18 +74,23 @@ export function* partsOf(el: HTMLElement): Generator<HTMLElement> {
         if (!child.matches(OWN)) yield child as HTMLElement;
 }
 
-/** A line that has just come in may not be scrolled to yet: its reader is at the end all the same. */
-const atEnd = (el: HTMLElement) =>
-  el.scrollHeight - el.scrollTop - el.clientHeight <= 1 || el.matches(FOLLOWS);
+const atEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1;
+
+/** Has the conversations on screen put their view where their reader is. */
+export function holdPlaces(shell: HTMLElement): void {
+  for (const el of shell.querySelectorAll<HTMLElement>(HOLDS_PLACE))
+    if (el.checkVisibility({ visibilityProperty: true })) el.dispatchEvent(new Event(HOLD_PLACE));
+}
 
 /** Keeps the reader's place in the transcripts over a change of width: call the answer after it. */
 export function holdReading(shell: HTMLElement, shown: (el: HTMLElement) => boolean): () => void {
-  const ended: HTMLElement[] = [];
-  const between: HTMLElement[] = [];
-  for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
-    if (shown(el) && el.querySelector(HELD) === null) (atEnd(el) ? ended : between).push(el);
-  const lines = holdLines(between);
+  const others = [...shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER)].filter(
+    (el) => !el.matches(HOLDS_PLACE) && shown(el) && el.querySelector(HELD) === null,
+  );
+  const ended = others.filter(atEnd);
+  const lines = holdLines(others.filter((el) => !ended.includes(el)));
   return () => {
+    holdPlaces(shell);
     for (const el of ended) el.scrollTop = el.scrollHeight;
     lines();
   };
@@ -107,9 +115,9 @@ export function snapshot(shell: HTMLElement): Snapshot {
   const pages = [...shell.querySelectorAll<HTMLElement>(PAGE)].filter((page) =>
     page.checkVisibility({ visibilityProperty: true }),
   );
+  // A line that has just come in may not be scrolled to yet.
   for (const page of pages)
-    for (const el of page.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
-      if (el.matches(FOLLOWS) && el.querySelector(HELD) === null) el.scrollTop = el.scrollHeight;
+    for (const el of page.querySelectorAll<HTMLElement>(FOLLOWS)) el.scrollTop = el.scrollHeight;
   for (const page of pages) read(page);
   for (const el of shell.querySelectorAll<HTMLElement>(TITLES))
     if (el.checkVisibility()) places.titles.set(el, roomEnd(el));

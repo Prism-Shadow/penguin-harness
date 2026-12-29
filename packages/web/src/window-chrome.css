@@ -349,10 +349,11 @@ body {
   /* The page takes its final width at once, a frame after the press (`data-page-beside`): the press
      itself is answered by the card and the sidebar. While the fold runs what it shows is carried
      there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled.
-     A conversation laid out unseen, with which the sidebar comes back, has that width already. */
+     A conversation laid out unseen, with which the sidebar comes back, has that width already.
+     Notices that reach back over the sidebar's place have this margin in `--fold-margin`. */
   /* ui-allow hand-css: the page is turned to its other width under the running fold (app-layout.tsx sets the state) */
   .ui-shell[data-page-beside="sidebar"]
-    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]),
+    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]:not([data-fold-reach])),
   .ui-shell[data-column-next]
     [data-page-wait]
     > [data-pane]:not([data-stands])
