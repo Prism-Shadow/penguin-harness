@@ -468,11 +468,16 @@ export class TranscriptScroll {
     const { before } = this;
     this.before = null;
     if (el === null) return;
-    if (before !== null && !this.follow.snaps && !this.isGliding) {
-      el.scrollTop += movedSince(el, before);
-      this.evenOutRef.current?.();
+    if (before !== null && !this.isGliding) {
+      if (this.follow.snaps) {
+        // Not left to `resized`: a wheel before it ends the following, and the view would stay above.
+        followToBottom(el, this.follow);
+      } else {
+        el.scrollTop += movedSince(el, before);
+        this.evenOutRef.current?.();
+        this.follow.placed(metricsOf(el));
+      }
       this.lastTop = el.scrollTop;
-      this.follow.placed(metricsOf(el));
     }
     this.syncSoon();
   }
