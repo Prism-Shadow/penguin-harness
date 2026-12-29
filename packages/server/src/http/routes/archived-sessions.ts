@@ -11,7 +11,9 @@
  *
  * A group chosen whole (Select all) is a filter carrying the snapshot its count was read at
  * (`until`, the groups response's `asOf`) and the rows unticked since (`exclude`), so it acts on
- * the rows the user saw counted and kept chosen, and on none that came after.
+ * the rows the user saw counted and kept chosen, and on none that came after. Ids may carry the
+ * same `until` (the time their list was read at): a delete then keeps the Sessions used since,
+ * or with `evenInUse` only the ones archived or unarchived since.
  *
  * An admin's groups include the machines their Projects use; a page or a batch naming a group's
  * `machineId` goes to that machine.
@@ -120,8 +122,8 @@ function queryOf(c: Context<AppEnv>): Record<string, unknown> {
   return c.req.query();
 }
 
-/** A filter's snapshot time: an ISO time, as the groups response's `asOf` gives it. */
-function parseUntil(raw: unknown): string {
+/** A list's snapshot time: an ISO time, as the answer that held the list gives it (`asOf`). */
+export function parseUntil(raw: unknown): string {
   if (typeof raw !== "string" || !Number.isFinite(Date.parse(raw))) {
     throw badRequest("until must be an ISO time.");
   }
@@ -139,7 +141,15 @@ function parseExclude(raw: unknown): string[] {
   return raw as string[];
 }
 
-/** A batch's body: `{sessionIds}` (1–500 ids) or `{filter}`, exactly one of them, and an optional `machineId`. */
+/** How many Sessions a filter's delete takes at a time: 1–500. */
+function parseLimit(raw: unknown): number {
+  if (!Number.isInteger(raw) || (raw as number) < 1 || (raw as number) > BATCH_MAX) {
+    throw badRequest(`limit must be 1–${BATCH_MAX}.`);
+  }
+  return raw as number;
+}
+
+/** A batch's body: `{sessionIds, until?, evenInUse?}` (1–500 ids) or `{filter}`, exactly one of them, and an optional `machineId`. */
 async function parseBatch(c: Context<AppEnv>): Promise<ArchivedSessionsBatch> {
   const body = await readJson(c);
   const machine = body.machineId === undefined ? {} : { machineId: parseMachineId(body.machineId) };
@@ -159,7 +169,11 @@ function parseTarget(body: Record<string, unknown>): ArchivedSessionsBatch {
     if (!ids.every((id) => typeof id === "string" && isValidId(id))) {
       throw badRequest("sessionIds must hold Session ids.");
     }
-    return { sessionIds: ids as string[] };
+    return {
+      sessionIds: ids as string[],
+      ...(body.until !== undefined ? { until: parseUntil(body.until) } : {}),
+      ...(body.evenInUse === true ? { evenInUse: true } : {}),
+    };
   }
   const filter = body.filter;
   if (filter === null || typeof filter !== "object" || Array.isArray(filter)) {
@@ -172,6 +186,7 @@ function parseTarget(body: Record<string, unknown>): ArchivedSessionsBatch {
       ...(raw.workspace !== undefined ? { workspace: parseWorkspace(raw.workspace) } : {}),
       ...(raw.until !== undefined ? { until: parseUntil(raw.until) } : {}),
       ...(raw.exclude !== undefined ? { exclude: parseExclude(raw.exclude) } : {}),
+      ...(raw.limit !== undefined ? { limit: parseLimit(raw.limit) } : {}),
     },
   };
 }

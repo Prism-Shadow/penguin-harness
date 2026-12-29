@@ -81,6 +81,14 @@ export function modelCredentialMissing(modelId: string): HttpError {
   );
 }
 
+/** Whether a write failed because the disk is full: a file's error, or SQLite's code for it. */
+export function isDiskFull(err: unknown): boolean {
+  const { code, errcode } = (err ?? {}) as { code?: unknown; errcode?: unknown };
+  return (
+    code === "ENOSPC" || code === "EDQUOT" || (typeof errcode === "number" && errcode % 256 === 13)
+  );
+}
+
 /**
  * The one question the HTTP core's error handling asks of the error store — where a failed
  * request goes. A contribution to `HttpModule.errorSink` binds it so HTTP core does not
@@ -90,7 +98,10 @@ export interface HttpErrorSink {
   record(args: { source: "http"; err: unknown; ctx?: { projectId?: string } }): void;
 }
 
-/** app.onError handler: maps HttpError (any copy, see isHttpError) through as-is; everything else is logged and converged to 500. */
+/**
+ * app.onError handler: maps HttpError (any copy, see isHttpError) through as-is; a full disk is
+ * answered as one (507 `disk_full`), everything else is logged and converged to 500.
+ */
 export function handleError(err: Error, c: Context): Response {
   if (isHttpError(err)) {
     if (err.retryAfterSeconds !== undefined) {
@@ -100,5 +111,9 @@ export function handleError(err: Error, c: Context): Response {
   }
   // Unknown error: print the stack for diagnosis, but never expose details externally.
   console.error(`[server] Unhandled exception: ${err.stack ?? err.message}`);
+  if (isDiskFull(err)) {
+    const message = "The disk is full on the computer PenguinHarness runs on. Free some space.";
+    return c.json(errorBody("disk_full", message), 507);
+  }
   return c.json(errorBody("internal", "Internal server error."), 500);
 }

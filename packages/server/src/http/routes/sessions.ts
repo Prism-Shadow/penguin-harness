@@ -91,7 +91,11 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal-events";
-import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
+import {
+  deleteSessionTree,
+  deletionUnderWay,
+  subagentsBelow,
+} from "@prismshadow/penguin-library-session/session-deletion";
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
 import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -2309,7 +2313,11 @@ export class SessionApiRoutes {
               projectId: row.projectId,
             } satisfies SessionServiceEvent),
           ),
-        statusOf: (sessionId) => manager.statusOf(sessionId),
+        deleteFailed: ({ projectId, agentId, sessionId }, err) =>
+          this.errors.record({ source: "session", err, ctx: { projectId, agentId, sessionId } }),
+        sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
+        subagentsBelow: (row) => subagentsBelow(deletion, row),
+        deletionUnderWay,
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),
         clock: this.clock,
