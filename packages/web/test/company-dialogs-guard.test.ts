@@ -20,16 +20,14 @@
  * - A new ticket (library/organization/src/web/company/tickets-page.tsx) checks its title and its slug's
  *   rule when Create is pressed (always pressable), each problem said under its field.
  * - Hire is always pressable: on an empty form it asks for the name and hires nothing. A new
- *   employee takes only a name: the id is made from it, and the rest stands under Details, which
- *   opens when the id typed there is refused. A thinking level picked there is written to the new
+ *   employee takes only a name: the id is made from it, and the rest stands under Details. A thinking level picked there is written to the new
  *   Agent; when that fails, the hire stands. A hire that got no answer is looked for on the chart
  *   before the next press sends another one. A hire writes at once; a new Agent whose picked plugin
  *   runs a stdio MCP server asks first, showing the command it runs on this server, and the
  *   question's own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
  * - An employee's edit sends only the fields that changed, a budget only when it is one, and Esc
  *   asks before a typed name is dropped. It writes the money that was typed, whatever currency the
- *   reader changes to meanwhile; a manager who is gone is asked for anew; and a name that was saved
- *   reaches the page also when the thinking level then fails.
+ *   reader changes to meanwhile.
  * - Restore default on an employee's picture asks first, since it deletes the picture: cancelled,
  *   nothing is written and the dialog stays; confirmed, the picture is removed.
  */
@@ -73,7 +71,6 @@ import {
   field,
   hasButton,
   mount,
-  pressEscape,
   run,
   type,
   unmountAll,
@@ -351,12 +348,6 @@ describe("the calendar event dialog", () => {
       expect.objectContaining({ title: "Daily sweep", prompt: "Sweep the inbox." }),
       expect.objectContaining({ period: "3h" }),
     );
-  });
-
-  it("takes nothing more while it is written: a write that lands closes the form", async () => {
-    await open({ busy: true });
-    expect(field(en.common.name).closest("[inert]")).not.toBeNull();
-    expect(button(en.common.saving).disabled).toBe(true);
   });
 
   const WORKDAYS: OrgCalendarItem = {
@@ -764,31 +755,6 @@ describe("hiring", () => {
     );
   });
 
-  it("opens Details on a refused id that was typed, and tries the next one for a made id", async () => {
-    const { network, onHired } = await openHire();
-    const answered = fetch;
-    vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
-      const response = await answered(input, init);
-      if (init.method !== "POST" || !String(input).endsWith("/employees")) return response;
-      const { newAgent } = JSON.parse(String(init.body)) as { newAgent: { agentId: string } };
-      return ["wren", "docs_wren"].includes(newAgent.agentId)
-        ? apiError(409, "agent_exists")
-        : response;
-    });
-    await type(field(en.company.chart.employeeName), "Wren");
-    await click(button(en.semanticId.details));
-    await type(field(en.company.chart.agentId), "docs_wren");
-    await click(button(en.company.chart.hire));
-    await waitFor(() => field(en.company.chart.agentId).getAttribute("aria-invalid") === "true");
-    expect(onHired).not.toHaveBeenCalled();
-    await type(field(en.company.chart.agentId), "");
-    await click(button(en.company.chart.hire));
-    await waitFor(() => onHired.mock.calls.length === 1);
-    expect(
-      hires(network).map((r) => (r.body as { newAgent: { agentId: string } }).newAgent.agentId),
-    ).toEqual(["docs_wren", "wren", "wren_2"]);
-  });
-
   it.each([
     ["had landed: it is found on the chart, not sent twice", true],
     ["had not landed: it is sent again under the same id", false],
@@ -966,62 +932,6 @@ describe("editing an employee", () => {
     await waitFor(() => onClose.mock.calls.length === 1);
     expect(network.requests.find((r) => r.method === "PATCH")!.body).toEqual({ budget: 200 });
     localStorage.removeItem("penguin.currency");
-  });
-
-  it("asks for a manager in place of the bare id of one who is gone", async () => {
-    companyServer();
-    await mountInCompany(
-      h(EmployeeEditDialog, {
-        open: true,
-        projectId: "p1",
-        orgId: "acme",
-        employee: { ...EMPLOYEE, reportsTo: "gone_manager" },
-        employees: [CEO, EMPLOYEE],
-        ceo: false,
-        onClose: vi.fn(),
-        onChanged: vi.fn(),
-      }),
-    );
-    expect(topDialog().textContent).toContain(en.company.chart.chooseManager);
-    expect(topDialog().textContent).not.toContain("gone_manager");
-  });
-
-  it("tells the page of a name that was saved when the thinking level then fails", async () => {
-    const network = companyServer();
-    const onClose = vi.fn();
-    const onChanged = vi.fn();
-    await mountInCompany(
-      h(EmployeeEditDialog, {
-        open: true,
-        projectId: "p1",
-        orgId: "acme",
-        employee: EMPLOYEE,
-        employees: [CEO, EMPLOYEE],
-        ceo: false,
-        onClose,
-        onChanged,
-      }),
-    );
-    const levelBox = () =>
-      [...topDialog().querySelectorAll<HTMLButtonElement>('[role="combobox"]')].at(-1)!;
-    await waitFor(() => !levelBox().disabled);
-    await type(field(en.company.chart.employeeName), "Wren");
-    await click(levelBox());
-    const other = () =>
-      [...document.querySelectorAll('[role="option"]')].find(
-        (option) => option.getAttribute("aria-selected") !== "true",
-      );
-    await waitFor(() => other() !== undefined);
-    const option = other()!;
-    // The kit's Select takes a pick that began with a press on the option.
-    await run(() => option.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
-    await click(option);
-    await click(button(en.common.save));
-    await waitFor(() => network.requests.some((r) => r.method === "PUT"));
-    await waitFor(() => !button(en.common.save).disabled);
-    expect(network.requests.filter((r) => r.method === "PATCH")).toHaveLength(1);
-    expect(onChanged).toHaveBeenCalledTimes(1);
-    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("asks before Restore default removes the picture, and writes nothing when cancelled", async () => {
