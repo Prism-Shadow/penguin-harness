@@ -639,6 +639,7 @@ export const en: Strings = {
     languageInfo: "Interface language; can follow the browser.",
     /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
     title: "Settings",
+    aboutPage: (page: string): string => `About ${page}`,
     agentApiTitle: "Agent API",
     agentApiToggle: "Allow the Agent API",
     agentApiHint:

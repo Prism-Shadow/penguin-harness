@@ -92,6 +92,8 @@ export * from "./lib/use-project-todos";
 export * from "./lib/use-update-badges";
 export * from "./lib/workbench-shortcut";
 export * from "./lib/workbench-tabs";
+export { hasEscLayers } from "./kit-beside/escape";
+export { ControlIcon } from "./web-app/sidebar/nav-icon";
 export * from "./state/auth";
 export * from "./state/locale";
 export * from "./state/machines";

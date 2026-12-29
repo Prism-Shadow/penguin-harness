@@ -4,15 +4,28 @@
  * shortcuts rest behind it like behind any other, and a press goes to penguin-ui alone while the
  * layer on top is penguin-ui's.
  */
-import { isTopEscLayer, popEscLayer, pushEscLayer } from "@prismshadow/penguin-ui";
+import {
+  hasEscLayers as hasOlderLayers,
+  isTopEscLayer,
+  popEscLayer,
+  pushEscLayer,
+} from "@prismshadow/penguin-ui";
 
 const OPEN_KIT_LAYER = [
   '[data-slot][data-open]:is([role="dialog"], [role="alertdialog"], [role="menu"])',
   '[data-slot="select-content"][data-open]',
 ].join(", ");
 
+/** The kit's places on the stack, in the order its layers opened. */
+const places: symbol[] = [];
+
+/** Whether one of penguin-ui's layers is on top; a kit dialog asks before it takes an Escape. */
+export function hasEscLayers(): boolean {
+  const kits = places.at(-1);
+  return kits === undefined ? hasOlderLayers() : !isTopEscLayer(kits);
+}
+
 export function joinEscapeLayers(): void {
-  const places: symbol[] = [];
   let passingOn = false;
   const sync = () => {
     const open = document.querySelectorAll(OPEN_KIT_LAYER).length;
@@ -31,9 +44,8 @@ export function joinEscapeLayers(): void {
     (event) => {
       if (passingOn) return;
       sync();
-      const kits = places.at(-1);
       if (event.key !== "Escape" || event.isComposing) return;
-      if (kits === undefined || isTopEscLayer(kits)) return;
+      if (places.length === 0 || !hasEscLayers()) return;
       event.stopImmediatePropagation();
       // Once more, for penguin-ui alone: the field it was made in may keep it (a search is cleared first),
       // else it goes on to the window, where penguin-ui listens. Base UI leaves a press with this key
