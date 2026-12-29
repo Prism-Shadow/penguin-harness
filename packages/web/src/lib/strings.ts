@@ -104,7 +104,7 @@ export const zh = {
     agents: "智能体",
     plugins: "插件市场",
     usage: "成本中心",
-    traces: "轨迹观测",
+    traces: "Trace 观测",
     /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
@@ -741,9 +741,9 @@ export const zh = {
 
   /** The Trace dock panel (the current conversation's Trace files). */
   tracePanel: {
-    empty: "暂无轨迹",
+    empty: "暂无 Trace",
     emptyHint: "该会话还没有产生 Trace 文件",
-    loadFailed: "轨迹加载失败",
+    loadFailed: "Trace 加载失败",
   },
 
   /** Settings as a route (`/settings/<category>`): its sidebar, its pages' heroes, its search. */
@@ -6591,7 +6591,47 @@ export const zh = {
     task: (n: number) => `第 ${n} 轮`,
     globalSummary: "全局统计",
     tasksLabel: "轮次",
-    messages: "消息",
+    messages: "步骤",
+    /** One step of a round, in words; the name the file gives its records is in the opened step. */
+    steps: {
+      sessionMeta: "对话信息",
+      taskBegin: "本轮开始",
+      taskEnd: "本轮结束",
+      userMessage: "用户消息",
+      image: "图片",
+      audio: "音频",
+      toolOutput: "输出",
+      arguments: "参数",
+      approval: "审批",
+      request: "模型请求",
+      requestEnd: "模型请求结束",
+      usage: "Token 用量",
+      input: "输入",
+      output: "输出",
+      mcpConnect: "连接 MCP 服务器",
+      toolList: "工具清单",
+      toolCount: (n: number) => `${n} 个工具`,
+      hook: "钩子",
+      sessionId: "对话 ID",
+      source: "来源",
+      provider: "提供商",
+      model: "模型",
+      contextWindow: "上下文窗口",
+      agentState: "Agent 数据目录",
+      workspace: "工作区",
+      thisRequest: "本次请求",
+      soFar: "对话累计",
+      total: "合计",
+      reason: "原因",
+      noEnd: "没有结束记录",
+      waited: (time: string) => `等待 ${time}`,
+      asRecorded: "原始记录",
+      recordedAs: "记录名",
+      role: "角色",
+      toolName: "工具名",
+      callId: "调用 ID",
+      outcome: "结果",
+    },
     /** The control above the drawn round cards: how many earlier rounds are not drawn yet; a click draws the next page of them. */
     earlierRounds: (n: number) => `更早的 ${n} 轮`,
     /** Spoken by an open round's placeholder while its messages are being read. */
@@ -6606,23 +6646,24 @@ export const zh = {
     fileCount: (n: number) => `${n} 个文件`,
     toolCalls: "工具调用",
     cacheHit: "命中缓存",
-    /** The uncached part of the input, beside its cache hits (a round's readings). */
-    cacheMiss: "未命中缓存",
     hitRate: "命中率",
+    /** Why a cost reads as a dash. */
+    costUnknown: "没有这个模型的价格，算不出成本。可以在模型设置里填写。",
     avgToolCalls: "每轮平均工具调用",
     /** The round-card badge reuses `chat.compactionTitle`, which names the mode (压缩 / 清空) and is the stem of the conversation row's state titles (压缩中 / 压缩完毕), so the Trace view and the conversation cannot drift apart; there is deliberately no Trace-local copy of that word. */
     inProgress: "进行中",
     systemPrompt: "系统提示词",
-    toolDefs: (n: number) => `工具定义（${n}）`,
     /** A `session_update` row's summary: what the record is, ahead of the model it names. */
-    sessionUpdate: "Session 设置变更",
+    sessionUpdate: "对话设置变更",
     exportFile: "导出",
     /** The round navigator the toolbar's rounds button opens: its title, and how many rounds it lists. */
     roundNav: "轮次导航",
     roundCount: (n: number) => `${n} 轮`,
     /** The navigator's number box: its accessible name and its placeholder. */
     jumpToRound: "跳转到轮次",
-    jumpToRoundPlaceholder: "轮次",
+    jumpToRoundPlaceholder: "轮次编号或提问",
+    /** The navigator's list when nothing answers its field. */
+    noRoundMatch: "没有匹配的轮次",
     /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
     roundReadings: "本轮读数",
   },

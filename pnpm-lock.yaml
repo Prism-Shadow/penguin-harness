@@ -1353,9 +1353,6 @@ importers:
       '@prismshadow/penguin-library-sys':
         specifier: workspace:*
         version: link:../sys
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       hono:
         specifier: ^4.13.24
         version: 4.13.24

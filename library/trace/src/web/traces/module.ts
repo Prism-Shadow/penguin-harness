@@ -9,8 +9,8 @@ import { TraceDockPanel } from "./trace-dock-panel";
       {
         id: "traces.panel",
         kind: "trace",
-        title: "Trajectories",
-        titleZh: "轨迹观测",
+        title: "Trace",
+        titleZh: "Trace 观测",
         icon: "eye",
         order: 40,
       },
