@@ -65,6 +65,8 @@ export * from "./lib/model-group-order";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/arrived";
+export { mayPass, useAskAgain } from "./lib/use-ask-again";
+export { ReadFailed, useFocusAround } from "./components/ui/read-failed";
 export * from "./lib/nav-icons";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
