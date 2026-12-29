@@ -138,10 +138,6 @@ export const zh = {
     /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "最近一次对话",
-    // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
-    userSettings: "用户设置",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
@@ -167,8 +163,6 @@ export const zh = {
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "折叠",
     expandGroup: "展开",
-    pinGroup: "置顶分组",
-    unpinGroup: "取消置顶",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
     org: {
       overview: "概览",
@@ -5813,7 +5807,7 @@ export const zh = {
           `把应用「${appTitle}」（Agent \`${agentId}\` 下的工作台 \`${workbenchId}\`）打包成插件公开发布。按各仓库自己的贡献说明提交两个 Pull Request：一个提交到应用仓库 https://github.com/Prism-Shadow/penguin-harness-apps 加入该应用，一个提交到插件索引 https://github.com/Prism-Shadow/penguin-harness-plugins 登记它。索引条目要指向已经发布、可以下载的安装包；如果应用仓库还没有发布它，就把索引的 Pull Request 开成草稿，并写明它在等什么。公开的内容里不要带个人数据或密钥；拿不准能不能公开的内容，以及许可证这类要由我决定的事，先问我。完成后把两个 Pull Request 的链接发给我。`,
       },
     },
-    sessionList: "Session",
+    sessionList: "对话",
     /** The Session list's heading, named for how the list is grouped. */
     sessionListByMode: { workspace: "工作区", agent: "对话", time: "最近" },
     defaultSessionTitle: "新对话",

@@ -65,27 +65,6 @@
   }
 }
 
-/* The list's pinned headings are filled as the old sidebar is round them: the muted surface, as in a
-   phone's drawer, or in the themes that say so its own colour over the window's. Over the user's
-   picture it has none, and the headings scroll with their rows. */
-[data-slot="sidebar-content"] .style-penguin .sticky {
-  background: var(--ui-surface-muted);
-}
-:is(
-    :root:is([data-theme-base="modern"], [data-theme="geek"]) .ui-shell,
-    .ui-shell[data-window-band]
-  )
-  [data-slot="sidebar-content"]
-  .style-penguin
-  .sticky {
-  background: linear-gradient(var(--ui-shell-nav-bg) 0 0) var(--ui-shell-field);
-}
-:root .ui-shell[data-wallpaper] [data-slot="sidebar-content"] .style-penguin .sticky {
-  position: relative;
-  top: 0;
-  background: none;
-}
-
 /* The screens on the kit, one line each. */
 @source "../../../../library/project/src/web";
 @source "../features/semantic-id";
@@ -94,7 +73,7 @@
 @source "../components/account/update-notice.tsx";
 @source "../../../../library/sandbox/src/web";
 @source "../../../../library/auth/src/web";
-@source "../components/{waiting-chats,ui/exact-text,ui/thing-menu,ui/list-failed,ui/read-failed,ui/stat-hint,ui/when-field,ui/session-row-menu,ui/group-list,ui/avatar-picker,ui/plugin-icon,ui/chord-kbd,ui/machine-tile,ui/work-mark}.tsx";
+@source "../components/{waiting-chats,ui/exact-text,ui/thing-menu,ui/list-failed,ui/read-failed,ui/no-project-state,ui/stat-hint,ui/when-field,ui/session-row-menu,ui/group-list,ui/avatar-picker,ui/plugin-icon,ui/work-mark,ui/chord-kbd,ui/machine-tile}.tsx";
 @source "../../../../library/messaging/src/web";
 @source "../../../../library/observability/src/web";
 @source "../../../../library/session/src/web/dock";
@@ -122,7 +101,7 @@
 @source "../web-app/palette";
 @source "../web-app/sidebar";
 @source "../web-app/server-away-notice.tsx";
-@source "../web-app/window-chrome.tsx";
+@source "../web-app/{app-layout,shell-fold,window-chrome}.tsx";
 @source "../lib/report";
 @source "../lib/app-crash-boundary.tsx";
 @source "../lib/offer-undo.tsx";

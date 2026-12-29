@@ -85,8 +85,8 @@ const sessionRow = (page) =>
     .filter({ hasText: TITLE })
     .first();
 
-/** What unfolds the sidebar: there while it is folded to the icons. */
-const foldedSidebar = (page) => page.getByRole("button", { name: "展开侧栏" });
+/** The page with its sidebar folded to the icons, which stay in view. */
+const foldedSidebar = (page) => page.locator('.ui-shell[data-sidebar="collapsed"]');
 
 /** Sends a message and waits for its finished default-path reply (a long page unmounts old turns). */
 const sender = (page, ta) => async (text) => {

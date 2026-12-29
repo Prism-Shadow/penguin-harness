@@ -2,7 +2,6 @@ import { useOrgPages } from "./use-org-pages";
 import {
   useConversationId,
   useLocale,
-  glyphOf,
   S,
   COMPANY_NAV_KEYS,
   isOrgRoute,
@@ -27,7 +26,6 @@ import type {
  */
 import { useLocation } from "react-router";
 import { SidebarOpenOnly } from "@prismshadow/penguin-kit";
-import { RailDivider } from "@prismshadow/penguin-ui";
 
 import { useCompany } from "./company-state";
 import { CompanyBetaBadge } from "./company-beta";
@@ -36,13 +34,6 @@ import { COMPANY_NAV_ICONS } from "./company-nav-icons";
 import { NoOrganizationsSidebar, OrgSwitcher } from "./org-switcher";
 import { ChannelSidebar } from "./channel-sidebar";
 import { OrgSessionGroups } from "./org-session-groups";
-import {
-  ChannelRailRows,
-  DefaultChannelRailRow,
-  DeskRailRows,
-  TempSessionRailRows,
-} from "./older-rail";
-
 /** The organization the sidebar points at: the open one, else the one last opened (the switcher names the same). */
 function useNavOrg(): { projectId: string; orgId: string } | null {
   const company = useCompany();
@@ -85,20 +76,14 @@ function useCompanyMode(): ModeState {
             ? null
             : `/org/${encodeURIComponent(navOrg.projectId)}/${encodeURIComponent(navOrg.orgId)}/${page.path.replace(/^\/+/, "")}`,
         (page) => (locale === "zh" ? page.titleZh : page.title) ?? page.title ?? page.key,
-        (page) => glyphOf(page.icon ?? page.key),
+        (page) => page.icon ?? page.key,
       ),
     ],
   };
 }
 
-/** The rail's top slot in company mode: the organization's all-hands channel. */
-function DefaultChannelRail() {
-  return <DefaultChannelRailRow org={useNavOrg()} />;
-}
-
 export const companyMode: SidebarMode = {
   useMode: useCompanyMode,
-  RailTop: DefaultChannelRail,
   listName: () => S.company.channels.drawerLabel,
   badge: { Node: CompanyBetaBadge, name: () => S.company.beta },
 };
@@ -123,17 +108,7 @@ function Channels({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/**
- * The rail's other channels (the all-hands one has the top slot); each carries its own unread
- * count, and the rows draw their own hairline, only when there are any.
- */
-function ChannelsRail() {
-  const navOrg = useNavOrg();
-  if (navOrg === null) return null;
-  return <ChannelRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />;
-}
-
-export const companyChannels: SidebarSection = { Full: Channels, Rail: ChannelsRail };
+export const companyChannels: SidebarSection = { Full: Channels, foldsInPlace: true };
 
 function Desks({ onNavigate }: { onNavigate?: () => void }) {
   const navOrg = useNavOrg();
@@ -149,20 +124,7 @@ function Desks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** The rail's desks and then its Temporary entries, after a hairline; each carries its running dot. */
-function DesksRail() {
-  const navOrg = useNavOrg();
-  if (navOrg === null) return null;
-  return (
-    <>
-      <RailDivider />
-      <DeskRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
-      <TempSessionRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
-    </>
-  );
-}
-
-export const companyDesks: SidebarSection = { Full: Desks, Rail: DesksRail };
+export const companyDesks: SidebarSection = { Full: Desks, foldsInPlace: true };
 
 /**
  * The company-mode nav rows for the organization's contributed pages, with each page's

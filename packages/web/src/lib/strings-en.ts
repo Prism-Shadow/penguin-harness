@@ -121,10 +121,6 @@ export const en: Strings = {
     /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "Last conversation",
-    // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
-    userSettings: "User settings",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The column's Search row: opens the search palette. */
@@ -147,8 +143,6 @@ export const en: Strings = {
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "Collapse",
     expandGroup: "Expand",
-    pinGroup: "Pin group",
-    unpinGroup: "Unpin group",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
     org: {
       overview: "Overview",
@@ -5543,7 +5537,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           `Package the app "${appTitle}" (workbench \`${workbenchId}\` on agent \`${agentId}\`) as a plugin and publish it. Following each repository's own contribution guide, open two pull requests: one to the apps repository https://github.com/Prism-Shadow/penguin-harness-apps that adds the app, and one to the plugin index https://github.com/Prism-Shadow/penguin-harness-plugins that registers it. An index entry must point at a package that is already published and can be downloaded; if the apps repository has not released it yet, open the index pull request as a draft and say what it is waiting for. Keep personal data and secrets out of what you publish, and ask me first about anything that may be private and about decisions that are mine to make, such as the license. When you are done, send me the links to both pull requests.`,
       },
     },
-    sessionList: "Sessions",
+    sessionList: "Chats",
     sessionListByMode: { workspace: "Workspaces", agent: "Chats", time: "Recent" },
     defaultSessionTitle: "New chat",
     agent: "Agent",

@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import { PageOverlays, PageOverlaysProvider } from "@prismshadow/penguin-kit";
+import { PageBar, PageOverlays, PageOverlaysProvider, useIsMobile } from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-kit/themes";
 import {
   DockAppEdge,
@@ -24,6 +24,7 @@ import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { followPage, placeOf, settleOverlays } from "./page-overlays";
 import { PageWorkspaceContext, usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, onceLeft, springMs } from "./swap-fade";
+import { TitleRowContext } from "./title-row";
 import { windowBridge } from "./window-bridge";
 
 const narrowQuery = "(max-width: 767px)";
@@ -108,6 +109,22 @@ const TAKES_NOTHING = {
  * kit's `data-window-drag`). Nothing in a browser.
  */
 export const windowDrag = () => (windowBridge() === null ? {} : { "data-window-drag": "" });
+
+/**
+ * A page under the window's top row, with its header on that row (the kit's `PageBar`, placed by
+ * window-chrome.css). On a phone, or `off`, the header stays in the page.
+ */
+export function PageUnderRow({ off = false, children }: { off?: boolean; children: ReactNode }) {
+  const phone = useIsMobile();
+  const inPage = off || phone;
+  return (
+    <TitleRowContext value={!inPage}>
+      <PageBar disabled={inPage} windowDrag={windowBridge() !== null} data-beside-sidebar="">
+        {children}
+      </PageBar>
+    </TitleRowContext>
+  );
+}
 
 /**
  * Whether an event is on the edge between two panes. Taking it to size them works in neither, so
@@ -253,6 +270,8 @@ export function PageSlot({
   // leaves in front, in its own box: the conversation behind it may be staying.
   if (!shown && !box) style.zIndex = layer("behind");
   if (veiled) style.opacity = 0;
+  // In a dock the page is a panel's content.
+  const content = <PageUnderRow off={docked}>{children}</PageUnderRow>;
   const activate = () => {
     if (page && shown && !focused) workspace.focus(page);
   };
@@ -280,9 +299,9 @@ export function PageSlot({
             <PageArrival.Provider value={arrival}>
               <PageOverlaysProvider value={overlays}>
                 {keepRunning ? (
-                  children
+                  content
                 ) : (
-                  <Activity mode={shown || lingering ? "visible" : "hidden"}>{children}</Activity>
+                  <Activity mode={shown || lingering ? "visible" : "hidden"}>{content}</Activity>
                 )}
               </PageOverlaysProvider>
             </PageArrival.Provider>

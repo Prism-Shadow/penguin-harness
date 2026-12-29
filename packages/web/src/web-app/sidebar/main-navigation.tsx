@@ -26,8 +26,6 @@ import { isCurrentPath } from "./router-link";
 import { useSidebarFolded } from "./fold-row";
 import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon, pageApp } from "./nav-icon";
-import { SidebarPartBeside } from "../../kit-beside/sidebar-list";
-import { SidebarAccountFooter } from "./account-footer";
 import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
 import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
@@ -305,16 +303,12 @@ export function createMainSidebarNavigation(
    * the account is named on it (hint and accessible name). Only what stays the same between two
    * renders goes to it, or it renders with each of them.
    */
-  const accountRow = (
-    <SidebarPartBeside className="-m-2">
-      <SidebarAccountFooter note={notes.get("account")?.text ?? null} badges={slotBadges} />
-    </SidebarPartBeside>
-  );
+  const footer = { note: notes.get("account")?.text ?? null, badges: slotBadges };
   return {
     ...scope,
     navEntries,
     renderNavEntry,
-    accountRow,
+    footer,
   };
 }
 export type MainSidebarView = ReturnType<typeof createMainSidebarNavigation>;

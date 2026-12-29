@@ -450,7 +450,9 @@ test("models: a provider keeps its name, its state and its actions at every widt
   }
 });
 
-test("layout: collapsed rail — order, bilingual tooltips, last conversation", async ({ page }) => {
+test("layout: the sidebar — order, bilingual names, and the same entries as icons once folded", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "railuser", P);
   await setAccountPrefs(page.request, { lang: "en" });
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -463,104 +465,90 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // --- No sessions yet: the rail renders all 4 entries, "last conversation" disabled ---
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  const rail = page.locator("aside nav");
-  const entries = rail.locator("a, button");
-  await expect(entries).toHaveCount(4);
-  await expect(rail.getByRole("button", { name: "Last conversation" })).toBeDisabled();
-
-  // --- Order and tooltips (en): aria-label defines the order, and the styled tooltip shows the
-  // same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
-  // panel switcher. ---
-  const EN = ["Last conversation", "New chat", "Agents", "App Center"];
-  const attrs = (name) =>
-    entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n)), name);
-  // An entry on a badge trail appends what is waiting (" · …") to its name. The order is about
-  // the names.
-  const names = async () => (await attrs("aria-label")).map((label) => label.split(" · ")[0]);
-  expect(await names(), "rail order (en)").toEqual(EN);
-  // No native title anywhere on the rail: it would open a second, slower tooltip under the
-  // styled one, which is the whole reason the styled one exists.
-  expect(await attrs("title"), "rail carries no native tooltips (en)").toEqual(EN.map(() => null));
-  const tooltip = page.getByTestId("tooltip");
-  await rail.getByRole("link", { name: "App Center" }).hover();
-  await expect(tooltip, "rail tooltip (en)").toHaveText(/^App Center/);
-  await rail.getByRole("button", { name: "Last conversation" }).hover();
-  await expect(tooltip, "rail tooltip follows the pointer (en)").toHaveText("Last conversation");
-
-  // --- Three sessions via the API (distinct createdAt, so distinct lastActiveAt — a row starts
-  // out last-active at its creation), newest archived: the rail must target the most recently
-  // active *non-archived* one ---
-  const mkSession = async () => {
-    const res = await page.request.post(
-      `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
-      { data: { provider: "custom", modelId: "claude-4-8" } },
-    );
-    expect(res.ok(), "create session").toBeTruthy();
-    return (await res.json()).session.sessionId;
-  };
-  await mkSession();
-  await page.waitForTimeout(25);
-  const target = await mkSession();
-  await page.waitForTimeout(25);
-  const archived = await mkSession();
-  const patched = await page.request.patch(`${BASE}/api/sessions/${archived}`, {
-    data: { archived: true },
-  });
-  expect(patched.ok(), "archive newest session").toBeTruthy();
-  await page.reload(); // the session store loads on mount; the collapsed state persists via localStorage
-
-  // A click during the fetch window is a graceful no-op (the entry stays enabled while the
-  // list loads), so retry click+assert until the store has settled.
-  await expect(async () => {
-    await rail.getByRole("button", { name: "Last conversation" }).click();
-    await expect(page, "last conversation → newest non-archived session").toHaveURL(
-      `${BASE}/chat/${target}`,
-      { timeout: 1000 },
-    );
-  }).toPass({ timeout: 15_000 });
-  // Active fill = the *unprefixed* bg-fg/7 token, the navigation column's selected wash (the
-  // resting state carries hover:bg-fg/7, which a bare substring match would also hit).
-  const ACTIVE_FILL = /(^|\s)bg-fg\/7(\s|$)/;
-  // On a conversation, the entry lights as "you are here" (any non-draft /chat/:id).
-  await expect(rail.getByRole("button", { name: "Last conversation" })).toHaveClass(ACTIVE_FILL);
-
-  // --- New chat enters the draft page and shows the rail's gray active fill there ---
-  await rail.getByRole("button", { name: "New chat" }).click();
-  await expect(page).toHaveURL(`${BASE}/chat/new`);
-  await expect(rail.getByRole("button", { name: "New chat" })).toHaveClass(ACTIVE_FILL);
-  // The draft belongs to the new-chat entry: the last-conversation one must not stay lit here.
-  await expect(rail.getByRole("button", { name: "Last conversation" })).not.toHaveClass(
-    ACTIVE_FILL,
+  const sidebar = page.locator('[data-slot="sidebar-container"]');
+  const entries = sidebar.locator(
+    ':is([data-slot="sidebar-header"], nav:not(:has([data-app-row]))) :is(a, button):visible',
   );
+  const attrs = (name) =>
+    entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n) || null), name);
+  // The switcher appends the current Project (" · …") to its name, and an entry on a badge trail
+  // what is waiting. The order is about the names.
+  const names = async () =>
+    (
+      await entries.evaluateAll((els) =>
+        els.map((el) => el.getAttribute("aria-label") ?? el.textContent.trim()),
+      )
+    ).map((name) => name.split(" · ")[0]);
+  for (const [lang, order, hide, show] of [
+    ["en", ["Project", "New chat", "Agents", "App Center"], "Collapse sidebar", "Expand sidebar"],
+    ["zh", ["Project", "新建对话", "Agent", "应用中心"], "收起侧栏", "展开侧栏"],
+  ]) {
+    await setAccountPrefs(page.request, { lang });
+    await page.reload();
+    await expect(entries).toHaveCount(order.length);
+    expect(await names(), `order (${lang})`).toEqual(order);
+    // A native title would open a second, slower tooltip.
+    expect(await attrs("title"), `no native tooltips (${lang})`).toEqual(order.map(() => null));
+    await page.getByRole("button", { name: hide }).first().click();
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+    // Folded, the column of icons stays: the same entries under the same names, each a square.
+    expect(await names(), `folded (${lang})`).toEqual(order);
+    const boxes = await entries.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().toJSON()),
+    );
+    for (const box of boxes) expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(2);
+    await page.getByRole("button", { name: show }).first().click();
+    await expect(page.locator('[data-find-region="sessions"]').first()).toBeVisible();
+  }
 
-  // --- Page entries navigate and highlight like the pinned nav; the App Center stays lit on a
-  // system app it opened ---
-  await rail.getByRole("link", { name: "App Center" }).click();
+  // --- Entries navigate and light as "you are here"; a system app the App Center opened has a row
+  // of its own, which is lit in its place ---
+  const lit = (locator) => expect(locator).toHaveAttribute("data-active");
+  await sidebar.getByRole("button", { name: "新建对话" }).first().click();
+  await expect(page).toHaveURL(`${BASE}/chat/new`);
+  await lit(sidebar.getByRole("button", { name: "新建对话" }).first());
+  await sidebar.getByRole("link", { name: "应用中心" }).click();
   await expect(page).toHaveURL(`${BASE}/apps`);
-  await expect(rail.getByRole("link", { name: "App Center" })).toHaveClass(ACTIVE_FILL);
-  await page.locator('li[data-app="system_agent/plugins"] > button').click();
+  await lit(sidebar.getByRole("link", { name: "应用中心" }));
+  await page.locator('li[data-app="system_agent/plugins"] button').first().click();
   await expect(page).toHaveURL(`${BASE}/plugins`);
-  await expect(rail.getByRole("link", { name: "App Center" })).toHaveClass(ACTIVE_FILL);
+  await lit(sidebar.locator('[data-app-row="system_agent/plugins"]'));
+  await expect(sidebar.getByRole("link", { name: "应用中心" })).not.toHaveAttribute("data-active");
+});
 
-  // --- zh: tooltips follow the product-specified wording ---
-  await setAccountPrefs(page.request, { lang: "zh" });
-  await page.reload();
-  await expect(entries).toHaveCount(4);
-  const ZH = ["最近一次对话", "新建对话", "Agent", "应用中心"];
-  expect(await names(), "rail order (zh)").toEqual(ZH);
-  expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
-  await rail.getByRole("link", { name: "应用中心" }).hover();
-  await expect(page.getByTestId("tooltip"), "rail tooltip (zh)").toHaveText(/^应用中心/);
-
-  // --- Expand: the rail's top button (localized) restores the pinned sidebar ---
-  await page.getByRole("button", { name: "展开侧栏" }).click();
-  // The app's sidebar is the first <aside>; the Plugins page open here has one of its own.
-  await expect(page.locator("aside").first()).toHaveClass(/w-64/);
-  await expect(page.getByRole("button", { name: "收起侧栏" })).toBeVisible();
+test("layout: the phone's menu button keeps its icon clear of its count", async ({ page }) => {
+  await provisionAndLogin(page.request, "layoutcount", P);
+  await setAccountPrefs(page.request, { lang: "en" });
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  // One model of its own: every preset it lacks is then an update to count.
+  await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [{ provider: "custom", modelId: "claude-4-8", apiKey: "sk-mock", baseUrl: MOCK }],
+    },
+  });
+  await page.setViewportSize({ width: 640, height: 844 });
+  // A page with a bar of its own, and one under the shell's bar.
+  for (const path of ["/chat", "/agents"]) {
+    await page.goto(`${BASE}${path}`);
+    const count = page.locator("[data-sidebar='trigger'] [data-slot=corner-count]");
+    await expect(count).toBeVisible({ timeout: 60_000 });
+    const gaps = await count.evaluate((el) => {
+      const button = el.closest("button");
+      const bar = document.querySelector("[data-phone-bar]") ?? button.closest("header");
+      const title = [...bar.querySelectorAll("*")].find(
+        (e) => !button.contains(e) && !e.childElementCount && e.textContent.trim() && e.offsetWidth,
+      );
+      const at = el.getBoundingClientRect();
+      return [
+        at.left - button.querySelector("svg").getBoundingClientRect().right,
+        title.getBoundingClientRect().left - at.right,
+      ];
+    });
+    for (const gap of gaps) expect(gap, path).toBeGreaterThan(0);
+  }
 });
 
 test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) => {

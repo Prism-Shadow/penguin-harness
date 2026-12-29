@@ -17,7 +17,6 @@ export interface SidebarScopeProps {
   canDrag: boolean;
   /** The column's root: hidden (`display: none`) below the `md` breakpoint while still mounted. */
   rootRef: RefObject<HTMLDivElement | null>;
-  initialSearchOpen: boolean;
 }
 
 export interface SidebarSection {
@@ -34,8 +33,12 @@ export interface SidebarSection {
    * while there is only one mode.
    */
   Full: ComponentType<{ onNavigate?: () => void; modes?: ReactNode }>;
-  /** The rail's form of the block, below the rail's page entries; absent = not on the rail. */
-  Rail?: ComponentType;
+  /**
+   * The `body` section's own rows stay on screen folded, as their icons, where they stand open: they
+   * have an `icon`, and everything else in the section is a `SidebarOpenOnly`, whose place is kept
+   * empty (web-app/sidebar/fold-row.tsx). Without it the whole section goes as the sidebar folds.
+   */
+  foldsInPlace?: boolean;
 }
 
 /** One nav row of a contributed mode, standing in for the page table's rows. */
@@ -47,8 +50,7 @@ export interface ModeNavItem {
   /** A name in the UI package's icon registry. */
   icon: string;
   /**
-   * The rows this one carries below it (a contributed page's `parent`), drawn indented — the
-   * expanded nav renders them; the collapsed rail draws no row for a child (its parent lights).
+   * The rows this one carries below it (a contributed page's `parent`), drawn indented.
    */
   children?: readonly ModeNavItem[];
 }
@@ -65,13 +67,8 @@ export interface ModeState {
 }
 
 export interface SidebarMode {
-  /** A React hook: the mode's state. Called on every render of the column, the rail and the layout. */
+  /** A React hook: the mode's state. Called on every render of the column and the layout. */
   useMode(): ModeState;
-  /**
-   * Takes the rail's top slot (the last conversation's entry) while the mode is current; absent
-   * = the slot stays the last conversation.
-   */
-  RailTop?: ComponentType;
   /** What the column lists while the mode is current: the drawer button's name. */
   listName(): string;
   /** A mark on the mode's option in the mode switch, and the words folded into its name. */
@@ -81,6 +78,6 @@ export interface SidebarMode {
 export interface NavBadge {
   /** A React hook: what waits behind the anchor, which shows its count; null = nothing. */
   useNote?(): NavNote | null;
-  /** Drawn at the anchor's trailing edge in the pinned column (the rail has no room for it). */
+  /** Drawn at the anchor's trailing edge. */
   Mark?: ComponentType;
 }

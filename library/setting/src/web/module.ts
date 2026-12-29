@@ -7,11 +7,7 @@
  */
 import { Bind, Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { SettingsSectionCode, SettingsSectionData } from "@prismshadow/penguin-web-plugin";
-import {
-  inKitShell,
-  isSettingsPath,
-  registerRouteSidebar,
-} from "@prismshadow/penguin-web/internal";
+import { isSettingsPath, registerRouteSidebar } from "@prismshadow/penguin-web/internal";
 import { ShortcutRuntime } from "./shortcut-runtime";
 import { SettingsRuntime } from "./settings-runtime";
 import { SettingsRoutePage } from "./settings-route";
@@ -44,7 +40,7 @@ import type { SettingsPages } from "./iface";
 })
 export class SettingsModule {
   @Provide() pages!: SettingsPages;
-  @Bind("settings.page") page = inKitShell(SettingsRoutePage);
+  @Bind("settings.page") page = SettingsRoutePage;
   @Bind("settings.shortcuts") shortcuts = ShortcutRuntime;
   @Bind("settings.runtime") runtime = SettingsRuntime;
   setup({ contributions }: ClassCtx) {

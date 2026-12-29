@@ -6,6 +6,7 @@ import {
   RescuePanel,
   S,
   PageSlot,
+  PageUnderRow,
   useEscapeLeaves,
   usePaletteActions,
   type PaletteAction,
@@ -197,20 +198,24 @@ export function PageArea({
     >
       {unread !== null && (
         <div data-page-route="" className="relative h-full">
-          <ListFailedState
-            failure={{
-              of: "projects",
-              cause: unread.cause,
-              retry: async () => lists?.reloadProjects().catch(() => undefined),
-            }}
-          />
+          <PageUnderRow>
+            <ListFailedState
+              failure={{
+                of: "projects",
+                cause: unread.cause,
+                retry: async () => lists?.reloadProjects().catch(() => undefined),
+              }}
+            />
+          </PageUnderRow>
         </div>
       )}
       {unread === null && !current && (
         <div key={`${mended}:${location.pathname}`} data-page-route="" className="relative h-full">
-          <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
-            <Outlet />
-          </ErrorBoundary>
+          <PageUnderRow>
+            <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+              <Outlet />
+            </ErrorBoundary>
+          </PageUnderRow>
         </div>
       )}
       {(unread === null ? pages : []).map((page) => (

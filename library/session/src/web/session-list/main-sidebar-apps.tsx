@@ -400,6 +400,7 @@ function AppMenuRow({
     workbenchId: row.workbenchId,
     ...(row.system && { system: row.system }),
     ...(row.plugin !== undefined && { plugin: row.plugin }),
+    ...(row.lucide !== undefined && { lucide: row.lucide }),
     ...(row.icon !== null && { icon: row.icon }),
     ...(row.colorIcon !== null && { colorIcon: row.colorIcon }),
   };

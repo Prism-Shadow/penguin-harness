@@ -23,6 +23,10 @@
 @import "@prismshadow/penguin-ui/themes/doodle/index.css";
 @import "@prismshadow/penguin-ui/fonts.css";
 
+/* The window's top row and what the sidebar's fold moves, unlayered. */
+@import "./window-chrome.css";
+@import "./window-row.css";
+
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {
   :where(:root[data-workbench-frame]) body {
@@ -105,6 +109,26 @@
   .overflow-x-scroll,
   .overflow-y-scroll {
     position: relative;
+  }
+  /* Dragging the sidebar's edge writes `--sidebar-width` on the sidebar, the card and the page on
+     every move, and an inherited property restyles everything that inherits it. What a page, a composer or a dock
+     holds is where the elements are, by the thousand, and none of it reads the width: it stops at
+     the container, which is styled once, and nothing under it is. The boxes and rows of the frame
+     that do read it (window-chrome.css) hold the stop on what they hold. */
+  /* ui-allow hand-css: it draws nothing: the drag of the sidebar's edge restyles nothing under these */
+  .ui-shell [data-slot="message-scroller-content"],
+  .ui-shell [data-slot="page-frame-content"],
+  .ui-shell [data-slot="prompt-input-dock"] > *,
+  .ui-shell [data-slot="window-nav"],
+  .ui-shell [data-slot="app-shell-header"],
+  .ui-shell [data-slot="page-header-actions"],
+  .ui-shell [data-slot="page-bar-row"] > * > * > *,
+  .ui-shell [data-top-row] > * > *,
+  .ui-shell [data-dock-content] > :not([data-slot="dock-header"]),
+  .ui-shell [data-slot="dock-header"] > *,
+  .ui-shell [data-slot="sidebar-content"] > *,
+  .ui-shell [data-icon-cell] > * {
+    --sidebar-width: initial;
   }
 }
 

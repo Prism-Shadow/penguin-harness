@@ -9,9 +9,7 @@
  * version) as its accessible name and, folded, its hint.
  */
 import { SidebarMenuButton, Spinner } from "@prismshadow/penguin-kit";
-import { RailUpdateButton } from "@prismshadow/penguin-ui";
 import { DownloadIcon } from "kubai-icons-react/line";
-import { S } from "../../lib/strings";
 import { updateButtonModel } from "../../lib/update-flow";
 import { updateButtonCopy } from "../../lib/update-button-copy";
 import { openUpdateDialog, useUpdateFlow } from "../../lib/use-update-flow";
@@ -34,21 +32,5 @@ export function SidebarUpdate() {
     >
       <span className="min-w-0 truncate">{copy.text}</span>
     </SidebarMenuButton>
-  );
-}
-
-/** The collapsed rail's square, above the avatar. */
-export function RailUpdate() {
-  const { flow } = useUpdateFlow();
-  const model = updateButtonModel(flow);
-  if (model === null) return null;
-  const copy = updateButtonCopy(model);
-  return (
-    <RailUpdateButton
-      sentence={copy.sentence}
-      busy={copy.busy}
-      busyLabel={S.common.loading}
-      onClick={openUpdateDialog}
-    />
   );
 }

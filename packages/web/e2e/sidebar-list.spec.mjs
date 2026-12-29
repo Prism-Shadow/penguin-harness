@@ -433,8 +433,7 @@ test("an archive here takes only its own row, and a deletion leaves the list whe
   await page.waitForTimeout(1000);
   expect(await names()).toEqual(before.filter((name) => !name.includes("Chat 7")));
   // Undone while the pointer is still there, it is back at its place.
-  // By script: a click would take the pointer off the list, and a key elsewhere counts as leaving it.
-  await page.getByRole("button", { name: /^撤销/ }).evaluate((button) => button.click());
+  await page.keyboard.press("ControlOrMeta+KeyZ");
   await expect(row("Chat 7")).toHaveCount(1);
   await page.waitForTimeout(600);
   expect(await names()).toEqual(before);

@@ -18,7 +18,7 @@ import { provisionAndLogin } from "./auth.mjs";
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 /** The sidebar's links to a page: "/agents" and "/apps" are always there. */
-const mainNav = (page) => page.locator('.ui-shell [data-slot="nav"]').first();
+const mainNav = (page) => page.getByRole("navigation", { name: "主导航" });
 const nav = (page, href) => mainNav(page).locator(`a[href="${href}"]`);
 
 /** Gives every page change the motion a pack would: `duration` and keyframes of its own. */

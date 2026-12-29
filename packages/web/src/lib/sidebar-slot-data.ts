@@ -14,14 +14,14 @@ export interface SidebarModeData {
   /** The mode's name on the mode switch, in English and in Chinese. */
   title: string;
   titleZh: string;
-  /** The rail toggle's glyph: a name in the UI package's icon registry (`ICONS`). */
+  /** The rail toggle's icon, by name (`RegistryIcon`). */
   icon: string;
   /** Its place on the mode switch, after the default mode, ascending. */
   order: number;
 }
 
 export interface NavBadgeData {
-  /** A page's key (its nav row), `account` (the account row and the rail's avatar), or `menu` (the phone's drawer button). */
+  /** A page's key (its nav row), `account` (the account row), or `menu` (the phone's drawer button). */
   anchor: string;
   order: number;
 }

@@ -5,7 +5,7 @@
  * the phone's sheet are unchanged; only what fills them swaps.
  *
  * The settings module registers its sidebar at boot (module setup); the sidebar module wraps its
- * column and its rail (kit-beside/shell.tsx), which read the location on every render.
+ * column with `withRouteSidebar`, which reads the location on every render.
  */
 import type { ComponentType } from "react";
 import { useLocation } from "react-router";
@@ -33,4 +33,15 @@ export function registerRouteSidebar(entry: RouteSidebar): () => void {
 export function useRouteSidebar(): RouteSidebar | null {
   const { pathname } = useLocation();
   return routeSidebars.find((entry) => entry.match(pathname)) ?? null;
+}
+
+/** The app's column, or the route's in its place. */
+export function withRouteSidebar(
+  Own: ComponentType<SidebarColumnProps>,
+): ComponentType<SidebarColumnProps> {
+  function RouteAwareSidebar(props: SidebarColumnProps) {
+    const Column = useRouteSidebar()?.Column ?? Own;
+    return <Column {...props} />;
+  }
+  return RouteAwareSidebar;
 }

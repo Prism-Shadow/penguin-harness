@@ -1,23 +1,27 @@
 // @vitest-environment jsdom
 /**
- * The desktop window's title band as the Web App draws it: the window's own buttons
- * (web-app/window-chrome.tsx) and the app window's band (the app layout's use of it).
+ * The desktop window's top row as the Web App draws it: the window's own buttons
+ * (web-app/window-chrome.tsx) and the app window's controls in that row (the app layout's use of
+ * them). There is no title band: the row holds the window's buttons and the page's title and
+ * actions, in the same places whether the sidebar is open or folded.
  * The desktop shell is faked at its one edge, the bridge its preload hands the page. The layout
- * mounts with the real sidebar column and rail and no contributed section or mode, and a chat
+ * mounts with the real sidebar and no contributed section or mode, and a chat
  * module that opens no draft.
  *
  * - Given the bridge on Windows, minimize, maximize and close are drawn and each reaches the
  *   bridge; the middle one reads Restore once the bridge reports the window maximized and Maximize
- *   again once restored; and the page declares that it lays out the band itself, at the bridge's
- *   height, so the shell withdraws its fallback.
- * - Given the bridge on macOS, the page declares the band but draws no window button: the
+ *   again once restored; and the page declares that it lays out the top row itself, naming the
+ *   platform, so the shell withdraws its fallback.
+ * - Given the bridge on macOS, the page declares the row but draws no window button: the
  *   system's traffic lights are the window's.
  * - Given no bridge (a browser, or an older desktop shell), nothing is drawn and nothing declared.
- * - Given the bridge, the app window has a band holding the sidebar toggle, which is then the only
- *   fold button anywhere; back and forward are available only while the window's history has a
- *   page that way, follow it as it changes, and go there.
- * - Given no bridge, the app window has no band, nothing on it drags the window, and the sidebar
- *   keeps its own fold button.
+ * - Given the bridge, the app window has no title band and no window title; its top row holds the
+ *   sidebar toggle, which is the only fold button anywhere, and drags the window; nothing in the
+ *   sidebar's own column does, so no drag region lies over the buttons; back and forward are
+ *   available only while the window's history has a page that way, follow it as it changes, and go
+ *   there.
+ * - Given no bridge, the top row holds the toggle and search (the browser has its own back and
+ *   forward), and nothing drags the window.
  * - Given no Navigation API to ask, back and forward stay available.
  */
 import { createElement as h } from "react";
@@ -30,7 +34,7 @@ import { mountAppWindow } from "./helpers/app-window";
 import { button, click, mount, run, unmountAll, waitFor } from "./helpers/dom";
 
 /** The shell's bridge, recording what the page asked of it; `maximize` plays the window's side. */
-function fakeBridge(platform: "win32" | "darwin" | "linux") {
+function fakeBridge(platform: "win32" | "darwin" | "linux", extra: Record<string, unknown> = {}) {
   const calls: string[] = [];
   let maximized = false;
   const listeners = new Set<(maximized: boolean) => void>();
@@ -47,6 +51,7 @@ function fakeBridge(platform: "win32" | "darwin" | "linux") {
     minimize: () => calls.push("minimize"),
     toggleMaximize: () => calls.push("toggleMaximize"),
     close: () => calls.push("close"),
+    ...extra,
   };
   vi.stubGlobal("penguinWindow", bridge);
   return {
@@ -78,7 +83,7 @@ function fakeHistory(reach: { canGoBack: boolean; canGoForward: boolean }) {
 }
 
 const root = () => document.documentElement;
-const band = () => document.querySelector<HTMLElement>('[data-slot="band"]');
+const band = () => document.querySelector<HTMLElement>('[data-slot="window-nav"]');
 const named = (name: string) => [...document.querySelectorAll(`[aria-label="${name}"]`)];
 const inBand = (name: string) =>
   band()?.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`) ?? null;
@@ -108,11 +113,11 @@ describe("the window's own buttons", () => {
     expect(named(en.window.maximize)).toHaveLength(1);
   });
 
-  it("declare the band at the bridge's height, so the shell's fallback gives way", async () => {
+  it("declare the top row and its platform, so the shell's fallback gives way", async () => {
     fakeBridge("linux");
     await mount(h(WindowChrome));
     expect(root().hasAttribute("data-window-controls")).toBe(true);
-    expect(root().style.getPropertyValue("--window-band-height")).toContain("36px");
+    expect(root().getAttribute("data-window-platform")).toBe("linux");
   });
 
   it("are the system's on macOS: the band is declared, no button drawn", async () => {
@@ -125,19 +130,25 @@ describe("the window's own buttons", () => {
   it("are neither drawn nor declared without a bridge", async () => {
     await mount(h(WindowChrome));
     expect(root().hasAttribute("data-window-controls")).toBe(false);
-    expect(root().style.getPropertyValue("--window-band-height")).toBe("");
+    expect(root().hasAttribute("data-window-platform")).toBe(false);
     expect(named(en.window.close)).toEqual([]);
   });
 });
 
-describe("the app window's band", () => {
-  it("holds the sidebar toggle, the only fold button in the window", async () => {
+describe("the app window's top row", () => {
+  it("has no title band and no window title, and holds the only fold button", async () => {
     fakeBridge("win32");
     fakeHistory({ canGoBack: false, canGoForward: false });
     await mountAppWindow();
     await waitFor(() => band() !== null);
+    expect(document.querySelector('[data-slot="title-bar"]')).toBeNull();
+    expect(document.querySelector('[data-slot="title-bar-title"]')).toBeNull();
     expect(inBand(en.nav.collapseSidebar)).not.toBeNull();
     expect(named(en.nav.collapseSidebar)).toHaveLength(1);
+    // The row itself drags the window, and no drag region of the sidebar's lies over its buttons.
+    expect(band()!.hasAttribute("data-window-drag")).toBe(true);
+    const sidebar = document.querySelector('[data-slot="sidebar-container"]');
+    expect(sidebar?.querySelector("[data-window-drag]")).toBeNull();
 
     await click(inBand(en.nav.collapseSidebar)!);
     expect(inBand(en.nav.expandSidebar)).not.toBeNull();
@@ -167,11 +178,14 @@ describe("the app window's band", () => {
     expect(inBand(en.nav.forward)!.disabled).toBe(false);
   });
 
-  it("is not there without a bridge: nothing drags, and the sidebar keeps its fold button", async () => {
+  it("holds the toggle and search without a bridge, and nothing drags", async () => {
     fakeHistory({ canGoBack: true, canGoForward: true });
     await mountAppWindow();
     await waitFor(() => named(en.nav.collapseSidebar).length > 0);
-    expect(band()).toBeNull();
+    expect([...band()!.querySelectorAll("button")]).toEqual([
+      ...named(en.nav.collapseSidebar),
+      ...named(en.nav.search),
+    ]);
     expect(document.querySelector("[data-window-drag]")).toBeNull();
     expect(named(en.nav.collapseSidebar)).toHaveLength(1);
     expect(named(en.nav.back)).toEqual([]);

@@ -63,7 +63,6 @@ export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
 export * from "./lib/frame-unsaved";
-export { inKitShell } from "./kit-beside/shell";
 export * from "./lib/report";
 export { redactSecrets } from "./lib/report/redact";
 export * from "./lib/format";

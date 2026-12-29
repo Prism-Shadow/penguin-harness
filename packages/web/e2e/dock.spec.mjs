@@ -476,7 +476,7 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   // Backward tabbing from the dock reaches the navigation without visiting the
   // covered Session toolbar, composer or bottom dock.
   const column = host.locator("[data-session-column]");
-  const nav = page.locator('[data-slot="nav"]:visible');
+  const nav = page.locator('[data-slot="sidebar-container"]:visible');
   for (let step = 0; step < 30; step++) {
     await page.keyboard.press("Shift+Tab");
     expect(await column.evaluate((el) => el.contains(document.activeElement))).toBe(false);

@@ -46,6 +46,8 @@ const WEB = SCAN.files.filter(isAppFile);
  */
 const POLICY: DeslopPolicy = {
   transformMotion: [],
+  // The app window's fold: one value the sidebar, the card and the page's columns all follow.
+  layoutMotion: ["window-chrome.css", "window-row.css"],
   entranceMotion: [],
   pulseHomes: ["dot.tsx"],
   spinnerHomes: [],
@@ -64,7 +66,6 @@ const POLICY: DeslopPolicy = {
  * it also takes rule 24's middle-dot separators, which were counted when the rule arrived.
  */
 const ALLOWLIST: DeslopAllowlist = {
-  "kit-beside/sheet.css": { 18: [1, "W10"] },
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },
