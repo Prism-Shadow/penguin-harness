@@ -23,6 +23,7 @@ import { ContextMenuTrigger } from "@prismshadow/penguin-kit";
 import type { Terminal as XTerminal } from "@xterm/xterm";
 import { TerminalOpcode, encodeFrame, encodeResize } from "./terminal-frames";
 import { TerminalConnection } from "./terminal-connection";
+import { streamUrl } from "./terminal-list";
 import { openTerminalStream } from "./terminal-stream";
 import { programCopies } from "./terminal-clipboard";
 import {
@@ -46,7 +47,6 @@ import {
   terminalClipboardAction,
   terminalKeyAction,
   useAuth,
-  machineForTerminal,
   probeJson,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -135,19 +135,6 @@ const SCROLLBACK_MOVING = 100_000;
  * page's socket is not, and it is being reattached (terminal-connection.ts).
  */
 export type TerminalStatus = "connecting" | "ready" | "reconnecting" | "exited" | "error";
-
-/**
- * Always THIS server's stream. A pty on a machine is named in the id instead of the path —
- * `<terminalId>@<machineId>@<userId>` — and this server's platform relays the socket through
- * the connection it holds (server: machines/terminal-relay.ts). The user id is what the
- * runtime's owner check reads; naming anyone else is refused there.
- */
-function streamUrl(id: string, cols: number, rows: number, userId: string): string {
-  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-  const machine = machineForTerminal(id);
-  const ref = machine === null ? id : `${id}@${machine}@${userId}`;
-  return `${scheme}//${location.host}/api/terminals/${ref}/stream?cols=${cols}&rows=${rows}`;
-}
 
 export interface TerminalViewProps {
   /**

@@ -345,3 +345,16 @@ export async function killTerminal(id: string): Promise<void> {
     setTimeout(() => void refreshTerminals(), delay);
   }
 }
+
+/**
+ * Always THIS server's stream. A pty on a machine is named in the id instead of the path —
+ * `<terminalId>@<machineId>@<userId>` — and this server's platform relays the socket through
+ * the connection it holds (server: machines/terminal-relay.ts). The user id is what the
+ * runtime's owner check reads; naming anyone else is refused there.
+ */
+export function streamUrl(id: string, cols: number, rows: number, userId: string): string {
+  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+  const machine = machineForTerminal(id);
+  const ref = machine === null ? id : `${id}@${machine}@${userId}`;
+  return `${scheme}//${location.host}/api/terminals/${ref}/stream?cols=${cols}&rows=${rows}`;
+}
