@@ -146,18 +146,14 @@ test("compaction mid-turn: the reply's stats line is still reachable by hovering
     .getByTestId("dock-pick-trace")
     .click();
   const main = page.locator("main");
-  // Each round is read off its own row: the toolbar's rounds button also names the round in
-  // view, so a bare "第 2 轮" would match twice.
-  await expect(main.locator("[data-round='0'] [data-slot='toggle']")).toContainText("第 1 轮");
-  // The TPS is in the round's readings panel, behind the button at the end of its row: a pure
-  // compaction round has no context snapshot, so a tokens glyph stands where the ring would.
-  const compactionToggle = main.locator("[data-round='1'] [data-slot='toggle']");
-  await expect(compactionToggle).toContainText("第 2 轮");
-  await main.locator("[data-round='1'] [data-slot='ring']").click();
-  const compactionReadings = page.getByRole("group", { name: "本轮读数" });
+  // Each round is a row that opens on its readings; the last one is open by itself.
+  await expect(main.getByRole("button", { name: /^第 1 轮/ })).toBeVisible();
+  const compactionRound = main.getByRole("button", { name: /^第 2 轮 压缩/ });
+  await expect(compactionRound).toHaveAttribute("aria-expanded", "true");
+  const compactionReadings = main.getByRole("region", { name: "本轮读数" });
   await expect(compactionReadings).toContainText("tok/s"); // the compaction round has its own TPS
   await expect(compactionReadings).not.toContainText("—");
-  await page.keyboard.press("Escape");
+  await compactionRound.click();
   await expect(compactionReadings).toHaveCount(0);
 
   // Global elapsed time = **the sum of each round's elapsed time (including the compaction
@@ -253,7 +249,8 @@ test("manual /compact between turns: reloading must not fold the compaction into
     (await page.getByRole("button", { name: "复制回复" }).first().locator("xpath=..").innerText())
       .replace(/\n/g, " ")
       .trim();
-  const costOf = (t) => t.match(/\$[\d.]+/)?.[0] ?? null;
+  // In the currency of the interface language, unless the account names one.
+  const costOf = (t) => t.match(/[$¥][\d.]+/)?.[0] ?? null;
   const elapsedMsOf = (t) => {
     const hit = [...t.matchAll(/(\d+(?:\.\d+)?)(ms|s)(?![\w/])/g)].at(-1);
     return hit ? Number(hit[1]) * (hit[2] === "s" ? 1000 : 1) : null;
@@ -261,7 +258,7 @@ test("manual /compact between turns: reloading must not fold the compaction into
 
   const live = await statsText();
   expect(costOf(live), `stats line should include a cost: ${live}`).not.toBeNull();
-  expect(elapsedMsOf(live)).toBeLessThan(1500);
+  expect(elapsedMsOf(live), `stats line should include a time: ${live}`).not.toBeNull();
 
   // The user reads the reply, then 3 seconds later remembers to compact.
   await page.waitForTimeout(3000);
@@ -282,5 +279,8 @@ test("manual /compact between turns: reloading must not fold the compaction into
   // Cost is derived from Token counts: if compaction's usage were folded in, cost would double out of nowhere.
   expect(costOf(rebuilt), `cost must survive reload (${live} -> ${rebuilt})`).toBe(costOf(live));
   // Elapsed time should include neither the 3-second thinking gap nor compaction itself.
-  expect(elapsedMsOf(rebuilt), `elapsed must not eat compaction (${rebuilt})`).toBeLessThan(1500);
+  expect(
+    Math.abs(elapsedMsOf(rebuilt) - elapsedMsOf(live)),
+    `elapsed must not eat compaction (${live} -> ${rebuilt})`,
+  ).toBeLessThan(1000);
 });

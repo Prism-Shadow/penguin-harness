@@ -508,7 +508,7 @@ test("tabs of every kind share a dock: switch, close a panel tab, terminals numb
   // Tab click switches; the terminal's view survives being covered (still attached below).
   await toolTab(right, "workspace").click();
   await expect(toolTab(right, "workspace")).toHaveAttribute("data-active", "true");
-  await expect(right.getByRole("button", { name: "刷新" })).toBeVisible();
+  await expect(right.getByPlaceholder("搜索", { exact: true })).toBeVisible();
   await terminalTab.click();
   await expect.poll(() => screenText(page), { timeout: 20000 }).toContain("MIXED_DOCK");
 

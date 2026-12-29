@@ -196,6 +196,20 @@ describe("trace-service", () => {
     expect((await service.analyze(P, A, S, 2)).modelContextWindow).toBeUndefined();
   });
 
+  it("a turn the server's stop cut off ends with its last message, not with the seal the next start writes", async () => {
+    await writeTraceFile(root, P, A, "2026-07-05", S, 1, [
+      sessionMeta(metaPayload()),
+      at("2026-07-05T10:00:00.000Z", userText("hi")),
+      at("2026-07-05T10:00:01.000Z", requestBegin()),
+      at("2026-07-05T10:00:05.000Z", assistantText("half an ans")),
+      at("2026-07-08T08:00:00.000Z", abortEvent("server_shutdown")),
+      at("2026-07-08T08:00:00.000Z", taskEnd()),
+    ]);
+    const analysis = await service.analyze(P, A, S, 1);
+    expect(analysis.tasks[0]!.endTs).toBe("2026-07-05T10:00:05.000Z");
+    expect(analysis.elapsedMs).toBe(4_000);
+  });
+
   it("performance analysis: Request pairing, tool durations, reconnect / compaction counts, Token trend", async () => {
     await writeTraceFile(root, P, A, "2026-07-05", S, 1, [
       sessionMeta(metaPayload()),
