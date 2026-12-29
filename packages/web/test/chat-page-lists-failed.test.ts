@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The chat page while the list of Agents can't be read.
+ * The chat page while the list of Agents, or that of the models, can't be read.
  *
  * - Given an address that names no conversation, or one that isn't there, when the Agents can't be
  *   read, then the page says so with Retry and nothing in it is grey. The address stays.
  * - Given that, when the Agents can be read again, then Retry opens the last conversation.
+ * - Given models that can't be read and a first message sent, then the page asks for them again by
+ *   itself, and the message goes out once they are in.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -15,7 +17,7 @@ import type { CompanyContextValue } from "../src/lib/company-context";
 import { S } from "../src/lib/strings";
 import { ThemeProvider } from "../src/state/theme";
 import { AGENT_ID, PROJECT_ID, draftWorld, mountInWorld } from "./helpers/draft-world";
-import { button, click, run, unmountAll } from "./helpers/dom";
+import { button, click, run, type, unmountAll } from "./helpers/dom";
 import { apiError } from "./helpers/fetch";
 
 // The page's socket is the test's to drive, as in draft-send.test.ts.
@@ -89,4 +91,21 @@ it("opens the last conversation once they can", async () => {
   await click(button(S.common.retry));
   await until(() => address() === "/chat/session-1");
   expect(page().textContent).not.toContain(S.listFailed.agents);
+});
+
+it("sends the message that waits once the models that could not be read are in", async () => {
+  await unmountAll();
+  let asked = 0;
+  const world = draftWorld({
+    readModels: () => ((asked += 1) <= 2 ? apiError(500, "internal") : undefined),
+  });
+  await open("/chat/new");
+  const box = () => document.querySelector("textarea")!;
+  await until(() => box() !== null);
+  await type(box(), "Look at the build");
+  await until(() => asked > 0 && !button(S.chat.send).disabled);
+  await click(button(S.chat.send));
+  expect(world.creates()).toEqual([]);
+  await until(() => /^\/chat\/session-/.test(address()!));
+  expect(world.tasks()).toHaveLength(1);
 });

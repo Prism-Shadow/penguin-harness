@@ -455,7 +455,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     if (!projectId) return;
     api.getModels(projectId, null).then(
       (res) => setModels(scoped(projectId, res)),
-      // Still not read: the message says so once its wait is over.
+      // Still not read: the page goes on asking, and the message says so once its wait is over.
       () => undefined,
     );
   }, [pageMachineId, projectId, readMachineModels, setModels]);
