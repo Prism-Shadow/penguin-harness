@@ -1,0 +1,15 @@
+{
+  "name": "@penguinharness/alt",
+  "version": "0.1.0",
+  "description": "Organize Workbench tabs into workspaces with Alt.",
+  "license": "Apache-2.0",
+  "keywords": ["penguin-plugin", "workbench"],
+  "files": ["ifaces.json", "workbenches"],
+  "publishConfig": { "access": "public" },
+  "scripts": {
+    "build": "pek build --project tsconfig.json --out ifaces.json"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*"
+  }
+}

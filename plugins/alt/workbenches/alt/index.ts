@@ -1,6 +1,6 @@
 import type { WorkbenchPackage } from "@prismshadow/penguin-server/plugin";
 
-// A Workbench must provide main. Browser-First needs no private API or Session of its own.
+// A Workbench must provide main. Alt needs no private API or Session of its own.
 export default {
   modules: {
     Workbench: {

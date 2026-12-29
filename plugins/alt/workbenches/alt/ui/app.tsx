@@ -58,7 +58,7 @@ async function catalog(project: string): Promise<Catalog> {
   const server = new URL(apiBase, location.origin);
   const image = (ref?: ImageIconSource) =>
     ref ? { ...ref, url: new URL("." + ref.url, server).href } : undefined;
-  const apps: Shortcut[] = shortcuts.filter((app: Shortcut) => app.packageName !== "browser-first");
+  const apps: Shortcut[] = shortcuts.filter((app: Shortcut) => app.packageName !== "alt");
   const owners = new Map<string, string>();
   for (const { agentName, agentId } of apps) {
     const seen = owners.get(agentName);

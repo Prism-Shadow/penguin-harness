@@ -1,5 +1,5 @@
 {
-  "name": "browser-first",
+  "name": "alt",
   "version": "0.1.0",
   "type": "module",
   "penguin": {
@@ -16,9 +16,9 @@
         "contributes": {
           "WebModule.sessionTabs": [
             {
-              "id": "browser-first.main",
+              "id": "alt.main",
               "key": "main",
-              "title": "Browser-First",
+              "title": "Alt",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"
