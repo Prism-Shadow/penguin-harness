@@ -17,6 +17,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { closeReport, reportStore } from "@prismshadow/penguin-ui";
+import "./helpers/kit-beside";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
@@ -25,7 +26,6 @@ import { AdminUsersSection } from "@prismshadow/penguin-library-auth/web/admin-u
 import { AuthProvider } from "../src/state/auth";
 import { ADMIN_ME, adminSettingsServer } from "./helpers/admin-settings";
 import { apiError, json, stubFetch } from "./helpers/fetch";
-import "./helpers/kit-beside";
 import {
   button,
   click,
@@ -136,6 +136,13 @@ describe("changing one's password", () => {
   });
 });
 
+/**
+ * d4 W3-01 (regression of d2-004 meeting d3 K3-04): the Users table never scrolls sideways by a
+ * hair. The last ghost label ends on the Actions head's text edge (d2-004) because the head's end
+ * padding is the small ghost button's inset and the actions cell has none — not because the
+ * buttons are pulled past the cell, which overflowed the TableContainer by 4px and armed its full
+ * end fade over 'Delete'. The phone's ⋯ cell keeps the kit's cell padding.
+ */
 describe("the users list", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
