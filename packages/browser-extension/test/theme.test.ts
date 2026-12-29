@@ -53,12 +53,14 @@ describe("the pages' theme", () => {
 
   it("an open popup takes a theme picked in another page, and keeps its language", async () => {
     const popup = await openPage("popup", { browserLanguage: "zh-CN" });
+    const said = popup.text();
+
     // What the settings page writes.
     await fake.local.set({ uiTheme: "dark" });
     await settled();
 
     expect(popup.dark).toBe(true);
-    expect([popup.lang, popup.has(stringsFor("zh").popupSettings)]).toEqual(["zh-CN", true]);
+    expect([popup.lang, popup.text()]).toEqual(["zh-CN", said]);
   });
 
   it("a page opened after a pick opens in the picked theme", async () => {

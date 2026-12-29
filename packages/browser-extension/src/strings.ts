@@ -1,7 +1,7 @@
 /**
  * The extension's copy in English and Chinese. The pages and the toolbar title follow Chrome's
- * own language (Chinese for any zh-* locale, English otherwise) until the user picks one with the
- * switch on the options page or in the popup; storage.ts keeps the choice. The two dictionaries
+ * own language (Chinese for any zh-* locale, English otherwise) until the user picks one on the
+ * settings page; storage.ts keeps the choice. The two dictionaries
  * are typed against each other, so a key missing from one fails the typecheck.
  */
 
@@ -77,7 +77,7 @@ const en = {
   statusWaiting: "Not reachable; retrying",
   statusReplaced: "Another Chrome took over this pairing",
   statusRevoked: "Revoked in the Web App",
-  statusProtocolMismatch: "Update this extension: its version doesn’t match the server’s",
+  statusProtocolMismatch: "Update this extension to match the server",
   statusDisabled: "Turned off by the server’s administrator; retrying hourly",
   statusStopped: "Not connected",
   reconnect: "Reconnect",
@@ -98,6 +98,7 @@ const en = {
       : count === 1
         ? "1 tab handed over"
         : `${count} tabs handed over`,
+  popupNotHandedOver: "Agents can’t see this tab.",
   popupAdd: "Hand over this tab",
   popupAddTo: (label: string) => `Hand this tab to ${label}`,
   popupRelease: "Take this tab back",
@@ -108,11 +109,13 @@ const en = {
   popupUserControl: "You have control of this tab. The agent is waiting.",
   popupHandBack: "Hand back to Agent",
   popupRestricted: "Chrome doesn’t let agents use this page.",
-  popupPause: "Pause",
-  popupResume: "Resume",
-  popupPaused: "Paused: agents cannot act in any tab until you resume.",
+  popupPause: "Pause all agents",
+  popupPaused: (tabs: string) => `All paused. ${tabs}.`,
   popupSettings: "Settings",
-  popupNotPaired: "No server is paired. Open Settings to pair one.",
+  popupNotPaired: "Not connected yet",
+  popupNotPairedWhy:
+    "Connect to your PenguinHarness, and its agents can use the tabs you hand them.",
+  popupPair: "Connect",
 
   /** The consent page a server’s cookie import opens: who asks, what it means, Allow or Deny. */
   consentTitle: "Copy this Chrome profile’s cookies?",
@@ -191,6 +194,7 @@ const zh: Strings = {
   paired: (label) => `已与 ${label} 配对。`,
 
   popupTabs: (count) => (count === 0 ? "没有交出的标签页" : `已交出 ${count} 个标签页`),
+  popupNotHandedOver: "Agent 看不到此标签页。",
   popupAdd: "交出此标签页",
   popupAddTo: (label) => `将此标签页交给 ${label}`,
   popupRelease: "收回此标签页",
@@ -201,11 +205,12 @@ const zh: Strings = {
   popupUserControl: "此标签页由你操作，Agent 正在等待。",
   popupHandBack: "交还给 Agent",
   popupRestricted: "Chrome 不允许 Agent 使用此页面。",
-  popupPause: "暂停",
-  popupResume: "继续",
-  popupPaused: "已暂停：恢复之前，Agent 无法在任何标签页中操作。",
+  popupPause: "暂停所有 Agent",
+  popupPaused: (tabs) => `已全部暂停。${tabs}。`,
   popupSettings: "设置",
-  popupNotPaired: "还没有配对服务器。打开「设置」进行配对。",
+  popupNotPaired: "还没有连接",
+  popupNotPairedWhy: "连接你的 PenguinHarness 后，它的 Agent 就能使用你交出的标签页。",
+  popupPair: "连接",
 
   consentTitle: "复制这个 Chrome 个人资料的 Cookie？",
   consentBody: (origin) =>

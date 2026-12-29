@@ -12,7 +12,7 @@ export function bundlePages(options) {
     absWorkingDir: root,
     entryPoints: {
       "pages/pair": "pages/pair.ts",
-      "pages/popup": "pages/popup.ts",
+      "pages/popup": "pages/popup.tsx",
       "pages/consent": "pages/consent.tsx",
     },
     bundle: true,

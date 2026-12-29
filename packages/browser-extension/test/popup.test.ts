@@ -1,12 +1,14 @@
 /**
- * The toolbar popup: what it says about this tab, and what its buttons do.
+ * The toolbar popup: what it says about this tab, and what its one button does.
  *
- * - Given no paired server, it says so and leads to the settings page.
+ * - Given no paired server, it says so and offers to connect, which opens the settings page.
  * - Given an ordinary tab, it offers to hand the tab over; with several servers, to each by name.
+ * - The main button belongs to a connected server; when none is, no button is filled.
  * - Given a tab an agent holds, the person takes control, and once they have it, hands it back.
  * - Given a page Chrome keeps to itself, it offers nothing.
  * - Given a connection another Chrome took over, Reconnect asks the worker for that server.
- * - Pause stops every agent, and Resume lets them go on.
+ * - The switch pauses every agent and lets them go on. While paused the popup still says how many
+ *   tabs are handed over, and without a paired server the switch is there to end the pause.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionStatus, PairedServer } from "../src/storage.js";
@@ -66,18 +68,19 @@ afterEach(() => {
 });
 
 describe("the popup", () => {
-  it("leads to the settings while no server is paired", async () => {
+  it("offers to connect while no server is paired", async () => {
     const opened = vi.fn();
     chrome.runtime.openOptionsPage = opened as unknown as typeof chrome.runtime.openOptionsPage;
     const popup = await openPage("popup");
     expect(popup.text()).toContain(copy.popupNotPaired);
-    await popup.press(copy.popupSettings);
+    await popup.press(copy.popupPair);
     expect(opened).toHaveBeenCalledOnce();
   });
 
   it("hands this tab over, and takes it back", async () => {
     await connect({ [HOME]: "connected" });
     const popup = await openPage("popup");
+    expect(popup.text()).toContain(copy.popupNotHandedOver);
     await popup.press(copy.popupAdd);
     await handOver();
     const after = await openPage("popup");
@@ -94,6 +97,19 @@ describe("the popup", () => {
     const popup = await openPage("popup");
     await popup.press(copy.popupAddTo("work.example.com"));
     expect(sent).toEqual([{ type: "adopt", tabId: 7, origin: WORK }]);
+  });
+
+  it("gives the main button to a server that is connected, and to none when none is", async () => {
+    const main = async () => {
+      const popup = await openPage("popup");
+      return ["ph.example.com", "work.example.com"].filter((label) =>
+        popup.control(copy.popupAddTo(label)).classList.contains("pk-button-variant-default"),
+      );
+    };
+    await connect({ [HOME]: "replaced", [WORK]: "connected" });
+    expect(await main()).toEqual(["work.example.com"]);
+    await connect({ [HOME]: "replaced", [WORK]: "waiting" });
+    expect(await main()).toEqual([]);
   });
 
   it("takes control of a tab an agent holds, and hands it back", async () => {
@@ -129,10 +145,20 @@ describe("the popup", () => {
 
   it("pauses every agent, and lets them go on", async () => {
     await connect({ [HOME]: "connected" });
+    await handOver();
     const popup = await openPage("popup");
     await popup.press(copy.popupPause);
     expect(fake.local.data.paused).toBe(true);
-    await popup.press(copy.popupResume);
+    expect(popup.text()).toContain(copy.popupPaused(copy.popupTabs(1)));
+    await popup.press(copy.popupPause);
+    expect(fake.local.data.paused).toBe(false);
+  });
+
+  it("ends a pause that was left on when the last server went", async () => {
+    await fake.local.set({ paused: true });
+    const popup = await openPage("popup");
+    expect(popup.has(copy.popupPair)).toBe(true);
+    await popup.press(copy.popupPause);
     expect(fake.local.data.paused).toBe(false);
   });
 });
