@@ -12,7 +12,7 @@ description: >
 
 # Penguin Kit
 
-The kit is shadcn/ui's API (component names, part names, props, `variant` and `size` values) on [Base UI](https://base-ui.com), styled in the PenguinHarness design language. If you know shadcn/ui, your first guess is usually right; this skill lists where it is not.
+The kit is shadcn/ui’s API (component names, part names, props, `variant` and `size` values) on [Base UI](https://base-ui.com), styled in the PenguinHarness design language. If you know shadcn/ui, your first guess is usually right; this skill lists where it is not.
 
 It is a **package**, not a copy-paste registry. Import every part from `@prismshadow/penguin-kit`. There is no `components/ui/` folder, no `components.json` and no `npx shadcn add`.
 
@@ -21,8 +21,8 @@ It is a **package**, not a copy-paste registry. Import every part from `@prismsh
 1. **Name the flow and read its page.** Deleting, filling in a form, searching, waiting, asking for approval, showing a status, opening a panel: each has one in `references/patterns/`, listed under [Patterns](#patterns). It says which surface opens, what the words are and which states to draw. Do this for a small change too, a button or a row.
 2. **Look for a whole screen** to start from in [Blocks](#blocks).
 3. **Find the components** in the [catalogue](#catalogue). Prefer the obvious composition a shadcn/ui user would write.
-4. **Read each one's entry** in `references/<group>.md`: exports, usage, composition, and where it differs from shadcn/ui. Search the file for `## <Component>`; don't read the whole group. Every example is in `packages/kit-site/src/content/components/<name>.mdx` in this repo, and at `/docs/components/<slug>.md` on the kit site.
-5. **Use each part as it is.** Lay parts out with `className` (`flex`, `gap`, `w-full`); choose their look with `variant` and `size`. No `[&…]` into a part, no `!`, no CSS over a `.pk-` class, no `<button>` or `<input>` of your own, no one-off size or color such as `text-[13px]`. Only a value that is measured, follows the hand or follows the data is yours to set, and a variable that the part's page names, such as `--stat-gap`. **When a part or a prop is missing, add it to the kit first**: `packages/kit/AGENTS.md`, in a commit of its own, with its page and test. Never draw it in the screen, not for one place and not for now.
+4. **Read each one’s entry** in `references/<group>.md`: exports, usage, composition, and where it differs from shadcn/ui. Search the file for `## <Component>`; don’t read the whole group. Every example is in `packages/kit-site/src/content/components/<name>.mdx` in this repo, and at `/docs/components/<slug>.md` on the kit site.
+5. **Use each part as it is.** Lay parts out with `className` (`flex`, `gap`, `w-full`); choose their look with `variant` and `size`. No `[&…]` into a part, no `!`, no CSS over a `.pk-` class, no `<button>` or `<input>` of your own, no one-off size or color such as `text-[13px]`. Only a value that is measured, follows the hand or follows the data is yours to set, and a variable that the part’s page names, such as `--stat-gap`. **When a part or a prop is missing, add it to the kit first**: `packages/kit/AGENTS.md`, in a commit of its own, with its page and test. Never draw it in the screen, not for one place and not for now.
 6. **Write the code** with the [conventions](#api-conventions) and the [design rules](#design-rules) below.
 7. **Check it.** Type-check: most Radix habits fail there, and the three that do not are in [Common mistakes](#common-mistakes). In this repo, also run `node scripts/check-ui-rules.mjs`.
 
@@ -38,7 +38,7 @@ Full steps: [references/installation.md](references/installation.md). In short, 
 
 Applications that do not run Tailwind can build the kit first and import `@prismshadow/penguin-kit/prebuilt.css` instead of the Tailwind and Kit CSS entries. Both setups include the kit’s layout utilities.
 
-A plugin's screen in this repo (`plugins/*/src/web`) is built with the Web App and uses the kit like any other screen. A Workbench page imports it too, and the server sets up the styles and the providers: write one with the `penguin-plugin` skill. A web plugin installed at run time can't import the kit: it gets React and `@prismshadow/penguin-ui`, and other packages are refused by name. Never import Base UI or a file inside the kit from outside it.
+A plugin’s screen in this repo (`plugins/*/src/web`) is built with the Web App and uses the kit like any other screen. A Workbench page imports it too, and the server sets up the styles and the providers: write one with the `penguin-plugin` skill. A web plugin installed at run time can’t import the kit: it gets React and `@prismshadow/penguin-ui`, and other packages are refused by name. Never import Base UI or a file inside the kit from outside it.
 
 Put `class="style-penguin"` on `<body>` (or any ancestor of the kit). Without it every component renders unstyled and nothing reports an error. Dark mode is a `dark` class on an ancestor, usually `<html>`.
 
@@ -64,13 +64,13 @@ createRoot(document.getElementById("root")!).render(
 )
 ```
 
-- `KitProvider` sets the language of the kit's own strings (`Close`, `Loading`, screen-reader labels): `locale="zh"` or `"en"`, `strings={{ … }}` to override one. See [references/i18n.md](references/i18n.md).
+- `KitProvider` sets the language of the kit’s own strings (`Close`, `Loading`, screen-reader labels): `locale="zh"` or `"en"`, `strings={{ … }}` to override one. See [references/i18n.md](references/i18n.md).
 - `TooltipProvider` shares tooltip delays. `<Toaster />` renders what `toast()` adds; keep it inside `KitProvider`.
 
 ## API conventions
 
-- **Names are shadcn/ui's.** `Dialog`, `DialogTrigger`, `DialogContent`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`. Parts are flat exports, never namespaces (`ToolHeader`, not `Tool.Header`).
-- **Composition, not configuration.** Content is children: a dialog's buttons go in `<DialogFooter>`, a menu's items are `<DropdownMenuItem>` children. Only these take data: `Combobox`, `Select` and `DataTable` (`items`, `columns`), because shadcn/ui's do; `LogViewContent` takes `lines: string[]` and no children, because it virtualizes a log of any length; `Markdown` takes its source as a string child and its sources as `citations`.
+- **Names are shadcn/ui’s.** `Dialog`, `DialogTrigger`, `DialogContent`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`. Parts are flat exports, never namespaces (`ToolHeader`, not `Tool.Header`).
+- **Composition, not configuration.** Content is children: a dialog’s buttons go in `<DialogFooter>`, a menu’s items are `<DropdownMenuItem>` children. Only these take data: `Combobox`, `Select` and `DataTable` (`items`, `columns`), because shadcn/ui’s do; `LogViewContent` takes `lines: string[]` and no children, because it virtualizes a log of any length; `Markdown` takes its source as a string child and its sources as `citations`.
 - **`render`, never `asChild`.** Base UI composes through the `render` prop. When the rendered element is not a `<button>`, add `nativeButton={false}`.
 
 ```tsx
@@ -93,8 +93,8 @@ export function Example() {
 }
 ```
 
-- **`variant` and `size` only, with shadcn/ui's values.** Button `variant`: `default | outline | secondary | ghost | destructive | link`; `size`: `default | xs | sm | lg | icon | icon-xs | icon-sm | icon-lg`. Other components reuse the words (`<DropdownMenuItem variant="destructive">`, `<Badge variant="outline">`). There are no boolean modes (`danger`, `ghost`, `block`).
-- **Controlled state uses Base UI's names**: `open` / `defaultOpen` / `onOpenChange`, `value` / `defaultValue` / `onValueChange`, `checked` / `onCheckedChange`. Base UI's values differ from Radix's: `Accordion` and `ToggleGroup` values are arrays, `Select` passes `string | null`, `Slider` passes `number | readonly number[]`, and `onOpenChange(open, details)` reports why (`details.reason`, `details.cancel()`).
+- **`variant` and `size` only, with shadcn/ui’s values.** Button `variant`: `default | outline | secondary | ghost | destructive | link`; `size`: `default | xs | sm | lg | icon | icon-xs | icon-sm | icon-lg`. Other components reuse the words (`<DropdownMenuItem variant="destructive">`, `<Badge variant="outline">`). There are no boolean modes (`danger`, `ghost`, `block`).
+- **Controlled state uses Base UI’s names**: `open` / `defaultOpen` / `onOpenChange`, `value` / `defaultValue` / `onValueChange`, `checked` / `onCheckedChange`. Base UI’s values differ from Radix’s: `Accordion` and `ToggleGroup` values are arrays, `Select` passes `string | null`, `Slider` passes `number | readonly number[]`, and `onOpenChange(open, details)` reports why (`details.reason`, `details.cancel()`).
 
 ```tsx
 import * as React from "react"
@@ -151,21 +151,21 @@ Porting Radix-era shadcn/ui code? Every habit that needs a different spelling, a
 
 ## Kit defaults that differ from shadcn/ui
 
-These are deliberate. A prop you pass always wins over the kit's default.
+These are deliberate. A prop you pass always wins over the kit’s default.
 
 <!-- generated:defaults -->
 | Component | shadcn/ui | Kit | Where it is recorded | Override |
 |---|---|---|---|---|
 | `TooltipProvider` | `delay={0}` | `delay={500}` before the first tooltip; neighbours then open at once | design.md §Motion | `<TooltipProvider delay={0}>` |
-| `DialogContent`, `SheetContent` | Base UI's initial focus: the first tabbable element | the first control outside the footer, else the close button; never a footer action | design.md §Focus and state | `initialFocus={ref}`, `initialFocus={false}` |
-| `PopoverContent` | Base UI's initial focus | a Calendar inside it gets focus on its selected day, else today | design.md §Focus and state | `initialFocus` |
-| Toast | title and description unclamped | title stops at 3 lines, description at 4, full text in `title` and to screen readers | design.md §Long content | none: put detail behind the toast's action |
-| `TabsList variant="line"` | each `TabsTrigger` draws its own `after:` underline | one `[data-slot=tabs-indicator]` element, the list's last child, slides to the active tab | design.md §Motion | style it with `[&_[data-slot=tabs-indicator]]:bg-primary` on `TabsList` |
+| `DialogContent`, `SheetContent` | Base UI’s initial focus: the first tabbable element | the first control outside the footer, else the close button; never a footer action | design.md §Focus and state | `initialFocus={ref}`, `initialFocus={false}` |
+| `PopoverContent` | Base UI’s initial focus | a Calendar inside it gets focus on its selected day, else today | design.md §Focus and state | `initialFocus` |
+| Toast | title and description unclamped | title stops at 3 lines, description at 4, full text in `title` and to screen readers | design.md §Long content | none: put detail behind the toast’s action |
+| `TabsList variant="line"` | each `TabsTrigger` draws its own `after:` underline | one `[data-slot=tabs-indicator]` element, the list’s last child, slides to the active tab | design.md §Motion | style it with `[&_[data-slot=tabs-indicator]]:bg-primary` on `TabsList` |
 | `AvatarFallback` | renders its children only (initials by convention) | with no children, the person glyph, or the people glyph with `kind="group"` | design.md §Iconography | pass children |
 | `DropdownMenuContent`, `ContextMenuContent`, `MenubarContent` | `min-w-32` (menubar `min-w-36`) | at least 11rem wide, 24px between a label and its shortcut | design.md §Density and spacing | a `min-w-*` class |
-| `ComboboxContent` | at least the anchor's width plus 28px | the anchor's width; a search field inside it is a borderless row | design.md §Density and spacing | a `w-*` class |
+| `ComboboxContent` | at least the anchor’s width plus 28px | the anchor’s width; a search field inside it is a borderless row | design.md §Density and spacing | a `w-*` class |
 | `TableRow` | `border-b` on the row | the rule is an inset shadow in each cell, so a row fill never breaks it; a `border-*` class on the row no longer draws the rule | design.md §Long content | `*:shadow-none` on the row |
-| `CardAction` | pulled up with a negative margin | a box of the title's line height with its child centred | card page | none |
+| `CardAction` | pulled up with a negative margin | a box of the title’s line height with its child centred | card page | none |
 | `TabsList` | does not scroll on its own | scrolls the selected tab into view, on mount and when the selection changes | design.md §Long content | none |
 | `CardFooter`, `DialogFooter`, `AlertDialogFooter` | no wrap | `flex-wrap` (plain, not reversed) | design.md §Long content | `flex-nowrap` |
 | `DialogContent`, `AlertDialogContent` | `grid gap-4` | `flex flex-col gap-4` (the scroll hint needs a flex container); children stretch as before | design.md §Long content, dialog and alert-dialog pages | none on the content: wrap the children in `<div className="grid grid-cols-2 gap-4">` |
@@ -180,16 +180,16 @@ The full design language is [references/design.md](references/design.md), long: 
 - **One primary action per view.** Primary is ink (`variant="default"`); the rest are `outline`, `secondary` or `ghost`.
 - **Gold (`brand`) is the logo**, and at most one primary call to action per view. It never marks a state: no active marker, no “live” dot, no stripe, underline, outline or chart series, and no gold text on white.
 - **Status colors** (`success`, `warning`, `destructive`, `info`) go on an icon, a dot or a word that stands alone; beside its icon the word stays muted. Never on a stripe, an outline round a card, an underline or a large tinted panel (an `Alert` keeps the card surface; only its icon takes the hue). A status in a list is an icon and a word, not a badge. Running work stays quiet: color marks what failed or waits for the person. See [status](references/patterns/status.md).
-- **No decoration**: no gradients, glows, glass, blur, noise, colored dots that mean nothing, or "→" appended to buttons. What lies behind a dialog is dimmed, never blurred.
+- **No decoration**: no gradients, glows, glass, blur, noise, colored dots that mean nothing, or “→” appended to buttons. What lies behind a dialog is dimmed, never blurred.
 - **Text**: sentence case, no all-caps labels, no tracked-out eyebrows, no monospace except code, paths and IDs. `tabular-nums` only where digits line up down a column.
-- **Long and Chinese content holds**: never truncate silently (a cut text shows whole on hover; in the Web App every clipped line does by itself, so write no `title`); a button's label wraps and is never cut; let rows of buttons `flex-wrap`; size a button with `size`, not `h-*`. Chinese text is never letter-spaced or uppercased.
+- **Long and Chinese content holds**: never truncate silently (a cut text shows whole on hover; in the Web App every clipped line does by itself, so write no `title`); a button’s label wraps and is never cut; let rows of buttons `flex-wrap`; size a button with `size`, not `h-*`. Chinese text is never letter-spaced or uppercased.
 - **Every icon-only control** has an accessible name (`aria-label`) and a tooltip.
-- **A "?" only beside a title or a total** (`InfoPopover`, `FieldLabel info`), never alone on its own line; where there's no title, use a `Fold`. Its panel answers a question in at most two sentences, with a link for more.
+- **A “?” only beside a title or a total** (`InfoPopover`, `FieldLabel info`), never alone on its own line; where there’s no title, use a `Fold`. Its panel answers a question in at most two sentences, with a link for more.
 - **Density**: controls are 32px by default (`xs` 24, `sm` 28, `lg` 36), list rows 32–40px, card padding 16px. Whitespace groups; it never fills.
 - **Forms**: the submit button stays pressable. Pressing it checks the whole form, puts each error under its field and moves the focus to the first. A switch or a lone select saves at once. See [forms](references/patterns/forms.md).
 - **A settings page** is a `SettingsHero` over `InsetGroup` cards. A row is an icon tile, the name with what the setting means under it, and the control at the end.
 - **A thing has one menu**: a right-click on it and its “…” open the same entries, words without icons, each with its one-letter `hotkey`, delete last. The letters are in [references/design.md](references/design.md#menus).
-- **Icons**: Lucide in components, Kubai in the app's own sidebar, `AppIcon` for an app or a plugin, Simple Icons for a brand. Never two sets in one component, never a letter from a name.
+- **Icons**: Lucide in components, Kubai in the app’s own sidebar, `AppIcon` for an app or a plugin, Simple Icons for a brand. Never two sets in one component, never a letter from a name.
 - **Nothing is covered and nothing jumps**: a floating button covers only its own circle, with no band, mask or fade made for it. Hover, a menu or a status that comes and goes moves no line.
 
 ## Common mistakes
@@ -236,7 +236,7 @@ Whole screens built from the kit, each in one file: `packages/kit-site/src/block
 
 ## Catalogue
 
-Every component, grouped as on the kit site. Each group's reference holds the exports, usage and differences of its components.
+Every component, grouped as on the kit site. Each group’s reference holds the exports, usage and differences of its components.
 
 <!-- generated:catalogue -->
 ### Actions
@@ -491,7 +491,7 @@ When to use which component and how a flow behaves (which surface, which notific
 
 ## References
 
-- `references/patterns/<flow>.md`: one pattern page (summary, components, states, behaviour rules, copy, do and don't).
+- `references/patterns/<flow>.md`: one pattern page (summary, components, states, behaviour rules, copy, do and don’t).
 - [references/installation.md](references/installation.md): the package, the style sheet, the class and the providers.
 - [references/coming-from-radix.md](references/coming-from-radix.md): every Radix habit and its Base UI spelling.
 - [references/i18n.md](references/i18n.md): `KitProvider`, `useKitStrings`, every string.
