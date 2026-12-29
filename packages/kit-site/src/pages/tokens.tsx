@@ -91,7 +91,7 @@ export function TokensPage() {
           {TYPE.map((t) => (
             <div key={t.cls} className="flex items-center gap-4 px-4 py-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-start sm:gap-6">
-                <span className="flex w-56 shrink-0 flex-col text-xs lg:w-72">
+                <span className="flex shrink-0 flex-col text-xs sm:w-56 lg:w-72">
                   <span className="text-muted-foreground">{t.label[lang]}</span>
                   <code className="font-mono wrap-anywhere">{t.cls}</code>
                 </span>

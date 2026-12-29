@@ -175,9 +175,9 @@ function CompactsAt() {
 }
 
 /** The model's name in the composer's tools: whole in every frame (the tools box never gets
- *  narrower than it), as the app's model pill is. */
+ *  narrower than it), as the app's model pill is. At the largest text on a phone there is no room for it. */
 function ModelName() {
-  return <span className="text-muted-foreground shrink-0 px-1 text-xs whitespace-nowrap">Claude Opus 5.5</span>
+  return <span className="text-muted-foreground shrink-0 px-1 text-xs whitespace-nowrap @max-3xs/art:hidden">Claude Opus 5.5</span>
 }
 
 /**

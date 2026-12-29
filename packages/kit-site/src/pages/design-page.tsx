@@ -13,6 +13,7 @@ import { NotFound } from "../site/not-found"
 import { PageActions } from "../site/page-actions"
 import { usePrefs } from "../site/prefs"
 import { hasZhPage, loadPage } from "../site/registry"
+import { Pager } from "../site/pager"
 import { neighbours } from "../site/site-nav"
 import { PageBarActions } from "../site/site-shell"
 import { strings } from "../site/strings"
@@ -91,24 +92,7 @@ export function DesignPage() {
               <Content components={designMdxComponents} />
             </div>
           ) : null}
-          {prev || next ? (
-            <nav aria-label={t.pager} className="mt-12 flex h-16 items-center justify-between gap-2">
-              {prev ? (
-                <Link to={prev.to} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                  <ChevronLeftIcon data-icon="inline-start" />
-                  {prev.title}
-                </Link>
-              ) : (
-                <span />
-              )}
-              {next ? (
-                <Link to={next.to} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                  {next.title}
-                  <ChevronRightIcon data-icon="inline-end" />
-                </Link>
-              ) : null}
-            </nav>
-          ) : null}
+          <Pager prev={prev} next={next} />
         </article>
       </div>
       {Custom ? null : (

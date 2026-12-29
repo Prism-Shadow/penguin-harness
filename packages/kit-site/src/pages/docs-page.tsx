@@ -9,6 +9,7 @@ import { NotFound } from "../site/not-found"
 import { usePrefs } from "../site/prefs"
 import { PageActions } from "../site/page-actions"
 import { hasZhPage, loadPage } from "../site/registry"
+import { Pager } from "../site/pager"
 import { neighbours } from "../site/site-nav"
 import { PageBarActions } from "../site/site-shell"
 import { SizesNote } from "../site/sizes"
@@ -80,25 +81,7 @@ export function DocsPage({ kind }: { kind: Kind }) {
           <Content components={mdxComponents} />
         </div>
         {page.statesPixels ? <SizesNote className="text-muted-foreground mt-10 border-t pt-4 text-sm text-pretty" /> : null}
-        {prev || next ? (
-          // Each link takes at most half the row, and a long label wraps.
-          <nav aria-label={t.pager} className="mt-12 flex min-h-16 items-center justify-between gap-2">
-            {prev ? (
-              <Link to={prev.to} className={buttonVariants({ variant: "secondary", size: "sm", className: "max-w-[calc(50%-0.25rem)]! text-left" })}>
-                <ChevronLeftIcon data-icon="inline-start" />
-                {prev.title}
-              </Link>
-            ) : (
-              <span />
-            )}
-            {next ? (
-              <Link to={next.to} className={buttonVariants({ variant: "secondary", size: "sm", className: "max-w-[calc(50%-0.25rem)]! text-right" })}>
-                {next.title}
-                <ChevronRightIcon data-icon="inline-end" />
-              </Link>
-            ) : null}
-          </nav>
-        ) : null}
+        <Pager prev={prev} next={next} />
         <span className="sr-only">{t.siteName}</span>
       </article>
       </div>

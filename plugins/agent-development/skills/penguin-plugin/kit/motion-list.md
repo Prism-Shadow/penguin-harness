@@ -82,7 +82,7 @@ export function MotionListDemo() {
   const archive = (id: number) => setRows((r) => r.filter((row) => row.id !== id))
   return (
     <div className="flex w-full max-w-sm flex-col gap-3">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={add} data-motion-action="add">
           <PlusIcon />
           New chat
