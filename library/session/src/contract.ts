@@ -745,6 +745,9 @@ export interface SessionResponse {
  */
 export type ScheduleStatus = "active" | "disabled" | "expired" | "done" | "missed" | "invalid";
 
+/** A day of the week, as a schedule's `days` writes it. */
+export type ScheduleDay = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
+
 export interface ScheduleItem {
   /** Filename (without .toml) is the identifier. */
   name: string;
@@ -754,6 +757,8 @@ export interface ScheduleItem {
   startAt: string;
   /** Raw fixed interval (e.g. `30m`); unset means a one-off task. */
   period?: string;
+  /** The days of the week a daily task is kept to (`["mon", "fri"]`), at the offset `startAt` is written with. */
+  days?: ScheduleDay[];
   endAt?: string;
   /** Bound target Session; defaults to creating a new Session each time. */
   sessionId?: string;
@@ -777,6 +782,8 @@ export interface SchedulesResponse {
   schedules: ScheduleItem[];
   /** Files that failed to parse (skipped from scheduling and logged as errors). */
   invalidFiles: Array<{ name: string; error: string }>;
+  /** This server keeps a daily task to its `days`. Absent from an older one, which would run it every day. */
+  knowsDays?: true;
 }
 
 /**
@@ -799,6 +806,8 @@ export interface ScheduleUpsertRequest {
   enabled: boolean;
   startAt: string;
   period?: string;
+  /** Only with `period: "1d"`. `[]` takes the stored days away; left out, a daily task keeps them. */
+  days?: ScheduleDay[];
   endAt?: string;
   sessionId?: string;
   workspace?: string;
