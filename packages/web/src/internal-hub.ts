@@ -40,7 +40,12 @@ export {
 } from "./lib/agent-employment";
 export {
   ModelCatalogSelect,
+  ModelMark,
+  ModelName,
   ModelPickerModal,
+  ProviderMark,
+  modelMarkData,
+  type ModelMarkData,
   SELECTABLE_THINKING_LEVELS,
   ThinkingLevelSelect,
   appliedLevel,

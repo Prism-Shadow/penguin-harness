@@ -426,6 +426,18 @@ SOFTWARE.
 
 Source: <https://github.com/shadcn-ui/ui>
 
+## Simple Icons — marks of model providers in the web assets
+
+Compiled into the Web App's JavaScript, so present wherever it ships.
+
+The marks beside a model or a provider come from `simple-icons`; OpenAI's is copied from its version
+15.22.0.
+
+**License: CC0 1.0 Universal.** That covers the collection. The marks remain trademarks of their
+owners.
+
+Source: <https://github.com/simple-icons/simple-icons> — the version resolved in `pnpm-lock.yaml`
+
 ## GenericAgent — the built-in browser's page scripts
 
 Adapted into this repository's source, so present wherever the browser-automation plugin ships:
