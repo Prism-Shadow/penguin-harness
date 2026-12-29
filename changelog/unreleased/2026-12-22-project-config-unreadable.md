@@ -13,4 +13,4 @@ One syntax error in a Project's `.project_config.toml` made the whole Project li
 
 - `GET /api/projects` lists such a Project with `configFault`, and the other Projects as before.
 - Requests that need a setting from the file return `500` `project_config_unreadable`, with the file, line, column and reason in `details`.
-- The error no longer prints the lines around the place, since they may hold an API key. This includes `penguin config` and the server's log.
+- The error no longer prints the lines around the place, since they may hold an API key. This includes `penguin config`. The plugin loader's own line in the server's log still does.

@@ -13,4 +13,4 @@
 
 - `GET /api/projects` 列出这样的 Project 时带有 `configFault`，其他 Project 照常列出。
 - 需要其中设置的请求返回 `500` `project_config_unreadable`，`details` 中有文件、行、列和原因。
-- 错误不再打印出错位置前后的几行，因为其中可能有 API key。`penguin config` 和服务器日志也是如此。
+- 错误不再打印出错位置前后的几行，因为其中可能有 API key。`penguin config` 也是如此。插件加载器写进服务器日志的那一行仍会打印。
