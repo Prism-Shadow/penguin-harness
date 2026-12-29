@@ -64,6 +64,7 @@ export * from "./lib/model-grouping";
 export * from "./lib/model-group-order";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
+export * from "./lib/arrived";
 export * from "./lib/nav-icons";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -109,8 +110,11 @@ export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
-export { restoreSelection } from "./components/ui/text-selection";
+export * from "./components/ui/row-menu";
+export * from "./components/ui/thing-menu";
+export { onSelection, restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/truncated";
+export { MENU_KEY, menuGroups, type MenuGroup } from "./lib/menu-keys";
 export { a2uiDrafts } from "./lib/a2ui-drafts";
 export * from "./lib/account-menu";
 export {
@@ -345,6 +349,13 @@ export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-se
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export * from "./lib/app-marks";
+export {
+  focusFirstInvalid,
+  inOpenDialog,
+  kitLayerOpen,
+  kitMenuOpen,
+  menusClosed,
+} from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
@@ -440,4 +451,3 @@ export * from "./lib/install-scope";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";
-export { focusFirstInvalid } from "./lib/kit-layers";
