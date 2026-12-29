@@ -19,10 +19,12 @@ export function useAgentWorkbenches(
   type Snapshot = {
     scope: string;
     rows: ReturnType<typeof runningWorkbenches>;
+    installed?: ReturnType<typeof runningWorkbenches>;
     failure?: ReactNode;
   };
   const [result, setResult] = useState<Snapshot>();
   const latest = useRef<Promise<Snapshot> | null>(null);
+  const reload = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!projectId || !agentId || safe) {
       setResult(undefined);
@@ -30,7 +32,11 @@ export function useAgentWorkbenches(
     }
     const load = () => {
       const request = getWorkbenches(projectId, agentId, machineId).then(
-        (list) => ({ scope, rows: runningWorkbenches(list) }),
+        (list) => ({
+          scope,
+          rows: runningWorkbenches(list),
+          installed: list.enabled === false ? undefined : list.workbenches,
+        }),
         (err) => ({
           scope,
           rows: [],
@@ -47,9 +53,11 @@ export function useAgentWorkbenches(
       if (info?.projectId !== projectId || info.agentId !== agentId) return;
       if ((info.machineId ?? null) === machineId) load();
     };
+    reload.current = load;
     load();
     window.addEventListener(WORKBENCH_UPDATED_EVENT, updated);
     return () => {
+      reload.current = null;
       latest.current = null;
       window.removeEventListener(WORKBENCH_UPDATED_EVENT, updated);
     };
@@ -62,6 +70,13 @@ export function useAgentWorkbenches(
     const list = await request;
     return request === latest.current && list ? list.rows : [];
   }, []);
-  const current = result?.scope === scope ? result : { rows: safe ? [] : null, failure: null };
-  return { ...current, atSelection };
+  const current =
+    result?.scope === scope
+      ? result
+      : { rows: safe ? [] : null, failure: null, installed: undefined };
+  function afterInstall() {
+    reload.current?.();
+    return atSelection();
+  }
+  return { ...current, atSelection, afterInstall };
 }

@@ -6014,6 +6014,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     previewTruncated: "File too large; preview truncated, download for the full file",
     htmlRendered: "Preview",
     originalFile: "Original",
+    installPreview: (format: string, size: string) => `Install ${format} preview (${size})`,
+    installingPreview: "Installing…",
+    installPreviewHint: (title: string) =>
+      `Install “${title}” for the current agent and preview this file`,
+    previewInstallFailed: "Preview installation failed. Retry or download the original.",
     htmlSource: "Source",
     backToList: "Back to list",
     /** The tree pane: its accessible name and the toolbar toggle's two states. */

@@ -21,11 +21,14 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
+import type { PreviewArchive } from "./src/lib/workbench-tabs";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
@@ -171,7 +174,28 @@ export const libraryWebAliases = [
   ...serverModelCatalogAliases,
 ];
 
+// A deployment may pin a set of Workbench downloads alongside its Web build.
+// Never accept a catalog supplied by a Session or an unverified download.
+const previews = process.env.PENGUIN_FILE_PREVIEWS;
+const archives: PreviewArchive[] = previews ? JSON.parse(readFileSync(previews, "utf8")) : [];
+// A browser may ignore malformed integrity metadata. Pin exactly one SHA-384 digest per file.
+for (const { integrity, bytes, readExtensions } of archives) {
+  const hash = Buffer.from(integrity.slice("sha384-".length), "base64");
+  if (
+    hash.length !== 48 ||
+    integrity !== "sha384-" + hash.toString("base64") ||
+    !Number.isSafeInteger(bytes) ||
+    bytes < 1 ||
+    !Array.isArray(readExtensions)
+  ) {
+    throw Error("Invalid file preview archive in " + previews);
+  }
+}
+
 export default defineConfig({
+  define: {
+    "import.meta.env.PENGUIN_FILE_PREVIEWS": JSON.stringify(archives),
+  },
   resolve: {
     alias: libraryWebAliases,
     // A shipped plugin's web half is compiled with the app (src/plugin-web.gen.ts): whichever

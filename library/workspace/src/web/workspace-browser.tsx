@@ -176,6 +176,8 @@ import {
   useProjectIfAny,
   startDownload,
   extOf,
+  installWorkbenchArchive,
+  previewArchiveFor,
   workbenchTabsOf,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -186,6 +188,7 @@ import {
 } from "@prismshadow/penguin-library-session/web";
 import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web";
 import { useAgentWorkbenches } from "./use-agent-workbenches";
+import { PreviewDownload } from "./preview-download";
 import type {
   FilesScope,
   DragSignal,
@@ -507,11 +510,12 @@ export function WorkspaceBrowser({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
   const owner = scope.kind === "session" ? fileAgent : undefined;
-  const { rows: apps, atSelection } = useAgentWorkbenches(
-    owner?.projectId,
-    owner?.agentId,
-    files.machineId,
-  );
+  const {
+    rows: apps,
+    atSelection,
+    installed,
+    afterInstall,
+  } = useAgentWorkbenches(owner?.projectId, owner?.agentId, files.machineId);
   const handlerFor = useCallback(
     (name: string, rows = apps) => {
       if (!rows || !name.includes(".")) return;
@@ -2251,6 +2255,54 @@ export function WorkspaceBrowser({
     </Tooltip>
   );
 
+  const extension = preview?.name.includes(".") ? extOf(preview.name) : "";
+  const offer = !handler && previewArchiveFor(extension, installed);
+  const acquire = preview && owner && offer && (
+    <PreviewDownload
+      key={preview.nonce}
+      archive={offer}
+      extension={extension}
+      emptyPane={preview.kind === "unsupported"}
+      onInstall={async (blob, signal) => {
+        const request = previewSeq;
+        const current = () =>
+          request === previewSeq &&
+          previewRef.current === preview &&
+          scopeKeyRef.current === scopeKey &&
+          selectedPathRef.current === preview.path &&
+          !editorRef.current &&
+          reachRef.current.reading === null;
+        const dataBase64 = await blobToBase64(blob);
+        if (signal.aborted || !current()) return;
+        const { workbench } = await installWorkbenchArchive(
+          owner.projectId,
+          owner.agentId,
+          { dataBase64 },
+          files.machineId,
+        );
+        // Only the explicit install click may continue, and only for that exact selection
+        // and revision. A background install, a conflict, or switching files never hands it over.
+        if (!current()) return;
+        const tab = handlerFor(preview.name, await afterInstall());
+        if (workbench.error) throw Error(workbench.error);
+        if (
+          current() &&
+          tab?.workbenchId === offer.name &&
+          workbench.id === offer.name &&
+          tab.revision === workbench.revision
+        ) {
+          setRichView("rendered");
+          setPreview({
+            path: preview.path,
+            name: preview.name,
+            nonce: ++previewSeq,
+            kind: "handler",
+            handlerId: tab.tabId,
+          });
+        }
+      }}
+    />
+  );
   const shownView = handler && !filePage ? "source" : richView;
   const richToggle = (handler || preview?.kind === "html" || preview?.kind === "md") && (
     <div className="flex shrink-0 rounded-md bg-gray-100 p-px dark:bg-gray-800">
@@ -2544,6 +2596,7 @@ export function WorkspaceBrowser({
         truncatedNote,
       };
     }
+    if (acquire) return { kind: "embed", node: acquire };
     return { kind: "unsupported", message: S.files.previewUnsupported };
   };
 
@@ -2613,6 +2666,7 @@ export function WorkspaceBrowser({
             sideways each time the view switched. */}
         <ReaderTools reader={reader} />
         {richToggle}
+        {preview.kind !== "unsupported" && acquire}
         {canEdit && editButton}
         <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
           <button
