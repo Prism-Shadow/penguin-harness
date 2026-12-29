@@ -5,7 +5,10 @@
  * - Given a list, a switch writes itself with the stored rules; edits beside it wait for Save, and
  *   Save sends the list in its order, every rule as it was but for the edit.
  * - Given a new rule, it asks unless Deny was chosen; editing a refusal keeps it refusing.
- * - Given a refused write, the switch goes back and the rule it was refused over says why.
+ * - Given a refused write, the switch goes back and the rule it was refused over says why, there
+ *   alone.
+ * - A member, and an owner with the policy off, read every rule: what it matches, and whether it
+ *   asks or refuses.
  * - Given a rule the server can't compile, or a policy nobody can read, the page says so.
  * - A factory rule reads as our sentence only while it is unchanged, and the sentence's example is a
  *   command that very rule catches.
@@ -49,7 +52,8 @@ async function open(
 ) {
   const server = projectSettingsServer(rules, stored);
   await openProjectSettings("security", onClose);
-  await waitFor(() => hasButton(T.commandPolicyAddRule));
+  await waitFor(() => rules.every((r) => shows(r.name) || SENTENCE[r.name] !== undefined));
+  await waitFor(() => document.querySelector('[role="switch"]') !== null);
   /** The rules of the nth write. */
   const sent = async (n: number) => {
     await waitFor(() => server.policyPuts().length === n);
@@ -72,6 +76,7 @@ const shows = (text: string) =>
   document.querySelector('[role="dialog"]')!.textContent!.includes(text);
 const ruleSwitch = (name: string) => switchNamed(T.commandPolicyRuleSwitch(name));
 const isOn = (control: Element) => control.getAttribute("aria-checked") === "true";
+const isLocked = (control: Element) => control.hasAttribute("data-disabled");
 /** The rows, each by the text it starts with. */
 const row = (title: string) =>
   [...document.querySelectorAll('[data-slot="item"]')].find((r) => r.textContent?.startsWith(title))
@@ -121,7 +126,7 @@ it("saves a new rule first and asking, one switched to Deny refusing", async () 
   await click(button(T.commandPolicyAddRule));
   await edit({ name: "no-curl", pattern: "curl", deny: true });
   expect(row("no-curl")).toContain(T.commandPolicyActionDeny);
-  expect(row("ask-deploy")).not.toContain(T.commandPolicyActionDeny);
+  expect(row("ask-deploy")).toContain(T.commandPolicyActionAsk);
   await save();
   expect(await sent(1)).toEqual([
     { name: "no-curl", pattern: "curl", enabled: true },
@@ -138,12 +143,21 @@ it("keeps a stored refusal refusing when it is edited", async () => {
   expect(await sent(1)).toEqual([{ ...FACTORY_RULE, pattern: "rm -rf" }]);
 });
 
-it("takes back only the open rule on Escape", async () => {
+it("takes back only the open rule on Escape, and asks first once something was typed", async () => {
   const onClose = vi.fn();
   await open(undefined, undefined, onClose);
-  await click(button(T.commandPolicyEditRuleNamed(FACTORY_RULE.name)));
+  const editRule = () => click(button(T.commandPolicyEditRuleNamed(FACTORY_RULE.name)));
+  await editRule();
+  await pressEscape();
+  await waitForMotion(() => !hasButton(T.commandPolicyApplyRule));
+
+  await editRule();
   await type(field(T.commandPolicyRuleName), "another-name");
   await pressEscape();
+  await click(button(en.common.keepEditing));
+  expect(field(T.commandPolicyRuleName).value).toBe("another-name");
+  await pressEscape();
+  await click(button(en.common.discard));
   await waitForMotion(() => !hasButton(T.commandPolicyApplyRule));
   expect(shows(FACTORY_RULE.name)).toBe(true);
   expect(onClose).not.toHaveBeenCalled();
@@ -156,14 +170,29 @@ it("marks the rule a write was refused over, and puts the switch back", async ()
   // Beside an edit that waits for Save, which must not keep the switch where it was pressed.
   await click(button(T.commandPolicyAddRule));
   await edit({ name: "no-curl", pattern: "curl" });
-  const details = { rule: "broken", index: "1", reason: "Invalid group" };
-  server.refuseNextPolicy(() =>
-    json({ error: { code: "invalid_rule_pattern", message: "", details } }, 400),
-  );
-  await click(ruleSwitch(FACTORY_RULE.name));
-  await waitFor(() => shows(T.commandPolicyPatternRejectedHint("Invalid group")));
-  expect(row("broken")).toContain(T.commandPolicyPatternRejectedHint("Invalid group"));
-  expect(isOn(ruleSwitch(FACTORY_RULE.name))).toBe(true);
+  let why = "";
+  // Any switch is refused over it: another rule's, its own, the policy's.
+  for (const pressed of [FACTORY_RULE.name, "broken", null]) {
+    const reason = `Invalid group, pressed ${pressed}`;
+    why = T.commandPolicyPatternRejectedHint(reason);
+    const details = { rule: "broken", index: "1", reason };
+    server.refuseNextPolicy(() =>
+      json(
+        { error: { code: "invalid_rule_pattern", message: "said by the server", details } },
+        400,
+      ),
+    );
+    const control = () =>
+      pressed === null ? switchNamed(T.commandPolicyEnable) : ruleSwitch(pressed);
+    const writes = server.policyPuts().length;
+    await click(control());
+    await waitFor(() => server.policyPuts().length > writes && !isLocked(control()));
+    expect(row("broken")).toContain(why);
+    expect(document.body.textContent).not.toContain("said by the server");
+    expect(isOn(control())).toBe(true);
+  }
+  const said = ruleSwitch("broken").getAttribute("aria-describedby")!.split(" ");
+  expect(said.map((id) => document.getElementById(id)?.textContent)).toContain(why);
   expect(shows("no-curl")).toBe(true);
 });
 
@@ -174,6 +203,32 @@ it("marks a stored rule that guards nothing, as the server can't compile it", as
   ]);
   expect(row("broken")).toContain(T.commandPolicyRuleSkipped("Invalid group"));
   expect(row(FACTORY_RULE.name)).not.toContain(T.commandPolicyRuleSkipped("Invalid group"));
+});
+
+it("lets a member, and an owner with the policy off, read every rule", async () => {
+  const rules: CommandPolicyRuleDto[] = [
+    { name: "ask-deploy", pattern: "fly deploy", enabled: true, action: "ask" },
+    FACTORY_RULE,
+  ];
+  for (const [role, enabled] of [
+    ["member", true],
+    ["owner", false],
+  ] as const) {
+    await open(rules, { role, enabled });
+    expect(row("ask-deploy")).toContain(T.commandPolicyActionAsk);
+    expect(row(FACTORY_RULE.name)).toContain(T.commandPolicyActionDeny);
+    expect(isLocked(ruleSwitch("ask-deploy"))).toBe(true);
+    await click(button(en.common.moreInfoAbout("ask-deploy")));
+    await waitFor(() => document.body.textContent!.includes("fly deploy"));
+    await unmountAll();
+  }
+});
+
+it("lets Save take out keys it does not know, with nothing else to save", async () => {
+  const { server } = await open(undefined, { unknownPolicyKeys: ["strictness"] });
+  await save();
+  await waitFor(() => !shows(T.configUnknownKeys(["strictness"])));
+  expect(server.policyPuts()).toEqual([{ enabled: true, rules: [FACTORY_RULE] }]);
 });
 
 it("names what it could not read in the file, and Save writes the policy shown instead", async () => {
@@ -202,7 +257,7 @@ it("reads a factory rule somebody changed by its own words", async () => {
   expect(row(changed.description!)).toBeDefined();
 });
 
-it("has a sentence for every factory rule, all of which ask, with examples that rule catches", () => {
+it("has a sentence for every factory rule, with examples that rule catches", () => {
   const examples = FACTORY_RULE_GROUPS.flatMap(({ rules }) =>
     Object.entries(rules as Record<string, readonly string[]>),
   );
@@ -217,6 +272,4 @@ it("has a sentence for every factory rule, all of which ask, with examples that 
       expect([command, caughtBy.map((r) => r.name)]).toEqual([command, [name]]);
     }
   }
-  // No row says that it asks: only a refusal is named.
-  expect(FACTORY.filter((r) => r.action !== "ask")).toEqual([]);
 });
