@@ -16,6 +16,10 @@
  *   resends still-pending approval_request events on the same connection),
  *   swaps in a new model but injects the shared localDecisions set (an
  *   approval clicked on this end is still labeled "manual" after the rebuild);
+ * - The pending-approvals table is the server's at every moment: a question counts, and one that
+ *   was settled goes, when the event arrives, whatever the transcript waits for;
+ * - A rebuild whose read fails (`unread`): what arrives goes on in the transcript on screen, and
+ *   is kept for the one that is read later, which then has each record once;
  * - Pending-approvals table key = `origin + " " + toolCallId` (approvalKey);
  *   when a resent approval_request can't find its tool card (sub-session
  *   messages aren't written to the parent Trace, so the card can be missing
@@ -47,11 +51,12 @@ import {
   type ToolCallPayload,
 } from "@prismshadow/amsp";
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
-import { isRecordUnsaved } from "@prismshadow/penguin-core/interfaces";
+import { isRecordUnsaved, type OutsidePath } from "@prismshadow/penguin-core/interfaces";
 
 import type {
   ApprovalReason,
   GoalServerEvent,
+  HistoryNamedFiles,
   HistoryProgress,
   MessagesLiveTail,
   MessagesPageInfo,
@@ -67,6 +72,8 @@ import { createPendingSteering } from "./pending-steering";
 import { BodyCache, foldedItems, takeHeldBodies } from "../history/folded-bodies";
 import { readBody, readHistory } from "../history/history-read";
 import type { HistoryRead, OpenBody, OpenHistory } from "../history/history-read";
+import { ApiError } from "../../api/client";
+import { ASK_AGAIN_MS } from "../ask-again";
 import type { HistoryWindow } from "../history/window-assembler";
 import {
   approvalKey,
@@ -81,6 +88,7 @@ import {
   pushMessage,
   pushMessages,
   seedHistoryWindow,
+  forgetLocalDecision,
   registerLocalDecision,
   type BodyLoad,
   type ChatItem,
@@ -97,12 +105,14 @@ export interface PendingApproval {
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  /** The path arguments that lead outside the Session's workspace. */
+  outside?: OutsidePath[];
 }
 
-/** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
+/** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments); `into`: the model that took it before its replay, a subagent's own for a subagent's record; the queued rows and the page have heard of it then. */
 type BufferedEvent =
-  | { kind: "record"; msg: AmspRecord; id: string | null; seeded?: boolean }
-  | { kind: "server"; ev: ServerEvent; id: string | null };
+  | { kind: "record"; msg: AmspRecord; id: string | null; seeded?: boolean; into?: StreamModel }
+  | { kind: "server"; ev: ServerEvent; id: string | null; into?: StreamModel };
 
 /** Parse a channel event id (`<epoch>-<seq>`); null when malformed (same split rule as the server's Channel.replayAfter). */
 function parseEventId(id: string): { epoch: string; seq: number } | null {
@@ -150,8 +160,31 @@ export const TAIL_UNITS = 20;
  */
 export const FIRST_PAINT_BYTES = 64 * 1024;
 
+/**
+ * The transcript on screen could not be read again (a resync's read failed): it stays as it is,
+ * and the controller asks again behind it. `asking`: such a read is under way.
+ */
+export interface UnreadHistory {
+  error: string;
+  cause: unknown;
+  asking: boolean;
+}
+
+/** Answers that stay as they are: what they refuse is not asked for again. */
+const REFUSED: readonly number[] = [401, 403, 404];
+
 /** How many of a window's last records are compared with what the stream brings after it. */
 const OVERLAP_RECORDS = 100;
+
+/** The newest Tasks that fit the first-paint budget. */
+const FIRST_PAINT: HistoryStreamQuery = {
+  kind: "tail",
+  limit: TAIL_UNITS,
+  budget: FIRST_PAINT_BYTES,
+};
+
+/** What a visit reads first: the first paint, and the fill behind it. */
+export const FIRST_READ: HistoryStreamQuery = { ...FIRST_PAINT, fill: true };
 
 /** Scroll-up backfill window size: each scroll to the top adds 20 more Q&A pairs. */
 export const OLDER_UNITS = 20;
@@ -216,6 +249,10 @@ export interface StreamControllerDeps {
   now?: () => number;
 }
 
+export interface NamedFilesReading extends HistoryNamedFiles {
+  asOf: number;
+}
+
 /** Scroll-up backfill state (drives the stream's top affordance). */
 export interface OlderHistoryState {
   /** Older windows exist beyond the loaded prefix. */
@@ -269,7 +306,14 @@ export interface StreamController {
   /** Outline entries that exist before the OLDEST loaded window: the outline's global numbering offset. */
   readonly outlineOffset: number;
   readonly older: OlderHistoryState;
+  /**
+   * Which of the files the window read last names exist, and the server's clock before it looked;
+   * null when that window did not say (an older server).
+   */
+  readonly namedFiles: NamedFilesReading | null;
   readonly transfer: HistoryTransfer;
+  /** Why the transcript on screen is not the newest; null while it is. `retry` asks again now. */
+  readonly unread: UnreadHistory | null;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
   /**
    * Steering sent into the running Task and not yet delivered, oldest first: the composer's
@@ -279,7 +323,7 @@ export interface StreamController {
   readonly pendingSteering: readonly PendingSteeringInfo[];
   /** The follow-ups that wait for the run to end, and the one a run has just taken (pending-follow-ups.ts). */
   readonly pendingFollowUps: readonly WaitingFollowUp[];
-  /** This page took a queued steering message back into its box: its row leaves now. */
+  /** This page took a queued steering message back (recalled or interrupted): its row leaves now. */
   forgetSteering: (steerId: string) => void;
   /** Load history for the first time (called once after connect-first): the first paint, then older windows up to TAIL_UNITS Tasks or HISTORY_AUTO_LOAD_BYTES. */
   load: () => Promise<void>;
@@ -297,8 +341,14 @@ export interface StreamController {
   handleServer: (ev: ServerEvent, eventId?: string | null) => void;
   /** Register that this end clicked an approval ("manual" label, persists across resync rebuilds). */
   markLocalDecision: (toolCallId: string) => void;
-  /** Remove a pending approval by its composite key (optimistic update; also removed as a fallback when the event arrives). */
-  resolveApproval: (key: string) => void;
+  /** The answer marked by `markLocalDecision` did not count. */
+  forgetLocalDecision: (origin: readonly string[], toolCallId: string) => void;
+  /**
+   * Remove the pending approval a person has answered (optimistic update; also removed as a fallback
+   * when the event arrives). `id` is the question they saw: the same call may have been asked again
+   * before the answer to this one returned, and that question stays.
+   */
+  resolveApproval: (key: string, id: string | undefined) => void;
   dispose: () => void;
 }
 
@@ -322,6 +372,16 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   let epoch = 0;
   /** Whether the most recent load failed (retry only takes effect after a failure, to avoid mistakenly replaying history). */
   let failed = false;
+  /** A history has been read: later failures leave it on screen (`unread`). */
+  let loaded = false;
+  let unread: UnreadHistory | null = null;
+  /** The asks behind the transcript since it could not be read again, and the next one. */
+  let asks = 0;
+  let askTimer: ReturnType<typeof setTimeout> | null = null;
+  const stopAsking = (): void => {
+    if (askTimer !== null) clearTimeout(askTimer);
+    askTimer = null;
+  };
   /**
    * The newest window's last records, which the stream may still bring: the server writes a record
    * before it publishes it, and the window can be read in between. They are kept until the next
@@ -329,6 +389,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    * run's own `task_begin`. A record newer than all of them (`until`) can't be one of them.
    */
   let overlap: { index: Set<string>; until: string } | null = null;
+  const overlapOf = (msg: AmspRecord): Set<string> | null =>
+    overlap !== null && msg.timestamp <= overlap.until ? overlap.index : null;
 
   // —— Windowed-history state (tail-first load + scroll-up backfill) ——
   /** Items of backfilled older windows, oldest first (frozen; rendered before model.items). */
@@ -377,6 +439,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   };
   /** Outline entries before the OLDEST loaded window (the outline's numbering offset). */
   let outlineOffset = 0;
+  let namedFiles: NamedFilesReading | null = null;
   /** Units (the server's Tasks) of the tail window as read, and of every frozen window. */
   let tailUnits = 0;
   let prefixUnits = 0;
@@ -439,6 +502,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         if (waitingRead === self.read) waitingRead = null;
         if (fills) fillRead = self.read;
         else end();
+        if (window.namedFiles !== undefined && window.serverNowMs !== null)
+          namedFiles = { ...window.namedFiles, asOf: window.serverNowMs };
         // The first paint's backfill keeps its row's last reading between its windows.
         if (track === "window" || (track === "older" && owned() && !backfilling)) {
           setTransfer(track, null);
@@ -708,7 +773,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       model.subagents.set(sid, child);
       const held = records.filter((m) => m.origin?.[0] === sid).map(forChild);
       const dedup = buildDedupIndex(held, held.length);
-      for (const msg of log.map(forChild)) {
+      // What the buffer holds comes with its replay.
+      const waiting = new Set(buffer.map((e) => (e.kind === "record" ? e.msg : null)));
+      for (const msg of log.filter((m) => !waiting.has(m)).map(forChild)) {
         if (!isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
           discardFragmentFor(child, msg);
           continue;
@@ -741,20 +808,59 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     if (dropped) deps.onPendingChange();
   };
 
-  const feedRecord = (msg: AmspRecord, dedup: Set<string> | null): void => {
+  /** The SDK has produced an approval_decision: that question is closed, whoever answered it. */
+  const noteDecision = (msg: AmspRecord): void => {
+    if (!isEventMessage(msg) || msg.payload.type !== "approval_decision") return;
+    if (pending.delete(approvalKey(msg.origin, msg.payload.tool_call_id))) deps.onPendingChange();
+  };
+
+  /** What a server event says about the open questions, noted as it arrives. */
+  const noteQuestions = (ev: ServerEvent): void => {
+    switch (ev.type) {
+      case "approval_request": {
+        const entry: PendingApproval = { toolCall: ev.toolCall };
+        if (ev.id !== undefined) entry.id = ev.id;
+        if (ev.origin) entry.origin = ev.origin;
+        if (ev.reason) entry.reason = ev.reason;
+        if (ev.outside) entry.outside = ev.outside;
+        pending.set(approvalKey(ev.origin, ev.toolCall.payload.tool_call_id), entry);
+        deps.onPendingChange();
+        return;
+      }
+      case "approval_closed":
+        // The run that asked was stopped: nothing is left to answer, and no decision follows.
+        if (pending.delete(approvalKey(ev.origin, ev.toolCallId))) deps.onPendingChange();
+        return;
+      case "task_state":
+        // The main session's approvals converged server-side with the run; a subagent
+        // child's stay pending — and rendered — until the user decides.
+        if (ev.state === "idle") clearMainPending();
+        return;
+      case "resync_required":
+        // An approval decided while disconnected shouldn't leave a lingering button: the server
+        // says the open ones again, right after this. When only the disk had refused records,
+        // nothing was missed, and nothing is said again.
+        if (ev.filled !== true) clearPending();
+        return;
+    }
+  };
+
+  /**
+   * Feeds a record to the model on screen. `told`: an earlier transcript had it already, so the
+   * queued rows have given way to it. `earlier`: it lies in an older window, which the page reads on
+   * its own (see load).
+   */
+  const feedRecord = (
+    msg: AmspRecord,
+    dedup: Set<string> | null,
+    { told = false, earlier = false } = {},
+  ): void => {
     // Before the dedup below: a delivery already in the history window still settles the
     // queued row it replaces, it just draws nothing new.
-    const delivered = isDeliveredSteering(msg);
-    const replacing = steering.record(delivered);
-    const started = isConversation(msg) && followUps.record();
+    const replacing = !told && steering.record(isDeliveredSteering(msg));
+    const started = !told && isConversation(msg) && followUps.record();
     adoptEarlierChild(msg.origin);
-    // The SDK has already produced an approval_decision: sync the pending-approvals table (keyed by the origin composite key).
-    if (isEventMessage(msg) && msg.payload.type === "approval_decision") {
-      if (pending.delete(approvalKey(msg.origin, msg.payload.tool_call_id))) {
-        deps.onPendingChange();
-      }
-    }
-    if (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
+    if (earlier || (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg))) {
       // Overlap dedup: when a complete message matches, also discard the corresponding in-flight fragment.
       discardFragmentFor(model, msg);
       return;
@@ -768,17 +874,18 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     releaseIfNew(msg);
   };
 
-  const handleServer = (ev: ServerEvent): void => {
+  /** A server event's part in the model on screen, and in what the page is told (`told`: it was). */
+  const handleServer = (ev: ServerEvent, told = false): void => {
     switch (ev.type) {
       case "approval_request": {
         const toolCallId = ev.toolCall.payload.tool_call_id;
-        const entry: PendingApproval = { toolCall: ev.toolCall };
-        if (ev.id !== undefined) entry.id = ev.id;
-        if (ev.origin) entry.origin = ev.origin;
-        if (ev.reason) entry.reason = ev.reason;
-        pending.set(approvalKey(ev.origin, toolCallId), entry);
         adoptEarlierChild(ev.origin);
         const card = findToolCard(model, ev.origin, toolCallId);
+        if (ev.outside?.some((place) => place.moved)) {
+          // Asked again after an answer that may have been given here: it let nothing run.
+          forgetLocalDecision(model, ev.origin, toolCallId);
+          if (card) delete card.localApprovalAtMs;
+        }
         // Resend scenario (reload / mid-stream join): sub-session messages
         // aren't in the parent Trace, so the tool card can be missing —
         // feed the event's toolCall (with origin) to the reducer to rebuild the nested card, so the approval button is visible.
@@ -797,46 +904,34 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           delete card.elidedCall;
           deps.onModelChange();
         }
-        deps.onPendingChange();
         return;
       }
-      case "approval_closed":
-        // The run that asked was stopped: nothing is left to answer, and no decision follows.
-        if (pending.delete(approvalKey(ev.origin, ev.toolCallId))) deps.onPendingChange();
-        return;
       case "task_state": {
-        // The in-stream task_state is the authoritative running state (the
-        // server sends the current snapshot as soon as it subscribes; the list's snapshot is only a first-frame placeholder).
-        streamStatus = ev.state;
-        deps.onTaskState(ev.state);
-        deps.onQueuedFollowUps?.(ev.queued ?? 0);
-        deps.onReturnedSteering?.(ev.returnedSteering ?? []);
-        deps.onSubagents?.(ev.subagents ?? []);
-        // In stream order with the records, unlike the input-area fields above: a queued row
-        // hands over to its record's bubble in the same update (pending-steering.ts,
-        // pending-follow-ups.ts).
-        const waiting = ev.pendingFollowUps ?? [];
-        const steered = steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle", waiting);
-        if (followUps.mirror(waiting, ev.state) || steered) deps.onModelChange();
-        if (ev.state === "idle") {
-          // Task ended (or the snapshot confirms idle): finalize the current Task's stats.
-          // The main session's approvals converged server-side with the run; a subagent
-          // child's stay pending — and rendered — until the user decides.
-          notifyTaskIdle(model);
-          clearMainPending();
-          deps.onModelChange();
+        if (!told) {
+          // The in-stream task_state is the authoritative running state (the
+          // server sends the current snapshot as soon as it subscribes; the list's snapshot is only a first-frame placeholder).
+          streamStatus = ev.state;
+          deps.onTaskState(ev.state);
+          deps.onQueuedFollowUps?.(ev.queued ?? 0);
+          deps.onReturnedSteering?.(ev.returnedSteering ?? []);
+          deps.onSubagents?.(ev.subagents ?? []);
+          // In stream order with the records, unlike the input-area fields above: a queued row
+          // hands over to its record's bubble in the same update (pending-steering.ts,
+          // pending-follow-ups.ts).
+          const waiting = ev.pendingFollowUps ?? [];
+          const steered = steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle", waiting);
+          if (followUps.mirror(waiting, ev.state) || steered) deps.onModelChange();
         }
+        // Task ended (or the snapshot confirms idle): finalize the current Task's stats.
+        // Said again to every conversation that comes back on screen: with no Task open there is
+        // nothing new to draw.
+        if (ev.state === "idle" && notifyTaskIdle(model)) deps.onModelChange();
         return;
       }
       case "resync_required": {
         // The buffer has been evicted, or records the disk had refused are in the Trace now:
         // refetch history to rebuild the model, then continue consuming the same connection.
         if (ev.filled === true) lacksRecords = true;
-        // An approval decided while disconnected shouldn't leave a lingering button: the server
-        // resends the still-pending approval_request events on the same connection right after
-        // this, naturally rebuilding the table. Records the disk took after all are said on a
-        // connection that missed nothing: there the server resends none, and the open ones stay.
-        else clearPending();
         void rebuild();
         return;
       }
@@ -848,6 +943,46 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       case "hello":
         return;
     }
+  };
+
+  /** Whether the transcript on screen has gone on with what the buffer holds. */
+  const shownAhead = (): boolean => buffer.some((e) => e.into !== undefined);
+
+  /**
+   * The model on screen that takes a buffered event: a subagent's own for a subagent's record. A
+   * fragment is left to the replay (see showBuffered), so it never counts as the subagent's.
+   */
+  const takerOf = (e: BufferedEvent): StreamModel => {
+    if (e.kind === "server" || isPartialPayload(e.msg.payload)) return model;
+    const head = e.msg.origin?.[0];
+    if (head === undefined) return model;
+    adoptEarlierChild([head]);
+    return model.subagents.get(head) ?? model;
+  };
+
+  /**
+   * Shows in the transcript on screen what is kept for the next one, in the order it came.
+   * Fragments are left out: what they go on from can lie in the gap, and the whole message follows.
+   */
+  const showBuffered = (): void => {
+    for (const e of buffer) {
+      if (e.into === takerOf(e)) continue;
+      const told = e.into !== undefined;
+      if (e.kind === "server") {
+        if (e.ev.type !== "resync_required") handleServer(e.ev, told);
+      } else if (!isPartialPayload(e.msg.payload)) feedRecord(e.msg, overlapOf(e.msg), { told });
+      e.into = takerOf(e);
+    }
+    deps.onModelChange();
+  };
+
+  /**
+   * An open question keeps its card, also when the history read lacks its call: a full disk can
+   * have left that record out, and the server says no question again for it.
+   */
+  const showQuestions = (): void => {
+    for (const entry of pending.values())
+      handleServer({ type: "approval_request", ...entry }, true);
   };
 
   /**
@@ -879,10 +1014,23 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    * belongs to the chain being rebuilt.
    */
   const rebuild = async (): Promise<void> => {
-    epoch += 1;
     phase = "buffering";
     buffer = [];
+    await reread();
+  };
+
+  /**
+   * Reads the history again behind the transcript on screen. What came since the resync stays in
+   * the buffer: the server says it once.
+   */
+  const reread = async (): Promise<void> => {
+    epoch += 1;
+    stopAsking();
     stopOlder();
+    if (unread !== null) {
+      unread = { ...unread, asking: true };
+      deps.onModelChange();
+    }
     // Atomic swap — deliberately NOT `onLoading(true)`. The fresh model (shared localDecisions
     // injected, so approvals decided on this end stay labeled "manual") is handed to load(), which
     // makes it the visible model only once history is back in hand. Until then the OLD transcript
@@ -1046,9 +1194,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         again = await bridgeGap(start, nextBefore, null, currentEpoch);
         if (disposed || currentEpoch !== epoch) return;
       }
-      /** The transcript on screen, where another takes its place as a whole. */
+      /** The transcript on screen, where another takes its place as a whole or it has gone on since. */
       const shown =
-        opts.covers === true && !continuous && bridged === null
+        opts.covers === true &&
+        ((!continuous && bridged === null) || unread !== null || shownAhead())
           ? {
               items: [...prefixItems, ...model.items],
               subagents: new Map([...prefixSubagents, ...model.subagents]),
@@ -1103,15 +1252,43 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         prependCount = Math.max(prependCount, Math.ceil(-lowest / PREPEND_ID_SPAN));
         older.rereads += 1;
       }
-      const dedup = buildDedupIndex(messages, OVERLAP_RECORDS);
+      // With as many more as wait in the buffer, which are hundreds when no read worked for a while:
+      // they can lie in any window that was read just now, not in the newest alone.
+      const dedup = buildDedupIndex(
+        [...(again ?? bridged ?? []).flatMap((w) => w.messages), ...messages],
+        OVERLAP_RECORDS + buffer.length,
+      );
+      overlap = {
+        index: dedup,
+        until: messages
+          .slice(-OVERLAP_RECORDS)
+          .reduce((newest, { timestamp }) => (timestamp > newest ? timestamp : newest), ""),
+      };
       // Replay the buffer (events that arrived while fetching history), with dedup; while a
       // Task runs, the live tail is woven in so the in-progress message is seeded too.
       const replay = live !== undefined ? weaveLiveTail(buffer, live) : buffer;
       buffer = [];
+      // What waited since before the oldest window read here begins lies in the ones before it: they
+      // are on screen, or the page reads them next.
+      const oldestRead = (again ?? bridged)?.[0] ?? res;
+      const head = oldestRead.page?.before === undefined ? undefined : oldestRead.messages[0];
+      const headIndex = head === undefined ? null : buildDedupIndex([head]);
+      const begins = replay.findIndex(
+        (e) =>
+          e.kind === "record" &&
+          e.msg.timestamp === head?.timestamp &&
+          headIndex !== null &&
+          isDuplicate(headIndex, e.msg),
+      );
       for (let i = 0; i < replay.length; i += 1) {
         const e = replay[i]!;
-        if (e.kind === "record") feedRecord(e.msg, dedup);
-        else handleServer(e.ev);
+        // A subagent of an earlier window that stayed has taken it already.
+        if (e.into !== undefined && e.into === takerOf(e)) continue;
+        const told = e.into !== undefined;
+        // Another subagent's records are sorted out with the window that holds it (takeOverLiveChildren).
+        const earlier = i < begins && e.kind === "record" && !e.msg.origin?.length;
+        if (e.kind === "record") feedRecord(e.msg, dedup, { told, earlier });
+        else handleServer(e.ev, told);
         if (disposed) return;
         if (currentEpoch !== epoch) {
           // A rebuild was triggered mid-replay (e.g. resync_required): this
@@ -1120,14 +1297,16 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           // fed to the new model. Seeded fragments are snapshot-bound to THIS round and
           // are dropped instead of carried over (the new round refetches fresh ones).
           buffer.push(...replay.slice(i + 1).filter((r) => r.kind !== "record" || !r.seeded));
+          // This round's transcript is on screen until the next one is read: it goes on as the one
+          // before it did.
+          if (loaded) {
+            if (unread !== null || shownAhead()) showBuffered();
+            showQuestions();
+          }
           return;
         }
       }
-      // An open question keeps its card, also when the history read lacks its call: a full disk can
-      // have left that record out, and the server says no question again for it.
-      for (const entry of [...pending.values()]) {
-        handleServer({ type: "approval_request", ...entry });
-      }
+      showQuestions();
       phase = "live";
       overlap = {
         index: dedup,
@@ -1143,15 +1322,40 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       // task_state:idle branch will complete the equivalent finalization once it arrives.
       if (streamStatus === "idle") finalizeHistory(target);
       failed = false;
+      loaded = true;
+      unread = null;
+      asks = 0;
+      stopAsking();
       deps.onError(null);
       deps.onLoading(false);
       deps.onModelChange();
       void backfill(currentEpoch);
     } catch (e) {
       if (disposed || currentEpoch !== epoch) return;
+      const error = e instanceof Error ? e.message : String(e);
+      // Behind a transcript that is still on screen. Two keep the page's word on the failure: one
+      // it has already given, and a machine that is out of reach, whose conversation stays
+      // readable there, read-only (offline-session-history.tsx).
+      const given = failed && unread === null;
+      const status = e instanceof ApiError ? e.status : 0;
+      const away = e instanceof ApiError && e.code === "machine_unreachable";
+      if (opts.covers === true && loaded && !given && !away) {
+        failed = true;
+        unread = { error, cause: e, asking: false };
+        showBuffered();
+        if (REFUSED.includes(status)) return;
+        askTimer = setTimeout(
+          () => void reread(),
+          ASK_AGAIN_MS[Math.min(asks, ASK_AGAIN_MS.length - 1)],
+        );
+        asks += 1;
+        return;
+      }
       failed = true;
+      unread = null;
+      // The error first: whoever takes "loaded" at its word must not find an empty conversation.
+      deps.onError(error, e);
       deps.onLoading(false);
-      deps.onError(e instanceof Error ? e.message : String(e), e);
     }
   };
 
@@ -1274,13 +1478,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     }
   };
 
-  /** The first read's shape: the newest Tasks that fit the first-paint budget. */
-  const firstPaint = (fill: boolean): HistoryStreamQuery => ({
-    kind: "tail",
-    limit: TAIL_UNITS,
-    budget: FIRST_PAINT_BYTES,
-    ...(fill ? { fill: true } : {}),
-  });
+  /** The first read again (a rebuild, a retry), without the fill while one runs already. */
+  const firstPaint = (fill: boolean): HistoryStreamQuery => (fill ? FIRST_READ : FIRST_PAINT);
 
   /** Whole values fetched so far, by ref: a rebuilt item takes them back (folded-bodies.ts). */
   const bodyCache = new BodyCache();
@@ -1405,8 +1604,14 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     get older(): OlderHistoryState {
       return older;
     },
+    get namedFiles() {
+      return namedFiles;
+    },
     get transfer(): HistoryTransfer {
       return transfer;
+    },
+    get unread(): UnreadHistory | null {
+      return unread;
     },
     get pendingApprovals(): ReadonlyMap<string, PendingApproval> {
       return pending;
@@ -1422,10 +1627,14 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     },
     load: () => {
       epoch += 1;
-      return load(epoch, undefined, { query: firstPaint(true) });
+      return load(epoch, undefined, { query: FIRST_READ });
     },
     retry: async () => {
       if (disposed || !failed) return;
+      if (unread !== null) {
+        if (!unread.asking) await reread();
+        return;
+      }
       // Retry always rebuilds into a FRESH model. After an initial-load failure the model was
       // never written, but after a failed *resync* rebuild the OLD populated model is deliberately
       // left in place (so the transcript didn't blank during the refetch) — pushing the refetched
@@ -1453,11 +1662,13 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     handleRecord: (msg, eventId = null) => {
       if (disposed) return;
       if (eventId !== null) lastEventId = eventId;
+      noteDecision(msg);
       if (phase === "buffering") {
         buffer.push({ kind: "record", msg, id: eventId });
+        if (unread !== null) showBuffered();
         return;
       }
-      feedRecord(msg, overlap && msg.timestamp <= overlap.until ? overlap.index : null);
+      feedRecord(msg, overlapOf(msg));
       deps.onModelChange();
     },
     handleServer: (ev, eventId = null) => {
@@ -1478,6 +1689,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         deps.onGoalEvent?.(ev);
         return;
       }
+      noteQuestions(ev);
       if (phase === "buffering") {
         // task_state is reflected immediately in the input area (authoritative
         // state, doesn't wait for history replay); model side effects like
@@ -1490,6 +1702,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           if (followUps.mirror(ev.pendingFollowUps ?? [], ev.state)) deps.onModelChange();
         }
         buffer.push({ kind: "server", ev, id: eventId });
+        // A question can be answered while the transcript is read again: it shows at once, after
+        // what came before it.
+        if (unread !== null || (loaded && ev.type === "approval_request")) showBuffered();
         return;
       }
       handleServer(ev);
@@ -1497,9 +1712,13 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     markLocalDecision: (toolCallId) => {
       registerLocalDecision(model, toolCallId);
     },
-    resolveApproval: (key) => {
+    forgetLocalDecision: (origin, toolCallId) => {
+      forgetLocalDecision(model, origin, toolCallId);
+      deps.onModelChange();
+    },
+    resolveApproval: (key, id) => {
       const entry = pending.get(key);
-      if (entry === undefined) return;
+      if (entry === undefined || entry.id !== id) return;
       pending.delete(key);
       // The local answer time, stamped as the pending entry goes: the approval_decision event
       // that sets approvalAtMs lands a broadcast later, and in that window an elapsed-time gate
@@ -1512,6 +1731,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     },
     dispose: () => {
       disposed = true;
+      stopAsking();
       // Leaving the conversation stops every transfer it started, at once.
       for (const read of [...reads]) read.close();
       reads.clear();

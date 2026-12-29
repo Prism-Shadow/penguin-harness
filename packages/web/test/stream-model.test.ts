@@ -281,6 +281,30 @@ describe("the final work step of a Task", () => {
       expect(prior?.workOutcome).toEqual({ state });
     },
   );
+  // What ended the run stands below the group at once, the idle comes later (to a subagent's
+  // conversation never): the end itself settles it.
+  it.each([
+    [requestEnd("fatal"), "failed"],
+    [requestEnd("retryable", { attempt: 3 }), "failed"],
+    [abortEvent("user_abort"), "stopped"],
+  ] as const)("settles the last group as soon as its run is cut short", (end, state) => {
+    const model = createStreamModel();
+    const child = [
+      at(userText("subtask"), first),
+      at(requestBegin(), first),
+      at(thinkingMessage("observe"), first),
+      at(end, last),
+    ];
+    pushMessages(
+      model,
+      child.map((record) => withOrigin(record, "child1")),
+    );
+    const card = model.items.find((item) => item.kind === "subagent");
+    expect(card && steps(card.model).map((item) => item.workOutcome)).toEqual([{ state }]);
+    const main = createStreamModel();
+    pushMessages(main, child);
+    expect(steps(main).map((item) => item.workOutcome)).toEqual([{ state }]);
+  });
   it("leaves an unfinished request without a fabricated completion", () => {
     const model = createStreamModel();
     pushMessages(model, [userText("question"), thinkingMessage("inspecting")]);

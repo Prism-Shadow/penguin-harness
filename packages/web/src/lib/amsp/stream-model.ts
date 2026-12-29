@@ -793,7 +793,7 @@ export interface StreamModel {
   /** Task segmentation state. */
   taskOpen: boolean;
   taskFirstItemId: number;
-  /** Latest normal request or abort outcome, published on the last work step only when the Task closes. */
+  /** Latest request or abort outcome, published on the last work step when the run is cut short, else when the Task closes. */
   taskOutcome: NonNullable<WorkStep["workOutcome"]>["state"] | null;
   /**
    * Local-clock instant the running Task's header elapsed ticks from — display
@@ -1263,9 +1263,14 @@ export function pushMessages(
   }
 }
 
-/** The live stream received task_state:idle: finalize the current Task from its Trace timestamps. */
-export function notifyTaskIdle(model: StreamModel): void {
+/**
+ * The live stream received task_state:idle: finalize the current Task from its Trace timestamps.
+ * False when none was open, and nothing changed.
+ */
+export function notifyTaskIdle(model: StreamModel): boolean {
+  const open = model.taskOpen;
   finalizeOpenTask(model);
+  return open;
 }
 
 /** History rebuild is complete (end of stream): finalize the last Task using message timestamps. */
@@ -1276,6 +1281,17 @@ export function finalizeHistory(model: StreamModel): void {
 /** Register an approval clicked on this end (so the subsequent approval_decision event is labeled "manual"). */
 export function registerLocalDecision(model: StreamModel, toolCallId: string): void {
   model.localDecisions.add(toolCallId);
+}
+
+/** The answer given on this end did not count (another came first, or it never arrived). */
+export function forgetLocalDecision(
+  model: StreamModel,
+  origin: readonly string[] | undefined,
+  toolCallId: string,
+): void {
+  model.localDecisions.delete(toolCallId);
+  const card = findToolCard(model, origin, toolCallId);
+  if (card?.decisionSource === "manual") card.decisionSource = "remote";
 }
 
 /**
@@ -1365,6 +1381,23 @@ function startTask(model: StreamModel, timestamp: string, nowMs: number): void {
   resetTaskCounters(model.stats);
 }
 
+/** Write how this Task ended on its last work step, whose group names it in its heading. */
+function settleWorkOutcome(model: StreamModel): void {
+  if (!model.taskOutcome) return;
+  for (let i = model.items.length - 1; i >= 0; i--) {
+    const item = model.items[i]!;
+    if (item.id < model.taskFirstItemId) return;
+    if (
+      item.kind === "thinking" ||
+      item.kind === "tool_call" ||
+      (item.kind === "reconnect" && !item.gaveUp)
+    ) {
+      item.workOutcome = { state: model.taskOutcome };
+      return;
+    }
+  }
+}
+
 function finalizeOpenTask(model: StreamModel): void {
   if (!model.taskOpen) return;
   model.taskOpen = false;
@@ -1390,20 +1423,7 @@ function finalizeOpenTask(model: StreamModel): void {
   // latency folded into it.
   const endMs = model.taskLastReqEndMs ?? model.taskLastTsMs;
   const elapsed = Math.max(0, endMs - model.taskFirstTsMs);
-  if (model.taskOutcome) {
-    for (let i = model.items.length - 1; i >= 0; i--) {
-      const item = model.items[i]!;
-      if (item.id < model.taskFirstItemId) break;
-      if (
-        item.kind === "thinking" ||
-        item.kind === "tool_call" ||
-        (item.kind === "reconnect" && !item.gaveUp)
-      ) {
-        item.workOutcome = { state: model.taskOutcome };
-        break;
-      }
-    }
-  }
+  settleWorkOutcome(model);
   const stats = endTask(model.stats, elapsed);
   if (model.nested) return;
   const reply = collectTaskAssistant(model);
@@ -2120,6 +2140,9 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // The stop ended the run with its turn held: a Retry's first request opens a new Task.
       model.runEnded = true;
       model.taskOutcome = "stopped";
+      // At once: the marker takes the steps' place at the end, and until the idle that follows
+      // (none does in a nested conversation) their heading would read as done.
+      settleWorkOutcome(model);
       return;
     }
     case "token_usage":
@@ -2366,6 +2389,8 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
           : p.status === "completed"
             ? "done"
             : null;
+      // As after a stop: what ended the run stands below its steps before the idle comes.
+      if (model.runEnded) settleWorkOutcome(model);
       // A fatal end stops the run — no abort event follows; this request_end is the
       // terminal record, rendered as an error banner.
       if (p.status === "fatal") {

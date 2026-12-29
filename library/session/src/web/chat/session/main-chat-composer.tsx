@@ -151,16 +151,16 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
       // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
       stream.markLocalDecision(toolCallId);
       const key = approvalKey(origin, toolCallId);
+      // The question's own id: the same call can be asked about again, and this answers one.
+      const id = stream.pendingApprovals.get(key)?.id;
       try {
-        // The question's own id: the same call can be asked about again, and this answers one.
-        const id = stream.pendingApprovals.get(key)?.id;
         await api.postApproval(selected.sessionId, toolCallId, {
           decision,
           ...(id !== undefined ? { id } : {}),
         });
-        stream.resolveApproval(key);
+        stream.resolveApproval(key, id);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key);
+        if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, id);
         else toastApiError(e);
       }
     },

@@ -67,14 +67,22 @@
  * - Given a backfill window in flight, it is closed and nothing it sends lands; the backfill goes
  *   on behind the kept windows, and the newest read alone drives the older row.
  *
+ * Resync whose read fails: the transcript stays, `unread` says why, and it is asked for again.
+ * - What arrives meanwhile goes on in it, whole messages only, and is in the next one once, under
+ *   the ids it had. The queued rows and the page hear of each event once.
+ * - The open questions are the server's at every moment, while a read is under way too: one that is
+ *   asked shows at once, one settled elsewhere goes, and a re-read asked for by a disk that took
+ *   the records after all closes none, for the server doesn't say them again.
+ * - Given messages that came meanwhile, however many and in whichever window, each is there once.
+ *
  * Memory updates when session_meta falls before the window:
  * - Given a completed tail, loading it shows one update per topic, excluding the index.
  * - Given a running tail, edits received live show the same updates when the Task finishes.
  * - Given an older page, loading it adds that page's updates without mixing them into the tail.
  * - Given a reconnect, rebuilding the tail preserves its updates without duplicating them.
  */
-import { describe, expect, it } from "vitest";
-import { isReportable } from "@prismshadow/penguin-ui";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isReportable } from "../src/lib/report";
 import {
   approvalDecision,
   assistantText,
@@ -538,6 +546,19 @@ describe("in-stream task_state is the authoritative running state (history-closi
     ]);
   });
 
+  it("the same idle said again draws nothing: a conversation that comes back hears it each time", async () => {
+    const onModelChange = vi.fn();
+    const h = createHarness({ onModelChange });
+    const p = h.controller.load();
+    h.resolveLoad(HISTORY_TASK);
+    await p;
+    onModelChange.mockClear();
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    expect(onModelChange).toHaveBeenCalledTimes(1);
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    expect(onModelChange).toHaveBeenCalledTimes(1);
+  });
+
   it("subscription snapshot running: no early close; only the later idle event closes", async () => {
     const h = createHarness();
     const p = h.controller.load();
@@ -720,6 +741,19 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     expect(h.controller.pendingApprovals.size).toBe(0);
   });
 
+  it("approval_closed takes back the question of a stopped subagent, and no other under the same id", async () => {
+    const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "t1" });
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    for (const origin of [["c1"], ["c2"]]) {
+      h.controller.handleServer({ type: "approval_request", toolCall: tc, origin });
+    }
+    h.controller.handleServer({ type: "approval_closed", toolCallId: "t1", origin: ["c1"] });
+    expect([...h.controller.pendingApprovals.keys()]).toEqual([approvalKey(["c2"], "t1")]);
+  });
+
   it("an optimistic resolveApproval stamps this end's answer time, and the later approval_decision fills approvalAtMs without moving it", async () => {
     const h = createHarness();
     const p = h.controller.load();
@@ -730,8 +764,8 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     });
     h.resolveLoad([at(tc, "2026-07-05T00:00:00.000Z")]);
     await p;
-    h.controller.handleServer({ type: "approval_request", toolCall: tc });
-    h.controller.resolveApproval(approvalKey(undefined, "t1"));
+    h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
+    h.controller.resolveApproval(approvalKey(undefined, "t1"), "first");
     const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
     // The injected clock: clicking removes the pending entry a broadcast before the decision
     // event, and the card carries the moment this end answered for that whole window.
@@ -745,6 +779,71 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.controller.handleRecord(at(approvalDecision("allow", "t1"), "2026-07-05T00:00:05.000Z"));
     expect(card.approvalAtMs).toBe(Date.parse("2026-07-05T00:00:05.000Z"));
     expect(card.localApprovalAtMs).toBe(1_000_000);
+  });
+
+  it("keeps a call that is asked again when the answer to its first question returns after it", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const tc = toolCall({ name: "write_file", arguments: "{}", toolCallId: "t1" });
+    const key = approvalKey(undefined, "t1");
+    h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
+    h.controller.markLocalDecision("t1");
+    // The path leads elsewhere by now: the server asks again before it answers the press.
+    const outside = [{ argument: "file_path", path: "/srv/notes.md", moved: true as const }];
+    h.controller.handleServer({ type: "approval_request", id: "second", toolCall: tc, outside });
+    h.controller.resolveApproval(key, "first");
+    expect(h.controller.pendingApprovals.get(key)?.outside).toEqual(outside);
+    // Whoever answers the second question, the first answer here no longer speaks for it.
+    h.controller.handleRecord(approvalDecision("deny", "t1"));
+    const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
+    expect(card.decisionSource).toBe("remote");
+  });
+});
+
+describe("a record the stream delivers after the window that holds it was built", () => {
+  const [question, answer] = HISTORY_TASK as [AmspRecord, AmspRecord];
+  const load = async (records: AmspRecord[]) => {
+    const h = createHarness();
+    h.controller.handleServer({ type: "task_state", state: "running" });
+    const done = h.controller.load();
+    h.resolveLoad(records);
+    await done;
+    return h;
+  };
+  const kinds = (h: Harness) => h.controller.model.items.map((i) => i.kind);
+
+  // The server writes a record before it publishes it, and a window can be read in between.
+  it("is drawn once", async () => {
+    const h = await load([question]);
+    h.controller.handleRecord(question, "e1-1");
+    h.controller.handleRecord(answer, "e1-2");
+    expect(kinds(h)).toEqual(["user_text", "assistant_text"]);
+  });
+
+  it("is drawn once when a subagent's record comes first", async () => {
+    const h = await load([question, answer]);
+    h.controller.handleRecord(withOrigin(at(assistantText("child"), LATER), "c1"), "e1-1");
+    h.controller.handleRecord(question, "e1-2");
+    h.controller.handleRecord(answer, "e1-3");
+    expect(kinds(h).filter((kind) => kind !== "subagent")).toEqual(["user_text", "assistant_text"]);
+  });
+
+  // The window can hold a message its run has not written yet; the run announces its start first.
+  it("is drawn once when the run's own start is announced before it", async () => {
+    const h = await load([...turns(2), question]);
+    h.controller.handleRecord(at(taskBegin(), LATER), "e1-1");
+    h.controller.handleRecord(question, "e1-2");
+    h.controller.handleRecord(at(assistantText("answer"), LATER), "e1-3");
+    expect(kinds(h).filter((kind) => kind === "user_text")).toHaveLength(3);
+  });
+
+  it("does not swallow the same words sent again", async () => {
+    const h = await load([question]);
+    h.controller.handleRecord(question, "e1-1");
+    h.controller.handleRecord(at(userText("question"), LATER), "e1-2");
+    expect(kinds(h)).toEqual(["user_text", "user_text"]);
   });
 });
 
@@ -814,24 +913,6 @@ describe("resync rebuild", () => {
     expect(h.controller.pendingApprovals.size).toBe(1);
   });
 
-  it("a rebuild for records the disk took after all keeps the open approvals: nothing was missed, and the server does not say them again", async () => {
-    const h = createHarness();
-    const p = h.controller.load();
-    h.resolveLoad([]);
-    await p;
-    const tc = toolCall({ name: "x", arguments: "{}", toolCallId: "t1" });
-    h.controller.handleServer({ type: "approval_request", toolCall: tc });
-    h.controller.handleServer({ type: "resync_required", filled: true });
-    expect(h.controller.pendingApprovals.size).toBe(1);
-    const asked = at(tc, "2026-07-05T00:00:00.000Z");
-    h.resolveLoad([asked]);
-    await flush();
-    expect(h.controller.pendingApprovals.size).toBe(1);
-    // Answered on another device, it goes as ever.
-    h.controller.handleRecord(at(approvalDecision("allow", "t1"), "2026-07-05T00:00:01.000Z"));
-    expect(h.controller.pendingApprovals.size).toBe(0);
-  });
-
   it.each([[[]], [["c1"]]])(
     "an approval kept through such a rebuild has its card, though the history lacks its call (origin %j)",
     async (origin) => {
@@ -867,6 +948,29 @@ describe("resync rebuild", () => {
     const card = h.controller.model.items.find((i) => i.kind === "tool_call") as ToolCallItem;
     expect(card.decision).toBe("allow");
     expect(card.decisionSource).toBe("manual");
+  });
+
+  it("an answer that came too late is not kept as this person's", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    const tc = at(
+      toolCall({ name: "x", arguments: "{}", toolCallId: "t1" }),
+      "2026-07-05T00:00:00.000Z",
+    );
+    h.resolveLoad([tc]);
+    await p;
+    h.controller.markLocalDecision("t1");
+    // Somebody else's refusal lands first, and the server turns this end's answer away.
+    h.controller.handleRecord(at(approvalDecision("deny", "t1"), "2026-07-05T00:00:01.000Z"));
+    const card = () => h.controller.model.items.find((i) => i.kind === "tool_call") as ToolCallItem;
+    expect(card().decisionSource).toBe("manual");
+    h.controller.forgetLocalDecision([], "t1");
+    expect(card().decisionSource).toBe("remote");
+
+    h.controller.handleServer({ type: "resync_required" });
+    h.resolveLoad([tc, at(approvalDecision("deny", "t1"), "2026-07-05T00:00:01.000Z")]);
+    await flush();
+    expect(card().decisionSource).toBe("remote");
   });
 
   it("resync during replay: the current round is voided and the remaining buffer moves to the new round, with no reordering or duplication (#21/#26)", async () => {
@@ -2264,8 +2368,10 @@ describe("history load failure and retry (#6)", () => {
     h.controller.handleServer({ type: "resync_required" });
     h.rejectLoad(new Error("network error"));
     await flush();
-    expect(h.errors[h.errors.length - 1]).toBe("network error");
-    // The old transcript is retained (not blanked) while the error/Retry state is shown.
+    expect(h.controller.unread?.error).toBe("network error");
+    // The old transcript is retained and stays the page: no failure and no loading is told.
+    expect(h.errors.at(-1)).toBeNull();
+    expect(h.loadings.at(-1)).toBe(false);
     expect(h.controller.model.items.map((i) => i.kind)).toEqual(["user_text", "assistant_text"]);
 
     // Retry succeeds: the identical history must land in a fresh model, not be appended onto the retained one.
@@ -2277,6 +2383,510 @@ describe("history load failure and retry (#6)", () => {
     await retryP;
     expect(h.controller.model.items.map((i) => i.kind)).toEqual(["user_text", "assistant_text"]);
     expect(h.controller.model.items.filter((i) => i.kind === "user_text")).toHaveLength(1);
+  });
+});
+
+describe("a transcript on screen that can't be read again", () => {
+  const code = (status: number) => ({ code: "internal", message: "no", status });
+  /** The newest read of the window is answered with this status, before its stream began. */
+  const refuse = async (h: ReturnType<typeof createHarness>, status = 500) => {
+    const read = h.stream.next(isWindowRead);
+    read.answered = true;
+    read.handlers.onError(code(status));
+    await settle();
+  };
+  const shown = async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "running" });
+    h.resolveLoad(HISTORY_TASK);
+    await p;
+    return h;
+  };
+  const texts = (h: ReturnType<typeof createHarness>) =>
+    h.controller.model.items.flatMap((item) => ("text" in item ? [item.text as string] : []));
+
+  /** `flush` under the timers of a test. */
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("stays, is asked for again at a growing distance, and has what came meanwhile once", async () => {
+    const h = await shown();
+    h.controller.handleRecord(partialText("start", "Hel"), "e1-4");
+    h.controller.handleServer({ type: "resync_required" });
+    const asked = h.loadCalls();
+    await refuse(h);
+    expect(h.controller.unread).toMatchObject({ asking: false });
+    // The reply goes on; the server says a waiting approval once, after the resync alone.
+    h.controller.handleRecord(partialText("delta", "lo"), "e1-5");
+    const tc = toolCall({ name: "x", arguments: "{}", toolCallId: "t1" });
+    h.controller.handleServer({ type: "approval_request", toolCall: tc });
+    for (const wait of [5_000, 10_000]) {
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(h.controller.unread).toMatchObject({ asking: true });
+      await refuse(h);
+    }
+    expect(h.loadCalls()).toBe(asked + 2);
+    expect(texts(h)).toEqual(["question", "answer", "Hel"]);
+    expect(h.errors.filter((error) => error !== null)).toEqual([]);
+    expect(h.loadings.at(-1)).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    const whole = at(assistantText("Hello"), LATER);
+    h.resolveLoad([...HISTORY_TASK, whole]);
+    await settle();
+    h.controller.handleRecord(whole, "e1-6");
+    expect(h.controller.unread).toBeNull();
+    expect(texts(h)).toEqual(["question", "answer", "Hello"]);
+    expect(h.controller.pendingApprovals.size).toBe(1);
+    const settled = h.loadCalls();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(h.loadCalls()).toBe(settled);
+  });
+
+  const sent = at(userText("and this?"), LATER);
+  const reply = at(assistantText("this too"), "2026-07-05T00:01:05.000Z");
+  const unread = async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    h.controller.handleServer({ type: "resync_required" });
+    await refuse(h);
+    return h;
+  };
+  /** Retry, and the whole conversation as the answer. */
+  const readAgain = async (h: ReturnType<typeof createHarness>, records: AmspRecord[]) => {
+    void h.controller.retry();
+    h.resolveLoad(records);
+    await settle();
+    expect(h.controller.unread).toBeNull();
+  };
+
+  it("shows a message sent meanwhile and its answer at once, and each once after the read", async () => {
+    const h = await unread();
+    h.controller.handleServer({ type: "task_state", state: "running" });
+    h.controller.handleRecord(sent, "e2-1");
+    expect(texts(h)).toEqual(["question", "answer", "and this?"]);
+    // The send asks for the messages again, in vain. The rest comes while a read is under way.
+    void h.controller.retry();
+    await refuse(h);
+    void h.controller.retry();
+    h.controller.handleRecord(partialText("start", "this"), "e2-2");
+    h.controller.handleRecord(reply, "e2-3");
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    expect(texts(h)).toEqual(["question", "answer", "and this?", "this too"]);
+    const messages = () =>
+      h.controller.model.items.flatMap((item) =>
+        "text" in item ? [`${item.id} ${item.text}`] : [],
+      );
+    const before = messages();
+    const heard = h.states.length;
+
+    // One Task lay in the gap.
+    const missed = at(userText("from elsewhere"), "2026-07-05T00:00:30.000Z");
+    h.resolveLoad([...HISTORY_TASK, missed, sent, reply]);
+    await settle();
+    expect(texts(h)).toEqual(["question", "answer", "from elsewhere", "and this?", "this too"]);
+    expect(messages().filter((message) => before.includes(message))).toEqual(before);
+    expect(h.states.length).toBe(heard);
+    // The conversation goes on after it, in new rows.
+    h.controller.handleRecord(at(userText("more"), "2026-07-05T00:02:00.000Z"), "e2-4");
+    const all = h.controller.model.items.map(({ id }) => id);
+    expect(new Set(all).size).toBe(all.length);
+    expect(texts(h).at(-1)).toBe("more");
+  });
+
+  it("shows what came between the resync and the refusal, in order", async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "resync_required" });
+    h.controller.handleRecord(sent, "e2-1");
+    h.controller.handleRecord(reply, "e2-2");
+    expect(texts(h)).toEqual(["question", "answer"]);
+    await refuse(h);
+    expect(texts(h)).toEqual(["question", "answer", "and this?", "this too"]);
+    // The stream alone has these: the read began before they were written.
+    await readAgain(h, HISTORY_TASK);
+    expect(texts(h)).toEqual(["question", "answer", "and this?", "this too"]);
+  });
+
+  it("keeps a message that waits in the queue, and lets it go with its run, once", async () => {
+    const h = await unread();
+    const waiting = (...ids: string[]) =>
+      ids.map((id) => ({ id, text: `words of ${id}`, images: 0, files: 0 }));
+    const state = (state: SessionStatus, ...ids: string[]) =>
+      h.controller.handleServer({ type: "task_state", state, pendingFollowUps: waiting(...ids) });
+    const queue = () => h.controller.pendingFollowUps.map(({ id }) => id);
+    state("running", "a", "b");
+    expect(queue()).toEqual(["a", "b"]);
+    state("idle", "a", "b");
+    state("running", "b");
+    h.controller.handleRecord(sent, "e2-1");
+    expect(queue()).toEqual(["b"]);
+    await readAgain(h, [...HISTORY_TASK, sent]);
+    expect(queue()).toEqual(["b"]);
+  });
+
+  it("lets a queued note to the running Agent go with its delivery, once", async () => {
+    const h = await unread();
+    const waiting = ["a", "b"].map((id) => ({ id, text: id, images: 0, audio: 0, files: 0 }));
+    const state = (...left: typeof waiting) =>
+      h.controller.handleServer({ type: "task_state", state: "running", pendingSteering: left });
+    const queue = () => h.controller.pendingSteering.map(({ id }) => id);
+    state(...waiting);
+    const note = at(userText("[user_steering]\na\n[/user_steering]"), LATER);
+    h.controller.handleRecord(note, "e2-1");
+    state(waiting[1]!);
+    expect(queue()).toEqual(["b"]);
+    const notes = () => h.controller.model.items.filter(({ kind }) => kind === "user_steering");
+    expect(notes()).toHaveLength(1);
+    await readAgain(h, [...HISTORY_TASK, note]);
+    expect(queue()).toEqual(["b"]);
+    expect(notes()).toHaveLength(1);
+  });
+
+  it("keeps what was sent on screen through another resync, its read refused too", async () => {
+    const h = await unread();
+    h.controller.handleRecord(sent, "e2-1");
+    h.controller.handleServer({ type: "resync_required" });
+    h.controller.handleRecord(reply, "e3-1");
+    void h.controller.retry();
+    // Read before the reply was written; the resync behind it asks for the next read.
+    h.resolveLoad([...HISTORY_TASK, sent]);
+    await settle();
+    expect(texts(h)).toEqual(["question", "answer", "and this?", "this too"]);
+    await refuse(h);
+    expect(texts(h)).toEqual(["question", "answer", "and this?", "this too"]);
+    await readAgain(h, [...HISTORY_TASK, sent, reply]);
+    expect(texts(h)).toEqual(["question", "answer", "and this?", "this too"]);
+  });
+
+  describe("and a subagent of an older window", () => {
+    const spawn = [
+      at(userText("spawn"), "2026-07-04T00:00:00.000Z"),
+      at(
+        toolCall({ name: "run_subagent", arguments: '{"prompt":"go"}', toolCallId: "r1" }),
+        "2026-07-04T00:00:01.000Z",
+      ),
+      withOrigin(at(userText("go"), "2026-07-04T00:00:02.000Z"), "c1"),
+      withOrigin(at(assistantText("before"), "2026-07-04T00:00:03.000Z"), "c1"),
+    ];
+    const live = withOrigin(at(assistantText("meanwhile"), LATER), "c1");
+    const tail = pageInfo({ before: "2:10", earlierTurns: 1 });
+    const said = (h: ReturnType<typeof createHarness>) => {
+      const { model, prefixSubagents } = h.controller;
+      const child = model.subagents.get("c1") ?? prefixSubagents.get("c1");
+      return (child?.items ?? []).flatMap((i) => (i.kind === "assistant_text" ? [i.text] : []));
+    };
+    const start = async () => {
+      const h = createHarness();
+      const p = h.controller.load();
+      h.controller.handleServer({ type: "task_state", state: "running" });
+      h.resolveLoad(HISTORY_TASK, undefined, null, tail);
+      await p;
+      return h;
+    };
+
+    it("says it once, when that window is on screen", async () => {
+      const h = await start();
+      h.resolveOlder(spawn, pageInfo());
+      await settle();
+      h.controller.handleServer({ type: "resync_required" });
+      await refuse(h);
+      h.controller.handleRecord(live, "e2-1");
+      expect(said(h)).toEqual(["before", "meanwhile"]);
+      void h.controller.retry();
+      h.resolveLoad(HISTORY_TASK, undefined, null, tail);
+      await settle();
+      expect(h.controller.unread).toBeNull();
+      expect(said(h)).toEqual(["before", "meanwhile"]);
+    });
+
+    it("goes on after the read with the reply it began meanwhile", async () => {
+      const h = await start();
+      h.resolveOlder(spawn, pageInfo());
+      await settle();
+      h.controller.handleServer({ type: "resync_required" });
+      await refuse(h);
+      h.controller.handleRecord(withOrigin(partialText("start", "Hel"), "c1"), "e2-1");
+      expect(said(h)).toEqual(["before"]);
+      void h.controller.retry();
+      h.resolveLoad(HISTORY_TASK, undefined, null, tail);
+      await settle();
+      h.controller.handleRecord(withOrigin(partialText("delta", "lo"), "c1"), "e2-2");
+      expect(said(h)).toEqual(["before", "Hello"]);
+    });
+
+    it("says it once, when that window comes with the read", async () => {
+      const h = await start();
+      h.controller.handleRecord(withOrigin(at(assistantText("first"), LATER), "c1"), "e1-1");
+      h.controller.handleServer({ type: "resync_required", filled: true });
+      await refuse(h);
+      h.controller.handleRecord(live, "e2-1");
+      expect(said(h)).toEqual(["first", "meanwhile"]);
+      void h.controller.retry();
+      h.resolveLoad([sent], undefined, null, pageInfo({ before: "3:0", earlierTurns: 2 }));
+      await settle();
+      h.resolveOlder([...spawn, ...HISTORY_TASK], pageInfo());
+      await settle();
+      expect(h.controller.unread).toBeNull();
+      expect(said(h)).toEqual(["before", "first", "meanwhile"]);
+    });
+  });
+
+  describe("and the Agent's questions", () => {
+    const call = at(toolCall({ name: "x", arguments: "{}", toolCallId: "t1" }), LATER);
+    const ask = (id: string): ServerEvent => ({ type: "approval_request", id, toolCall: call });
+    const open = (h: ReturnType<typeof createHarness>) =>
+      [...h.controller.pendingApprovals.values()].map(({ id }) => id);
+    const cards = (h: ReturnType<typeof createHarness>) =>
+      h.controller.model.items.filter(({ kind }) => kind === "tool_call");
+
+    it("shows one asked meanwhile, which goes when another device answers it", async () => {
+      const h = await unread();
+      h.controller.handleServer({ type: "task_state", state: "running" });
+      h.controller.handleServer(ask("q1"));
+      expect([open(h), cards(h)]).toEqual([["q1"], [expect.anything()]]);
+      const decision = at(approvalDecision("allow", "t1"), "2026-07-05T00:01:01.000Z");
+      h.controller.handleRecord(decision, "e2-2");
+      expect(open(h)).toEqual([]);
+      await readAgain(h, [...HISTORY_TASK, call, decision]);
+      expect([open(h), cards(h)]).toEqual([[], [expect.anything()]]);
+    });
+
+    it("shows a subagent's too, on the card of that subagent, once", async () => {
+      const h = await unread();
+      const said = withOrigin(at(assistantText("from the child"), LATER), "c1");
+      h.controller.handleRecord(said, "e2-1");
+      h.controller.handleServer({ ...ask("q1"), origin: ["c1"] } as ServerEvent);
+      const child = () => h.controller.model.subagents.get("c1")!.items.map(({ kind }) => kind);
+      expect([open(h), child()]).toEqual([["q1"], ["assistant_text", "tool_call"]]);
+      await readAgain(h, HISTORY_TASK);
+      expect([open(h), child()]).toEqual([["q1"], ["assistant_text", "tool_call"]]);
+    });
+
+    it("shows one asked while the read runs after what led to it, on one card", async () => {
+      const h = await shown();
+      const asked = ask("q1");
+      h.controller.handleServer({ type: "resync_required" });
+      h.controller.handleRecord(sent, "e2-1");
+      h.controller.handleRecord((asked as { toolCall: AmspRecord }).toolCall, "e2-2");
+      h.controller.handleServer(asked);
+      const rows = () =>
+        h.controller.model.items.map((i) => ("text" in i ? `${i.id} ${i.text}` : `${i.id}`));
+      const before = rows();
+      expect(cards(h)).toHaveLength(1);
+      expect(texts(h)).toEqual(["question", "answer", "and this?"]);
+      expect(h.controller.model.items.at(-1)?.kind).toBe("tool_call");
+      await refuse(h);
+      expect(rows()).toEqual(before);
+      await readAgain(h, HISTORY_TASK);
+      expect(cards(h)).toHaveLength(1);
+      expect(texts(h)).toEqual(["question", "answer", "and this?"]);
+      expect(h.controller.model.items.at(-1)?.kind).toBe("tool_call");
+      expect(open(h)).toEqual(["q1"]);
+    });
+
+    it("doesn't ask again what was answered here", async () => {
+      const h = await unread();
+      h.controller.handleServer(ask("q1"));
+      h.controller.resolveApproval(approvalKey(undefined, "t1"), "q1");
+      // The read is faster than the decision.
+      await readAgain(h, [...HISTORY_TASK, call]);
+      expect(open(h)).toEqual([]);
+    });
+
+    it("has the ones that the server says after the resync, before the read ends", async () => {
+      const h = await shown();
+      h.controller.handleServer(ask("q1"));
+      h.controller.handleServer({ type: "resync_required" });
+      h.controller.handleServer({ type: "task_state", state: "running" });
+      expect(open(h)).toEqual([]);
+      h.controller.handleServer(ask("q1"));
+      expect(open(h)).toEqual(["q1"]);
+      await refuse(h);
+      expect(open(h)).toEqual(["q1"]);
+      await readAgain(h, [...HISTORY_TASK, call]);
+      expect([open(h), cards(h)]).toEqual([["q1"], [expect.anything()]]);
+    });
+
+    it("keeps an open one when only the disk had been full", async () => {
+      const h = await shown();
+      h.controller.handleServer(ask("q1"));
+      h.controller.handleServer({ type: "resync_required", filled: true });
+      expect(open(h)).toEqual(["q1"]);
+      await refuse(h);
+      await readAgain(h, [...HISTORY_TASK, call]);
+      expect([open(h), cards(h)]).toEqual([["q1"], [expect.anything()]]);
+    });
+
+    it("keeps the next run's when the run before it ends during a read", async () => {
+      const h = await shown();
+      h.controller.handleServer({ type: "resync_required" });
+      h.controller.handleServer({ type: "task_state", state: "idle" });
+      h.controller.handleServer({ type: "task_state", state: "running" });
+      h.controller.handleServer(ask("q2"));
+      h.resolveLoad([...HISTORY_TASK, call]);
+      await settle();
+      expect(open(h)).toEqual(["q2"]);
+    });
+  });
+
+  it("is asked for at once by Retry, and not twice", async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "resync_required" });
+    await refuse(h);
+    const asked = h.loadCalls();
+    void h.controller.retry();
+    void h.controller.retry();
+    expect(h.loadCalls()).toBe(asked + 1);
+    expect(h.loadings.at(-1)).toBe(false);
+    h.resolveLoad(HISTORY_TASK);
+    await settle();
+    expect(h.controller.unread).toBeNull();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.loadCalls()).toBe(asked + 1);
+  });
+
+  it("stays after a refusal too, which is not asked about again by itself", async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "resync_required" });
+    await refuse(h, 404);
+    const asked = h.loadCalls();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(h.loadCalls()).toBe(asked);
+    expect(h.controller.unread).not.toBeNull();
+    expect(texts(h)).toEqual(["question", "answer"]);
+  });
+
+  it("asks no more once the conversation is left", async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "resync_required" });
+    await refuse(h);
+    const asked = h.loadCalls();
+    h.controller.dispose();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(h.loadCalls()).toBe(asked);
+  });
+
+  it("tells the page of a machine out of reach, which shows the copy read-only", async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "resync_required" });
+    h.stream.fail(h.stream.next(isWindowRead), "gone", "machine_unreachable");
+    await settle();
+    expect(h.controller.unread).toBeNull();
+    expect(h.errors.at(-1)).not.toBeNull();
+  });
+
+  describe("has each message that came meanwhile once", () => {
+    const second = (n: number) => new Date(Date.parse(LATER) + n * 1_000).toISOString();
+    const spoken = (h: ReturnType<typeof createHarness>) =>
+      [...h.controller.prefixItems, ...h.controller.model.items].flatMap((item) =>
+        "text" in item ? [item.text as string] : [],
+      );
+
+    it("when they are more than a window's overlap", async () => {
+      const h = await shown();
+      h.controller.handleServer({ type: "resync_required" });
+      await refuse(h);
+      const many = Array.from({ length: 180 }, (_, n) => at(assistantText(`step ${n}`), second(n)));
+      many.forEach((msg, n) => h.controller.handleRecord(msg, `e2-${n + 1}`));
+      void h.controller.retry();
+      h.resolveLoad([...HISTORY_TASK, ...many]);
+      await settle();
+      expect(h.controller.unread).toBeNull();
+      expect(spoken(h)).toEqual(["question", "answer", ...many.map((_, n) => `step ${n}`)]);
+    });
+
+    it("when the newest window starts after some of them", async () => {
+      const h = createHarness();
+      const p = h.controller.load();
+      h.controller.handleServer({ type: "task_state", state: "idle" });
+      const first = HISTORY_TASK.map((msg, n) => placed(msg, `2:${10 + n}`));
+      h.resolveLoad(first, undefined, null, pageInfo({ before: "2:10", earlierTurns: 1 }));
+      await p;
+      h.resolveOlder([at(userText("old question"), "2026-07-04T00:00:00.000Z")], pageInfo());
+      await settle();
+      h.controller.handleServer({ type: "resync_required" });
+      await refuse(h);
+
+      const task = (name: string, n: number) => [
+        at(userText(`question ${name}`), second(n)),
+        at(assistantText(`answer ${name}`), second(n + 1)),
+      ];
+      const [one, two] = [task("one", 0), task("two", 2)];
+      [...one, ...two].forEach((msg, n) => h.controller.handleRecord(msg, `e2-${n + 1}`));
+      void h.controller.retry();
+      const tail = two.map((msg, n) => placed(msg, `3:${n}`));
+      h.resolveLoad(tail, undefined, null, pageInfo({ before: "3:0", earlierTurns: 3 }));
+      await settle();
+      const between = [...first, ...one.map((msg, n) => placed(msg, `2:${20 + n}`))];
+      h.resolveOlder(between, pageInfo({ before: "2:10", earlierTurns: 1 }));
+      await settle();
+      expect(h.controller.unread).toBeNull();
+      expect(spoken(h)).toEqual([
+        "old question",
+        "question",
+        "answer",
+        "question one",
+        "answer one",
+        "question two",
+        "answer two",
+      ]);
+    });
+
+    it.each(["the first read", "all of it read again"])(
+      "when they are in windows before the newest, after a failure of %s",
+      async (read) => {
+        const h = createHarness();
+        const p = h.controller.load();
+        h.controller.handleServer({ type: "task_state", state: "idle" });
+        const first = HISTORY_TASK.map((msg, n) => placed(msg, `2:${10 + n}`));
+        const firstPage = pageInfo({ before: "2:10", earlierTurns: 1 });
+        const older = [at(userText("old question"), "2026-07-04T00:00:00.000Z")];
+        if (read === "the first read") {
+          await refuse(h);
+        } else {
+          h.resolveLoad(first, undefined, null, firstPage);
+          await p;
+          h.resolveOlder(older, pageInfo());
+          await settle();
+          h.controller.handleServer({ type: "resync_required" });
+          await refuse(h);
+        }
+
+        const names = ["one", "two", "three"];
+        const tasks = names.map((name, n) => [
+          at(taskBegin(), second(2 * n)),
+          at(userText(`question ${name}`), second(2 * n)),
+          at(assistantText(`answer ${name}`), second(2 * n + 1)),
+        ]);
+        tasks.flat().forEach((msg, n) => h.controller.handleRecord(msg, `e2-${n + 1}`));
+        // One that came after the history was read.
+        const last = at(userText("question four"), second(9));
+        void h.controller.retry();
+        h.controller.handleRecord(last, "e2-9");
+        const tail = tasks[2]!.map((msg, n) => placed(msg, `4:${n}`));
+        h.resolveLoad(tail, undefined, null, pageInfo({ before: "4:0", earlierTurns: 4 }));
+        await settle();
+        const between = tasks.slice(0, 2).flat();
+        h.resolveOlder(
+          [...first, ...between.map((msg, n) => placed(msg, `3:${n}`))],
+          pageInfo({ before: "2:10", earlierTurns: 1 }),
+        );
+        await settle();
+        if (read === "the first read") {
+          h.resolveOlder(older, pageInfo());
+          await settle();
+        }
+        expect(spoken(h)).toEqual([
+          "old question",
+          "question",
+          "answer",
+          ...names.flatMap((name) => [`question ${name}`, `answer ${name}`]),
+          "question four",
+        ]);
+      },
+    );
   });
 });
 
