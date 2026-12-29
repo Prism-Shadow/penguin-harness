@@ -1,7 +1,4 @@
-/**
- * Four everyday schedules, each with a drawing and two phrasings of its prompt: for the
- * conversation on screen, and for an Agent as a whole. Picking one opens the AI dialog with it.
- */
+/** Four everyday tasks to start from, wherever scheduled tasks are listed. */
 import { useId, type ReactNode } from "react";
 import {
   APP_ICON_FILES,
@@ -32,7 +29,7 @@ for (const path in DRAWINGS)
 
 export type ScheduleSuggestionKey = "dailyBrief" | "weeklyReview" | "followUp" | "monitor";
 
-/** Which phrasing of the prompt a surface uses (see the module header). */
+/** For the conversation on screen, or for an Agent as a whole: each has its own prompt. */
 export type SuggestionMode = "session" | "agent";
 
 export interface ScheduleSuggestion {
@@ -45,7 +42,6 @@ export interface ScheduleSuggestion {
   prompt: string;
 }
 
-/** The rising sun is the daily brief, the bell a follow-up reminder, the binoculars an update monitor. */
 const SUGGESTION_ICONS: Record<ScheduleSuggestionKey, ScheduleSuggestion["icon"]> = {
   dailyBrief: "idea/daily-brief",
   weeklyReview: "idea/weekly-review",
@@ -53,16 +49,9 @@ const SUGGESTION_ICONS: Record<ScheduleSuggestionKey, ScheduleSuggestion["icon"]
   monitor: "idea/monitor",
 };
 
-const ORDER: readonly ScheduleSuggestionKey[] = [
-  "dailyBrief",
-  "weeklyReview",
-  "followUp",
-  "monitor",
-];
-
 /** The suggestions in display order, worded by the active dictionary (read at call time). */
 export function scheduleSuggestions(mode: SuggestionMode): ScheduleSuggestion[] {
-  return ORDER.map((key) => {
+  return (Object.keys(SUGGESTION_ICONS) as ScheduleSuggestionKey[]).map((key) => {
     const s = S.schedule.suggestions[key];
     return {
       key,
@@ -75,7 +64,7 @@ export function scheduleSuggestions(mode: SuggestionMode): ScheduleSuggestion[] 
   });
 }
 
-/** The same rows as the AI dialog's clickable examples: the name, the schedule hint under it, the prompt it fills in. */
+/** The same as the AI dialog's examples. */
 export function scheduleExamples(mode: SuggestionMode): AiExample[] {
   return scheduleSuggestions(mode).map((s) => ({
     key: s.key,
@@ -86,7 +75,7 @@ export function scheduleExamples(mode: SuggestionMode): AiExample[] {
   }));
 }
 
-/** The suggestions as rows: a press anywhere on one opens the AI dialog on its prompt. */
+/** The same as rows, each of which opens the AI dialog on its prompt. */
 export function ScheduleSuggestions({
   mode,
   onPick,

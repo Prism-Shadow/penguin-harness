@@ -1,14 +1,13 @@
 /**
- * The dock's scheduled-tasks panel: the tasks bound to the conversation on screen, then its Agent's
- * others, or suggestions while there are none. "Create with AI" fills this conversation's composer,
- * "Create manually" opens the form pinned to this Session. A search and a filter come with a long
- * list (SEARCH_FROM). The list is the shared store's, so the toolbar's mark counts the same; the
- * panel adds a slow poll while it is on screen. The switch, edit and delete are the owner's. A
- * conversation on a machine lists and writes that machine's tasks.
+ * The dock's scheduled-tasks panel: the tasks of the conversation on screen, then its Agent's
+ * others. While it has none of its own, suggestions stand in their place. It is the only place where
+ * a task bound to a conversation is made: in words by its Agent, which every member can ask, or in
+ * the form, which writes a file and is the owner's, as are the switch, the edit and the delete.
+ *
+ * A conversation on a machine has its tasks there, and everything here acts on that machine.
  */
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
-import { CircleAlertIcon, MessageSquareIcon, SearchXIcon } from "lucide-react";
+import { CircleAlertIcon, SearchXIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import type { ProjectScheduleItem } from "@prismshadow/penguin-library-session/schedules";
 import {
@@ -21,7 +20,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Badge,
   Button,
   Empty,
   EmptyContent,
@@ -34,38 +32,21 @@ import {
   InsetGroupDescription,
   InsetGroupHeader,
   InsetGroupLabel,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
   SearchInput,
   Segmented,
   SegmentedItem,
   Skeleton,
   Spinner,
-  Status,
-  Switch,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   toast,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   AgentLocationContext,
-  MENU_KEY,
   S,
   agentDisplayName,
   toastApiError,
   useAgentsOn,
-  useLocale,
   useProject,
-  useSessionTitle,
-  ThingMenu,
-  ThingMenuButton,
-  deleteEntry,
-  editEntry,
 } from "@prismshadow/penguin-web/internal";
 import { ScheduleAiModal } from "./schedule-ai-modal";
 import { ScheduleCreate } from "./schedule-create";
@@ -76,22 +57,20 @@ import {
   byNextRun,
   filterSchedules,
   otherSchedules,
-  scheduleTone,
   sessionSchedules,
   type ScheduleFilter,
 } from "./schedule-panel-state";
-
 import { noteSavedSchedule, refreshSchedules, useProjectSchedules } from "./schedule-store";
 import { ScheduleRow } from "./schedule-row";
 import { ScheduleSuggestions } from "./schedule-suggestions";
 import { taskTitle, toggleBody } from "./schedule-upsert";
 
-/** How often the list refetches while on screen — about the server's own re-read cadence for the schedule directory. */
+/** How often the list is read again while on screen: about as often as the server reads the files. */
 const REFRESH_MS = 30_000;
 
 /**
- * The tasks, the next to run first, settled as the panel comes to the front or a task comes or
- * goes: a row doesn't walk away under the pointer that switches it off.
+ * The tasks in the order they stand in: the next to run first, settled as the panel comes to the
+ * front or a task comes or goes. A row doesn't walk away under the pointer that switches it off.
  */
 function useStandingOrder(items: readonly ProjectScheduleItem[], active: boolean) {
   const keyOf = (item: ProjectScheduleItem) => `${item.agentId}/${item.name}`;
@@ -109,7 +88,7 @@ export interface SchedulePanelProps {
   session: SessionInfo;
   /** The server the conversation runs on (null: this one): its Agent's tasks are files there. */
   machineId?: string | null;
-  /** Whether this tab is the one on screen (the dock keeps hidden tabs mounted): a hidden tab does not poll. */
+  /** Whether this tab is in front: a hidden one is not read again. */
   active: boolean;
   /** Writes the AI dialog's prompt into this conversation's composer (see ScheduleAiModal). */
   onPrefillComposer: (text: string) => void;
@@ -126,8 +105,6 @@ export function SchedulePanel({
   const isOwner = currentProject?.role === "owner";
   /** The Agents of the server the conversation runs on: the AI dialog names its Agent from them. */
   const agents = useAgentsOn(machineId);
-  // The shared store's list, narrowed to this conversation; only the first load's failure shows
-  // in place, and row actions report via toast.
   const { items: projectItems, error } = useProjectSchedules(
     projectId,
     session.sessionId,
@@ -139,17 +116,12 @@ export function SchedulePanel({
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ScheduleFilter>("all");
   const [busy, setBusy] = useState(false);
-  // Form dialog: non-null means open (editing a row, or null for a new task pinned to this Session).
+  /** The open form: `editing` is null for a new task. */
   const [form, setForm] = useState<{ editing: ProjectScheduleItem | null } | null>(null);
-  // The task pending deletion confirmation.
   const [deleting, setDeleting] = useState<ProjectScheduleItem | null>(null);
-  // AI dialog: non-null means open, seeded with a suggestion's prompt or nothing.
-  const [ai, setAi] = useState<{ initial: string } | null>(null);
+  /** The prompt the open AI dialog starts from. */
+  const [ai, setAi] = useState<string | null>(null);
 
-  // On coming to the front, and on a timer while it stays there. Focus and visibility are the
-  // store's own business (it refreshes for the session rows' marks too); a hidden tab adds no
-  // poll. The refresh re-reads the whole Project, which is the one list both surfaces share, so
-  // the poll keeps the rows as fresh as this panel.
   useEffect(() => {
     if (!active) return;
     void refreshSchedules(projectId, machineId);
@@ -159,17 +131,12 @@ export function SchedulePanel({
     return () => window.clearInterval(timer);
   }, [active, projectId, machineId]);
 
-  /** After a create or delete: the list, and (on this server) the agent card's schedule count. */
+  /** A task came or went: the Agent's card counts them too. */
   const changed = () => {
     void refreshSchedules(projectId, machineId);
     if (machineId === null) void reloadAgents();
   };
 
-  /**
-   * Toggle: whole-file-replace semantics — resend original fields, only flip enabled. The write
-   * names the agent whose schedule directory holds the file, which the Project-wide list stamps
-   * on every task; the conversation's own agent is only the right answer for tasks created here.
-   */
   const toggle = async (item: ProjectScheduleItem) => {
     if (!projectId) return;
     setBusy(true);
@@ -208,7 +175,6 @@ export function SchedulePanel({
     }
   };
 
-  const openAi = (initial: string) => setAi({ initial });
   const total = here.length + others.length;
   const searching = query.trim() !== "";
   const narrowed = searching || filter !== "all";
@@ -221,13 +187,12 @@ export function SchedulePanel({
     paused: S.schedule.filterPaused,
   };
   const agent = agents.find((a) => a.agentId === session.agentId);
+  const formAgentId = form?.editing?.agentId ?? session.agentId;
 
-  // Asking the agent is a message, open to every member; the form writes files and stays with
-  // the owner.
   const create = (
     <ScheduleCreate
       variant="outline"
-      onAi={() => openAi("")}
+      onAi={() => setAi("")}
       {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
     />
   );
@@ -299,7 +264,7 @@ export function SchedulePanel({
               mode="session"
               title={S.schedule.panelHereNone}
               action={create}
-              onPick={openAi}
+              onPick={setAi}
             />
           ) : (
             // The heading keeps its place, and the button with it, whatever a search leaves.
@@ -359,24 +324,20 @@ export function SchedulePanel({
         </>
       )}
 
-      {/* The form reads the Agent's location from context: a task of a conversation on a
-          machine is written there, with that machine's models and Workspaces. */}
+      {/* A machine's task is written there, with that machine's models and Workspaces. */}
       <AgentLocationContext.Provider value={machineId}>
         <ScheduleFormModal
           open={form !== null}
-          // Editing writes back to the file's own agent; creating pins the new task to this
-          // conversation, which is this agent's.
-          agentId={form?.editing?.agentId ?? session.agentId}
+          agentId={formAgentId}
           editing={form?.editing ?? null}
-          // Only a task of this conversation is pinned to it: an edit of another one leaves it where
-          // it goes.
+          // Editing another conversation's task leaves it where it goes.
           {...(!form?.editing || form.editing.sessionId === session.sessionId
             ? { lockedSessionId: session.sessionId }
             : {})}
           onClose={() => setForm(null)}
           onSaved={(saved) => {
-            const agentId = form?.editing?.agentId ?? session.agentId;
-            if (projectId) noteSavedSchedule(projectId, { ...saved, agentId }, machineId);
+            if (projectId)
+              noteSavedSchedule(projectId, { ...saved, agentId: formAgentId }, machineId);
             changed();
           }}
         />
@@ -384,14 +345,13 @@ export function SchedulePanel({
 
       <ScheduleAiModal
         open={ai !== null}
-        initialValue={ai?.initial ?? ""}
+        initialValue={ai ?? ""}
         agents={agents}
         agentId={session.agentId}
         onPrefill={onPrefillComposer}
         onClose={() => setAi(null)}
       />
 
-      {/* Deleting a task cannot be undone, so it is confirmed, saying what goes. */}
       <AlertDialog
         open={deleting !== null}
         onOpenChange={(open) => {

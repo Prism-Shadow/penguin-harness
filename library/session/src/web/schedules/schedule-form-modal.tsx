@@ -1,10 +1,10 @@
 /**
- * The create / edit form of a scheduled task: what to do, when, and where. Its file's name is made
- * from the first two (`taskFileName`). A new Session each run can pick a Model, always as a
- * (provider, modelId) pair, and a Workspace; `lockedSessionId` pins the target to one Session.
- * Create is always pressable: it checks the form, puts each error under its field and moves the
- * caret to the first. Save waits for a change. Closing with unsaved edits asks first; a rejection
- * from the server lands under the form.
+ * The form that makes or changes a scheduled task: what to do, when, and where. Its file is named
+ * after the first two. `lockedSessionId` binds the task to one conversation, which is then only
+ * said. Writing is the owner's; a refusal of the server stands under the form.
+ *
+ * Create can always be pressed, and says what is missing; Save waits for a change. Closing with
+ * unsaved edits asks first.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto, SessionInfo } from "@prismshadow/penguin-server/api";
@@ -66,7 +66,7 @@ import {
   type When,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
-import { itemModelRef, taskFileName } from "./schedule-upsert";
+import { itemModelRef, taskFileName, writtenWhen } from "./schedule-upsert";
 
 interface FormState {
   prompt: string;
@@ -74,7 +74,7 @@ interface FormState {
   target: "new" | "session";
   sessionId: string;
   workspace: string;
-  /** Model for the new-Session mode (null = Project default, provider and modelId both omitted). */
+  /** Null follows the Project's default. */
   model: ModelRefDto | null;
 }
 
@@ -92,19 +92,9 @@ const newForm = (): FormState => ({
   model: null,
 });
 
-/** Case-insensitive match of a Session by its title and its id (mirrors filterAgents in agent-handoff.ts). */
-function filterSessions(sessions: SessionInfo[], query: string): SessionInfo[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return sessions;
-  return sessions.filter(
-    (s) => s.sessionId.toLowerCase().includes(q) || (s.title ?? "").toLowerCase().includes(q),
-  );
-}
-
 /**
- * Session picker of the bind-to-Session mode. The Agent's full list is fetched once, as the picker
- * first opens or a bound id needs its title, so the search covers every Session. An id that
- * resolves to no chat is named as gone.
+ * The conversation a task is bound to. All of the Agent's are read when it first opens, or at once
+ * for a bound one, whose title it needs; one that is gone is said to be gone, with its short id.
  */
 function SessionSelect({
   id,
@@ -126,7 +116,6 @@ function SessionSelect({
   /** The machine the Agent lives on: its Sessions are there. */
   const machineId = useAgentLocation();
 
-  // A failed fetch degrades to an empty list: the trigger then names the id as gone.
   const needed = open || value !== "";
   useEffect(() => {
     if (!needed || sessions !== null) return;
@@ -145,8 +134,6 @@ function SessionSelect({
   }, [needed, sessions, projectId, agentId]);
 
   const selected = sessions?.find((s) => s.sessionId === value) ?? null;
-  // Title in ink, or (while the list loads, or for an id that names no chat any more) a muted
-  // word; never the bare id.
   const title =
     value === ""
       ? S.schedule.chooseSession
@@ -167,8 +154,10 @@ function SessionSelect({
       }}
       itemToStringLabel={(s) => s.title ?? S.chat.defaultSessionTitle}
       isItemEqualToValue={(a, b) => a.sessionId === b.sessionId}
-      // Matches the title and the id, case-insensitively (mirrors filterAgents in agent-handoff.ts).
-      filter={(s, query) => filterSessions([s], query).length > 0}
+      filter={({ sessionId, title }, query) => {
+        const q = query.trim().toLowerCase();
+        return sessionId.toLowerCase().includes(q) || (title ?? "").toLowerCase().includes(q);
+      }}
     >
       <ComboboxTrigger
         id={id}
@@ -222,25 +211,17 @@ function SessionSelect({
   );
 }
 
-/**
- * A chat id short enough to read beside a title: whole up to 16 characters, else its last 8, never
- * starting on a '-' or '_'.
- */
-export function sessionIdTag(sessionId: string): string {
-  if (sessionId.length <= 16) return sessionId;
-  const tail = sessionId.slice(-8).replace(/^[-_]+/, "");
-  return `…${tail}`;
-}
+/** A conversation's id, short enough to stand beside a title. */
+const sessionIdTag = (sessionId: string): string =>
+  sessionId.length <= 16 ? sessionId : `…${sessionId.slice(-8).replace(/^[-_]+/, "")}`;
 
 export interface ScheduleFormModalProps {
   open: boolean;
   agentId: string;
-  /** The task being edited — its fields prefill the form and its name is locked; null creates a new task. */
+  /** The task to change; null makes a new one. */
   editing: ScheduleItem | null;
-  /** Pins the target to this Session (see the module header). */
   lockedSessionId?: string;
   onClose: () => void;
-  /** After a successful create or update; the dialog has already closed. */
   /** The task as the server keeps it now. */
   onSaved: (saved: ScheduleItem) => void;
 }
@@ -250,10 +231,7 @@ export function ScheduleFormModal(props: ScheduleFormModalProps) {
   return props.open ? <ScheduleFormDialog key={props.editing?.name ?? ""} {...props} /> : null;
 }
 
-/**
- * What Save / Create would send, for the dirty comparison: only the chosen target's fields, the
- * Project default model as "no model".
- */
+/** What would be sent: the fields of the chosen target, and no model for the Project's default. */
 function normalizeForm(form: FormState, defaultModel: ModelRefDto | null) {
   return {
     prompt: form.prompt,
@@ -268,7 +246,6 @@ function normalizeForm(form: FormState, defaultModel: ModelRefDto | null) {
   };
 }
 
-/** The form as it opens: the edited task's fields, or a new daily task — pinned when a Session is locked. */
 function initialForm(editing: ScheduleItem | null, lockedSessionId: string | undefined): FormState {
   const pinned =
     lockedSessionId !== undefined ? { target: "session" as const, sessionId: lockedSessionId } : {};
@@ -279,8 +256,6 @@ function initialForm(editing: ScheduleItem | null, lockedSessionId: string | und
     target: editing.sessionId ? "session" : "new",
     sessionId: editing.sessionId ?? "",
     workspace: editing.workspace ?? "",
-    // A schedule that follows the Project default stores no model; the default takes its
-    // place in the picker once the model list arrives (ModelCatalogSelect has no null state).
     model: itemModelRef(editing),
     ...pinned,
   };
@@ -299,16 +274,12 @@ function ScheduleFormDialog({
   /** The machine the Agent lives on (null: this server): its models, Workspaces and tasks. */
   const machineId = useAgentLocation();
   const uid = useId();
-  // A submit rejection that isn't attributable to one field, under the form.
   const [formError, setFormError] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
-  // Model dropdown data; a load failure doesn't block the form — falling back to "Project default" is fine.
   const [models, setModels] = useState<ModelInfo[]>([]);
-  // The Project default model reference, kept so ModelCatalogSelect can mark it and so the form can
-  // treat "the default is selected" as "follow the default" (omit the model from the body).
   const [defaultModel, setDefaultModel] = useState<ModelRefDto | null>(null);
-  // The default model is shown once the list arrives: the opening values move, and an untouched
-  // form follows them.
+  // The picker names the default, which is known only once the models are read: an untouched form
+  // follows.
   const opening = initialForm(editing, lockedSessionId);
   const draft = useFormDraft(
     defaultModel !== null && opening.model === null ? { ...opening, model: defaultModel } : opening,
@@ -332,8 +303,9 @@ function ScheduleFormDialog({
   const [submitted, setSubmitted] = useState(false);
   const blocked = promptMissing || sessionMissing || whenWrong || needsModel;
 
-  // The names in use, and whether the Agent's server knows days of the week: a machine may be
-  // older, and until it says so the form offers none.
+  // The names in use, and whether the Agent's server knows days of the week. This server is as new
+  // as the app it serves; a machine may be older, so until it says so (or when the read fails) the
+  // form offers none.
   const [taken, setTaken] = useState<readonly string[]>([]);
   const [daysKnown, setDaysKnown] = useState(machineId === null);
   useEffect(() => {
@@ -360,14 +332,10 @@ function ScheduleFormDialog({
       .then((res) => {
         if (cancelled) return;
         setModels(res.models);
-        // The submit body treats a selected default as "follow the default" and omits it.
         setDefaultModel(res.defaultModel ?? null);
       })
-      .catch(() => {
-        if (cancelled) return;
-        setModels([]);
-        setDefaultModel(null);
-      });
+      // Without them the form says that the Project's default is used.
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -389,32 +357,14 @@ function ScheduleFormDialog({
       return;
     }
     setFormError(null);
-    // Empty-string keys are always omitted; target is one of two choices — sessionId is
-    // sent only when binding to a Session, and workspace plus the model reference
-    // (modelId + provider pair) only when creating a new Session.
+    const { sessionId, workspace, model } = normalizeForm(form, defaultModel);
     const body: ScheduleUpsertRequest = {
       prompt: form.prompt,
       enabled: editing?.enabled ?? true,
-      ...(whenKept && editing !== null
-        ? {
-            startAt: editing.startAt,
-            ...(editing.period !== undefined ? { period: editing.period } : {}),
-            ...(editing.days !== undefined ? { days: editing.days } : {}),
-            ...(editing.endAt !== undefined ? { endAt: editing.endAt } : {}),
-          }
-        : storedWhen(form.when)),
-      ...(form.target === "session" && form.sessionId.trim()
-        ? { sessionId: form.sessionId.trim() }
-        : {}),
-      ...(form.target === "new" && form.workspace.trim()
-        ? { workspace: form.workspace.trim() }
-        : {}),
-      // Model is sent only when it differs from the Project default: selecting the default
-      // (or leaving it) means "follow the Project default", stored by omitting the pair —
-      // so a later change to the default keeps flowing through.
-      ...(form.target === "new" && form.model && !sameModelRef(defaultModel, form.model)
-        ? { modelId: form.model.modelId, provider: form.model.provider }
-        : {}),
+      ...(whenKept && editing !== null ? writtenWhen(editing) : storedWhen(form.when)),
+      ...(sessionId ? { sessionId } : {}),
+      ...(workspace ? { workspace } : {}),
+      ...(model ? { modelId: model.modelId, provider: model.provider } : {}),
     };
     setBusy(true);
     try {
@@ -428,11 +378,9 @@ function ScheduleFormDialog({
               machineId,
             );
       toast.success(S.schedule.toastSaved);
-      // Saved: nothing is unsaved, so the dialog closes without asking.
       onClose();
       onSaved(saved);
     } catch (e) {
-      // A 400 (validated with the same rules as hand-written files) isn't tied to one field — show it under the form.
       setFormError(failureNode(e, { what: "a scheduled task could not be saved" }));
     } finally {
       setBusy(false);
@@ -441,11 +389,7 @@ function ScheduleFormDialog({
 
   if (!projectId) return null;
 
-  const ids = {
-    target: `${uid}-target`,
-    sessionId: `${uid}-session`,
-    prompt: `${uid}-prompt`,
-  };
+  const ids = { target: `${uid}-target`, sessionId: `${uid}-session`, prompt: `${uid}-prompt` };
   const modelError = submitted && needsModel;
   const targetItems = [
     { value: "new", label: S.schedule.targetNew },
@@ -495,9 +439,7 @@ function ScheduleFormDialog({
                 checked={submitted && !whenKept}
               />
 
-              {/* Where it runs. */}
               {lockedSessionId !== undefined ? (
-                // Pinned to one Session: the target is a fact of where the form was opened — shown, not chosen.
                 chat === undefined ? (
                   <Skeleton className="w-fit">
                     <FieldDescription>{S.schedule.targetThisSession}</FieldDescription>
@@ -531,8 +473,6 @@ function ScheduleFormDialog({
                     </Select>
                   </Field>
                   {form.target === "session" ? (
-                    // Searchable Session picker: the schedule binds to an existing conversation,
-                    // and typing its id by hand was both error-prone and unsearchable.
                     <Field data-invalid={(submitted && sessionMissing) || undefined}>
                       <FieldLabel htmlFor={ids.sessionId}>{S.schedule.sessionId}</FieldLabel>
                       <SessionSelect
@@ -548,8 +488,6 @@ function ScheduleFormDialog({
                       )}
                     </Field>
                   ) : (
-                    // New-Session mode: Model and Workspace use the same form-variant pickers as
-                    // the Project default-settings dialog (ModelCatalogSelect / WorkspaceSelect).
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <Field data-invalid={modelError || undefined}>
                         <FieldLabel>{S.schedule.model}</FieldLabel>
@@ -577,7 +515,7 @@ function ScheduleFormDialog({
                           workspace={form.workspace}
                           onChange={(workspace) => set({ workspace })}
                           agentId={agentId}
-                          // A machine's Agent runs its tasks there: the Workspace is browsed on it alone.
+                          // A machine's Agent runs its tasks there.
                           {...(machineId !== null ? { machineId, chooseMachine: false } : {})}
                           variant="form"
                         />
@@ -599,8 +537,6 @@ function ScheduleFormDialog({
             <Button type="button" variant="outline" onClick={requestClose}>
               {S.common.cancel}
             </Button>
-            {/* Create is always pressable: pressing it says what is missing. Save waits for a
-                change, since an unchanged task has nothing to write. */}
             <Button type="submit" disabled={busy || (editing !== null && !draft.dirty)}>
               {busy && <Spinner data-icon="inline-start" />}
               {editing !== null ? S.common.save : S.common.create}
