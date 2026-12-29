@@ -5,10 +5,8 @@
  * at the desktop window (1440 × 900) and the phone (390 × 844), as WebP under
  * public/gallery/<set>/<view>/<mode>-<lang>/<surface>.webp. The Gallery compares the two sets:
  * `before` (the original UI, captured once at the P4 baseline) and `after` (the rewritten app,
- * refreshed by rerunning this script). An `after` run also writes the index's thumbnails,
- * public/gallery/thumbs/<mode>-<lang>/<surface>.webp, from its desktop shots. Each run records
- * what it captured in src/site/gallery-captures.json (the commit, the sizes, the date), which
- * the Gallery pages read.
+ * refreshed by rerunning this script). The index's cards show a part of the phone pictures. Each run
+ * records what it captured in src/site/gallery-captures.json (the commit, the sizes, the date).
  *
  *   node packages/kit-site/scripts/capture-gallery.mjs --set before --ref b4fde291a
  *   node packages/kit-site/scripts/capture-gallery.mjs --set after --ref HEAD
@@ -80,7 +78,6 @@ const VIEWS = {
   desktop: { width: 1440, height: 900, scale: 1 },
   phone: { width: 390, height: 844, scale: 2 },
 };
-const THUMB_WIDTH = 640;
 
 function fail(message) {
   console.error(`capture-gallery: ${message}`);
@@ -181,7 +178,6 @@ if (args.ref) {
 }
 
 const root = path.join(site, "public/gallery", set);
-const thumbs = path.join(site, "public/gallery/thumbs");
 const browser = await chromium.launch();
 // WebP comes from Chromium's own encoder: a canvas in a blank page, so the script needs no image
 // library and runs the same wherever Playwright does.
@@ -235,13 +231,6 @@ try {
           fs.writeFileSync(file, image);
           bytes += image.length;
           shots += 1;
-          if (set === "after" && view === "desktop") {
-            const thumbDir = path.join(thumbs, `${mode}-${lang}`);
-            fs.mkdirSync(thumbDir, { recursive: true });
-            const thumb = await webp(png, THUMB_WIDTH, Math.round((THUMB_WIDTH * frame.height) / frame.width));
-            fs.writeFileSync(path.join(thumbDir, `${id}.webp`), thumb);
-            bytes += thumb.length;
-          }
           console.log(`${path.relative(process.cwd(), file)}  ${(image.length / 1024).toFixed(0)} KB`);
         }
       }
@@ -253,7 +242,7 @@ try {
   source.stop();
 }
 
-// What the pages say about this set: the commit it shows and when.
+// What this set shows: the commit and when.
 const manifestFile = path.join(site, "src/site/gallery-captures.json");
 const manifest = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, "utf8")) : {};
 manifest[set] = {

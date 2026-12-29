@@ -20,12 +20,11 @@ import {
   SURFACE_GROUPS,
   VIEWS,
   appSrc,
-  captureInfo,
   groupTitles,
   stillSrc,
+  subjects,
   surfaceCopy,
   surfaceSequence,
-  thumbSrc,
   type CaptureSet,
   type Surface,
   type View,
@@ -33,12 +32,13 @@ import {
 import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
 import { htmlLang, usePrefs } from "../site/prefs"
+import { SiteFrame } from "../site/site-frame"
 import { strings } from "../site/strings"
 
 const copy = {
   en: {
-    title: "The PenguinHarness app, rebuilt on the kit",
-    lead: "Every surface of the app, live against a demo API, beside the original.",
+    title: "The PenguinHarness app",
+    lead: "Every page of the app this kit was made for, running on example data. Open one and use it, or compare it with how it looked before the kit.",
     openApp: "Open the app",
     live: "Live",
     compare: "Compare",
@@ -50,28 +50,28 @@ const copy = {
     slider: "Slider",
     open: "Open in a new tab",
     reload: "Reload",
-    before: "Original",
-    after: "Rewrite",
-    divider: "Original and rewrite divider",
+    before: "Before the kit",
+    after: "With the kit",
+    divider: "Divider between before and after",
     noStill: "Not captured yet.",
     frame: (title: string) => `The app: ${title}`,
     pan: (title: string) => `The app at desktop width, scrolls sideways: ${title}`,
   },
   zh: {
-    // The hero sets keep-all, so Chinese breaks only at spaces: a phone gets “用 kit 重写的 /
-    // PenguinHarness 应用”.
-    title: "用 kit 重写的 PenguinHarness 应用",
+    title: "PenguinHarness 应用",
     // The lead breaks at its phrases, never inside a word (接口): keep-all plus a <wbr> where a
     // line may end.
     lead: (
       <span className="[word-break:keep-all]">
-        应用的每个界面，
+        这套组件就是为它做的。
         <wbr />
-        接上演示接口
+        每个页面都能打开试用，
         <wbr />
-        实时运行，
+        里面是示例数据；
         <wbr />
-        旁边是原版。
+        也可以和用 kit 之前
+        <wbr />
+        的样子对比。
       </span>
     ),
     openApp: "打开应用",
@@ -85,9 +85,9 @@ const copy = {
     slider: "滑块",
     open: "在新标签页打开",
     reload: "重新加载",
-    before: "原版",
-    after: "新版",
-    divider: "原版与新版的分界",
+    before: "用 kit 之前",
+    after: "用 kit 之后",
+    divider: "之前与之后的分界",
     noStill: "还没有截图。",
     frame: (title: string) => `应用：${title}`,
     pan: (title: string) => `桌面宽度的应用，可左右滚动：${title}`,
@@ -141,9 +141,7 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
  */
 const DESKTOP_SCALE_FLOOR = 0.6
 
-const shortCommit = (set: CaptureSet) => captureInfo[set]?.commit?.slice(0, 7)
-
-/** /gallery: the surfaces by group, each a card with the rewritten app’s picture. */
+/** /gallery: the surfaces by group, each a card with a part of its picture. */
 export function GalleryIndex() {
   const { lang } = usePrefs()
   const mode = useShownMode()
@@ -166,7 +164,7 @@ export function GalleryIndex() {
             <h2 id={`group-${g.id}`} className="font-heading mb-4 text-xl font-semibold tracking-tight">
               {groupTitles[g.id][lang]}
             </h2>
-            <ul className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <ul className="grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
               {g.surfaces.map((s) => (
                 <li key={s.id}>
                   <SurfaceCard surface={s} mode={mode} />
@@ -185,15 +183,16 @@ function SurfaceCard({ surface, mode }: { surface: Surface; mode: "light" | "dar
   const c = surfaceCopy[surface.id]
   return (
     <Link to={`/gallery/${surface.id}`} className="group/card flex flex-col gap-3 rounded-xl outline-none" data-surface={surface.id}>
-      <div className="bg-muted overflow-hidden rounded-lg border transition-colors group-hover/card:border-ring/60 group-focus-visible/card:ring-ring/50 group-focus-visible/card:ring-3">
+      <div className="bg-muted aspect-[16/10] overflow-hidden rounded-lg border transition-colors group-hover/card:border-ring/60 group-focus-visible/card:ring-ring/50 group-focus-visible/card:ring-3">
         <img
-          src={thumbSrc(surface.id, mode, lang)}
+          src={stillSrc("after", "phone", surface.id, mode, lang)}
           alt=""
-          width={640}
-          height={400}
+          width={VIEWS.phone.width}
+          height={VIEWS.phone.height}
           loading="lazy"
           decoding="async"
-          className="block aspect-[16/10] w-full object-cover object-top"
+          className="block h-auto w-full"
+          style={{ translate: `0 ${(-100 * subjects[surface.id]) / VIEWS.phone.height}%` }}
         />
       </div>
       <div className="flex flex-col gap-1">
@@ -350,10 +349,10 @@ function LiveFrame({ src, view, title, panLabel }: { src: string; view: View; ti
         lang={htmlLang(lang)}
       >
         {scale ? (
-          <iframe
+          <SiteFrame
             src={src}
             title={title}
-            className="block origin-top-left border-0"
+            className="origin-top-left"
             style={{ width: size.width, height: size.height, transform: scale === 1 ? undefined : `scale(${scale})` }}
             data-gallery-frame
           />
@@ -394,18 +393,7 @@ function Still({ set, surface, view, mode, className }: { set: CaptureSet; surfa
 
 function StillCaption({ set }: { set: CaptureSet }) {
   const { lang } = usePrefs()
-  const t = copy[lang]
-  const commit = shortCommit(set)
-  return (
-    <figcaption className="flex items-baseline gap-2 text-sm">
-      <span className="font-medium">{set === "before" ? t.before : t.after}</span>
-      {commit ? (
-        <code className="text-muted-foreground font-mono text-xs" lang="en">
-          {commit}
-        </code>
-      ) : null}
-    </figcaption>
-  )
+  return <figcaption className="text-sm font-medium">{set === "before" ? copy[lang].before : copy[lang].after}</figcaption>
 }
 
 /** The original and the rewrite next to each other; two desktop windows stack below md. */
