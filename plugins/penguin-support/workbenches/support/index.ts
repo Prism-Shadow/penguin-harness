@@ -10,6 +10,8 @@ type Ticket = {
   error: string | null;
   /** A person stopped its last task (the main Session's abort record said so); absent otherwise. */
   stopped?: boolean;
+  /** Its last answer has not been opened yet; absent once it has. */
+  unread?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -86,8 +88,10 @@ export default {
             ticket.error = result.error;
             if (result.status === "failed" && stopped.has(ticket.sessionId)) ticket.stopped = true;
             ticket.updatedAt = new Date().toISOString();
-            if (result.status === "completed")
+            if (result.status === "completed") {
               ticket.messages.push({ role: "assistant", text: result.text, at: ticket.updatedAt });
+              ticket.unread = true;
+            }
           } catch (e) {
             ticket.status = "failed";
             ticket.error = e instanceof Error ? e.message : String(e);
@@ -136,6 +140,7 @@ export default {
           ticket.status = "running";
           ticket.error = null;
           delete ticket.stopped;
+          delete ticket.unread;
           stopped.delete(ticket.sessionId);
           ticket.updatedAt = new Date().toISOString();
           await save(state);
@@ -216,7 +221,12 @@ export default {
                       status: 409,
                       body: { error: "This question is still being researched." },
                     };
-                  if (body.action === "resolve" || body.action === "reopen") {
+                  if (body.action === "read") {
+                    // Not a change of the question: its time stays.
+                    delete ticket.unread;
+                    await save(state);
+                  } else if (body.action === "resolve" || body.action === "reopen") {
+                    delete ticket.unread;
                     ticket.status = body.action === "resolve" ? "resolved" : "open";
                     ticket.updatedAt = new Date().toISOString();
                     await save(state);
