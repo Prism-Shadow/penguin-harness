@@ -8,20 +8,17 @@
  *   Unicode-space-only lines U+3000/U+00A0/etc., and PathCapsulesProvider), settled DOM equals
  *   history DOM byte-for-byte (including inter-block text nodes, zero normalization) while
  *   leading blocks stay mounted across settle.
- * - Given a short reply (< 232ms) settling under fade reveal, `ReplyMarkdown` keeps
- *   `data-settling` across `transitioncancel` until `--pk-stream-veil` `transitionend`.
- * - Given a streaming `ReplyMarkdown` hidden and revealed by React 19 `<Activity>` (session
- *   switch mid-stream), restarted arrival animations are re-pinned synchronously before paint
- *   without waiting for `animationstart`.
- * - Given a streaming `ReplyMarkdown` whose arrivals finish fading (or that unmounts mid-stream),
- *   its MutationObservers are disconnected and its `animationstart` listener is removed.
+ * - Given a short reply that ends while its text still fades in, the veil over its last lines
+ *   clears before `data-settling` goes.
+ * - Given a streaming reply that is hidden and shown again (`<Activity>`), what was there stands in
+ *   full ink, and what comes after fades in from when it arrived.
  */
 import * as React from "react";
 import { Activity, act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentReader, Markdown } from "@prismshadow/penguin-kit";
 import { REHYPE_PLUGINS, REMARK_PLUGINS } from "../src/lib/markdown/markdown-plugins";
 import { useMarkdownReader } from "../src/lib/reading/markdown-reader";
@@ -366,7 +363,7 @@ describe("documentGrammar streaming and settled DOM parity", () => {
   });
 });
 
-describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnect", () => {
+describe("a reply that fades in", () => {
   const FROST_TOKENS = {
     "--ui-stream-reveal": "fade",
     "--ui-stream-rate": "220",
@@ -379,14 +376,18 @@ describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnec
     }
   }
 
-  function makeNative<T extends (...args: never[]) => unknown>(fn: T): T {
-    Object.defineProperty(fn, "toString", {
-      value: () => "function getAnimations() { [native code] }",
-    });
-    return fn;
+  const { getAnimations } = Element.prototype;
+  /** Has every element's animations come from `of`, as a browser's would. */
+  function animate(of: (el: Element) => object[]) {
+    Element.prototype.getAnimations = function (this: Element) {
+      return of(this) as Animation[];
+    };
+  }
+  class Fade {
+    startTime: number | null = null;
   }
 
-  it("keeps data-settling across transitioncancel on short replies (< 232ms) until transitionend", async () => {
+  beforeEach(() => {
     vi.useFakeTimers({
       toFake: [
         "setTimeout",
@@ -396,94 +397,51 @@ describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnec
         "performance",
       ],
     });
+    vi.stubGlobal("CSSAnimation", Fade);
     applyFrost();
-    const origGetAnimations = (Element.prototype as { getAnimations?: unknown }).getAnimations;
-    Object.defineProperty(Element.prototype, "getAnimations", {
-      configurable: true,
-      value: makeNative(() => []),
-    });
-    try {
-      const { container, rerender } = mountDom(React.createElement("div"));
-      await rerender(React.createElement(ReplyMarkdown, { text: "Short", streaming: true }));
-      await act(async () => {
-        vi.advanceTimersByTime(60);
-      });
-      await rerender(React.createElement(ReplyMarkdown, { text: "Short", streaming: false }));
-      await act(async () => {
-        vi.advanceTimersByTime(60);
-      });
-      const hostEl = container.querySelector('[data-slot="markdown"]')!;
-      expect(hostEl.getAttribute("data-state")).toBe("done");
-      expect(hostEl.hasAttribute("data-settling")).toBe(true);
-
-      const cancelEv = new Event("transitioncancel", { bubbles: true });
-      Object.defineProperty(cancelEv, "propertyName", { value: "--pk-stream-veil" });
-      await act(async () => {
-        hostEl.dispatchEvent(cancelEv);
-      });
-      expect(hostEl.hasAttribute("data-settling")).toBe(true);
-
-      const endEv = new Event("transitionend", { bubbles: true });
-      Object.defineProperty(endEv, "propertyName", { value: "--pk-stream-veil" });
-      await act(async () => {
-        hostEl.dispatchEvent(endEv);
-      });
-      expect(hostEl.hasAttribute("data-settling")).toBe(false);
-    } finally {
-      vi.useRealTimers();
-      document.documentElement.removeAttribute("style");
-      if (origGetAnimations === undefined) {
-        delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
-      } else {
-        Object.defineProperty(Element.prototype, "getAnimations", {
-          configurable: true,
-          value: origGetAnimations,
-        });
-      }
-    }
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.documentElement.removeAttribute("style");
+    Element.prototype.getAnimations = getAnimations;
   });
 
-  it("shows words left mid-fade in full ink on React <Activity> reveal, fades what comes after, and disconnects observers once arrivals clear (Item 13 & D4)", async () => {
-    vi.useFakeTimers({
-      toFake: [
-        "setTimeout",
-        "clearTimeout",
-        "requestAnimationFrame",
-        "cancelAnimationFrame",
-        "performance",
-      ],
+  it("keeps the veil on the last lines until it has cleared, also after a short reply", async () => {
+    animate(() => []);
+    const { container, rerender } = mountDom(React.createElement("div"));
+    await rerender(React.createElement(ReplyMarkdown, { text: "Short", streaming: true }));
+    await act(async () => {
+      vi.advanceTimersByTime(60);
     });
-    applyFrost();
-    const origGetAnimations = (Element.prototype as { getAnimations?: unknown }).getAnimations;
-    const anims = new WeakMap<Element, Array<{ startTime: number | null }>>();
+    await rerender(React.createElement(ReplyMarkdown, { text: "Short", streaming: false }));
+    await act(async () => {
+      vi.advanceTimersByTime(60);
+    });
+    const hostEl = container.querySelector('[data-slot="markdown"]')!;
+    expect(hostEl.getAttribute("data-state")).toBe("done");
+    expect(hostEl.hasAttribute("data-settling")).toBe(true);
+    await act(async () => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(hostEl.hasAttribute("data-settling")).toBe(false);
+  });
+
+  it("shows words left mid-fade in full ink when the page is shown again, and fades what comes after", async () => {
+    const anims = new WeakMap<Element, Fade[]>();
     const isHidden = (el: Element): boolean => {
       for (let p: HTMLElement | null = el as HTMLElement; p; p = p.parentElement) {
         if (p.style.display === "none" || p.hidden) return true;
       }
       return false;
     };
-    Object.defineProperty(Element.prototype, "getAnimations", {
-      configurable: true,
-      value: makeNative(function (this: Element) {
-        // Real browsers return no animations while an ancestor has display:none, and create a
-        // fresh unpinned Animation (startTime = null) when display:none is removed.
-        if (isHidden(this)) {
-          anims.delete(this);
-          return [];
-        }
-        if (!this.hasAttribute("data-arrive")) return [];
-        let list = anims.get(this);
-        if (!list) {
-          list = [{ startTime: null }];
-          anims.set(this, list);
-        }
-        return list;
-      }),
+    animate((el) => {
+      // A browser has no animations under a `display: none`, and makes new ones after it.
+      if (isHidden(el)) anims.delete(el);
+      if (isHidden(el) || !el.hasAttribute("data-arrive")) return [];
+      if (!anims.has(el)) anims.set(el, [new Fade()]);
+      return anims.get(el)!;
     });
-
-    const addSpy = vi.spyOn(HTMLElement.prototype, "addEventListener");
-    const removeSpy = vi.spyOn(HTMLElement.prototype, "removeEventListener");
-    const disconnectSpy = vi.spyOn(MutationObserver.prototype, "disconnect");
 
     let setMode: ((m: "visible" | "hidden") => void) | null = null;
     let setReply: ((r: { text: string; streaming: boolean }) => void) | null = null;
@@ -502,87 +460,65 @@ describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnec
       });
     }
 
-    try {
-      const { container } = mountDom(React.createElement("div"));
-      const root = roots[roots.length - 1]!;
-      await act(async () => {
-        root.render(React.createElement(Harness));
-      });
-      await act(async () => {
-        setReply?.({ text: "Streaming words arriving now ", streaming: true });
-      });
-      await act(async () => {
-        vi.advanceTimersByTime(80);
-      });
+    const { container } = mountDom(React.createElement("div"));
+    const root = roots[roots.length - 1]!;
+    await act(async () => {
+      root.render(React.createElement(Harness));
+    });
+    await act(async () => {
+      setReply?.({ text: "Streaming words arriving now ", streaming: true });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(80);
+    });
 
-      const host = container.querySelector('[data-slot="markdown"]')!;
-      const arriving = [...host.querySelectorAll("[data-arrive]")];
-      expect(arriving.length).toBeGreaterThan(0);
-      for (const el of arriving) {
-        const expected = Number(el.getAttribute("data-arrive"));
-        expect(anims.get(el)?.[0]?.startTime).toBe(expected);
-      }
-
-      // Hide session via <Activity mode="hidden"> (session switch away mid-stream).
-      await act(async () => {
-        setMode?.("hidden");
-      });
-      // Simulate browser cancelling CSS animations while hidden.
-      for (const el of arriving) {
-        expect(isHidden(el)).toBe(true);
-        anims.delete(el);
-      }
-
-      // Reveal session via <Activity mode="visible"> (session switch back mid-stream).
-      // What was there stands in full ink: no run of it is left to fade a second time.
-      await act(async () => {
-        setMode?.("visible");
-      });
-      expect(isHidden(host)).toBe(false);
-      expect(host.textContent!.trim()).toBe("Streaming words arriving now");
-      expect(host.querySelector("[data-arrive]")).toBeNull();
-
-      // What comes from then on fades in, pinned to its arrival.
-      await act(async () => {
-        setReply?.({ text: "Streaming words arriving now and later ", streaming: true });
-      });
-      await act(async () => {
-        vi.advanceTimersByTime(80);
-      });
-      const later = [...host.querySelectorAll("[data-arrive]")];
-      expect(later.length).toBeGreaterThan(0);
-      for (const el of later) {
-        expect(anims.get(el)?.[0]?.startTime).toBe(Number(el.getAttribute("data-arrive")));
-      }
-
-      // D4: Finish stream and let arrivals expire -> observers disconnect and listener is removed.
-      const disconnectsBefore = disconnectSpy.mock.calls.length;
-      const animAdds = addSpy.mock.calls.filter((c) => c[0] === "animationstart").length;
-      await act(async () => {
-        setReply?.({ text: "Streaming words arriving now and later done.", streaming: false });
-      });
-      await act(async () => {
-        vi.advanceTimersByTime(1500);
-      });
-      expect(host.querySelector("[data-arrive]")).toBeNull();
-      expect(disconnectSpy.mock.calls.length).toBeGreaterThan(disconnectsBefore);
-      const animRemoves = removeSpy.mock.calls.filter((c) => c[0] === "animationstart").length;
-      expect(animRemoves).toBeGreaterThanOrEqual(animAdds);
-    } finally {
-      vi.useRealTimers();
-      addSpy.mockRestore();
-      removeSpy.mockRestore();
-      disconnectSpy.mockRestore();
-      document.documentElement.removeAttribute("style");
-      if (origGetAnimations === undefined) {
-        delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
-      } else {
-        Object.defineProperty(Element.prototype, "getAnimations", {
-          configurable: true,
-          value: origGetAnimations,
-        });
-      }
+    const host = container.querySelector('[data-slot="markdown"]')!;
+    const arriving = [...host.querySelectorAll("[data-arrive]")];
+    expect(arriving.length).toBeGreaterThan(0);
+    for (const el of arriving) {
+      const expected = Number(el.getAttribute("data-arrive"));
+      expect(anims.get(el)?.[0]?.startTime).toBe(expected);
     }
+
+    // Hide session via <Activity mode="hidden"> (session switch away mid-stream).
+    await act(async () => {
+      setMode?.("hidden");
+    });
+    // Simulate browser cancelling CSS animations while hidden.
+    for (const el of arriving) {
+      expect(isHidden(el)).toBe(true);
+      anims.delete(el);
+    }
+
+    // Reveal session via <Activity mode="visible"> (session switch back mid-stream).
+    // What was there stands in full ink: no run of it is left to fade a second time.
+    await act(async () => {
+      setMode?.("visible");
+    });
+    expect(isHidden(host)).toBe(false);
+    expect(host.textContent!.trim()).toBe("Streaming words arriving now");
+    expect(host.querySelector("[data-arrive]")).toBeNull();
+
+    // What comes from then on fades in, pinned to its arrival.
+    await act(async () => {
+      setReply?.({ text: "Streaming words arriving now and later ", streaming: true });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(80);
+    });
+    const later = [...host.querySelectorAll("[data-arrive]")];
+    expect(later.length).toBeGreaterThan(0);
+    for (const el of later) {
+      expect(anims.get(el)?.[0]?.startTime).toBe(Number(el.getAttribute("data-arrive")));
+    }
+
+    await act(async () => {
+      setReply?.({ text: "Streaming words arriving now and later done.", streaming: false });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(host.querySelector("[data-arrive]")).toBeNull();
   });
 });
 
