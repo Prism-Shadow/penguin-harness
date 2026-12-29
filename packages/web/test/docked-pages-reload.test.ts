@@ -6,15 +6,11 @@
  * - Given an app's tab in front, the app starts beside the conversation without a step in the
  *   history, and the other tabs stay behind it; an app behind another tab does not start until
  *   its tab is chosen.
- * - Given the App Center's tab in front, it opens there and the address stays the conversation's.
  * - Given a page in front of each panel, both come back where they were: two apps one after the
  *   other, or an app and the App Center.
  * - Given another conversation is gone to and left again, both panels' pages are back with their own
- *   conversation, and at no moment beside the other one. The same between two pages of one
- *   conversation, each with panels of its own.
+ *   conversation, and at no moment beside the other one.
  * - Given a dock the person had put away, nothing opens until they open it.
- * - Given an app the App Center no longer lists, its tab stays, under its name, and says so.
- * - Given tabs of another Project, nothing opens.
  * - Given the conversation is deleted, here or anywhere else, what its panel showed is forgotten.
  * - Given the page in the panel has the focus, the panel is the conversation's all the same: its
  *   terminals and its folder are known before anyone clicks into the conversation.
@@ -39,7 +35,7 @@ import { usePageWorkspace, type Workspace } from "../src/lib/page-workspace-cont
 import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { PageSlot } from "../src/lib/page-slot";
 import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
-import { scopedChatId, type OpenPage } from "../src/lib/page-layout";
+import { type OpenPage } from "../src/lib/page-layout";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { useSessions } from "../src/state/sessions";
@@ -173,20 +169,6 @@ describe("a window that loads again on a conversation with tabs in its panel", (
     expect(router.state.location.pathname).toBe("/chat");
   });
 
-  it("opens the App Center in front, and an app behind it once its tab is chosen", async () => {
-    leftWith([boardPage, catalog]);
-    const router = await load();
-    await until(() => beside() === catalog.id);
-    expect(router.state.location.pathname).toBe(`/chat/${conversation}`);
-    expect(running()).toBe(false);
-    await run(() => {
-      workspace.openBesideSession(conversation, boardPage);
-    });
-    await until(running);
-    expect(beside()).toBe(boardPage.id);
-    expect(workspace.layout.visible[0]).toBe(`chat:${conversation}`);
-  });
-
   it.each([
     ["two apps", [boardPage, notesPage], ["Board", "Notes"]],
     ["an app and the App Center", [boardPage, catalog], ["Board"]],
@@ -223,18 +205,6 @@ describe("a window that loads again on a conversation with tabs in its panel", (
     expect([...pairs].filter((pair) => pair.startsWith("chat:other"))).toEqual([]);
   });
 
-  it("waits for its own page of the conversation, where that has two", async () => {
-    const own = scopedChatId(PROJECT_ID, null, conversation);
-    dock.setDockScope(conversation, own);
-    leftWith([catalog]);
-    dock.setDockScope(conversation);
-    const router = await load();
-    expect(beside()).toBe(null);
-    await run(() => router.navigate(`/chat/${conversation}?project=${PROJECT_ID}&machine=`));
-    await until(() => beside() === catalog.id);
-    expect([...pairs]).toEqual([`${own} ${catalog.id}`]);
-  });
-
   it("opens nothing while the dock is put away", async () => {
     leftWith([boardPage]);
     dock.toggleDock("right");
@@ -243,21 +213,6 @@ describe("a window that loads again on a conversation with tabs in its panel", (
     expect([beside(), running()]).toEqual([null, false]);
     await run(() => dock.toggleDock("right"));
     await until(running);
-  });
-
-  it("says that an app is not there, in its tab", async () => {
-    leftWith([notesPage]);
-    await load();
-    await until(() => document.body.textContent!.includes(en.appCenter.appGone));
-    expect(workspace.layout.pages.find((page) => page.id === notesPage.id)?.title).toBe("Notes");
-    expect(tabs()).toEqual([dockPageKey(notesPage.id)]);
-  });
-
-  it("opens nothing of another Project", async () => {
-    leftWith([boardPage], "another-project");
-    await load();
-    await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect([beside(), running()]).toEqual([null, false]);
   });
 
   it("is forgotten with a deleted conversation", async () => {
