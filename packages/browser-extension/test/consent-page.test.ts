@@ -1,6 +1,6 @@
 /**
  * The cookie access an import needs, which the extension asks Chrome for only when the user
- * allows an import (src/cookie-access.ts, pages/consent.ts). The consent page runs from its real
+ * allows an import (src/cookie-access.ts, pages/consent.tsx). The consent page runs from its real
  * HTML against the worker's own CookieExport; Chrome's permissions follow the real manifest.
  *
  * - Given a fresh install, the extension holds no site access and no cookie access, so Chrome
@@ -11,7 +11,8 @@
  *   is read, and the page says Chrome gave no access.
  * - Given the access was granted at an earlier import, Allow hands the cookies over without
  *   asking Chrome again.
- * - Given Deny, Chrome is never asked.
+ * - Given Deny, Chrome is never asked and nothing is sent, also when an earlier import was granted
+ *   the access.
  * - Given the cookies API without every site's access, the read is refused rather than answered
  *   with the few cookies Chrome would show.
  */
@@ -140,6 +141,15 @@ describe("cookie access, asked for only by an import the user allows", () => {
     await expect(reading).rejects.toThrow("import_declined");
     expect(fake.prompts).toEqual([]);
     expect(page.text()).toContain(copy.consentDenied);
+  });
+
+  it("sends nothing on Deny when an earlier import was granted the access", async () => {
+    for (const each of COOKIE_ACCESS.permissions) fake.granted.permissions.add(each);
+    for (const each of COOKIE_ACCESS.origins) fake.granted.origins.add(each);
+    const { reading, page } = await startImport();
+    await answer(page, "deny");
+    await expect(reading).rejects.toThrow("import_declined");
+    expect(fake.cookieReads).toBe(0);
   });
 
   it("refuses a read with the cookies API but without every site's access", async () => {

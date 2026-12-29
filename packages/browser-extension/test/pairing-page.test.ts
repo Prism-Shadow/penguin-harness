@@ -15,11 +15,15 @@
  * - Given the server refuses the code, its message is shown and nothing is stored.
  * - Given no server answers, or an answer that is not a pairing, nothing is stored.
  * - Given the server runs a newer minor release than the extension, the page says to update.
+ * - Given the form on the settings page, a wrong code is explained and gets the focus; the right one
+ *   pairs, the server is listed, and Remove forgets it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deviceName, isUpdateAvailable, normalizeServerUrl, pair } from "../src/pairing.js";
 import { readHolds, readServers, setHold } from "../src/storage.js";
+import { stringsFor } from "../src/strings.js";
 import { installChrome, type FakeChrome } from "./helpers/chrome.js";
+import { openPage } from "./helpers/dom.js";
 import { installFetch } from "./helpers/fetch.js";
 
 const CODE = "Zm9vYmFyYmF6cXV4cXV1eHF1dXhxdXV4cXV1eHF1dXg"; // 43 base64url characters
@@ -178,6 +182,30 @@ describe("pairing with the server", () => {
     installFetch(answer);
     await expect(pairWith("ph.example.com")).resolves.toEqual({ ok: false, error });
     expect(await readServers()).toEqual([]);
+  });
+});
+
+describe("the form on the settings page", () => {
+  it("explains a wrong code, pairs with the right one, and forgets the server again", async () => {
+    const copy = stringsFor("en");
+    const { requests } = installFetch({ status: 200, body: PAIRED });
+    const page = await openPage("pair");
+    page.type(copy.serverUrlLabel, "ph.example.com");
+    page.type(copy.codeLabel, "too-short");
+    await page.press(copy.connect);
+    expect(page.text()).toContain(copy.errorCode);
+    expect(page.control(copy.connect).ownerDocument.activeElement?.id).toBe("code");
+    expect(requests).toEqual([]);
+
+    page.type(copy.codeLabel, CODE);
+    await page.press(copy.connect);
+    expect(requests.map((request) => request.body)).toMatchObject([{ code: CODE }]);
+    expect(page.text()).toContain(copy.paired("ph.example.com"));
+    expect(page.text()).not.toContain(copy.errorCode);
+
+    await page.press(copy.remove);
+    expect(await readServers()).toEqual([]);
+    expect(page.has(copy.remove)).toBe(false);
   });
 });
 
