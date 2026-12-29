@@ -1110,12 +1110,23 @@ export const batchSessions = (
   projectId: string,
   requests: SessionBatchPageRequest[],
   machineId: string | null,
-) =>
-  apiFetch<SessionsBatchResponse>(`/api/projects/${encodeURIComponent(projectId)}/sessions/batch`, {
-    method: "POST",
-    body: { requests } satisfies SessionsBatchRequest,
-    server: machineId,
-  });
+  /**
+   * Aborts the request (the search palette's superseded query). An abortable call goes over
+   * HTTP: the socket has no way to take a request back.
+   */
+  signal?: AbortSignal,
+) => {
+  const path = `/api/projects/${encodeURIComponent(projectId)}/sessions/batch`;
+  const body = { requests } satisfies SessionsBatchRequest;
+  return signal === undefined
+    ? apiFetch<SessionsBatchResponse>(path, { method: "POST", body, server: machineId })
+    : abortableJson<SessionsBatchResponse>(path, {
+        method: "POST",
+        body,
+        server: machineId,
+        signal,
+      });
+};
 
 /**
  * What `archiveWorkspaceSessions` would archive now, as the server that holds the group counts it:

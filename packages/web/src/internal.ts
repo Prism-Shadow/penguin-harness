@@ -373,6 +373,8 @@ export {
 } from "./lib/selection-menu";
 export * from "./lib/server-context";
 export * from "./lib/session-activity";
+export * from "./lib/lasting-mark";
+export * from "./lib/lasting-wait";
 export * from "./lib/session-app-dock";
 export * from "./lib/session-grouping";
 export * from "./lib/session-machines";
@@ -420,6 +422,8 @@ export { useVersionInfo } from "./lib/use-version-info";
 export * from "./lib/workspace-machines";
 export * from "./lib/workspace-tree";
 export * from "./state/sessions";
+export { saysTheSame } from "./lib/keep-rows";
+export { asItWasLast, isAtWork, stillRows, type LaidOutSession } from "./lib/still-rows";
 export * from "./rescue/safe-mode";
 export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/model-catalog";
