@@ -85,6 +85,8 @@
 @source inline("[&_a]:underline");
 @source inline("[&_a]:underline-offset-3");
 @source inline("[&_p:not(:last-child)]:mb-4");
+@source inline("[&_svg:not([class*='size-'])]:size-1/2");
+@source inline("[&_svg:not([class*='size-'])]:size-3.5");
 @source inline("[&_svg:not([class*='size-'])]:size-4");
 @source inline("[&_svg:not([class*='size-'])]:size-5");
 @source inline("[&_svg]:pointer-events-none");
@@ -566,6 +568,7 @@
 @source inline("sidebar-icon:hidden");
 @source inline("sidebar-icon:overflow-hidden");
 @source inline("size-(--cell-size)");
+@source inline("size-(--icon-tile)");
 @source inline("size-3.5");
 @source inline("size-4");
 @source inline("size-4.5");
