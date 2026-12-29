@@ -84,7 +84,7 @@ test("on a phone a row is as high as its words", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
   const rows = page.locator("[data-settings-anchor^=shortcut-]");
-  // A name and up to two lines under it.
-  expect((await rows.first().boundingBox()).height).toBeLessThan(90);
+  // A name and up to two lines under it, once the page has its own font.
+  await expect.poll(async () => (await rows.first().boundingBox()).height).toBeLessThan(90);
   await expect(row(page, "Search: ⌘K")).toBeVisible();
 });
