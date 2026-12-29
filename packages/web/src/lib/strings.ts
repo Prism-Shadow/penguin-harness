@@ -1715,6 +1715,8 @@ export const zh = {
     title: "应用中心",
     loading: "加载中…",
     emptyTitle: "应用中心还是空的",
+    /** An app's tab in a conversation's panel, when the App Center no longer lists the app. */
+    appGone: "应用中心里现在没有这个应用，它可能已被删除或隐藏。",
     empty: "工作台是 Agent 托管、嵌在对话旁的页面。Agent 创建的工作台会出现在这里。",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "加载失败",
@@ -1745,8 +1747,8 @@ export const zh = {
     /** The name a new folder is given: two tiles dropped together, or the dialog's starting name. */
     newFolder: "新建分组",
     /** The page header's button that opens the new-folder dialog. */
-    hiddenWorkbenches: "已隐藏的工作台",
-    noHiddenWorkbenches: "没有隐藏的工作台。",
+    hiddenWorkbenches: "已隐藏的应用",
+    noHiddenWorkbenches: "没有隐藏的应用。",
     restoreWorkbench: "恢复显示",
     newFolderAction: "新建分组",
     menu: {
@@ -1755,13 +1757,17 @@ export const zh = {
       moveTo: "移动到…",
       moveForward: "向前移动",
       moveBackward: "向后移动",
+      /** Why it can't be moved further, at the entry's end. */
+      isFirst: "已在最前",
+      isLast: "已在最后",
       removeFromFolder: "移出分组",
-      removeFromAppCenter: "从应用中心移除",
+      removeFromAppCenter: "从应用中心隐藏",
       viewInSettings: "在 Agent 设置中查看",
       showError: "查看错误",
       rename: "重命名",
       dissolve: "解散分组",
       restoreDefault: "恢复默认排列",
+      isDefault: "已是默认",
       /** Opens the new-folder dialog: the empty space's first row, and the first row of "Move to…". */
       newFolder: "新建分组…",
       /** The first row of the "Move to…" page, back to the menu. */
@@ -1822,7 +1828,7 @@ export const zh = {
       install: "安装到默认 Agent",
     },
     aiCreateTitle: "用 AI 创建应用",
-    aiCreateDescription: "选定的 Agent 会做一个 Workbench，并让它出现在应用中心。",
+    aiCreateDescription: "Agent 会为你做一个工作台，做好后出现在应用中心。",
     aiCreatePlaceholder: "描述你想要的应用，例如：一个记录每日待办的看板",
     /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
@@ -1830,7 +1836,7 @@ export const zh = {
     aiCreateExamples: {
       board: {
         label: "每日待办看板",
-        description: "按状态分列的卡片，可新增、拖动与删除",
+        description: "按状态分列，可新增、拖动与删除",
         prompt:
           "做一个每日待办看板：按「待办 / 进行中 / 已完成」三列放卡片，可以新增、拖动和删除，数据保存在工作台里。",
       },

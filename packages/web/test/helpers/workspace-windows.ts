@@ -3,7 +3,7 @@ import * as dock from "@prismshadow/penguin-library-session/web/dock";
 import { PageWorkspace } from "../../src/lib/page-workspace";
 import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
-import { click } from "./dom";
+import { click, entryWords } from "./dom";
 
 export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactNode {
   return h(PageWorkspace, { dock }, h(MainSidebarApps), h(AppCenterWindows), children);
@@ -27,7 +27,7 @@ export async function pageAction(title: string, action: string) {
   if (!trigger) throw new Error("No menu on the row of " + title);
   await click(trigger);
   const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (el) => el.textContent?.trim() === action,
+    (el) => entryWords(el) === action,
   );
   if (!item) throw new Error("No page action named " + action);
   await click(item);

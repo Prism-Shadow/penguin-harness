@@ -101,6 +101,18 @@ const defaultSystemKeys = ["models", "plugins", "machines", "usage"].map((key) =
 );
 const evaluationWorkbench = locatedAppKey("default_agent", "benchmark");
 
+const items = new WeakMap<LocatedShortcut, GridApp>();
+
+/** A shortcut as an item of the grid, the same object each time: its tile draws again only when it changes. */
+export function gridAppOf(shortcut: LocatedShortcut): GridApp {
+  let item = items.get(shortcut);
+  if (item === undefined) {
+    item = { type: "app", id: appKeyOf(shortcut), shortcut };
+    items.set(shortcut, item);
+  }
+  return item;
+}
+
 /** The grid the viewer sees: the stored layout over the live shortcuts. */
 export function arrange(
   shortcuts: readonly LocatedShortcut[],
@@ -113,7 +125,7 @@ export function arrange(
     const shortcut = live.get(key);
     if (shortcut === undefined || placed.has(key)) return null;
     placed.add(key);
-    return { type: "app", id: key, shortcut };
+    return gridAppOf(shortcut);
   };
   const out: GridItem[] = [];
   for (const item of layout?.items ?? []) {

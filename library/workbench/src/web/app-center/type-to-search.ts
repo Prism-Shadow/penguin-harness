@@ -7,11 +7,12 @@
  * Left alone: a key with Ctrl, Alt or Meta (the app's and the browser's shortcuts), Space (it
  * presses the focused tile), a key an earlier handler already took, a key typed into any text
  * field, select or editable region, a key whose focus sits outside the App Center (a dialog, a
- * menu, an app's window), and an IME composition, whose first key is not the character it ends
+ * menu, an app's window), any key while a window or menu is open over the page, and an IME composition, whose first key is not the character it ends
  * with — Chinese input starts in the box itself.
  */
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
+import { kitLayerOpen } from "@prismshadow/penguin-web/internal";
 
 /** Whether `element` takes typed text itself. */
 function takesText(element: Element): boolean {
@@ -51,7 +52,7 @@ export function useTypeToSearch(
       if (character === null) return;
       const focused = document.activeElement;
       if (focused === null || focused === document.body) {
-        if (!ownsPage) return;
+        if (!ownsPage || kitLayerOpen()) return;
       } else if (!root.current?.contains(focused) || takesText(focused)) return;
       const input = box.current;
       if (input === null) return;

@@ -1575,8 +1575,9 @@ export const en: Strings = {
     title: "App Center",
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
+    appGone: "This app is not in the App Center now. It may have been removed or hidden.",
     empty:
-      "A workbench is a page an agent hosts beside the chat. The ones your agents create appear here.",
+      "A workbench is a page an Agent hosts beside the chat. The ones your Agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "Failed to load",
     /** A live tile whose latest reload failed: the prior instance keeps serving. */
@@ -1597,53 +1598,57 @@ export const en: Strings = {
       state === null ? `${title}, ${agent}` : `${title}, ${agent}, ${state}`,
     systemTileName: (title: string, state: string | null = null) =>
       state === null ? `${title}, system app` : `${title}, system app, ${state}`,
-    workbenchesEmptyTitle: "No apps from agents yet",
+    workbenchesEmptyTitle: "No apps from Agents yet",
     /** A folder's accessible name: its apps, and how many of them are running. */
     folderName: (name: string, count: number, running: number) =>
-      `${name}, folder, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
+      `${name}, group, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
     /** The name a new folder is given: two tiles dropped together, or the dialog's starting name. */
-    newFolder: "New folder",
+    newFolder: "New group",
     /** The page header's button that opens the new-folder dialog. */
-    hiddenWorkbenches: "Hidden workbenches",
-    noHiddenWorkbenches: "No hidden workbenches.",
+    hiddenWorkbenches: "Hidden apps",
+    noHiddenWorkbenches: "No hidden apps.",
     restoreWorkbench: "Show in App Center",
-    newFolderAction: "New folder",
+    newFolderAction: "New group",
     menu: {
       open: "Open",
       openFullScreen: "Open full screen",
       moveTo: "Move to…",
       moveForward: "Move forward",
       moveBackward: "Move backward",
-      removeFromFolder: "Remove from folder",
-      removeFromAppCenter: "Remove from the App Center",
-      viewInSettings: "View in agent settings",
+      /** Why it can't be moved further, at the entry's end. */
+      isFirst: "Already first",
+      isLast: "Already last",
+      removeFromFolder: "Remove from group",
+      removeFromAppCenter: "Hide from the App Center",
+      viewInSettings: "View in Agent settings",
       showError: "Show error",
       rename: "Rename",
       dissolve: "Ungroup",
       restoreDefault: "Restore default order",
+      isDefault: "Already default",
       /** Opens the new-folder dialog: the empty space's first row, and the first row of "Move to…". */
-      newFolder: "New folder…",
+      newFolder: "New group…",
       /** The first row of the "Move to…" page, back to the menu. */
       back: "Back",
       /** "Move to…": the folders it can join, then the apps it can make a new folder with. */
-      toFolders: "Into a folder",
+      toFolders: "Into a group",
     },
     restoreTitle: "Restore default order",
     restoreBody:
-      "The App Center goes back to its default order: your order and folders are cleared. The apps themselves are not changed.",
+      "The App Center goes back to its default order: your order and groups are cleared. The apps themselves are not changed.",
     restoreConfirm: "Restore default",
-    renameTitle: "Rename folder",
-    folderNameLabel: "Folder name",
+    renameTitle: "Rename group",
+    folderNameLabel: "Group name",
     folderNameHint: "Up to 40 characters",
     /** Under the folder name or the app list, after Create or Save. */
     folderNameRequired: "Enter a name for the group.",
     folderNameTooLong: "Shorten the name to 40 characters or fewer.",
     newFolderAppsRequired: "Pick at least two apps to put in the group.",
     /** The new-folder dialog: a name, and the apps to put in it. */
-    newFolderTitle: "New folder",
+    newFolderTitle: "New group",
     newFolderApps: "Apps to put in it",
     /** An app already in a folder: picking it takes it out of that one. */
-    newFolderInFolder: (name: string) => `In “${name}”; picking it moves it to the new folder`,
+    newFolderInFolder: (name: string) => `In “${name}”; picking it moves it to the new group`,
     newFolderCreate: "Create",
     errorTitle: (title: string) => `${title} failed to load`,
     /** A failed tile with no recorded message (an older status file). */
@@ -1678,7 +1683,7 @@ export const en: Strings = {
       install: "Install on the default Agent",
     },
     aiCreateTitle: "Create an app with AI",
-    aiCreateDescription: "The agent you pick builds a workbench and puts it in the App Center.",
+    aiCreateDescription: "The Agent builds a workbench and puts it in the App Center.",
     aiCreatePlaceholder: "Describe the app you want, such as a board for daily to-dos",
     /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
@@ -1686,13 +1691,13 @@ export const en: Strings = {
     aiCreateExamples: {
       board: {
         label: "Daily to-do board",
-        description: "Cards in columns by status, to add, drag and delete",
+        description: "Cards by status, to add, drag and delete",
         prompt:
           "Make a daily to-do board: cards in three columns, To do, Doing and Done, which I can add, drag and delete, with the data kept in the workbench.",
       },
       digest: {
         label: "Page digest",
-        description: "Paste a link and the agent reads it for you",
+        description: "Paste a link and the Agent reads it for you",
         prompt:
           "Make a page digest tool: I paste a link, the agent reads the page and gives a three-line summary and the key points, and past digests are listed newest first.",
       },
