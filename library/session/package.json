@@ -301,6 +301,7 @@
     "./web/dock/panel-context": "./src/web/dock/panel-context.tsx",
     "./web/dock/panel-registry": "./src/web/dock/panel-registry.ts",
     "./web/dock/session-workbench-page": "./src/web/dock/session-workbench-page.tsx",
+    "./web/lib/waiting-subagents": "./src/web/lib/waiting-subagents.ts",
     "./web/session-list": "./src/web/session-list/index.ts",
     "./web/session-list/delete-workspace": "./src/web/session-list/delete-workspace.ts",
     "./web/session-list/deps": "./src/web/session-list/deps.ts",
