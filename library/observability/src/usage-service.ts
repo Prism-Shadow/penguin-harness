@@ -59,7 +59,6 @@ import {
   localDateMinusDays,
 } from "./dates.js";
 import {
-  ratesAt,
   requestCostUsd,
   requestCostParts,
   sumCostParts,

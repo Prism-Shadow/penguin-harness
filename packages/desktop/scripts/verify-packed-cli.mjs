@@ -49,6 +49,9 @@ const { unlikeWorkbenchFiles } = createRequire(import.meta.url)("../build/workbe
 const outDir = path.join(pkgDir, "out");
 const ownPkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
 const version = ownPkg.version;
+const appPlugins = JSON.parse(
+  fs.readFileSync(path.join(pkgDir, "dist/app-plugins/package.json"), "utf8"),
+);
 /** The plugin packages the bundled loader will look for: every @penguinharness/* in this package's dependencies (the one field the packaged manifest keeps). */
 const pluginNames = Object.keys(ownPkg.dependencies ?? {}).filter((name) =>
   name.startsWith("@penguinharness/"),
@@ -195,6 +198,12 @@ for (const app of dirs) {
     "dist/server.js",
     // The thread the server compiles workbenches on: without it every compile holds the server up.
     "dist/workbench-compile-worker.mjs",
+    "dist/app-plugins/package.json",
+    ...Object.keys(appPlugins.dependencies).flatMap((name) =>
+      ["package.json", "ifaces.json", "dist/index.js"].map(
+        (file) => `dist/app-plugins/${name}/${file}`,
+      ),
+    ),
     // The main window's preload, a bundle of its own (tsup.config.ts): without it Windows and
     // Linux windows have no minimize, maximize or close button at all.
     "dist/preload.cjs",

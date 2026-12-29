@@ -18,8 +18,8 @@ import { SandboxModule } from "./module.js";
 import { SandboxPluginConfig } from "./contract.js";
 import { sandboxStartOf } from "./settings-policy.js";
 
-/** The sandbox's group name (its contribution id), and the parent a backend's group names. */
-export const SANDBOX_GROUP = "sandbox";
+import { SANDBOX_GROUP } from "./policy.js";
+export { SANDBOX_GROUP };
 
 @Component({
   // The manifest key the group's declaration has always carried, pinned across the package

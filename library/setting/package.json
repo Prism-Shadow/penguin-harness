@@ -98,9 +98,6 @@
       "import": "./dist/languages-service.js"
     },
     "./package.json": "./package.json",
-    "./plugin": {
-      "import": "./dist/plugin.js"
-    },
     "./plugin-module-preinstalls": {
       "types": "./dist/plugin-module-preinstalls.d.ts",
       "import": "./dist/plugin-module-preinstalls.js"
@@ -143,6 +140,7 @@
     },
     "./resource-limits": {
       "types": "./dist/resource-limits.d.ts",
+      "browser": "./src/resource-limits.ts",
       "import": "./dist/resource-limits.js"
     },
     "./setting": {
@@ -221,7 +219,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

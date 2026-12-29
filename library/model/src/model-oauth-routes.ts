@@ -22,7 +22,7 @@ import type {
 } from "./model.js";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import {
   badRequest,
@@ -140,7 +140,7 @@ export function modelOAuthCallbackRoutes(deps: ModelOauthRouteDeps): Hono<AppEnv
     } catch (err) {
       // A refusal is a page, not an API error: every one of them answers 400 and says
       // what to do about it.
-      const why = err instanceof HttpError ? err.code : "";
+      const why = isHttpError(err) ? err.code : "";
       return c.html(signInPage(why, c.req.header("accept-language")), 400);
     }
     return c.html(signInPage("done", c.req.header("accept-language")));

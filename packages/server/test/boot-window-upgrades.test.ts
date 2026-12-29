@@ -16,6 +16,8 @@ import type { Server as HttpServer } from "node:http";
 import { serve } from "@hono/node-server";
 import { WebSocket } from "ws";
 import { describe, expect, it } from "vitest";
+import { parseManifest } from "@prismshadow/penguin-core/kernel";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -48,20 +50,22 @@ async function listen(
 
 /**
  * How one API socket ends: served (a call made on it was answered), closed by the server before
- * any answer, or refused at the handshake with a status.
+ * any answer, or refused at the handshake with a status. `opened` hears that it was let in.
  */
 function handshake(
   port: number,
   cookie: string,
+  opened?: () => void,
 ): Promise<"served" | { closed: number; reason: string } | { refused: number }> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}${apiSocketPath()}`, {
     headers: { host: `localhost:${port}`, cookie },
   });
   ws.on("error", () => undefined);
   return new Promise((resolve) => {
-    ws.once("open", () =>
-      ws.send(JSON.stringify({ id: 1, call: { method: "GET", path: "/api/me" } })),
-    );
+    ws.once("open", () => {
+      opened?.();
+      ws.send(JSON.stringify({ id: 1, call: { method: "GET", path: "/api/me" } }));
+    });
     ws.once("message", () => {
       resolve("served");
       ws.close();
@@ -137,22 +141,46 @@ describe("a client that arrives before the App is built", () => {
 
 describe("a handshake while a swap has the running tree disposed", () => {
   it("is authenticated by the auth resolved last, and the process goes on", async () => {
-    const t = await createTestApp();
+    let duringSwap: (() => Promise<void>) | undefined;
+    const plugins = new PluginHost();
+    plugins.use({
+      specifier: "swap-probe",
+      modules: [
+        {
+          manifest: parseManifest({
+            name: "swap-probe",
+            requires: {},
+            provides: {},
+            children: [],
+          }),
+          async create() {
+            await duringSwap?.();
+            return { api: {} };
+          },
+        },
+      ],
+      replaces: [],
+    });
+    const t = await createTestApp({ plugins });
     const { cookie } = await loginAdmin(t.app);
     const { server, port, close } = await listen(t.app.fetch);
     attachApp(server, t);
     try {
       expect(await handshake(port, cookie)).toBe("served");
-      // What a swap does first: the running tree is disposed before its successor is built.
-      (await t.deps.hmr.ensure()).api.business()!.dispose();
-      expect(() => t.boot.tree.api("IdentityModule", "Auth")).toThrow(
-        "no api 'Auth' on module 'IdentityModule'",
-      );
-
-      expect(await handshake(port, cookie)).toBe("served");
-      expect(await handshake(port, "penguin_session=forged")).toEqual({ refused: 401 });
-
+      // Enter the real swap after the old tree is disposed, before its successor is live.
+      let asked: ReturnType<typeof handshake> | undefined;
+      duringSwap = async () => {
+        expect(() => t.boot.tree.api("IdentityModule", "Auth")).toThrow(
+          "no api 'Auth' on module 'IdentityModule'",
+        );
+        // Let in at once; its call waits for the successor, as there is no App to enter yet.
+        await new Promise<void>((opened) => {
+          asked = handshake(port, cookie, opened);
+        });
+        expect(await handshake(port, "penguin_session=forged")).toEqual({ refused: 401 });
+      };
       expect(await t.reload()).toBe(true);
+      expect(await asked).toBe("served");
       expect(await handshake(port, cookie)).toBe("served");
     } finally {
       await close();

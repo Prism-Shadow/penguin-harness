@@ -15,7 +15,7 @@
 import { isUtf8 } from "node:buffer";
 import { zipSync } from "fflate";
 import { MEMORY_INDEX_FILENAME } from "@prismshadow/penguin-core";
-import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
+import { HttpError, isHttpError, badRequest } from "@prismshadow/penguin-library-http";
 import {
   MAX_ARCHIVE_BYTES,
   MAX_FILE_BYTES,
@@ -100,7 +100,7 @@ export function parseMemoryArchive(archive: Uint8Array, rules: MemoryNameRules):
   try {
     entries = unzipBounded(archive, { maxFiles: MAX_MEMORY_ARCHIVE_FILES });
   } catch (err) {
-    if (err instanceof HttpError) throw err;
+    if (isHttpError(err)) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
   }
   for (const name of Object.keys(entries)) {

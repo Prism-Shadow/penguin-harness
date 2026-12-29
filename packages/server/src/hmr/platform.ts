@@ -91,12 +91,10 @@ import {
 } from "@prismshadow/penguin-library-plugin/host";
 import type { DocsSync } from "../services/docs-sync.js";
 import {
-  loadPluginSpecifiers,
   loadRootPluginHost,
   pluginBases,
   readPluginClosure,
   readBootPlugins,
-  rootPluginBase,
   rememberBootPlugins,
   resolvePluginPackage,
   type PluginBase,
@@ -125,9 +123,9 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
-import { recoverInterruptedInstalls } from "@prismshadow/penguin-library-plugin/install-transaction";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { pushedLibraryDir, unpackedAssetsDir } from "./asset-archives.js";
+import { PLATFORM_HOST_SHARED_MODULES } from "./host-shared.js";
 import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -411,6 +409,13 @@ export const DECLARED_RESOURCES: ParkedInterfaces = {
  */
 const DRAIN_GRACE_MS = 5000;
 
+/**
+ * The longest a call on the API socket waits for the App that follows, while the App is switched.
+ * The server calls its own socket from nothing a switch waits for, but a plugin's start could, and
+ * the two would wait for each other. Shorter than the pages' own limit for an answer.
+ */
+export const SWITCH_WAIT_MS = 10_000;
+
 type CreateCtx = Parameters<Impl<PlatformApi, PlatformCtx>["create"]>[0];
 type PlatformResources = CreateCtx["resources"];
 
@@ -596,21 +601,11 @@ async function createInner(
   // And it lists what an admin installed on this server: the packages of Skills, hooks or MCP
   // servers in the data root's plugin prefix, beside the ones the build ships.
   if (caps !== null) {
-    // An install the previous process was in the middle of left the prefix half-changed: it is
-    // put back from its snapshot before anything reads the prefix (05 「中途取消」 重启后清理).
-    for (const { run, report } of await recoverInterruptedInstalls(caps.config.root)) {
-      const undone = report === null ? [] : [...report.removed, ...report.restored];
-      console.log(
-        `[plugins] an interrupted install (${run}) was rolled back${undone.length > 0 ? `: ${undone.join(", ")}` : ""}`,
-      );
-    }
     useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
   }
 
-  // Required app-root plugins are validated from the trusted build directory (`app-plugins/`),
-  // installed into `<root>/plugins/` via the standard prefix installer, and loaded from there.
-  const appHost = new PluginHost();
   let requiredAppPlugins: readonly string[] = [];
+
   if (caps !== null) {
     const { required, installedDir } = requiredAppPluginNames(ctx.resources);
     requiredAppPlugins = required;
@@ -637,30 +632,15 @@ async function createInner(
       }
       return { name, dir: found.dir };
     });
-    for (const { name, dir } of resolvedAppSources) {
-      await installBuiltinPackage(caps.config.root, name, dir, { required: true });
-    }
-
-    const loadedApp = await loadPluginSpecifiers(
-      requiredAppPlugins,
-      [rootPluginBase(caps.config.root)],
-      {
-        assetsDir,
-        strict: true,
-      },
+    const installResults = await Promise.allSettled(
+      resolvedAppSources.map(({ name, dir }) =>
+        installBuiltinPackage(caps.config.root, name, dir, {
+          required: true,
+        }),
+      ),
     );
-    if (loadedApp.failed.size > 0) {
-      const details = [...loadedApp.failed.entries()].map(([s, r]) => `'${s}': ${r}`).join("; ");
-      throw new Error(`App plugin failed to load: ${details}`);
-    }
-    for (const entry of loadedApp.loaded) {
-      if (entry.replaces.length > 0) {
-        throw new Error(
-          `App plugin '${entry.specifier}' must provide modules directly, not replacements`,
-        );
-      }
-      appHost.use(entry);
-    }
+    const failedInstall = installResults.find((r) => r.status === "rejected");
+    if (failedInstall !== undefined) throw failedInstall.reason;
   }
 
   // Only cold boot needs the last selection. Live edits and restores use the Project tables.
@@ -687,6 +667,7 @@ async function createInner(
           caps.config.root,
           requestedSpecifiers,
           caps.hmr.assetsDir(),
+          { required: requiredAppPlugins, dependencies: PLATFORM_HOST_SHARED_MODULES },
         );
   // Plus whatever a test stood up in process, which no closure could name (see the id).
   const injected = ctx.resources.claim<PluginHost | null>(HMR_TEST_PLUGINS_RESOURCE_ID);
@@ -753,7 +734,10 @@ async function createInner(
         platformDef(
           caps,
           adoptable,
-          [...applyModuleReplacements(appHost.modules(), kept.replacements), ...kept.modules],
+          [
+            ...applyModuleReplacements(plugins.requiredModules(), kept.replacements),
+            ...kept.modules,
+          ],
           kept.replacements,
           reassemble,
           // The predecessor's state boots in place of a fresh AgentState node: this App's
@@ -761,7 +745,7 @@ async function createInner(
           takenOver ? new Map([[AgentStateStore, handed.state]]) : new Map(),
         ),
         {
-          ifaces: plugins.ifaces(appHost.ifaces(ifaceTable as unknown as IfaceTable)),
+          ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
           resources: ctx.resources,
           parked: parkedModules(context),
         },
@@ -1007,16 +991,16 @@ export const platformImpl = {
     _children,
     onReady?: (reload: (change?: ReassemblyChange) => Promise<boolean>) => void,
   ): Promise<PlatformApi> {
-    // A pushed platform has its own copy of the plugin library.
     ensurePluginPlatformPorts();
     // The DB supplies the machine ID after the first tree starts.
     let machineId: string | null = null;
     let push = takePushSlip(ctx.resources);
+
     const innerImpl: Impl<PlatformApi, PlatformCtx> = {
       create: (innerCtx, innerContext) =>
         createInner(innerCtx, innerContext, reassemble, push, machineId),
     };
-    let inner: Instance<PlatformApi>;
+    let inner!: Instance<PlatformApi>;
     let op: Promise<unknown> = Promise.resolve();
     /**
      * Tells every signed-in tab to re-read GET /api/contributions: a re-assembly changes which
@@ -1082,13 +1066,16 @@ export const platformImpl = {
     // is that document wrapped once.
     // The predecessor shell's open sockets, read BEFORE the boot below overwrites the entry.
     const previousSockets = ctx.resources.claim<{ close(): void }>(API_SOCKETS_RESOURCE_ID);
-    try {
-      inner = await boot(
+    let bootInner: Instance<PlatformApi> | null = null;
+    const disposeBoot = () => bootInner?.dispose();
+    const start = async () => {
+      bootInner = await boot(
         innerImpl,
         PlatformIface,
         initialDoc(PlatformIface, context),
         ctx.resources,
       );
+      inner = bootInner;
       const selection = await listProjectPlugins(ctx.resources, inner.api.business());
       machineId = selection?.machineId ?? null;
       if (
@@ -1101,11 +1088,21 @@ export const platformImpl = {
           iface: PlatformIface,
           resources: ctx.resources,
         });
-        if (settled.status === "ok") inner = settled.instance;
-        else if (settled.status === "failed") throw settled.error;
-        else throw new Error("Plugin selection was not applied");
+        if (settled.status === "ok") {
+          bootInner = settled.instance;
+          inner = settled.instance;
+        } else if (settled.status === "failed") {
+          bootInner = null;
+          throw settled.error;
+        } else throw new Error("Plugin selection was not applied");
       }
       if (selection) await rememberBootPlugins(selection.root, selection.names);
+    };
+    try {
+      await start();
+    } catch (err) {
+      disposeBoot();
+      throw err;
     } finally {
       push = null;
     }
@@ -1169,9 +1166,18 @@ export const platformImpl = {
         ws.once("close", () => apiSockets.delete(ws));
         // One entry per call into the App of the moment; a stream call's answer rides its
         // Request in (socket/stream-answer.ts), so its route answers it directly.
-        const entered = (request: Request): Promise<Response> => {
+        const entered = async (request: Request): Promise<Response> => {
           // Between the two Apps there is none to enter; `op` never rejects.
-          if (swapping) return op.then(() => entered(request));
+          if (swapping) {
+            let late = false;
+            const limit = new Promise<void>((go) => {
+              setTimeout(() => {
+                late = true;
+                go();
+              }, SWITCH_WAIT_MS).unref();
+            });
+            while (swapping && !late) await Promise.race([op, limit]);
+          }
           const http = inner.api
             .business()
             ?.api<{ fetchAs(userId: string, request: Request): Promise<Response> }>(
@@ -1179,11 +1185,9 @@ export const platformImpl = {
               "http",
             );
           if (http === undefined) {
-            return Promise.resolve(
-              Response.json(
-                { error: { code: "unavailable", message: "The App is being replaced." } },
-                { status: 503 },
-              ),
+            return Response.json(
+              { error: { code: "unavailable", message: "The App is being replaced." } },
+              { status: 503 },
             );
           }
           return http.fetchAs(userId, request);

@@ -16,7 +16,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { strFromU8 } from "fflate";
 import { isWindowsReservedName } from "@prismshadow/penguin-core";
-import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import {
   MAX_ARCHIVE_FILES,
   MAX_FILE_BYTES,
@@ -161,7 +161,7 @@ export function parseWorkbenchArchive(archive: Buffer): WorkbenchArchive {
   try {
     entries = unzipBounded(zip);
   } catch (err) {
-    if (err instanceof HttpError) throw err;
+    if (isHttpError(err)) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
   }
   for (const name of Object.keys(entries)) {

@@ -69,12 +69,6 @@ import { run } from "./lib/run-command.mjs";
 import { readVendoredPackages, thirdPartyNotices } from "./lib/third-party-notices.mjs";
 import { offlineCandidates, stageOfflineArchives } from "./lib/offline-archives.mjs";
 import { pluginPacks } from "./lib/plugin-packs.mjs";
-import {
-  APP_PLUGINS_DIR,
-  buildLibraryPlugin,
-  libraryPluginPackages,
-  stageAppPlugins,
-} from "./lib/app-plugins.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMPLETE = ".complete";
@@ -194,7 +188,6 @@ async function packPlugin({ name, dir }, into, env) {
  */
 export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = process.env } = {}) {
   const plugins = await pluginPackages(root);
-  const appPlugins = libraryPluginPackages(root);
   // A native module publishes one package per `<os>-<cpu>` (koffi: `@koromix/koffi-win32-x64`)
   // and depends on all of them optionally; the lockfile names them, so the closure holds the
   // ones for TARGET_PLATFORMS and this build never hardcodes a platform triple.
@@ -245,16 +238,6 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
       ),
     pack: (plugin, into) => packPlugin(plugin, into, env),
   });
-  // The app's own plugins: built each time, which takes a moment, and compared by what came out.
-  const appParts = [];
-  for (const plugin of appPlugins) {
-    buildLibraryPlugin(plugin.dir, root, env);
-    const h = createHash("sha256");
-    for (const file of plugin.files) {
-      h.update(`${file}\0`).update(await fsp.readFile(path.join(plugin.dir, file)));
-    }
-    appParts.push({ name: plugin.name, version: plugin.version, content: h.digest("hex") });
-  }
   // The packages that stand behind a plugin (PRFC-0027), staged from PENGUIN_PLUGIN_TARBALLS. An
   // external pin's tarball may lie there too, under either name `lockedTarball` takes: the lockfile
   // says all about those, and a build without the variable must find the same prefix.
@@ -286,9 +269,6 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
     // The locked integrity is the external package's whole content.
     for (const { name, version, integrity } of externals) {
       h.update(`external ${name}@${version} ${integrity}\0`);
-    }
-    for (const { name, version, content } of appParts) {
-      h.update(`app plugin ${name}@${version} ${content}\0`);
     }
     for (const { file, content } of backing) h.update(`tarball ${file} ${content}\0`);
     return path.join(cache, h.digest("hex").slice(0, 16));
@@ -440,10 +420,6 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
           recursive: true,
         });
         dependencies[pin.name] = pin.version;
-      }
-      if (appPlugins.length > 0) {
-        for (const { name, version } of appParts) log(`app plugin ${name}@${version}: built`);
-        await stageAppPlugins(path.join(out, APP_PLUGINS_DIR), appPlugins);
       }
       if (staged.length > 0) await writeManifest();
       // Stage every available exact-pinned (`=v`) PRFC-0027 backing tarball from

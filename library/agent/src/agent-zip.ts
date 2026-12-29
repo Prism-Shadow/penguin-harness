@@ -16,7 +16,7 @@ import path from "node:path";
 import { unzipSync } from "fflate";
 import { parseTraceFileName } from "@prismshadow/penguin-core";
 import type { ParsedTraceFileName } from "@prismshadow/penguin-core";
-import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
+import { isHttpError, badRequest } from "@prismshadow/penguin-library-http";
 import { isWorkbenchId } from "./agent-vocab.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";
 import {
@@ -117,7 +117,7 @@ export async function unpackAgentZip(
       },
     });
   } catch (err) {
-    if (err instanceof HttpError) throw err;
+    if (isHttpError(err)) throw err;
     throw refuse("not a zip or a tar.gz snapshot package.");
   }
   const special = specialEntries(bytes);

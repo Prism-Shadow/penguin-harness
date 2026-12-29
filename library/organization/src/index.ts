@@ -20,3 +20,4 @@ export type {
 } from "./organization.js";
 export { OrgCacheRepo } from "./organizations.js";
 export { ORGANIZATION_SCHEMA, OrganizationSchema } from "./schema.js";
+export { default } from "./plugin.js";

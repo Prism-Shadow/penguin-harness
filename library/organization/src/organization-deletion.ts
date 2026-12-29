@@ -28,7 +28,7 @@
  * Agent.
  */
 import type { OrganizationDeleteResponse } from "./types.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { isHttpError } from "@prismshadow/penguin-library-http/errors";
 import type { OrgService } from "./runtime/service.js";
 
 /**
@@ -67,7 +67,7 @@ function failureOf(
   orgId: string,
   err: unknown,
 ): OrganizationDeleteResponse["failedAgents"][number] {
-  if (err instanceof HttpError) return { agentId, code: err.code, message: err.message };
+  if (isHttpError(err)) return { agentId, code: err.code, message: err.message };
   // The same convergence the app's error handler applies: logged here, never exposed.
   console.error(
     `[server] Deleting Agent ${agentId} with organization ${orgId} failed: ${

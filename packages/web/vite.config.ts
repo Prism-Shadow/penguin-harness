@@ -171,6 +171,25 @@ const serverModelCatalogAliases = [
 ];
 
 /**
+ * The few values the pages take from a library's server half, from their sources: a library's build
+ * is made for Node alone (tsup.library.ts puts `node:` imports at the head of every file). Nothing
+ * that imports `node:` itself may stand here.
+ */
+const libraryFactAliases = [
+  "auth/font-facts",
+  "model/model-catalog/catalog",
+  "setting/resource-limits",
+].map((face) => {
+  const [domain, ...rest] = face.split("/");
+  return {
+    find: new RegExp(`^@prismshadow/penguin-library-${face}$`),
+    replacement: fileURLToPath(
+      new URL(`../../library/${domain}/src/${rest.join("/")}.ts`, import.meta.url),
+    ),
+  };
+});
+
+/**
  * The component kit and the two icon sets the rewritten UI draws with (P4), resolved once, from
  * this package, for every file the app compiles: the library halves import them too, and they sit
  * outside this package's dependency graph. The kit is no dependency of this package at all: it
@@ -271,6 +290,7 @@ export const libraryWebAliases = [
     find: new RegExp(`^@prismshadow/penguin-web/features/${feature}$`),
     replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
   })),
+  ...libraryFactAliases,
   ...serverModelCatalogAliases,
   ...kitAliases,
 ];
