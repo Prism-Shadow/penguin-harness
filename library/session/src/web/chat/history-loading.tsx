@@ -21,13 +21,12 @@ import {
 import { QUIET_MS } from "../quiet-time";
 import { machineAway } from "./machine-away";
 import {
-  RetryRow,
   TRANSCRIPT_COLUMN,
   TRANSCRIPT_SIDES,
   TransferLine,
-  useCountdown,
   useElapsedPast,
 } from "./body/transcript-parts";
+import { RetryRow, useCountdown } from "./body/retry-parts";
 
 /** How long a read may take before its progress replaces the skeleton. */
 const SKELETON_MS = 1_000;

@@ -33,16 +33,16 @@ export interface StreamFollow {
   /** Touch drag: finger moving down = content scrolling up, exits follow. */
   touchMove(clientY: number): void;
   touchEnd(): void;
-  /** scroll event (user scrolling and programmatic stick-to-bottom share this path): moving up exits; moving down to near the bottom resumes; an event that moved nothing changes nothing; the first event initializes from position. */
+  /** A scroll event, from the reader or from a snap. The first one sets where they are. */
   scrolled(m: ScrollMetrics): void;
   /**
    * The live position right before a snap, judged as its scroll event will be. Ignored before the
    * first one: there is nothing to compare it with.
    */
   observed(m: ScrollMetrics): void;
-  /** The app moved the view itself to keep what is being read in place (`holdPlace`): its scroll event says nothing about the intent. */
+  /** The page moved the view to keep the text in place: the event of that says nothing. */
   placed(m: ScrollMetrics): void;
-  /** Explicit re-entry (the back-to-bottom button): resumes follow immediately — the caller scrolls to the bottom right after, and the resulting scroll event sees a bottom position, keeping it stuck. */
+  /** The button back to the latest message: follows from here on. */
   resume(): void;
 }
 

@@ -53,7 +53,7 @@ export interface PlainWebUrl {
 }
 
 const MAY_HOLD_URL = /https?:\/\/|www\./i;
-/** An address's start, preceded by anything but an ASCII letter, digit, `@` or `.` (so an email's `www.` part stays text), then ASCII URL characters. */
+/** An address, and no part of an email: nothing before it but what is no letter, digit, `@` or `.`. */
 const URL_RUN = /(?<![A-Za-z0-9@.])(?:https?:\/\/|www\.)[!#-;=?-[\]_a-z~]+/gi;
 const TRAILING = /[.,:;!?'"*_~]$/;
 

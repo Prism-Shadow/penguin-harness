@@ -12,6 +12,7 @@
  */
 import { useEffect, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
+import { HEAD } from "./approval-request";
 import {
   ariaChord,
   currentPlatform,
@@ -28,8 +29,7 @@ import {
 /** How closely a card is looked over, down its side. */
 const STEP = 32;
 const EDGE = 2;
-/** What lies over a conversation's edges: a work group's head, the message box's foot. */
-const HEAD = 56;
+/** The message box over a conversation's foot. */
 const FOOT = 16;
 
 /** Each waiting card on screen, and whether its page is the one in front. */

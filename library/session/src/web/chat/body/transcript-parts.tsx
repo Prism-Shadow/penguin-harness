@@ -1,19 +1,10 @@
 /**
  * The lines a transcript is made of, from the kit's parts: a step and a group of them, a notice
- * with its presses, a note of the harness, a retry, a transfer, and what stands in for the
- * messages. A step is a line that opens to an indented body, which is mounted only while it is
- * open. A group is one whose body holds steps; it can keep their open states, and its head stays at
- * the top of the transcript while its steps scroll under it.
+ * with its presses, a note of the harness, a transfer, and what stands in for the messages. A step
+ * is a line that opens to an indented body, which is mounted only while it is open. A list of steps
+ * can keep their open states.
  */
-import {
-  Fragment,
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   AlertAction,
@@ -28,7 +19,6 @@ import {
   ClampedText,
   ClampedTextContent,
   ClampedTextTrigger,
-  Countdown,
   ElapsedTime,
   Empty,
   EmptyContent,
@@ -69,7 +59,6 @@ import {
   CircleXIcon,
   FileTextIcon,
   HourglassIcon,
-  PauseIcon,
   RotateCwIcon,
 } from "lucide-react";
 import type { ErrorReport } from "@prismshadow/penguin-web/internal";
@@ -85,30 +74,6 @@ import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "../s
 
 // ---------------------------------------------------------------------------------------------
 // Clocks
-
-/** `Date.now()`, re-read once a second on the second while `active`. */
-export function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    let id: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      setNow(Date.now());
-      id = setTimeout(tick, 1000 - (Date.now() % 1000));
-    };
-    id = setTimeout(tick, 1000 - (Date.now() % 1000));
-    return () => clearTimeout(id);
-  }, [active]);
-  return active ? now : Date.now();
-}
-
-/** Whole seconds left until `targetMs` (rounded up), on the page's one second-aligned clock; null with no target. */
-export function useCountdown(targetMs: number | null | undefined): number | null {
-  const ahead = targetMs !== null && targetMs !== undefined && targetMs > Date.now();
-  const now = useNow(ahead);
-  if (targetMs === null || targetMs === undefined) return null;
-  return Math.max(0, Math.ceil((targetMs - now) / 1000));
-}
 
 /** Whether `thresholdMs` has passed since `sinceMs`; false while there is no start. */
 export function useElapsedPast(sinceMs: number | undefined, thresholdMs: number): boolean {
@@ -132,12 +97,10 @@ export function useElapsedPast(sinceMs: number | undefined, thresholdMs: number)
   return reached && sinceMs !== undefined;
 }
 
-/** A live clock from `sinceMs` on top of a settled `offsetMs`, in the app's duration words; "…" with no start. */
-/** A duration slot: the live clock, a settled span, or nothing. */
+/** A settled span, or a clock from `sinceMs` on, on top of `offsetMs`; without a start, an ellipsis. */
 export type RowDuration =
   { live: false; ms: number } | { live: true; sinceMs?: number; offsetMs?: number };
 
-/** A row's time: a settled span, or a clock that runs from the work's own start. */
 export function DurationText({ duration }: { duration: RowDuration | undefined }) {
   if (duration === undefined) return null;
   if (!duration.live) {
@@ -253,71 +216,6 @@ export function ReportAction({
   );
 }
 
-/** One press of a retry row. A returned promise keeps it spinning; one that rejects releases it. */
-export interface RetryPress {
-  label: string;
-  onClick: () => unknown;
-  disabled?: boolean;
-  busy?: boolean;
-}
-
-const isThenable = (value: unknown): value is PromiseLike<unknown> =>
-  typeof (value as PromiseLike<unknown> | null)?.then === "function";
-
-/** They belong to one attempt: a press holds both until `attemptKey` changes, or it is refused. */
-export function RetryPresses({
-  retry = null,
-  secondary = null,
-  attemptKey,
-}: {
-  retry?: RetryPress | null;
-  secondary?: RetryPress | null;
-  attemptKey: string | number;
-}) {
-  const [press, setPress] = useState<{ which: string; pending: boolean; token: number } | null>(
-    null,
-  );
-  const [seenKey, setSeenKey] = useState(attemptKey);
-  const tokens = useRef(0);
-  const current = seenKey === attemptKey ? press : null;
-  if (seenKey !== attemptKey) {
-    setSeenKey(attemptKey);
-    setPress(null);
-  }
-  if (retry === null && secondary === null) return null;
-  const pressOn = (which: string, action: RetryPress) => {
-    if (current !== null) return;
-    const token = ++tokens.current;
-    const outcome = action.onClick();
-    if (!isThenable(outcome)) {
-      setPress({ which, pending: false, token });
-      return;
-    }
-    setPress({ which, pending: true, token });
-    outcome.then(
-      () => setPress((was) => (was?.token === token ? { ...was, pending: false } : was)),
-      () => setPress((was) => (was?.token === token ? null : was)),
-    );
-  };
-  const button = (which: string, action: RetryPress) => (
-    <LineAction
-      key={which}
-      data-retry-action={which}
-      disabled={action.disabled === true || current !== null}
-      busy={action.busy === true || (current?.which === which && current.pending)}
-      onClick={() => pressOn(which, action)}
-    >
-      {action.label}
-    </LineAction>
-  );
-  return (
-    <>
-      {retry !== null && button("retry", retry)}
-      {secondary !== null && button("secondary", secondary)}
-    </>
-  );
-}
-
 // ---------------------------------------------------------------------------------------------
 // One-line notices
 
@@ -392,124 +290,6 @@ export function NoticeLine({
   );
 }
 
-/**
- * A sentence whose seconds count down. From 10 to 9 its last words close up, and the digit's room
- * goes to its end, so that the presses after it stay. It is not announced on every tick.
- */
-export function CountdownText({
-  sentence,
-  seconds,
-  wait,
-}: {
-  sentence: (seconds: number) => string;
-  seconds: number;
-  /** The wait being counted (its end). */
-  wait: number;
-}) {
-  // The sentence around the kit's Countdown: the seconds tick inside it. Their place is asked for
-  // with a number no sentence holds otherwise: the count of attempts beside them may read the same.
-  const [before = "", after] = sentence(NaN).split("NaN");
-  const [digits] = useState(() => String(seconds).length);
-  const said = sentence(seconds);
-  // Seconds ticking in their place have to read as the sentence does: a long wait names minutes.
-  if (said !== `${before}${seconds}${after}`)
-    return (
-      <span data-retry-countdown="" aria-live="off">
-        {said}
-      </span>
-    );
-  const spare = digits - String(seconds).length;
-  return (
-    <span
-      data-retry-countdown=""
-      aria-live="off"
-      style={spare > 0 ? { paddingInlineEnd: `${spare}ch` } : undefined}
-    >
-      {before}
-      <Countdown to={wait} format={(ms) => String(Math.ceil(ms / 1000))} style={{ minWidth: 0 }} />
-      {after}
-    </span>
-  );
-}
-
-/** What a retry row says and offers; the shape the machines account's `retryStatus` builds. */
-export interface RetryRowProps {
-  phase: "trying" | "waiting" | "gaveUp" | "cancelled" | "blocked";
-  size?: "xs" | "sm";
-  label: string;
-  countdown?: (seconds: number) => string;
-  nextAt?: number | null;
-  reason?: string | null;
-  retry?: RetryPress | null;
-  secondary?: RetryPress | null;
-  /** In a centred column: the sentence with its mark in the middle, the presses under it. */
-  centered?: boolean;
-  className?: string;
-}
-
-/** Where a retry stands: its mark, a sentence, the last failure, its presses. */
-export function RetryRow({
-  phase,
-  label,
-  countdown,
-  nextAt = null,
-  reason = null,
-  retry = null,
-  secondary = null,
-  size = "xs",
-  centered = false,
-  className,
-}: RetryRowProps) {
-  const target = phase === "waiting" ? nextAt : null;
-  const seconds = useCountdown(target);
-  const counting = target !== null && seconds !== null && seconds > 0 && countdown !== undefined;
-  const mark =
-    phase === "trying" ? (
-      <Spinner />
-    ) : phase === "waiting" ? (
-      <HourglassIcon className="text-warning-mark" />
-    ) : phase === "cancelled" ? (
-      <PauseIcon className="text-warning-mark" />
-    ) : (
-      <CircleXIcon className="text-destructive" />
-    );
-  // A Marker, the kit's one-line status note: the phase's mark, what it is doing, and its presses.
-  return (
-    <div
-      data-retry-phase={phase}
-      className={cn(
-        "flex min-w-0 items-center",
-        centered ? "flex-col gap-2" : "flex-wrap gap-x-3 gap-y-1",
-        className,
-      )}
-    >
-      <Marker
-        role="status"
-        className={cn("w-auto min-w-0", size === "sm" && "text-sm", centered && "max-w-full")}
-      >
-        <MarkerIcon>{mark}</MarkerIcon>
-        <MarkerContent className="wrap-break-word">
-          {counting ? (
-            <CountdownText sentence={countdown} seconds={seconds} wait={target} />
-          ) : (
-            label
-          )}
-          {reason !== null && ` (${reason})`}
-        </MarkerContent>
-      </Marker>
-      {(retry !== null || secondary !== null) && (
-        <div className={cn("flex flex-wrap items-center gap-2", centered && "justify-center")}>
-          <RetryPresses
-            retry={retry}
-            secondary={secondary}
-            attemptKey={`${phase}:${nextAt ?? ""}`}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** How far a read has come over: the amount of the whole, and a bar. */
 export function TransferLine({
   label,
@@ -568,47 +348,38 @@ export function HarnessNote({
   labelHidden = false,
   subject,
   truncate = false,
-  tag,
-  code,
   facts = [],
-  meta = [],
+  meta,
   trailing,
   end,
   action,
   className,
 }: {
-  icon?: ReactNode;
-  /** A value of its own after the facts (a budget): the last fact, kept whole, flowing with them. */
-  trailing?: ReactNode;
+  icon: ReactNode;
   label: string;
   labelHidden?: boolean;
-  /** Facts after the subject, a wider space apart and each kept whole. */
-  facts?: readonly (string | null | undefined)[];
   subject?: string | undefined;
   truncate?: boolean;
-  tag?: ReactNode;
-  code?: string | undefined;
-  meta?: readonly (string | null | undefined)[];
+  /** After the subject, a wider space apart, each kept whole. */
+  facts?: readonly string[];
+  /** The last fact, a figure. */
+  trailing?: string | undefined;
+  /** A figure close after the subject, in a note without facts. */
+  meta?: string;
   end?: ReactNode;
   action?: { onClick: () => void; hint?: string; name?: string };
   className?: string;
 }) {
-  const said = facts.filter((fact): fact is string => !!fact);
-  const hasTrailing = trailing !== undefined && trailing !== null;
   // A note with facts may wrap (a phone): its mark then stays on the first line.
   const parts = (
     <>
-      {icon !== undefined && (
-        <MarkerIcon className={said.length > 0 ? "mt-0.5 self-start" : undefined}>
-          {icon}
-        </MarkerIcon>
-      )}
+      <MarkerIcon className={facts.length > 0 ? "mt-0.5 self-start" : undefined}>{icon}</MarkerIcon>
       {/* A truncated subject starts at 6rem and grows into the line; where the facts after it
           would squeeze it below that (a phone), they wrap to a line of their own. */}
       <MarkerContent
         className={cn(
           "flex min-w-0 flex-1 flex-wrap items-center",
-          said.length > 0 ? "gap-x-3" : "gap-x-1.5",
+          facts.length > 0 ? "gap-x-3" : "gap-x-1.5",
         )}
       >
         <span className={labelHidden ? "sr-only" : "shrink-0"}>{label}</span>
@@ -625,23 +396,13 @@ export function HarnessNote({
           ) : (
             <span className="text-foreground">{subject}</span>
           ))}
-        {tag}
-        {code !== undefined && <code className="font-mono text-xs text-foreground">{code}</code>}
-        {said.map((fact, i) => (
-          <Fragment key={`fact-${i}`}>
-            <span className="whitespace-nowrap">{fact}</span>
-          </Fragment>
+        {facts.map((fact, i) => (
+          <span key={i} className="whitespace-nowrap">
+            {fact}
+          </span>
         ))}
-        {meta.map((fact, i) =>
-          fact ? (
-            <span key={i} className="shrink-0 whitespace-nowrap">
-              {fact}
-            </span>
-          ) : null,
-        )}
-        {hasTrailing && (
-          // The last fact, never pushed to the far edge: one left-aligned flow at every width,
-          // wrapping as text from the subject's column.
+        {meta !== undefined && <span className="shrink-0 whitespace-nowrap">{meta}</span>}
+        {trailing !== undefined && (
           <span className="shrink-0 whitespace-nowrap tabular-nums">{trailing}</span>
         )}
       </MarkerContent>
@@ -696,7 +457,7 @@ export function useDisclosureRequested(): boolean {
  * A row's open state, its list's when that holds one. Closing a row whose head is pinned puts the
  * view back on it.
  */
-function useRowOpen(defaultOpen: boolean, persistKey?: string) {
+export function useRowOpen(defaultOpen: boolean, persistKey?: string) {
   const control = useContext(DisclosureControlContext);
   const uiCtx = useSessionUiContext();
   const [local, setLocal] = useState(
@@ -767,32 +528,13 @@ export function ActivityRow({
     >
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
-        <DisclosureControlContext.Provider value={null}>
-          <DisclosureRequested.Provider value={row.requested}>
-            {children}
-          </DisclosureRequested.Provider>
-        </DisclosureControlContext.Provider>
+        <RequestedScope requested={row.requested}>{children}</RequestedScope>
       </TraceCollapsibleContent>
     </TraceCollapsible>
   );
 }
 
-/** The provider a holding list wraps each of its rows in. */
-export function HeldRow({
-  control,
-  children,
-}: {
-  control: DisclosureControl;
-  children: ReactNode;
-}) {
-  return (
-    <DisclosureControlContext.Provider value={control}>
-      {children}
-    </DisclosureControlContext.Provider>
-  );
-}
-
-/** The requested flag for a body a component mounts itself (a Tool's content). */
+/** Around a row's body: whether the reader asked for it, and no list's hold on what is in it. */
 export function RequestedScope({
   requested,
   children,
@@ -806,9 +548,6 @@ export function RequestedScope({
     </DisclosureControlContext.Provider>
   );
 }
-
-/** A row's open state for a component with its own collapsible (a Tool): the list's or its own. */
-export { useRowOpen };
 
 // ---------------------------------------------------------------------------------------------
 // Whole-pane states

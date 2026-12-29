@@ -7,29 +7,25 @@ import { sessionRunning } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, StreamModel } from "@prismshadow/penguin-web/internal";
 import { parseBackgroundTaskDoneMessage } from "./agent-handoff";
 
-/** Marker tag of a harness completion notice; the cheap prefilter before the marker parse. */
-const BACKGROUND_DONE_TAG = "background_task_done";
-
 /** An end of a run that is not a finished answer. */
 export type RunOutcome = "failed" | "stopped";
 
 export interface TopologyNode {
   sessionId: string;
-  /** Agent running this node: the child's session_meta capture first, else the run_subagent `agent_id` argument; null when unknown (root: filled by the view from the Session DTO). */
+  /** By the child's own records, else by the call that started it; null for the root and when unknown. */
   agentId: string | null;
-  /** The spawning call's model-written `description` — what this child was asked to do; null for the root, a standalone item, or when the model omitted it. */
+  /** What it was started to do, in the model's words; null where the call doesn't say. */
   description: string | null;
-  /** The spawning call's explicit `thinking_level` argument; null = inherited from the parent session (and for the root/standalone items). The panel composer's display fallback. */
+  /** The level that call asked for; null when it has its parent's. */
   spawnThinkingLevel: string | null;
-  /** Still running: the child's own last Task is open (childRunning); the root: the Task's own running state. */
+  /** Its last Task is open; of the root, this Task. */
   running: boolean;
   /** How its last run ended, where it did not simply finish; read only while nothing runs. */
   outcome?: RunOutcome | undefined;
   /** 0 = the main session; +1 per spawn hop. */
   depth: number;
-  /** Origin chain used to render this node's conversation as ctx.origin (ends with this node's own session id; empty for the root). */
+  /** The way to it from the root, with its own id last; empty for the root. */
   origin: string[];
-  /** Parent node's session id; null for the root. */
   parentId: string | null;
   /**
    * When it first appeared, by its first message rather than this page's clock, so a reload counts
@@ -47,18 +43,14 @@ export interface TopologyNode {
 function isScopeStart(item: ChatItem): boolean {
   if (item.kind === "user_image") return true;
   if (item.kind !== "user_text") return false;
-  // Cheap reject first: these predicates run over every item on every render, and the marker
-  // parse is two full-text regex scans — only text that actually carries the tag pays for it.
-  if (!item.text.includes(`[${BACKGROUND_DONE_TAG}]`)) return true;
+  // Asked of every item in every render: only a text with the tag is worth parsing.
+  if (!item.text.includes("[background_task_done]")) return true;
   return parseBackgroundTaskDoneMessage(item.text) === null;
 }
 
-/** Index of the latest Task's first item (see isScopeStart); 0 when there is none (mid-stream join). */
+/** Where the latest Task begins; 0 when it began before what is loaded. */
 export function latestTaskStart(items: readonly ChatItem[]): number {
-  for (let i = items.length - 1; i >= 0; i--) {
-    if (isScopeStart(items[i]!)) return i;
-  }
-  return 0;
+  return Math.max(0, items.findLastIndex(isScopeStart));
 }
 
 /**
@@ -66,25 +58,17 @@ export function latestTaskStart(items: readonly ChatItem[]): number {
  * cost is folded at each of them (header-stats.ts).
  */
 export function modelTaskStartCount(items: readonly ChatItem[]): number {
-  let n = 0;
-  for (const item of items) {
-    if (item.kind === "user_text" || item.kind === "user_image") n += 1;
-  }
-  return n;
+  return items.filter((item) => item.kind === "user_text" || item.kind === "user_image").length;
 }
 
 /**
  * Task starts of the person's: when this grows, the panel shows the new Task (panel-task-scope.ts).
  */
 export function taskStartCount(items: readonly ChatItem[]): number {
-  let n = 0;
-  for (const item of items) {
-    if (isScopeStart(item)) n += 1;
-  }
-  return n;
+  return items.filter(isScopeStart).length;
 }
 
-/** Lenient string-field read from run_subagent arguments (complete JSON by the time a child is bound; unparseable/absent → null). */
+/** One argument of the call that started a child; null while it streams, or when it isn't there. */
 function runSubagentArg(argsJson: string, field: string): string | null {
   try {
     const parsed: unknown = JSON.parse(argsJson);
@@ -98,7 +82,6 @@ function runSubagentArg(argsJson: string, field: string): string | null {
   return null;
 }
 
-/** Lenient `agent_id` extraction from run_subagent arguments. */
 export function agentIdFromRunSubagentArgs(argsJson: string): string | null {
   return runSubagentArg(argsJson, "agent_id");
 }
@@ -111,15 +94,15 @@ export function descriptionFromRunSubagentArgs(argsJson: string): string | null 
   return runSubagentArg(argsJson, "description");
 }
 
-/** Whether one Task slice `[start, end)` references any spawned child (a bound run_subagent card or a standalone SubagentItem). */
-function sliceHasSubagent(items: readonly ChatItem[], start: number, end: number): boolean {
-  for (let i = start; i < end; i++) {
-    const item = items[i]!;
-    if ((item.kind === "tool_call" && item.subagent !== undefined) || item.kind === "subagent") {
-      return true;
-    }
-  }
-  return false;
+/** An item that a subagent hangs on: the call that started it, or one with no such call. */
+const holdsSubagent = (item: ChatItem): boolean =>
+  (item.kind === "tool_call" && item.subagent !== undefined) || item.kind === "subagent";
+
+/** The Task around the item at `at`: from the start before it to the next one after it. */
+function taskAround(items: readonly ChatItem[], at: number): [start: number, end: number] {
+  const start = items.findLastIndex((item, i) => i <= at && isScopeStart(item));
+  const next = items.findIndex((item, i) => i > at && isScopeStart(item));
+  return [Math.max(0, start), next === -1 ? items.length : next];
 }
 
 /**
@@ -134,32 +117,13 @@ export function extractTopology(
   listed?: ReadonlyMap<string, boolean>,
 ): TopologyNode[] {
   const items = model.items;
-  let start = latestTaskStart(items);
-  let end = items.length;
-  if (!sliceHasSubagent(items, start, end)) {
-    for (let cursor = start; cursor > 0;) {
-      let prevStart = 0;
-      for (let i = cursor - 1; i >= 0; i--) {
-        if (isScopeStart(items[i]!)) {
-          prevStart = i;
-          break;
-        }
-      }
-      if (sliceHasSubagent(items, prevStart, cursor)) {
-        start = prevStart;
-        end = cursor;
-        break;
-      }
-      if (prevStart === 0) break;
-      cursor = prevStart;
-    }
-  }
+  const at = items.findLastIndex(holdsSubagent);
+  const [start, end] = at === -1 ? [latestTaskStart(items), items.length] : taskAround(items, at);
   return extractFromSlice(
     items.slice(start, end),
     rootSessionId,
-    // A pinned older Task has ended by definition (the next user message closed it): its
-    // root never reads as running.
-    { running: end === items.length && taskRunning },
+    // An older Task has ended.
+    end === items.length && taskRunning,
     listed,
     items.filter((item) =>
       item.kind === "tool_call"
@@ -189,25 +153,11 @@ export function extractTopologyForChild(
       (it.kind === "subagent" && it.sessionId === childSessionId),
   );
   if (at === -1) return null;
-  // From the Task start before the reference to the next one after it.
-  let start = 0;
-  for (let i = at; i >= 0; i--) {
-    if (isScopeStart(items[i]!)) {
-      start = i;
-      break;
-    }
-  }
-  let end = items.length;
-  for (let i = at + 1; i < items.length; i++) {
-    if (isScopeStart(items[i]!)) {
-      end = i;
-      break;
-    }
-  }
+  const [start, end] = taskAround(items, at);
   return extractFromSlice(
     items.slice(start, end),
     rootSessionId,
-    { running: end === items.length && taskRunning },
+    end === items.length && taskRunning,
     listed,
     [],
   );
@@ -248,11 +198,11 @@ function runOutcome(items: readonly ChatItem[]): RunOutcome | undefined {
   return undefined;
 }
 
-/** Shared walker behind both extractions: builds the node list from one Task slice of the main items. */
+/** The nodes of one Task's items. */
 function extractFromSlice(
   slice: readonly ChatItem[],
   rootSessionId: string,
-  root: { running: boolean },
+  rootRunning: boolean,
   listed: ReadonlyMap<string, boolean> | undefined,
   runningChildren: readonly ChatItem[],
 ): TopologyNode[] {
@@ -260,10 +210,9 @@ function extractFromSlice(
     {
       sessionId: rootSessionId,
       agentId: null,
-      // The root was not spawned by anyone, so there is no spawning call to describe.
       description: null,
       spawnThinkingLevel: null,
-      running: root.running,
+      running: rootRunning,
       outcome: runOutcome(slice),
       depth: 0,
       origin: [],
@@ -284,8 +233,7 @@ function extractFromSlice(
     if (seen.has(sessionId)) return;
     seen.add(sessionId);
     const origin = [...parentOrigin, sessionId];
-    // Elapsed-time sources (see the StreamModel stamp docs): message timestamps first — they
-    // survive a reload — with the live wall-clock stamps as the unparseable-timestamp fallback.
+    // By the messages, so a reload says the same; by this page's clock where they have no time.
     const startedMs = child.firstTsMs ?? child.firstSeenLocalMs;
     const elapsedMs =
       child.firstTsMs !== undefined && child.lastActivityTsMs !== undefined
@@ -298,8 +246,6 @@ function extractFromSlice(
       agentId: child.meta?.agentId ?? argsAgentId,
       description: argsDescription,
       spawnThinkingLevel: argsThinkingLevel,
-      // Running while the child's own last Task is open (see extractTopology), whatever the
-      // parent's notes about it last said.
       running: childRunning(sessionId, child, listed),
       outcome: runOutcome(child.items),
       depth: origin.length,
@@ -308,7 +254,6 @@ function extractFromSlice(
       ...(startedMs !== undefined ? { startedMs } : {}),
       ...(elapsedMs !== undefined ? { elapsedMs } : {}),
     });
-    // Deeper spawns live in the child model's own items (a child conversation is never Task-sliced — all of it belongs to this spawn).
     walk(child.items, sessionId, origin);
   };
 
@@ -341,18 +286,11 @@ function extractFromSlice(
  * Whether the latest Task started any subagent: the page opens the panel by itself only for one
  * that runs in the current turn.
  */
-export function latestTaskHasSubagent(model: StreamModel): boolean {
-  const items = model.items;
-  for (let i = latestTaskStart(items); i < items.length; i++) {
-    const item = items[i]!;
-    if ((item.kind === "tool_call" && item.subagent !== undefined) || item.kind === "subagent") {
-      return true;
-    }
-  }
-  return false;
+export function latestTaskHasSubagent({ items }: StreamModel): boolean {
+  return items.slice(latestTaskStart(items)).some(holdsSubagent);
 }
 
-/** Walk the nested-model chain (`origin` ends with the target's own session id); null when a hop is missing or the chain is empty. */
+/** The subagent's own model at the end of `origin`; null when it isn't loaded. */
 export function modelAtOrigin(model: StreamModel, origin: readonly string[]): StreamModel | null {
   if (origin.length === 0) return null;
   let cur: StreamModel = model;
@@ -400,7 +338,7 @@ export function resolveAgentLabel(
   return row?.title ?? null;
 }
 
-/** Short session-id suffix for chips and node subtitles (ids end in a hex run — the tail is the distinctive part). */
+/** The end of the id, which is what tells two apart. */
 export function shortSessionId(sessionId: string): string {
   return sessionId.length > 8 ? sessionId.slice(-8) : sessionId;
 }

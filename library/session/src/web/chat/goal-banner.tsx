@@ -31,7 +31,7 @@ export function GoalStatusBanner({ goal }: { goal: GoalBannerState }) {
         label={S.chat.goalLabel}
         subject={goal.objective}
         truncate
-        meta={[S.chat.goalProgress(goal.rounds, tokens)]}
+        meta={S.chat.goalProgress(goal.rounds, tokens)}
         end={<Badge variant={STATUS_TONE[goal.status]}>{S.chat.goalStatus[goal.status]}</Badge>}
       />
     </Item>

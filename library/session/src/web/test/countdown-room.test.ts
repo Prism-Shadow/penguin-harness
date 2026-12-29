@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /**
- * The sentence of a wait (body/transcript-parts.tsx, CountdownText) while its seconds count down.
+ * The sentence of a wait (body/retry-parts.tsx, CountdownText) while its seconds count down.
  *
  * - Given 10 s that become 9, the figure keeps no room of its own: the words after it close up. The
  *   digit's room goes to the sentence's end, where the presses of a retry row begin.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { CountdownText } from "@prismshadow/penguin-library-session/web/chat/body/transcript-parts";
+import { CountdownText } from "@prismshadow/penguin-library-session/web/chat/body/retry-parts";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(async () => {

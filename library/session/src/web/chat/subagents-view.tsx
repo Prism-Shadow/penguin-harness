@@ -3,26 +3,15 @@
  * drawn as the main one is, with what waits in it. The parent's index says which turns and children
  * there are over all of its history; the messages loaded say what they do now.
  */
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useNavigate } from "react-router";
 import type {
   ApprovalMode,
-  SessionSandbox,
   ModelInfo,
   SessionInfo,
-  SessionPatchRequest,
   SubagentRuntimeInfo,
 } from "@prismshadow/penguin-server/api";
-import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
   AgentAvatar,
   Button,
@@ -39,20 +28,13 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
-  toast,
 } from "@prismshadow/penguin-kit";
 import { BotIcon, ChevronsRightIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 import {
   S,
-  abortSubagent,
   machineForSession,
-  messageSubagent,
   noteSessionSeen,
-  patchSession,
-  randomHex,
   rememberSessionMachine,
-  shownPermission,
-  toastApiError,
   useAgentAvatarSrc,
   useProject,
   useSessions,
@@ -61,13 +43,12 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type {
   ComposerReference,
-  NestedSessionMeta,
   PermissionPick,
   StreamModel,
 } from "@prismshadow/penguin-web/internal";
 
-import { ChatInput, type ComposerControl } from "./chat-input";
-import { answerLost } from "./sent-draft";
+import type { ComposerControl } from "./chat-input";
+import { SubagentComposer } from "./subagent-composer";
 
 import {
   extractTopology,
@@ -82,9 +63,6 @@ import { useChildSessions, useChildTranscript } from "./use-child-sessions";
 import { AgentTopologyView } from "./agent-topology-view";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
 import { RunningSubagentsProvider } from "./running-subagents";
-import { ownSend } from "./own-send";
-import { useListedAwayCover } from "./machine-cover";
-import { useAgentSkills } from "./use-agent-skills";
 import { AgentsLowBar, WaitingSign } from "./agents-low-bar";
 import {
   useAskedQuestion,
@@ -93,6 +71,7 @@ import {
 } from "./use-shown-subagent";
 import { useLastingSubagents } from "./use-lasting-subagents";
 import { HIDDEN_WHEN_LOW, ROOM_WHEN_LOW } from "./agents-low";
+import { PaneState } from "./body/transcript-parts";
 import { waitingCalls, waitingSubagents, waitingWithin } from "../lib/waiting-subagents";
 
 export function SubagentsView({
@@ -121,9 +100,9 @@ export function SubagentsView({
   /** Main-session render context (origin []): the child conversation derives its own from it. */
   ctx: StreamRenderContext;
   focusRequest: Selection | null;
-  /** Displayed Task scope (the chat page's subagentTaskScope): null = latest; an anchor pins the historical Task containing that child. */
+  /** The Task on display: null for the latest, else the one that holds that child. */
   taskScope: { anchorSessionId: string } | null;
-  /** Live subagent children from the server's task_state: the only source of a child's running mark (empty when no runtime of the Session is loaded, e.g. after a restart). */
+  /** The children the server runs for this Session now; empty while it has no runtime. */
   subagents: SubagentRuntimeInfo[];
   connection?: number;
   /** Project model list (the child composer's locked-model badge and context-window lookup). */
@@ -135,7 +114,7 @@ export function SubagentsView({
   /** Edits the PARENT session's approval mode and sandbox policy — a child runs under its root's. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   modeSaving: boolean;
-  /** The parent session's effective thinking level ("" = unknown): the child composer's display fallback — a child inherits it at spawn unless the spawning call pinned its own. */
+  /** What a child runs at that was given no level of its own. */
   parentThinkingLevel: string;
   /** The panel is on screen: its dock is open and its tab in front. */
   onScreen: boolean;
@@ -483,13 +462,23 @@ export function SubagentsView({
             )}
             <span className="min-w-0 flex-1" />
             {/* Jump out of the panel: the child conversation as a full Session. */}
-            <IconPress
-              label={S.subagentPanel.openAsSession}
-              data-testid="subagent-open-session"
-              onClick={openAsSession}
-            >
-              <SquareArrowOutUpRightIcon />
-            </IconPress>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={S.subagentPanel.openAsSession}
+                    data-testid="subagent-open-session"
+                    onClick={openAsSession}
+                  />
+                }
+              >
+                <SquareArrowOutUpRightIcon />
+              </TooltipTrigger>
+              <TooltipContent>{S.subagentPanel.openAsSession}</TooltipContent>
+            </Tooltip>
           </DockSubBar>
           <div
             data-prompt-input-room=""
@@ -541,48 +530,16 @@ export function SubagentsView({
   );
 }
 
-import { ComposerFooter } from "./body/composer-footer";
-import { PaneState } from "./body/transcript-parts";
-
-/** An icon press with its name as its tooltip. */
-function IconPress({
-  label,
-  disabled = false,
-  onClick,
-  hidden = false,
-  children,
-  ...rest
-}: {
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-  hidden?: boolean;
-  children: ReactNode;
-} & Record<`data-${string}`, string>) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label}
-            disabled={disabled}
-            onClick={onClick}
-            // Hidden by fading out (the Button's own opacity fade), inert so it is gone for focus
-            // and touch as well.
-            className={hidden ? "pointer-events-none opacity-0" : undefined}
-            inert={hidden}
-            {...rest}
-          />
-        }
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
+/**
+ * What the person has said to the child so far, as its stream shows it: when this grows, a message
+ * that was queued has arrived.
+ */
+function countDeliveredInputs(model: StreamModel): number {
+  let n = 0;
+  for (const item of model.items) {
+    if (item.kind === "user_text" || item.kind === "user_steering") n += 1;
+  }
+  return n;
 }
 
 /**
@@ -598,10 +555,6 @@ function TurnPager({
   pageCount: number;
   onChange: (page: number) => void;
 }) {
-  const step = (delta: number) => {
-    const next = page + delta;
-    if (next >= 0 && next < pageCount) onChange(next);
-  };
   const atEnd = page >= pageCount - 1;
   return (
     <Pagination className="mx-0 w-auto shrink-0">
@@ -612,7 +565,7 @@ function TurnPager({
             size="icon-sm"
             aria-label={S.subagentPanel.previousTurn}
             disabled={page <= 0}
-            onClick={() => step(-1)}
+            onClick={() => onChange(page - 1)}
             render={<button type="button" />}
           />
         </PaginationItem>
@@ -630,7 +583,7 @@ function TurnPager({
             size="icon-sm"
             aria-label={S.subagentPanel.nextTurn}
             disabled={atEnd}
-            onClick={() => step(1)}
+            onClick={() => onChange(page + 1)}
             render={<button type="button" />}
           />
         </PaginationItem>
@@ -652,169 +605,5 @@ function TurnPager({
         </PaginationItem>
       </PaginationContent>
     </Pagination>
-  );
-}
-
-/**
- * What the person has said to the child so far, as its stream shows it: when this grows, a message
- * that was queued has arrived.
- */
-function countDeliveredInputs(model: StreamModel): number {
-  let n = 0;
-  for (const item of model.items) {
-    if (item.kind === "user_text" || item.kind === "user_steering") n += 1;
-  }
-  return n;
-}
-
-/**
- * The child's message box, the main one in its form for a subagent. What is sent reaches the child
- * whatever it does: it steers a run, starts a round, or brings back one that was released. Stop
- * ends only the child's run. Its approvals go by the parent's mode.
- */
-function SubagentComposer({
-  controlRef,
-  streamRef,
-  sessionId,
-  childSessionId,
-  running,
-  meta,
-  contextNow,
-  deliveredInputs,
-  models,
-  approvalMode,
-  approvalModes,
-  sandbox,
-  onChangePermission,
-  modeSaving,
-  fallbackThinkingLevel,
-}: {
-  /** Handed to the ChatInput: the child stream's selection menu stages excerpts through it. */
-  controlRef: RefObject<ComposerControl | null>;
-  /** The child's transcript above, which a send takes to the message (own-send.ts). */
-  streamRef: RefObject<HTMLDivElement | null>;
-  sessionId: string;
-  childSessionId: string;
-  running: boolean;
-  meta: NestedSessionMeta | null;
-  contextNow: number;
-  deliveredInputs: number;
-  models: ModelInfo[];
-  approvalMode: ApprovalMode;
-  approvalModes: readonly ApprovalMode[];
-  /** The PARENT session's sandbox policy. */
-  sandbox: SessionSandbox;
-  /** Edits the PARENT session's approval mode and sandbox policy — a child runs under its root's. */
-  onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
-  modeSaving: boolean;
-  /** Display fallback for the thinking picker while the user hasn't picked: the spawn call's explicit level, else the parent session's effective level (what the child inherited). */
-  fallbackThinkingLevel: string;
-}) {
-  const { currentProject } = useProject();
-  const projectId = currentProject?.projectId ?? null;
-  // Of the child's own Agent, on the machine of the parent's Workspace.
-  const { skills, answer: skillsAnswer } = useAgentSkills(
-    projectId,
-    meta?.agentId ?? null,
-    machineForSession(sessionId),
-  );
-  // The child runs on its parent's machine: while that machine is out of reach, the box says so
-  // over what is typed, as the conversation's own box does.
-  const cover = useListedAwayCover(projectId, machineForSession(sessionId));
-
-  // The level picked for this child here; "" while it runs at its own.
-  const [turnLevel, setTurnLevel] = useState("");
-  const pinChildLevel = (level: string): void => {
-    setTurnLevel(level);
-    void patchSession(
-      childSessionId,
-      {
-        thinkingLevel: level as SessionPatchRequest["thinkingLevel"],
-      },
-      machineForSession(sessionId),
-    ).catch((err: unknown) => toastApiError(err));
-  };
-
-  const modelRef = meta ? { provider: meta.provider, modelId: meta.modelId } : null;
-  const contextWindow = modelRef
-    ? models.find((m) => m.provider === modelRef.provider && m.modelId === modelRef.modelId)
-        ?.contextWindow
-    : undefined;
-
-  // The same words again, after a try that failed, are the same message: it goes once.
-  const tried = useRef<{ text: string; messageKey: string } | null>(null);
-  const send = async (text: string) => {
-    if (tried.current?.text !== text) tried.current = { text, messageKey: randomHex(32) };
-    await messageSubagent(sessionId, childSessionId, {
-      ...tried.current,
-      noLooserThan: shownPermission({ approvalMode, sandbox }),
-    });
-    tried.current = null;
-  };
-  const sendFailure = (err: unknown): void => {
-    if (answerLost(err)) {
-      toast.warning(S.chat.answerLostSubagent);
-      return;
-    }
-    toastApiError(err, meta ? { modelId: meta.modelId } : undefined);
-  };
-
-  return (
-    // The conversation's own foot: the box stands on the column of the messages over it, as far from
-    // the edges as the main conversation's beside it.
-    <ComposerFooter>
-      <ChatInput
-        variant="subagent"
-        controlRef={controlRef}
-        status={running ? "running" : "idle"}
-        onSend={ownSend(streamRef, async (input: TaskInputPart[]) => {
-          const text = input
-            .filter((p): p is { type: "text"; text: string } => p.type === "text")
-            .map((p) => p.text)
-            .join("\n\n")
-            .trim();
-          if (!text) return false;
-          try {
-            await send(text);
-            return true;
-          } catch (err) {
-            sendFailure(err);
-            return false;
-          }
-        })}
-        onSteer={ownSend(streamRef, async (text: string) => {
-          try {
-            await send(text);
-            // However it was taken, it has reached the child.
-            return "queued";
-          } catch (err) {
-            sendFailure(err);
-            return "failed";
-          }
-        })}
-        steeringDeliveredCount={deliveredInputs}
-        onStop={async () => {
-          await abortSubagent(sessionId, childSessionId).catch(() => undefined);
-        }}
-        modelRef={modelRef}
-        models={models}
-        // The pick, else what the child runs at: its own level or the one it got from its parent.
-        turnThinkingLevel={turnLevel || fallbackThinkingLevel}
-        onChangeTurnThinkingLevel={pinChildLevel}
-        {...(contextWindow !== undefined ? { contextWindow } : {})}
-        contextNow={contextNow}
-        vision={false}
-        approvalMode={approvalMode}
-        approvalModes={approvalModes}
-        sandbox={sandbox}
-        machineId={machineForSession(sessionId)}
-        onChangePermission={onChangePermission}
-        modeSaving={modeSaving}
-        agents={[]}
-        skills={skills}
-        skillsAnswer={skillsAnswer}
-        cover={cover}
-      />
-    </ComposerFooter>
   );
 }

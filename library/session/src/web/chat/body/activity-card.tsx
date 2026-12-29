@@ -40,7 +40,7 @@ import {
   writeGroupDisclosure,
 } from "../session-ui-state";
 import { useRowArrivals } from "./row-arrivals";
-import { DurationText, HeldRow, RunMark, type RunState } from "./transcript-parts";
+import { DisclosureControlContext, DurationText, RunMark, type RunState } from "./transcript-parts";
 
 export const DEFAULT_ACTIVITY_DISPLAY_MODE = "compact";
 export type ActivityDisplayMode = "standard" | "expanded" | "compact";
@@ -260,16 +260,12 @@ export function ActivityGroup({
     const frame = requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const body = rootRef.current?.querySelector<HTMLElement>("[data-slot=body]");
-        // A host without Web Animations (no `getAnimations`) has nothing opening to wait for.
-        const opening =
-          typeof body?.getAnimations === "function"
-            ? body.getAnimations().map((a) => a.finished)
-            : [];
+        const opening = body?.getAnimations?.().map((a) => a.finished) ?? [];
         void Promise.allSettled(opening).then(() => {
           if (cancelled) return;
-          if (typeof window.requestIdleCallback === "function")
-            idle = window.requestIdleCallback(release);
-          else release();
+          // Safari has no idle callback.
+          idle = window.requestIdleCallback?.(release);
+          if (idle === undefined) release();
         });
       }),
     );
@@ -392,13 +388,11 @@ export function ActivityGroup({
   useSwapFade(titleRef, titleSwap.words);
   const calmed = useRef(titleSwap.calm);
   useLayoutEffect(() => {
-    const el = titleRef.current;
     if (calmed.current === titleSwap.calm) return;
     calmed.current = titleSwap.calm;
-    if (!el || typeof el.animate !== "function") return;
     const duration = tokenMs("--duration-spring-effects-fast");
     if (duration > 0)
-      el.animate(
+      titleRef.current?.animate?.(
         { opacity: [0.6, 1] },
         { duration, easing: tokenEase("--ease-spring-effects-fast") },
       );
@@ -511,8 +505,8 @@ export function ActivityGroup({
             rowKey={row.key}
             later={index >= below[0] && index < below[1] && settled && !open}
           >
-            <HeldRow
-              control={{
+            <DisclosureControlContext.Provider
+              value={{
                 open,
                 requested: !finding && chosen === true,
                 toggle: () => {
@@ -529,7 +523,7 @@ export function ActivityGroup({
               }}
             >
               {content}
-            </HeldRow>
+            </DisclosureControlContext.Provider>
           </StepRow>
         );
       }),

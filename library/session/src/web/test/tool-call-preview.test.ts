@@ -28,10 +28,10 @@ import {
   toolRowDetails,
 } from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
 
-const headerSubtitle = (...args: Parameters<typeof toolHeaderDetails>) =>
-  toolHeaderDetails(...args).subtitle;
-const headerSubtitlePath = (...args: Parameters<typeof toolHeaderDetails>) =>
-  toolHeaderDetails(...args).subtitleFull;
+const headerSubtitle = (...args: Parameters<typeof toolHeaderDetails>) => {
+  const { description, path } = toolHeaderDetails(...args);
+  return description ?? path?.short ?? null;
+};
 
 describe("shortenPath", () => {
   it("keeps at most one parent directory plus the filename", () => {
@@ -41,25 +41,6 @@ describe("shortenPath", () => {
     expect(shortenPath("packages/core/src/state/default-config.ts")).toBe(
       "…/state/default-config.ts",
     );
-  });
-});
-
-describe("headerSubtitlePath", () => {
-  it("gives the whole path behind a shortened file-tool subtitle", () => {
-    const args = '{"file_path":"packages/core/src/state/default-config.ts"}';
-    expect(headerSubtitle("read_file", args)).toBe("…/state/default-config.ts");
-    expect(headerSubtitlePath("read_file", args)).toBe("packages/core/src/state/default-config.ts");
-  });
-
-  it("gives nothing for a path shown whole, a description, or a path still streaming", () => {
-    expect(headerSubtitlePath("read_file", '{"file_path":"src/app.py"}')).toBeNull();
-    expect(
-      headerSubtitlePath("read_file", '{"description":"Check the config","file_path":"/a/b/c.ts"}'),
-    ).toBeNull();
-    expect(
-      headerSubtitlePath("exec_command", '{"cmd":"ls","description":"List files"}'),
-    ).toBeNull();
-    expect(headerSubtitlePath("read_file", '{"file_path":"/home/us', false)).toBeNull();
   });
 });
 

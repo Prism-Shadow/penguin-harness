@@ -32,7 +32,7 @@ export function globalTurnNumber(turnOffset: number, index: number): number {
   return turnOffset + index + 1;
 }
 
-/** Whether the outline earns its place: the gate counts the WHOLE conversation — unloaded earlier turns included — never just the loaded window. */
+/** Counted over the whole conversation, and not only over what is loaded. */
 export function outlineVisible(turnOffset: number, loadedCount: number): boolean {
   return turnOffset + loadedCount >= OUTLINE_MIN_TURNS;
 }

@@ -23,7 +23,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CountdownText } from "@prismshadow/penguin-library-session/web/chat/body/transcript-parts";
+import { CountdownText } from "@prismshadow/penguin-library-session/web/chat/body/retry-parts";
 import {
   llmErrorNotice,
   requestNotice,

@@ -6,13 +6,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
-import type { RunState } from "./body/transcript-parts";
-
-/**
- * A settled span, or a clock from `sinceMs` on, on top of `offsetMs`; without a start, an ellipsis.
- */
-type ToolCallDuration =
-  { live: false; ms: number } | { live: true; sinceMs?: number; offsetMs?: number };
+import type { RowDuration, RunState } from "./body/transcript-parts";
 
 /** Refused, and never run. To the model it is an `aborted` output, as a call cut short is. */
 export function isDenied(item: ToolCallItem): boolean {
@@ -81,7 +75,7 @@ export function toolAwaitsReader(
  */
 export function toolActivity(item: ToolCallItem, pending: boolean, awaits = pending) {
   const executing = item.callComplete && !item.outputComplete && !pending;
-  // Argument-generation segment (settled): the live execution timer accumulates on top of this as a baseline, so the displayed duration doesn't shrink back once output arrives.
+  // Writing the arguments: the clock of the run counts on from it, so it never goes back.
   const genMs =
     item.argStartedAtMs !== undefined && item.callStartedAtMs !== undefined
       ? Math.max(0, item.callStartedAtMs - item.argStartedAtMs)
@@ -111,7 +105,7 @@ export function toolActivity(item: ToolCallItem, pending: boolean, awaits = pend
             ? S.chat.workStepsFailed
             : S.chat.workStopped;
   // Writing the arguments and running, without the wait for the person. A refused call has none.
-  const duration: ToolCallDuration | undefined = denied
+  const duration: RowDuration | undefined = denied
     ? undefined
     : item.durationMs !== undefined
       ? { live: false, ms: item.durationMs }

@@ -17,13 +17,14 @@ export function OrgTriggerBanner({ origin }: { origin: OrgTriggerOrigin }) {
       ? kind
       : `${kind} ${t.change !== null ? `${t.subject} (${t.change})` : t.subject}`;
   const firedAt = t.firedAt !== null ? Date.parse(t.firedAt) : NaN;
+  const when = Number.isNaN(firedAt) ? t.firedAt : formatMessageTime(firedAt, locale);
   return (
     <HarnessNote
       icon={<Building2Icon />}
       label={S.chat.orgTriggerLabel}
       labelHidden
       subject={t.org}
-      facts={[what, Number.isNaN(firedAt) ? t.firedAt : formatMessageTime(firedAt, locale)]}
+      facts={when ? [what, when] : [what]}
       trailing={t.budget !== null ? S.chat.orgTriggerBudget(t.budget) : undefined}
     />
   );

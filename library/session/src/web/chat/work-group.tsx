@@ -108,7 +108,7 @@ function runHead(
 interface WorkGroupProps {
   items: ChatItem[];
   ctx: StreamRenderContext;
-  /** Whether this group is the last segment of the message stream (current turn still in progress): decides the default expanded/collapsed state. */
+  /** The run is still at this group. */
   isLast: boolean;
 }
 

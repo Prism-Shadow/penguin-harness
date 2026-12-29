@@ -191,7 +191,7 @@ export function faultsKey(message: string | undefined): boolean {
   return KEY_FAULTS.some((said) => said.test(words));
 }
 
-/** Whether a refusal says that the key lacks the right to what was asked for: in the sentence, for the body's own word for a 403 is "permission" whatever the cause. */
+/** The key lacks the right to what was asked for, by the sentence: the code of any 403 is "permission". */
 export function lacksPermission(message: string | undefined): boolean {
   return /permission (?:to|for)\b|not (?:authori[sz]ed|entitled|allowed|permitted) to|not have access|n[’']t have access|无权|没有权限/i.test(
     providerWordsOf(message ?? ""),

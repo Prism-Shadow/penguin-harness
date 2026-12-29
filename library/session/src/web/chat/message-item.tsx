@@ -66,15 +66,8 @@ import {
 import { itemState, sameList } from "./item-state";
 import { TaskStatsLine } from "./task-stats-line";
 import type { StreamRenderContext } from "./message-stream";
-import {
-  CountdownText,
-  FileTile,
-  ImageTile,
-  LineAction,
-  NoticeLine,
-  RetryPresses,
-  useCountdown,
-} from "./body/transcript-parts";
+import { FileTile, ImageTile, LineAction, NoticeLine } from "./body/transcript-parts";
+import { CountdownText, RetryPresses, useCountdown } from "./body/retry-parts";
 import type { FailureHelp } from "./failure-help";
 import type { FailurePress, RequestFailure } from "./request-failure-report";
 import type { StoppedMessage } from "./stopped-turn";
@@ -139,7 +132,7 @@ function SentRow({ children }: { children: ReactNode }) {
   );
 }
 
-/** Countdown floor: waits shorter than this keep the plain sending text (sub-second flashes of numbers are noise). */
+/** A shorter wait is not counted down: its numbers would only flash. */
 const COUNTDOWN_MIN_MS = 2000;
 
 /** A failure right after another one, as a refused Retry leaves it, keeps its distance. */
@@ -320,10 +313,7 @@ function ReconnectLine({
   if ((notice.longest?.length ?? 0) > (room?.length ?? 0)) setRoom(notice.longest);
   const due = last && item.sentAgainAtMs === undefined;
   const show = ctx.onShowFailure;
-  const failure = {
-    ...ladderFailure(item, notice.phase),
-    ...standing,
-  };
+  const failure = { ...ladderFailure(item, notice.phase), ...standing };
   const own =
     notice.retryNow !== null || notice.stop !== null ? (
       <RetryPresses
@@ -374,8 +364,6 @@ function linkifySessionIds(text: string): ReactNode {
     const sid = m[0];
     if (idx > last) parts.push(text.slice(last, idx));
     parts.push(
-      // The Router's own link: an internal navigation with the history entry and the
-      // unsaved-form guard; a modified or middle click keeps the browser's default.
       <Link
         key={`sid-${i}-${idx}`}
         to={`/chat/${sid}`}
@@ -390,7 +378,7 @@ function linkifySessionIds(text: string): ReactNode {
   return parts;
 }
 
-/** The stop marker's sentence: the conversation's links in it when it names a web address. */
+/** The stop marker's sentence: with links if it names an address, else plain, which the line clamps. */
 function abortedText(text: string): ReactNode {
   return findPlainWebUrls(text).length > 0 ? <LinkedText text={text} /> : text;
 }
@@ -497,19 +485,15 @@ const DrawnItem = memo(
             />
           );
         }
-        // Any other harness-injected input (a goal round's protocol, a hook's continue or
-        // expansion context): a compact collapsed card, not a user bubble — nothing in it was typed.
+        // A goal's round, a hook's text: nobody typed it.
         if (item.sender === "harness")
           return <HarnessInjectedBanner text={item.text} persistKey={`harness-${item.id}`} />;
-        // Source block for a chat created via the /agent handoff: collapsed into a single-line handoff notice (the raw text isn't shown), clickable to jump back to the original chat.
         const handoff = parseHandoffMessage(item.text);
         if (handoff) return <HandoffBanner origin={handoff} />;
-        // Source block for a chat opened by the /model switch: collapsed into a single-line switch notice, clickable to jump back to the source conversation.
         const modelSwitch = parseModelSwitchMessage(item.text);
         if (modelSwitch) return <ModelSwitchBanner origin={modelSwitch} />;
         const orgTrigger = parseOrgTriggerMessage(item.text);
         const afterOrgTrigger = orgTrigger ? orgTrigger.rest : item.text;
-        // Source block for a scheduled-task trigger: collapsed into a single-line notice, with the task's prompt body rendered as usual (verbatim on the Trace page).
         const scheduled = parseScheduledMessage(afterOrgTrigger);
         return (
           <>
@@ -526,11 +510,11 @@ const DrawnItem = memo(
       case "background_notice": {
         // It came into the running Task: the same line, and no new turn.
         const done = parseBackgroundTaskDoneMessage(item.text);
-        if (done)
-          return (
+        return (
+          done && (
             <BackgroundDoneBanner done={done.done} body={done.rest} persistKey={`bg-${item.id}`} />
-          );
-        return null; // unreachable: the reducer only creates this kind from a parsed notice
+          )
+        );
       }
       case "user_steering":
         // A steer is the person's message, where the Agent received it. Its images came both ways,
@@ -555,7 +539,7 @@ const DrawnItem = memo(
             streaming={item.streaming}
             persistKey={`reveal-${item.id}`}
           >
-            {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
+            {/* A subagent's conversation has no turn's stats line, which has this card in the main one. */}
             {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.files && (
               <MessageFilesCard
                 text={item.text}
@@ -572,8 +556,7 @@ const DrawnItem = memo(
       case "tool_call":
         return <SessionToolCall item={item} ctx={ctx} />;
       case "subagent":
-        // Standalone child session (no run_subagent card to bind to): same full-width shortcut
-        // bar as the bound site — the conversation itself lives in the subagents panel.
+        // One with no call here that started it.
         return (
           <div className="my-2">
             <SessionSubagentChip
@@ -602,11 +585,8 @@ const DrawnItem = memo(
           return actions && <div className="mt-2 mb-4 flex flex-wrap gap-2">{actions}</div>;
         }
         return (
-          // Its own line between the reply and the reply's footer, which tucks up under prose: the
-          // margins keep the marker clear of both.
+          // Clear of the reply over it and of the footer, which tucks up under text.
           <NoticeLine tone="neutral" className="mt-3 mb-4" actions={actions}>
-            {/* A cause that carries a web address shows it as the conversation's link; any other
-              stays the plain sentence the line clamps. */}
             {abortedText(S.chat.aborted(item))}
           </NoticeLine>
         );
@@ -616,10 +596,7 @@ const DrawnItem = memo(
         const notice = llmErrorNotice(item, { ...standing, helps: ctx.origin.length === 0 });
         // Whether there is something to do about it still.
         const due = last && item.sentAgainAtMs === undefined;
-        const failure = {
-          ...fatalFailure(item),
-          ...standing,
-        };
+        const failure = { ...fatalFailure(item), ...standing };
         return (
           <NoticeLine
             className={AFTER_NOTICE}
@@ -644,8 +621,6 @@ const DrawnItem = memo(
         const sameId = item.from.modelId === item.to.modelId;
         const name = (m: { provider: string; modelId: string }): string =>
           sameId ? `${m.provider} / ${m.modelId}` : m.modelId;
-        // A switch that handed the history over by Trace path says so; the hand-over itself, its
-        // file and why there was no summary, sits in the compaction row above the divider.
         return (
           <Marker variant="separator" className="my-3 text-xs">
             <MarkerContent className="min-w-0 wrap-break-word">
@@ -667,7 +642,6 @@ const DrawnItem = memo(
       case "task_stats":
         return (
           <>
-            {/* Root-session file references are a Task-level summary: task_stats is emitted only after the Task closes, and assistantText aggregates every assistant segment in that Task. */}
             {ctx.origin.length === 0 &&
               ctx.onOpenFile &&
               ctx.files &&

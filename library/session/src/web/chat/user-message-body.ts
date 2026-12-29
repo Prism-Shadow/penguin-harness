@@ -12,7 +12,7 @@ import { parseSkillsMessage, splitAttachments } from "@prismshadow/penguin-web/i
 import { parseOrgTriggerMessage } from "./org-trigger";
 
 export interface UserMessageBody {
-  /** What remains once protocol blocks and attachment lines are stripped: the text the user wrote (trimmed; may be empty for e.g. an image-only message). */
+  /** The text the person wrote, trimmed; empty for a message of images alone. */
   body: string;
   /** True when the message was injected by a scheduled-task trigger rather than typed into the composer. */
   scheduled: boolean;

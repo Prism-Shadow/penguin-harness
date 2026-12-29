@@ -92,7 +92,7 @@ const DETACHABLE_TOOLS = new Set([
 /** Tools of Traces from before 2026-09-02; `read_file` reads images since. */
 const LEGACY_IMAGE_TOOLS = new Set(["read_image", "describe_image"]);
 
-/** The path-like argument a tool is previewed by: `file_path` for the file tools, `source` for the historical image tools. */
+/** The argument that names a tool's file. */
 function pathArgument(name: string): string | null {
   if (FILE_TOOLS.has(name)) return "file_path";
   if (LEGACY_IMAGE_TOOLS.has(name)) return "source";
@@ -125,12 +125,7 @@ export function toolHeaderDetails(name: string, argsJson: string, settled = true
     rawDescription && rawDescription !== full && rawDescription !== path?.short
       ? rawDescription.replace(/\s+/g, " ")
       : undefined;
-  return {
-    description,
-    path,
-    subtitle: description ?? path?.short ?? null,
-    subtitleFull: !description && path && path.short !== full ? full : null,
-  };
+  return { description, path };
 }
 
 /** The arguments that say what a call acts on, the most telling first, and whether it is code. */
@@ -245,7 +240,7 @@ export function showsBackgroundAction(
   );
 }
 
-/** A string field read from possibly-incomplete JSON: the value seen so far, and whether its closing quote has arrived (mirrors the CLI's PartialField). */
+/** A string in JSON that may still arrive: what is there of it, and whether its closing quote is. */
 interface PartialField {
   value: string;
   complete: boolean;
@@ -455,7 +450,7 @@ function ToolArguments({
 
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
-  // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
+  // By the origin too: a subagent's call can have the same id as one of its parent's.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
 
   // For the eye only: everything that is decided by a tool's name reads `item.name`.
@@ -476,7 +471,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   );
   // A child's inline image that came folded has no picture to draw until it is fetched.
   const images = item.images?.filter((src) => src !== "") ?? [];
-  // Executing = the call has finished streaming, output hasn't arrived yet, and it's not waiting on approval (approval wait time doesn't count toward execution).
   const executing = item.callComplete && !item.outputComplete && !pending;
   // This page's own time of the answer first: the server's comes a moment later, and until then the
   // wait for the person would count as running.
@@ -612,7 +606,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
         <SessionSubagentChip
           sessionId={child}
           model={item.subagent ?? null}
-          // Spinning while the child's own last Task is open (agent-topology.ts childRunning).
           running={childRunning(child, item.subagent, ctx.listedSubagents)}
           agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
           task={
@@ -624,8 +617,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       ) : outputSessionIds.length > 0 ? (
         <div className="flex flex-wrap gap-1.5 ps-6">
           {outputSessionIds.map((sid) => (
-            // The Router's own link: an internal navigation with the history entry and the
-            // unsaved-form guard; a modified or middle click keeps the browser's default.
             <Button
               key={sid}
               size="xs"

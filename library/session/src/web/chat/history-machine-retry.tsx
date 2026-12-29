@@ -1,7 +1,7 @@
 import { api, toastApiError, useMachines } from "@prismshadow/penguin-web/internal";
 import { retryStatus } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineAway } from "./machine-away";
-import { RetryRow, type RetryPress } from "./body/transcript-parts";
+import { RetryRow, type RetryPress } from "./body/retry-parts";
 
 /**
  * The machine's retry: its attempt, the countdown, and what can be pressed. `rest`: the press in

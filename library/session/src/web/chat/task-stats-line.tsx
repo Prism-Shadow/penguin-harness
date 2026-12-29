@@ -111,7 +111,7 @@ export function TaskStatsLine({
   forkPosition,
   onFork,
 }: {
-  /** This turn's stats; `null` = no token_usage for this turn (reply was aborted) -> only the timestamp and copy are shown, no stat numbers drawn. */
+  /** Null for a turn with no usage, as one that was stopped: only the time and the copy button show. */
   stats: TaskStats | null;
   /** This turn's assistant text (the copy target); falls back to the stats when empty. */
   assistantText?: string;

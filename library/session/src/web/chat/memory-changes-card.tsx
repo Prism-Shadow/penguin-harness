@@ -42,7 +42,7 @@ export function MemoryChangesCard({
   persistKey,
 }: {
   rows: MemoryChangeRow[];
-  /** Keys (memoryRowKey) of changed files that no longer exist: those rows are filtered out. Absent = the listing hasn't loaded, which must not read as deleted — everything shows. */
+  /** The files (memoryRowKey) that are gone since. Absent while the list loads: then all show. */
   deletedKeys?: ReadonlySet<string>;
   /** Row click: open the Memory panel on this row's content; rows render as plain rows if this isn't wired up. */
   onLocateChange?: (row: MemoryChangeRow) => void;

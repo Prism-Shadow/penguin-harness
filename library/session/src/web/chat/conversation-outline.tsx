@@ -511,7 +511,7 @@ function OutlineMenu({
   running,
 }: {
   entries: OutlineEntry[];
-  /** Turns before the loaded window (windowed loading): gates visibility on the WHOLE conversation; the list itself shows loaded turns only. */
+  /** Turns before the loaded part: they count for whether there is a menu, which lists the loaded ones. */
   turnOffset?: number;
   scrollRef: RefObject<HTMLDivElement | null>;
   running: boolean;
