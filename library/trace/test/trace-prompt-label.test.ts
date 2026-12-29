@@ -1,9 +1,9 @@
 /**
  * The label of a round in the Trace panel, from the text that started it: a subagent's task and not
- * the line that names its caller.
+ * the line that names its caller; told apart where several rounds begin alike.
  */
 import { describe, expect, it } from "vitest";
-import { promptLabel } from "../src/trace-prompt-label.js";
+import { distinctPromptLabels, promptLabel } from "../src/trace-prompt-label.js";
 
 describe("promptLabel", () => {
   it.each([
@@ -20,5 +20,17 @@ describe("promptLabel", () => {
     ["Caller agent: default_agent", null],
   ])("%j is called %j", (text, label) => {
     expect(promptLabel(text)).toBe(label);
+  });
+});
+
+describe("distinctPromptLabels", () => {
+  it("leads equal labels with the first line where their prompts differ", () => {
+    const evaluator = (id: string) => `Caller agent: general\nRun the Case once.\ncase_id: ${id}`;
+    expect(distinctPromptLabels([evaluator("A"), evaluator("B"), "Go", null])).toEqual([
+      "case_id: A · Run the Case once.",
+      "case_id: B · Run the Case once.",
+      "Go",
+      null,
+    ]);
   });
 });
