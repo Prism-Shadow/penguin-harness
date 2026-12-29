@@ -27,18 +27,14 @@
  * (`AppIconShape`), whose corner scales with the icon, so a folder's previews are the outline of
  * the icons they grow into when it opens.
  *
- * Every icon is the one app tile (`AppTileIcon`, the app's artwork on its tile of the calm
- * palette), so the grid reads as one set. An app the registry does not draw may bring its own
- * icon, an image from the URL the server serves it at under a sandboxing policy, never markup put
- * into the page, which is its mark only when it is a monochrome SVG; otherwise, or when it fails
- * to load, the default app icon is.
+ * Every icon is the kit's `AppIcon`: our own drawing, a system page's glyph, or what an app's manifest
+ * brings, an image from the URL the server serves it at under a sandboxing policy, never markup put
+ * into the page; else the default app icon.
  */
 import type { DragEvent as ReactDragEvent, ReactNode } from "react";
 import {
   APP_ICON_PX,
-  AgentAvatar,
   AppIconShape,
-  AppTileIcon,
   ContextMenu,
   GlyphIcon,
   ICONS,
@@ -47,12 +43,16 @@ import {
   LaunchTile,
   UpdateDot,
 } from "@prismshadow/penguin-ui";
-import { S, appArtOfEntry, appIdOf, toneInk } from "@prismshadow/penguin-web/internal";
+import { AgentAvatar, AppIcon, AppIconOwned } from "@prismshadow/penguin-kit";
+import { S, toneInk, useSystemApps } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
+import { appIdOf, manifestHueOf, markHueOf, systemGlyphOf, useLucideMark } from "./app-icon-of";
 
 /** Edge of a tile's icon, in px: the phone home screen's size, large enough to read a glyph in. */
 const ICON_PX = APP_ICON_PX;
+/** The least an Agent's avatar measures on the corner of an icon. */
+const OWNER_PX = 14;
 /** The install ring sits just outside the icon's square. */
 const RING_PX = ICON_PX + 12;
 /** A folder's square holds up to four icons, two by two, with this inset and gap (px). */
@@ -77,52 +77,61 @@ export interface TileDragProps {
   onDrop: (e: ReactDragEvent<HTMLElement>) => void;
 }
 
-/**
- * The app's icon, on the one app tile every app shares in the App Center (the UI package's
- * `AppTileIcon`): the app's artwork from the shared registry (lib/app-marks.ts), the same drawing
- * the sidebar shows in its disc; for an app the registry does not draw, its declared colour icon
- * filling the tile, else its own image when that is a monochrome SVG, in white on a saturated tile
- * its id picks, else — a coloured or raster `icon`, none, or one that fails to load — the default
- * app icon. The tile is cut to the app icon shape at its
- * size, so a small icon is the same outline as a full one.
- */
 interface TileOwner {
   id: string;
   src: string | undefined;
 }
 
+/** What an entry's icon is drawn from: the fields of a shortcut (or a sidebar row read from one). */
+export type TileIconSource = Pick<LocatedShortcut, "workbenchId" | "system"> & {
+  plugin?: LocatedShortcut["plugin"] | undefined;
+  lucide?: LocatedShortcut["lucide"] | undefined;
+  icon?: LocatedShortcut["icon"] | undefined;
+  colorIcon?: LocatedShortcut["colorIcon"] | undefined;
+};
+
+/** An entry's icon, the one every surface draws for an app. `size` is its edge. */
 export function TileIcon({
   shortcut,
   owner,
   size = ICON_PX,
 }: {
-  /** What draws it: the app's artwork, else its colour icon, else its own monochrome icon, else the default. */
-  shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "colorIcon" | "system" | "plugin">;
+  shortcut: TileIconSource;
   size?: number;
   owner?: TileOwner | undefined;
 }) {
+  const systemApps = useSystemApps();
+  const app = appIdOf(shortcut);
+  const system =
+    shortcut.system === undefined
+      ? null
+      : systemGlyphOf(systemApps.find((entry) => entry.key === shortcut.workbenchId)?.icon);
+  const lucide = useLucideMark(shortcut.lucide?.name);
+  const mark =
+    lucide ?? (shortcut.icon?.tint ? shortcut.icon.url : undefined) ?? system ?? undefined;
+  const hue =
+    shortcut.lucide?.hue !== undefined ? manifestHueOf(shortcut.lucide.hue) : markHueOf(app);
+  // Only a system app, a session tool or a plugin's workbench can wear one of our drawings: a
+  // workbench an Agent wrote named `terminal` is still its own app.
+  const ours = shortcut.system !== undefined || shortcut.plugin !== undefined;
   const icon = (
-    <AppTileIcon
-      appId={appIdOf(shortcut)}
+    <AppIcon
+      {...(ours && { app })}
       size={size}
-      art={appArtOfEntry(shortcut)}
-      image={shortcut.icon ?? null}
-      colorImage={shortcut.colorIcon ?? null}
+      {...(shortcut.system === undefined &&
+        shortcut.colorIcon !== undefined && { image: shortcut.colorIcon.url })}
+      {...(mark !== undefined && { mark, hue })}
     />
   );
   if (!owner) return icon;
-  const badgeSize = size === ICON_PX ? 19 : 9;
+  const edge = Math.max(OWNER_PX, Math.round(size * 0.4));
   return (
-    <span className="relative block" style={{ width: size, height: size }}>
+    <AppIconOwned
+      data-workbench-owner={owner.id}
+      owner={<AgentAvatar id={owner.id} src={owner.src} size={edge} />}
+    >
       {icon}
-      <span
-        aria-hidden
-        data-workbench-owner={owner.id}
-        className="pointer-events-none absolute top-0 left-0 flex rounded-sm bg-canvas ring-1 ring-canvas"
-      >
-        <AgentAvatar id={owner.id} src={owner.src} size={badgeSize} />
-      </span>
-    </span>
+    </AppIconOwned>
   );
 }
 
