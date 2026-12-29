@@ -2825,6 +2825,132 @@
     @apply rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
   }
 
+  /* MARK: Trace */
+  .pk-trace {
+    @apply gap-2 [&>[data-has-trace-line]]:rounded-md [&>[data-has-trace-line]]:focus-visible:ring-2 [&>[data-has-trace-line]]:focus-visible:ring-offset-2 [&>[data-has-trace-line]]:focus-visible:ring-offset-background [&>[data-has-trace-line]]:focus-visible:ring-ring;
+  }
+
+  /* The line takes the row and the chevron ends it, so the chevrons of a list form one column. A
+     stuck head's fill would cover a ring outside it, so there it is drawn inset. A line is lower
+     than a click needs: the row pads itself to 24px and takes the padding back as margin. */
+  .pk-trace-collapsible-trigger {
+    padding-block: max(0px, (24px - 1lh) / 2);
+    margin-block: min(0px, (1lh - 24px) / 2);
+    @apply relative items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
+  }
+
+  /* A row with nothing to open keeps the chevron's column where a sibling row does open, so the
+     figures form one column. In a list where no row opens there is none to keep. */
+  :is(.pk-trace, .pk-trace-collapsible-content-inner)[data-has-disclosing-trace] .pk-trace-collapsible-trigger[data-static],
+  [data-has-disclosing-trace] > .pk-trace-collapsible .pk-trace-collapsible-trigger[data-static] {
+    @apply pe-6;
+  }
+
+  /* One recipe for every row of a list: 14px/20px in the UI face, regular, muted. A failed row is
+     told by its mark and its word, never by weight or ink. The words share one baseline (the 13px
+     code face of a target sits on the title's line, not centred in its box); marks centre. */
+  .pk-trace-line {
+    @apply items-baseline gap-2 text-sm font-normal;
+  }
+
+  /* On the title's baseline, the code face's 20px line box would reach 1px below the row: a
+     shorter line keeps the row at the title's 20px. */
+  .pk-trace-target {
+    @apply leading-[1.125rem];
+  }
+
+  /* The title is a word or two and stays whole while the target gives way. On a phone a long title
+     takes a second line before it is cut. */
+  .pk-trace-title {
+    @apply truncate max-sm:line-clamp-2 max-sm:whitespace-normal;
+  }
+
+  /* With a target beside it the title never shrinks: the target is the part that is cut. */
+  .pk-trace-line[data-has-target] > .pk-trace-title {
+    @apply max-w-3/5 shrink-0 truncate whitespace-nowrap;
+  }
+
+  /* The code face runs large beside the UI face: 13px next to 14px. */
+  .pk-trace-target[data-code] {
+    @apply text-13;
+  }
+
+  .pk-trace-meta {
+    @apply gap-1.5 ps-1;
+  }
+
+  /* Only when the title, the target's least form and the meta cannot share the line
+     (data-meta-wrap) does the meta take a second one, under the target. It is laid out last, so
+     a trailing mark stays at the end of the first line. */
+  .pk-trace-line[data-meta-wrap] {
+    @apply flex-wrap gap-y-0;
+  }
+
+  .pk-trace-line[data-meta-wrap] > .pk-trace-meta {
+    @apply order-last ms-0 basis-full ps-0;
+  }
+
+  .pk-trace-line[data-meta-wrap] > .pk-trace-meta + * {
+    @apply ms-auto;
+  }
+
+  .pk-trace-line[data-meta-wrap][data-has-lead-icon] > .pk-trace-meta {
+    @apply ps-6;
+  }
+
+  /* A mark (the status icon, the chevron) sits on the row's first line, whatever its line count:
+     its box is one line tall and the glyph centres in it, so a title that wraps on a phone or a
+     meta that wraps under the target leaves the mark beside the first line of words. */
+  .pk-trace-icon {
+    @apply h-[1lh] w-4 self-start [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* A box an app puts around a mark (a tooltip's trigger naming the status) is the mark: one line
+     tall at the line's start, its glyph centred. Left on the words' baseline, its empty box would
+     take the glyph's foot as its baseline and push the line taller. */
+  .pk-trace-line > [data-trace-icon-wrap]:not([data-slot^=trace-]) {
+    @apply flex h-[1lh] shrink-0 items-center self-start;
+  }
+
+  /* A mark that ends a line (an arrow on a link, a chevron on a row that opens a sheet) sits at
+     the row's end, in the column of the chevrons. */
+  .pk-trace-line:not([data-has-target], [data-has-meta]) > .pk-trace-icon:last-child:not(:first-child) {
+    @apply ms-auto;
+  }
+
+  /* A code well in a row's body is capped at twelve lines and ends on a whole one; where more is
+     below, the last line and a half fade out. */
+  .pk-trace-collapsible-content-inner .pk-code-block[data-size=sm] > .pk-code-block-content {
+    @apply max-h-[calc(12lh+--spacing(2.5))] [--scroll-fade-b-size:1.75lh] [--scroll-fade-reveal:--spacing(2)] [--scroll-fade-t-size:1lh];
+  }
+
+  .pk-trace-collapsible-content-inner .pk-code-block[data-size=sm][data-has-header] > .pk-code-block-content {
+    @apply max-h-[calc(12lh+--spacing(1.5))];
+  }
+
+  /* A row's body has its own size, whatever reading box the row sits in: 14px / 1.625 prose, the
+     same for every kind of row (a tool's result, a thought, a plan step). Code wells inside keep
+     their own 12px. */
+  .pk-trace-collapsible-content-inner {
+    @apply mt-2 mb-1 ml-[calc(--spacing(2)-1px)] border-l pl-4 text-sm leading-relaxed;
+  }
+
+  /* A row's body clips only while its height moves: open and at rest a focus ring, a menu inside
+     it or a stuck head's fill can reach past its box. Only `overflow` is discrete: a discrete
+     height lets go of its number half a duration late. */
+  .pk-trace-collapsible-content[data-open]:not([data-starting-style], [data-ending-style]) {
+    overflow: visible;
+    transition-property: height, opacity, overflow;
+    transition-duration: var(--duration-spring-spatial-default), var(--duration-spring-effects-default), var(--duration-spring-spatial-default);
+    transition-timing-function: var(--ease-spring-spatial-default), var(--ease-spring-effects-default), step-end;
+    transition-behavior: normal, normal, allow-discrete;
+  }
+
+  /* The head of a group of rows (a turn's work) is the one medium line of the list, on one line. */
+  .pk-trace-collapsible[data-variant=group] > :is(.pk-trace-collapsible-trigger, [data-sticky-head]) .pk-trace-title {
+    @apply truncate font-medium whitespace-nowrap;
+  }
+
   /* MARK: Code Block */
   /* AI Elements' code well: 18px corners (14px nested in a tool or an approval), no border, a 1px
      ring of foreground at 5%, padded 16px. The docs site's own well (kit-site app.css) shares the
