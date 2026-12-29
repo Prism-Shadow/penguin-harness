@@ -1,24 +1,9 @@
 /**
- * Installing and uninstalling a library plugin on one Agent, as the Plugins page and the Agent's
- * own settings both do it: the request on the server the Agent lives on, and what its answer
- * writes into the shared installs store (agent-installs.ts), so both pages show the same thing
- * the moment either one writes. No toast and no dialog: what to say, and when, is the caller's.
- *
- * - An install — or a reinstall, which is an update — is one request for any number of the
- *   library's plugins; its answer is the Agent's lists, taken into the store as they are.
- * - An uninstall is one request for the whole plugin, which the server takes apart part by part.
- *   Afterwards the store drops the plugin's parts (when the library entry is known) and the Agent
- *   is read again to confirm. "Nothing of it is here" (404 `plugin_not_installed`) is the state
- *   asked for, so it counts as done; any other failure is thrown.
- * - A machine older than a request answers it 404 with another code (or none): such a machine
- *   needs an update, which is what the toast says instead of the bare error.
- * - A plugin that also ships server modules brings them along (lib/agent-plugin-install.ts): the
- *   install answers what became of each, and on a machine this server lists a module the machine
- *   ships for it. The Agent is then read again at once and once more a few seconds later, when
- *   the machine has had time to take the listing.
- * - The module of an installed plugin can be asked for on its own (`askModuleOnAgent`): this
- *   server applies the install's rule to it; for a machine's Agent, this server lists a module
- *   the machine ships, the same way an install does.
+ * Installing and uninstalling a plugin on one Agent, for the market and the Agent's page: the
+ * request on the Agent's server, and its answer in the shared store. What to say is the caller's.
+ * An uninstall that finds nothing is done. A machine older than a request answers 404 with another
+ * code: it needs an update. A plugin's server module comes along; on a machine this server lists
+ * it, so the Agent is read once more a little later.
  */
 import type {
   PluginItem,
@@ -56,11 +41,7 @@ function rereadAfterListing(target: AgentTarget): void {
   setTimeout(() => rereadInstalls(projectId, machineId, agentId), MACHINE_REREAD_MS);
 }
 
-/**
- * Installs — or reinstalls, which is an update — library plugins on the Agent, from the library
- * of the server it lives on, with what that does to their server modules; the Agent's lists are
- * taken into `agentInstalls`. Throws what the install request threw.
- */
+/** Reinstalling is an update. Throws what the request threw. */
 export async function installOnAgent(
   target: AgentTarget,
   names: string[],
@@ -73,12 +54,7 @@ export async function installOnAgent(
   return done;
 }
 
-/**
- * Asks for the server module of a plugin installed on the Agent: on this server the install's rule
- * pressed as a button (enabled, or asked of the administrator); on a machine, this server lists a
- * module the machine ships for it. What became of it is the outcome; throws what the request
- * threw on this server.
- */
+/** The install's rule for its server module, pressed as a button. */
 export async function askModuleOnAgent(
   target: AgentTarget,
   mod: Pick<PluginModuleStatus, "plugin" | "package">,
@@ -138,11 +114,7 @@ export type UninstallOutcome =
 const nothingInstalled = (e: unknown): boolean =>
   e instanceof ApiError && e.status === 404 && e.code === "plugin_not_installed";
 
-/**
- * One DELETE for the whole plugin; the workbenches' data stays unless `deleteData`. Afterwards the
- * store drops the plugin's parts (`withoutPlugin`, when the library entry is known) and the Agent
- * is read again (`rereadInstalls`). Throws anything else.
- */
+/** The workbenches' data stays unless `deleteData`. */
 export async function uninstallFromAgent(
   target: AgentTarget,
   name: string,

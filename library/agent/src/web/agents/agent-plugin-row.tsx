@@ -35,11 +35,7 @@ const STATUS_TONE: Record<AgentPluginStatus, StatusTone | undefined> = {
   available: undefined,
 };
 
-/**
- * What a plugin's status means on this Agent, in a sentence: for one behind or ahead of the
- * library, naming the library's version when the server named it — and, for a copy ahead of it
- * that recorded its own npm version, the move back (`0.3.0 → 0.2.0`).
- */
+/** The status in a sentence, with the library's version where the server named it. */
 export function agentStatusHint(
   entry: Pick<AgentPluginGroup, "status" | "libraryVersion" | "installedVersion">,
 ): string {
@@ -89,11 +85,7 @@ export interface AgentModule {
 /** The statuses a row's section already names: Installed and Available say nothing more there. */
 const SAID_BY_SECTION: ReadonlySet<AgentPluginStatus> = new Set(["installed", "available"]);
 
-/**
- * The status mark, where it says more than the section the row sits in, and right after it the
- * marks of the plugin's MCP servers on this Agent while they wait for vault keys (who sets them,
- * said on hover) or a sign-in. Nothing when there is neither.
- */
+/** Then what its MCP servers wait for. Nothing when there is neither. */
 export function StatusWithMcp({
   entry,
   installs,
@@ -129,11 +121,7 @@ export function StatusWithMcp({
   );
 }
 
-/**
- * The action a plugin's server module offers, in words: Enable server module, or Ask the
- * administrator; nothing when the module runs or the viewer can do nothing about it. `variant`
- * is the caller's: a row's main action, or a quiet one on the detail's line.
- */
+/** Nothing when it runs or the viewer can do nothing about it. */
 export function ModuleActionButton({
   entry,
   title,

@@ -1,11 +1,7 @@
 /**
- * The batch download as the kit's floating panel in the corner: the page stays usable under it
- * (`aria-modal="false"`, no scrim), and Escape cancels before the download, folds the panel while
- * it runs and closes it after. The body lists every package before consent, grouped by machine,
- * each row with why it is needed, its own status and, while its server can still stop it, its cancel.
- *
- * `inlinePortal` portals the panel inside the caller's own focus scope (e.g. Settings), takes the
- * focus on opening and gives it back on closing.
+ * The batch download in the corner: the page stays usable. Escape cancels before the download,
+ * folds the panel while it runs and closes it after. `inlinePortal` keeps it inside the caller's
+ * focus scope.
  */
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import {

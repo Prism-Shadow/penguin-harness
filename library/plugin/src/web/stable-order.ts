@@ -1,10 +1,6 @@
 /**
- * A list that keeps its order while it is being read (06 「插件库页」, 2026-12-09): the market's
- * order is decided when the list first shows, and again when the reader changes the category,
- * the search or a filter. Rows that arrive later — a slow index source, a machine's catalogue, a
- * re-read that brings a new plugin, the curation's own late answer — join after the rows already
- * on screen (in the market's order among themselves); a row on screen keeps its place. A search
- * that is cleared again brings back the list as it stood before it.
+ * A list that keeps its order while it is read: rows that arrive later join at its end. The
+ * reader's own choice orders it anew, and a cleared search brings back the list from before it.
  */
 import { useRef } from "react";
 
@@ -20,11 +16,7 @@ export function stableOrder(shown: readonly string[] | null, next: readonly stri
   return [...kept, ...next.filter((key) => !known.has(key))];
 }
 
-/**
- * What was last shown, decided by `decide` from what stood there before (null: nothing yet). A new
- * `reset` forgets it. Each `search` has its own, and what stood there without one ("") is kept
- * while the reader searches.
- */
+/** A new `reset` forgets it; what stood there without a search is kept during one. */
 export function useShown<T>(reset: string, search: string, decide: (shown: T | null) => T): T {
   const last = useRef<{ reset: string; whole: T | null; found: { search: string; of: T } | null }>({
     reset,
@@ -43,11 +35,7 @@ export function useShown<T>(reset: string, search: string, decide: (shown: T | n
   return next;
 }
 
-/**
- * The items in a stable order: `reset` names the reader's choices (category, filters), `search`
- * what they look for; a new value lets the market's order decide again. `keyOf` must name an item the same way across
- * reads — a plugin's name, not a key that changes once it is installed.
- */
+/** `keyOf` must name an item the same before and after it is installed. */
 export function useStableOrder<T>(
   items: readonly T[],
   keyOf: (item: T) => string,

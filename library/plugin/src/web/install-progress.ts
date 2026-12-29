@@ -1,18 +1,6 @@
 /**
- * A server install as one staged bar: which stages this install has, and where the server's
- * reports put the bar.
- *
- * The stages are the ones a person can tell apart, not the server's own: `check` (the registry is
- * asked about the name), `fetch` (the package is downloaded and installed, from whichever source
- * serves it), `start` (the server loads it) and `agents` (the person chooses who uses it). A plan
- * lists only the stages that will happen: enabling a plugin the build ships, and an install on
- * another machine (which fetches the package itself, later), only start; a plugin with nothing
- * for Agents has no `agents`; a package known to carry no server part has no `start`.
- *
- * The server reports a stage and, for a download it can measure, an amount. The bar
- * shows the amount where there is one and a live mark where there is not; it never invents one.
- * Within one attempt it only moves forward (`furthest`): a report that would put it behind where
- * it stands is not drawn.
+ * A server install as one bar. Its stages are what a person can tell apart, and only the ones that
+ * will happen. The bar shows an amount only where the server measured one, and never moves back.
  */
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { formatBytes, S } from "@prismshadow/penguin-web/internal";
@@ -89,11 +77,7 @@ export interface BarPlace {
   value: number | null;
 }
 
-/**
- * Where a reading puts the bar on a plan: its step's index, or, for a step the plan leaves out,
- * the next one the plan has (a registry check reported to a plan that only starts stands on
- * start). Before any report it stands on the plan's first stage.
- */
+/** A step the plan leaves out stands on the next one it has. */
 export function placeOf(plan: readonly InstallStep[], reading: InstallReading | null): BarPlace {
   if (reading === null) return { current: 0, value: null };
   const exact = plan.indexOf(reading.step);
@@ -120,11 +104,7 @@ export function serverPlace(plan: readonly InstallStep[], place: BarPlace): BarP
   return place.current > last ? { current: last, value: null } : place;
 }
 
-/**
- * The words a running server install shows: the step it is at, as a sentence. `short` is for a
- * card's one-line control, which a sentence would overflow; there a download carries its percent
- * in the words, since the control has no room for an amount beside them.
- */
+/** `short` is for a row's control, with the per cent in the words. */
 export function installStepWords(
   progress: DownloadProgress | null | undefined,
   stage: InstallStage | null | undefined,

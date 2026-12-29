@@ -54,10 +54,7 @@ export interface TryItemRow {
   tags: string[];
   /** The child Session chain it came from, outer→inner; absent for the main Session. */
   origin?: string;
-  /**
-   * On a tool call: which call it is (approvalKey: two subagents can ask under one
-   * `tool_call_id`), and whether the run waits on an answer here.
-   */
+  /** On a tool call: which one (two subagents can ask under one id), and whether it waits here. */
   approval?: { key: string; pending: boolean };
 }
 
@@ -512,10 +509,7 @@ export interface TryTarget {
   machineId?: string | null;
 }
 
-/**
- * The answers the panel owes the SDK's approval loop: each question waits here until a button
- * answers it, or the run ends (`deny`, which the loop no longer posts).
- */
+/** Each question waits here for a button, or for the run's end. */
 export function approvalDesk(dispatch: (action: TryAction) => void) {
   const waiting = new Map<string, (answer: "allow" | "deny") => void>();
   return {

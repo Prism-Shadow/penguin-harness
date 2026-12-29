@@ -107,11 +107,7 @@ export function PluginStatusMark({ status, hint }: { status: PluginStatus; hint:
   );
 }
 
-/**
- * The hover sentence of a row's status. A library status counted with Agents on a machine out of
- * reach says how many it counted as last seen: the status stands while the machine is away, and
- * the sentence is where that is admitted.
- */
+/** It says how many of the counted Agents were only last seen, on a machine out of reach. */
 export function statusHint(
   row: PluginRow,
   status: PluginStatus,
@@ -148,14 +144,7 @@ export function statusHint(
   }
 }
 
-/**
- * The glyph and tone of each mark a server module gets on an Agent, by what it means: off and
- * stopped recede (settled, nothing running), an ask waiting for the administrator and a listing
- * waiting for a restart are unfinished, a failed load is a fault. Shape tells the two unfinished
- * ones apart — a raised hand for an ask, the hourglass for a restart — and so do their words. Off
- * is the lifted plug, apart from the server glyph that leads the detail's line and the Enable
- * action.
- */
+/** Off and stopped recede, a request and a restart are unfinished, a failed load is a fault. */
 const MODULE_MARK: Record<AgentModuleMarkKind | "running", { glyph: Glyph; tone?: Tone }> = {
   running: { glyph: CircleCheckIcon, tone: "success" },
   off: { glyph: UnplugIcon },
@@ -184,10 +173,7 @@ function moduleHint(mark: AgentModuleMark | null, onMachine: boolean): string {
 }
 
 /**
- * A server module's state on an Agent's server, as a status mark. `words` picks
- * the wording: `row` names the module in its words (「服务端模块未启用」), for a row where it
- * stands beside the plugin's own status; `fact` gives the state alone, for the detail's line that
- * is already named after the module. `mark` null is a module that runs.
+ * `row` names the module in its words, `fact` gives the state alone; no `mark` is one that runs.
  */
 export function ModuleStatusMark({
   mark,
@@ -298,11 +284,7 @@ export function rowNoteDetail(row: PluginRow): string | undefined {
 /** A module or interface name as people read it: the `Module` / `Iface` suffix the code carries dropped. */
 const bareName = (name: string): string => name.replace(/(Module|Iface|Interface)$/, "") || name;
 
-/**
- * The loader's unsatisfied-requirement text (`<path>: requires.<alias> from '<Module>': no such
- * module`, one per problem, joined by "; ") said in words: which module, interface or slot this
- * build lacks. A problem of another shape reads as a mismatch; the raw text stays one click away.
- */
+/** What this build lacks, in words; another shape reads as a mismatch. */
 export function reasonWords(raw: string): string {
   const words = raw.split("; ").map((problem) => {
     const module = /from '([^']+)': no such module/.exec(problem)?.[1];
@@ -336,11 +318,7 @@ export function rowBuiltin(row: PluginRow): boolean {
   return row.library?.source === "builtin" || row.module?.shipped === true;
 }
 
-/**
- * Whether an admin installed the row's package on this server — by name, link or zip — rather
- * than the build shipping it: an installed library package, or a server module this server
- * holds that the build does not ship.
- */
+/** By name, link or file, rather than shipped with the build. */
 export function rowInstalledOnServer(row: PluginRow): boolean {
   if (row.library?.source === "installed") return true;
   const part = row.module;
@@ -375,11 +353,7 @@ export function rowTitle(row: PluginRow, locale: "zh" | "en"): string {
 const orPlaceholder = (text: string): string =>
   text.trim() === "" ? S.plugins.noDescription : text;
 
-/**
- * A row's one-line description in the UI language: the short one where there is one, the full
- * one otherwise — in Chinese, either Chinese text before either English one — the placeholder
- * without any; a shipped package no index knows says so.
- */
+/** In Chinese, either Chinese text before either English one. */
 export function rowShortDescription(row: PluginRow, locale: "zh" | "en"): string {
   const texts = row.library ?? row.module?.entry;
   if (texts === undefined) return S.plugins.shippedNoEntry;
@@ -416,11 +390,7 @@ export function rowDescription(row: PluginRow, locale: "zh" | "en"): string {
 /** npm's `github:<owner>/<repo>` shorthand for a repository, optionally `#<ref>`. */
 const GITHUB_SHORTHAND = /^github:([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)(?:#\S*)?$/;
 
-/**
- * A link a browser can open for a URL as a package.json writes it (`homepage`, `repository`):
- * `git+https://…/r.git` loses its `git+` and `.git`, `github:o/r` becomes the repository's page.
- * Anything that is not http(s) after that — `javascript:`, `ssh:`, `file:` — is null: no link.
- */
+/** `git+https://…/r.git` and `github:o/r` become pages; anything not http(s) is null. */
 export function webLink(url: string | undefined): string | null {
   if (url === undefined) return null;
   const value = url.trim();

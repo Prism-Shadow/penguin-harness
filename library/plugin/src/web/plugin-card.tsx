@@ -337,11 +337,7 @@ export function PluginCard(props: PluginCardProps) {
 
   // What the build cannot run of a server module.
   const note = rowNote(row);
-  /**
-   * What needs saying about where the plugin stands, as a Badge (never as its install action's
-   * label): this build cannot run it, or not all of it, or its machine does not have it yet. That it is installed is
-   * the group it stands in; on how many Agents, its detail.
-   */
+  /** Said only where it can't run here, or not all of it, or isn't there yet. */
   const stateBadge: PluginStateBadge | null =
     props.pending === true
       ? null

@@ -81,12 +81,7 @@ export interface TreeNode {
   children: TreeNode[];
 }
 
-/**
- * The tree of `groups`: each group is a directory holding its own files, and a file's remaining
- * path segments nest under it — a skill's `reference/` is a directory of its own rather than a
- * slash inside a name. Order is the group's (SKILL.md leads, the rest by path), with a directory
- * appearing where its first file does.
- */
+/** In the groups' order; a file's further path segments nest. */
 export function pluginTree(groups: readonly FileGroup[]): TreeNode[] {
   const roots: TreeNode[] = [];
   for (const group of groups) {
@@ -160,13 +155,7 @@ function treeItems(nodes: readonly TreeNode[]): ReactNode {
   ));
 }
 
-/**
- * The kit's file browser over what a library plugin installs, read from the library of the server
- * `machineId` names: the tree beside a preview (resizable on a wide screen, stacked on a phone).
- * The preview's bar names the file as a path; a Markdown file reads with its outline and find
- * there, and SKILL.md shows its body without the frontmatter the header already states. Anything
- * else is source, with a copy button.
- */
+/** What the plugin installs, from the library of the server `machineId` names. */
 export function PluginFiles({
   plugin,
   machineId,

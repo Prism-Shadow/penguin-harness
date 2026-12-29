@@ -1,12 +1,7 @@
 /**
- * What the market is about: what this server, the Project's machines and their Agents hold, and
- * the rows it makes for the machine in view.
- *
- * - The header's picker opens on "All machines": this server's rows, then each machine's row that
- *   says something else (market-rows.ts). A machine's Agent is read and written on that machine; a
- *   server module only through this server's Project tables, which the fleet sync hands on.
- * - Reads keep their last answer (lib/read-store.ts): a status or a count changes only when an
- *   answer says something different, never because a read is in flight, failed, or out of reach.
+ * What this server, the Project's machines and their Agents hold, and the rows of the machine in
+ * view (market-rows.ts). A read keeps its last answer: nothing changes while one is under way or
+ * failed.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "@prismshadow/penguin-web/internal";

@@ -1,11 +1,6 @@
 /**
- * Which machine the Plugins page views: the one picked in its header while the picker still
- * offers it, this server otherwise. A machine out of reach stays among the choices (as last
- * seen), so a pick holds through a reconnect; a picked machine leaves them only when the
- * Project stops naming it (removed from the machine list and from every table) — and with no
- * other machine left the picker is gone, so a pick that outlived its machine would hold the
- * page on it with no way back. Derived on every render rather than reset in an effect, so it
- * never renders the stale pick.
+ * The machine picked in the header while the picker still offers it, else this server: a pick that
+ * outlived its machine would hold the page with no way back.
  */
 export function viewedMachine(
   picked: string | null,

@@ -1,10 +1,6 @@
 /**
- * "Create with AI" as a dialog: AiCreatePanel plus one way out — the prompt lands in a new
- * conversation's composer, prefilled, for the user to read, edit and send. The dialog never
- * sends anything itself, so no surface has to weigh whether its prompt is safe to submit unread.
- * It owns the draft and the agent pick, and mounts its body fresh on every open, so a reopened
- * dialog starts from `initialValue` again. The dialog itself stays mounted, so it opens and closes
- * with the kit's modal motion instead of appearing and vanishing.
+ * "Create with AI" as a dialog: the prompt lands in a new conversation's composer, to be read and
+ * sent there. Its body is new on every opening.
  */
 import { useState } from "react";
 import {
@@ -146,12 +142,7 @@ function AiCreateBody({
         <Button variant="outline" onClick={onClose}>
           {S.common.cancel}
         </Button>
-        {/*
-            One exit, and its label says where the prompt goes rather than what happens to it:
-            the wand marks it as the AI path, and pressing Send is still the user's own move on
-            the next screen. Pressing it with no prompt says so under the box; it waits only
-            for an Agent to take it, which the lead line above says is missing.
-          */}
+        {/* It says where the prompt goes; Send is the person's own press on the next page. */}
         <Button disabled={agentId === null} onClick={go}>
           <WandSparklesIcon aria-hidden />
           {S.aiCreate.editInChat}

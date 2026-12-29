@@ -73,11 +73,7 @@ export function SystemAgentOverview({
   );
 }
 
-/**
- * The system Agent's Workbenches sub-page: the platform apps it serves, read-only, one row each
- * with Open, which uses the same running window as the app's App Center shortcut, and the icon
- * the App Center draws it with (owner 2026-12-24: one thing, one icon).
- */
+/** The platform's own apps, read-only: Open uses the window and the icon of the App Center. */
 export function SystemAgentApps() {
   const apps = useSystemApps();
   const projectId = useProject().currentProject?.projectId ?? null;

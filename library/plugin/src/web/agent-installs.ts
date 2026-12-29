@@ -1,23 +1,9 @@
 /**
- * What each Agent has installed, as the plugin market reads it: one `getAgentPlugins` per Agent,
- * on the server the Agent lives on, kept in a store keyed by Project, machine and Agent
- * (lib/read-store.ts) and remembered across reloads (lib/machine-cache.ts). So the market opens
- * with the statuses it last showed, and an answer that is late, failed or out of reach changes
- * nothing on screen until an answer says something different.
- *
- * An Agent's installs are either known (an answer from this page load, or the last one
- * remembered) or unknown (nothing yet, or a failed read with nothing to fall back on). An unknown
- * Agent counts neither as having a plugin nor as lacking it (plugin-status.ts `libraryUsage`).
- *
- * A conversation's composer takes the Agent's Skills and modes from the same answer
- * (`useInstalledOn`), so any number of conversations of one Agent ask once between them. A change
- * made through a server marks the Agent stale here, whoever made it and in whichever window (the
- * `agent_installs_changed` event); a file edited by hand raises no event, and shows with the read
- * a reader makes when it opens.
- *
- * One read per Agent: a second reader joins the first; a change to the list of Agents reads only
- * the Agents it adds; an Agent on a machine that cannot be asked is not read until it can, and is
- * read again when it can. A write that brings the Agent's lists back is taken as its answer.
+ * What each Agent has installed: one read per Agent, on its own server, shared by every reader and
+ * remembered across reloads. An answer that is late or failed changes nothing on screen. An Agent
+ * not read yet counts neither as having a plugin nor as lacking it. A change made through a server
+ * marks the Agent stale in every window (`agent_installs_changed`); a file edited by hand shows
+ * with the next reader's opening.
  */
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type {
@@ -103,11 +89,8 @@ subscribeUserEvents((event) => {
 });
 
 /**
- * What one Agent has installed, for a reader about that Agent alone (a composer); nothing without
- * an Agent. It is asked for when the reader opens, unless answered within the last two seconds,
- * and again whenever it changed; the last answer stands meanwhile. `ask` false asks nothing yet
- * and returns what is known. The reader doesn't render for the asking (`quiet`, lib/read-store.ts);
- * one that must know of it asks {@link useInstallsAsked}.
+ * For a reader about one Agent, a composer: read when it opens, unless answered within two seconds,
+ * and again when it changed. `ask` false only tells what is known.
  */
 export function useInstalledOn(
   projectId: string | null,
@@ -142,11 +125,7 @@ export function rereadInstalls(projectId: string, machineId: string | null, agen
   void agentInstalls.read(key, readInstalls(projectId, machineId, agentId));
 }
 
-/**
- * Reads a just-created Agent's lists and waits for the answer, so its row joins the page with its
- * installs known. Whatever was remembered under its id goes first: it was an earlier Agent's, one
- * deleted before this one took the id. Never rejects: a failed read leaves the Agent unknown.
- */
+/** What was remembered under its id was an earlier Agent's, and goes first. Never rejects. */
 export async function readNewAgentInstalls(
   projectId: string,
   machineId: string | null,
@@ -167,11 +146,7 @@ export function installsOf(res: AgentPluginsInstallResponse): AgentInstalls {
   };
 }
 
-/**
- * An Agent's lists after the plugin was taken apart on it: its skills, its hook package and the
- * MCP servers and workbenches it installed gone — what the DELETEs that succeeded left. A server
- * the user added under one of the plugin's names stays: it is not the plugin's.
- */
+/** What an uninstall leaves. A server a person added under one of the plugin's names stays. */
 export function withoutPlugin(
   res: AgentPluginsInstallResponse,
   plugin: Pick<PluginItem, "name" | "skills" | "hooks" | "mcpServers" | "workbenches">,
@@ -226,10 +201,8 @@ const foldedOf = (res: AgentPluginsInstallResponse): AgentInstalls => {
 };
 
 /**
- * The installs of `targets` in `projectId` (lib/read-store.ts `useReads`): each Agent read when it
- * first appears or its server becomes askable again — unless answered within the last two
- * seconds — never because a neighbour arrived, and again whenever a write marked it stale.
- * Nothing already known is dropped while it is read again.
+ * Each Agent is read when it first appears, when its server can be asked again and when it is
+ * stale; what is known stays meanwhile.
  */
 export function useAgentInstalls(
   projectId: string | null,

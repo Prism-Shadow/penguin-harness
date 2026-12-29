@@ -1,17 +1,9 @@
 /**
- * The install guide: the market's Install opens it on one page, and the same dialog runs the
- * install to its end.
- *
- * 1. The plugin: what it is, what it adds, and the one Agent it goes on. A plugin that runs a stdio
- *    MCP server says here what it runs where, so pressing Install is the consent. The location
- *    follows the default until a choice is made: while the Agents are still being read, Install
- *    waits, or the plugin would land on the server and on no Agent. A plugin known to carry server
- *    modules alone has no location; a member may have to ask an admin first.
- * 2. The run (use-install-run.ts): the server's part, the Agent's, the apps', a line for each step
- *    and the log folded underneath. A failed step says why, and Retry goes on from there.
- *
- * Closing never stops an install: the caller keeps the guide mounted while it runs
- * (`onRunningChange`). Cancel does, and undoes what was done, until a step that can't be taken back.
+ * The install guide: what the plugin adds, the one Agent it goes on, and then the run, in the same
+ * dialog. A stdio MCP server's command is shown first, so pressing Install is the consent. While
+ * the Agents are still being read Install waits, or the plugin would land on none.
+ * Closing never stops an install; the caller keeps the guide mounted (`onRunningChange`). Cancel
+ * stops it and undoes it, until a step that can't be taken back.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 
@@ -611,11 +603,7 @@ function GuideAddsLine({ adds }: { adds: GuideAdds | null }) {
   );
 }
 
-/**
- * The step line of a server install the guide watches rather than ran (its control was pressed
- * elsewhere): the first step while it runs (the module's once the stream says it is loading),
- * then every step done, or the step it stopped at failed.
- */
+/** For an install started elsewhere. */
 function watchedStates(
   plan: readonly RunStep[],
   props: Pick<InstallGuideProps, "busy" | "stage" | "failure">,

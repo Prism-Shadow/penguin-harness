@@ -1,12 +1,6 @@
 /**
- * An install as one run (06 「插件库页」 安装导引, 2026-12-09): the steps it will take, in order,
- * and how each stands. The guide's Install starts it and it goes on by itself to the end — the
- * server's part, the library reading it, each chosen Agent, the plugin's apps — so a plugin with a
- * workbench needs no second Install. A failed step stops the run there; Retry picks it up at that
- * step, and what is done stays done.
- *
- * Pure: the plan, a step's name, the next step to run, and the log's lines. The guide runs it
- * (use-install-run.ts) against the page's server install and the Agent writes.
+ * An install as one run: its steps in order, and how each stands. A failed step stops it; Retry
+ * goes on from there. Pure; use-install-run.ts runs it.
  */
 import { S } from "@prismshadow/penguin-web/internal";
 
@@ -52,11 +46,7 @@ export interface RunPlanInput {
   workbench: boolean | null;
 }
 
-/**
- * The run's steps, only those that will happen: a step the plan cannot know of yet (a server
- * module of a package not downloaded) is not listed rather than listed and then dropped, so the
- * column never changes shape while it runs.
- */
+/** A step not known of yet isn't listed, so the column never changes shape while it runs. */
 /** The location's 「新建空白 Agent」, as a chosen target: the run creates it. */
 export const NEW_AGENT = "+new";
 
@@ -139,11 +129,7 @@ export interface RunLogLine {
   text: string;
 }
 
-/**
- * The run's own lines and the server's, in the order they happened: a line the run wrote while
- * the server's install was under way (a cancel asked for) sits among the server's lines, not
- * before them all. On the same instant the run's own line comes first.
- */
+/** In the order they happened; on the same instant the run's own first. */
 export function mergeLog(own: readonly RunLogLine[], server: readonly RunLogLine[]): RunLogLine[] {
   const out: RunLogLine[] = [];
   let i = 0;

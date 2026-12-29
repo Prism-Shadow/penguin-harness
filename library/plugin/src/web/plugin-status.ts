@@ -1,29 +1,9 @@
 /**
- * A plugin's install status on the Plugins page, and the per-Agent facts it is read from (pure
- * decisions, unit tested).
- *
- * A plugin of Skills and hooks is installed on Agents; a server-module plugin is installed on
- * the server. So the two read their status from different places:
- *
- * - Skills / hooks / MCP servers: `update` when the server lists some Agent as behind on it
- *   (`AgentSummary.pluginUpdates` — the web never compares versions itself), `installed` when at
- *   least one Agent of the Project has it, `available` otherwise. An Agent has it when it carries
- *   every part (each Skill, the hook package when there is one, and each MCP server as an entry
- *   the plugin installed), or when the server lists its copy as behind — a copy an update
- *   completes is a copy all the same. A server waiting for a vault value or a sign-in is still
- *   installed: what it waits for is shown beside the Agent, never as "not installed".
- * - A server module: `installed` when the Project lists it and this server runs it, `restart`
- *   when it waits for a restart, `failed` when this server could not load it, `not-here` when it
- *   runs on other machines only (or the machine in view has not reported it yet), `available`
- *   when the Project does not list it. A plugin that is both follows the module — where it runs —
- *   and still counts the Agents that use its Skills.
- * - A plugin that is both, whose module does not run on the server in view, is `awaiting` while a
- *   member's request waits for the administrator and `stopped` once the administrator declined or
- *   stopped it (`moduleRequestStatus`). "pending" is not a word for either: in a module's state it
- *   already means "waiting for a restart".
- *
- * On an Agent's own plugin list, such a plugin's module gets a mark of its own while it does not
- * run there, with the action the viewer can take (`agentModuleMark`).
+ * A plugin's status, and the facts of each Agent it is read from. A plugin of Skills, hooks and MCP
+ * servers is on Agents: installed when one carries every part, or when the server lists its copy as
+ * behind. A server waiting for a key is installed all the same. A server module is on the server:
+ * installed, waiting for a restart, failed, or only elsewhere. One that is both follows its module,
+ * and says when a request waits (`awaiting`) or was declined (`stopped`).
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
@@ -35,12 +15,7 @@ import type {
 } from "@prismshadow/penguin-library-plugin/types";
 import { S } from "@prismshadow/penguin-web/internal";
 
-/**
- * What one Agent has installed, the three lists a plugin is spread over: its skills and its
- * hook packages by name → the installed copy's dated version (`YYYY.MM.DD.N`, or "" when the
- * files carry none), and its MCP servers by name → the entry (which plugin installed it, if
- * any, and what keeps it from connecting).
- */
+/** By name: the Skills and hook packages with their version, and the MCP servers. */
 export interface AgentInstalls {
   skills: ReadonlyMap<string, string>;
   workbenches?: ReadonlyMap<string, { plugin: string; version: string }>;
@@ -69,11 +44,8 @@ export type PluginStatus =
   | "available";
 
 /**
- * What a listed module plugin is on the machine in view: running; waiting for a runtime that
- * can re-assemble (`pending`); FAILED — the process tried and could not load it, for the reason
- * the server sends, which no restart would change; `disabled` — incompatible with the
- * platform or build on the selected machine;
- * `unsynced` — listed for a machine that has not reported running it; `none` — not listed.
+ * `pending` waits for a restart, FAILED would not change with one, `disabled` can't run here,
+ * `unsynced` is not reported by its machine yet, `none` is not listed.
  */
 export type ModuleState = "none" | "pending" | "active" | "failed" | "disabled" | "unsynced";
 
@@ -128,11 +100,7 @@ export function pluginComplete(plugin: PluginParts, installs: AgentInstalls | un
   );
 }
 
-/**
- * What keeps the plugin's MCP servers on one Agent from their tools: the vault keys they miss
- * (once each, in the plugin's order) and whether one needs a sign-in. Null when the Agent
- * carries none of them.
- */
+/** The keys they miss, once each, and whether one needs a sign-in; null without any. */
 export function pluginMcpState(
   plugin: PluginParts,
   installs: AgentInstalls | undefined,
@@ -153,11 +121,7 @@ export function stdioServers(plugin: Pick<PluginItem, "mcpServers">): PluginMcpS
   return plugin.mcpServers.filter((server) => server.transport === "stdio");
 }
 
-/**
- * Whether installing the plugin on an Agent asks first: it brings a stdio server the Agent does
- * not carry yet. Whoever installs — any member — confirms once per Agent, having seen the
- * command; a reinstall of what is already there does not ask again.
- */
+/** It brings a stdio server the Agent doesn't have: whoever installs has seen the command once. */
 export function installNeedsConfirm(
   plugin: PluginParts,
   installs: AgentInstalls | undefined,
@@ -181,14 +145,9 @@ export interface LibraryUsage {
 export type UsageAgent = Pick<AgentSummary, "agentId" | "pluginUpdates"> & { lastSeen?: boolean };
 
 /**
- * The Agents a plugin is on, in list order. Behind comes from the server's verdict, filtered to
- * the Agents this page's snapshot still shows a part on — the list is re-read after every install
- * action, but the snapshot moves first, so an Agent just uninstalled must not keep its update.
- *
- * Only what the snapshot knows counts: an Agent it holds nothing for (its server has not answered,
- * or could not) is neither using the plugin nor not using it, and is simply not counted. An Agent
- * on a machine out of reach counts with what that machine last answered, and is named in
- * `lastSeen` so the status can say so.
+ * Only Agents that were read count, and one is behind only while it still shows a part: the lists
+ * are read again after a write, but the page moves first. An Agent out of reach counts as last seen
+ * (`lastSeen`).
  */
 export function libraryUsage(
   plugin: PluginParts,
@@ -232,11 +191,7 @@ export function moduleStatus(state: ModuleState): PluginStatus {
   }
 }
 
-/**
- * What stands of an ask to run a plugin's server module, as a status: `awaiting` while a request
- * waits for the administrator, `stopped` once the administrator declined or stopped it — only while
- * the module does not run, since a running module is what its status says. Null otherwise.
- */
+/** Null while the module runs: then that is its status. */
 export function moduleRequestStatus(
   mod: Pick<PluginModuleStatus, "state" | "request"> | undefined,
 ): "awaiting" | "stopped" | null {
@@ -262,12 +217,8 @@ export function pluginStatus(
 }
 
 /**
- * The parts an update rewrites with something else, for one Agent: every part whose installed
- * version differs from the library's — older, or newer where the Agent edited it locally and
- * raised its own version (the reinstall overwrites both) — and every MCP server of the plugin
- * the Agent carries, which the reinstall replaces whole (an entry carries no version to
- * compare). A part the Agent does not carry is not listed: the update adds it, and there is no
- * "old" to show. Only displayed — "differs" is all it asks, never which is newer.
+ * Every part whose version differs, older or edited, and every MCP server, which is replaced whole
+ * and has no version. What the Agent lacks is not listed: there is no old one to show.
  */
 export function changedParts(
   plugin: PluginParts & Pick<PluginItem, "hookVersion">,
@@ -311,11 +262,7 @@ export interface ChangedPart {
   library: string;
 }
 
-/**
- * The mark an Agent's plugin row carries while the plugin's server module does not run on the
- * Agent's server: off, awaiting the administrator, stopped by the administrator, failed to load (or
- * runs without part of itself), or listed and waiting for a restart.
- */
+/** While the server module does not run on the Agent's server. */
 export type AgentModuleMarkKind = "off" | "awaiting" | "stopped" | "failed" | "restart";
 
 /**
@@ -339,17 +286,10 @@ export interface ModuleViewer {
 }
 
 /**
- * The mark of a plugin's server module on an Agent's row, and its action; null while the module
- * runs there (or the server says nothing about it).
- *
- * - On this server, a module that is off can be enabled at once when it is built in or the viewer
- *   is the administrator, and asked for otherwise. One awaiting the administrator, or stopped by
- *   them, offers a member nothing more — the standing ask, or the standing "no", is the
- *   administrator's to answer — and offers the administrator to enable it right there.
- * - On a machine — reached only by the administrator — this server can list a module for it only
- *   when the machine's build ships it; any other module is installed for that machine on the
- *   Plugins page, so its row offers nothing.
- * - A module that failed, or waits for a restart, is listed already: there is nothing to ask for.
+ * The mark of the server module and what can be done about it; null while it runs. On this server
+ * it can be enabled by an administrator, or by anyone when it is built in, and else asked for; what
+ * an administrator declined is theirs to answer. On a machine only a module that its build ships
+ * can be listed from here. One that failed or waits for a restart is listed already.
  */
 export function agentModuleMark(
   mod: PluginModuleStatus | undefined,
@@ -371,11 +311,7 @@ export function agentModuleMark(
   return { kind, action: mod.builtin || viewer.isAdmin ? "enable" : "request" };
 }
 
-/**
- * A library plugin's quick start: what its package.json's `penguin.quick_start` declares, else its
- * first skill invoked by name (the prompt read at click time, in the UI language); null for a
- * plugin with neither.
- */
+/** What its package declares, else its first Skill by name; null without either. */
 export function libraryQuickStart(
   plugin: Pick<PluginItem, "skills" | "quickStart">,
 ): QuickStartItem | null {

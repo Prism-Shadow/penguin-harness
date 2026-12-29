@@ -16,11 +16,7 @@ import type { InstalledMap, LibraryUsage, PluginStatus } from "./plugin-status";
 import type { UninstallStep } from "./uninstall-run";
 import type { ServerCancel, ServerOutcome } from "./use-install-run";
 
-/**
- * A write said by the surface that asked for it rather than by a toast: a failure's words go to
- * `onError`; an uninstall takes `deleteData` (the workbenches' data too) and hands its outcome to
- * `onRemoved`.
- */
+/** A write that its dialog reports, not a toast. */
 export interface QuietWrite {
   quiet: true;
   onError: (why: string) => void;
@@ -112,7 +108,7 @@ export interface PluginCardProps {
   onInstallServer?: () => Promise<ServerOutcome> | void;
   /** Whether this row's server install under way can still be cancelled; null until it says. */
   serverRun?: { cancellable: boolean } | null;
-  /** Asks the server to cancel this row's install under way (05 「中途取消」). */
+  /** Asks the server to cancel this row's install under way. */
   onCancelServer?: () => Promise<ServerCancel>;
   /**
    * Takes the package out of the server's library again (an admin's): a cancelled install's undo

@@ -57,9 +57,8 @@ export function targetLabel(t: GuideTarget, all: readonly GuideTarget[]): string
 }
 
 /**
- * The location's choices, one at a time: every Agent — one that has the plugin shown as
- * installed, one out of reach with why, neither a choice — then 「新建空白 Agent」 last. A kit
- * `RadioGroup` of `Item` rows, each row the label of its radio.
+ * Every Agent, then a new blank one. One that has the plugin, or is out of reach, says so and is no
+ * choice.
  */
 export function GuideLocationList({
   targets,

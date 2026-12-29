@@ -16,7 +16,7 @@ function MainUpdateBadgesOwner({ children }: { children: ReactNode }) {
 }
 
 /**
- * The counts on the sidebar's anchors (06 「角标」): Agents' kernel trail on its row; the system
+ * The counts on the sidebar's anchors: Agents' kernel trail on its row; the system
  * apps' trails (Plugins, Models and the Cost Center, which have no rows of their own) on the App
  * Center's row, as one count whose hint joins their sentences, and from there on each app's tile
  * (lib/system-app-notes.ts); and every trail, the software update included, on the phone's

@@ -48,12 +48,7 @@ export function packageUpdate(entry: PluginIndexEntry | undefined) {
 
 export type PackageUpdate = NonNullable<ReturnType<typeof packageUpdate>>;
 
-/**
- * Updates the downloaded package on this server; Agent copies have their own overwrite
- * confirmation. While the server can still stop the update, Cancel cancels it (05 「中途取消」):
- * the server rolls back and the old version stays; past its commit point Cancel is the plain
- * words 「正在完成…」.
- */
+/** The Agents' copies have their own question. Cancel rolls back until the server can't. */
 export function PackageUpdateDialog({
   open = true,
   onOpenChangeComplete,

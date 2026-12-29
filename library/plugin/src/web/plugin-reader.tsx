@@ -1,4 +1,7 @@
-/** A Markdown document to read in a panel: its outline and an in-page find, on the kit. */
+/**
+ * A Markdown document with an outline (none under two headings) and a find. The first Escape closes
+ * the find, the second the sheet.
+ */
 import {
   useEffect,
   useRef,

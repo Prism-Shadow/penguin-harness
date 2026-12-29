@@ -29,11 +29,7 @@ export function moduleOnThisServer(part: ModulePart): boolean {
   );
 }
 
-/**
- * The README the About section shows: a server module's from the registry route (read from the
- * package on this server, so one not here says so without asking), a library plugin's from the
- * library route of the server `machineId` names (null: this one), where a 404 means it ships none.
- */
+/** A module's from the package on this server, a library plugin's from its server; 404 is none. */
 export function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState {
   // The index lists packages of Agent content too. Once downloaded, their README is the library's,
   // though no server module was ever turned on.

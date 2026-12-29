@@ -171,11 +171,7 @@ function DetailSection({
   );
 }
 
-/**
- * The detail's content: the header (its name drawn by `heading`, the sheet's title in the sheet)
- * and the body — Overview, and Files (`files`, the browser) as a second tab for a plugin that
- * installs any. Rendered without the sheet too, so it reads the same wherever it is drawn.
- */
+/** Without the sheet, so that it reads the same wherever it is drawn. */
 export function PluginDetailSections({
   row,
   head,
@@ -466,12 +462,7 @@ interface Part {
   action?: ReactNode;
 }
 
-/**
- * What a row installs, one part each: its Skills (with their own lines; a shipped Skill has the
- * plugin's, which stands in the detail's head and isn't said again), the hook points
- * its hook package answers at, its MCP servers (with their transport) and its workbenches — a
- * workbench that opens here with its Open button.
- */
+/** Its Skills, hook points, MCP servers and workbenches, those that open here with Open. */
 function includedParts(
   row: PluginRow,
   locale: "zh" | "en",
@@ -647,11 +638,7 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
   );
 }
 
-/**
- * A description as the package wrote it, with each web address in it a link that opens in a new
- * tab — an algorithm toolkit names its paper that way. The rest stays plain text: a description
- * is not Markdown.
- */
+/** Not Markdown: only its web addresses are links. */
 function LinkedText({ text }: { text: string }) {
   return (
     <>

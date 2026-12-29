@@ -273,12 +273,7 @@ export function MarketFilterBar({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The body of a server module's confirm — an install, a removal, or a shipped module's enable or
- * disable for this Project: what it does to the server, naming the plugin (the compact confirm
- * card renders no title), then — in small, quiet type, not a warning box — what it costs the runs
- * in progress.
- */
+/** What it does to the server, and in small type what it costs the runs in progress. */
 export function ModuleApplyBody({
   mode,
   name,

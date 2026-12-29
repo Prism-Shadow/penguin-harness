@@ -35,11 +35,7 @@ import { agentInstallable, libraryQuickStart, pluginMcpState } from "./plugin-st
 
 type Glyph = ComponentType<ComponentProps<"svg">>;
 
-/**
- * A button that may carry a sentence on hover: the kit's `Tooltip` around it, and the sentence
- * as its accessible description too. A disabled one with a hint keeps the pointer, so the reason
- * it is held still shows.
- */
+/** A disabled one keeps the pointer, so that its reason still shows. */
 function HintButton({
   hint,
   ...props
@@ -54,11 +50,7 @@ function HintButton({
   );
 }
 
-/**
- * A button of the detail's header: a glyph and its word. A `hint` says what the word does not.
- * `busy` swaps the glyph for the spinner (`aria-busy`); the button still presses, since the
- * install it speaks of can be watched.
- */
+/** `busy` still presses: the install it speaks of can be watched. */
 function HeadAction({
   glyph: Icon,
   label,
@@ -144,11 +136,7 @@ export function CardDetail({
         ? S.plugins.installModel.installAgent
         : S.skills.install;
 
-  /**
-   * The workbenches of the plugin that open here, by name: each installed from this plugin on an
-   * Agent of this server (the first such Agent in the list), opening as the caller says (the
-   * market: the App Center's window). Without `onOpenApp`, none does.
-   */
+  /** The ones that open here, by name; none without `onOpenApp`. */
   const openWorkbench = new Map<string, () => void>();
   const openApp = card.onOpenApp;
   for (const workbench of openApp === undefined ? [] : (plugin?.workbenches ?? [])) {

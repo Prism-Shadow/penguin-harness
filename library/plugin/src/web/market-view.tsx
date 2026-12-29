@@ -1,14 +1,7 @@
 /**
- * The market's two sub-pages, an administrator's: where plugins install from
- * (`/plugins?view=sources`, with `machine` for another machine's) and the members' requests to run
- * a plugin's server module (`?view=requests`). Each stands in the market's place, with the way back
- * to it: the arrow, Escape, the history. The market is kept as it was meanwhile (its search, its
- * place in the list; plugins-page.tsx).
- *
- * What a sub-page holds is Settings' own part, so a source is added with the same warnings and the
- * same Save wherever it is reached from, and unsaved edits are asked about on every way out (the
- * address changes, lib/unsaved/navigation-guard.tsx). An address may name one option of the sources
- * (`#field:<group>.<name>`): the page lands on it as Settings does.
+ * An administrator's two sub-pages: where plugins install from, and members' requests to run a
+ * server module. Both are Settings' own parts, with its warnings and its Save; the market is kept
+ * as it was meanwhile. `#field:<group>.<name>` lands on one option.
  */
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";

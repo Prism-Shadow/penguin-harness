@@ -1,12 +1,6 @@
 /**
- * The Plugins page's rows, and how they are grouped and searched (pure decisions, unit tested).
- *
- * Every plugin is one row and one card, whatever it carries: a library plugin (Skills, a hook
- * package and/or MCP servers, installed per Agent), a server module (installed on the server,
- * listed per Project), or a package that is both — a library plugin `x` and the module
- * `@penguinharness/x` are one row.
- *
- * Each category is a tab of the market (plugin-market.ts), and the search box narrows the rows.
+ * The market's rows. A plugin is one row whatever it carries: a library plugin `x` and the server
+ * module `@penguinharness/x` are one.
  */
 import {
   PLUGIN_CATEGORIES,
@@ -130,10 +124,8 @@ function stateIn(
 }
 
 /**
- * The server modules of the page, as the machine in view has them: first what this Project
- * lists (each with its registry entry when an index has one), then what it could ask for — the
- * registry's entries it does not list, and what the build ships that no index knows (offered
- * without a description: the build has it, so it installs without a download).
+ * What the Project lists, then what it could ask for; one the build ships and no index knows has no
+ * description.
  */
 export function moduleParts(
   deployment: InstalledPluginsResponse | null,
@@ -179,11 +171,7 @@ export function moduleParts(
   return parts;
 }
 
-/**
- * Every row of the page: the library's plugins under the category their group gave them, and
- * the server modules under the first category of their index entry the page knows (else
- * `other`). A module whose package is a library plugin's (its `package`) joins that plugin's row.
- */
+/** A module whose package is a library plugin's joins that row. */
 export function pluginRows(
   groups: readonly PluginGroupItem[],
   modules: readonly ModulePart[],
@@ -248,12 +236,7 @@ export function pluginCategories(
 /** Words that keep their capital inside a sentence-cased label (glossary terms kept in English). */
 const KEPT_CAPITALS = new Set(["Agent", "Agents", "Project", "Projects", "PenguinHarness"]);
 
-/**
- * A category title from data in sentence case, as every label is drawn ("Office Productivity" →
- * "Office productivity"): after the first word, a capitalised word is lowered unless it is an
- * acronym or mixed case ("AI", "macOS") or a kept term ("Agent"). Text without Latin capitals
- * (Chinese) passes unchanged.
- */
+/** "Office Productivity" becomes "Office productivity"; "AI", "macOS" and "Agent" stay. */
 export function sentenceCase(title: string): string {
   let first = true;
   return title.replace(/[A-Za-z][A-Za-z'’]*/g, (word) => {

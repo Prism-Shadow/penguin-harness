@@ -1,20 +1,8 @@
 /**
- * "Fix with AI" for a workbench whose files do not load: the plugin repair's hand-off
- * (features/plugins/plugin-repair.tsx, whose words it shares) — a confirm that says what is about
- * to happen, then a new chat for the default Agent in a temporary Workspace with the repair prompt
- * in its composer, never sent on the user's behalf. The repair may change the workbench's files,
- * so reading the prompt and pressing send stays the user's step.
- *
- * The folder sits in its own Agent's Agent State, in no Workspace of the user's, and a repair must
- * not start inside one: hence the temporary Workspace. The default Agent reaches the folder all
- * the same — its system prompt names the App Data Dir and has every Agent reach another Agent's
- * Agent State directly — so the prompt names the folder by that path. A workbench on a machine is
- * repaired there: by that machine's default Agent, in that machine's temporary Workspace, where
- * the same path is the machine's own.
- *
- * It lives beside the bridge rather than with the workbenches: the bridge opens the chat page's
- * draft, and the workbenches module, which the Agent settings import, stays clear of the chat. The
- * pane that shows a load error takes the button from its caller (workbench-page-status.tsx).
+ * "Fix with AI" for a workbench whose files do not load: after a question, a new chat with the
+ * prompt in its composer, unsent. It opens in a temporary Workspace of the server the workbench
+ * lives on, with that server's default Agent, which reaches the folder by the path in the prompt.
+ * It stands beside the bridge so that the workbenches module stays clear of the chat.
  */
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -47,11 +35,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { useAiBridge, type AiChatRequest } from "./ai-bridge";
 
-/**
- * The chat a repair opens: the default Agent of the server the workbench lives on (see
- * pickDefaultAgent), that server's temporary Workspace, and the prompt. `machineLabel` is the
- * machine's alias when the page knows it. Null when that server has no Agent to hand it to.
- */
+/** Null when that server has no Agent to hand it to. */
 export function workbenchRepairRequest(
   target: FailedWorkbench,
   agents: readonly AgentSummary[],
@@ -74,16 +58,8 @@ export function workbenchRepairRequest(
 }
 
 /**
- * `repair(target)` asks first; `modal` is the question, to render once on the page; `busy` while
- * the confirmed repair reads the Agents it picks from.
- *
- * The default Agent is picked from the list of the server the workbench lives on, read when the
- * user confirms rather than taken from whatever a page read before: a machine's list is held only
- * once a page that lists Agents has asked that machine, and an empty hold is no proof that the
- * machine has no Agent. A machine's list goes through the store every page shares (it answers from
- * a fresh read, or asks the machine, joining a read in flight); this server's is the Project's,
- * read again only while it has not arrived. Only a list that came back empty says there is no
- * Agent; a read that failed says so, with its report.
+ * `repair(target)` asks first. The Agents are read as the person confirms: a machine nobody has
+ * asked yet has an empty list, which doesn't mean that it has no Agent.
  */
 export function useWorkbenchRepair(): {
   repair: (target: FailedWorkbench) => void;

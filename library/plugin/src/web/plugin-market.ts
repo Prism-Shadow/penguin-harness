@@ -1,7 +1,6 @@
 /**
- * What the plugin market reads off its curation (GET /api/plugins/market) and the page's rows
- * (pure decisions, unit tested). The curation names plugins by npm package, never by the bare
- * plugin name, since two scopes may share one.
+ * What the market reads of its curation, which names plugins by npm package: two scopes may share a
+ * name.
  */
 import type { PluginArt, PluginMarketResponse } from "@prismshadow/penguin-library-plugin/types";
 import { rowMatches, type PluginGroup, type PluginRow } from "./plugin-groups";

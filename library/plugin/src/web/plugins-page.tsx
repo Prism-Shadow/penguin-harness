@@ -1,12 +1,7 @@
 /**
- * The plugin market: every plugin one row (plugin-card.tsx) in groups by what the
- * reader can do with it (market-groups.ts), over the library's plugins, installed on Agents, and
- * the server modules a Project can ask for, installed on a server by an administrator. One tab per
- * category and the search narrow it; the tab and the open detail are in the URL, so both can be
- * linked and Back closes a detail opened here.
- *
- * What the rows are made of is use-market.ts; what each row shows and does, market-card-props.ts.
- * A visit is one stay in one Project: an answer to a write of an earlier visit is not taken.
+ * The plugin market: every plugin one row, in groups by what can be done with it. The tab and the
+ * open detail are in the address, so both can be linked and Back closes a detail. An answer to a
+ * write of an earlier visit is not taken.
  */
 import { Activity, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";

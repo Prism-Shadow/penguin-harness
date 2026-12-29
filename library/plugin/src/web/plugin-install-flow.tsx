@@ -29,11 +29,7 @@ export interface InstallFailure {
   progress: DownloadProgress | null;
 }
 
-/**
- * The plugin's icon while it installs: dimmed while the install runs, with the kit's status icon
- * on its corner — running, a warning when it failed, success when it is ready. The mark overhangs
- * the icon, so the layout around it is the same in every state.
- */
+/** The mark overhangs the icon, so nothing around it moves. */
 export function InstallIcon({
   icon,
   size,

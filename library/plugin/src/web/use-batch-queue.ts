@@ -1,10 +1,7 @@
 /**
- * The run of a batch download: machines beside each other, one package after the other on each.
- *
- * - Once confirmed, the job is locked: a change of the caller's items never replaces a running
- *   queue nor is reported as its end.
- * - A cancelled item that waits never starts; for one that runs its server is asked, which rolls
- *   the install back. What is installed stays.
+ * A batch download: machines beside each other, packages one after the other. Once confirmed, a
+ * change of the caller's items changes nothing. A cancelled one that waits never starts; for a
+ * running one its server rolls back.
  */
 import { useEffect, useInsertionEffect, useMemo, useRef, useState } from "react";
 import {
