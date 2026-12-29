@@ -441,7 +441,7 @@ function readRisingRow() {
     Element.prototype.animate = function (keyframes, timing) {
       const animation = animate.call(this, keyframes, timing);
       // The rows' glides and what makes way for them, not a mark that comes or goes in a row.
-      const moves = this.tagName === "LI" || keyframes?.[0]?.offset !== undefined;
+      const moves = this.tagName === "LI" || keyframes?.opacity?.length > 2;
       // Not before the row stands first: right after the page has come the list still settles.
       const risen = () =>
         document.querySelector('[data-testid="session-row"]')?.dataset.sessionId === rising;
