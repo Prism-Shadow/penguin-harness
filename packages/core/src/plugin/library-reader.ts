@@ -42,6 +42,7 @@ import { libraryContributions } from "./contributions.js";
 import { dirKey, fileStamp } from "./dir-stamp.js";
 import { keptReadSteps, noteUnread } from "./kept-read.js";
 import type { KeptRead } from "./kept-read.js";
+import { SharedRuns, atOnce, inSlices } from "./steps.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
 import { readPluginColorIcon, readPluginIcon } from "./icon.js";
@@ -233,29 +234,6 @@ const readRootSteps = (name: string, root: LibraryRoot): Generator<void, Library
 
 const readRoot = (name: string, root: LibraryRoot): LibraryPlugin | null =>
   atOnce(readRootSteps(name, root));
-
-/** Runs steps to their end without a pause. */
-function atOnce<T>(steps: Generator<void, T>): T {
-  for (;;) {
-    const step = steps.next();
-    if (step.done === true) return step.value;
-  }
-}
-
-/** How long steps run before the event loop turns. */
-const SLICE_MS = 3;
-
-/** Runs steps to their end a few milliseconds at a time, so what else is asked meanwhile is answered between. */
-async function inSlices<T>(steps: Generator<void, T>): Promise<T> {
-  for (;;) {
-    await new Promise((resolve) => setImmediate(resolve));
-    const until = performance.now() + SLICE_MS;
-    do {
-      const step = steps.next();
-      if (step.done === true) return step.value;
-    } while (performance.now() < until);
-  }
-}
 
 function readRootFresh(name: string, root: LibraryRoot): LibraryPlugin | null {
   let plugin: LibraryPlugin;
@@ -703,9 +681,7 @@ const packagesOf = (roots: Array<[string, LibraryRoot]>): string =>
     )
     .join("\n");
 
-/** The check under way, and the one that begins when it ends, for all who ask meanwhile. */
-let running: Promise<LibraryPlugin[]> | null = null;
-let next: Promise<LibraryPlugin[]> | null = null;
+const checks = new SharedRuns<LibraryPlugin[]>();
 
 /**
  * The library as `loadLibraryPlugins` reads it, for a request made while a page opens: the check
@@ -726,21 +702,7 @@ export function currentLibraryPlugins({ recent = false }: { recent?: boolean } =
   ) {
     return checked.plugins;
   }
-  if (running === null) return begin();
-  next ??= running.then(begin, begin);
-  return next;
-}
-
-function begin(): Promise<LibraryPlugin[]> {
-  next = null;
-  // What `check` throws is this check's answer too, and not in the way of the one after it.
-  const run = new Promise<LibraryPlugin[]>((resolve) => resolve(check()));
-  running = run;
-  const over = (): void => {
-    if (next === null) running = null;
-  };
-  run.then(over, over);
-  return run;
+  return checks.ask("", check);
 }
 
 function check(): Promise<LibraryPlugin[]> {

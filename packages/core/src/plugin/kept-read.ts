@@ -2,6 +2,9 @@
  * What was read of a package's directory, kept for as long as its files are the ones it was read
  * from. Every ask compares their stamp (./dir-stamp.ts), so an install, an update, an uninstall
  * and an edit by hand all show on the next ask; what is saved is the reading, not the check.
+ *
+ * Used for the plugin library's packages (./library-reader.ts), for what each Agent has installed
+ * (../state/installed-reads.ts) and for the MCP servers its settings name (../state/agent-state.ts).
  */
 import { stampSteps } from "./dir-stamp.js";
 
@@ -57,4 +60,21 @@ let unread = false;
 export function noteUnread(err: unknown): void {
   const { code, syscall } = (err ?? {}) as NodeJS.ErrnoException;
   if (syscall !== undefined && code !== "ENOENT" && code !== "ENOTDIR") unread = true;
+}
+
+/** The top-level directories a read takes files from, when it takes none from any. */
+export const TOP_ONLY = (): ReadonlySet<string> => NONE;
+const NONE: ReadonlySet<string> = new Set();
+
+/** How many Agents' readings of one kind stay kept: a server can hold thousands of Agents. */
+const KEPT_AGENTS = 64;
+
+/** Puts `value` last in `kept` and drops the entries used longest ago past {@link KEPT_AGENTS}. */
+export function keepLastUsed<V>(kept: Map<string, V>, key: string, value: V): void {
+  kept.delete(key);
+  kept.set(key, value);
+  for (const oldest of kept.keys()) {
+    if (kept.size <= KEPT_AGENTS) return;
+    kept.delete(oldest);
+  }
 }
