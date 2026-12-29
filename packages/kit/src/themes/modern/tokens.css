@@ -1,45 +1,15 @@
-/**
- * Frost (`modern`) — soft, roomy, quiet. A cool-neutral off-white with almost no lines: the
- * navigation column is frosted glass over one flat field beside a near-white main column,
- * grouping comes from soft grey fills rather than borders, a card's edge is a hairline that
- * barely exists, dialogs are opaque on a dimmed backdrop with large corners; pill controls,
- * regular-weight titles set large with negative tracking, a light frost on the small layers
- * that float over content and on the plugin and skill tiles, motion that springs and de-blurs,
- * and work in progress shown by nothing more than a highlight sweeping across its label.
- * References: the owner's captures of 2026-09-29 (a sidebar beside a near-white transcript, an
- * opaque About dialog, a settings dialog whose rows sit in soft-filled groups), with Codex /
- * macOS for the lineless working state and the frosted sidebar.
- *
- * Status of each group:
- * - Light is a near-neutral grey ramp with a faint cool cast: the canvas `#fafafa` (never a
- *   stark white slab), the navigation column and grouped rows `#f3f4f5`, cards white, lines a
- *   step above the fill they sit on. Dark is the same ramp inverted, set calm but not dim — the
- *   body ink about 15:1 on the canvas, the near-white kept for headings, the muted ink 8.4:1 and
- *   the subtle 6.4:1 there; on the muted fill they keep the dark floors (11.1, 6.1 and 4.6:1).
- * - The accent family derives from `--ui-accent`: hover and active are the accent shaded, the
- *   wash and the line are the accent at an alpha, so a preset sets the one value per mode.
- * - Semantic tones use Sierra's hues, tuned until every tone reads at 4.5:1 as text on its own
- *   tint and 3:1 as a mark on every surface (proposal). Chart and code colours are proposals.
- * - Fonts: MiSans (Xiaomi) in place of Sierra's commercial GT America, Latin and Chinese in one
- *   family at weights 400 and 500, with JetBrains Mono for code (`fonts.css`). Chrome and
- *   reading text share the face.
- * - Density and type are Frost's own: a 0.28rem space unit (12% above Tailwind's 0.25rem, so
- *   every `h-8` and `px-2` grows with it), a 0.9375rem body rung, roomier control padding. The
- *   size of nothing is shared with the other themes any more.
- *
- * Frost is the base every pack builds on, so its two rules sit on the bare root: `:root` with
- * the light value of every name in tokens.ts, in group order, after the gray bridge that
- * re-points Tailwind's `--color-gray-*` / `--color-white` so the app's existing palette classes
- * follow the theme, and `:root.dark` with only what dark changes. Every `<html>` has a value for
- * every name whatever its `data-theme` says. The pack's index.css serves this file in `ui-base`,
- * under every other pack's `ui-theme`: a pack's declaration wins by layer, its light value over
- * this file's dark one included, and a name a pack leaves out shows Frost's.
- *
- * Every built-in pack writes its root as `:is(:root, [data-theme-scope])`: an element with
- * `data-theme-scope`, `data-theme` and, for dark, `.dark` resolves that theme's values inside a
- * page that wears another one, which is how Settings draws a small picture of each. Only the
- * values: recipes and the kit's own names know the page's root alone.
- */
+/* Frost (`modern`): soft, roomy, quiet. A cool off-white with almost no lines: groups are soft
+   grey fills, a card's edge barely exists, dialogs are opaque on a dimmed page, controls are
+   pills, titles are large and regular, motion springs. - Dark is the light ramp inverted: the
+   body ink about 15:1 on the canvas, muted 8.4:1, subtle 6.4:1; on the muted fill 11.1, 6.1 and
+   4.6:1. - Hover, active, wash and line derive from `--ui-accent`, so a preset sets one value
+   per mode. - A tone reads at 4.5:1 as text on its own tint and 3:1 as a mark on every surface.
+   - The space unit is 0.28rem and the body 0.9375rem. The base of every pack, so its two rules
+   sit on the bare root: `:root` with every name of tokens.ts, after the gray bridge that points
+   Tailwind's `--color-gray-*` at the theme, and `:root.dark` with what dark changes. The root is
+   written `:is(:root, [data-theme-scope])` in every pack: an element with that attribute,
+   `data-theme` and, for dark, `.dark` shows that theme's values inside a page of another, as
+   Settings' pictures do. Only the values: recipes know the page's root alone. */
 :is(:root, [data-theme-scope]) {
   /* Tailwind bridge: the app's gray classes land on the cool-neutral ramp. white = the card
      surface. */
@@ -83,12 +53,9 @@
   --ui-line-emphasis: #d0d3d6;
   --ui-divider: #f0f1f2;
 
-  /* Colour — accent: the ink itself under a white label — black and white by default (user
-     decision, 2026-10-02; the forest green became the preset `forest`). The rest of the family
-     derives from it: hover and active are the accent shaded toward black (the label is white,
-     so a darker fill only gains contrast), the wash and the line are the accent at an alpha,
-     and the tint is the wash's strength mixed into the page. A preset therefore sets
-     `--ui-accent` alone; its label ink is the theme's for the mode. */
+  /* Colour, accent: the ink itself under a white label. Hover and active shade toward black, so
+     the label only gains contrast; the wash and the line are the accent at an alpha, the tint
+     the wash's strength mixed into the page. */
   --ui-accent: #232527;
   --ui-accent-hover: color-mix(in srgb, var(--ui-accent) 86%, #000000);
   --ui-accent-active: color-mix(in srgb, var(--ui-accent) 74%, #000000);
@@ -134,13 +101,9 @@
      one value on both pages */
   --ui-mark-new: #f0765a;
 
-  /* Charts: soft. A low-chroma palette in the roles (heather, ochre, dusk blue, rose, sage,
-     mauve, teal, clay), each just clearing 3:1 on the canvas so a line and a point read; the
-     bars are the same colours let through at seven tenths (a little more in dark) with no
-     outline — a first pass edged them in their own colour and the owner preferred them plain
-     — so a chart never glares. The reference curve in the muted ink, the token-kind blues
-     softened, and a soft geometry: bars a little over half their band with rounded tops, a
-     2px smooth curve, round points, a light wash under a line. */
+  /* Charts: a low-chroma palette, each hue just clearing 3:1 on the canvas; the bars let through
+     at seven tenths, without an outline, a little over half their band, with rounded tops; a 2px
+     smooth curve, round points, a light wash under a line. */
   --ui-chart-1: #8b7cc4;
   --ui-chart-2: #a8863a;
   --ui-chart-3: #6590c2;
@@ -188,12 +151,10 @@
   --ui-border-w: 1px;
   --ui-border-w-thick: 2px;
 
-  /* Elevation: Microsoft Fluent 2's ramp (DESIGN.md §Elevation), untinted. Each shadow is a
-     sharp key shadow over a soft ambient halo, in two colours that dark doubles; raised is
-     Fluent's shadow4 (a card), overlay shadow16 (a menu), drawer shadow28, modal shadow64 (a
-     dialog). `flat` is a zero shadow rather than `none`: Tailwind composes shadows into a comma
-     list, where `none` would invalidate the whole declaration. Of the glass only its line is
-     read: a layer is solid, in `--ui-overlay`. */
+  /* Elevation: Microsoft Fluent 2's ramp (DESIGN.md §Elevation), untinted: a sharp key shadow
+     over a soft ambient one, in two colours that dark doubles. `flat` is a zero shadow, as
+     `none` in Tailwind's comma list would invalidate the whole declaration. Of the glass only
+     its line is read. */
   --ui-shadow-flat: 0 0 #0000;
   --ui-shadow-raised: 0 0 2px var(--ui-shadow-ambient), 0 2px 4px var(--ui-shadow-key);
   --ui-shadow-overlay: 0 0 2px var(--ui-shadow-ambient), 0 8px 16px var(--ui-shadow-key);
@@ -211,12 +172,11 @@
      white. No wash or gradient on the field (owner, 2026-10-11). */
   --ui-shell-field: #efefef;
   --ui-shell-nav-bg: transparent;
-  /* Over the macOS sidebar material (Electron's `sidebar` vibrancy) the column stays that grey
-     whatever the desktop is, with no more than a trace of it: 238 over a black desktop and 239 over a
-     white one. This tint is Frost's alone: a pack built on it and a reader's own sidebar colour lay
-     `--ui-shell-field` itself over the material (the rules at the end of this file; the web app's
-     own-theme.ts). The muted ink is a step darker while the material is on, for 4.5:1 over a black
-     desktop when more of it is let through (Settings, the sidebar's transparency). */
+  /* Over the macOS sidebar material the column stays its grey whatever the desktop is, with a
+     trace of it: 238 over black, 239 over white. The tint is Frost's alone: a pack built on it
+     and a reader's own sidebar colour lay `--ui-shell-field` over the material (the end of this
+     file; the web app's own-theme.ts). The muted ink is a step darker meanwhile, for 4.5:1 over
+     a black desktop when more of it is let through. */
   --ui-shell-nav-vibrant: color-mix(in srgb, #f0f0f0 94%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 74%, var(--ui-fg));
   --ui-shell-main-bg: #ffffff;
@@ -345,11 +305,9 @@
   --ui-stack-3: 1.875rem;
   --ui-stack-4: 3rem;
 
-  /* Motion: Sierra's cubic-bezier(.4,0,.2,1) for state changes, held to 120–200ms. Layers enter
-     on a soft spring (a touch of overshoot, never a bounce) scaling up from 0.96 with a 6px
-     blur-in and an 8px slide from their edge, and leave quickly on the overlay-out curve;
-     streamed text de-blurs in word by word on the kit's effects.slow spring (328ms); the sidebar's width settles on a long
-     ease-out. A change of page cross-fades on the kit's effects.default spring, as in every pack. */
+  /* Motion: state changes take 120 to 200ms. Layers enter on a soft spring, from 0.96 with a 6px
+     blur and an 8px slide, and leave quickly; streamed text de-blurs word by word; the sidebar's
+     width settles on a long ease-out; a page cross-fades on effects.default. */
   --ui-dur-fast: 120ms;
   --ui-dur-base: 200ms;
   --ui-dur-slow: 320ms;
@@ -380,10 +338,9 @@
   --ui-stream-reveal: fade;
   --ui-stream-rate: 220;
 
-  /* Icons: the line set at 1.6 with round ends, a soft duotone body under each glyph that has
-     one, and a hue per glyph for the decorative icons (the `ui-icon-decor` recipe) —
-     low-to-mid chroma, all at one luminance so no hue outweighs another, each a 3:1 mark or
-     better on the navigation column, over the material too, and on every page surface. */
+  /* Icons: 1.6 lines with round ends, a soft duotone body, and a hue per glyph for the
+     decorative ones (`ui-icon-decor`), all at one luminance, each a 3:1 mark on the navigation
+     column, over the material too, and on every page surface. */
   --ui-icon-stroke: 1.6;
   --ui-icon-cap: round;
   --ui-icon-join: round;
