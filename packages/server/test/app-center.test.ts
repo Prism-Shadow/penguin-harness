@@ -698,7 +698,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
       path: `/app/${PROJECT}/${AGENT}/images`,
       tab: "main",
       build: "ready",
-      icon: { url: expect.stringContaining(iconRoute(AGENT, "images")) },
+      lucide: { name: "image", hue: "pink" },
     });
   });
 

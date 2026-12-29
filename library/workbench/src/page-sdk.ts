@@ -69,14 +69,15 @@ export function followSession(sessionId, options = {}) {
 }
 
 /**
- * Opens the app's chat model picker over this page. Resolves to { provider, modelId, label }, or
- * null when the person closes it without choosing.
+ * Opens the app's chat model picker over this page. Resolves to { provider, modelId, label, mark? }
+ * (mark: { path, color } for ModelSelect; color null is the text's own), or null when the person closes it
+ * without choosing.
  */
 export function chooseChatModel(current = null) {
   return askChatModel("choose", current);
 }
 
-/** A model's { provider, modelId, label } as the app names it (the Project default when none is given), or null. */
+/** A model's { provider, modelId, label, mark? } as the app shows it (the Project default when none is given), or null. */
 export function getChatModel(current = null) {
   return askChatModel("get", current);
 }
