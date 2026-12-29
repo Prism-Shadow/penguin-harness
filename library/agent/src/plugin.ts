@@ -1,6 +1,8 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
-import type { Clock, Log, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import { AgentConfigService } from "./agent-config-service.js";
 import { AgentConfig, Memory, Snapshots } from "./contract.js";
 import { MemoryService } from "./memory-service.js";

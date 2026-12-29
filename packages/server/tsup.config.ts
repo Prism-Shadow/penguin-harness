@@ -134,8 +134,11 @@ export default defineConfig({
     // The domain libraries are server code by another address: a hot push ships the
     // server bundle alone, so its migrations and connection module ride in it.
     "@prismshadow/penguin-library-db",
+    "@prismshadow/penguin-library-log",
     "@prismshadow/penguin-library-scope",
+    "@prismshadow/penguin-library-sys",
     "@scure/base",
+    "@prismshadow/penguin-library-principal",
     "@prismshadow/penguin-library-docs",
     "@prismshadow/penguin-library-setting",
     "@prismshadow/penguin-library-auth",

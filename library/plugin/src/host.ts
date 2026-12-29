@@ -36,6 +36,8 @@ export interface LoadedPlugin {
   replaces: ModuleDef[];
   /** The interfaces and types the package's `ifaces.json` carries; absent for a module built in code. */
   ifaces?: IfaceTable;
+  /** The `name` read from the package's `package.json`, if any. */
+  packageName?: string | null;
 }
 
 /** One host per platform generation; load order is the order the modules join the tree. */

@@ -5,7 +5,7 @@
  * `InstallRoutes`, `RemoteRoutes`, `LanguagesModule`, `LanguageRoutes`, and `StartPageModule`
  * over the host's capabilities.
  */
-import { Module } from "@prismshadow/penguin-core/kernel";
+import { Module } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import { InstallRoutes } from "./install-routes.js";
 import { LanguageRoutes } from "./languages-routes.js";

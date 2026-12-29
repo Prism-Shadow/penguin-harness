@@ -6,7 +6,13 @@
  * server.
  */
 export { AgentConfig, Memory, Snapshots, AgentLifecycle } from "./contract.js";
-export type { AgentPackage } from "./contract.js";
+export type {
+  AgentConfigView,
+  AgentCreation,
+  AgentListItem,
+  AgentPackage,
+  ModuleActor,
+} from "./contract.js";
 export type {
   AgentPaths,
   AgentPluginLibrary,
@@ -96,12 +102,8 @@ export type {
   AgentConfigResponse,
   AgentKernelUpdateResponse,
   AgentConfigUpdateRequest,
-  AgentConfigView,
-  AgentListItem,
-  AgentCreation,
   AgentDeletionInfo,
   PluginUpdateRef,
-  ModuleActor,
   Employment,
   MemoryScopeInfo,
   MemoryFolderFile,

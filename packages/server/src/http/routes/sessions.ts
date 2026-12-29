@@ -28,6 +28,7 @@ import type {
 } from "@prismshadow/penguin-library-project";
 import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
@@ -160,6 +161,8 @@ export interface SessionsRouteDeps {
   uploads: UploadStaging;
   /** Where a deletion that left files on disk is recorded. */
   errors: ErrorSink;
+  /** Wall clock used for archive marks. */
+  clock?: Clock;
 }
 import {
   assertAttachmentBudget,
@@ -178,7 +181,7 @@ import {
 import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Channels, Config } from "../../hmr/capabilities.js";
+import { Channels, Clock, Config } from "../../hmr/capabilities.js";
 
 import {
   agentDeletionsRoutes,
@@ -215,7 +218,7 @@ import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
@@ -787,6 +790,7 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         sessions: deps.sessionsRepo,
         activeRows: (p, agentId, view) => deps.sessionService.activeRows(p, agentId, view),
         notifyProjectUsers: (p, event) => deps.projectEvents.notifyProjectUsers(p, event),
+        ...(deps.clock !== undefined ? { clock: deps.clock } : {}),
       },
       projectId,
       workspaceGroup,
@@ -1029,7 +1033,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     if (archived !== undefined) {
       // Archiving clears the keep mark and unarchiving writes it: a background Session the user
       // unarchived stays in the sidebar through every later run.
-      const at = new Date().toISOString();
+      const at = (deps.clock ?? systemClock).now().toISOString();
       deps.sessionsRepo.setListing([row.sessionId], archived ? "archived" : "kept", at);
       updated = {
         ...updated,
@@ -2140,6 +2144,7 @@ export class SessionApiRoutes {
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
+  @Use() private readonly clock!: Clock;
   /** Optional for trees without the model tools group: every model then gets the chat probe. */
   @Use() private readonly toolModelBindings?: ToolModelBindings;
   @Bind("session-api.model-oauth-callback") modelOauthCallbackRoutes!: Hono<AppEnv>;
@@ -2193,6 +2198,7 @@ export class SessionApiRoutes {
       drafts: this.drafts,
       uploads,
       errors: this.errors,
+      clock: this.clock,
     };
     const modelOAuthDeps = {
       config: this.config,
@@ -2215,6 +2221,7 @@ export class SessionApiRoutes {
     this.modelOauthCallbackRoutes = modelOAuthCallbackRoutes(modelOAuthDeps);
     this.modelsRoutes = modelsRoutes({
       ...modelDeps,
+      clock: this.clock,
       penguinGoOrigin: this.config.penguinGoOrigin ?? normalizePenguinGoOrigin(undefined),
       ...(this.toolModelBindings !== undefined
         ? { toolModelBindings: this.toolModelBindings }
@@ -2301,6 +2308,7 @@ export class SessionApiRoutes {
         statusOf: (sessionId) => manager.statusOf(sessionId),
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),
+        clock: this.clock,
         machines: async (projectId) =>
           (await machines.projectApis(projectId)).map(({ machineId, alias, api }) => ({
             machineId,

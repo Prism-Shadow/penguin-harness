@@ -42,8 +42,7 @@ import {
 import { AppInitializersHostModule } from "./runtime/app-initializers.js";
 import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
-import { LiveStreamRegistry } from "@prismshadow/penguin-library-auth/live-streams";
-import { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
+import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
@@ -84,8 +83,8 @@ import {
 } from "./services/update-check-service.js";
 import { UpdateJobService, UpdateJob } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
+import { Admin, Users, UsersRepo } from "@prismshadow/penguin-library-principal";
 import { HarnessHistoryIface } from "@prismshadow/penguin-library-trace/harness-history";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
@@ -107,7 +106,8 @@ import {
   InitialProjectProvisioner,
   PasswordFactorProvider,
 } from "./auth/service.js";
-import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import { AdminService } from "./services/admin-service.js";
+import { AuthorizerService } from "@prismshadow/penguin-library-auth/authorizer";
 import {
   ScheduleSessionCreator,
   ScheduleTaskRunner,
@@ -206,15 +206,7 @@ import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
 import { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal } from "./mechanisms/workspace.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
-import {
-  Admin,
-  Auth,
-  AuthSessions,
-  Authenticator,
-  Authorizer,
-  AuthorizerService,
-  Users,
-} from "@prismshadow/penguin-library-auth";
+import { Auth, AuthSessions, Authenticator, Authorizer } from "@prismshadow/penguin-library-auth";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
@@ -612,7 +604,6 @@ export class RsiWorkbenchMigrationInitializer {
       migrateToRsiWorkbench({
         ledger: this.dataMigrations,
         root: this.paths.root,
-        now: () => new Date().toISOString(),
         log: (line) => console.log(line),
       });
   }

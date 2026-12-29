@@ -62,6 +62,7 @@ import {
   listInstalledHooks,
   listInstalledMcpServers,
   listInstalledSkills,
+  groupPlugins,
   libraryParts,
   readPackageCard,
   readPackageJson,
@@ -81,6 +82,7 @@ import type {
   PluginLibraryResponse,
   PluginReadmeResponse,
 } from "../types.js";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ModuleActor, PluginModules } from "../mechanisms.js";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -189,11 +191,15 @@ async function refusingTakenNames<T>(install: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Library listing: the files are the source of truth — read fresh on every request (small files, infrequent requests, no caching). */
-function libraryResponse(library: PluginLibrary): PluginLibraryResponse {
+/**
+ * Library listing: the files are the source of truth, checked for a change on every request
+ * (core plugin/library-reader.ts). Every conversation a browser opens asks for it, so the check
+ * must not hold up the conversation's own history.
+ */
+async function libraryResponse(library: PluginLibrary): Promise<PluginLibraryResponse> {
   return {
     penguinVersion: VERSION,
-    groups: library.groups().map((group) => ({
+    groups: groupPlugins(await library.current()).map((group) => ({
       id: group.id,
       title: group.title,
       ...(group.titleZh !== undefined ? { titleZh: group.titleZh } : {}),
@@ -205,7 +211,7 @@ function libraryResponse(library: PluginLibrary): PluginLibraryResponse {
 /** GET /api/plugins (any logged-in user; no Project check). */
 export function pluginLibraryRoutes(library: PluginLibrary): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  app.get("/", (c) => c.json(libraryResponse(library)));
+  app.get("/", async (c) => c.json(await libraryResponse(library)));
   // Everything one plugin ships, as text keyed by path, for the library detail view's file
   // browser (the listing never carries bodies or scripts).
   app.get("/:plugin/files", (c) => {
@@ -500,6 +506,7 @@ export interface PluginRoutesOptions {
   /** Overrides the resolved source list entirely; tests pass registries directly. */
   registries?: readonly PluginRegistry[];
   fetchImpl?: typeof fetch;
+  clock?: Clock;
   /** The published index as the previous App last fetched it (see PluginRegistryRoutes.park). */
   seed?: IndexSnapshot | null;
   /** Receives the published index's cache and the URL it reads, so its document can be parked with its source. */
@@ -900,6 +907,7 @@ function resolveRegistries(
       }),
       {
         mirrorsKey,
+        ...(options.clock !== undefined ? { clock: options.clock } : {}),
         // Only a snapshot the same URL and mirror policy fetched seeds this registry: a parked
         // document without its URL (v1 park) or from a changed mirror policy seeds nothing.
         seed: useSeed

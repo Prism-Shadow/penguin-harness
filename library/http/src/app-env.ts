@@ -5,14 +5,14 @@
  * belongs beside the HTTP pieces they share.
  */
 import type { AuthContext, SessionVia } from "@prismshadow/penguin-library-auth";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 
 export type AppEnv = {
   Variables: {
     user: UserRow;
     /** How the current session was established — see {@link SessionVia}. */
     sessionVia: SessionVia;
-    /** Verified identity context attached by `authMiddleware` (principal, AMR, authTime). */
+    /** Verified identity context attached by `authMiddleware` (principal and AMR). */
     authContext?: AuthContext;
   };
 };
