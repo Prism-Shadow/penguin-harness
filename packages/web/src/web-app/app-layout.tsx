@@ -490,8 +490,6 @@ function FoldingShell({
         variant="panes"
         {...(fullScreen ? { "data-sidebar": "none" } : {})}
         {...(wallpaper ? { "data-wallpaper": "" } : {})}
-        // The page takes its other width at once, and the card and the sidebar with it.
-        data-column-at-once=""
       >
         {children}
       </AppShell>
