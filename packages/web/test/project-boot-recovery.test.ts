@@ -7,6 +7,7 @@
  * - Given a read that fails, the list is `loading` until it has been missing for 2 s; then the failure
  *   is said and stands through the reads that follow, until one of them brings the list.
  * - Given a refusal (403), it is said at once and nothing is asked again.
+ * - Given the server away and back, a missing list is read at once.
  * - Given lists that are there, a later read that fails changes nothing.
  */
 import { act, createElement as h } from "react";
@@ -173,6 +174,28 @@ describe("ProjectProvider boot recovery", () => {
     expect(view().projectsFailure?.cause).toMatchObject({ status: 403 });
     await flush(60_000);
     expect(calls).toBe(1);
+  });
+
+  it("reads a missing list at once when the server is back", async () => {
+    let tell: () => void = () => undefined;
+    const onAway = vi.spyOn(apiSocket, "onAway").mockImplementation((listener) => {
+      tell = listener;
+      return () => undefined;
+    });
+    let fails = true;
+    stubFetch(({ path }) => {
+      if (path !== "/api/projects") return json({ agents: [DEFAULT_AGENT] });
+      return fails ? apiError(500, "internal") : json({ projects: [DEFAULT_PROJECT] });
+    });
+    const { view } = await mountProject();
+    await flush(12_500);
+    expect(view().projectsFailure).not.toBeNull();
+    fails = false;
+    tell();
+    await flush(0);
+    expect(view().projectsFailure).toBeNull();
+    expect(view().currentProject?.projectId).toBe(DEFAULT_PROJECT.projectId);
+    onAway.mockRestore();
   });
 
   it("keeps lists that are there when a later read fails", async () => {

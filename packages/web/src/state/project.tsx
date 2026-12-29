@@ -22,6 +22,7 @@ import * as api from "../api/endpoints";
 import { apiSocket } from "../api/socket";
 import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/project-scope";
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
+import { keepEqual } from "../lib/keep-equal";
 import { rereadWhileEmpty } from "../lib/empty-project-reread";
 import { readUntilListed } from "../lib/ask-again";
 import { S } from "../lib/strings";
@@ -224,12 +225,20 @@ function createProjectStore(initialProjectId?: string) {
         const res = await api.listAgents(projectId, null);
         if (!isLatest() || apiSocket.generation !== gen) return;
         const wanted = get().currentAgentId ?? localStorage.getItem(agentKey(projectId));
-        set({
-          agents: scoped(projectId, res.agents),
-          currentAgentId: agentOf(res.agents, wanted)?.agentId ?? null,
-          agentsLoading: false,
-          agentsFailure: null,
-        });
+        const held = get();
+        const agents = keepEqual<ProjectStoreState["agents"]>(
+          held.agents,
+          scoped(projectId, res.agents),
+        );
+        const currentAgentId = agentOf(res.agents, wanted)?.agentId ?? null;
+        // Read again after every turn, and mostly the same: any write draws the page again.
+        if (
+          agents !== held.agents ||
+          currentAgentId !== held.currentAgentId ||
+          held.agentsLoading ||
+          held.agentsFailure !== null
+        )
+          set({ agents, currentAgentId, agentsLoading: false, agentsFailure: null });
       } finally {
         if (ask === agentsAsked) agentsSettled = ask;
       }
@@ -241,7 +250,8 @@ function createProjectStore(initialProjectId?: string) {
       const named = scopedValue(get().agents, currentProjectId)?.find((a) => a.agentId === agentId);
       if (named !== undefined && !isConversationAgent(named)) return;
       if (currentProjectId) localStorage.setItem(agentKey(currentProjectId), agentId);
-      set({ currentAgentId: agentId });
+      // Every conversation names its Agent as it opens: the same one renders nothing again.
+      if (get().currentAgentId !== agentId) set({ currentAgentId: agentId });
     },
   }));
 }
