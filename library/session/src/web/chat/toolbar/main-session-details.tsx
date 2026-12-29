@@ -23,8 +23,6 @@ import {
   toneInk,
 } from "@prismshadow/penguin-web/internal";
 
-import { OutlineMenuButton } from "../conversation-outline";
-
 import { DockToggles } from "../dock-toggles";
 
 import { SessionIdRow } from "../session/main-chat-helpers";

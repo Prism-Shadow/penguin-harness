@@ -1,18 +1,8 @@
 /**
- * Conversation outline data (pure logic, unit-testable): reduces the stream items to one
- * entry per exchange — the user's question plus a truncated plain-text preview of the
- * assistant's reply — for the left quick-jump index. Also owns the outline's display
- * math: the minimum-turns gate both shapes share and the tick rail's sliding window.
- *
- * Entry boundaries: a turn opens at a user prompt (user_text / user_image) and collects
- * every assistant_text that follows until the next prompt. Consecutive user items merge
- * into one entry (a prompt's text and images arrive as separate adjacent items — they are
- * one question, not several). Machine-only texts never open an entry: handoff /
- * model-switch source blocks render as banners with no user prose, and goal rounds past 1
- * are the loop re-sending an objective whose entry (round 1) is already collecting the
- * whole run's replies. Scheduled-trigger prompts DO open one — they are real turns worth
- * jumping to, unlike in input history (which only recalls what was typed here).
- * Steering messages ride inside a running turn and neither open an entry nor end one.
+ * A conversation's exchanges: a question with the start of its answer. One begins at a prompt and
+ * takes in every reply up to the next one; a prompt's text and its images are one question. What a
+ * machine wrote begins none (a hand-off, a goal's later rounds), but a schedule's prompt does. A
+ * steer neither begins nor ends one.
  */
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { parseUserMessageBody } from "./user-message-body";
@@ -29,19 +19,12 @@ export interface OutlineEntry {
 /** Answer accumulation cap: enough for any preview length while keeping rebuilds O(entries) cheap. */
 const ANSWER_CAP = 500;
 
-/**
- * Visibility gate shared by both outline shapes (tick rail and toolbar dropdown): below
- * this many turns the whole conversation is a flick of the wheel away, and an index would
- * be chrome without navigation value.
- */
+/** With fewer turns an index is of no use. */
 export const OUTLINE_MIN_TURNS = 5;
 
 /**
- * With windowed history loading, entries built from the loaded items are only the tail of
- * the conversation: `turnOffset` (MessagesPageInfo.earlierTurns — the server counts with
- * the same entry rule buildOutline applies; the two must stay in step) is the number of
- * turns that exist before them. These two helpers are the ONLY places that combine the
- * offset with loaded-entry indices, so numbering can never drift between the shapes.
+ * `turnOffset` is the number of turns before the loaded part, which the server counts by the same
+ * rule. Only these two helpers add it.
  */
 
 /** Global 1-based turn number of loaded entry `index` (its position in the loaded entries array). */
@@ -49,7 +32,7 @@ export function globalTurnNumber(turnOffset: number, index: number): number {
   return turnOffset + index + 1;
 }
 
-/** Whether the outline earns its place: the gate counts the WHOLE conversation — unloaded earlier turns included — never just the loaded window. */
+/** Counted over the whole conversation, and not only over what is loaded. */
 export function outlineVisible(turnOffset: number, loadedCount: number): boolean {
   return turnOffset + loadedCount >= OUTLINE_MIN_TURNS;
 }
@@ -59,13 +42,8 @@ export const OUTLINE_WINDOW_BEFORE = 20;
 export const OUTLINE_WINDOW_AFTER = 20;
 
 /**
- * The slice of entries the tick rail renders: a sliding window of at most
- * `before + 1 + after` ticks kept centered on the active entry, shifted — never shrunk —
- * at the edges (at the bottom of a long conversation the window is simply the last
- * `before + 1 + after` turns). No active entry yet (null / -1) parks the window at the
- * END, where a conversation opens and where new turns appear. Bounds are indices into the
- * full entries array (`end` exclusive): callers slice with them and must keep labeling
- * ticks by GLOBAL index — the window moves which ticks exist, never what they are.
+ * The ticks the rail draws: a window around the active entry, moved and never made smaller at the
+ * ends. With none active it stands at the end. `end` is exclusive.
  */
 export function windowOutline(
   entryCount: number,
@@ -97,12 +75,7 @@ export function railTickPitch(height: number, count: number): number {
   );
 }
 
-/**
- * Height-adaptive window half-width: at most OUTLINE_WINDOW_BEFORE/AFTER, shrunk until
- * the whole window fits the measured rail at minimum pitch. A short rail (small window,
- * split screen) thus shows fewer turns instead of letting the tick stack spill over the
- * toolbar and composer. One symmetric value, since the default half-widths are equal.
- */
+/** How many ticks to each side fit the rail's height, at the smallest pitch. */
 export function railWindowHalf(height: number): number {
   const fits = Math.floor((height - RAIL_STACK_ALLOWANCE) / TICK_PITCH_MIN);
   return Math.min(OUTLINE_WINDOW_BEFORE, Math.max(0, Math.floor((fits - 1) / 2)));
@@ -117,10 +90,8 @@ export function buildOutline(items: readonly ChatItem[]): OutlineEntry[] {
       let body = "";
       if (item.kind === "user_text") {
         const parsed = parseUserMessageBody(item.text);
-        // A banner-only or harness-injected item (a goal round, a hook continue) is not a
-        // question, but it still separates user runs: a real prompt right after it must
-        // open its own entry, not merge across the banner. An idle-launched completion
-        // notice shares the harness stamp yet keeps its turn (its report is the title).
+        // It is no question, but it parts two of them: a prompt after it begins its own. The notice
+        // of a background task keeps its turn.
         if (!parsed || (item.sender === "harness" && !parsed.backgroundDone)) {
           lastWasUser = false;
           continue;
@@ -152,12 +123,7 @@ export function buildOutline(items: readonly ChatItem[]): OutlineEntry[] {
   return out;
 }
 
-/**
- * Renders markdown-ish text down to a single truncated plain line for the entry previews:
- * fence lines drop (their code stays), images/links keep their label, block markers
- * (headings, quotes, list bullets) and emphasis characters strip, whitespace collapses.
- * Deliberately lossy — this feeds a one-line preview, not a renderer.
- */
+/** Markdown as one short plain line, for a preview. */
 export function previewText(md: string, max: number): string {
   let text = md
     .replace(/```[^\n]*/g, "")

@@ -90,14 +90,13 @@ export function renderMainChatToolbar(scope: MainChatView) {
           {/* Conversation index fallback: exactly when the gutter tick rail can't show
               (phones without a hover pointer; a desktop window whose gutter a docked panel
               ate) the index moves up here as a dropdown — navigation stays reachable. */}
-          {!railFit.shown && (
-            <OutlineMenuButton
-              entries={outline}
-              turnOffset={stream.outlineOffset}
-              scrollRef={streamScrollRef}
-              running={stream.taskState !== "idle"}
-            />
-          )}
+          <OutlineMenuButton
+            fit={railFit}
+            entries={outline}
+            turnOffset={stream.outlineOffset}
+            scrollRef={streamScrollRef}
+            running={stream.taskState !== "idle"}
+          />
 
           {/* Details entry, at the toolbar's far right — the stats ARE the trigger: wide
               viewports show the live chips (Token / cost / elapsed, plus the running-services
