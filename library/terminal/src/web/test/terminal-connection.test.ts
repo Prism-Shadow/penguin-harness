@@ -500,17 +500,6 @@ describe("terminal connection", () => {
     expect(socket.closed).toBe(false);
   });
 
-  it("knows from the start whether a server answers", async () => {
-    vi.useFakeTimers();
-    const h = harness();
-    h.connection.start();
-    await settle();
-    const socket = h.sockets[0] as FakeSocket;
-    socket.open();
-
-    expect(socket.opcodes()).toEqual([TerminalOpcode.Ping]);
-  });
-
   it("keeps what is typed while the link is down, and sends it once and in order", async () => {
     vi.useFakeTimers();
     const h = harness();

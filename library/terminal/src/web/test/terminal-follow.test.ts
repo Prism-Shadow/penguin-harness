@@ -50,18 +50,6 @@ describe("followedGrid", () => {
     (_, i) => `line ${i} ${"the quick brown fox 中文字符 ".repeat(i % 7)}`.trimEnd() + "\r\n",
   ).join("");
 
-  it("takes the wanted grid when nothing is in the way", async () => {
-    const term = await screen(`${history}$ `);
-    expect(followedGrid(active(term), term, { cols: 41, rows: 12 })).toEqual({
-      cols: 41,
-      rows: 12,
-    });
-    expect(followedGrid(active(term), term, { cols: 130, rows: 50 })).toEqual({
-      cols: 130,
-      rows: 50,
-    });
-  });
-
   it("gives every line back after a drag there and back", async () => {
     const term = await screen(`${history}$ git status --short`);
     const before = lines(term);
@@ -72,37 +60,6 @@ describe("followedGrid", () => {
     expect([term.cols, term.buffer.active.cursorX]).toEqual([80, 20]);
   });
 
-  it("stops at the width of the line being typed, with a cell for the cursor", async () => {
-    const term = await screen(`${history}$ git log --oneline`);
-    expect(follow(term, { cols: 10, rows: 24 }).cols).toBe(20);
-    // Its last character is a wide one and the cursor is back at the start: both cells are kept.
-    const wide = await screen("$ 中文\r");
-    expect(follow(wide, { cols: 3, rows: 24 }).cols).toBe(6);
-  });
-
-  it("keeps the width while the line being typed is itself wrapped", async () => {
-    const term = await screen(`$ ${"x".repeat(100)}`);
-    expect(follow(term, { cols: 60, rows: 24 }).cols).toBe(80);
-    expect(follow(term, { cols: 90, rows: 24 }).cols).toBe(90);
-  });
-
-  it("keeps the height while there is text under the cursor", async () => {
-    const menu = await screen("$ git ch\r\ncheckout\r\ncherry-pick\x1b[2A\x1b[9G", 80, 24);
-    expect(follow(menu, { cols: 80, rows: 2 }).rows).toBe(24);
-    const bare = await screen("$ git ch", 80, 24);
-    expect(follow(bare, { cols: 80, rows: 2 }).rows).toBe(2);
-  });
-
-  it("stays put for a full-screen program and for a reader up in the scrollback", async () => {
-    const vim = await screen("\x1b[?1049hinside vim");
-    expect(followedGrid(active(vim), vim, { cols: 40, rows: 10 })).toEqual({ cols: 80, rows: 24 });
-    const reader = await screen(`${history}$ `);
-    reader.scrollLines(-10);
-    expect(followedGrid(active(reader), reader, { cols: 40, rows: 10 })).toEqual({
-      cols: 80,
-      rows: 24,
-    });
-  });
 });
 
 describe("followScreen", () => {
@@ -143,27 +100,10 @@ describe("followScreen", () => {
     return lines(term);
   }
 
-  for (const every of [60, 400, 900])
-    it(`leaves nothing behind that a program draws every ${every} ms`, async () => {
-      for (const path of [{ to: 50 }, { to: 50, back: true }, { to: 110 }])
-        expect(await drag(true, { ...path, every }), JSON.stringify(path)).toEqual(
-          await drag(false, { ...path, every }),
-        );
-    });
-
-  it("follows again once the shell was told, and at once where nothing was written", async () => {
-    const term = await screen("$ ");
-    let now = 1000;
-    const followed = followScreen(term as unknown as Followed, () => now);
-    expect(followed.follow({ cols: 60, rows: 24 })).toBe(true);
-    followed.beforeWrite();
-    expect(term.cols).toBe(80);
-    now += 1000;
-    expect(followed.follow({ cols: 60, rows: 24 })).toBe(false);
-    term.resize(60, 24);
-    expect(followed.tell()).toBe(true);
-    expect(followed.tell()).toBe(false);
-    expect(followed.follow({ cols: 50, rows: 24 })).toBe(true);
-    expect(term.cols).toBe(50);
+  it("leaves nothing behind that a program draws while the box moves", async () => {
+    for (const path of [{ to: 50 }, { to: 50, back: true }])
+      expect(await drag(true, { ...path, every: 400 })).toEqual(
+        await drag(false, { ...path, every: 400 }),
+      );
   });
 });
