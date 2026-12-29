@@ -13,7 +13,6 @@
  * version rather than with this build. Swap semantics for anything the platform holds that
  * is not parked is a HARD STOP: approvals deny, runs abort, the scheduler dies with its App.
  */
-import type { Access } from "@prismshadow/penguin-library-project";
 import { createHash } from "node:crypto";
 import zlib from "node:zlib";
 import fs from "node:fs";
@@ -93,7 +92,6 @@ import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-s
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id";
 import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
-import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
@@ -174,7 +172,6 @@ import { MachinesService } from "./machines/service.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { Auth } from "@prismshadow/penguin-library-auth";
 
 /**
  * What the runtime process holds after boot: the capabilities it owns for the process
@@ -509,8 +506,6 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const errors = current(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
   const log = platformLog(boot.hmr);
   const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
-  const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
-  const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
   const http = current(() => {
     const surface = lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
     if (surface === null) throw new Error("no Http surface on HttpCoreModule or ApiModule");
@@ -522,30 +517,12 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       ? surface.ownOrigin(path)
       : legacyOwnOrigin(path);
   };
-  const deps = {
-    config: boot.config,
-    desktop: boot.desktop,
-    shellFrames: boot.shellFrames,
-    get authService() {
-      return authService();
-    },
-    hmr: boot.hmr,
-    control: boot.control,
-    channels: boot.channels,
-  };
   const app = new Hono<AppEnv>();
 
-  // Error recording is layered in a lambda wrapping onError: handleError stays a
-  // pure function with unchanged behavior (HttpError is mapped as-is, unknown
-  // exceptions are logged with a stack trace and collapsed to 500), and recording
-  // to the DB is just a side-effect layered on top.
+  // Outer shell errors run before platform auth and routing (no user or :projectId route param),
+  // so they always record unattributed; HttpModule owns Project-attributed error recording.
   app.onError((err, c) => {
-    const projectId = attributedProjectId(c, { access: access() });
-    errors().record({
-      source: "http",
-      err,
-      ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-    });
+    errors().record({ source: "http", err });
     return handleError(err, c);
   });
   app.notFound((c) => c.json(errorBody("not_found", "Endpoint does not exist."), 404));
@@ -582,7 +559,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // use that origin rather than the loopback counterpart, so 127.0.0.1 is an ordinary App
   // access point and must not be locked down — deployments enforce the equivalent at the
   // reverse proxy (route only /preview/* to the App on the preview origin).
-  const previewRoles = deps.config.previewOrigin ? null : loopbackHostRoles(deps.config.host);
+  const previewRoles = boot.config.previewOrigin ? null : loopbackHostRoles(boot.config.host);
   if (previewRoles) {
     app.use("*", async (c, next) => {
       const host = hostOnly(requestAuthority(c.req.url, c.req.header("host"))).toLowerCase();
@@ -645,15 +622,15 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // The route groups that judge their callers' origin themselves are the current generation's
   // to name (`origin: "own"`, Http.ownOrigin); one pushed before it could name them has the
   // pairing route exempted by its path, as before (hmr/legacy-browser.ts).
-  app.use("/api/*", sameOriginWrites(originRule(deps.config), ownOrigin));
-  app.use("/api/*", jsonOnlyWrites(originRule(deps.config)));
+  app.use("/api/*", sameOriginWrites(originRule(boot.config), ownOrigin));
+  app.use("/api/*", jsonOnlyWrites(originRule(boot.config)));
 
   // THE seam: every route is one the platform may take over by push — the upgrade channel
   // included, which the platform declares and contributes like any other group
   // (hmr/routes.ts; a generation without it is refused before commit, see packages/hmr's
   // admitsUpgradeRoute). Declining costs one property read and lands on the layer's own
   // tail below, which is what a platform without an `http` handler does.
-  app.use("*", platformHttpSeam(deps.control));
+  app.use("*", platformHttpSeam(boot.control));
 
   // Every route but /api/hmr is the platform's, served through the seam above. What follows
   // is the layer's own tail: static hosting and the SPA fallback.
@@ -670,11 +647,11 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   registerStaticRoutes(
     app,
     async () => {
-      await deps.hmr.ensure();
-      return deps.hmr.resolveWebSource() ?? { kind: "dir", dir: deps.config.webDist };
+      await boot.hmr.ensure();
+      return boot.hmr.resolveWebSource() ?? { kind: "dir", dir: boot.config.webDist };
     },
-    () => pluginHostFrom(deps.hmr.resources),
-    path.join(deps.config.root, ".cache", "plugin-web"),
+    () => pluginHostFrom(boot.hmr.resources),
+    path.join(boot.config.root, ".cache", "plugin-web"),
   );
 
   return app;
