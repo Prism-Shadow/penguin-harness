@@ -10,11 +10,13 @@
  * or shows them nothing.
  *
  * The other test is about a turn too heavy for the first read: that begins in the middle of it, and
- * who scrolls up before its beginning is there, or in the very moment it joins, keeps their line.
+ * who scrolls up before its beginning is there, or in the very moment it joins, keeps their line;
+ * so does who folds the sidebar meanwhile and unfolds it afterwards.
  *
  * START_TOPS (env, comma separated) overrides the starting offsets; default "0,150,0,150".
  */
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -289,4 +291,41 @@ test("a wheel in the moment the beginning joins moves the reader by the wheel", 
     .locator('[data-find-region="conversation"]')
     .evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
   expect(Math.abs(fromEnd - 40), "beside the wheel's 40 px").toBeLessThanOrEqual(2);
+});
+
+test("a fold while the beginning is under way leaves the reader at their line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 860 });
+  const sessionId = await heavyTurn(page);
+  let release = () => {};
+  const held = new Promise((resolve) => (release = resolve));
+  const wire = await watchSocket(page);
+  wire.answerLate(
+    ({ path }) => /\/history\?.*before=/.test(path),
+    () => held,
+  );
+  await page.goto(`${BASE}/chat/${sessionId}`);
+  const view = page.locator('[data-find-region="conversation"]');
+  await expect(view.locator("[data-slot=markdown] p").last()).toBeVisible();
+  await page.waitForTimeout(1000);
+  await view.hover();
+  await page.mouse.wheel(0, -40);
+  await page.waitForTimeout(700);
+  const at = () =>
+    view.evaluate((el) => {
+      const foot = el.getBoundingClientRect().bottom;
+      const seen = [...el.querySelectorAll("[data-slot=markdown] p")];
+      window.__line ??= seen.findLast((p) => p.getBoundingClientRect().bottom < foot - 200);
+      return { top: window.__line.getBoundingClientRect().top, height: el.scrollHeight };
+    });
+  const before = await at();
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.waitForTimeout(1000);
+  release();
+  await expect.poll(async () => (await at()).height).toBeGreaterThan(before.height * 1.5);
+  await page.waitForTimeout(500);
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.waitForTimeout(1500);
+  expect(Math.abs((await at()).top - before.top), "the line moved").toBeLessThanOrEqual(2);
 });

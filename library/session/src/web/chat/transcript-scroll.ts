@@ -475,6 +475,8 @@ export class TranscriptScroll {
       } else {
         el.scrollTop += movedSince(el, before);
         this.evenOutRef.current?.();
+        // A line held from a fold on is still held: it was not the reader who moved the view.
+        if (this.line !== null) this.line.put = el.scrollTop;
         this.follow.placed(metricsOf(el));
       }
       this.lastTop = el.scrollTop;
