@@ -10,8 +10,9 @@
  * failed can be retried; one that lost its connection is first retried by itself, a few times
  * (upload-retry.ts). A message names a ready item by its upload id; an item whose upload
  * lives on another server than the message's target (a draft moved to another machine, a
- * hand-off), or whose server has no staging at all, goes inline as a data URL instead. An audio
- * clip, which the model hears, always goes inline: it is ready as soon as it is picked.
+ * hand-off), or whose server has no staging at all, goes inline as a data URL instead. One that
+ * waited until the server is about to drop it is uploaded again (`renew`). An audio clip, which the
+ * model hears, always goes inline: it is ready as soon as it is picked.
  *
  * It is a plain object outside React, with a subscribe/snapshot pair for useSyncExternalStore,
  * because its work outlives a render: a parked draft (draft-uploads.ts) keeps its tray, and an
@@ -29,7 +30,7 @@ import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
 import type { ImageQuality } from "./image-plan";
 import { UnreadableImage } from "./image-process";
 import { prepareImage, type PreparedImage } from "./prepare-image";
-import { StageError, stageUpload, unstage, type UploadKind } from "./stage-upload";
+import { StageError, unstage, uploadQueue, type UploadKind } from "./stage-upload";
 import { UPLOAD_ATTEMPTS, waitToRetry } from "./upload-retry";
 
 export type TrayItemState = "processing" | "uploading" | "ready" | "error";
@@ -55,8 +56,8 @@ interface TrayItemBase {
   readonly blob: Blob | null;
   /** Content restored from a recalled message: a `data:` (or, for an image, http(s)) URL. */
   readonly url: string | null;
-  /** Where the bytes are staged, once they are. */
-  readonly upload: { server: string | null; uploadId: string } | null;
+  /** Where the bytes are staged, once they are, and since when. */
+  readonly upload: { server: string | null; uploadId: string; at: number } | null;
   /** The server the item was added for: where it uploads, and retries. */
   readonly server: string | null;
 }
@@ -156,9 +157,9 @@ function readDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-const BROWSER_PORTS: TrayPorts = {
+const browserPorts = (): TrayPorts => ({
   prepare: prepareImage,
-  stage: stageUpload,
+  stage: uploadQueue(),
   unstage,
   objectUrl: (blob) => URL.createObjectURL(blob),
   revoke: (url) => {
@@ -166,7 +167,7 @@ const BROWSER_PORTS: TrayPorts = {
   },
   readDataUrl,
   waitToRetry,
-};
+});
 
 /** Approximate decoded size of a base64 data URL (a restored file's tile; display only). */
 function dataUrlBytes(dataUrl: string): number {
@@ -183,6 +184,9 @@ function dataUrlType(dataUrl: string): string {
 /** Unique beyond this page: a kept item (kept-files.ts) comes back under its id. */
 const nextId = () => `att-${randomHex(16)}`;
 
+/** An hour less than the server keeps an unused upload for (STAGED_UPLOAD_TTL_MS in upload-staging.ts). */
+export const UPLOAD_KEPT_MS = 23 * 60 * 60 * 1000;
+
 /** Progress is drawn in whole steps: a repaint per percent of a fast upload is wasted work. */
 const PROGRESS_STEP = 0.05;
 
@@ -197,7 +201,7 @@ export class AttachmentTray {
   /** What has left with a message: read back later (`bringBack`), it stays away. */
   readonly #sent = new Set<string>();
 
-  constructor(private readonly ports: TrayPorts = BROWSER_PORTS) {}
+  constructor(private readonly ports: TrayPorts = browserPorts()) {}
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -458,7 +462,7 @@ export class AttachmentTray {
           state: "error",
           error: { reason: "lost" },
         });
-      } else if (clip) {
+      } else if (kind === "audio" || clip) {
         audio.push(this.#clip({ id, name, size, type }, blob, url));
       } else if (kind === "file") {
         const state = upload || blob === null ? "ready" : "uploading";
@@ -537,6 +541,16 @@ export class AttachmentTray {
     if (!item || item.state !== "error" || item.blob === null) return;
     this.#patch(id, { state: "uploading", progress: 0, error: null });
     void this.#upload(id);
+  }
+
+  /** Uploads again what waited so long that the server drops it, or has: it is `busy` until then. */
+  renew(): void {
+    for (const { id, blob, upload } of this.#all()) {
+      if (!blob || !upload || Date.now() - upload.at < UPLOAD_KEPT_MS) continue;
+      this.ports.unstage(upload.uploadId, upload.server);
+      this.#patch(id, { state: "uploading", progress: 0, upload: null });
+      void this.#upload(id);
+    }
   }
 
   #release(item: TrayItem, unstageIt: boolean): void {
@@ -644,7 +658,7 @@ export class AttachmentTray {
       this.#patch(id, {
         state: "ready",
         progress: 1,
-        upload: { server: item.server, uploadId },
+        upload: { server: item.server, uploadId, at: Date.now() },
       });
       return "settled";
     } catch (err) {

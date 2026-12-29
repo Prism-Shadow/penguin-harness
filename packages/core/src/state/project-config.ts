@@ -713,12 +713,15 @@ export function reportUnknownBlockKeys(
   );
 }
 
-/** Says in the log that a Project's approval mode could not be read, and what stands in for it. */
-export function reportUnreadApprovalMode(file: string, unread: string | undefined): void {
+/** Says in the log that a Project's `[default_chat]` holds no approval mode anyone can read, and what stands in for it. */
+export function reportUnreadApprovalMode(file: string, block: unknown): void {
+  const { unread } = readChatApprovalMode(block);
   if (unread === undefined) return;
   reportUnreadSetting(
     file,
-    `${unread} names no approval mode (${CHAT_APPROVAL_MODES.join(", ")}); new Sessions start on always-ask.`,
+    isTable(block)
+      ? `${unread} is none of ${CHAT_APPROVAL_MODES.join(", ")}; always-ask is used instead.`
+      : `${unread} is not a [default_chat] table, so nothing is read from it; always-ask is used until approval_mode is set in one.`,
   );
 }
 
@@ -736,7 +739,7 @@ function parseDefaultChat(file: string, value: unknown): ProjectChatDefaults | u
   if (typeof t.agent_id === "string" && t.agent_id !== "") out.agent_id = t.agent_id;
   if (typeof t.workspace === "string" && t.workspace !== "") out.workspace = t.workspace;
   const approval = readChatApprovalMode(value);
-  reportUnreadApprovalMode(file, approval.unread);
+  reportUnreadApprovalMode(file, value);
   reportUnknownBlockKeys(file, "default_chat", unknownBlockKeys("default_chat", value));
   if (approval.mode !== undefined) out.approval_mode = approval.mode;
   if (
@@ -796,7 +799,7 @@ export function readCommandPolicy(value: unknown): {
     const noPattern: string[] = [];
     for (const [index, entry] of value.rules.entries()) {
       const r = isTable(entry) ? entry : {};
-      const name = typeof r.name === "string" && r.name !== "" ? r.name : `rule ${index + 1}`;
+      const name = storedRuleName(entry, index);
       if (typeof r.pattern !== "string" || r.pattern === "") {
         noPattern.push(name);
         continue;
@@ -817,6 +820,42 @@ export function readCommandPolicy(value: unknown): {
     unread.rules = settingAsWritten("rules", value.rules);
   }
   return { ...(Object.keys(out).length > 0 ? { policy: out } : {}), unread };
+}
+
+/** The name a stored rule goes by: its own, or its place in the list. */
+function storedRuleName(rule: unknown, index: number): string {
+  return isTable(rule) && typeof rule.name === "string" && rule.name !== ""
+    ? rule.name
+    : `rule ${index + 1}`;
+}
+
+/** A rule that has something to match. */
+function hasPattern(rule: unknown): boolean {
+  return isTable(rule) && typeof rule.pattern === "string" && rule.pattern !== "";
+}
+
+/**
+ * The rule list to store in place of a block's: `rules`, and with them every stored rule without a
+ * pattern, as the file holds it and under its number in the list. Whoever writes the list never
+ * had such a rule to give back (readCommandPolicy leaves it out), and a person wrote it for their
+ * safety, so a write must not delete it. It goes once `rules` brings in a rule of its name: one the
+ * block did not hold with a pattern yet, since that one is in every list written back.
+ */
+export function withRulesLackingPattern(
+  stored: unknown,
+  rules: readonly { name: string }[],
+): unknown[] {
+  const out: unknown[] = [...rules];
+  const held: unknown[] = isTable(stored) && Array.isArray(stored.rules) ? stored.rules : [];
+  const broughtIn = new Set<unknown>(rules.map((r) => r.name));
+  for (const [index, entry] of held.entries()) {
+    if (hasPattern(entry)) broughtIn.delete(storedRuleName(entry, index));
+  }
+  for (const [index, entry] of held.entries()) {
+    if (hasPattern(entry) || (isTable(entry) && broughtIn.has(entry.name))) continue;
+    out.splice(Math.min(index, out.length), 0, entry);
+  }
+  return out;
 }
 
 /** The block for enforcement, with what could not be read said in the log. */

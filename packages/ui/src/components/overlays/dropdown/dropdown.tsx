@@ -35,13 +35,13 @@
  * scroller in the document, most of which move nothing (see scrollMovesAnchor).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import type {
   CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
   ReactNode,
   RefObject,
 } from "react";
+import { bodyPortal } from "../body-portal/body-portal";
 import {
   FOCUSABLE_SELECTOR,
   isTopEscLayer,
@@ -340,7 +340,7 @@ export function Dropdown({
       {button}
       {open &&
         (portal ? (
-          createPortal(
+          bodyPortal(
             <div
               ref={panelRef}
               onKeyDown={onPanelKeyDown}
@@ -364,7 +364,6 @@ export function Dropdown({
             >
               {children}
             </div>,
-            document.body,
           )
         ) : (
           <div

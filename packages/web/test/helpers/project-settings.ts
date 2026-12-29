@@ -2,14 +2,17 @@
  * A server behind the package's fetch fake ({@link stubFetch}) for the Project dialogs' suites:
  * the signed-in admin, one Project the admin owns, and the Project's settings the dialog reads
  * — its name, its members, its chat defaults and models, and its command policy, which a PUT
- * replaces and echoes the way the real route does. A test can start the policy from rules of
- * its own, say what in the file could not be read (`stored`), refuse the next policy PUT, or keep
- * writes in flight with {@link ProjectSettingsServer.hold}.
+ * replaces and echoes the way the real route does (rules without a pattern stay named, and a list
+ * made from an older policy is refused). A test can start the policy from rules of its own, say
+ * what in the stored file could not be read (`stored`), change it behind the page's back
+ * ({@link ProjectSettingsServer.changePolicy}), refuse the next policy PUT, or keep writes in
+ * flight with {@link ProjectSettingsServer.hold}.
  */
 import type {
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
+  ModelsResponse,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./admin-settings";
@@ -33,8 +36,10 @@ export interface ProjectSettingsServer {
   fetch: FakeFetch;
   /** The policy the server holds now. */
   policy(): CommandPolicyDto;
-  /** The bodies of every policy PUT, oldest first. */
+  /** The bodies of every policy PUT, oldest first, without the revision the server checks. */
   policyPuts(): unknown[];
+  /** Changes the stored policy the way another page or an edit of the file does. */
+  changePolicy(next: Partial<CommandPolicyDto>): void;
   /** The bodies of every new-chat defaults PUT, oldest first. */
   defaultsPuts(): unknown[];
   /** The next policy PUT answers this error (a converged 500 unless given) instead of storing. */
@@ -50,6 +55,7 @@ export function projectSettingsServer(
     unreadPolicy?: CommandPolicyDto["unread"];
     unknownPolicyKeys?: string[];
     chatDefaults?: ChatDefaultsDto;
+    models?: ModelsResponse;
     /** The factory rules the server names; the one factory rule here by default. */
     defaultRules?: CommandPolicyRuleDto[];
   } = {},
@@ -58,12 +64,16 @@ export function projectSettingsServer(
     enabled: true,
     rules,
     defaultRules: stored.defaultRules ?? [FACTORY_RULE],
+    revision: "1",
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
     ...(stored.unknownPolicyKeys !== undefined ? { unknownKeys: stored.unknownPolicyKeys } : {}),
   };
   let chatDefaults = stored.chatDefaults ?? {};
   let project = PROJECT;
   const defaultsPuts: unknown[] = [];
+  const store = (next: Partial<CommandPolicyDto>) => {
+    policy = { ...policy, ...next, revision: String(Number(policy.revision) + 1) };
+  };
   const converged = () => apiError(500, "internal", "refused by the test");
   let refusal: (() => Response) | null = null;
   let held: Array<() => void> | null = null;
@@ -90,7 +100,7 @@ export function projectSettingsServer(
       return json(chatDefaults);
     }
     if (req.path === "/api/projects/p1/models") {
-      return json({ providers: {}, models: [] });
+      return json(stored.models ?? { providers: {}, models: [] });
     }
     if (req.path === "/api/projects/p1/models/default" && req.method === "PUT") {
       return json({ defaultModel: req.body });
@@ -99,15 +109,26 @@ export function projectSettingsServer(
       return json(policy);
     }
     if (req.path === "/api/projects/p1/command-policy" && req.method === "PUT") {
-      puts.push(req.body);
+      const { revision, ...body } = req.body as {
+        enabled: boolean;
+        rules: CommandPolicyRuleDto[];
+        revision?: string;
+      };
+      puts.push(body);
       if (refusal !== null) {
         const answer = refusal;
         refusal = null;
         return answer();
       }
-      const body = req.body as { enabled: boolean; rules: CommandPolicyRuleDto[] };
-      const { unread: _replaced, unknownKeys: _dropped, ...kept } = policy;
-      policy = { ...kept, enabled: body.enabled, rules: body.rules };
+      if (revision !== undefined && revision !== policy.revision) {
+        return apiError(409, "command_policy_changed", "changed since");
+      }
+      const { unread, unknownKeys: _dropped, ...kept } = policy;
+      policy = kept;
+      store({
+        ...body,
+        ...(unread?.noPattern !== undefined ? { unread: { noPattern: unread.noPattern } } : {}),
+      });
       return json(policy);
     }
     return apiError(404, "not_found");
@@ -116,6 +137,7 @@ export function projectSettingsServer(
     fetch,
     policy: () => policy,
     policyPuts: () => puts,
+    changePolicy: store,
     defaultsPuts: () => defaultsPuts,
     refuseNextPolicy: (answer = converged) => {
       refusal = answer;

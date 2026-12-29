@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `web`
-- **PR:** [#2339](https://github.com/Prism-Shadow/penguin-harness/pull/2339)
+- **PR:** [#2518](https://github.com/Prism-Shadow/penguin-harness/pull/2518), [#2339](https://github.com/Prism-Shadow/penguin-harness/pull/2339)
 
 [中文版](2026-12-22-send-goes-to-your-message.zh.md)
 

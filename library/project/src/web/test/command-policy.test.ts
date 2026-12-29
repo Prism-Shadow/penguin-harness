@@ -6,7 +6,12 @@
  *   Save sends the list in its order, every rule as it was but for the edit.
  * - Given a new rule, it asks unless Deny was chosen; editing a refusal keeps it refusing.
  * - Given a refused write, the switch goes back and the rule it was refused over says why.
- * - Given a rule the server can't compile, or a policy nobody can read, the page says so.
+ * - Given a rule the server can't compile, or a policy nobody can read, the page says so. A rule
+ *   without a pattern stays in the file, so it gives Save nothing to do.
+ * - Given a policy changed meanwhile, in the file or on another page, nothing that was added there is
+ *   dropped without a word: a switch is written over the rules as they are now; beside an unsaved
+ *   edit nothing is written, the page says so, and the next Save replaces the policy.
+ * - Coming back to the window shows the policy as it is now, unless something is being edited.
  * - A factory rule reads as our sentence only while it is unchanged, and the sentence's example is a
  *   command that very rule catches.
  */
@@ -19,6 +24,8 @@ import {
   field,
   hasButton,
   pressEscape,
+  run,
+  settle,
   switchNamed,
   type,
   unmountAll,
@@ -26,6 +33,7 @@ import {
   waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { json } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import {
   FACTORY_RULE,
   projectSettingsServer,
@@ -191,7 +199,78 @@ it("names what it could not read in the file, and Save writes the policy shown i
   await save();
   await waitFor(() => server.policyPuts().length === 1);
   expect(server.policyPuts()[0]).toEqual({ enabled: true, rules: [FACTORY_RULE] });
-  await waitFor(() => !notices.some(shows));
+  const stays = T.commandPolicyRulesNoPattern(["rule 3"]);
+  await waitFor(() => !notices.some((notice) => notice !== stays && shows(notice)));
+  expect(shows(stays)).toBe(true);
+  expect(hasButton(en.common.save)).toBe(false);
+});
+
+const ADDED = { name: "no-push", pattern: "git push", enabled: true };
+/** A rule is added in the file while the page is open. */
+const addInFile = ({ server }: Awaited<ReturnType<typeof open>>) =>
+  server.changePolicy({ rules: [FACTORY_RULE, ADDED] });
+const addRule = async () => {
+  await click(button(T.commandPolicyAddRule));
+  await edit({ name: "no-curl", pattern: "curl" });
+};
+const comeBack = () => run(() => window.dispatchEvent(new Event("focus")));
+
+it.each([
+  ["the policy's switch", () => switchNamed(T.commandPolicyEnable), true],
+  ["a rule's switch", () => ruleSwitch(FACTORY_RULE.name), false],
+])("keeps a rule that appeared meanwhile when %s is flipped", async (_, control, ruleOn) => {
+  const page = await open();
+  const heard = hearToasts();
+  addInFile(page);
+  await click(control());
+  await waitFor(() => page.server.policyPuts().length === 2);
+  expect(page.server.policy()).toMatchObject({
+    enabled: !ruleOn,
+    rules: [{ ...FACTORY_RULE, enabled: ruleOn }, ADDED],
+  });
+  expect(heard).toEqual([]);
+});
+
+it.each([
+  ["Save", () => button(en.common.save)],
+  ["the policy's switch", () => switchNamed(T.commandPolicyEnable)],
+  ["a rule's switch", () => ruleSwitch(FACTORY_RULE.name)],
+])(
+  "writes nothing over such a rule beside an edit, by %s, until Save again",
+  async (_, control) => {
+    const page = await open();
+    const heard = hearToasts();
+    await addRule();
+    addInFile(page);
+    const before = page.server.policy();
+    await click(control());
+    await waitFor(() => heard.some(([, text]) => text === T.commandPolicyChanged));
+    expect(page.server.policy()).toBe(before);
+    expect(shows("no-curl")).toBe(true);
+
+    await waitFor(() => !button(en.common.save).disabled);
+    await save();
+    await waitFor(() => page.server.policy() !== before);
+    expect(page.server.policy()).toMatchObject({
+      enabled: true,
+      rules: [{ name: "no-curl" }, FACTORY_RULE],
+    });
+  },
+);
+
+it("shows the policy as it is now when the window comes back, but never under an edit", async () => {
+  const page = await open();
+  addInFile(page);
+  await comeBack();
+  await waitFor(() => shows(ADDED.name));
+  expect(hasButton(en.common.save)).toBe(false);
+
+  await addRule();
+  page.server.changePolicy({ rules: [FACTORY_RULE] });
+  await comeBack();
+  await settle();
+  expect(shows(ADDED.name)).toBe(true);
+  expect(shows("no-curl")).toBe(true);
 });
 
 it("reads a factory rule somebody changed by its own words", async () => {

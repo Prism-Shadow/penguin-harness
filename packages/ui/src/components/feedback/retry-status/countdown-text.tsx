@@ -5,9 +5,9 @@
  * The machine's retry row and the conversation's retry line both say their wait through it.
  *
  * The slot is found in the sentence wherever its language puts the seconds (`countdownParts`);
- * a sentence that does not show them is drawn as it is. Ticking every second, the words would be
- * read out every second, so the sentence is not a live region of its own: the line that holds it
- * announces its phase changes, never the seconds.
+ * a sentence that does not show them, or says a long wait in minutes, is drawn as it is. Ticking
+ * every second, the words would be read out every second, so the sentence is not a live region of
+ * its own: the line that holds it announces its phase changes, never the seconds.
  */
 import { countdownParts } from "./countdown";
 import { useWidestDigits } from "./use-countdown";
@@ -23,11 +23,14 @@ export interface CountdownTextProps {
 
 export function CountdownText({ sentence, seconds, wait }: CountdownTextProps) {
   const digits = useWidestDigits(wait, seconds);
-  const around = countdownParts(sentence);
+  const said = sentence(seconds);
+  const parts = countdownParts(sentence);
+  const around =
+    parts !== null && said === `${parts.before}${seconds}${parts.after}` ? parts : null;
   return (
     <span aria-live="off" data-retry-countdown="" className="tabular-nums">
       {around === null ? (
-        sentence(seconds)
+        said
       ) : (
         <>
           {around.before}

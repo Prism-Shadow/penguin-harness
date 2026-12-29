@@ -2,7 +2,8 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `core`
+- **Scope:** `core`, `trace`
+- **PR:** [#2523](https://github.com/Prism-Shadow/penguin-harness/pull/2523), [#2439](https://github.com/Prism-Shadow/penguin-harness/pull/2439)
 
 [中文版](2026-12-23-empty-trace-file.zh.md)
 
@@ -10,6 +11,8 @@ A server that ended between creating a Trace file and writing its first record l
 
 ## Details
 
-- The conversation goes on from the Trace file before it. Without one, it starts afresh under the same id, in the file that was left. A subagent's own conversation can't start afresh and is still refused then.
-- The same holds for a file whose first line was cut off, and for one that lacks its `session_meta` because a full disk refused it until the server ended. Messages saved behind that gap are still shown, and the conversation goes on from before them.
-- Conversations that are already in this state work again, also those in which another version of the server has since closed the open Task in the empty file.
+- The conversation goes on from the Trace file before it. Without one, it starts afresh under the same id, in the file that was left.
+- The same holds for a file whose first line was cut off.
+- When the first record could not be written and the server went on, on a full disk for example, it is written with the next one. The conversation used to answer until the next restart and was refused from then on.
+- The Task that was open is now closed in the last Trace file it wrote to. The server used to write its end into the empty file, which then looked as if the conversation went on there.
+- Conversations with such an empty or cut-off file work again, also when a Task's end is already in it. One whose first record was lost to a full disk before this version, with messages behind it, is still refused.

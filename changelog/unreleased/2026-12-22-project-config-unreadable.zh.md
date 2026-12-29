@@ -1,16 +1,16 @@
-# Project 配置文件不是合法的 TOML 时，会指出文件和行号
+# 一个 Project 的配置文件不是合法的 TOML 时，不再让所有 Project 都消失
 
 - **Date:** 2026-12-22
 - **Type:** fix
-- **Scope:** `core`, `project`, `plugin`, `session`, `web`, `docs`
+- **Scope:** `core`, `http`, `observability`, `platform`, `project`, `plugin`, `session`, `docs`
+- **PR:** [#2584](https://github.com/Prism-Shadow/penguin-harness/pull/2584)
 
 [English](2026-12-22-project-config-unreadable.md)
 
-Project 的 `.project_config.toml` 里只要有一处语法错误，整个 Web App 就无法使用：所有页面一直停在灰色占位，其他 Project 也一样，CLI 则打印“Internal server error”。现在 Web App 可以打开，在页面顶部写明文件和行号，并提供“重试”。CLI 也会打印同样的位置。
+一个 Project 的 `.project_config.toml` 里只要有一处语法错误，整个 Project 列表就会失败，返回“Internal server error”，其他 Project 也看不到。现在列表会照常列出所有 Project；需要这个文件中设置的操作，会在 Web App 和 CLI 中指出要改的文件和行号。
 
 ## 细节
 
 - `GET /api/projects` 列出这样的 Project 时带有 `configFault`，其他 Project 照常列出。
 - 需要其中设置的请求返回 `500` `project_config_unreadable`，`details` 中有文件、行、列和原因。
-- 点“重试”后如果文件已改好，打开着的页面会重新读取数据；打开着的对话、运行中的应用，以及有未保存修改的页面都保持原样。在文件损坏期间启动的服务器跳过了这个 Project 的插件，下次启动时才加载。
-- 错误不再打印出错位置前后的几行，因为其中可能有 API key。`penguin config` 和服务器日志也是如此。
+- 错误不再打印出错位置前后的几行，因为其中可能有 API key。`penguin config` 也是如此。插件加载器写进服务器日志的那一行仍会打印。

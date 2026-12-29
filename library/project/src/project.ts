@@ -209,6 +209,8 @@ export abstract class ProjectConfigStore {
         enabled?: boolean;
         action?: "deny" | "ask";
       }[];
+      /** The block this list was made from; a block changed since is not written over (409). */
+      revision?: string;
     },
   ): Promise<CommandPolicyDto>;
   abstract getPricing(

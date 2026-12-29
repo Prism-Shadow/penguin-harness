@@ -1,16 +1,16 @@
-# A Project config file that is not valid TOML is named, with the line
+# One Project config file that is not valid TOML no longer hides every Project
 
 - **Date:** 2026-12-22
 - **Type:** fix
-- **Scope:** `core`, `project`, `plugin`, `session`, `web`, `docs`
+- **Scope:** `core`, `http`, `observability`, `platform`, `project`, `plugin`, `session`, `docs`
+- **PR:** [#2584](https://github.com/Prism-Shadow/penguin-harness/pull/2584)
 
 [中文版](2026-12-22-project-config-unreadable.zh.md)
 
-One syntax error in a Project's `.project_config.toml` stopped the whole Web App: every page stayed on grey placeholders, for the other Projects too, and the CLI printed "Internal server error". The Web App now opens, names the file and the line across the top of the page and offers Retry. The CLI prints the same place.
+One syntax error in a Project's `.project_config.toml` made the whole Project list fail with "Internal server error", for the other Projects too. The list now answers with all of them. What needs a setting from the broken file says which file and line to mend, in the Web App and the CLI.
 
 ## Details
 
 - `GET /api/projects` lists such a Project with `configFault`, and the other Projects as before.
 - Requests that need a setting from the file return `500` `project_config_unreadable`, with the file, line, column and reason in `details`.
-- After Retry finds the file mended, the open page reads its data again. An open conversation and a running app stay as they are, and so does a page with changes you haven't saved. A server started while the file was broken has skipped the Project's plugins and loads them at its next start.
-- The error no longer prints the lines around the place, since they may hold an API key. This includes `penguin config` and the server's log.
+- The error no longer prints the lines around the place, since they may hold an API key. This includes `penguin config`. The plugin loader's own line in the server's log still does.

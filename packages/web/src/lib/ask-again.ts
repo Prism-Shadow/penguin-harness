@@ -11,7 +11,7 @@ import { AWAY_GRACE_MS, unlessServerAway } from "./server-reach";
 /** The waits between the asks for what is on screen as failed; the last one repeats. */
 export const ASK_AGAIN_MS: readonly number[] = [5_000, 10_000, 30_000, 60_000];
 /** The same for a list no page can do without: mostly, the server is just starting. */
-const LIST_REREAD_MS: readonly number[] = [1_000, 2_000, 4_000, 5_000, 10_000, 30_000, 60_000];
+const LIST_REREAD_MS: readonly number[] = [1_000, 2_000, 4_000, 5_000, 10_000];
 const waitOf = (waits: readonly number[], step: number) => waits[Math.min(step, waits.length - 1)]!;
 
 /** Calls `back` whenever the server answers again after it was out of reach; returns the stop. */

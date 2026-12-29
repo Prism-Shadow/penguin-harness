@@ -89,8 +89,15 @@ export interface FormDraft<T> {
   dirty: boolean;
   /** Back to the baseline: the page's Reset, and what 「放弃修改」 runs. */
   reset: () => void;
-  /** A successful save: the server's answer becomes both the baseline and the draft. */
+  /** The server's answer becomes both the baseline and the draft. */
   adopt: (next: T) => void;
+  /**
+   * Runs a save from the press to its answer. `send` gets the draft to send and resolves with the
+   * stored value, or with null when nothing was stored. A draft left alone meanwhile becomes the
+   * answer; one that was changed stays, whatever it holds and in whatever order the page takes the
+   * answer over, and only the baseline moves. A `send` that throws changes nothing, and `save` throws.
+   */
+  save: (send: (draft: T) => Promise<T | null>) => Promise<void>;
   /** The scope the form registered under: pass it to `useGuardedClose`. */
   scope: string;
 }
@@ -100,6 +107,8 @@ interface DraftState<T> {
   baseline: T;
   /** The last `initial` this form was handed, to tell a reload from a re-render. */
   seen: T;
+  /** The saves under way: until they have answered, no reload takes the draft for a clean one. */
+  saves: number;
 }
 
 /**
@@ -116,6 +125,7 @@ export function useFormDraft<T>(initial: T, options: FormDraftOptions<T> = {}): 
     draft: initial,
     baseline: initial,
     seen: initial,
+    saves: 0,
   }));
   const normalize = options.normalize ?? ((value: T) => value);
 
@@ -123,11 +133,20 @@ export function useFormDraft<T>(initial: T, options: FormDraftOptions<T> = {}): 
   // shows the old baseline next to the new one (React re-renders this component at once).
   let current = state;
   if (!sameDraft(initial, state.seen)) {
-    const clean = sameDraft(normalize(state.draft), normalize(state.baseline));
-    current = { draft: clean ? initial : state.draft, baseline: initial, seen: initial };
+    const clean = state.saves === 0 && sameDraft(normalize(state.draft), normalize(state.baseline));
+    current = {
+      ...state,
+      draft: clean ? initial : state.draft,
+      baseline: initial,
+      seen: initial,
+    };
     setState(current);
   }
-  const dirty = !sameDraft(normalize(current.draft), normalize(current.baseline));
+  const latest = useRef(current.draft);
+  latest.current = current.draft;
+  // During a save, the stored value typed back is an edit too: the server is taking another one.
+  const dirty =
+    current.saves > 0 || !sameDraft(normalize(current.draft), normalize(current.baseline));
 
   const setDraft = useCallback<Dispatch<SetStateAction<T>>>((action) => {
     setState((s) => ({
@@ -146,6 +165,23 @@ export function useFormDraft<T>(initial: T, options: FormDraftOptions<T> = {}): 
   const adopt = useCallback((next: T) => {
     setState((s) => ({ ...s, draft: next, baseline: next }));
   }, []);
+  const save = useCallback(async (send: (draft: T) => Promise<T | null>) => {
+    const sent = latest.current;
+    let stored: T | null = null;
+    setState((s) => ({ ...s, saves: s.saves + 1 }));
+    try {
+      stored = await send(sent);
+    } finally {
+      const answer = stored;
+      setState((s) => ({
+        ...s,
+        saves: s.saves - 1,
+        ...(answer === null
+          ? {}
+          : { draft: sameDraft(s.draft, sent) ? answer : s.draft, baseline: answer }),
+      }));
+    }
+  }, []);
 
   useUnsavedChanges(dirty, { scope, discard: reset });
 
@@ -157,6 +193,7 @@ export function useFormDraft<T>(initial: T, options: FormDraftOptions<T> = {}): 
     dirty,
     reset,
     adopt,
+    save,
     scope,
   };
 }

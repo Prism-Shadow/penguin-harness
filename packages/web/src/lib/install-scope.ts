@@ -92,7 +92,7 @@ interface KeyRuleScope {
  * rather than asked for: install-scope.test.ts scans `packages/web/src` for key literals and
  * fails on any this table does not cover.
  *
- * These `penguin.*` strings in the source are NOT here on purpose:
+ * Three `penguin.*` strings in the source are NOT here on purpose:
  *   - `penguin.chatRouteApplied.<field>` (library/session use-draft-place.ts) is `sessionStorage`,
  *     not `localStorage`: it is scoped to one tab's history and dies with the tab, so it
  *     cannot outlive a data root.
@@ -427,6 +427,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
+    key: "penguin.goneDraft.",
+    scope: "install",
+    why: "What was typed in a conversation of this root that was deleted: a draft with its Session id in the key.",
+  },
+  {
+    kind: "family",
     key: "penguin.chatDrafts.",
     scope: "install",
     why: "Parked draft conversations — the same contents as an active draft, kept as a list.",
@@ -580,6 +586,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.syncPending.",
     scope: "install",
     why: "One user's edits the account on this root has not acknowledged: draft keys naming Sessions and Projects of this root.",
+  },
+  {
+    kind: "family",
+    key: "penguin.draftMarks.",
+    scope: "install",
+    why: "The marks of the New chat words one user wrote in this browser, beside that journal: they judge the drafts of the account on this root, and a new root's account holds none.",
   },
   {
     kind: "exact",

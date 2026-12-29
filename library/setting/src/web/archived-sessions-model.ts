@@ -7,7 +7,7 @@ import type {
   ArchivedSessionSource,
   SessionInfo,
 } from "@prismshadow/penguin-server/api";
-import type { Failure } from "@prismshadow/penguin-web/internal";
+import { sessionBackgroundTasks, type Failure } from "@prismshadow/penguin-web/internal";
 import { pageRows, type HeldRows } from "./archived-sessions-paging";
 
 /** The page's filters: the title query, and the two pickers (null = all). */
@@ -48,12 +48,22 @@ export const NO_ROWS: GroupRows = {
 
 /**
  * What an action acts on: some rows by id (a row's own buttons, with the machine of the group
- * they are in and, for a delete, the row's time and whether it is shown running, which the delete
- * then stops), or the selection (the bar's).
+ * they are in and, for a delete, the row's time and whether it is shown running, or with something
+ * running in the background, which the delete then stops), or the selection (the bar's).
  */
 export type ArchiveTarget =
-  | { kind: "ids"; ids: string[]; machineId?: string; until?: string; evenInUse?: true }
+  | ({ kind: "ids"; ids: string[]; machineId?: string; until?: string } & Stops)
   | { kind: "selection" };
+
+/** What a delete stops instead of keeping the Session (ArchivedSessionsBatch). */
+export interface Stops {
+  evenInUse?: true;
+  stopRunning?: true;
+}
+
+/** Whether a row shows something running: a run, or what one left in the background. */
+export const runsSomething = (row: SessionInfo): boolean =>
+  row.status !== "idle" || sessionBackgroundTasks(row) > 0;
 
 /** What a row on screen is known up to: used, archived or unarchived after it, a delete keeps it. */
 export function rowTime(rows: GroupRows, row: SessionInfo): string | undefined {
@@ -86,6 +96,8 @@ export interface PickedRow {
   /** When it was read, by the clock of the server it is on. */
   until: string;
   lastActiveAt: string;
+  /** Whether something ran in it then: a delete says so and stops it. */
+  runs: boolean;
 }
 
 /** What is chosen: rows one by one (by id), and groups whole (by groupKey). */
@@ -163,6 +175,17 @@ export function selectedCount(state: ArchiveState): number {
     n += Math.max(0, whole.count - whole.excluded.size);
   }
   return n;
+}
+
+/** The rows picked with something running in them that still runs: what a delete stops. */
+export function runningPicks(state: ArchiveState): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const { sessions } of state.rows.values()) {
+    for (const s of sessions) {
+      if (state.selection.picked.get(s.sessionId)?.runs && runsSomething(s)) out.add(s.sessionId);
+    }
+  }
+  return out;
 }
 
 /** Whether a row of the group `key` is chosen: picked, or in a whole group and not unticked. */

@@ -34,6 +34,7 @@ import type {
   BackgroundImageRequest,
   BackgroundImageResponse,
   DraftsPatchRequest,
+  DraftsPatchResponse,
   DraftsResponse,
   ApprovalDecisionRequest,
   AuthLoginRequest,
@@ -341,7 +342,7 @@ export const getDrafts = () => apiFetch<DraftsResponse>("/api/me/drafts");
 
 /** Writes drafts by key; `null` removes one. */
 export const patchDrafts = (body: DraftsPatchRequest) =>
-  apiFetch<void>("/api/me/drafts", { method: "PATCH", body });
+  apiFetch<DraftsPatchResponse | undefined>("/api/me/drafts", { method: "PATCH", body });
 
 /** The account's background image; its id also rides on the prefs, so a browser asks only when it changed. */
 export const getBackgroundImage = () =>
@@ -488,10 +489,13 @@ export const putChatDefaults = (projectId: string, body: ChatDefaultsDto) =>
 export const getCommandPolicy = (projectId: string) =>
   apiFetch<CommandPolicyDto>(`/api/projects/${encodeURIComponent(projectId)}/command-policy`);
 
-/** Whole-block replace (owner): the full rule list is required and gets materialized into the config. */
+/**
+ * Whole-block replace (owner): the full rule list is required and gets materialized into the config.
+ * `revision` is the one the list was read with: 409 `command_policy_changed` when it is another by now.
+ */
 export const putCommandPolicy = (
   projectId: string,
-  body: { enabled: boolean; rules: CommandPolicyRuleDto[] },
+  body: { enabled: boolean; rules: CommandPolicyRuleDto[]; revision: string },
 ) =>
   apiFetch<CommandPolicyDto>(`/api/projects/${encodeURIComponent(projectId)}/command-policy`, {
     method: "PUT",

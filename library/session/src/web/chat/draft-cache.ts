@@ -106,6 +106,21 @@ export const draftKey = (userId: string, projectId: string): string =>
 export const sessionDraftKey = (userId: string, sessionId: string): string =>
   `penguin.chatDraft.session.${userId}.${sessionId}`;
 
+/**
+ * What was typed in a conversation that has gone: kept in this browser only. The account keeps no
+ * draft of a Session that does not exist, and what it does not keep leaves the synced cache at the
+ * next sign-in.
+ */
+export const goneDraftKey = (userId: string, sessionId: string): string =>
+  `penguin.goneDraft.${userId}.${sessionId}`;
+
+/** This browser's storage with nothing reported to the account, resolved on each call. */
+export const browserStorage: DraftStorage = {
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+  removeItem: (key) => localStorage.removeItem(key),
+};
+
 type Fields = Record<string, unknown>;
 const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null;
 

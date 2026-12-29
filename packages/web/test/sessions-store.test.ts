@@ -151,6 +151,12 @@ import {
   waitsForPerson,
   workspaceGroupKey,
 } from "../src/lib/session-grouping";
+import {
+  isSessionUnread,
+  noteProjectSeen,
+  sessionSeenOf,
+  watchSession,
+} from "../src/lib/session-seen";
 import { forgetSessionMachines, machineForSession } from "../src/lib/session-machines";
 import { cachedMachineSessions, rememberMachineSessions } from "../src/lib/machine-cache";
 import {
@@ -163,7 +169,7 @@ import {
 } from "./helpers/fetch";
 
 import { stubLocalStorage } from "./helpers/storage";
-import { patchSession } from "../src/api/endpoints";
+import { getSession, patchSession } from "../src/api/endpoints";
 
 /** A server's answer for one Agent: its list, or an HTTP failure. */
 type Answer = SessionsResponse | { status: number; code: string };
@@ -1299,6 +1305,96 @@ describe("news of a Session while an answer read before it is on its way", () =>
     store.getState().replace((await mode).session);
     expect(rowOf(store, "r-01")).toMatchObject({ title: "Renamed", approvalMode: "read-only" });
   });
+
+  it("stands against a next page", async () => {
+    const { store, rows } = await listed(15);
+    const below = rows[12]!.sessionId;
+    const hold = holdNextBatch();
+    const more = store.getState().loadMoreFor(["a1"]);
+    store.getState().setTitle(below, "Renamed");
+    hold.release();
+    await more;
+    expect(rowOf(store, below)?.title).toBe("Renamed");
+  });
+
+  it("stands against the lookup of a Session that joins the list", async () => {
+    const { store, rows } = await listed(15);
+    const below = rows[12]!;
+    below.lastActiveAt = NOW;
+    applyUserEvent(store, [], sessionState(below.sessionId, NOW), () => undefined);
+    applyUserEvent(
+      store,
+      [],
+      { type: "session_title", sessionId: below.sessionId, title: "Renamed" },
+      () => undefined,
+    );
+    await vi.waitFor(() => expect(rowOf(store, below.sessionId)).toBeDefined());
+    expect(rowOf(store, below.sessionId)?.title).toBe("Renamed");
+  });
+
+  it("stands against the answer to a saved change, whose old name is then no news", async () => {
+    const { store, rows } = await listed(3);
+    const answers = heldAnswers();
+    const saved = patchSession("r-01", { approvalMode: "read-only" });
+    // Renamed elsewhere after the server read that row; a reload that knows it is on its way.
+    rows[1]!.title = "Renamed";
+    const hold = holdNextBatch();
+    const reload = store.getState().reload();
+    store.getState().setTitle("r-01", "Renamed");
+    answers[0]!();
+    store.getState().replace((await saved).session);
+    const both = { title: "Renamed", approvalMode: "read-only" };
+    expect(rowOf(store, "r-01")).toMatchObject(both);
+    hold.release();
+    await reload;
+    expect(rowOf(store, "r-01")).toMatchObject(both);
+  });
+
+  it("keeps the later of two changes to one setting", async () => {
+    const { store } = await listed(3);
+    const answers = heldAnswers();
+    const first = patchSession("r-01", { approvalMode: "read-only" });
+    const second = patchSession("r-01", { approvalMode: "always-ask" });
+    answers[0]!();
+    store.getState().replace((await first).session);
+    answers[1]!();
+    store.getState().replace((await second).session);
+    expect(rowOf(store, "r-01")).toMatchObject({ approvalMode: "always-ask" });
+  });
+
+  it("stands against the lookup of a chat opened by its address", async () => {
+    const { store, rows } = await listed(15);
+    const below = rows[12]!.sessionId;
+    const answers = heldAnswers();
+    const lookup = getSession(below);
+    store.getState().setTitle(below, "Renamed");
+    answers[0]!();
+    const { session } = await lookup;
+    // The page may keep the row until the list has loaded.
+    store.getState().setBackgroundTasks(below, { processes: 1, subagents: 0 });
+    store.getState().add(session);
+    expect(rowOf(store, below)).toMatchObject({
+      title: "Renamed",
+      backgroundTasks: { processes: 1, subagents: 0 },
+    });
+  });
+
+  it("asks again when a chat was archived or brought back here", async () => {
+    const { store, rows } = await listed(3);
+    for (const archived of [true, false]) {
+      const hold = holdNextBatch();
+      const reload = store.getState().reload();
+      rows[1]!.archived = archived;
+      store.getState().replace({ ...rowOf(store, "r-01")!, archived });
+      hold.release();
+      await reload;
+      const left = archived ? ["r-00", "r-02"] : ["r-00", "r-01", "r-02"];
+      await vi.waitFor(() =>
+        expect(store.getState().countsByAgent.get("a1")?.active).toBe(left.length),
+      );
+      expect(shown(store, ["a1"])).toEqual(left);
+    }
+  });
 });
 
 describe("a Session that becomes active", () => {
@@ -1361,6 +1457,22 @@ describe("a Session that becomes active", () => {
       applyUserEvent(store, [], sessionState(id, LATER, "idle"), () => undefined);
     expect(sessionLookups()).toHaveLength(4);
     expect(ids(store)).toEqual([]);
+  });
+
+  it("has its reply read as the run ends when the conversation is on screen, and only then", async () => {
+    served.set(key(null, "a1"), activeRun("r", 2));
+    const store = boot();
+    await store.getState().reload();
+    noteProjectSeen("p");
+    const leave = watchSession("p", "r-00");
+    const end = new Date(Date.now() + 60_000).toISOString();
+    for (const id of ["r-00", "r-01"]) {
+      store.getState().setStatus(id, "running");
+      store.getState().setStatus(id, "idle", { lastActiveAt: end, hasTrace: true });
+    }
+    leave();
+    const unread = (id: string) => isSessionUnread(sessionSeenOf("p"), id, end);
+    expect([unread("r-00"), unread("r-01")]).toEqual([false, true]);
   });
 });
 
@@ -1737,6 +1849,18 @@ describe("archive, unarchive and delete", () => {
     await more;
     expect(ids(store)).not.toContain(victim);
     expect(ids(store)).toHaveLength(14);
+  });
+
+  it("keeps the rows of an archived group that came in since, and the group with them", async () => {
+    vi.useFakeTimers();
+    served.set(key(null, "a1"), activeRun("w", 3));
+    const store = boot();
+    await store.getState().reload();
+    store.getState().archiveGroup(workspaceGroupKey("/w", null), ["w-00"]);
+    const rows = store.getState().sessions;
+    expect(rows.filter(isSidebarRow).map((s) => s.sessionId)).toEqual(["w-00"]);
+    expect(active(store)).toBe(1);
+    expect(store.getState().workspaceCountsByAgent.get("a1")?.["/w"]?.active).toBe(1);
   });
 });
 

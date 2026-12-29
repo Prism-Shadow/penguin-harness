@@ -843,6 +843,11 @@ export const zh = {
     cameTo: (done: number, left: number): string => `已删除 ${done} 个，还剩 ${left} 个。`,
     /** After the question about one conversation that is running. */
     deleteStopsRun: "它正在运行，会先被停止。",
+    /** The same when its run is over, but `n` processes or subagents it left still run. */
+    deleteStopsBackground: (n: number): string => `它还有 ${n} 个后台任务在运行，会先被停止。`,
+    /** After the question about `count` chosen conversations, `n` of which still run something. */
+    deleteStopsSome: (n: number, count: number): string =>
+      count === 1 ? "它还有任务在运行，会先被停止。" : `其中 ${n} 个还有任务在运行，会先被停止。`,
     /** A delete nobody answered: how far it came is not known, and it may still be under way. */
     deleteUnanswered: (reason: string): string =>
       `没有回应：部分对话可能已删除，或还在删除。${reason}`,
@@ -2661,9 +2666,12 @@ export const zh = {
     commandPolicySwitchUnread: (setting: string): string =>
       `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
     commandPolicyRulesUnread: (setting: string): string =>
-      `Project 配置文件中的规则不是列表（${setting}），改用默认规则。`,
+      `Project 配置文件中的规则不是列表（${setting}），改用默认规则。保存会用这里显示的规则替换它。`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
-      `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。`,
+      `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。保存后它们仍留在文件里，请在文件中改正或删除。`,
+    /** A Save refused because the policy is no longer the one this page read. */
+    commandPolicyChanged:
+      "策略已在别处修改，因此没有保存。你的修改还在这里：再次保存会用它们替换现有策略，关闭设置则放弃这些修改。",
     /** The rules' cards: the person's own, then the factory ones by subject. */
     commandPolicyOwnRules: "自己的规则",
     commandPolicyGroups: { files: "文件和磁盘", publish: "推送和发布", windows: "Windows" },
