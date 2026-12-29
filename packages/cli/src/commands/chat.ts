@@ -900,17 +900,17 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       /** Stops the run at the first call that needs an approval, and ends the chat with exit 1. */
       let unasked: UnaskedApproval | null = null;
-      const stopUnasked = async (tool: string, rule?: string): Promise<ApprovalDecision> => {
+      const stopUnasked = async (tool: string, rule?: string): Promise<"stopped"> => {
         const { sessionId, approvalMode } = live();
         unasked ??= new UnaskedApproval(client, sessionId, t);
-        const decision = await unasked.stop(
+        const stopped = await unasked.stop(
           rule !== undefined
             ? t.run.approvalRule(tool, rule)
             : t.run.approvalNoTerminal(tool, approvalMode),
         );
         process.exitCode = 1;
         rl.close();
-        return decision;
+        return stopped;
       };
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
