@@ -53,13 +53,12 @@ export const clickableBox: Rule = {
   id: "clickable-box",
   level: "problem",
   weight: 80,
-  surfaces: ["product", "app-tsx", "standalone"],
+  surfaces: ["product", "standalone"],
   says: "clickable element that is not a button",
   why: "The keyboard cannot reach it and a screen reader does not say it can be pressed.",
   how: "A click handler on a div, span, li or another plain element without a role and tabindex; a backdrop, a click that only moves the focus and a box that holds its own control are left alone.",
   instead: {
     product: '`<Button variant="ghost" onClick={…}>`, or `<Item render={<button />}>` for a row',
-    "app-tsx": '`<Button variant="ghost" onClick={…}>`',
     standalone: '`<button type="button">`',
   },
   bad: {

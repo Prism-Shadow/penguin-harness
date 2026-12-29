@@ -10,44 +10,41 @@ export const rawLayer: Rule = {
   id: "raw-z-index",
   level: "problem",
   weight: 68,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "z-index picked as a number",
   why: "A number is right against the surfaces its author looked at; a menu or a dialog opened later ends up under it.",
   how: "A number in a z-index, a zIndex or a z-… class, or in the variable it reads. In an app page, below 10 is fine: that orders things inside one box.",
   instead: {
     product:
       "a layer by what it is for: `z-sticky`, `z-raised`, `z-handle`; a dialog or menu component brings its own, and `z-menu` would cover it",
-    "app-tsx":
-      "`<Modal>`, `<Menu>` or `<Tooltip>`, which open on top by themselves; `z-index: 1` inside a page's own box",
   },
   bad: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
     text: ".menu {\n  position: absolute;\n  z-index: 9999;\n}\n",
   },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
-    text: ".sheet {\n  isolation: isolate;\n}\n.sheet header {\n  position: sticky;\n  z-index: 1;\n}\n",
+    text: ".sheet {\n  isolation: isolate;\n}\n.sheet header {\n  position: sticky;\n  z-index: var(--z-index-sticky);\n}\n",
   },
   *find(source, context) {
-    const { surface } = context;
-    const allowed = (n: number) => surface !== "product" && Math.abs(n) < 10;
     for (const d of source.declarations) {
       if (d.property !== "z-index" && !/^--(.*z-?index|(z|layer)-)/.test(d.property)) continue;
       const number = /^-?\d+$/.exec(resolved(d.value.replace(/\s*!important$/, ""), context));
-      if (number !== null && !allowed(Number(number[0])))
-        yield { at: d.valueAt, found: `z-index: ${number[0]}` };
+      if (number !== null) yield { at: d.valueAt, found: `z-index: ${number[0]}` };
     }
     for (const { classes } of source.classes)
       for (const c of classes) {
         const number = /^-?z-(?:\[)?(-?\d+)\]?$|^\[z-index:(-?\d+)\]$/.exec(c.utility);
         const n = number === null ? null : Number(number[1] ?? number[2]);
-        if (n !== null ? !allowed(n) : /^-?z-\[(?!var|--)/.test(c.utility))
-          yield { at: c.at, found: c.token };
+        if (n !== null || /^-?z-\[(?!var|--)/.test(c.utility)) yield { at: c.at, found: c.token };
       }
   },
 };
+
+/** A page of an app that Agents build, not a part of ours: the window is its own room. */
+const ownDocument = ({ path }: Source) => !/(^|\/)src\//.test(path);
 
 /** What is laid over the app, or is the app's own frame: its room is the window. */
 const OVERLAY = /(Dialog|Sheet|Drawer|Modal|Popover|Lightbox|Menu|Toast|Command|Palette)\w*$/;
@@ -67,27 +64,25 @@ export const windowWidth: Rule = {
   id: "window-width",
   level: "advice",
   weight: 20,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "laid out by the window's width, not by the room it has",
   why: "A panel beside the chat is narrow in a wide window: the layout meant for a wide one squeezes into it.",
   how: "A sm:… to 2xl: variant, on a class that places things, a width media query, or a script that compares the window's width. A workbench page is a frame, whose window is the page itself, so only what is drawn in the app's own document (`src/web/`) is asked; an overlay and the app's own frame are sized by the window.",
   instead: {
     product: "`@container` on the parent and `@md:` in place of `md:`",
-    "app-tsx": "`container-type: inline-size` on the parent and `@container (min-width: 40rem)`",
   },
   bad: {
     surface: "product",
-    path: "panel.tsx",
+    path: "library/x/src/web/panel.tsx",
     text: 'export const Panel = () => <div className="grid gap-4 md:grid-cols-2" />;\n',
   },
   good: {
     surface: "product",
-    path: "panel.tsx",
+    path: "library/x/src/web/panel.tsx",
     text: 'export const Panel = () => <div className="@container"><div className="grid gap-4 @md:grid-cols-2" /></div>;\n',
   },
-  *find(source, { surface }) {
-    if (surface !== "product" && !/(^|\/)src\/web\//.test(source.path)) return;
-    if (windowed(source)) return;
+  *find(source) {
+    if (ownDocument(source) || windowed(source)) return;
     for (const { classes, element } of source.classes) {
       const c = classes.find(
         (x) =>
@@ -183,23 +178,22 @@ export const fixedWidth: Rule = {
   id: "fixed-width",
   level: "problem",
   weight: 72,
-  surfaces: ["product", "app-tsx", "standalone"],
+  surfaces: ["product", "standalone"],
   says: "width that cannot shrink to a 320px panel or phone",
   why: "The page is cut off or scrolls sideways when it is opened beside the chat or on a phone.",
   how: "A width, min-width or column set above 320px with nothing that lifts it for a narrow page; wide content in its own scroller, and a blurred shape behind the page, are left alone.",
   instead: {
     product: "`w-full max-w-md`; a wide table or board inside its own `overflow-x-auto` box",
-    "app-tsx": "`width: min(480px, 100%)`",
     standalone:
       "`width: min(480px, 100%)`; columns: `grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`",
   },
-  bad: { surface: "app-tsx", path: "ui/style.css", text: ".form {\n  width: 480px;\n}\n" },
+  bad: { surface: "product", path: "ui/style.css", text: ".form {\n  width: 480px;\n}\n" },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
-    text: ".form {\n  width: 480px;\n  max-width: 100%;\n}\n@media (min-width: 800px) {\n  .side {\n    width: 400px;\n  }\n}\n",
+    text: ".form {\n  width: 480px;\n  max-width: 100%;\n}\n@container (min-width: 50rem) {\n  .side {\n    width: 400px;\n  }\n}\n",
   },
-  *find(source, context) {
+  *find(source) {
     const scroller = source.rules.some((r) =>
       r.declarations.some((d) => /^overflow(-x)?$/.test(d.property) && /auto|scroll/.test(d.value)),
     );
@@ -290,31 +284,28 @@ export const pageBackground: Rule = {
   id: "page-background",
   level: "problem",
   weight: 66,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "page paints its own background over the app's",
   why: "The person's wallpaper and the theme's page colour show behind every other page and vanish on this one.",
   how: "A background on html, body, the root element or a box as tall as the window. The app's opaque page colour, asked for by its name, is allowed on body.",
   instead: {
     product:
       '`data-wallpaper-surface="canvas"` on the element that carries `bg-background`, or no background',
-    "app-tsx":
-      "no background on the page; for a solid sheet `body { background: var(--ui-canvas); }`",
   },
   bad: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
-    text: "body {\n  margin: 0;\n  background: var(--ui-surface);\n}\n",
+    text: "body {\n  margin: 0;\n  background: var(--card);\n}\n",
   },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
-    text: "body {\n  background: var(--ui-canvas);\n}\n.card {\n  background: var(--ui-surface);\n}\n",
+    text: "body {\n  background: var(--ui-canvas);\n}\n.card {\n  background: var(--card);\n}\n",
   },
   *find(source, context) {
-    const { surface } = context;
     const canvas = (value: string) =>
       /^var\(\s*--ui-canvas\b[^;]*\)$/.test(resolved(value, context));
-    if (surface !== "product")
+    if (ownDocument(source))
       for (const rule of source.rules) {
         const page = wholePage(rule);
         if (page === null) continue;
@@ -343,7 +334,7 @@ export const pageBackground: Rule = {
           !CLEAR.test(d.value) &&
           !canvas(d.value),
       );
-      const root = surface !== "product" && /^(html|body)$/.test(paint?.element?.tag ?? "");
+      const root = /^(html|body)$/.test(paint?.element?.tag ?? "");
       if (paint !== undefined && (fullHeight(own) || root))
         yield {
           at: paint.at,
@@ -351,7 +342,7 @@ export const pageBackground: Rule = {
         };
     }
     for (const group of source.classes) {
-      const paint = pagePaint(group, surface);
+      const paint = pagePaint(group);
       if (paint !== null) yield { at: paint.at, found: `${paint.token} on a full-height box` };
     }
   },

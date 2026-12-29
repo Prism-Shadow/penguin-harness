@@ -109,7 +109,7 @@ describe("the hints about a page", () => {
 
   it("send to a page the kit has", () => {
     const pages = resolve(import.meta.dirname, "../../../packages/kit-site/src/content/components");
-    const parts = [COMPONENTS, WIDGETS].flatMap((table) => Object.values(table.product));
+    const parts = [COMPONENTS, WIDGETS].flatMap((table) => Object.values(table));
     for (const part of new Set([
       ...parts,
       ..."Item Tabs ToggleGroup Progress Slider Separator Tree RadioGroup ButtonGroup Alert HtmlPreview Video Image CodeBlock FileUploadOverlay Empty ItemGroup ScrollArea StatusDot Badge ItemMedia Card".split(

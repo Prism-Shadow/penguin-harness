@@ -1,9 +1,7 @@
 /** Text sizes and faces: the person sets them once, for every page. */
 import type { Declaration, Source } from "../read/source.js";
-import type { Hit, Rule, ScanContext, Surface } from "../types.js";
+import type { Hit, Rule, ScanContext } from "../types.js";
 import { lengthsIn, rem, type Length } from "./values.js";
-
-const APP: readonly Surface[] = ["product", "app-tsx"];
 
 interface Size {
   readonly declaration: Declaration;
@@ -107,38 +105,31 @@ export const pixelText: Rule = {
   id: "px-text",
   level: "problem",
   weight: 70,
-  surfaces: APP,
+  surfaces: ["product"],
   says: "text sized in px ignores the text size the person chose",
   why: "Someone who enlarges text in Settings gets a page that stays small.",
   how: "A px font size in a stylesheet, an inline style, a style object or an arbitrary class. The number is divided by 16.",
   instead: {
     product: "the type scale: `text-xs` (12px), `text-sm` (14px), `text-base` (16px)",
-    "app-tsx": "`font-size: 0.8125rem` for 13px (px ÷ 16)",
   },
-  bad: { surface: "app-tsx", path: "ui/style.css", text: ".hint {\n  font-size: 13px;\n}\n" },
+  bad: { surface: "product", path: "ui/style.css", text: ".hint {\n  font-size: 13px;\n}\n" },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
     text: ".hint {\n  font-size: 0.8125rem;\n  padding: 13px;\n}\n",
   },
   *find(source, context) {
-    const { surface } = context;
     yield* pixelSizes(source, context);
     for (const { classes } of source.classes)
       for (const c of classes) {
         const size = /^text-\[(?:length:)?([\d.]+)(px|rem|em)\]$/.exec(c.utility);
         // The product has a type scale, so a size of one's own is wrong in any unit.
-        if (size === null || (surface !== "product" && size[2] !== "px")) continue;
+        if (size === null) continue;
         yield {
           at: c.at,
           found: c.token,
           ...(size[2] === "px" ? {} : { says: "text size outside the type scale" }),
-          write:
-            surface === "product"
-              ? scaleClass(size[1]!, size[2]!)
-              : Number(size[1]) < 12
-                ? "text-xs"
-                : `text-[${rem(Number(size[1]))}]`,
+          write: scaleClass(size[1]!, size[2]!),
         };
       }
   },
@@ -161,13 +152,12 @@ export const smallText: Rule = {
   id: "small-text",
   level: "problem",
   weight: 75,
-  surfaces: [...APP, "standalone"],
+  surfaces: ["product", "standalone"],
   says: "text smaller than 12px",
   why: "Below 12px, Chinese characters lose strokes and many people cannot read the text at all.",
   how: "A font size under 12px or 0.75rem, in any style or class; sizes in em or inside a var() fallback are not judged.",
   instead: {
     product: "`text-xs` (12px); quieten it with `text-muted-foreground`, not with size",
-    "app-tsx": "`font-size: 0.75rem`; quieten it with `color: var(--ui-fg-muted)`",
     standalone: "`font-size: 0.75rem` or larger; quieten text with its colour",
   },
   bad: {
@@ -208,25 +198,24 @@ export const fixedFont: Rule = {
   id: "fixed-font",
   level: "problem",
   weight: 60,
-  surfaces: APP,
+  surfaces: ["product"],
   says: "font named here instead of taken from the theme",
   why: "The person picks their Latin and Chinese faces in Settings; this text does not follow.",
   how: "A `font-family`, or the face of a `font` shorthand, that reads no variable.",
   instead: {
     product: "`font-sans` or `font-mono`, or no font at all",
-    "app-tsx": "`font-family: var(--ui-font-ui)`, or `var(--ui-font-mono)` for code",
   },
   bad: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
     text: 'body {\n  font: 1rem/1.5 "DM Sans", sans-serif;\n}\n',
   },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
     text: "code {\n  font-family: var(--ui-font-mono);\n}\n",
   },
-  *find(source, { surface }) {
+  *find(source) {
     for (const d of source.declarations) {
       if (d.rule?.atRules.some((rule) => /^@(font-face|media print)\b/.test(rule))) continue;
       let face = d.value;
@@ -250,10 +239,7 @@ export const fixedFont: Rule = {
       yield {
         at: d.valueAt + from,
         found: GENERIC.test(first) ? first : `"${first}"`,
-        write:
-          surface === "app-tsx"
-            ? `var(--ui-font-${code ? "mono" : "ui"})`
-            : `var(--font-${code ? "mono" : "sans"})`,
+        write: `var(--font-${code ? "mono" : "sans"})`,
       };
     }
     for (const { classes } of source.classes)

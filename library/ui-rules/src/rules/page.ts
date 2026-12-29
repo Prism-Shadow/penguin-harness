@@ -3,7 +3,6 @@ import type { ClassToken } from "../read/classes.js";
 import type { CssRule } from "../read/css.js";
 import { attribute, type Element } from "../read/markup.js";
 import type { ClassGroup, Declaration } from "../read/source.js";
-import type { Surface } from "../types.js";
 
 /** The page itself, or the one box it is drawn in. */
 const ROOT = /^(html|body|:root|#root|#app|\.app)$/;
@@ -51,7 +50,7 @@ function outermost(element: Element | null): boolean {
 }
 
 /** The class that paints a full-height box, or null. */
-export function pagePaint({ classes, element }: ClassGroup, surface: Surface): ClassToken | null {
+export function pagePaint({ classes, element }: ClassGroup): ClassToken | null {
   const paint = classes.find(
     (c) =>
       c.variants.length === 0 &&
@@ -63,10 +62,7 @@ export function pagePaint({ classes, element }: ClassGroup, surface: Surface): C
     classes.some((c) => c.variants.length === 0 && pattern.test(c.utility));
   const window = has(/^(min-)?h-(screen|dvh|svh|\[100[ds]?vh\])$/);
   const whole =
-    surface === "product" &&
-    has(/^(min-)?h-full$/) &&
-    (has(/^w-full$/) || outermost(element)) &&
-    !has(/^(absolute|fixed)$/);
+    has(/^(min-)?h-full$/) && (has(/^w-full$/) || outermost(element)) && !has(/^(absolute|fixed)$/);
   if (!window && !whole) return null;
   // A frame's fill is the paper of the document inside it, unless the frame is the whole page.
   if (element?.tag === "iframe" && !window) return null;

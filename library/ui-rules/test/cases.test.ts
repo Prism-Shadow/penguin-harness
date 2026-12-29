@@ -222,7 +222,7 @@ try { a() } catch (e) { out.textContent = words(e, ""); }`,
   // width
   [
     "",
-    "app css",
+    "alone css",
     `.grid{display:grid;grid-template-columns:260px 1fr 240px}\n@media (max-width:700px){.grid{grid-template-columns:1fr}}`,
   ],
   [
@@ -274,7 +274,6 @@ try { a() } catch (e) { out.textContent = words(e, ""); }`,
     "app css",
     `.a{color:var(--ui-fg, #222);background:var(--ui-surface, var(--ui-surface, #fff))}`,
   ],
-  ["fixed-color", "app css", `.a{color:var(--my-ink, #222)}`],
   [
     "",
     "app js",
@@ -457,7 +456,7 @@ try { a() } catch (e) { out.textContent = words(e, ""); }`,
 
 const SURFACES: Record<string, Surface> = {
   product: "product",
-  app: "app-tsx",
+  app: "product",
   alone: "standalone",
 };
 const run = ([, where, text]: Case) => {

@@ -479,14 +479,12 @@ export const rawError: Rule = {
   id: "raw-error",
   level: "problem",
   weight: 82,
-  surfaces: ["product", "app-tsx", "standalone"],
+  surfaces: ["product", "standalone"],
   says: "raw error shown to the person",
   why: "“Failed to fetch” tells them neither what went wrong nor what to do next.",
   how: "A caught error's message, stack or string put in the page on its own; a sentence beside it, or a function that words it, settles it.",
   instead: {
     product: '`failureNode(error, { what: "<what> could not be <done>" })`',
-    "app-tsx":
-      '`setError("<what> could not be <done>. <what to do next>.")`; `console.error(error)` keeps the detail',
     standalone:
       '`el.textContent = "<what> could not be <done>. <what to do next>."`; `console.error(error)` keeps the detail',
   },

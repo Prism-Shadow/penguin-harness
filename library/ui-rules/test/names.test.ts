@@ -29,7 +29,6 @@ const exported = (code: string) => {
 
 const ui = variables(sources("packages/kit/src/themes/modern/*.css"));
 const kit = variables(sources("packages/kit/src/styles/*.css"));
-const uiExports = exported(sources("packages/ui/src/**/*.{ts,tsx}"));
 const kitExports = exported(sources("packages/kit/src/**/*.{ts,tsx}"));
 const productExports = new Set([
   ...kitExports,
@@ -49,13 +48,10 @@ const named = (text: string) =>
 const components = (text: string) => [...text.matchAll(/<([A-Z]\w+)/g)].map((match) => match[1]!);
 
 describe("the names in the answers", () => {
-  it.each([
-    ["app-tsx", (name: string) => ui.has(name), uiExports],
-    ["product", (name: string) => kit.has(name) || ui.has(name), productExports],
-  ] as const)("exist on a %s page", (surface, set, exports) => {
-    const text = answers(surface);
-    expect(named(text).filter((name) => !set(name))).toEqual([]);
-    expect(components(text).filter((name) => !exports.has(name))).toEqual([]);
+  it("exist in the product", () => {
+    const text = answers("product");
+    expect(named(text).filter((name) => !kit.has(name) && !ui.has(name))).toEqual([]);
+    expect(components(text).filter((name) => !productExports.has(name))).toEqual([]);
   });
 
   it("ask a standalone page for nothing of ours", () => {
@@ -66,10 +62,8 @@ describe("the names in the answers", () => {
 });
 
 it("sends a raw element to a component its library exports", () => {
-  for (const table of [COMPONENTS, WIDGETS]) {
-    expect(Object.values(table.product).filter((name) => !kitExports.has(name))).toEqual([]);
-    expect(Object.values(table["app-tsx"]).filter((name) => !uiExports.has(name))).toEqual([]);
-  }
+  for (const table of [COMPONENTS, WIDGETS])
+    expect(Object.values(table).filter((name) => !kitExports.has(name))).toEqual([]);
 });
 
 it("names the kit's own colours, layers and durations", () => {

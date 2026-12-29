@@ -14,7 +14,7 @@
  *
  * Held by library/ui-rules/baseline.json, place by place:
  * - The product (packages/web, the web halves of the libraries and of the bundled plugins) and the
- *   pages of the bundled plugins' workbenches: every rule of their surface.
+ *   pages of the bundled plugins' workbenches: every rule.
  * - The component kit: the rules that hold on any page, those of the `standalone` surface. The
  *   others would forbid what it defines: the theme's colours and sizes, the raw controls inside
  *   each component, its own `pk-` classes. The old library (packages/ui) stays as it is.
@@ -103,13 +103,11 @@ function checkSome(paths) {
   const held = JSON.parse(readFileSync(baselineFile, "utf8"));
   let failed = 0;
   for (const [surface, own] of Map.groupBy(files, ({ path }) =>
-    PRODUCT.test(path)
+    PRODUCT.test(path) || PAGE.test(path)
       ? "product"
-      : PAGE.test(path)
-        ? "app-tsx"
-        : SHARED.test(path)
-          ? "standalone"
-          : surfaceOf(path),
+      : SHARED.test(path)
+        ? "standalone"
+        : surfaceOf(path),
   )) {
     const result = scan(own, { surface });
     const over = new Set(
@@ -201,7 +199,7 @@ const groups = [
     surface: "standalone",
     files: listed.filter((path) => SHARED.test(path)).map(read),
   },
-  ...[...apps].map(([name, paths]) => ({ name, surface: "app-tsx", files: paths.map(read) })),
+  ...[...apps].map(([name, paths]) => ({ name, surface: "product", files: paths.map(read) })),
 ];
 
 const check = () => groups.map(({ files, surface }) => scan(files, { surface }));

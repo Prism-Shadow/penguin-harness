@@ -8,7 +8,7 @@ import { attribute, HOLE, type Element } from "./read/markup.js";
 import { isLibrary, readable, readSource, worn, type Source } from "./read/source.js";
 import { rawControl } from "./rules/controls.js";
 import { allowances, isReason } from "./scan.js";
-import type { ScanContext, ScanFile, Surface } from "./types.js";
+import type { ScanContext, ScanFile } from "./types.js";
 
 /** What is counted, in the order of a report. */
 export const HAND_KINDS = {
@@ -321,15 +321,11 @@ function wornByParts(sources: readonly Source[], library: LibraryParts): Map<str
   return on;
 }
 
-export function kitUse(
-  files: readonly ScanFile[],
-  library: LibraryParts,
-  surface: Surface = "product",
-): KitUse {
+export function kitUse(files: readonly ScanFile[], library: LibraryParts): KitUse {
   const sources = files
     .filter((file) => readable(file.path) && !isLibrary(file))
     .map((file) => readSource(file));
-  const context: ScanContext = { surface, sources, declared: new Set() };
+  const context: ScanContext = { surface: "product", sources, declared: new Set() };
   const hands: Hand[] = [];
   const made = new Map<string, { source: Source; at: number; size: number }[]>();
   const read: Drawn[] = [];
@@ -474,7 +470,7 @@ export function kitUse(
       const mine = /\.(pk-[\w-]+|ui-(?!shell)[\w-]+)/.exec(rule.selector);
       // A Workbench page has the library's sheet: every rule of its own is one the library lacks.
       // So is one a script or a page of ours carries in itself.
-      const own = surface !== "product" || source.kind !== "style";
+      const own = source.kind !== "style" || /(^|\/)workbenches\//.test(source.path);
       if (own && rule.declarations.length > 0) put("css", rule.at, rule.selector);
       else if (rule.declarations.length > 0) {
         const ours = [...rule.selector.matchAll(/\.([a-z][\w-]*)/gi)].find((m) =>

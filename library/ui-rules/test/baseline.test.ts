@@ -7,7 +7,7 @@ const RED = ".a { color: #c00 }\n";
 const PINK = ".a { color: #c0a }\n";
 const REASON = "the brand's own red";
 const ALLOWED = `/* ui-allow fixed-color: ${REASON} */\n.b { color: #c00 }\n`;
-const now = (text: string) => baselineOf([scan([{ path: "a.css", text }], { surface: "app-tsx" })]);
+const now = (text: string) => baselineOf([scan([{ path: "a.css", text }], { surface: "product" })]);
 const lines = (places: readonly { line: string }[]) => places.map((p) => p.line);
 
 it("holds the line of each problem, and of each exception under the reason it gives", () => {

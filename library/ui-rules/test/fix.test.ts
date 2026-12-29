@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { applyFixes, scan, type ScanFile, type Surface } from "../src/index.js";
 
-const fix = (file: ScanFile, surface: Surface = "app-tsx") =>
+const fix = (file: ScanFile, surface: Surface = "product") =>
   applyFixes([file], scan([file], { surface }).findings)[0]?.text ?? file.text;
 
 const CSS = `/* 13px stays in a comment */\r
@@ -41,7 +41,7 @@ it("changes nothing the second time", () => {
   expect(
     applyFixes(
       [{ path: "ui/style.css", text: once }],
-      scan([{ path: "ui/style.css", text: once }], { surface: "app-tsx" }).findings,
+      scan([{ path: "ui/style.css", text: once }], { surface: "product" }).findings,
     ),
   ).toEqual([]);
 });
