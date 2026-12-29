@@ -26,7 +26,15 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { useAuth } from "@prismshadow/penguin-web/internal";
-import { clearDraft, loadDraft, saveDraft, sessionDraftKey, type DraftCache } from "./draft-cache";
+import {
+  browserStorage,
+  clearDraft,
+  goneDraftKey,
+  loadDraft,
+  saveDraft,
+  sessionDraftKey,
+  type DraftCache,
+} from "./draft-cache";
 import { sentWords, type ComposerBox } from "./on-its-way";
 import { onPageLeave } from "./on-page-leave";
 
@@ -71,11 +79,19 @@ export function useSessionDraft(sessionId: string | null): {
   takeBack: (id: string, text: string) => void;
   /** The server has let go of it. */
   confirmTaken: (id: string) => void;
+  /** The text as typed so far, whatever this browser has stored of it. */
+  typed: () => string;
+  /** The conversation has gone: move its draft out of the account's into this browser's own. */
+  keep: () => void;
 } {
   // No user (shouldn't happen under RequireAuth) disables caching entirely: must not read/write account-agnostic keys (#68).
   const userId = useAuth().user?.userId ?? null;
   const key = userId && sessionId ? sessionDraftKey(userId, sessionId) : null;
-  const initial = useMemo<DraftCache>(() => (key ? loadDraft(key) : {}), [key]);
+  const goneKey = userId && sessionId ? goneDraftKey(userId, sessionId) : null;
+  const initial = useMemo<DraftCache>(() => {
+    const draft = key ? loadDraft(key) : {};
+    return goneKey && !draft.text ? { ...draft, ...loadDraft(goneKey, browserStorage) } : draft;
+  }, [key, goneKey]);
   const box = useMemo<ComposerBox | null>(() => (key ? { draft: key } : null), [key]);
 
   const seededKey = useRef(key);
@@ -107,7 +123,8 @@ export function useSessionDraft(sessionId: string | null): {
       tookBack: tookBackRef.current,
       sentOn: sentOnRef.current,
     });
-  }, [cancelPending, key]);
+    if (goneKey && !loadDraft(key).text) clearDraft(goneKey, browserStorage);
+  }, [cancelPending, key, goneKey]);
 
   // Switching session / unmounting: cleanup first flushes the old session's unsaved text
   // (persistNow's closure still holds the old key), then setup resets the refs to the new
@@ -204,6 +221,7 @@ export function useSessionDraft(sessionId: string | null): {
       tookBackRef.current = [];
     }
     if (!key) return;
+    if (goneKey) clearDraft(goneKey, browserStorage);
     const { tookBack = [], sentOn = [], ...stored } = loadDraft(key);
     const named = { sentOn: [...sentOn, ...tookBack] };
     const sent = sentWords(box);
@@ -215,7 +233,7 @@ export function useSessionDraft(sessionId: string | null): {
     if (here) textRef.current = sent.left(textRef.current);
     // From what is stored, not from this page: it may be gone, and the draft open in a new one.
     writeDraft(key, { text: sent.left(stored.text ?? ""), ...named });
-  }, [persistNow, box, key]);
+  }, [persistNow, box, key, goneKey]);
   // The stored draft too: another window of this browser may have taken it in.
   const whereIs = useCallback(
     (id: string) => {
@@ -255,6 +273,21 @@ export function useSessionDraft(sessionId: string | null): {
     [key],
   );
 
+  // The refs still hold the last session's draft until the effect above has seeded them, which
+  // comes after the effects of the page inside.
+  const typed = useCallback(
+    () => (seededKey.current === key ? textRef.current : (initial.text ?? "")),
+    [key, initial],
+  );
+  const keep = useCallback(() => {
+    if (!key || !goneKey) return;
+    const text = typed();
+    cancelPending();
+    // Also takes back an edit still on its way to the account.
+    clearDraft(key);
+    if (text) saveDraft(goneKey, { text }, browserStorage);
+  }, [key, goneKey, typed, cancelPending]);
+
   return {
     initial,
     box,
@@ -268,5 +301,7 @@ export function useSessionDraft(sessionId: string | null): {
     isStored: key !== null,
     takeBack,
     confirmTaken,
+    typed,
+    keep,
   };
 }

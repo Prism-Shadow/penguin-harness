@@ -676,8 +676,7 @@ test("sizes and the arrangement survive a reload; hidden stays hidden", async ({
   await page.goto(`${BASE}/chat/${sessionId}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
 
-  // Panel tabs, which the stored arrangement keeps (a Session tool lives in its window): Files
-  // from the bottom dock's start page, moved to the right edge, then Trace at the bottom.
+  // Files from the bottom dock's start page, moved to the right edge, then Trace at the bottom.
   await openViaPicker(page, "bottom", "workspace");
   await dockAt(page, "bottom").getByTestId("dock-move").click();
   await expect(
@@ -764,12 +763,11 @@ test("each conversation manages its own tabs: nothing leaks, and each side survi
     dockAt(page, "bottom").locator('[data-tab-id="memory"][data-active="true"]'),
   ).toBeVisible();
 
-  // The explicit file tab survives a round trip. Reopening the terminal shortcut finds
-  // the same running shell, with its original ID and live input.
+  // Both tabs of A survive a round trip, the terminal in front as it was left, on the same
+  // running shell, with its original ID and live input.
   await page.goto(`${BASE}/chat/${sidA}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
   await expect(dockAt(page, "right").locator('[data-tab-id="workspace"]')).toBeVisible();
-  await page.keyboard.press("Control+Backquote");
   await expect(
     page.locator(`[data-testid="terminal-tab"][data-tab-id="${shellId}"][data-active="true"]`),
   ).toBeVisible();

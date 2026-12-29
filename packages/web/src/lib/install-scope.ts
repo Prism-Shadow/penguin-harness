@@ -381,6 +381,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
+    key: "penguin.goneDraft.",
+    scope: "install",
+    why: "What was typed in a conversation of this root that was deleted: a draft with its Session id in the key.",
+  },
+  {
+    kind: "family",
     key: "penguin.chatDrafts.",
     scope: "install",
     why: "Parked draft conversations — the same contents as an active draft, kept as a list.",
@@ -617,7 +623,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.dock.layout",
     scope: "install",
-    why: "Dock tab arrangements keyed by conversation, holding Session ids and terminal ids.",
+    why: "Dock tab arrangements keyed by conversation, holding Session, Project and terminal ids and the titles and addresses of the pages in the tabs.",
   },
   {
     kind: "exact",

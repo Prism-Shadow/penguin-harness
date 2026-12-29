@@ -47,7 +47,7 @@ import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { AgentEmploymentCensus, AgentRoutesSessions } from "../ports.js";
 import { deleteAgentEverywhere } from "../agent-deletion.js";
-import type { AgentDeletionWorkbenches } from "../agent-deletion.js";
+import type { AgentDeletionDeps, AgentDeletionWorkbenches } from "../agent-deletion.js";
 import { migrateEmployeeAuthors } from "../agent-author-migration.js";
 
 /** What this route group reaches — bound by its module (src/modules). */
@@ -64,7 +64,8 @@ export interface AgentsRouteDeps {
   orgService: AgentEmploymentCensus;
   schedulesRepo: Pick<Schedules, "deleteByAgent">;
   sessionService: Pick<SessionService, "sessionStats">;
-  sessionsRepo: Pick<SessionIndex, "deleteByAgent">;
+  sessionsRepo: Pick<SessionIndex, "listByAgent" | "deleteByAgent">;
+  projectEvents: AgentDeletionDeps["projectEvents"];
   traceIndex: Pick<TraceIndex, "removeAgent">;
   workbenches: AgentDeletionWorkbenches;
   /** Users' unsent drafts, which go with the Agent's Sessions. */

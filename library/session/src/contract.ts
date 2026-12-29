@@ -452,15 +452,32 @@ export interface SessionsBatchResponse {
   results: SessionBatchResult[];
 }
 
+/**
+ * GET /api/projects/:p/sessions/archive?workspaceGroup= — what archiving that Workspace group would
+ * archive now: its active Sessions, loaded in a list or not.
+ */
+export interface SessionsArchiveCount {
+  count: number;
+  /** When they were counted (ISO), for the request's `until`. */
+  asOf: string;
+}
+
 /** POST /api/projects/:p/sessions/archive — archives every active Session of one Workspace group. */
 export interface SessionsArchiveRequest {
   /** The group's path, or the merged temporary group's sentinel (`temp`) — the list's `workspaceGroup`. */
   workspaceGroup: string;
+  /**
+   * The count's `asOf` (ISO) the person agreed to: a Session created or unarchived since is left
+   * alone and named in `kept`.
+   */
+  until?: string;
 }
 
 export interface SessionsArchiveResponse {
   /** Sessions this call archived. */
   done: number;
+  /** With `until` only, when there are any: the Sessions left alone because they came in since. */
+  kept?: string[];
 }
 
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
@@ -920,9 +937,17 @@ export interface ArchivedSessionsResponse {
 /**
  * What an archive-page batch acts on: explicit ids (1–500), or every archived row a filter
  * matches — on this server, or with `machineId` on that machine (the filter then names its Project).
+ *
+ * With `until` (ISO: when the list the ids were chosen from was read), a delete by ids leaves alone
+ * the Sessions used, archived or unarchived since, or in use now, and names them in `kept`.
+ *
+ * `evenInUse` beside `until` is for Sessions named as ones that run: a delete stops them, and only
+ * one archived or unarchived since is kept. `stopRunning` instead stops what runs in the Sessions
+ * named, a Task or background work, and still keeps one used, archived or unarchived since.
  */
 export type ArchivedSessionsBatch = (
-  { sessionIds: string[] } | { filter: ArchivedSessionsBatchFilter }
+  | { sessionIds: string[]; until?: string; evenInUse?: true; stopRunning?: true }
+  | { filter: ArchivedSessionsBatchFilter }
 ) & { machineId?: string };
 
 /** A batch's filter: the archive query, one group's Workspace, and the snapshot it was counted at. */
@@ -941,12 +966,17 @@ export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
 export interface ArchivedSessionsBatchResponse {
   /**
    * Sessions acted on. Unarchive counts only the ones that were archived. Delete counts every
-   * named one; a filter's delete leaves a running Session alone (it is not aborted) and does not
+   * named one it did not keep; a filter's delete leaves a Session in use alone (it is not aborted) and does not
    * count it.
    */
   done: number;
   /** Ids that name nothing the user can open (the ids form only; a filter never reports any). */
   missing: string[];
+  /**
+   * A delete with `until` only, when there are any: the Sessions left alone because they were used,
+   * archived or unarchived since, or are in use. A filter names those its count saw.
+   */
+  kept?: string[];
   /**
    * A delete only, and only when it left files on disk: the entries of the deleted Sessions'
    * scratchpads and Traces the OS would not let the server remove (see SessionDeleteResponse).

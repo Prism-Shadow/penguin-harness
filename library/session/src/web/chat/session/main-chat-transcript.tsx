@@ -77,8 +77,13 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onPendingModelChange: onDraftPendingModelChange,
     onSkillsChange: onDraftSkillsChange,
     discard: discardSessionDraft,
+    typed: typedText,
+    keep: keepTyped,
     ...takingBack
-  } = useSessionDraft(scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? null));
+    // A conversation that has gone keeps its draft: its page offers what was typed in it.
+  } = useSessionDraft(
+    scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? scope.goneSessionId),
+  );
   /** How the composer takes back what no run delivered. */
   const returned = useReturnedMessages(selected?.sessionId ?? null, takingBack);
   // What is attached to that text waits with it. A page whose text is its own has files of its own.
@@ -214,6 +219,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     discardSessionDraft,
     returned,
     draftUploads,
+    typedText,
+    keepTyped,
     allItems,
     inputHistory,
     outline,

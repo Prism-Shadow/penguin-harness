@@ -100,6 +100,21 @@ export const sessionDraftKey = (userId: string, sessionId: string): string =>
   `penguin.chatDraft.session.${userId}.${sessionId}`;
 
 /**
+ * What was typed in a conversation that has gone: kept in this browser only. The account keeps no
+ * draft of a Session that does not exist, and what it does not keep leaves the synced cache at the
+ * next sign-in.
+ */
+export const goneDraftKey = (userId: string, sessionId: string): string =>
+  `penguin.goneDraft.${userId}.${sessionId}`;
+
+/** This browser's storage with nothing reported to the account, resolved on each call. */
+export const browserStorage: DraftStorage = {
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+  removeItem: (key) => localStorage.removeItem(key),
+};
+
+/**
  * A cached model reference must be a paired `{ provider, modelId }` object; anything else — the
  * old string-typed modelId, a half reference, a non-object — yields undefined and the field is
  * dropped. Shared by the two model fields (the draft's selection and the staged `/model` switch).

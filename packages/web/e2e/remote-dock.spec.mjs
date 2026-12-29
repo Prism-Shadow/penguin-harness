@@ -4,10 +4,10 @@
  * proxy (`/server/office/…`) over the page's socket, forwarded to this server's own routes.
  *
  * - A reload while a tool sits beside a conversation brings that conversation back on the tool's
- *   address. Back on its ordinary page from the sidebar, with its own Files tab in the dock,
- *   opening Terminal and then Memory from the dock's "+" adds both to the same dock: the page on
- *   screen stays, the dock is not rebuilt, and Files stays one click away. A local conversation
- *   does the same.
+ *   address, with every tab its dock had. Back on it from the sidebar, the dock shows the same tabs
+ *   with the tool still in front. Opening Terminal from the dock's "+" adds it to the same dock, and
+ *   choosing Memory there shows the tab it already has: the page on screen stays, the dock is not
+ *   rebuilt, and Files stays one click away. A local conversation does the same.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -136,12 +136,14 @@ for (const where of ["remote", "local"]) {
       await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute("data-active", "true");
       await page.reload();
       await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute("data-active", "true");
+      await expect(dockAt(page, "right").getByTestId("dock-tab")).toHaveCount(2);
 
-      // Away to another conversation and back: the conversation's own dock, showing Files.
+      // Away to another conversation and back: the conversation's own dock, both tabs as left.
       await openFromSidebar(page, other);
       await openFromSidebar(page, sid);
       const dock = dockAt(page, "right");
-      await expect(tab(dock, "workspace")).toHaveAttribute("data-active", "true");
+      await expect(toolTab(dock, "memory")).toHaveAttribute("data-active", "true");
+      await expect(tab(dock, "workspace")).toHaveCount(1);
       // A page or dock rebuilt from scratch loses these marks; the same nodes keep them.
       await conversation(page).evaluate((node) => {
         node.dataset.e2eKept = "page";
@@ -159,7 +161,7 @@ for (const where of ["remote", "local"]) {
       await expect(dockAt(page, "right")).toHaveAttribute("data-e2e-kept", "dock");
       await expect(tab(dockAt(page, "right"), "workspace")).toHaveCount(1);
 
-      // Memory, last shown beside the page the reload made, joins the same strip as well.
+      // Memory is still in that strip: choosing it again shows its tab, not a second one.
       await addFromDock(page, "memory");
       await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute("data-active", "true");
       await expect(dockAt(page, "right").getByTestId("dock-tab")).toHaveCount(3);

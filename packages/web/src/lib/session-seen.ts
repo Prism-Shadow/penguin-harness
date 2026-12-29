@@ -42,9 +42,9 @@ const MAX_MARKERS = 500;
 /** One Project's markers: when the user last looked at each Session, plus the baseline below. */
 export interface SessionSeenState {
   /**
-   * Epoch ms first written for this Project. Everything that last ran at or before it counts as
-   * read without its own marker — otherwise enabling the feature would light up every historical
-   * conversation at once, which is noise, not information.
+   * Epoch ms this browser first showed the Project. Everything that last ran at or before it counts
+   * as read without its own marker — otherwise every historical conversation would light up at
+   * once, which is noise, not information. 0 only for a stored blob without one: see `read`.
    */
   seededAt: number;
   /** sessionId → epoch ms the user last had it open. */
@@ -60,7 +60,7 @@ function storageOf(injected?: SessionSeenStorage): SessionSeenStorage | null {
     // throws a SecurityError when site data is blocked (or in a partitioned iframe).
     return localStorage;
   } catch {
-    return null; // No storage at all (privacy mode edge): every finished Session reads as read.
+    return null; // No storage at all (privacy mode edge): each visit is a first look.
   }
 }
 
@@ -135,7 +135,7 @@ export function isSessionUnread(state: SessionSeenState, sessionId: string, last
 
 // —— Module-level store: storage key → markers, every subscriber re-renders on change ——
 
-// The Map doubles as the lazy parse cache: read() seeds a missing key IN PLACE (no new
+// The Map doubles as the lazy parse cache: read() fills in a missing key IN PLACE (no new
 // reference, no notification — it runs inside a render via useSessionSeen's selector), while
 // write() swaps in a new Map so subscribers are notified. Same shape as draft-sessions.ts.
 const seenStore = createStore<{ cache: Map<string, SessionSeenState> }>(() => ({
@@ -155,6 +155,8 @@ function read(key: string, storage?: SessionSeenStorage): SessionSeenState {
       state = EMPTY;
     }
   }
+  // The first look: from now on, a reply is new.
+  if (state.seededAt === 0) state = { seededAt: Date.now(), seen: state.seen };
   cache.set(key, state);
   return state;
 }
@@ -171,15 +173,35 @@ function write(key: string, state: SessionSeenState, storage?: SessionSeenStorag
   seenStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, state) }));
 }
 
+/** One Project's markers now. */
+export function sessionSeenOf(projectId: string, storage?: SessionSeenStorage): SessionSeenState {
+  return read(sessionSeenKey(projectId), storage);
+}
+
 /** Reactive read of one Project's markers (the EMPTY constant when no Project is selected). */
 export function useSessionSeen(projectId: string | null): SessionSeenState {
-  return useStore(seenStore, () => (projectId ? read(sessionSeenKey(projectId)) : EMPTY));
+  return useStore(seenStore, () => (projectId ? sessionSeenOf(projectId) : EMPTY));
 }
 
 /**
- * Marks a Session read. Also stamps `seededAt` on a Project's first ever write, which is what
- * makes pre-existing conversations start out read rather than all-unread.
+ * Remembers when this browser first showed a Project, called before its list is asked for: what
+ * ran until then is read, and a reply from then on is unread, however long its row takes to come.
  */
+export function noteProjectSeen(projectId: string | null, storage?: SessionSeenStorage): void {
+  if (projectId === null) return;
+  const key = sessionSeenKey(projectId);
+  const state = read(key, storage);
+  const s = storageOf(storage);
+  if (!s) return;
+  try {
+    if (parseSessionSeen(s.getItem(key)).seededAt === 0)
+      s.setItem(key, serializeSessionSeen(state));
+  } catch {
+    // Quota / private mode: the in-memory copy still serves this tab.
+  }
+}
+
+/** Marks a Session read. */
 export function noteSessionSeen(
   projectId: string | null,
   sessionId: string,
@@ -189,8 +211,7 @@ export function noteSessionSeen(
   if (projectId === null) return;
   const key = sessionSeenKey(projectId);
   const current = read(key, storage);
-  const seeded = current.seededAt === 0 ? { seededAt: Date.now(), seen: current.seen } : current;
-  const next = markSessionSeen(seeded, sessionId, lastActiveAt);
+  const next = markSessionSeen(current, sessionId, lastActiveAt);
   if (next === current) return;
   write(key, next, storage);
 }

@@ -10,12 +10,12 @@ import {
   usePaneFocus,
 } from "@prismshadow/penguin-web/internal";
 
-import { currentDockScope, setSessionPanelOpener } from "./dock-state";
+import { currentDockScope, setSessionPanelOpener, type DockPosition } from "./dock-state";
 import { dockPanelDefinition } from "./panel-registry";
 
-let foreground: ((id: string) => boolean) | undefined;
+let foreground: ((id: string, to?: DockPosition) => boolean) | undefined;
 export function installSessionPanelOpener() {
-  setSessionPanelOpener((id) => foreground?.(id) ?? false);
+  setSessionPanelOpener((id, to) => foreground?.(id, to) ?? false);
 }
 
 /** The launcher can be hidden. Its mounted conversation still owns file links, keys and panel actions. */
@@ -32,7 +32,7 @@ export function useSessionPanelOpener() {
   useEffect(() => {
     if ((!focused && !paired) || !sid || !projectId || !workspace || !session) return;
     if (host && (host.session.sessionId !== sid || host.session.projectId !== projectId)) return;
-    const open = (id: string) => {
+    const open = (id: string, to?: DockPosition) => {
       if (currentDockScope() !== sid || !isSessionWorkbenchKind(id)) return false;
       const definition = dockPanelDefinition(id);
       if (!definition || definition.offered?.() === false) return false;
@@ -41,10 +41,12 @@ export function useSessionPanelOpener() {
         sessionId: sid,
         machineId: host ? host.machineId : machineForSession(sid),
       };
-      workspace.openBesideSession(sid, sessionWorkbenchPage(id, scope, definition.label()), {
-        ...scope,
-        session,
-      });
+      workspace.openBesideSession(
+        sid,
+        sessionWorkbenchPage(id, scope, definition.label()),
+        { ...scope, session },
+        { to },
+      );
       return true;
     };
     foreground = open;

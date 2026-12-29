@@ -40,6 +40,8 @@ export interface ApiFetchOptions {
   query?: Record<string, string | number | undefined>;
   /** The machine that answers: omitted routes by the path, `null` forces this server. */
   server?: string | null;
+  /** How long the answer may take, for a call whose work takes long; the Web App's own limit otherwise. */
+  answerTimeoutMs?: number;
 }
 
 /** An API failure as the Web App's client throws it: the HTTP status and the server's code. */

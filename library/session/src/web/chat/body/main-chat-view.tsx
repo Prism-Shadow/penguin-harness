@@ -205,7 +205,7 @@ export function createMainChatView(
       sandbox={selected.sandbox}
       onChangePermission={onChangePermission}
       modeSaving={modeSaving}
-      autoFocus
+      autoFocus={!scope.sentHere}
       agents={agents}
       agentsRead={agentsRead}
       machineId={machineForSession(selected.sessionId)}

@@ -506,6 +506,7 @@ export function storageSessions(store: DemoStore, query: URLSearchParams): Stora
     total: rows.length,
     totalBytes: rows.reduce((n, row) => n + size(row), 0),
     truncated: rows.length > LIST_MAX,
+    asOf: new Date(store.f.now).toISOString(),
   };
 }
 

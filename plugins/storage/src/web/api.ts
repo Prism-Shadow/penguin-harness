@@ -68,9 +68,16 @@ export const getSessionKind = () =>
 export const revealStorageFolder = (body: StorageRevealRequest) =>
   apiFetch<void>("/api/me/storage/reveal", { method: "POST", body });
 
+/**
+ * How long a batch delete may take to answer. It goes through as many as 500 Sessions one by one,
+ * so the usual limit would report a failure while the server goes on deleting.
+ */
+const DELETE_ANSWER_MS = 30 * 60_000;
+
 /** Deletes the named Sessions with their subagent children: the archive page's batch. */
 export const deleteSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/delete", {
     method: "POST",
     body: target,
+    answerTimeoutMs: DELETE_ANSWER_MS,
   });

@@ -312,7 +312,7 @@ describe("the first message of a new chat", () => {
 describe("a draft in the sidebar", () => {
   const ids = ["draft-0000000a", "draft-0000000b"] as const;
   const draft = (draftId: string) =>
-    h(DraftView, { key: draftId, projectId: PROJECT_ID, models: MODELS, draftId });
+    h(DraftView, { key: draftId, projectId: PROJECT_ID, models: MODELS, ownsDocks: true, draftId });
   // The list is also kept in memory, for longer than one test.
   afterEach(() => ids.forEach((id) => removeDraftSession(USER, PROJECT_ID, id)));
 

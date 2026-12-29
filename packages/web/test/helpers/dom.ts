@@ -123,6 +123,22 @@ export async function waitFor(ready: () => boolean, rounds = 20): Promise<void> 
   if (!ready()) throw new Error("the page never reached the awaited state");
 }
 
+/**
+ * Lets real time pass until `ready` holds: for a state reached at the end of a motion (a row
+ * removed once its exit fade ends, a line that settles a frame or two after its run), which
+ * timers and animation frames carry rather than promises. Fails after `ms` (default 2s, far past
+ * the longest motion token).
+ */
+export async function waitForMotion(ready: () => boolean, ms = 2000): Promise<void> {
+  const until = Date.now() + ms;
+  while (!ready()) {
+    if (Date.now() > until) throw new Error("the page never reached the awaited state");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    });
+  }
+}
+
 /** A click, as the pointer delivers it. */
 export async function click(element: Element): Promise<void> {
   const init = { bubbles: true, cancelable: true, button: 0 };

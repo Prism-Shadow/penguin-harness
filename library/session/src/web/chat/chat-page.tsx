@@ -38,7 +38,7 @@ export function ChatPage() {
     const looking =
       controller.routeSessionPending &&
       !controller.routeSessionOffline &&
-      controller.probeUnanswered === null;
+      controller.unanswered === null;
     if (controller.listFailure !== null && !looking)
       return <ListFailedState failure={controller.listFailure} />;
     return (

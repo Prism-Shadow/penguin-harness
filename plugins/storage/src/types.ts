@@ -200,6 +200,11 @@ export interface StorageSessionsResponse {
   totalBytes: number;
   /** More matched than were listed. */
   truncated: boolean;
+  /**
+   * The server's time when the list was read (ISO). The page's delete passes it as `until`, so a
+   * Session used since the reader saw it is kept.
+   */
+  asOf: string;
 }
 
 /** POST /api/me/storage/reveal's body: a Project's folder, or the data root (admins). */

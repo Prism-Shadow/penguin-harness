@@ -15,7 +15,8 @@
  *   machine and the time it counted them and named by the adopter's Project, and the total counts
  *   them; a member sees none of them, and naming the machine is a 404 that reaches nothing.
  * - Given a machine group, its page is the machine's, and a batch on it acts on the machine:
- *   unarchive by ids, and a whole-group delete pinned to the machine's own count time.
+ *   unarchive by ids, and a whole-group delete pinned to the machine's own count time. A batch is
+ *   waited for as long as the page waits, not the 30 s of any other call.
  * - Given a machine the adopter is not connected to, the groups name it as unreachable and still
  *   list this server's own; a page on it is a 503.
  * - Given a machine that holds its connection but answers nothing, this server's groups asked
@@ -103,6 +104,8 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
   let connected = true;
   /** The connection holds, and nothing behind it answers. */
   let silent = false;
+  /** How long each batch on the machine was waited for. */
+  const waits: Array<number | undefined> = [];
 
   /** A call to the machine as the adopter makes one: its admin's session and the adoption time. */
   const asAdopter = async (method: string, path: string, body?: unknown) =>
@@ -137,7 +140,13 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
                 alias: ALIAS,
                 api: connected
                   ? {
-                      request: async (method: string, path: string, body?: unknown) => {
+                      request: async (
+                        method: string,
+                        path: string,
+                        body?: unknown,
+                        timeoutMs?: number,
+                      ) => {
+                        if (method === "POST") waits.push(timeoutMs);
                         if (silent) return new Promise<never>(() => {});
                         const res = await asAdopter(method, path, body);
                         return { status: res.status, text: await res.text() };
@@ -295,6 +304,7 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
         }),
       );
       expect(deleted.done).toBe(2);
+      expect(waits).toEqual([30 * 60_000, 30 * 60_000]);
       expect(machine.deps.sessionsRepo.findById(second)).toBeNull();
       expect(machine.deps.sessionsRepo.findById(third)).toBeNull();
       expect(machine.deps.sessionsRepo.findById(first)).not.toBeNull();

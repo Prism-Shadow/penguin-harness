@@ -11,10 +11,14 @@
  * - Given a group of more than ten, it shows ten rows and a pager; while the next page loads the
  *   rows on screen stay as they are and both steps are off, then the next page's rows replace
  *   them, and stepping back shows the first page again.
+ * - Given a row shown running, its own Delete says that the run is stopped and sends the time of
+ *   its list; a chat that stayed is said in a toast, and its row stands. The same for a row with
+ *   a process left running; a delete of ticked rows asks once and names how many run something.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { Fragment, createElement as h, type ReactElement } from "react";
 import type { SessionInfo, SessionSource } from "@prismshadow/penguin-server/api";
+import { Toaster } from "@prismshadow/penguin-ui";
 import { ArchivedSessionsSection } from "@prismshadow/penguin-library-setting/web/archived-sessions-section";
 import { AuthProvider } from "../src/state/auth";
 import { LocaleProvider } from "../src/state/locale";
@@ -169,14 +173,19 @@ const unmatchedQuery = (media: string) => ({
  * The page as the app mounts it, its fetch answered by `stub`. Under the app's `LocaleProvider`,
  * the shared package's controls (the pager) speak the same dictionary `S` reads.
  */
-async function open(stub: () => unknown = serve) {
+async function open(stub: () => unknown = serve, beside: ReactElement | null = null) {
   stub();
   vi.stubGlobal("matchMedia", unmatchedQuery);
   const mounted = await mount(
     h(
-      LocaleProvider,
+      Fragment,
       null,
-      h(AuthProvider, null, h(ProjectProvider, null, h(ArchivedSessionsSection))),
+      h(
+        LocaleProvider,
+        null,
+        h(AuthProvider, null, h(ProjectProvider, null, h(ArchivedSessionsSection))),
+      ),
+      beside,
     ),
   );
   await settle();
@@ -247,5 +256,68 @@ describe("the archive page's pages", () => {
 
     await click(back);
     expect(titles()).toEqual(local.slice(0, 10).map((s) => s.title));
+  });
+});
+
+describe("a row's own Delete", () => {
+  it("says that the run is stopped, sends its list's time, and says when the chat stayed", async () => {
+    const running = { ...row("l-1", "Quarterly report", "user"), status: "running" } as SessionInfo;
+    let sent: unknown;
+    const page = await open(() => {
+      const serveList = serveOneGroup([running]);
+      const list = globalThis.fetch;
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).endsWith("/api/me/archived-sessions/delete")) return list(input, init);
+        sent = JSON.parse(String(init?.body));
+        return json({ done: 0, missing: [], kept: ["l-1"] });
+      });
+      return serveList;
+    }, h(Toaster));
+    await waitFor(() => listed(page).length === 1);
+    await click(button(`${S.common.delete} · Quarterly report`));
+    expect(document.body.textContent).toContain(S.archivedSessions.deleteStopsRun.trim());
+    await click(button(S.common.delete));
+    await waitFor(() => document.body.textContent!.includes(S.archivedSessions.kept(1)));
+    expect(document.body.textContent).toContain(S.archivedSessions.kept(1));
+    expect(sent).toEqual({
+      sessionIds: ["l-1"],
+      until: "2026-10-15T10:00:00.000Z",
+      evenInUse: true,
+    });
+    expect(listed(page)).toHaveLength(1);
+  });
+
+  it("says that what still runs in the background is stopped, for one row and for ticked ones", async () => {
+    const backgroundTasks = { processes: 1, subagents: 0 };
+    const rows = [
+      { ...row("l-1", "Dev server", "user"), backgroundTasks },
+      row("l-2", "Quarterly report", "user"),
+    ];
+    const sent: unknown[] = [];
+    await open(() => {
+      const serveList = serveOneGroup(rows);
+      const list = globalThis.fetch;
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).endsWith("/api/me/archived-sessions/delete")) return list(input, init);
+        sent.push(JSON.parse(String(init?.body)));
+        return json({ done: 1, missing: [] });
+      });
+      return serveList;
+    });
+    const until = "2026-10-15T10:00:00.000Z";
+    const says = (words: string) => document.body.textContent!.includes(words.trim());
+    await click(button(`${S.common.delete} · Quarterly report`));
+    expect(says(S.archivedSessions.deleteStopsBackground(1))).toBe(false);
+    await click(button(S.common.cancel));
+    await click(button(`${S.common.delete} · Dev server`));
+    expect(says(S.archivedSessions.deleteStopsBackground(1))).toBe(true);
+    await click(button(S.common.delete));
+    await waitFor(() => sent.length === 1);
+    expect(sent[0]).toEqual({ sessionIds: ["l-1"], until, stopRunning: true });
+
+    await settle();
+    for (const box of document.querySelectorAll<HTMLElement>("li input")) await click(box);
+    await click(button(S.common.delete));
+    expect(says(S.archivedSessions.deleteStopsSome(1, 2))).toBe(true);
   });
 });

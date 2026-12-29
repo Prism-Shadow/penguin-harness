@@ -79,17 +79,26 @@ describe("contextFillBasis", () => {
 });
 
 describe("modelWindowBelowCompactionLimit", () => {
-  it("holds when the model cannot reach the Agent's configured threshold", () => {
-    expect(modelWindowBelowCompactionLimit(32768, 256000)).toBe(true);
+  it("holds when the model cannot reach the threshold the user set", () => {
+    expect(modelWindowBelowCompactionLimit(200000, 300000)).toBe(true);
+    expect(modelWindowBelowCompactionLimit(32768, 100000)).toBe(true);
+  });
+
+  it("does not hold for the threshold an Agent is created with, today's or the one before", () => {
+    expect(modelWindowBelowCompactionLimit(200000, configuredCompactionLimit(undefined))).toBe(
+      false,
+    );
+    expect(modelWindowBelowCompactionLimit(200000, 256000)).toBe(false);
+    expect(modelWindowBelowCompactionLimit(32768, 128000)).toBe(false);
   });
 
   it("does not hold when the window has room, or the two are equal", () => {
-    expect(modelWindowBelowCompactionLimit(1000000, 256000)).toBe(false);
-    expect(modelWindowBelowCompactionLimit(256000, 256000)).toBe(false);
+    expect(modelWindowBelowCompactionLimit(1000000, 300000)).toBe(false);
+    expect(modelWindowBelowCompactionLimit(300000, 300000)).toBe(false);
   });
 
   it("stays down with nothing to compare: no window, no config, compaction off", () => {
-    expect(modelWindowBelowCompactionLimit(undefined, 256000)).toBe(false);
+    expect(modelWindowBelowCompactionLimit(undefined, 300000)).toBe(false);
     expect(modelWindowBelowCompactionLimit(32768, undefined)).toBe(false);
     expect(modelWindowBelowCompactionLimit(32768, 0)).toBe(false);
   });

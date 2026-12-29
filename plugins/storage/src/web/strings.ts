@@ -126,7 +126,15 @@ const zh = {
       confirmTitle: (n: number): string => (n === 1 ? "删除对话？" : `删除 ${n} 个对话？`),
       confirmBody: (n: number, size: string): string =>
         `所选的 ${n} 个对话连同它们的 Trace、草稿区与子会话将被永久删除，释放约 ${size}。`,
-      deleted: (n: number): string => `已删除 ${n} 个对话`,
+      /** A delete nobody answered: how far it came is not known, and it may still be under way. */
+      deleteUnanswered: (reason: string): string =>
+        `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
+      /** When the server doesn't say when it read the list. */
+      oldServer:
+        "服务器的版本较旧，分不清哪些对话在勾选之后又用过，所以这里不能删除。请先更新服务器。",
+      /** `kept`: chosen, but changed after they were ticked, so they stay. */
+      deleted: (n: number, kept: number): string =>
+        `已删除 ${n} 个对话${kept > 0 ? `，${kept} 个在勾选之后有了变化，已保留` : ""}`,
     },
   },
 
@@ -254,7 +262,16 @@ const en: typeof zh = {
         n === 1
           ? `The chosen chat will be deleted permanently with its Trace, scratchpad and subagents, freeing about ${size}.`
           : `The ${n} chosen chats will be deleted permanently with their Traces, scratchpads and subagents, freeing about ${size}.`,
-      deleted: (n: number): string => (n === 1 ? "Deleted 1 chat" : `Deleted ${n} chats`),
+      deleteUnanswered: (reason: string): string =>
+        `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
+      oldServer:
+        "This server is too old to tell which chats were used after you ticked them, so nothing can be deleted here. Update the server first.",
+      deleted: (n: number, kept: number): string =>
+        `${n === 1 ? "Deleted 1 chat" : `Deleted ${n} chats`}${
+          kept > 0
+            ? `. ${kept} ${kept === 1 ? "has" : "have"} changed since you ticked ${kept === 1 ? "it" : "them"} and ${kept === 1 ? "was" : "were"} kept`
+            : ""
+        }`,
     },
   },
 

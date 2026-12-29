@@ -3,10 +3,10 @@
  * scheduled task will still run wears it.
  */
 import { useEffect, useMemo, useRef } from "react";
-import { useMatch } from "react-router";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   S,
+  useConversationId,
   useLocalShown,
   useProject,
   useSessions,
@@ -22,7 +22,7 @@ function useScheduledLabel(): (s: SessionInfo) => string | null {
   const { currentProject } = useProject();
   const { machineIds } = useSessions();
   const localShown = useLocalShown();
-  const activeSessionId = useMatch("/chat/:sessionId")?.params.sessionId ?? null;
+  const activeSessionId = useConversationId();
   // The Project's scheduled tasks, shared with the dock's schedules panel through one store, so
   // that neither surface can take the other's answer away. The scope is the Project, not the
   // current Agent: the list draws every Agent's Sessions in every grouping mode, so whether a
