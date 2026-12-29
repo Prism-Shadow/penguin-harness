@@ -257,7 +257,7 @@ export * from "./lib/brand-logo-image";
 export * from "./lib/category-colors";
 export * from "./lib/clipboard";
 export { useCompany as useCompanyContext } from "./lib/company-context";
-export { confirmClose, setCloseGuard } from "./lib/dock-close-guard";
+export { confirmClose, endWhenAllowed, setCloseGuard } from "./lib/dock-close-guard";
 export {
   dockPanelDefinition,
   dockPanels,
@@ -354,7 +354,8 @@ export {
   usePaneFocus,
 } from "./lib/page-focus";
 export { goAhead, isSessionLeft, useIsPageLeft, usePageSession } from "./lib/page-asked";
-export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
+export { pageDropArea, takePages } from "./lib/page-drop";
+export { pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
 export * from "./lib/page-slot";

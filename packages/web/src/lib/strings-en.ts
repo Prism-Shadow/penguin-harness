@@ -640,6 +640,7 @@ export const en: Strings = {
     startPage: "Start page",
     closeTab: "Close panel",
     hideDock: "Hide sidebar",
+    openOnRight: "Open on the right",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
     resize: "Resize panel",
@@ -1605,9 +1606,7 @@ export const en: Strings = {
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
-    search: "Search apps",
     sort: "Sort apps",
-    noMatches: "No matching apps",
     order: { default: "Page order", name: "Name", recent: "Recently used" },
     title: "Apps",
     manage: "Manage apps",

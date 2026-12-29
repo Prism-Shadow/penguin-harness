@@ -34,7 +34,6 @@ import {
   loadPinnedSessions,
   openPanel,
 } from "@prismshadow/penguin-library-session/web";
-import { isOpenPageDrag } from "../lib/page-layout";
 import { navigateApp } from "./page-transitions";
 
 /** Money as the app shows it, in the currency the viewer chose: a change of currency re-renders the caller. */
@@ -56,7 +55,6 @@ provideWebHost({
   openPanel,
   isTabShown,
   currentDockScope,
-  isOpenPageDrag,
   formatDateTime,
   // In the language on screen, which the face is told of with every dictionary switch.
   formatRelativeShort: (iso) => formatRelativeShort(iso, webLocale()),

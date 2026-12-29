@@ -735,6 +735,8 @@ export const zh = {
     closeTab: "关闭面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
     hideDock: "收起侧边栏",
+    /** On the place an app dragged from the sidebar would take. */
+    openOnRight: "在右侧打开",
     moveToRight: "移到右侧",
     moveToBottom: "移到下方",
     /** Boundary drag handle between a dock and the chat content (double-click resets). */
@@ -1737,9 +1739,7 @@ export const zh = {
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
-    search: "搜索应用",
     sort: "应用排序",
-    noMatches: "没有匹配的应用",
     order: { default: "页面顺序", name: "按名称", recent: "最近使用" },
     title: "应用",
     /** The group header's action: the Agent's Workbenches sub-page. */

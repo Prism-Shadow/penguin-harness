@@ -88,11 +88,7 @@ export function PageArea({
     (page) => page.kind !== "window" || !apps.some((app) => "app:" + app.key === page.id),
   );
   return (
-    <main
-      data-page-viewport
-      {...appDrop.events}
-      className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
-    >
+    <main data-page-viewport className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
       {unread !== null && (
         <ListFailedState
           failure={{
@@ -136,7 +132,7 @@ export function PageArea({
         </PageSlot>
       ))}
       {layers}
-      {appDrop.indicator}
+      {appDrop}
       {workspace.exitFullScreen && (
         <WorkbenchExitBall
           label={S.workbenches.exitFullPageButton}
