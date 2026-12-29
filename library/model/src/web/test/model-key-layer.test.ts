@@ -34,6 +34,7 @@ import {
   dialogs,
   field,
   mount,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -133,6 +134,16 @@ describe("a model's key, asked for from a conversation", () => {
     });
     await waitFor(() => dialogs().length === 0);
     expect(at).toBe("/chat/s1");
+  });
+
+  it("opens another provider's settings without the key typed for the first", async () => {
+    await overChat("owner");
+    requestModelSettings({ ...MODEL, what: "key" });
+    await waitFor(() => dialogs().length === 1);
+    await type(field(en.models.apiKey), "sk-for-deepseek");
+    await run(() => requestModelSettings({ provider: "openai", modelId: "gpt-6", what: "key" }));
+    await waitFor(() => dialogs()[0]?.textContent?.includes("OpenAI") === true);
+    expect(field(en.models.apiKey).value).toBe("");
   });
 
   it.each<[string, ProjectSummary["role"], ModelInfo["credential"], "key" | "model"]>([
