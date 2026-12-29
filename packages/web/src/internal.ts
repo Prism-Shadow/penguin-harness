@@ -258,13 +258,25 @@ export {
   draftUploads,
   forgetDraftUploads,
   adoptDraftUploads,
+  draftUploadsWait,
   forgetSessionUploads,
   hasDraftUploads,
   parkDraftUploads,
+  passOnDraftUploads,
   sessionUploads,
+  takeUpDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
-export { AttachmentTray } from "./lib/attachment-tray";
+export {
+  AttachmentTray,
+  filesSettled,
+  forgetKeptFiles,
+  forgetSentFiles,
+  forgetSessionFiles,
+  keepFiles,
+  leftFilesDraft,
+  sessionFilesDraft,
+} from "./lib/attachment-tray";
 export type {
   ImageQuality,
   IntakeRefusal,

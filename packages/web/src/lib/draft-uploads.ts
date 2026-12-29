@@ -1,5 +1,13 @@
 import { AttachmentTray } from "./attachment-tray/tray";
-import { forgetKeptFiles, keepFiles, moveKeptFiles } from "./attachment-tray/kept-files";
+import {
+  forgetAllKeptFiles,
+  forgetKeptFiles,
+  forgetSessionFiles,
+  holdsKeptFiles,
+  keepFiles,
+  moveKeptFiles,
+  sessionFilesDraft,
+} from "./attachment-tray/kept-files";
 import type { ComposerReference } from "./workspace-tree";
 
 /**
@@ -48,8 +56,7 @@ export function sessionUploads(user: string, sessionId: string, ownPage?: string
 
 /** The conversation is gone, whoever deleted it: so is everything that waited in it. */
 export function forgetSessionUploads(sessionId: string): void {
-  const ofSession = `,"session",${JSON.stringify(sessionId)}]`;
-  forgetKeptFiles((key) => key.endsWith(ofSession));
+  void forgetSessionFiles(sessionId);
   for (const [key, value] of uploads) {
     if (value.sessionId !== sessionId) continue;
     discard(value);
@@ -62,9 +69,17 @@ export function hasDraftUploads(user: string, project: string): boolean {
   return !!value && !value.tray.isEmpty;
 }
 
+/**
+ * Whether files wait in New chat: in its box, or, on a page that has not opened it since it was
+ * loaded, among those kept in this browser.
+ */
+export async function draftUploadsWait(user: string, project: string): Promise<boolean> {
+  return hasDraftUploads(user, project) || (await holdsKeptFiles(uploadKey(user, project)));
+}
+
 export function forgetDraftUploads(user: string, project: string, id?: string): void {
   const key = uploadKey(user, project, id);
-  forgetKeptFiles((kept) => kept === key);
+  forgetKeptFiles(key);
   discard(uploads.get(key));
   uploads.delete(key);
 }
@@ -94,6 +109,38 @@ export function parkDraftUploads(user: string, project: string, id: string): voi
   } else moveKeptFiles(key, parked);
 }
 
+/** Gives a draft's tray, files and all, to the conversation `sessionId` that the draft became. */
+export function passOnDraftUploads(
+  user: string,
+  project: string,
+  id: string | undefined,
+  sessionId: string,
+): void {
+  const key = uploadKey(user, project, id);
+  const value = uploads.get(key);
+  uploads.delete(key);
+  if (value) keepFiles(value.tray, sessionFilesDraft(user, sessionId));
+}
+
+/** Gives `tray`, files and all, to the new-chat draft: the conversation it was in has gone. */
+export function takeUpDraftUploads(user: string, project: string, tray: AttachmentTray): void {
+  if (tray.isEmpty) return;
+  const key = uploadKey(user, project);
+  const before = uploads.get(key);
+  if (before) {
+    // Files alone make no draft to be parked, so those waiting there stay, beside these.
+    const { images, audio, files } = before.tray.getSnapshot();
+    tray.bringBack([
+      ...images.map((image) => ({ ...image, size: 0, type: "", upload: null })),
+      ...audio.map((clip) => ({ ...clip, upload: null })),
+      ...files.map((file) => ({ ...file, upload: null })),
+    ]);
+    discard(before);
+  }
+  uploads.set(key, { ...before, tray });
+  keepFiles(tray, key);
+}
+
 function discard(value: DraftUploads | undefined): void {
   value?.tray.keepIn(null);
   value?.tray.dispose();
@@ -109,5 +156,5 @@ export function clearDraftUploads(): void {
 export function discardDraftUploads(): void {
   uploads.forEach(discard);
   uploads.clear();
-  forgetKeptFiles(() => true);
+  forgetAllKeptFiles();
 }

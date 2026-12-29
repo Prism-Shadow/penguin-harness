@@ -7,6 +7,11 @@
  *   in the draft, under the uploads the server still holds, and in no other draft.
  * - Given an audio clip, which is never uploaded, then it is back as well and goes inline.
  * - Given the uploads are too old for the server to hold them, then the files upload again.
+ * - Given a clip as the released app stores it, or as a preview build stored it, then it is back as
+ *   a clip, and is written again only in the first form.
+ * - Given a message that took one of them, whose answer was lost, then that one stays away.
+ * - Given files that are still being written, then whoever waits for them goes on once they are
+ *   down, or once it is known that there is no room.
  * - Given a file removed from the draft, or sent with it, or a draft that is discarded, then it
  *   does not come back; given a composer that only leaves the page, it does, and its upload is
  *   not taken from the server.
@@ -72,6 +77,7 @@ const ports: TrayPorts = {
     if (!imagesReadable) await new Promise(() => {});
     return { blob: new Blob([blob]), thumbUrl: "blob:thumb", fullUrl: "blob:full" };
   },
+  objectUrl: () => "blob:clip",
   stage: async (_blob, meta) => {
     uploads.push(meta.name);
     const uploadId = `up-${uploads.length}`;
@@ -144,6 +150,111 @@ describe("the files of an unsent message", () => {
     expect((await open()).tray.getSnapshot().audio).toEqual([]);
   });
 
+  it.each([
+    { stored: "by the released app", form: { kind: "audio" as const } },
+    { stored: "by a preview build", form: { kind: "file" as const, clip: true } },
+  ])("are back with a clip that was stored $stored, as a clip", async ({ form }) => {
+    const row: KeptFile = {
+      id: "att-clip",
+      draft: DRAFT,
+      install: "root-a",
+      keptAt: Date.now(),
+      order: 0,
+      name: "note.wav",
+      size: 4,
+      type: "audio/wav",
+      server: null,
+      blob: new Blob(["riff"], { type: "audio/wav" }),
+      url: null,
+      upload: null,
+      ...form,
+    };
+    rows.set(row.id, row);
+    const { tray } = await open();
+    const { images, audio, files } = tray.getSnapshot();
+    expect(audio.map(({ name, size, src }) => [name, size, src])).toEqual([
+      ["note.wav", 4, "blob:clip"],
+    ]);
+    expect([...images, ...files]).toEqual([]);
+    expect(await tray.audioParts()).toHaveLength(1);
+    expect(uploads).toEqual([]);
+
+    tray.addAudio(new File(["riff"], "next.wav"), "audio/wav");
+    await settle();
+    const next = [...rows.values()].find((kept) => kept.name === "next.wav")!;
+    expect(next.kind).toBe("audio");
+    expect("clip" in next).toBe(false);
+  });
+
+  it("stay away once a message took them, also while they are still being read back", async () => {
+    const before = await open();
+    before.tray.addFiles([file("sent.csv"), file("next.csv")], CTX);
+    await settle();
+    const [sent] = before.tray.ids;
+
+    const kept = new KeptFiles(store);
+    const tray = new AttachmentTray(ports);
+    kept.attach(tray, DRAFT);
+    tray.clearSent([sent!], null);
+    await settle();
+    expect(shown(tray)).toEqual(["next.csv: ready"]);
+    expect(shown((await open()).tray)).toEqual(["next.csv: ready"]);
+    // By name, for a message whose composer is gone.
+    await kept.forgetSent(tray.ids);
+    expect(shown((await open()).tray)).toEqual([]);
+  });
+
+  it("are back as recordings when they were, to be played and sent as sound", async () => {
+    const before = await open();
+    before.tray.restore({ images: [], audio: ["data:audio/mpeg;base64,SUQz"], files: [] });
+    before.tray.addAudio(new File(["RIFF"], "recording.wav"), "audio/wav");
+    await settle();
+
+    const { tray } = await open();
+    const { audio, files } = tray.getSnapshot();
+    expect(audio.map(({ name, size, src }) => [name, size, src])).toEqual([
+      ["audio-1.mp3", 3, "data:audio/mpeg;base64,SUQz"],
+      ["recording.wav", 4, "blob:clip"],
+    ]);
+    expect(files).toEqual([]);
+    expect(await tray.audioParts()).toHaveLength(2);
+    tray.clearSent(tray.ids, null);
+    await settle();
+    expect((await open()).tray.isEmpty).toBe(true);
+  });
+
+  it("are waited for until they are written, or can't be", async () => {
+    const written: Array<() => void> = [];
+    const slow: KeptStore = {
+      ...store,
+      put: async (row) => {
+        await new Promise<void>((resolve) => written.push(resolve));
+        await store.put(row);
+      },
+    };
+    const kept = new KeptFiles(slow);
+    const tray = new AttachmentTray(ports);
+    kept.attach(tray, DRAFT);
+    await kept.settled();
+    tray.restore({
+      images: [],
+      files: [{ fileName: "back.txt", dataUrl: "data:text/plain,back" }],
+    });
+    let down = false;
+    const waited = kept.settled().then(() => (down = true));
+    await settle();
+    expect(down).toBe(false);
+    written[0]!();
+    await waited;
+    expect([...rows.values()].map((row) => row.name)).toEqual(["back.txt"]);
+
+    room = 0;
+    const full = await open("conversation 2");
+    full.tray.addFiles([file("big.csv")], CTX);
+    await full.kept.settled();
+    expect([...rows.values()].find((row) => row.name === "big.csv")?.blob ?? null).toBeNull();
+  });
+
   it("upload again once the server no longer holds them", async () => {
     (await open()).tray.addFiles([file("sales.csv")], CTX);
     await settle();
@@ -164,7 +275,7 @@ describe("the files of an unsent message", () => {
 
     first.tray.addFiles([file("discarded.csv")], CTX);
     await settle();
-    await first.kept.forget((draft) => draft === DRAFT);
+    await first.kept.forget(DRAFT);
     expect(shown((await open()).tray)).toEqual([]);
   });
 
@@ -200,6 +311,24 @@ describe("the files of an unsent message", () => {
     await settle();
     expect(shown(next)).toEqual([]);
     expect(shown((await open("parked")).tray)).toEqual(["waiting.csv: ready"]);
+  });
+
+  it("stay with the parked draft when another takes its place in the same moment", async () => {
+    (await open("new")).tray.addFiles([file("waiting.csv")], CTX);
+    await settle();
+    // The page is loaded again, on a conversation whose box is handed to a new one.
+    const { kept, tray } = await open();
+    tray.addFiles([file("note.csv")], CTX);
+    await settle();
+    expect(await kept.holds("new")).toBe(true);
+    expect(await kept.holds("parked")).toBe(false);
+    void kept.move("new", "parked");
+    void kept.forget("new");
+    kept.attach(tray, "new");
+    await settle();
+    expect(shown((await open("parked")).tray)).toEqual(["waiting.csv: ready"]);
+    expect(shown((await open("new")).tray)).toEqual(["note.csv: ready"]);
+    expect(shown((await open()).tray)).toEqual([]);
   });
 });
 

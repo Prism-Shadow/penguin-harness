@@ -11,11 +11,12 @@
  * (upload-retry.ts). A message names a ready item by its upload id; an item whose upload
  * lives on another server than the message's target (a draft moved to another machine, a
  * hand-off), or whose server has no staging at all, goes inline as a data URL instead. One that
- * waited until the server is about to drop it is uploaded again (`renew`).
+ * waited until the server is about to drop it is uploaded again (`renew`). An audio clip, which the
+ * model hears, always goes inline: it is ready as soon as it is picked.
  *
  * It is a plain object outside React, with a subscribe/snapshot pair for useSyncExternalStore,
- * because its work outlives a render: an unsent message (draft-uploads.ts) keeps its tray, and an
- * upload that finishes while the composer is hidden or unmounted lands in it all the same.
+ * because its work outlives a render: a parked draft (draft-uploads.ts) keeps its tray, and an
+ * upload that finishes while the composer is unmounted lands in it all the same.
  *
  * The heavy edges — decoding and the network — are ports, so the tray's rules can be exercised
  * with fakes: a picked batch is tiled before any image is touched, the per-message caps refuse
@@ -77,30 +78,16 @@ export interface TrayFile extends TrayItemBase {
   readonly type: string;
 }
 
-export type TrayItem = TrayImage | TrayFile;
-
-/** Local preview until send, or an already encoded clip restored from a queued message. */
-interface TrayAudio {
-  readonly id: string;
-  readonly name: string;
-  readonly size: number;
-  readonly src: string;
-  readonly blob: Blob | null;
-}
-
-/** A clip as it is kept with its draft (kept-files.ts): bytes that go inline, never uploaded. */
-export interface KeptClip {
+/** A clip the model hears. Its bytes stay here until the message goes, so it is always `ready`. */
+export interface TrayAudio extends TrayItemBase {
   readonly kind: "audio";
-  readonly id: string;
-  readonly name: string;
   readonly size: number;
   readonly type: string;
-  readonly blob: Blob | null;
-  readonly url: string | null;
-  readonly upload: null;
-  readonly server: null;
-  readonly error: null;
+  /** What the tile plays. */
+  readonly src: string;
 }
+
+export type TrayItem = TrayImage | TrayAudio | TrayFile;
 
 export interface TraySnapshot {
   readonly audio: readonly TrayAudio[];
@@ -151,7 +138,9 @@ export interface TrayPorts {
     signal: AbortSignal,
   ): Promise<{ uploadId: string }>;
   unstage(uploadId: string, server: string | null): void;
-  /** Releases an object URL the tray made (a thumbnail, a lightbox picture). */
+  /** An address the page can play a clip from. */
+  objectUrl(blob: Blob): string;
+  /** Releases an object URL the tray made (a thumbnail, a lightbox picture, a clip). */
   revoke(url: string): void;
   readDataUrl(blob: Blob): Promise<string>;
   /** Waits before the next try of an upload whose `attempt`-th try lost its connection; rejects when `signal` aborts. */
@@ -172,6 +161,7 @@ const browserPorts = (): TrayPorts => ({
   prepare: prepareImage,
   stage: uploadQueue(),
   unstage,
+  objectUrl: (blob) => URL.createObjectURL(blob),
   revoke: (url) => {
     if (url.startsWith("blob:")) URL.revokeObjectURL(url);
   },
@@ -208,6 +198,8 @@ export class AttachmentTray {
   readonly #listeners = new Set<() => void>();
   readonly #aborts = new Map<string, AbortController>();
   #keep: TrayKeep | null = null;
+  /** What has left with a message: read back later (`bringBack`), it stays away. */
+  readonly #sent = new Set<string>();
 
   constructor(private readonly ports: TrayPorts = browserPorts()) {}
 
@@ -220,7 +212,12 @@ export class AttachmentTray {
 
   /** Nothing staged at all. */
   get isEmpty(): boolean {
-    return this.#images.length === 0 && this.#files.length === 0 && this.#audio.length === 0;
+    return this.#all().length === 0;
+  }
+
+  /** Every staged item's id: what a message sent now takes along. */
+  get ids(): string[] {
+    return this.#all().map((i) => i.id);
   }
 
   /** Items still being processed or uploaded: a message cannot carry them yet. */
@@ -234,7 +231,7 @@ export class AttachmentTray {
   }
 
   #all(): TrayItem[] {
-    return [...this.#images, ...this.#files];
+    return [...this.#images, ...this.#audio, ...this.#files];
   }
 
   /** Where the draft's files are kept across a reload (kept-files.ts); null: nowhere. */
@@ -245,28 +242,11 @@ export class AttachmentTray {
   /** Reports every change to `keep` from now on, except `dispose`, which drops the tray, not the draft. */
   keepIn(keep: TrayKeep | null): void {
     this.#keep = keep;
-    keep?.changed(this.#kept());
-  }
-
-  /** Everything staged, as it is kept: the clips too, which no upload or state belongs to. */
-  #kept(): (TrayItem | KeptClip)[] {
-    const clips = this.#audio.map(({ id, name, size, src, blob }): KeptClip => ({
-      kind: "audio",
-      id,
-      name,
-      size,
-      type: blob?.type ?? dataUrlType(src),
-      blob,
-      url: blob ? null : src,
-      upload: null,
-      server: null,
-      error: null,
-    }));
-    return [...this.#all(), ...clips];
+    keep?.changed(this.#all());
   }
 
   #emit(): void {
-    this.#keep?.changed(this.#kept());
+    this.#keep?.changed(this.#all());
     this.#snapshot = { images: this.#images, audio: this.#audio, files: this.#files };
     for (const listener of this.#listeners) listener();
   }
@@ -373,22 +353,34 @@ export class AttachmentTray {
     for (const item of added) void this.#upload(item.id);
   }
 
-  /** Clips travel inline. Keep bytes local and encode them only when the user sends. */
+  /** Takes a clip the model hears. Its bytes are encoded only when the message goes. */
   addAudio(file: File, mime: "audio/wav" | "audio/mpeg"): void {
     const blob = file.slice(0, file.size, mime);
-    this.#audio = [
-      ...this.#audio,
-      {
-        id: nextId(),
-        name: file.name,
-        size: file.size,
-        src: URL.createObjectURL(blob),
-        blob,
-      },
-    ];
+    const clip = { id: nextId(), name: file.name, size: file.size, type: mime };
+    this.#audio = [...this.#audio, this.#clip(clip, blob, null)];
     this.#emit();
   }
 
+  #clip(
+    named: Pick<TrayAudio, "id" | "name" | "size" | "type">,
+    blob: Blob | null,
+    url: string | null,
+  ): TrayAudio {
+    return {
+      ...named,
+      kind: "audio",
+      state: "ready",
+      progress: 1,
+      error: null,
+      blob,
+      url,
+      upload: null,
+      server: null,
+      src: blob ? this.ports.objectUrl(blob) : (url ?? ""),
+    };
+  }
+
+  /** The clips as a message carries them: whole, whatever server it goes to. */
   async audioParts(): Promise<string[]> {
     return Promise.all(
       this.#audio.map((clip) => (clip.blob ? this.ports.readDataUrl(clip.blob) : clip.src)),
@@ -432,13 +424,11 @@ export class AttachmentTray {
       upload: null,
       server: null,
     }));
-    const audio = (recalled.audio ?? []).map((src, i) => ({
-      id: nextId(),
-      name: `audio-${i + 1}.${/^data:audio\/(mpeg|mp3);/i.test(src) ? "mp3" : "wav"}`,
-      size: dataUrlBytes(src),
-      src,
-      blob: null,
-    }));
+    const audio = (recalled.audio ?? []).map((url, i) => {
+      const type = dataUrlType(url);
+      const name = `audio-${i + 1}.${/^audio\/(mpeg|mp3)$/i.test(type) ? "mp3" : "wav"}`;
+      return this.#clip({ id: nextId(), name, size: dataUrlBytes(url), type }, null, url);
+    });
     if (images.length === 0 && files.length === 0 && audio.length === 0) return;
     this.#audio = [...audio, ...this.#audio];
     this.#images = [...images, ...this.#images];
@@ -454,13 +444,14 @@ export class AttachmentTray {
   bringBack(
     kept: readonly Pick<
       KeptFile,
-      "id" | "kind" | "name" | "size" | "type" | "server" | "blob" | "url" | "upload"
+      "id" | "kind" | "clip" | "name" | "size" | "type" | "server" | "blob" | "url" | "upload"
     >[],
   ): void {
     const images: TrayImage[] = [];
     const audio: TrayAudio[] = [];
     const files: TrayFile[] = [];
-    for (const { id, kind, name, size, type, server, blob, url, upload } of kept) {
+    for (const { id, kind, clip, name, size, type, server, blob, url, upload } of kept) {
+      if (this.#sent.has(id)) continue;
       const item = { id, name, progress: 0, error: null, server, blob, url, upload };
       if (blob === null && url === null) {
         files.push({
@@ -471,8 +462,8 @@ export class AttachmentTray {
           state: "error",
           error: { reason: "lost" },
         });
-      } else if (kind === "audio") {
-        audio.push({ id, name, size, src: blob ? URL.createObjectURL(blob) : url!, blob });
+      } else if (kind === "audio" || clip) {
+        audio.push(this.#clip({ id, name, size, type }, blob, url));
       } else if (kind === "file") {
         const state = upload || blob === null ? "ready" : "uploading";
         files.push({ ...item, kind, size, type, state });
@@ -481,8 +472,8 @@ export class AttachmentTray {
         images.push({ ...item, kind, thumbUrl: url, fullUrl: url, state });
       }
     }
-    this.#audio = [...audio, ...this.#audio];
     this.#images = [...images, ...this.#images];
+    this.#audio = [...audio, ...this.#audio];
     this.#files = [...files, ...this.#files];
     this.#emit();
     for (const { id, blob, state } of images) {
@@ -494,18 +485,13 @@ export class AttachmentTray {
 
   /** Takes one item back: its work stops, its staged copy is dropped, its pictures released. */
   remove(id: string): void {
-    const clip = this.#audio.find((a) => a.id === id);
-    if (clip) {
-      if (clip.blob) this.ports.revoke(clip.src);
-      this.#audio = this.#audio.filter((a) => a !== clip);
-      this.#emit();
-      return;
-    }
     const item = this.#find(id);
     if (!item) return;
     this.#release(item, true);
-    this.#images = this.#images.filter((i) => i.id !== id);
-    this.#files = this.#files.filter((f) => f.id !== id);
+    const others = (i: { id: string }) => i.id !== id;
+    this.#images = this.#images.filter(others);
+    this.#audio = this.#audio.filter(others);
+    this.#files = this.#files.filter(others);
     this.#emit();
   }
 
@@ -518,33 +504,38 @@ export class AttachmentTray {
   }
 
   /**
-   * Empties the tray once a message carrying it was accepted. The server consumed the staged
-   * copies it named; any it did not (an item sent inline) is dropped here.
+   * Takes out what an accepted message carried (`ids`, as they stood when it was sent); what was
+   * staged since stays. The server consumed the staged copies the message named on `consumedOn`;
+   * any it did not (an item sent inline) is dropped here.
    */
-  clear(sent: { consumedOn: string | null } | null = null): void {
+  clearSent(ids: readonly string[], consumedOn: string | null): void {
+    for (const id of ids) this.#sent.add(id);
     for (const item of this.#all()) {
-      const consumed =
-        sent !== null && item.upload !== null && item.upload.server === sent.consumedOn;
-      this.#release(item, !consumed);
+      if (!ids.includes(item.id)) continue;
+      this.#release(item, !(item.upload !== null && item.upload.server === consumedOn));
     }
-    for (const clip of this.#audio) if (clip.blob) this.ports.revoke(clip.src);
-    this.#audio = [];
-    this.#images = [];
-    this.#files = [];
+    const kept = (item: { id: string }) => !ids.includes(item.id);
+    this.#audio = this.#audio.filter(kept);
+    this.#images = this.#images.filter(kept);
+    this.#files = this.#files.filter(kept);
     this.#emit();
   }
 
+  /** Everything went with a message. Main's message box asks for it, and it goes with that. */
+  clear({ consumedOn }: { consumedOn: string | null }): void {
+    this.clearSent(this.ids, consumedOn);
+  }
+
   /**
-   * Throws everything away (a discarded draft, a deleted conversation, a sign-out). The staged
-   * copies go too, unless the message is kept (`keepIn`) and may name them again.
+   * Throws everything away (a discarded draft, an unmounted composer that owned its tray). The
+   * staged copies go too, unless the draft is kept and may name them again.
    */
   dispose(): void {
     const kept = this.#keep !== null;
     this.#keep = null;
     for (const item of this.#all()) this.#release(item, !kept);
-    for (const clip of this.#audio) if (clip.blob) this.ports.revoke(clip.src);
-    this.#audio = [];
     this.#images = [];
+    this.#audio = [];
     this.#files = [];
     this.#emit();
   }
@@ -576,6 +567,7 @@ export class AttachmentTray {
         if (url && url !== item.url) this.ports.revoke(url);
       }
     }
+    if (item.kind === "audio" && item.blob) this.ports.revoke(item.src);
   }
 
   async #prepareThenUpload(
@@ -614,7 +606,7 @@ export class AttachmentTray {
 
   async #upload(id: string): Promise<void> {
     const item = this.#find(id);
-    if (!item || item.blob === null) return;
+    if (!item || item.kind === "audio" || item.blob === null) return;
     const abort = new AbortController();
     this.#aborts.set(id, abort);
     try {
@@ -640,7 +632,11 @@ export class AttachmentTray {
   }
 
   /** One try of an upload: settles the item, or says the connection was lost (`lost`). */
-  async #try(id: string, item: TrayItem, signal: AbortSignal): Promise<"settled" | "lost"> {
+  async #try(
+    id: string,
+    item: TrayImage | TrayFile,
+    signal: AbortSignal,
+  ): Promise<"settled" | "lost"> {
     let shown = 0;
     try {
       const { uploadId } = await this.ports.stage(

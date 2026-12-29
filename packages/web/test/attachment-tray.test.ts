@@ -16,6 +16,8 @@
  * Given images that upload, when the message is built for the server they were uploaded to, then
  *   it names them by upload id; for another server (a hand-off, a moved draft), it carries them
  *   inline.
+ * Given a message on its way, when more is staged before it is accepted, then only what the message
+ *   carried leaves the tray, and a copy it sent inline is dropped on the server.
  * Given an upload that waited until the server is about to drop it, when it is renewed, then it is
  *   uploaded again and the message names the new copy; before that, the first one is kept.
  * Given an upload the server refuses as too large, then the tile stops on that reason at once.
@@ -122,6 +124,7 @@ function fakePorts() {
     unstage(uploadId) {
       unstaged.push(uploadId);
     },
+    objectUrl: (blob) => URL.createObjectURL(blob),
     revoke() {},
     async readDataUrl() {
       return "data:image/jpeg;base64,bm9ybWFsaXplZA==";
@@ -279,6 +282,30 @@ describe("attachment tray", () => {
     fake.stages[1]!.done.resolve({ uploadId: "up-new" });
     await flush();
     expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-new" }]);
+  });
+
+  it("gives up only what an accepted message carried", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    const stage = async (name: string, uploadId: string) => {
+      tray.addImages([photo(name)], context().ctx);
+      await decodeAll(fake);
+      await flush();
+      fake.stages.at(-1)!.done.resolve({ uploadId });
+      await flush();
+    };
+    await stage("sent.jpg", "up-sent");
+    const sent = tray.ids;
+    await stage("next.jpg", "up-next");
+
+    tray.clearSent(sent, null);
+    expect(tray.getSnapshot().images.map((i) => i.name)).toEqual(["next.jpg"]);
+    expect(fake.unstaged).toEqual([]);
+
+    // Sent to another server than the one that staged it: it went inline, so its copy is dropped.
+    tray.clearSent(tray.ids, "elsewhere");
+    expect(tray.isEmpty).toBe(true);
+    expect(fake.unstaged).toEqual(["up-next"]);
   });
 
   it("stops a refused upload on its reason at once", async () => {

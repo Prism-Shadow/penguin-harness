@@ -19,7 +19,7 @@
  */
 import { INSTALL_ID_KEY } from "../install-scope";
 import { idbKeptStore } from "./kept-files-idb";
-import { UPLOAD_KEPT_MS, type AttachmentTray, type KeptClip, type TrayItem } from "./tray";
+import { UPLOAD_KEPT_MS, type AttachmentTray, type TrayItem } from "./tray";
 import type { UploadKind } from "./stage-upload";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -42,6 +42,8 @@ export interface KeptFile {
   /** Its place among the draft's attachments. */
   order: number;
   kind: UploadKind | "audio";
+  /** A clip that a preview build kept as a `file`: read, never written. */
+  clip?: boolean;
   name: string;
   size: number;
   type: string;
@@ -67,7 +69,7 @@ export interface KeptStore {
 export interface TrayKeep {
   readonly draft: string;
   /** The draft's attachments as they now stand. */
-  changed(items: readonly (TrayItem | KeptClip)[]): void;
+  changed(items: readonly TrayItem[]): void;
 }
 
 /** What was last written of an item, to write only what is new. */
@@ -89,13 +91,15 @@ function installId(): string | null {
 export class KeptFiles {
   /** Drafts whose rows are still being read back. */
   readonly #reading = new WeakSet<TrayKeep>();
+  /** Reads and writes of attachments under way; none of them rejects. */
+  readonly #busy = new Set<Promise<void>>();
   #last: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly store: KeptStore) {}
 
   /**
-   * One thing at a time, in the order asked for: filing a draft's rows elsewhere reads them first,
-   * and whoever asked for that draft meanwhile would still find them there.
+   * One thing at a time, in the order asked for. Filing a draft's rows elsewhere and dropping what is
+   * left there both read them first: side by side, the second dropped what the first had filed.
    */
   #inTurn<T>(work: () => Promise<T>): Promise<T> {
     const done = this.#last.then(work);
@@ -116,7 +120,17 @@ export class KeptFiles {
     const read = before === null ? tray.isEmpty : this.#reading.has(before);
     if (read) this.#reading.add(keep);
     tray.keepIn(keep);
-    if (read) void this.#bringBack(tray, keep, written, before?.draft ?? null);
+    if (read) this.#track(this.#bringBack(tray, keep, written, before?.draft ?? null));
+  }
+
+  /** Once what is attached by now is kept, and what the open drafts had is back. */
+  async settled(): Promise<void> {
+    await Promise.all(this.#busy);
+  }
+
+  #track(work: Promise<void>): void {
+    this.#busy.add(work);
+    void work.finally(() => this.#busy.delete(work));
   }
 
   async #bringBack(
@@ -127,9 +141,9 @@ export class KeptFiles {
   ): Promise<void> {
     try {
       if (movedFrom !== null) await this.move(movedFrom, keep.draft);
-      const rows = (await this.#inTurn(() => this.store.ofDraft(keep.draft)))
-        .filter((row) => row.install === installId())
-        .sort((a, b) => a.keptAt - b.keptAt || a.order - b.order);
+      const rows = (await this.#ofDraft(keep.draft)).sort(
+        (a, b) => a.keptAt - b.keptAt || a.order - b.order,
+      );
       if (rows.length === 0 || tray.keep !== keep) return;
       const kept = rows
         .filter((row) => !written.has(row.id))
@@ -148,11 +162,7 @@ export class KeptFiles {
     }
   }
 
-  #write(
-    draft: string,
-    items: readonly (TrayItem | KeptClip)[],
-    written: Map<string, Written>,
-  ): void {
+  #write(draft: string, items: readonly TrayItem[], written: Map<string, Written>): void {
     const gone = new Set(written.keys());
     items.forEach((item, order) => {
       // An image nothing here can read is no attachment: its tile only says so.
@@ -186,7 +196,7 @@ export class KeptFiles {
         url,
         upload,
       };
-      void this.#put(row);
+      this.#track(this.#put(row));
     });
     if (gone.size > 0) {
       for (const id of gone) written.delete(id);
@@ -217,11 +227,42 @@ export class KeptFiles {
     });
   }
 
-  /** Drops the drafts that were discarded, whose conversation was deleted, or, at sign-out, all. */
-  forget(gone: (draft: string) => boolean): Promise<void> {
+  /** Whether anything is kept for a draft, also one whose composer has not been open on this page. */
+  async holds(draft: string): Promise<boolean> {
+    return (await this.#ofDraft(draft)).length > 0;
+  }
+
+  /** A draft's rows, without those of another data root. */
+  async #ofDraft(draft: string): Promise<KeptFile[]> {
+    const rows = await this.#inTurn(() => this.store.ofDraft(draft));
+    return rows.filter((row) => row.install === installId());
+  }
+
+  /** Drops a draft that was sent, discarded, or whose conversation was deleted. */
+  forget(draft: string): Promise<void> {
     return this.#inTurn(async () => {
-      const rows = (await this.store.all()).filter((row) => gone(row.draft));
-      if (rows.length > 0) await this.store.remove(rows.map((row) => row.id));
+      await this.store.remove((await this.store.ofDraft(draft)).map((row) => row.id));
+    });
+  }
+
+  /** Drops what went with a message, whichever composer still names it. */
+  async forgetSent(ids: readonly string[]): Promise<void> {
+    if (ids.length > 0) await this.#inTurn(() => this.store.remove(ids));
+  }
+
+  /** Drops what the composer of a deleted conversation had, whoever wrote there. */
+  forgetSession(sessionId: string): Promise<void> {
+    const drafts = `,"session",${JSON.stringify(sessionId)}]`;
+    return this.#inTurn(async () => {
+      const gone = (await this.store.all()).filter((row) => row.draft.endsWith(drafts));
+      if (gone.length > 0) await this.store.remove(gone.map((row) => row.id));
+    });
+  }
+
+  /** Drops everything: the person signs out of this browser. */
+  forgetAll(): Promise<void> {
+    return this.#inTurn(async () => {
+      await this.store.remove((await this.store.all()).map((row) => row.id));
     });
   }
 
@@ -256,13 +297,36 @@ const ignored = () => {};
 export function keepFiles(tray: AttachmentTray, draft: string): void {
   browserFiles.attach(tray, draft);
 }
+export const filesSettled = (): Promise<void> => browserFiles.settled();
+
+/** Whether this browser keeps anything for `draft`; false where it can't say. */
+export function holdsKeptFiles(draft: string): Promise<boolean> {
+  return browserFiles.holds(draft).catch(() => false);
+}
 export function moveKeptFiles(from: string, to: string): void {
   browserFiles.move(from, to).catch(ignored);
 }
-export function forgetKeptFiles(gone: (draft: string) => boolean): void {
-  browserFiles.forget(gone).catch(ignored);
+export function forgetKeptFiles(draft: string): void {
+  browserFiles.forget(draft).catch(ignored);
+}
+export function forgetSentFiles(ids: readonly string[]): void {
+  browserFiles.forgetSent(ids).catch(ignored);
+}
+export function forgetSessionFiles(sessionId: string): Promise<void> {
+  return browserFiles.forgetSession(sessionId).catch(ignored);
+}
+export function forgetAllKeptFiles(): void {
+  browserFiles.forgetAll().catch(ignored);
 }
 /** Once per page: the limits, also for drafts nobody opens. */
 export function sweepKeptFiles(): void {
   browserFiles.sweep().catch(ignored);
 }
+
+/** The draft of a conversation's composer, as its files are kept under. */
+export const sessionFilesDraft = (userId: string, sessionId: string): string =>
+  JSON.stringify([userId, "session", sessionId]);
+
+/** The same files on the page that a deleted conversation leaves, which `forgetSession` spares. */
+export const leftFilesDraft = (userId: string, sessionId: string): string =>
+  JSON.stringify([userId, "left", sessionId]);
