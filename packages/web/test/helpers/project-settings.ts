@@ -50,15 +50,26 @@ export interface ProjectSettingsServer {
 
 export function projectSettingsServer(
   rules: CommandPolicyRuleDto[] = [FACTORY_RULE],
-  stored: { unreadPolicy?: CommandPolicyDto["unread"]; chatDefaults?: ChatDefaultsDto } = {},
+  stored: {
+    /** What the signed-in person is in the Project; the owner by default. */
+    role?: ProjectSummary["role"];
+    /** Whether the policy is on; it is by default. */
+    enabled?: boolean;
+    unreadPolicy?: CommandPolicyDto["unread"];
+    chatDefaults?: ChatDefaultsDto;
+    defaultRules?: CommandPolicyRuleDto[];
+  } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
-    enabled: true,
+    enabled: stored.enabled ?? true,
     rules,
-    defaultRules: [FACTORY_RULE],
+    defaultRules: stored.defaultRules ?? [FACTORY_RULE],
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
   };
-  let projects = [PROJECT, { ...PROJECT, projectId: "p2", name: "Second" }];
+  let projects = [
+    { ...PROJECT, role: stored.role ?? PROJECT.role },
+    { ...PROJECT, projectId: "p2", name: "Second" },
+  ];
   let members = [
     { userId: "admin", role: "owner" },
     { userId: "mia", role: "member" },

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The Project dialogs: what was typed is not lost.
+ * The Project dialogs: what was typed is not lost, and a permission the file misspells is named.
  *
  * - Given edits, the rail and Escape ask before they drop them; given none, they don't.
  * - Given a save on its way, nothing closes the dialog or leaves its page, and what is typed on
  *   meanwhile stays, unsaved.
+ * - Given a misspelled approval mode, the Defaults page names it to owner and member, and Save writes
+ *   the stricter mode shown.
  * - A new Project needs a good id, and its form asks before it is dropped.
  * - Deleting the Project and removing a member ask first.
  * - Save on Defaults keeps every field that wasn't touched.
@@ -29,6 +31,7 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { projectSettingsServer } from "@prismshadow/penguin-web/test-helpers/project-settings";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { ChatDefaultsSection } from "../projects/project-dialogs/chat-defaults-section";
 import { CreateProjectDialog } from "../projects/project-dialogs/create-project-dialog";
 import { DictationPolishSettings } from "../projects/project-dialogs/dictation-polish-settings";
 import { mountInApp, openProjectSettings } from "./open-project-settings";
@@ -100,6 +103,28 @@ it("holds the dialog and its page while a save runs, and keeps what is typed on"
   await waitFor(() => !button(en.common.save).disabled);
   expect(nameField().value).toBe("Research lab 2");
   expect(hasUnsaved()).toBe(true);
+});
+
+it("names a misspelled approval mode, and Save writes the one that stands in for it", async () => {
+  // A stored level too: one that is only shown keeps Save open by itself.
+  const chatDefaults = {
+    thinkingLevel: "medium",
+    approvalMode: "always-ask",
+    approvalModeUnread: 'approval_mode = "alway-ask"',
+  } as const;
+  const notice = en.project.chatDefaultsApprovalUnread(chatDefaults.approvalModeUnread);
+  const server = projectSettingsServer(undefined, { chatDefaults });
+  await mountInApp(h(ChatDefaultsSection, { projectId: "p1", isOwner: false }));
+  await waitFor(() => shows(notice));
+  await unmountAll();
+
+  await openProjectSettings("defaults");
+  await waitFor(() => shows(notice));
+  await save();
+  await waitFor(() => server.defaultsPuts().length === 1);
+  expect(server.defaultsPuts()[0]).toEqual({ thinkingLevel: "medium", approvalMode: "always-ask" });
+  await waitFor(() => !shows(notice));
+  expect(button(en.common.save).disabled).toBe(true);
 });
 
 it("creates no Project without an id or with a broken one, and asks before Cancel", async () => {

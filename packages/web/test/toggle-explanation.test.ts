@@ -62,6 +62,9 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
   "library/organization/src/web/company/tickets-page.tsx": [
     "a toolbar filter (blocked only) beside the search box: a name only",
   ],
+  "library/project/src/web/projects/project-dialogs/command-policy-table.tsx": [
+    "a rule's switch beside what the rule does (Ask or Deny): the row's name is the rule, its '?' the rule's name and pattern",
+  ],
   "packages/ui/src/components/content/a2ui/form-fields.tsx": [
     "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",
   ],

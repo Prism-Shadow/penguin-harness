@@ -21,11 +21,11 @@ export function mountInApp(screen: ReactElement) {
   return mount(h(MemoryRouter, null, h(AuthProvider, null, project)));
 }
 
-export function ProjectSettings({ first, onClose }: { first: SettingsTab; onClose: () => void }) {
+function Settings({ first, onClose }: { first: SettingsTab; onClose: () => void }) {
   const [tab, setTab] = useState(first);
   return h(ProjectSettingsDialog, { tab, onSelectTab: setTab, onClose });
 }
 
 /** The Project settings on one page; the rail switches it, as the address does in the app. */
 export const openProjectSettings = (first: SettingsTab, onClose: () => void = () => {}) =>
-  mountInApp(h(ProjectSettings, { first, onClose }));
+  mountInApp(h(Settings, { first, onClose }));
