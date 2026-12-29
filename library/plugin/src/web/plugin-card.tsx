@@ -659,7 +659,6 @@ export function PluginCard(props: PluginCardProps) {
   const compactProgress = props.busy ? (
     <InstallProgress
       plan={plan}
-      phase="running"
       stage={props.stage}
       progress={props.progress}
       label={S.plugins.installModel.progressLabel(title)}

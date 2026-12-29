@@ -55,19 +55,16 @@ export type PluginParts = Pick<
   "name" | "skills" | "hooks" | "mcpServers" | "workbenches"
 >;
 
-/** The statuses, in the order a status grouping lists them: what wants a look first. */
-export const PLUGIN_STATUSES = [
-  "update",
-  "installed",
-  "awaiting",
-  "restart",
-  "failed",
-  "incompatible",
-  "stopped",
-  "not-here",
-  "available",
-] as const;
-export type PluginStatus = (typeof PLUGIN_STATUSES)[number];
+export type PluginStatus =
+  | "update"
+  | "installed"
+  | "awaiting"
+  | "restart"
+  | "failed"
+  | "incompatible"
+  | "stopped"
+  | "not-here"
+  | "available";
 
 /**
  * What a listed module plugin is on the machine in view: running; waiting for a runtime that

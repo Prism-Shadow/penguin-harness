@@ -172,7 +172,6 @@ export function PackageUpdateDialog({
           <div className="space-y-2 text-sm" role="status">
             <InstallProgress
               plan={plan}
-              phase="running"
               stage={stage}
               progress={progress}
               label={S.plugins.installModel.progressLabel(title)}

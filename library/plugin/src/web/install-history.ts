@@ -15,8 +15,6 @@
  * `{ plugins: { [plugin]: { [targetKey]: ms } }, last: { keys: string[], at: ms } }`. A value that
  * does not parse is read as no record.
  */
-import type { PluginsPageStorage } from "./plugin-groups";
-
 const KEY_PREFIX = "penguin.pluginInstalls.";
 
 /** One Project's record. */
@@ -29,7 +27,7 @@ export interface InstallHistory {
 
 const EMPTY: InstallHistory = { plugins: {}, last: null };
 
-type Storage = PluginsPageStorage & { setItem: (key: string, value: string) => void };
+type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 
 function storageOf(storage: Storage | undefined): Storage | null {
   if (storage !== undefined) return storage;

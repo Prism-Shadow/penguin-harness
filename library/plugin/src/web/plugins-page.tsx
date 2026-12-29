@@ -1594,29 +1594,15 @@ function Market({
   // The tabs come from the whole list, not the search's matches, so typing never moves them.
   // One control picks what shows: the category tabs (06 「插件库页」, 2026-12-08).
   const { sections, tab, sortedTabRows } = useMemo(() => {
-    const statusFor = (row: PluginRow): PluginStatus =>
-      pluginStatus(
-        row,
-        usages.get(row.key) ?? null,
-        row.library?.modules === true
-          ? (
-              (row.origin === undefined
-                ? deployment
-                : (machineMarkets.find((m) => m.machineId === row.origin!.machineId)?.running ??
-                  null)
-              )?.modules ?? []
-            ).find((m) => m.plugin === row.library!.name)
-          : undefined,
-      );
-    const nextSections = groupRows(rows, statusFor, "category", categories);
+    const nextSections = groupRows(rows, categories);
     const nextTab = tabRows(nextSections, tabParam, rows, query);
-    const nextSorted = sortRows(nextTab.rows, "featured", {
-      title: (row) => rowTitle(row, locale),
-      selected: market?.selected ?? [],
-      usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
-    });
+    const nextSorted = sortRows(
+      nextTab.rows,
+      (row) => rowTitle(row, locale),
+      market?.selected ?? [],
+    );
     return { sections: nextSections, tab: nextTab, sortedTabRows: nextSorted };
-  }, [rows, usages, deployment, machineMarkets, categories, tabParam, query, locale, market]);
+  }, [rows, categories, tabParam, query, locale, market]);
   const activeTab = tab.active;
   /** Some row's state is still unread: nobody can say yet which group it belongs to. */
   const undecided = sortedTabRows.some(
@@ -1657,7 +1643,7 @@ function Market({
   const hiddenMatchingHere =
     visible.length === 0 && tab.elsewhere === 0 && compatibleOnly && hiddenIncompatible > 0
       ? (() => {
-          const excludedSections = groupRows(excludedRows, statusOf, "category", categories);
+          const excludedSections = groupRows(excludedRows, categories);
           const inActiveTab =
             activeTab === ALL_TAB
               ? excludedRows

@@ -62,7 +62,6 @@ export {
 } from "./plugin-kept-data";
 
 export {
-  filterCompatibleRows,
   isRowCompatible,
   pluginCategories,
   pluginRows,

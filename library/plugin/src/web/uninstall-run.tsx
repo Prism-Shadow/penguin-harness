@@ -11,7 +11,7 @@
  * run goes — no close button, Escape does nothing — since there is nothing to come back to once
  * it is closed, and an uninstall is short.
  */
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   Button,
   Dialog,
@@ -49,8 +49,6 @@ export interface UninstallRunDialogProps extends DialogPresenceProps {
   confirmDisabled?: boolean;
   /** The steps the confirmed choices come to, read when the reader confirms. */
   plan: () => UninstallStep[];
-  /** The run ended well; once, before the done page shows. */
-  onFinished?: () => void;
   onClose: () => void;
 }
 
@@ -64,7 +62,6 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
   const [at, setAt] = useState(0);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [log, setLog] = useState<readonly RunLogLine[]>([]);
-  const finished = useRef(false);
   const nameId = useId();
 
   const write = (text: string) => setLog((l) => [...l, { at: Date.now(), text }]);
@@ -90,10 +87,6 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
     }
     setAt(plan.length);
     write(words.doneTitle(name, scope));
-    if (!finished.current) {
-      finished.current = true;
-      props.onFinished?.();
-    }
     setPhase("done");
   };
 

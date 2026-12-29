@@ -6,10 +6,7 @@
  * listed per Project), or a package that is both — a library plugin `x` and the module
  * `@penguinharness/x` are one row.
  *
- * Groups default to the plugin's category; the page can group by status or by what a plugin
- * carries instead, or not group at all, and the search box narrows the rows. The market shows
- * each group as a tab (plugin-market.ts). The grouping is remembered per browser
- * (`penguin.pluginsGroupBy`); the search is not.
+ * Each category is a tab of the market (plugin-market.ts), and the search box narrows the rows.
  */
 import {
   PLUGIN_CATEGORIES,
@@ -26,7 +23,7 @@ import type {
   PluginItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
-import { PLUGIN_STATUSES, type ModuleState, type PluginStatus } from "./plugin-status";
+import type { ModuleState } from "./plugin-status";
 
 /** The server-module side of a row: the package a Project lists, or could. */
 export interface ModulePart {
@@ -84,30 +81,6 @@ export function rowCompatible(row: PluginRow): PenguinCompatibility | undefined 
 /** Whether a row declares compatibility with `penguinVersion` (unrestricted rows always return true). */
 export function isRowCompatible(row: PluginRow, penguinVersion: string | undefined): boolean {
   return isCompatibleWithPenguin(rowCompatible(row), penguinVersion);
-}
-
-/**
- * Filters plugin rows by `compatible.penguin` against the originating server's version when
- * `compatibleOnly` is on. Rows from remote machines (`row.origin !== undefined`) are left
- * unfiltered unless that remote machine's version is supplied — never evaluated against the local
- * server's version. Display filter only: turning off `compatibleOnly` reveals every row.
- */
-export function filterCompatibleRows(
-  rows: readonly PluginRow[],
-  localPenguinVersion: string | undefined,
-  compatibleOnly: boolean,
-  remoteVersionOf?: (machineId: string) => string | undefined,
-): { rows: PluginRow[]; hiddenCount: number } {
-  const compatible = rows.filter((row) => {
-    const hostVersion =
-      row.origin === undefined ? localPenguinVersion : remoteVersionOf?.(row.origin.machineId);
-    return isRowCompatible(row, hostVersion);
-  });
-  const hiddenCount = rows.length - compatible.length;
-  return {
-    rows: compatibleOnly ? compatible : [...rows],
-    hiddenCount,
-  };
 }
 
 /** The display name of a package: its name without the scope. */
@@ -322,33 +295,6 @@ export function machineSections(rows: readonly PluginRow[]): MachineSection[] {
   return out.filter((section) => section.rows.length > 0);
 }
 
-/** What a plugin carries: the payloads the grouping by content names. */
-export const PLUGIN_KINDS = ["skills", "hooks", "mcp", "workbenches", "modules"] as const;
-export type PluginKind = (typeof PLUGIN_KINDS)[number];
-
-/**
- * The index keywords that say what a package carries before it is on the server, in the order
- * a row takes the first it has: an index row lists no contributions, so these are how a
- * workbench plugin listed by the index shows under Workbenches before anyone installs it.
- */
-const KEYWORD_KINDS = ["workbenches", "skills", "hooks", "mcp"] as const;
-
-/**
- * The one kind a row is grouped under: a server module first — unless it has no library part
- * and its index keywords name what it carries — then workbenches, Skills, hooks, MCP servers.
- */
-export function primaryKind(row: PluginRow): PluginKind {
-  if (row.module !== undefined) {
-    const keywords = row.library === undefined ? (row.module.entry?.keywords ?? []) : [];
-    return KEYWORD_KINDS.find((kind) => keywords.includes(kind)) ?? "modules";
-  }
-  const plugin = row.library;
-  if ((plugin?.workbenches?.length ?? 0) > 0) return "workbenches";
-  if ((plugin?.skills.length ?? 0) > 0) return "skills";
-  if ((plugin?.hooks.length ?? 0) > 0) return "hooks";
-  return (plugin?.mcpServers.length ?? 0) > 0 ? "mcp" : "hooks";
-}
-
 /** Whether a row passes the search box: its names, display names, descriptions, keywords and MCP servers (name and target) hold the query. */
 export function rowMatches(row: PluginRow, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -378,76 +324,20 @@ export function rowMatches(row: PluginRow, query: string): boolean {
   return text.toLowerCase().includes(q);
 }
 
-/** How the rows are grouped. */
-export const PLUGIN_GROUP_BYS = ["category", "status", "kind", "none"] as const;
-export type PluginGroupBy = (typeof PLUGIN_GROUP_BYS)[number];
-
-/** One section of the page; `none` makes one untitled group of everything. */
+/** One category with its rows. */
 export interface PluginGroup {
   id: string;
   title: string;
   rows: PluginRow[];
 }
 
-/**
- * The rows in sections: by category in the categories' order, by status in PLUGIN_STATUSES
- * order (what wants a look first), by what a plugin carries (Skills, hooks, MCP servers, server
- * modules), or one untitled section. A section with no rows is left out; rows are in name order.
- */
+/** The rows by category, in the categories' order, by name in each. One with no row is left out. */
 export function groupRows(
   rows: readonly PluginRow[],
-  statusOf: (row: PluginRow) => PluginStatus,
-  by: PluginGroupBy,
   categories: readonly { id: string; title: string }[],
 ): PluginGroup[] {
   const sorted = [...rows].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const sections: { id: string; title: string; keep: (row: PluginRow) => boolean }[] =
-    by === "category"
-      ? categories.map((c) => ({ ...c, keep: (row) => row.category === c.id }))
-      : by === "status"
-        ? PLUGIN_STATUSES.map((s) => ({
-            id: s,
-            title: S.plugins.status[s],
-            keep: (row) => statusOf(row) === s,
-          }))
-        : by === "kind"
-          ? PLUGIN_KINDS.map((k) => ({
-              id: k,
-              title: S.plugins.kindLabel[k],
-              keep: (row) => primaryKind(row) === k,
-            }))
-          : [{ id: "all", title: "", keep: () => true }];
-  return sections
-    .map(({ id, title, keep }) => ({ id, title, rows: sorted.filter(keep) }))
+  return categories
+    .map((c) => ({ ...c, rows: sorted.filter((row) => row.category === c.id) }))
     .filter((group) => group.rows.length > 0);
-}
-
-/** Minimal storage interface (the subset of localStorage used here); tests inject an in-memory one. */
-export interface PluginsPageStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-export const PLUGINS_GROUP_BY_KEY = "penguin.pluginsGroupBy";
-
-/**
- * The grouping this browser last chose; category when nothing usable is stored, or storage
- * throws (it does where site data is blocked — `localStorage` is touched inside the try).
- */
-export function initialPluginsGroupBy(storage?: PluginsPageStorage): PluginGroupBy {
-  try {
-    const stored = (storage ?? localStorage).getItem(PLUGINS_GROUP_BY_KEY);
-    return PLUGIN_GROUP_BYS.find((by) => by === stored) ?? "category";
-  } catch {
-    return "category";
-  }
-}
-
-/** Remembers the grouping (best-effort: quota limits / private browsing fail silently). */
-export function storePluginsGroupBy(by: PluginGroupBy, storage?: PluginsPageStorage): void {
-  try {
-    (storage ?? localStorage).setItem(PLUGINS_GROUP_BY_KEY, by);
-  } catch {
-    /* best-effort persistence */
-  }
 }

@@ -14,7 +14,6 @@
  * Within one attempt it only moves forward (`furthest`): a report that would put it behind where
  * it stands is not drawn.
  */
-import type { StagedProgressStatus } from "@prismshadow/penguin-kit";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { formatBytes, S } from "@prismshadow/penguin-web/internal";
 
@@ -24,7 +23,12 @@ export type InstallStep = "check" | "fetch" | "start" | "agents";
 const ORDER: readonly InstallStep[] = ["check", "fetch", "start", "agents"];
 
 /** The download is the one stage with an amount, so it gets the room to show it. */
-const WEIGHT: Readonly<Record<InstallStep, number>> = { check: 1, fetch: 3, start: 1, agents: 1 };
+export const STEP_WEIGHT: Readonly<Record<InstallStep, number>> = {
+  check: 1,
+  fetch: 3,
+  start: 1,
+  agents: 1,
+};
 
 export interface DownloadProgress {
   received: number;
@@ -54,36 +58,7 @@ export function installPlan(input: {
   return plan;
 }
 
-/** One stage of the bar: its key and its share of the bar's width beside the others (1 when omitted). */
-export interface ProgressStage {
-  key: string;
-  weight?: number;
-}
-
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-
-/**
- * How much of the whole bar is filled, from 0 to 1: the finished stages and the current one's
- * amount, each by its weight (the kit's StagedProgress fills its segments the same way).
- */
-export function stagedShare(
-  stages: readonly ProgressStage[],
-  current: number,
-  value?: number,
-): number {
-  const total = stages.reduce((sum, stage) => sum + (stage.weight ?? 1), 0);
-  if (total <= 0) return 0;
-  let done = 0;
-  stages.forEach((stage, index) => {
-    const weight = stage.weight ?? 1;
-    if (index < current) done += weight;
-    else if (index === current) done += weight * clamp01(value ?? 0);
-  });
-  return clamp01(done / total);
-}
-
-export const planStages = (plan: readonly InstallStep[]): ProgressStage[] =>
-  plan.map((step) => ({ key: step, weight: WEIGHT[step] }));
 
 /** Where a report stands: the step, and how far through it (0 to 1) when the server says. */
 export interface InstallReading {
@@ -139,44 +114,11 @@ export function furthest(prev: BarPlace | null, next: BarPlace): BarPlace {
 /** The last whole percent reached. 0.29 times 100 is a hair under 29, so the hair is added back. */
 const wholePercent = (share: number): number => Math.floor(share * 100 + 1e-9);
 
-/** What the flow is doing, as the bar draws it. */
-export type InstallPhase = "before" | "running" | "failed" | "agents" | "done";
-
-export interface InstallBar {
-  current: number;
-  value?: number;
-  status: StagedProgressStatus;
+/** A place short of the Agents' stage, which only the person completes. */
+export function serverPlace(plan: readonly InstallStep[], place: BarPlace): BarPlace {
+  const last = Math.max(0, plan.length - (plan.includes("agents") ? 2 : 1));
+  return place.current > last ? { current: last, value: null } : place;
 }
-
-/**
- * The bar for a phase. Running or failed, it stands where the server's reports put it, short of
- * the Agents' stage, which only the person completes; choosing Agents, every server stage is
- * full and the Agents' stage waits; done, the whole bar is full, and only then.
- */
-export function installBar(
-  plan: readonly InstallStep[],
-  phase: InstallPhase,
-  place: BarPlace | null,
-): InstallBar {
-  if (phase === "done") return { current: plan.length, status: "running" };
-  const agents = plan.indexOf("agents");
-  if (phase === "agents") {
-    return { current: agents === -1 ? plan.length : agents, status: "waiting" };
-  }
-  if (phase === "before" || place === null) {
-    return { current: 0, status: phase === "before" ? "waiting" : statusOf(phase) };
-  }
-  const lastServer = (agents === -1 ? plan.length : agents) - 1;
-  const current = Math.min(place.current, Math.max(0, lastServer));
-  return {
-    current,
-    ...(place.value !== null && current === place.current ? { value: place.value } : {}),
-    status: statusOf(phase),
-  };
-}
-
-const statusOf = (phase: "running" | "failed"): StagedProgressStatus =>
-  phase === "failed" ? "stopped" : "running";
 
 /**
  * The words a running server install shows: the step it is at, as a sentence. `short` is for a
@@ -187,7 +129,6 @@ export function installStepWords(
   progress: DownloadProgress | null | undefined,
   stage: InstallStage | null | undefined,
   short = false,
-  remote = false,
 ): string {
   const words = S.plugins.installModel;
   if (progress != null) {
@@ -197,7 +138,7 @@ export function installStepWords(
   }
   const said = short ? words.stepShort : words;
   if (stage?.stage === "checking") return said.checking;
-  if (stage?.stage === "loading") return remote && !short ? words.handing : said.loading;
+  if (stage?.stage === "loading") return said.loading;
   if (stage?.stage === "installing" && stage.source === "offline") return said.fromOffline;
   if (stage?.stage === "installing" && stage.source === "channel" && !short) {
     return words.downloadingNow;
