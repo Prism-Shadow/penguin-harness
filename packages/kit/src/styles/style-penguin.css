@@ -8627,9 +8627,26 @@
   }
 
   /* MARK: Code Editor */
-  /* The code-block surface with an input's focus ring: it is a field. */
+  /* The code-block surface with an input's focus ring: it is a field. Its ground is opaque, and the
+     line numbers wear the same one, since a long line scrolls under them: the fill of the card or
+     the dialog it stands in, the page's elsewhere, and its own on a tint. */
   .pk-code-editor {
-    @apply min-h-24 rounded-lg border border-border text-13 dark:bg-input-fill/30;
+    --code-editor-ground: var(--code-editor-under, var(--background));
+    @apply min-h-24 rounded-lg border border-border text-13;
+    background: var(--code-editor-ground);
+  }
+
+  .pk-code-editor:is(.dark *) {
+    --code-editor-wash: color-mix(in oklab, var(--input-fill) 30%, transparent);
+    --code-editor-ground: linear-gradient(var(--code-editor-wash), var(--code-editor-wash)) var(--code-editor-under, var(--background));
+  }
+
+  [role="dialog"] .pk-code-editor {
+    --code-editor-under: var(--popover);
+  }
+
+  .pk-card .pk-code-editor {
+    --code-editor-under: var(--card);
   }
 
   .pk-code-editor-fallback {
