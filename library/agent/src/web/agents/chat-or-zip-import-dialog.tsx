@@ -140,12 +140,10 @@ export function ChatOrZipImportDialog<T>({
   const sourceHintId = useId();
   const promptId = useId();
 
-  /**
-   * The source goes with the chat: it is forgotten first, or the leave guard would hold the move.
-   */
   /** Open chat was pressed with no source; cleared as soon as one is typed. */
   const [sourceMissing, setSourceMissing] = useState(false);
   const sourceError = sourceMissing && trimmedSource === "";
+  // The source goes with the chat: it is forgotten first, or the leave guard would hold the move.
   const openChat = () => {
     if (trimmedSource === "") {
       // Checked on the press (the kit's Forms pattern): said under the source, caret in it.

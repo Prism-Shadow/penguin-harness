@@ -1,4 +1,3 @@
-/** Connecting a provider by authorizing in the browser (PKCE). */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { DefaultModelOffer, ModelOAuthErrorCode } from "@prismshadow/penguin-server/api";
 import { CircleAlertIcon, ExternalLinkIcon } from "lucide-react";
@@ -25,18 +24,12 @@ import * as api from "@prismshadow/penguin-web/internal";
 import { S, failureNode, toldNode } from "@prismshadow/penguin-web/internal";
 import { type ModelProviderInfo } from "../../model-catalog/index";
 
-/** Where the dialog is: opening a flow, holding one, waiting on an outcome, or reporting a failure. */
 /** `done`: the authorization ends in another tab, where a toast here would go unseen. */
 type OAuthPhase = "starting" | "ready" | "waiting" | "failed" | "done";
 
 /** How often the redirect flow's outcome is asked for while the user is in the other tab. */
 const OAUTH_POLL_MS = 2000;
 
-/**
- * Gets a provider's key by authorizing in the browser. The key and the verifier stay on the server.
- * The way back is the provider's redirect, polled here, or a one-time code by hand where the
- * redirect can't reach this server.
- */
 /** The flow's own refusals: the authorization asked again is the way on, nothing failed. */
 const OAUTH_REFUSALS: ReadonlySet<ModelOAuthErrorCode> = new Set([
   "invalid_request",
@@ -51,6 +44,11 @@ function oauthFlowError(code: ModelOAuthErrorCode | undefined): ReactNode {
   return toldNode(text, { what: "a model provider's authorization failed", code, detail: null });
 }
 
+/**
+ * Gets a provider's key by authorizing in the browser. The key and the verifier stay on the server.
+ * The way back is the provider's redirect, polled here, or a one-time code by hand where the
+ * redirect can't reach this server.
+ */
 export function ModelOAuthDialog({
   projectId,
   provider,

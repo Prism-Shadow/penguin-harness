@@ -19,12 +19,6 @@ import { ModelPickerPopup } from "./model-picker-modal";
 export { modelLabel };
 
 /**
- * The trigger names the model and opens the picker. "pill" is the composer's toolbar, "plain" the
- * quiet label under the conversation's box, whose popup may end in `foot`, and "form" a field: a
- * form may be half filled in, so its picker offers no way out of it but where it has nothing to
- * choose. The trigger's name starts with what it shows, so that a voice user can say it.
- */
-/**
  * As the row narrows the level goes, then the family before the name, then the name is cut short;
  * at the last the mark stands alone.
  */
@@ -56,6 +50,12 @@ export function ModelWords({
   );
 }
 
+/**
+ * The trigger names the model and opens the picker. "pill" is the composer's toolbar, "plain" the
+ * quiet label under the conversation's box, whose popup may end in `foot`, and "form" a field: a
+ * form may be half filled in, so its picker offers no way out of it but where it has nothing to
+ * choose. The trigger's name starts with what it shows, so that a voice user can say it.
+ */
 export function ModelCatalogSelect({
   models,
   value,

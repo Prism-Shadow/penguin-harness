@@ -46,10 +46,10 @@ export interface RunPlanInput {
   workbench: boolean | null;
 }
 
-/** A step not known of yet isn't listed, so the column never changes shape while it runs. */
 /** The location's 「新建空白 Agent」, as a chosen target: the run creates it. */
 export const NEW_AGENT = "+new";
 
+/** A step not known of yet isn't listed, so the column never changes shape while it runs. */
 export function planRun(input: RunPlanInput): RunStep[] {
   const steps: RunStep[] = [];
   if (input.server === "install" && input.remote) {
