@@ -94,14 +94,16 @@ export function NavIcon({
   ...props
 }: { icon: KubaiIconComponent; box?: number } & KubaiIconProps) {
   const accent = color ?? navAccent.get(Icon)
+  // In rem: an icon grows with the reader's text size, as the row it stands in does.
+  const side = `${box / 16}rem`
   if (accent) {
-    return <Icon size={box} color={accent} style={{ width: box, height: box, flexShrink: 0, ...style }} {...props} trigger="none" />
+    return <Icon size={box} color={accent} style={{ width: side, height: side, flexShrink: 0, ...style }} {...props} trigger="none" />
   }
   return (
     <Icon
       size={box}
       strokeWidth={STROKE}
-      style={{ width: box, height: box, transform: `scale(${SCALE})`, flexShrink: 0, ...style }}
+      style={{ width: side, height: side, transform: `scale(${SCALE})`, flexShrink: 0, ...style }}
       {...props}
       trigger="none"
     />

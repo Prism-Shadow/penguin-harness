@@ -5,6 +5,19 @@ import { useLocation, useNavigationType } from "react-router"
 export const PAGE_ID = "site-page"
 export const pageScroller = () => document.getElementById(PAGE_ID)
 
+/**
+ * Brings a heading to the top of the page's box. The box's own offset is set: `scrollIntoView` moves
+ * every box around the page as well, and on a phone pushed the bar over the page out of sight.
+ */
+export function goToHeading(id: string) {
+  const page = pageScroller()
+  const heading = document.getElementById(id)
+  if (!page || !heading || !page.contains(heading)) return false
+  const room = parseFloat(getComputedStyle(heading).scrollMarginTop) || 0
+  page.scrollTop += heading.getBoundingClientRect().top - page.getBoundingClientRect().top - room
+  return true
+}
+
 /** How far down each visit of a page was, by its entry in the browser's history. */
 const visits = new Map<string, number>()
 /** Pages load their text after they mount: how long a place further down is waited for. */
@@ -20,7 +33,9 @@ export function usePageScroll() {
   const back = React.useRef(false)
   back.current = how === "POP"
 
-  React.useEffect(() => {
+  // In step with the page's change: the shorter page that comes also moves the box, and that isn't
+  // where the reader left this one.
+  React.useLayoutEffect(() => {
     const page = pageScroller()
     if (!page) return
     const note = () => visits.set(key, page.scrollTop)
@@ -41,9 +56,7 @@ export function usePageScroll() {
         page.scrollTop = 0
         return true
       }
-      const heading = document.getElementById(decodeURIComponent(hash.slice(1)))
-      heading?.scrollIntoView({ block: "start" })
-      return heading !== null
+      return goToHeading(decodeURIComponent(hash.slice(1)))
     }
     // The keys that scroll a window (Space, Page Down, the arrows) scroll the page from the start.
     if (document.activeElement === document.body || document.activeElement === null) page.focus({ preventScroll: true })

@@ -1,6 +1,8 @@
 import * as React from "react"
 import { cn } from "@prismshadow/penguin-kit"
 
+import { useNavigate } from "react-router"
+
 import { pageScroller } from "./page-scroller"
 import { usePrefs } from "./prefs"
 import { strings } from "./strings"
@@ -17,6 +19,7 @@ interface Heading {
 /** `english`: the page is shown in English on a Chinese site, so its headings (the links) are marked lang="en". */
 export function DocsToc({ deps, english }: { deps: unknown; english?: boolean }) {
   const { lang } = usePrefs()
+  const navigate = useNavigate()
   const [items, setItems] = React.useState<Heading[]>([])
   const [active, setActive] = React.useState<string | null>(null)
   // The entry last clicked: near the page's end its heading may never reach the reading line, so it
@@ -111,7 +114,12 @@ export function DocsToc({ deps, english }: { deps: unknown; english?: boolean })
             <a
               href={`#${i.id}`}
               lang={i.lang}
-              onClick={() => {
+              onClick={(e) => {
+                // The page's own box goes there. The browser's jump would move every box around it too.
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
+                  e.preventDefault()
+                  void navigate({ hash: i.id })
+                }
                 clicked.current = i.id
                 setActive(i.id)
               }}

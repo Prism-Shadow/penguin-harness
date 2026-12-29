@@ -1,6 +1,8 @@
 import * as React from "react"
 import { useLocation } from "react-router"
 
+import { categoryTitles } from "./blocks"
+import { chartTypes } from "./chart-types"
 import { usePrefs } from "./prefs"
 import { designPages } from "./design-pages"
 import { surfaceCopy, surfaceSequence } from "./gallery"
@@ -44,6 +46,8 @@ export function pageTitle(pathname: string, lang: "en" | "zh"): string | null {
     const s = surfaceSequence.find((x) => x.id === second)
     return `${s ? surfaceCopy[s.id].title[lang] : fromSlug(second)} – ${t.nav.gallery}`
   }
+  if (first === "charts" && second) return `${chartTypes.find((c) => c.id === second)?.label[lang] ?? fromSlug(second)} – ${t.nav.charts}`
+  if (first === "blocks" && second) return `${categoryTitles[second as keyof typeof categoryTitles]?.[lang] ?? fromSlug(second)} – ${t.nav.blocks}`
   const nav = t.nav as Record<string, string>
   if (first in nav) return second ? `${fromSlug(second)} – ${nav[first]}` : nav[first]
   if (first === "stress") return second ? `${second} – Stress` : "Stress"
