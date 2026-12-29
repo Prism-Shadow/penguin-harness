@@ -86,6 +86,9 @@ const YESTERDAY = 48210;
 /** The day that is entered here: its use counts once the reading is saved. */
 const TODAY = DAYS.at(-1)!.day;
 const round = (n: number) => Math.round(n * 10) / 10;
+/** A reading as the meter shows it, with its one decimal. */
+const reading = (n: number, locale: string) =>
+  n.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const long = (d: Date, locale: string) =>
   d.toLocaleDateString(locale, { month: "short", day: "numeric", weekday: "short" });
 
@@ -242,7 +245,7 @@ function App() {
               <CardHeader>
                 <CardTitle>{t.read}</CardTitle>
                 <CardAction className="text-sm text-muted-foreground tabular-nums">
-                  {t.was("48,210")}
+                  {t.was(reading(YESTERDAY, locale))}
                 </CardAction>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
@@ -274,7 +277,7 @@ function App() {
                     <span>{long(d.day, locale)}</span>
                     <span>
                       <span className="me-3 text-sm text-muted-foreground">+{d.used}</span>
-                      {d.at.toFixed(1)}
+                      {reading(d.at, locale)}
                     </span>
                   </li>
                 ))}
