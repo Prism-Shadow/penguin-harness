@@ -66,6 +66,7 @@ import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { openLinkByContributor } from "./link-actions";
+import { PlainLinksProvider } from "./linked-text";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
 export type { A2uiActions };
@@ -738,6 +739,13 @@ export function MessageStream({
     older !== undefined &&
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
 
+  const links = {
+    workspace: ctx.workspace ?? null,
+    onOpenFile: ctx.onOpenFile,
+    onOpenWeb: openLinkByContributor,
+    navigate,
+  };
+
   return (
     <div className="relative h-full min-h-0">
       <div
@@ -834,22 +842,19 @@ export function MessageStream({
             // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
             // A web link's plain click goes to the link actions first: in the desktop app, the
             // built-in browser opens it beside the conversation.
-            <WorkspaceLinksProvider
-              workspace={ctx.workspace ?? null}
-              onOpenFile={ctx.onOpenFile}
-              onOpenWeb={openLinkByContributor}
-              navigate={navigate}
-            >
-              <FindRevealContext.Provider value={revealedForFind}>
-                <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
-                  <TranscriptPaintedContext.Provider value={painted}>
-                    <ReplyTableRule>
-                      <MessageItems items={items} ctx={ctx} />
-                    </ReplyTableRule>
-                  </TranscriptPaintedContext.Provider>
-                  {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
-                </ElidedBodiesContext.Provider>
-              </FindRevealContext.Provider>
+            <WorkspaceLinksProvider {...links}>
+              <PlainLinksProvider {...links}>
+                <FindRevealContext.Provider value={revealedForFind}>
+                  <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
+                    <TranscriptPaintedContext.Provider value={painted}>
+                      <ReplyTableRule>
+                        <MessageItems items={items} ctx={ctx} />
+                      </ReplyTableRule>
+                    </TranscriptPaintedContext.Provider>
+                    {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
+                  </ElidedBodiesContext.Provider>
+                </FindRevealContext.Provider>
+              </PlainLinksProvider>
             </WorkspaceLinksProvider>
           )}
         </div>

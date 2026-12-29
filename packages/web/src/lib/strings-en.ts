@@ -6165,6 +6165,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (waiting.length > 0) parts.push(`waiting for setup: ${waiting.join(", ")}`);
       return parts.join("; ");
     },
+    mcpConnectParts: {
+      found: (toolCount: number): string =>
+        `${toolCount} tool${toolCount === 1 ? "" : "s"} discovered`,
+      failed: "unavailable: ",
+      waiting: "waiting for setup: ",
+      nameSeparator: ", ",
+      partSeparator: "; ",
+    },
     /** Per-server group row meta inside the expanded connect row. */
     mcpToolsCount: (n: number): string => `${n} tool${n === 1 ? "" : "s"}`,
     mcpServerFailed: "connection failed",

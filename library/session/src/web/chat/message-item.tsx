@@ -540,11 +540,24 @@ export function MessageItem({
       // Checked before the generic harness card: the notice carries the same stamp.
       const backgroundDone = parseBackgroundTaskDoneMessage(item.text);
       if (backgroundDone) {
-        return <BackgroundDoneBanner done={backgroundDone.done} body={backgroundDone.rest} />;
+        return (
+          <OnKit>
+            <BackgroundDoneBanner
+              done={backgroundDone.done}
+              body={backgroundDone.rest}
+              persistKey={`bg-${item.id}`}
+            />
+          </OnKit>
+        );
       }
       // Any other harness-injected input (a goal round's protocol, a hook's continue or
       // expansion context): a compact collapsed card, not a user bubble — nothing in it was typed.
-      if (item.sender === "harness") return <HarnessInjectedBanner text={item.text} />;
+      if (item.sender === "harness")
+        return (
+          <OnKit>
+            <HarnessInjectedBanner text={item.text} persistKey={`harness-${item.id}`} />
+          </OnKit>
+        );
       // Source block for a chat created via the /agent handoff: collapsed into a single-line handoff notice (the raw text isn't shown), clickable to jump back to the original chat.
       const handoff = parseHandoffMessage(item.text);
       if (handoff)
@@ -596,7 +609,12 @@ export function MessageItem({
       // item kind keeps it inside the running Task — no new turn, no outline entry, and the
       // stats row still arrives once, at task end.
       const done = parseBackgroundTaskDoneMessage(item.text);
-      if (done) return <BackgroundDoneBanner done={done.done} body={done.rest} />;
+      if (done)
+        return (
+          <OnKit>
+            <BackgroundDoneBanner done={done.done} body={done.rest} persistKey={`bg-${item.id}`} />
+          </OnKit>
+        );
       return null; // unreachable: the reducer only creates this kind from a parsed notice
     }
     case "user_steering":
@@ -736,7 +754,11 @@ export function MessageItem({
     case "missing_part":
       return <StreamDivider>{S.chat.partMissing}</StreamDivider>;
     case "mcp_connect":
-      return <McpConnectBanner item={item} />;
+      return (
+        <OnKit>
+          <McpConnectBanner item={item} />
+        </OnKit>
+      );
     case "task_stats":
       return (
         <>

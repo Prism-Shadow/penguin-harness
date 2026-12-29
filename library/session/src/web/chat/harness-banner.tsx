@@ -1,32 +1,32 @@
 /**
- * A harness-injected user message (`sender: "harness"` — a stop hook's continue, the goal
- * plugin's round protocol, a user_prompt hook's expansion context): rendered as an activity
- * card of the event kind (ActivityGroup) collapsed, in the background notice's form, rather than
- * as a user bubble — the text is machine-composed protocol, worth a glance, not a read. The hook glyph stands in
- * the status icon's place: the message is an event, not a step with an outcome. Expanded, the
- * full text shows in the tool cards' output styling, its web addresses as links; the Trace page
- * shows the raw message as-is.
+ * A message that the harness wrote (a hook, a round of a goal), as a line that opens to its text.
+ * It is an event and no step, so it has the hook's mark and no state.
  */
-import {
-  ActivityGroup,
-  DISCLOSURE_OUTPUT_PRE_CLASS,
-  GlyphIcon,
-  ICONS,
-  LinkedText,
-} from "@prismshadow/penguin-ui";
+import { CodeBlock, CodeBlockContent, TraceIcon } from "@prismshadow/penguin-kit";
+import { FishingHookIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
-export function HarnessInjectedBanner({ text }: { text: string }) {
+import { ActivityGroup } from "./body/activity-card";
+import { LinkedText } from "./linked-text";
+
+export function HarnessInjectedBanner({ text, persistKey }: { text: string; persistKey?: string }) {
   return (
     <ActivityGroup
       kind="event"
       state="done"
-      mark={<GlyphIcon d={ICONS.fishHook} size={14} className="text-fg-subtle" />}
+      {...(persistKey !== undefined ? { persistKey } : {})}
+      mark={
+        <TraceIcon>
+          <FishingHookIcon />
+        </TraceIcon>
+      }
       title={S.chat.harnessInjected}
     >
-      <pre className={DISCLOSURE_OUTPUT_PRE_CLASS}>
-        <LinkedText text={text} />
-      </pre>
+      <CodeBlock size="sm">
+        <CodeBlockContent wrap className="max-h-72">
+          <LinkedText text={text} />
+        </CodeBlockContent>
+      </CodeBlock>
     </ActivityGroup>
   );
 }

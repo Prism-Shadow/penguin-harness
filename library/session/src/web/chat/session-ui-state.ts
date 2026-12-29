@@ -16,6 +16,7 @@ import {
   type MemoryChangeRow,
   type MemoryLocateTarget,
 } from "@prismshadow/penguin-web/internal";
+import type { ActivityDisplayMode } from "./body/activity-card";
 import {
   getSessionReleaseGen,
   onSessionCacheRelease,
@@ -25,8 +26,7 @@ import {
 
 export { getSessionReleaseGen };
 
-// The conversation's own files bring these four types; each goes from here with its file.
-type ActivityDisplayMode = "standard" | "expanded" | "compact";
+// The conversation's own files bring these three types; each goes from here with its file.
 interface Edges {
   top: number;
   bottom: number;

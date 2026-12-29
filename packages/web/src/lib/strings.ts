@@ -6479,6 +6479,14 @@ export const zh = {
       if (waiting.length > 0) parts.push(`待设置：${waiting.join("、")}`);
       return parts.join("；");
     },
+    /** `mcpConnectResult` in parts, for a line that sets only the server names in the code face. */
+    mcpConnectParts: {
+      found: (toolCount: number): string => `发现 ${toolCount} 个工具`,
+      failed: "不可用：",
+      waiting: "待设置：",
+      nameSeparator: "、",
+      partSeparator: "；",
+    },
     /** Per-server group row meta inside the expanded connect row. */
     mcpToolsCount: (n: number): string => `${n} 个工具`,
     mcpServerFailed: "连接失败",
