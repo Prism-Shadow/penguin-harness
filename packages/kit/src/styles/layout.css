@@ -374,6 +374,7 @@
 @source inline("data-horizontal:mx-px");
 @source inline("data-horizontal:w-auto");
 @source inline("data-horizontal:w-full");
+@source inline("data-idle:opacity-40");
 @source inline("data-initial:transition-none");
 @source inline("data-lifted:opacity-40");
 @source inline("data-pending-scroll:invisible");
@@ -688,6 +689,7 @@
 @source inline("motion-safe:fade-in-0");
 @source inline("ms-1");
 @source inline("ms-auto");
+@source inline("mt-0.5");
 @source inline("mt-1.5");
 @source inline("mt-2");
 @source inline("mt-auto");

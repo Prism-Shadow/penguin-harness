@@ -70,6 +70,7 @@
   .pk-link-variant-standalone:focus-visible,
   .pk-floating-ball-trigger:focus-visible,
   .pk-image-lightbox-trigger:focus-visible,
+  .pk-confirmation[data-requested]:focus-visible,
   .pk-calendar-dropdown-root:has(:focus),
   .pk-slider-thumb:has(:focus-visible),
   .pk-bubble-content:is(button, a):focus-visible,
@@ -4770,6 +4771,148 @@
     @apply text-sm text-muted-foreground;
   }
 
+  /* MARK: Tool */
+  .pk-tool-status-icon {
+    @apply data-[state=approval-requested]:text-warning-mark data-[state=output-error]:text-destructive;
+  }
+
+  .pk-tool-content {
+    @apply gap-3;
+  }
+
+  .pk-tool-section {
+    @apply gap-1.5;
+  }
+
+  .pk-tool-section-label {
+    @apply text-xs font-medium text-muted-foreground;
+  }
+
+  /* Parameters as rows: the names in one column, the values (a path, a command) in the next. */
+  .pk-tool-parameters {
+    @apply grid-cols-[fit-content(40%)_minmax(0,1fr)] gap-x-3 gap-y-1 text-13 leading-normal;
+  }
+
+  /* In a narrow body (a docked pane, a phone) the name stacks above its value, so a diff or a
+     command gets the body's whole width instead of a few characters beside a label. */
+  .pk-tool-content {
+    container: tool-content / inline-size;
+  }
+
+  @container tool-content (width < 28rem) {
+    .pk-tool-parameters {
+      @apply grid-cols-[minmax(0,1fr)] gap-y-2;
+    }
+
+    .pk-tool-parameter {
+      @apply gap-y-0.5;
+    }
+  }
+
+  .pk-tool-parameter-label {
+    @apply text-muted-foreground;
+  }
+
+  .pk-tool-parameter-value {
+    @apply text-foreground;
+  }
+
+  /* The tool's code well follows the one well recipe (MARK: Trace): capped at twelve lines, ending
+     on a whole line, fading where more is below. Outside a Trace body it is capped the same. */
+  .pk-tool-well > .pk-code-block-content {
+    @apply max-h-[calc(12lh+--spacing(1.5))] [--scroll-fade-b-size:1.75lh] [--scroll-fade-reveal:--spacing(2)] [--scroll-fade-t-size:1lh];
+  }
+
+  /* A row with actions keeps the line whole, its figures and chevron in the list's column; the
+     actions take a line of their own under it, from the title's edge (the mark and its gap). */
+  .pk-tool-header-row {
+    @apply items-stretch gap-1;
+  }
+
+  .pk-tool-action {
+    @apply ms-6 flex-wrap justify-start gap-1;
+  }
+
+  /* MARK: Confirmation */
+  .pk-confirmation {
+    /* Status on an icon only (DESIGN.md §Color): the block keeps the card surface, ink text and
+       the neutral hairline; the shield icon marks it as waiting on the person. No colored
+       outline, no side stripe (principle 3). */
+    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground;
+  }
+
+  .pk-confirmation:not([data-requested]) {
+    @apply border-transparent bg-transparent p-0 outline-none;
+  }
+
+  /* The tool's name over the title, small and muted; it lines up with the title's text, past
+     the shield mark, while the block waits. */
+  .pk-confirmation-caption {
+    @apply -mb-2 text-xs text-muted-foreground in-data-requested:ps-6;
+  }
+
+  .pk-confirmation-title {
+    @apply gap-2 font-medium;
+  }
+
+  .pk-confirmation-icon {
+    @apply mt-0.5 size-4 shrink-0 text-warning-mark;
+  }
+
+  /* While it waits, the block takes focus from ConfirmationQueue (J and K): draw the ring then. */
+  .pk-confirmation[data-requested] {
+    @apply outline-none;
+  }
+
+  /* Body size, as in AI Elements' confirmation: the line says why the call asks, and is read. */
+  .pk-confirmation-description {
+    @apply -mt-1.5 text-sm text-muted-foreground;
+  }
+
+  .pk-confirmation-scope {
+    @apply gap-2;
+  }
+
+  .pk-confirmation-scope-item {
+    @apply gap-2 leading-snug has-data-disabled:opacity-50;
+  }
+
+  .pk-confirmation-scope-description {
+    @apply mt-0.5 text-xs text-muted-foreground;
+  }
+
+  /* The outcome and the settled block take focus from a decision made with the keyboard, as a
+     place to carry on from; they are not controls, so they draw no ring. */
+  .pk-confirmation-outcome {
+    @apply gap-2 text-muted-foreground outline-none [&>svg]:size-4 [&>svg]:shrink-0;
+  }
+
+  /* At the trailing edge, Deny before Allow, as in AI Elements and platform dialogs: the primary
+     decision is last, where the eye ends. */
+  .pk-confirmation-actions {
+    @apply justify-end gap-2;
+  }
+
+  /* The keys inside a decision button: lower than elsewhere, for a small button's height, in the
+     button's own ink on every button, and dimmed like a disabled control while they answer nothing. */
+  .pk-confirmation-action-key {
+    @apply -me-1 pointer-coarse:hidden;
+
+    & > .pk-kbd {
+      @apply h-4.5 min-w-4.5 bg-current/12 text-current;
+    }
+  }
+
+  /* MARK: Suggestions */
+
+  /* A questionnaire's whole action row is pills (Previous, Skip, Next, Submit), except inside a
+     DialogFooter, where its buttons share the footer's row with Cancel and keep the dialog's
+     rectangles: one shape per row either way. */
+  .pk-confirmation-actions > [data-slot=confirmation-action],
+  [data-slot=confirmation-queue-next] {
+    @apply rounded-full px-3 text-sm;
+  }
+
   /* MARK: Org Chart */
   /* Every box takes the same share of the width, 11.5rem (ITEM_MIN in org-chart.tsx) to 16rem,
      28rem in a single list. The lines are borders: down from a box to half the gap below its
@@ -7116,6 +7259,7 @@
   .pk-item-description,
   .pk-popover-description,
   .pk-attachment-description,
+  .pk-confirmation-description,
   .pk-chat-header-description,
   .pk-page-header-description,
   .pk-section-description,
@@ -7200,6 +7344,8 @@
   .pk-calendar .rdp-day:not(.pk-button),
   .pk-entity-card-media-variant-icon:not(.pk-button),
   .pk-item:not(.pk-button),
+  .pk-confirmation:not(.pk-button),
+  .pk-tool-status-icon:not(.pk-button),
   .pk-find-bar-count:not(.pk-button),
   .pk-floating-ball-tuck:not(.pk-button),
   [data-slot=motion-item]:not(.pk-button),
