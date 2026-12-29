@@ -57,6 +57,8 @@ export interface FakeSessionState {
   status: "idle" | "running" | "compacting";
   createdAt: string;
   lastActiveAt: string;
+  /** The disk refuses some of its records (`SessionInfo.unsaved`). */
+  unsaved?: { reason: string; since: string };
   /** Bodies of every POST /tasks, in order. */
   tasks: Json[];
   /** What the Session took as steering, in order: POST /steer bodies, and `{ text }` of a task POST it steered with (`steerIfBusy`). */
@@ -595,6 +597,11 @@ export class FakeServer {
     this.closeStreams();
   }
 
+  /** How many streams are open on a Session. */
+  watching(sessionId: string): number {
+    return (this.subscribers.get(sessionId) ?? []).filter((sub) => !sub.closed).length;
+  }
+
   /** The server is gone, as after a crash: its streams end, and no request reaches it any more. */
   vanish(): void {
     this.gone = true;
@@ -677,6 +684,7 @@ export class FakeServer {
       archived: s.archived,
       ...(s.source !== undefined ? { source: s.source } : {}),
       ...(s.client !== undefined ? { client: s.client } : {}),
+      ...(s.unsaved !== undefined ? { unsaved: s.unsaved } : {}),
     };
   }
 
