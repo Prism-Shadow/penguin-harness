@@ -24,10 +24,11 @@
  *   "Fix with AI": that asks first, then opens a chat holding the repair prompt. One whose earlier
  *   version goes on running says so.
  * - "View in agent settings" opens the Agent's settings on the Workbenches sub-page.
- * - The menu's forward and backward move a tile. Each arrangement is stored as the viewer's layout, and a
+ * - Dragging a tile beside another reorders the grid, onto another makes a folder; the menu's
+ *   forward and backward move one too. Each arrangement is stored as the viewer's layout, and a
  *   write the server refuses puts the grid back to what is stored.
- * - A folder is renamed and ungrouped from its menu; "Move to…" makes one from the keyboard.
- *   A folder keeps its
+ * - A folder is renamed and ungrouped from its menu; "Move to…" makes one from the keyboard; an
+ *   app dragged out of the open folder onto the home grid leaves the folder. A folder keeps its
  *   one app, and goes once the last app leaves it.
  * - The header's New folder opens a dialog: the name starts as "New folder", selected, and
  *   Create waits for a checked app; the folder is made of the checked apps at the first one's
@@ -65,6 +66,7 @@ import {
   whereIs,
 } from "./helpers/agent-app";
 import { button, click, menuItem, run, settle, type, unmountAll } from "./helpers/dom";
+import { carry, layRow, letGo, take } from "./helpers/drag";
 import { hint } from "./helpers/kit-dom";
 
 const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
@@ -267,6 +269,15 @@ async function pressEscape(): Promise<void> {
   await settle();
 }
 
+/** Drags `from` over `to` and drops it at `x` of it, on tiles 100 px wide in one row. */
+async function drag(from: Element, to: HTMLElement, x: number): Promise<void> {
+  const tiles = [...from.parentElement!.children];
+  layRow(tiles);
+  await take(from);
+  await carry(to, tiles.indexOf(to) * 112 + x);
+  await letGo();
+}
+
 /** The new-folder dialog's checkbox for the app titled `title`. */
 const appBox = (title: string) =>
   [...topDialog().querySelectorAll<HTMLElement>('[role="checkbox"]')].find((box) =>
@@ -277,6 +288,13 @@ const checkedApps = () =>
   [...topDialog().querySelectorAll<HTMLElement>('[role="checkbox"]')]
     .filter((box) => box.getAttribute("aria-checked") === "true")
     .map((box) => spoken(box.closest('[data-slot="field"]')!.querySelector("label .break-words")!));
+
+/** Drags an app of the open folder out onto the home grid. */
+async function dragOut(id: string): Promise<void> {
+  await take(item(id));
+  await carry(grid()!, 60);
+  await letGo();
+}
 
 const news = (event: string) =>
   run(() =>
@@ -596,6 +614,21 @@ it("offers the recorded error's report, and Fix with AI, which asks before it op
   expect(draft.text).toContain(error);
 });
 
+it("reorders by dragging a tile beside another, and stores the order as the viewer's", async () => {
+  const { server } = await open([workbench("board"), workbench("notes"), workbench("todo")]);
+  // The trailing quarter of the last tile: after it.
+  await drag(item(key("board")), item(key("todo")), 90);
+  expect(order()).toEqual([key("notes"), key("todo"), key("board")]);
+  expect(server.appCenterLayout()).toEqual({
+    v: 1,
+    items: [
+      { type: "app", app: key("notes") },
+      { type: "app", app: key("todo") },
+      { type: "app", app: key("board") },
+    ],
+  });
+});
+
 it("reorders from the menu, and a refused write puts the grid back to what is stored", async () => {
   const { server } = await open([workbench("board"), workbench("notes")]);
   await rightClick(tileButton(key("notes")));
@@ -608,6 +641,28 @@ it("reorders from the menu, and a refused write puts the grid back to what is st
   await click(menuItem(en.appCenter.menu.moveBackward));
   await until(() => order()[0] === key("notes"));
   expect(server.appCenterLayout()?.items[0]).toEqual({ type: "app", app: key("notes") });
+});
+
+it("makes a folder by dropping a tile onto another, then renames and ungroups it", async () => {
+  const { server } = await open([workbench("board"), workbench("notes"), workbench("todo")]);
+  // The middle of a tile: into it.
+  await drag(item(key("todo")), item(key("board")), 50);
+  expect(order()).toEqual([`folder:${en.appCenter.newFolder}`, key("notes")]);
+
+  await rightClick(folderButton(en.appCenter.newFolder));
+  await click(menuItem(en.appCenter.menu.rename));
+  await type(topDialog().querySelector("input")!, "  Daily  ");
+  await click(button(en.common.save));
+  expect(order()).toEqual(["folder:Daily", key("notes")]);
+  expect(server.appCenterLayout()?.items[0]).toMatchObject({
+    type: "folder",
+    name: "Daily",
+    apps: [key("board"), key("todo")],
+  });
+
+  await rightClick(folderButton("Daily"));
+  await click(menuItem(en.appCenter.menu.dissolve));
+  expect(order()).toEqual([key("board"), key("todo"), key("notes")]);
 });
 
 it("makes a folder from the keyboard with Move to…, and opens it in a popover by its tile", async () => {
@@ -637,6 +692,10 @@ it("makes a folder from the keyboard with Move to…, and opens it in a popover 
   expect(
     [...panel.querySelectorAll("li[data-app]")].map((li) => (li as HTMLElement).dataset["app"]),
   ).toEqual([key("board"), key("notes")]);
+
+  await dragOut(key("notes"));
+  expect(order()).toEqual([key("board"), key("notes")]);
+  expect(document.querySelector(".ui-scrim")).toBeNull();
 });
 
 it("returns a windowed app to its folder and closes the folder back to its trigger", async () => {

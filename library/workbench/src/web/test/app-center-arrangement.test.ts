@@ -110,7 +110,7 @@ describe("arrange", () => {
   it("places available standard system apps first unless the viewer saved another position", () => {
     const standard = ["usage", "machines", "plugins", "models"].map((id) => ({
       ...shortcut(id, "system_agent"),
-      system: { glyph: id },
+      system: {},
     }));
     const extra = shortcut("first");
     const evaluation = { ...shortcut("benchmark", "default_agent"), plugin: "rsi-workbench" };
@@ -344,17 +344,15 @@ describe("moves", () => {
 });
 
 describe("dropOnTile", () => {
-  const rect = { left: 100, width: 80 };
-
   it("goes before or after on the outer quarters and into the tile in the middle", () => {
-    expect(dropOnTile(rect, 110, true)).toEqual({ side: "before" });
-    expect(dropOnTile(rect, 140, true)).toBe("into");
-    expect(dropOnTile(rect, 175, true)).toEqual({ side: "after" });
+    expect(dropOnTile(0.1, true)).toEqual({ side: "before" });
+    expect(dropOnTile(0.5, true)).toBe("into");
+    expect(dropOnTile(0.9, true)).toEqual({ side: "after" });
   });
 
   it("splits in halves where nothing can go into the tile", () => {
-    expect(dropOnTile(rect, 135, false)).toEqual({ side: "before" });
-    expect(dropOnTile(rect, 145, false)).toEqual({ side: "after" });
+    expect(dropOnTile(0.45, false)).toEqual({ side: "before" });
+    expect(dropOnTile(0.55, false)).toEqual({ side: "after" });
   });
 });
 
