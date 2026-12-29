@@ -21,10 +21,12 @@ export function part(tag: React.ElementType, recipe: string, extra = "", fixed: 
 }
 
 // A part without a recipe: it gives a component its `data-slot`, and utilities where it has some.
-export function slotted<P>(tag: React.ElementType, slot: string, classes?: string): Of<P> {
+export function slotted<T extends keyof React.JSX.IntrinsicElements>(tag: T, slot: string, classes?: string): Part<T>
+export function slotted<P>(tag: React.ElementType, slot: string, classes?: string): Of<P>
+export function slotted(tag: React.ElementType, slot: string, classes?: string): Of<object> {
   if (classes === undefined) return (props) => React.createElement(tag, { "data-slot": slot, ...props })
   return (props) => {
-    const { className, ...rest } = props as { className?: string }
+    const { className, ...rest }: { className?: string } = props
     return React.createElement(tag, { "data-slot": slot, className: cn(classes, className), ...rest })
   }
 }
