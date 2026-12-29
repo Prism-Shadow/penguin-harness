@@ -34,6 +34,7 @@ import type {
   CommandPolicyRuleDto,
   ModelTestRequestSource,
   ProjectConfigStore,
+  Projects,
   RawTable,
   UtilityCompletion,
 } from "./project.js";
@@ -906,6 +907,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     ((context: ModelRequestContext) => Promise<string | undefined>) | undefined;
 
   @Use() private readonly paths!: ProjectPaths;
+  @Use() private readonly projects?: Projects;
   /** Optional for narrow service tests; the production Projects module always provides it. */
   @Use() private readonly promotions?: ModelPromotions;
   /** Optional for narrow service tests; the production Projects module always provides it. */
@@ -1069,7 +1071,8 @@ export class ProjectConfigService implements ProjectConfigStore {
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       this.cache.delete(projectId); // Config deleted (or the whole Project): drop the stale entry.
-      return null;
+      const name = this.projects?.findById(projectId)?.initialName;
+      return name === undefined ? null : this.initialConfig(name);
     }
     const cached = this.cache.get(projectId);
     if (cached && cached.stamp === stamp) return cached.table;
@@ -1120,8 +1123,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * written with mode 0600, and replaced atomically so a crash mid-write cannot
    * truncate it — matching core's saveProjectConfig behavior.
    */
-  async writeRaw(projectId: string, data: RawTable, root = this.root): Promise<void> {
-    const file = projectConfigPath(root, projectId);
+  async writeRaw(projectId: string, data: RawTable): Promise<void> {
+    const file = this.filePath(projectId);
     await fs.mkdir(path.dirname(file), { recursive: true });
     // Rendering goes through core's single writer: paired references become inline
     // tables, models is placed last — matching the CLI's output format exactly
@@ -1146,9 +1149,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    * first-party vendor group, which names no base URL, MMSP's client reads the vendor's
    * environment variable).
    */
-  async writeInitialConfig(projectId: string, name: string, root: string): Promise<void> {
+  private initialConfig(name: string): RawTable {
     const preset = presetProjectConfig();
-    const initial = {
+    return {
       name,
       // The factory command-policy rules are seeded exactly like the model presets:
       // copied in at creation, owned by the project from then on — with the policy off.
@@ -1156,7 +1159,10 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...(preset.providers !== undefined ? { providers: preset.providers } : {}),
       models: preset.models,
     };
-    await this.writeRaw(projectId, initial, root);
+  }
+
+  async writeInitialConfig(projectId: string, name: string): Promise<void> {
+    await this.writeRaw(projectId, this.initialConfig(name));
   }
 
   /**

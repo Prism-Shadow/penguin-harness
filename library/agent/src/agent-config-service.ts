@@ -11,6 +11,8 @@ import fs from "node:fs/promises";
 import { isMap, isScalar, parseDocument, parse as parseYaml } from "yaml";
 import type { Document } from "yaml";
 import {
+  DEFAULT_AGENT_ID,
+  SYSTEM_AGENT_ID,
   AGENT_AUTHORS,
   agentAuthorOf,
   DEFAULT_COMPACTION_HANDOFF_NOTE,
@@ -129,14 +131,39 @@ export class AgentConfigService implements AgentConfig {
     return this.paths.root;
   }
 
-  /** Whether the Agent exists (determined by the presence of system_config.yaml, matching the CLI's convention). */
+  // The host owns the plugin library used to build the presets. Both direct access and
+  // listing reach this check; only an indexed built-in may be initialized here.
+  private readonly provisionBuiltin?: (projectId: string, agentId: string) => Promise<void>;
+  private readonly provisioning = new Map<string, Promise<void>>();
+
   async exists(projectId: string, agentId: string): Promise<boolean> {
+    const file = systemConfigPath(this.root, projectId, agentId);
+    const key = `${projectId}/${agentId}`;
     try {
-      await fs.access(systemConfigPath(this.root, projectId, agentId));
+      await this.provisioning.get(key);
+      await fs.access(file);
       return true;
-    } catch {
-      return false;
+    } catch (err) {
+      if (
+        (err as NodeJS.ErrnoException).code !== "ENOENT" ||
+        !this.provisionBuiltin ||
+        (agentId !== DEFAULT_AGENT_ID && agentId !== SYSTEM_AGENT_ID)
+      ) {
+        return false;
+      }
     }
+    let running = this.provisioning.get(key);
+    if (!running) {
+      running = this.provisionBuiltin(projectId, agentId).finally(() =>
+        this.provisioning.delete(key),
+      );
+      this.provisioning.set(key, running);
+    }
+    await running;
+    return fs.access(file).then(
+      () => true,
+      () => false,
+    );
   }
 
   async requireExists(projectId: string, agentId: string): Promise<void> {

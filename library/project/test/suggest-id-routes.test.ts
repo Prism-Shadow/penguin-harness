@@ -160,7 +160,7 @@ describe("suggest-id routes", () => {
 
   it("steps around a folder the create route refuses even when no list shows it", async () => {
     // An Agent folder can lack system_config.yaml, and a Project directory its row.
-    await fs.mkdir(path.join(agentsDir(t.root, project), "report_writer"));
+    await fs.mkdir(path.join(agentsDir(t.root, project), "report_writer"), { recursive: true });
     await fs.mkdir(path.join(t.root, "projects", "olivia-research_lab"));
     const agents = (await (
       await owner.get(`/api/projects/${project}/agents`)

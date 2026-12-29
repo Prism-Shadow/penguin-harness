@@ -22,11 +22,13 @@ import type {
 } from "./project.js";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { UserRow, Users } from "@prismshadow/penguin-library-principal";
-import { renameSync, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
+  DEFAULT_AGENT_ID,
+  SYSTEM_AGENT_ID,
   linkProjectOldPlace,
   projectDir,
   projectRunDir,
@@ -142,8 +144,8 @@ export class ProjectService implements ProjectLifecycle {
   /**
    * Create a Project: the id is chosen by the creator (a semantic id, checked for
    * duplicates against both the DB and the directory — 409 if taken), the initial
-   * config is written (display name defaults to the id), the built-in Agent is
-   * initialized.
+   * config is written (display name defaults to the id), and built-in Agents are
+   * initialized on first access.
    * A non-admin's id is forced to be "<username>-<suffix>", where the suffix is
    * lowercase letters, digits, and underscores only — the hyphen is a reserved
    * separator, usernames never contain a hyphen, so the first hyphen is the
@@ -181,43 +183,33 @@ export class ProjectService implements ProjectLifecycle {
         );
       }
     }
-    const taken = new HttpError(
-      409,
-      "project_exists",
-      `Project id is already taken: ${projectId}.`,
-    );
-    const target = projectDir(this.root, projectId);
-    if (this.projects.findById(projectId) || (await dirExists(target))) throw taken;
     const displayName = name ?? projectId;
     const createdAt = new Date().toISOString();
-    // A private working root lets the normal writers use the real id. Concurrent creates
-    // share the same path across reassembly; a new process never adopts an interrupted write.
-    const work = projectDir(this.root, `.creating-${performance.timeOrigin}-${projectId}`);
-    await fs.mkdir(projectsDir(this.root), { recursive: true });
-    try {
-      await fs.mkdir(work, { mode: 0o700 });
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-        throw taken;
+    // The row, Scope binding, prices and built-in identities have one commit point.
+    // No directory is claimed until then: an unregistered directory belongs to the CLI.
+    withSavepoint(this.db, () => {
+      if (this.projects.findById(projectId) || existsSync(projectDir(this.root, projectId))) {
+        throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
       }
-      throw err;
-    }
-    try {
-      await this.projectConfig.writeInitialConfig(projectId, displayName, work);
-      const ids = await this.provisionAgents({ root: work, projectId });
-      // Only promotions require the Project FK. Publish all indexes and Scope together;
-      // a failed rename rolls back the inserts without unlinking anything into trash.
-      withSavepoint(this.db, () => {
-        if (existsSync(target) || this.projects.findById(projectId)) {
-          throw taken;
-        }
-        this.projects.insert({ projectId, ownerUserId: owner.userId, createdAt });
-        this.projectConfig.seedPresetPromotions(projectId);
-        this.indexAgents(projectId, ids);
-        renameSync(projectDir(work, projectId), target);
+      this.projects.insert({
+        projectId,
+        ownerUserId: owner.userId,
+        createdAt,
+        initialName: displayName,
       });
-    } finally {
-      await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+      this.projectConfig.seedPresetPromotions(projectId);
+      this.indexAgents(projectId, [DEFAULT_AGENT_ID, SYSTEM_AGENT_ID]);
+    });
+    // The committed Project is usable from its defaults even if the first TOML write fails.
+    try {
+      await this.projectConfig.writeInitialConfig(projectId, displayName);
+    } catch (err) {
+      this.errorRecorder.record({
+        source: "project",
+        err,
+        code: "project_config_seed_failed",
+        ctx: { projectId },
+      });
     }
     await this.linkOldPlace(projectId);
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration

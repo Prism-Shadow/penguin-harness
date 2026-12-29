@@ -12,7 +12,7 @@ import type {
   ModelPromotions,
   ModelProviderAuthTokens,
 } from "@prismshadow/penguin-library-model";
-import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
 
@@ -22,6 +22,7 @@ export * from "@prismshadow/penguin-library-project/project-config-service";
 @Module({ name: "ProjectConfigService" })
 export class ProjectConfigServiceProvider {
   @Use() private readonly paths!: Paths;
+  @Use() private readonly projects!: Projects;
   @Use() private readonly clock!: Clock;
   @Use() private readonly promotions?: ModelPromotions;
   @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
@@ -33,6 +34,7 @@ export class ProjectConfigServiceProvider {
   setup() {
     this.ProjectConfigService = Object.assign(new ProjectConfigService(), {
       paths: this.paths,
+      projects: this.projects,
       clock: this.clock,
       promotions: this.promotions,
       offPeakSchedules: this.offPeakSchedules,

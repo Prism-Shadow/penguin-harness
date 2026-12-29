@@ -319,6 +319,7 @@ async function workbenchApp() {
   const owner = apiClient(t.app, a.cookie);
   const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
   expect(created.status, await created.text()).toBe(201);
+  await t.deps.agentConfigService.requireExists(PROJECT, AGENT);
   const dir = path.join(agentStateDir(t.root, PROJECT, AGENT), "workbenches", "demo");
   await writeDemo(dir);
   return { t, owner, ownerCookie: a.cookie, dir };
@@ -1587,6 +1588,7 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
         expect((await owner.post("/api/projects", { projectId: PROJECT, name: "wf" })).status).toBe(
           201,
         );
+        await t.deps.agentConfigService.requireExists(PROJECT, AGENT);
         const dir = path.join(agentStateDir(t.root, PROJECT, AGENT), "workbenches", "demo");
         await writeDemo(dir);
         expect(cacheDir).toBe(path.join(t.root, "cache", "recording.engine"));

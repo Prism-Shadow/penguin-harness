@@ -121,6 +121,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
   const errorRecorder = wire(ErrorRecorder, { errors: errorsRepo, clock });
 
   const projectConfigService = wire(ProjectConfigService, {
+    projects,
     paths: { root },
     promotions: undefined,
     providerAuthTokens: undefined,
@@ -162,7 +163,14 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     clock,
   });
 
-  const agentConfigService = wire(AgentConfigService, { paths: { root } });
+  const agentConfigService = wire(AgentConfigService, {
+    paths: { root },
+    provisionBuiltin: async (projectId: string, agentId: string) => {
+      if (agents.exists(projectId, agentId)) {
+        await createAgent({ root, projectId, agentId });
+      }
+    },
+  });
   const agentService = wire(AgentService, {
     paths: { root },
     agents,

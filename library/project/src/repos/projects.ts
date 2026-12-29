@@ -15,6 +15,7 @@ import {
 export interface ProjectRow {
   projectId: string;
   ownerUserId: string;
+  initialName?: string;
   createdAt: string;
 }
 
@@ -34,6 +35,7 @@ function mapRow(r: Record<string, unknown>): ProjectRow {
   return {
     projectId: r.project_id as string,
     ownerUserId: r.owner_user_id as string,
+    ...(typeof r.initial_name === "string" ? { initialName: r.initial_name } : {}),
     createdAt: r.created_at as string,
   };
 }
@@ -71,8 +73,10 @@ export class ProjectsRepo implements Projects {
   insert(row: ProjectRow): void {
     withSavepoint(this.db, () => {
       this.db
-        .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
-        .run(row.projectId, row.ownerUserId, row.createdAt);
+        .prepare(
+          "INSERT INTO projects (project_id, owner_user_id, created_at, initial_name) VALUES (?, ?, ?, ?)",
+        )
+        .run(row.projectId, row.ownerUserId, row.createdAt, row.initialName ?? null);
       this.#fs().create(row.projectId);
     });
   }
@@ -94,7 +98,7 @@ export class ProjectsRepo implements Projects {
   listAccessible(userId: string): AccessibleProjectRow[] {
     const rows = this.db
       .prepare(
-        `SELECT p.project_id, p.owner_user_id, p.created_at,
+        `SELECT p.project_id, p.owner_user_id, p.created_at, p.initial_name,
                 CASE WHEN p.owner_user_id = :uid THEN 'owner' ELSE 'member' END AS role
          FROM projects p
          WHERE p.owner_user_id = :uid

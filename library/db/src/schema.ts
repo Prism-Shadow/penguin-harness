@@ -70,7 +70,8 @@ CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);
 CREATE TABLE IF NOT EXISTS projects (
   project_id    TEXT PRIMARY KEY,            -- directory name doubles as id; display name lives in project_config.toml
   owner_user_id TEXT NOT NULL REFERENCES users(user_id),
-  created_at    TEXT NOT NULL
+  created_at    TEXT NOT NULL,
+  initial_name  TEXT                         -- default label before the first config write
 );
 CREATE TABLE IF NOT EXISTS project_members (  -- member grants only; owners are not stored here
   project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
