@@ -86,10 +86,11 @@
 @source "../web-app/page-strip.tsx";
 @source "../web-app/server-away-notice.tsx";
 @source "../lib/report";
-@source "../../../../library/session/src/web/chat/{audio-tile,chat-input,context-gauge,context-threshold,drop-zone,permission-select,queued-steering,prompt-action-row,reference-chip,refused-handoff-notice,saved-prompts,shortcut-dialog,start-brand,start-dashboard,conversation-outline,reply-markdown,reply-table-box}.tsx";
+@source "../../../../library/session/src/web/chat/{audio-tile,chat-input,context-gauge,context-threshold,drop-zone,permission-select,queued-steering,prompt-action-row,reference-chip,refused-handoff-notice,saved-prompts,shortcut-dialog,start-brand,start-dashboard,conversation-outline,goal-banner,reply-markdown,reply-table-box}.tsx";
 @source "../../../../library/session/src/web/chat/context-parts.ts";
 @source "../../../../library/session/src/web/chat/voice";
 @source "../../../../library/session/src/web/chat/composer";
 @source "../../../../library/session/src/web/chat/body/{composer-footer,detail-tip,draft-view,folder-gone-line,machine-fact}.tsx";
 @source "../reply-cards";
+@source "../../../../library/session/src/web/chat/body/transcript-parts.tsx";
 @source "../../../../library/session/src/web/schedules";

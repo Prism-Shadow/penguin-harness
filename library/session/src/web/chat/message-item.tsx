@@ -79,6 +79,11 @@ import type { FailureHelp } from "./failure-help";
 import type { FailurePress, RequestFailure } from "./request-failure-report";
 import type { StoppedMessage } from "./stopped-turn";
 
+/** Around what is drawn with the kit, while the rest of a message is still penguin-ui's. */
+function OnKit({ children }: { children: ReactNode }) {
+  return <div className="style-penguin contents">{children}</div>;
+}
+
 /**
  * The footer under a message the person sent (MessageMeta): its time in the reader's locale, and
  * a copy button when there is text to copy — none for an image or a files notice, where copying
@@ -475,7 +480,11 @@ export function SentMessage({
   const carried = shown.length > 0 || files.length > 0;
   return (
     <>
-      {skills && <SkillsBanner names={skills.skills} />}
+      {skills && (
+        <OnKit>
+          <SkillsBanner names={skills.skills} />
+        </OnKit>
+      )}
       {(text || carried) && (
         <MessageRow animate={animate}>
           {carried && <SentAttachments images={shown} files={files} />}
@@ -538,10 +547,20 @@ export function MessageItem({
       if (item.sender === "harness") return <HarnessInjectedBanner text={item.text} />;
       // Source block for a chat created via the /agent handoff: collapsed into a single-line handoff notice (the raw text isn't shown), clickable to jump back to the original chat.
       const handoff = parseHandoffMessage(item.text);
-      if (handoff) return <HandoffBanner origin={handoff} />;
+      if (handoff)
+        return (
+          <OnKit>
+            <HandoffBanner origin={handoff} />
+          </OnKit>
+        );
       // Source block for a chat opened by the /model switch: collapsed into a single-line switch notice, clickable to jump back to the source conversation.
       const modelSwitch = parseModelSwitchMessage(item.text);
-      if (modelSwitch) return <ModelSwitchBanner origin={modelSwitch} />;
+      if (modelSwitch)
+        return (
+          <OnKit>
+            <ModelSwitchBanner origin={modelSwitch} />
+          </OnKit>
+        );
       // Source block for an organization trigger (a desk or ticket session's work run):
       // collapsed into a single-line notice like the scheduled banner, the trigger body
       // rendered as usual. A message carries at most one origin block, so the chain simply
@@ -556,8 +575,12 @@ export function MessageItem({
       // (goal mode never gets here: it takes text and images only).
       return (
         <>
-          {orgTrigger && <OrgTriggerBanner origin={orgTrigger.origin} />}
-          {scheduled && <ScheduledBanner origin={scheduled.origin} />}
+          {(orgTrigger || scheduled) && (
+            <OnKit>
+              {orgTrigger && <OrgTriggerBanner origin={orgTrigger.origin} />}
+              {scheduled && <ScheduledBanner origin={scheduled.origin} />}
+            </OnKit>
+          )}
           <SentMessage
             body={scheduled ? scheduled.rest : afterOrgTrigger}
             images={followingImages}
