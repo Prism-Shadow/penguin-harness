@@ -1,18 +1,19 @@
 import * as React from "react"
 import { PauseIcon, PlayIcon } from "lucide-react"
-import { Button, Card, Tabs, TabsList, TabsTrigger } from "@prismshadow/penguin-kit"
+import { Button, Card, Tabs, TabsList, TabsTrigger, cn } from "@prismshadow/penguin-kit"
 
 import { type Lang, usePrefs } from "../site/prefs"
 import { AppScene, appScript } from "./scene-app"
 import { FixScene, fixScript } from "./scene-fix"
 import { ManyScene, manyScript } from "./scene-many"
+import { useSpareTime } from "./parts"
 import { lengthOf, useScript, type Script } from "./use-script"
 
-type SceneProps = { step: number; go: (step: number) => void; lang: Lang }
+type SceneProps = { step: number; go: (step: number) => void; lang: Lang; shown: boolean; playing: boolean; onReady: () => void; onHold: () => void }
 const scenes: { id: string; title: Record<Lang, string>; script: Script; Scene: React.ComponentType<SceneProps> }[] = [
-  { id: "fix", title: { en: "One chat, start to finish", zh: "一次对话，从头到尾" }, script: fixScript, Scene: FixScene },
-  { id: "many", title: { en: "Six at once", zh: "六个一起跑" }, script: manyScript, Scene: ManyScene },
-  { id: "app", title: { en: "An app an Agent wrote", zh: "Agent 写的应用" }, script: appScript, Scene: AppScene },
+  { id: "app", title: { en: "An app an Agent wrote", zh: "Agent 写的应用" }, script: appScript, Scene: React.memo(AppScene) },
+  { id: "many", title: { en: "Six at once", zh: "六个一起跑" }, script: manyScript, Scene: React.memo(ManyScene) },
+  { id: "fix", title: { en: "One chat, start to finish", zh: "一次对话，从头到尾" }, script: fixScript, Scene: React.memo(FixScene) },
 ]
 
 const copy = {
@@ -25,7 +26,9 @@ const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 /**
  * The scenes, playing by themselves one after the other: while they are in sight, until the reader
  * pauses them. With reduced motion each stands at its end until it is asked to play. The stage has one
- * height, so nothing under it moves.
+ * height, so nothing under it moves. All scenes stay in it, the ones that aren't shown at their first
+ * step, under the one that is: the change is a fade and draws nothing anew. What can be pressed in a
+ * scene is inert at its first step, so the hidden ones need nothing that would have them styled again.
  */
 export function Stage() {
   const { lang } = usePrefs()
@@ -33,17 +36,22 @@ export function Stage() {
   const root = React.useRef<HTMLDivElement>(null)
   const [scene, setScene] = React.useState(0)
   const [wanted, setWanted] = React.useState(() => !still())
-  const inSight = useInSight(root)
-  const [run, setRun] = React.useState(0)
-  const show = (next: number) => {
-    setScene(next)
-    setRun((n) => n + 1)
-  }
-  const playing = wanted && inSight
+  // The first scene has its app to load; it plays when that is there, or after a while without it.
+  const [ready, setReady] = React.useState(false)
+  const onReady = React.useCallback(() => setReady(true), [])
+  React.useEffect(() => {
+    const timer = setTimeout(onReady, 6000)
+    return () => clearTimeout(timer)
+  }, [onReady])
+  // The other scenes are made after that, in spare time.
+  const there = 1 + useSpareTime(scenes.length - 1, ready)
+  const playing = useInSight(root) && wanted && ready
+  const atEnd = !wanted && still()
+  const next = React.useCallback(() => setScene((n) => (n + 1) % scenes.length), [])
   return (
-    <Card ref={root} role="group" aria-label={t.scenes} flush className="gap-0" data-stage={scenes[scene].id} data-playing={playing || undefined}>
+    <Card ref={root} role="group" aria-label={t.scenes} flush className="@container/stage gap-0" data-stage={scenes[scene].id} data-playing={playing || undefined}>
       <div className="flex h-12 items-center gap-2 border-b bg-sidebar ps-1.5 pe-2">
-        <Tabs value={scenes[scene].id} onValueChange={(id) => show(scenes.findIndex((s) => s.id === id))} className="min-w-0 flex-1">
+        <Tabs value={scenes[scene].id} onValueChange={(id) => setScene(scenes.findIndex((s) => s.id === id))} className="min-w-0 flex-1">
           <TabsList>
             {scenes.map((s) => (
               <TabsTrigger key={s.id} value={s.id}>
@@ -54,55 +62,82 @@ export function Stage() {
         </Tabs>
         <Button variant="ghost" size="sm" onClick={() => setWanted(!wanted)} className="shrink-0">
           {wanted ? <PauseIcon /> : <PlayIcon />}
-          <span className="max-sm:sr-only">{wanted ? t.pause : t.play}</span>
+          <span className="@max-[40rem]/stage:sr-only">{wanted ? t.pause : t.play}</span>
         </Button>
       </div>
-      <Playing key={`${scene}-${run}`} {...scenes[scene]} root={root} playing={playing} lang={lang} atEnd={!wanted && still()} onEnd={() => show((scene + 1) % scenes.length)} />
+      <div className="relative h-[42rem] @[40rem]/stage:h-[33rem]">
+        {scenes.map((s, i) =>
+          i < there || i === scene ? (
+            <Playing key={s.id} {...s} root={root} shown={i === scene} playing={playing && i === scene} lang={lang} atEnd={atEnd} onEnd={next} onReady={onReady} />
+          ) : null
+        )}
+      </div>
     </Card>
   )
 }
 
-function Playing({
+const Playing = React.memo(function Playing({
   script,
   Scene,
   root,
+  shown,
   playing,
   lang,
   atEnd,
   onEnd,
+  onReady,
 }: {
   script: Script
   Scene: React.ComponentType<SceneProps>
   root: React.RefObject<HTMLElement | null>
+  shown: boolean
   playing: boolean
   lang: Lang
   atEnd: boolean
   onEnd: () => void
+  onReady: () => void
 }) {
-  const last = script.length - 1
-  const [step, go] = useScript(script, playing, () => {
-    // Whoever is trying something in the scene keeps it: it goes on when they have left it.
-    const el = root.current
-    if (el?.matches(":hover") || el?.querySelector("iframe:focus")) setHeld(true)
-    else onEnd()
-  })
+  // Whoever is trying something in the scene keeps it: it goes on when they have left it.
   const [held, setHeld] = React.useState(false)
+  const hold = React.useCallback(() => setHeld(true), [])
+  const ended = React.useRef(false)
+  const [step, go] = useScript(script, playing && !held, () => {
+    if (!root.current?.matches(":hover")) return onEnd()
+    ended.current = true
+    hold()
+  })
   React.useEffect(() => {
     if (!held) return
-    const el = root.current
-    el?.addEventListener("pointerleave", onEnd)
-    return () => el?.removeEventListener("pointerleave", onEnd)
+    const el = root.current!
+    const leave = () => (ended.current ? onEnd() : setHeld(false))
+    el.addEventListener("pointerleave", leave)
+    return () => el.removeEventListener("pointerleave", leave)
   }, [held, onEnd, root])
-  const shown = atEnd ? last : step
+  // A finger leaves nothing: a stage scrolled away is let go too.
+  if (held && !playing) setHeld(false)
+  // Faded out, it goes back to its first step for the next time.
+  React.useEffect(() => {
+    if (shown) return
+    const timer = setTimeout(() => {
+      ended.current = false
+      go(0)
+    }, 600)
+    return () => clearTimeout(timer)
+  }, [shown, go])
+  const at = atEnd ? script.length - 1 : step
   return (
-    <>
-      <Progress script={script} step={shown} playing={playing && !held} />
-      <div className="h-[42rem] md:h-[33rem]">
-        <Scene step={shown} go={go} lang={lang} />
-      </div>
-    </>
+    <div
+      aria-hidden={!shown}
+      className={cn(
+        "absolute inset-0 transition-opacity duration-(--duration-spring-effects-slow) contain-strict motion-reduce:transition-none",
+        shown ? "z-raised" : "opacity-0"
+      )}
+    >
+      <Progress script={script} step={at} playing={playing && !held} />
+      <Scene step={at} go={go} lang={lang} shown={shown} playing={playing && !held} onReady={onReady} onHold={hold} />
+    </div>
   )
-}
+})
 
 /** How far the scene is: one line under the tabs, drawn by the compositor. */
 function Progress({ script, step, playing }: { script: Script; step: number; playing: boolean }) {
@@ -124,7 +159,7 @@ function Progress({ script, step, playing }: { script: Script; step: number; pla
     before.current = step
   }, [script, step])
   return (
-    <div aria-hidden className="-mt-px h-0.5 overflow-hidden">
+    <div aria-hidden className="absolute inset-x-0 -top-px z-raised h-0.5 overflow-hidden">
       <div ref={bar} className="h-full origin-left bg-foreground" />
     </div>
   )

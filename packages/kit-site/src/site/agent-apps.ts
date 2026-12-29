@@ -17,3 +17,7 @@ const sources = import.meta.glob<string>("../../../../plugins/agent-development/
 const sourceByName = new Map(Object.entries(sources).map(([file, load]) => [file.split("/").at(-2)!, load]))
 
 export const loadAgentAppSource = async (name: string) => (await sourceByName.get(name)?.()) ?? null
+
+/** What a frame with an app in it is told, and what it tells: /view/apps/<name> (pages/agent-app.tsx). */
+export const AGENT_APP_RESET = "agent-app-reset"
+export const AGENT_APP_READY = "agent-app-ready"
