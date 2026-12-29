@@ -928,10 +928,15 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       frozenSeal?.policy.hooks_policy === "disabled"
         ? []
         : await listInstalledHooksFrom(dir);
-    // Under Evolution Freeze, always assemble the system prompt fresh from the verified frozen
-    // surface and active freeze policy so a resumed pre-freeze Session never carries stale memory
-    // indexes, mutable memory instructions, or a missing read-only freeze notice.
-    let systemPrompt = frozenSeal !== undefined ? undefined : opts.systemPrompt;
+    // Always assemble the system prompt fresh across Evolution Freeze state transitions in both
+    // directions: when frozen (so a resumed pre-freeze Session drops mutable memory instructions
+    // and gains the read-only freeze notice), and when unfrozen if the recorded prompt still
+    // carries the frozen read-only notice (so a Session created while frozen regains the live
+    // mutable prompt after unfreeze).
+    const promptHasFreezeNotice =
+      opts.systemPrompt?.includes(FROZEN_READ_ONLY_PROMPT_NOTICE) === true;
+    let systemPrompt =
+      frozenSeal !== undefined || promptHasFreezeNotice ? undefined : opts.systemPrompt;
     if (systemPrompt === undefined) {
       const installedSkills = await listInstalledSkillsFrom(dir);
       // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
@@ -1455,9 +1460,10 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         sessionTurns: resumed.sessionTurns,
         sessionTokens: resumed.sessionTokens,
         lastRequestTotal: resumed.lastRequestTotal,
-        pendingTraceRotation:
-          resumed.contextClosed ||
-          (context.frozenSeal !== undefined && context.meta.system_prompt !== meta.system_prompt),
+        // Keep an open context on its current Trace file across freeze/unfreeze prompt refreshes:
+        // rotating to a new shard without a closing compaction/switch would strand earlier turns in
+        // the previous file so subsequent resumes would lose pre-transition history.
+        pendingTraceRotation: resumed.contextClosed,
         // A closed context is one a completed compaction (or switch) opened: the same fact drives
         // the deferred Trace rotation above and the "just compacted" compaction reason, but they
         // are separate meanings and stay separate fields. A file past the first was opened by

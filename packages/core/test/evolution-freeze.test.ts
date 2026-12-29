@@ -14,7 +14,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import {
   DEFAULT_AGENT_ID,
@@ -61,6 +61,7 @@ import {
   skillsDir,
   tracesDir,
   unfreezeAgentEvolution,
+  userText,
   verifyAgentEvolutionFreeze,
   WRITE_FILE_NAME,
   type BuiltinTool,
@@ -71,6 +72,80 @@ import {
 import type { ToolResult } from "../src/environment/tools/types.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
+
+/**
+ * Scripted provider stream for end-to-end Session.run / resumeSession tests: when `replies` is
+ * set, every GenerativeModel captures the actual wire-level `system_prompt` and `messages` passed
+ * to the provider client and answers with the next scripted text reply. Transparent when `replies`
+ * is null, so all other tests in this file run unchanged.
+ */
+const scriptedProvider = vi.hoisted(() => {
+  const state = {
+    replies: null as string[] | null,
+    requests: [] as Array<{ systemPrompt: string; messages: unknown[] }>,
+  };
+  const install = (model: unknown): void => {
+    const client = (model as { client: { _client: { _streamingResponseInternal: unknown } } })
+      .client._client;
+    client._streamingResponseInternal = async function* (options: {
+      messages: unknown[];
+      config?: { system_prompt?: string };
+    }) {
+      if (typeof options.config?.system_prompt !== "string") {
+        throw new Error(
+          `Expected wire-level options.config.system_prompt, got keys: ${Object.keys(options).join(",")}`,
+        );
+      }
+      state.requests.push({
+        systemPrompt: options.config.system_prompt,
+        messages: JSON.parse(JSON.stringify(options.messages)) as unknown[],
+      });
+      const text = state.replies?.shift() ?? "(unexpected scripted request)";
+      const textBucket = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
+      const usage = (prompt: number | null, response: number | null) => ({
+        cached_tokens: prompt === null ? null : textBucket(0),
+        prompt_tokens: prompt === null ? null : textBucket(prompt),
+        thoughts_tokens: null,
+        response_tokens: response === null ? null : textBucket(response),
+      });
+      yield {
+        role: "assistant",
+        event_type: "stop",
+        content_items: [],
+        usage_metadata: usage(10, null),
+        finish_reason: null,
+      };
+      yield {
+        role: "assistant",
+        event_type: "delta",
+        content_items: [{ type: "text.delta", text }],
+        usage_metadata: null,
+        finish_reason: null,
+      };
+      yield {
+        role: "assistant",
+        event_type: "stop",
+        content_items: [],
+        usage_metadata: usage(null, 1),
+        finish_reason: "stop",
+      };
+    };
+  };
+  return { state, install };
+});
+
+vi.mock("../src/llm/index.js", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../src/llm/index.js")>();
+  class ScriptedGenerativeModel extends mod.GenerativeModel {
+    constructor(config: ConstructorParameters<typeof mod.GenerativeModel>[0]) {
+      super(config);
+      if (scriptedProvider.state.replies !== null) {
+        scriptedProvider.install(this);
+      }
+    }
+  }
+  return { ...mod, GenerativeModel: ScriptedGenerativeModel };
+});
 
 let tmpRoot: string;
 let prevHome: string | undefined;
@@ -116,6 +191,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  scriptedProvider.state.replies = null;
+  scriptedProvider.state.requests.length = 0;
   if (prevHome === undefined) delete process.env.PENGUIN_HOME;
   else process.env.PENGUIN_HOME = prevHome;
   restoreKeys();
@@ -1217,5 +1294,227 @@ describe("Durable freeze commitment and restart determination (PRFC-0033)", () =
     // Restore clean surface
     await fs.writeFile(agentsMd, originalAgentsMd, "utf8");
     expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+  });
+
+  it("preserves full conversation history and refreshed frozen prompt across repeated resumes after freeze", async () => {
+    const mockConfiner: SpawnConfiner = (argv) => ({
+      argv: ["/usr/bin/env", ...argv],
+      env: { PENGUIN_MOCK_SANDBOX: "1" },
+    });
+    const ws = path.join(tmpRoot, "ws-multi-resume-freeze");
+    await fs.mkdir(ws, { recursive: true });
+
+    const memIndex = path.join(
+      agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "memory",
+      "user",
+      "MEMORY.md",
+    );
+    await fs.mkdir(path.dirname(memIndex), { recursive: true });
+    await fs.writeFile(
+      memIndex,
+      "- [Pre-Freeze Note](pre-freeze-note.md) — mutable note\n",
+      "utf8",
+    );
+
+    scriptedProvider.state.replies = ["Reply A", "Reply B", "Reply C"];
+    scriptedProvider.state.requests.length = 0;
+
+    const drain = async (stream: AsyncIterable<AmspRecord>): Promise<void> => {
+      for await (const _ of stream) {
+        // consume stream to completion
+      }
+    };
+
+    // Turn A: run on mutable Agent before freeze
+    const mutableAgent = await createAgent({ root: tmpRoot });
+    const sessionA = await mutableAgent.createSession({ workspaceDir: ws });
+    const sessionId = sessionA.sessionId;
+    try {
+      await drain(sessionA.run([userText("Turn A: remember alpha-token-42")]));
+    } finally {
+      sessionA.dispose();
+    }
+
+    expect(scriptedProvider.state.requests).toHaveLength(1);
+    expect(scriptedProvider.state.requests[0]!.systemPrompt).not.toContain(
+      FROZEN_READ_ONLY_PROMPT_NOTICE,
+    );
+    expect(scriptedProvider.state.requests[0]!.systemPrompt).toContain("pre-freeze-note.md");
+    expect(JSON.stringify(scriptedProvider.state.requests[0]!.messages)).toContain(
+      "alpha-token-42",
+    );
+
+    // Freeze Agent with memory disabled
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "freeze after turn A",
+      policy: { memory_mode: "disabled", hooks_policy: "disabled" },
+    });
+
+    const openFrozenAgent = () =>
+      createAgent({
+        root: tmpRoot,
+        confineSpawn: () => mockConfiner,
+        confirmFreezeConfinement: () => ({
+          sandboxConfined: true,
+          controlCredentialsIsolated: true,
+        }),
+      });
+
+    // Resume #1 -> Turn B: model must see Turn A + refreshed frozen prompt
+    const frozenAgent1 = await openFrozenAgent();
+    const sessionB = await frozenAgent1.resumeSession({ sessionId });
+    try {
+      await drain(sessionB.run([userText("Turn B: check beta-token-84")]));
+    } finally {
+      sessionB.dispose();
+    }
+
+    expect(scriptedProvider.state.requests).toHaveLength(2);
+    const reqB = scriptedProvider.state.requests[1]!;
+    expect(reqB.systemPrompt).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+    expect(reqB.systemPrompt).not.toContain("pre-freeze-note.md");
+    expect(reqB.systemPrompt).not.toContain("**Save**");
+    const msgsB = JSON.stringify(reqB.messages);
+    expect(msgsB).toContain("alpha-token-42");
+    expect(msgsB).toContain("Reply A");
+    expect(msgsB).toContain("beta-token-84");
+
+    // Resume #2 -> Turn C: model must STILL see Turn A AND Turn B AND Turn C + frozen prompt
+    const frozenAgent2 = await openFrozenAgent();
+    const sessionC = await frozenAgent2.resumeSession({ sessionId });
+    try {
+      await drain(sessionC.run([userText("Turn C: verify gamma-token-99")]));
+    } finally {
+      sessionC.dispose();
+    }
+
+    expect(scriptedProvider.state.requests).toHaveLength(3);
+    const reqC = scriptedProvider.state.requests[2]!;
+    expect(reqC.systemPrompt).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+    expect(reqC.systemPrompt).not.toContain("pre-freeze-note.md");
+    expect(reqC.systemPrompt).not.toContain("**Save**");
+    const msgsC = JSON.stringify(reqC.messages);
+    expect(msgsC).toContain("alpha-token-42");
+    expect(msgsC).toContain("Reply A");
+    expect(msgsC).toContain("beta-token-84");
+    expect(msgsC).toContain("Reply B");
+    expect(msgsC).toContain("gamma-token-99");
+  });
+
+  it("refreshes system prompt back to mutable instructions and preserves history when resuming after unfreeze", async () => {
+    const mockConfiner: SpawnConfiner = (argv) => ({
+      argv: ["/usr/bin/env", ...argv],
+      env: { PENGUIN_MOCK_SANDBOX: "1" },
+    });
+    const ws = path.join(tmpRoot, "ws-unfreeze-resume");
+    await fs.mkdir(ws, { recursive: true });
+
+    await createAgent({ root: tmpRoot });
+    const memIndex = path.join(
+      agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "memory",
+      "user",
+      "MEMORY.md",
+    );
+    await fs.mkdir(path.dirname(memIndex), { recursive: true });
+    await fs.writeFile(
+      memIndex,
+      "- [Post-Unfreeze Memory](post-unfreeze-memory.md) — restored after unfreeze\n",
+      "utf8",
+    );
+
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "frozen session origin",
+      policy: { memory_mode: "disabled", hooks_policy: "disabled" },
+    });
+
+    scriptedProvider.state.replies = ["Frozen Reply A", "Unfrozen Reply B", "Unfrozen Reply C"];
+    scriptedProvider.state.requests.length = 0;
+
+    const drain = async (stream: AsyncIterable<AmspRecord>): Promise<void> => {
+      for await (const _ of stream) {
+        // consume stream to completion
+      }
+    };
+
+    // Create Session while frozen and complete Turn A
+    const frozenAgent = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+      confirmFreezeConfinement: () => ({
+        sandboxConfined: true,
+        controlCredentialsIsolated: true,
+      }),
+    });
+    const sessionA = await frozenAgent.createSession({ workspaceDir: ws });
+    const sessionId = sessionA.sessionId;
+    try {
+      await drain(sessionA.run([userText("Frozen Turn A: token-f1")]));
+    } finally {
+      sessionA.dispose();
+    }
+
+    expect(scriptedProvider.state.requests).toHaveLength(1);
+    const reqA = scriptedProvider.state.requests[0]!;
+    expect(reqA.systemPrompt).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+    expect(reqA.systemPrompt).not.toContain("post-unfreeze-memory.md");
+    expect(reqA.systemPrompt).not.toContain("**Save**");
+
+    // Unfreeze Agent
+    await unfreezeAgentEvolution({
+      ...coords(),
+      unfrozenBy: "alice@example.com",
+      reason: "resume normal mutable development",
+    });
+
+    // Resume #1 after unfreeze -> Turn B: read-only notice must be gone, mutable memory restored, Turn A kept
+    const unfrozenAgent1 = await createAgent({ root: tmpRoot });
+    const sessionB = await unfrozenAgent1.resumeSession({ sessionId });
+    try {
+      const resumedPromptB = (sessionB.metaMessage.payload as { system_prompt: string })
+        .system_prompt;
+      expect(resumedPromptB).not.toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+      expect(resumedPromptB).toContain("post-unfreeze-memory.md");
+      expect(resumedPromptB).toContain("**Save**");
+      await drain(sessionB.run([userText("Unfrozen Turn B: token-u2")]));
+    } finally {
+      sessionB.dispose();
+    }
+
+    expect(scriptedProvider.state.requests).toHaveLength(2);
+    const reqB = scriptedProvider.state.requests[1]!;
+    expect(reqB.systemPrompt).not.toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+    expect(reqB.systemPrompt).toContain("post-unfreeze-memory.md");
+    expect(reqB.systemPrompt).toContain("**Save**");
+    const msgsB = JSON.stringify(reqB.messages);
+    expect(msgsB).toContain("token-f1");
+    expect(msgsB).toContain("Frozen Reply A");
+    expect(msgsB).toContain("token-u2");
+
+    // Resume #2 after unfreeze -> Turn C: still unfrozen prompt + full A & B history intact
+    const unfrozenAgent2 = await createAgent({ root: tmpRoot });
+    const sessionC = await unfrozenAgent2.resumeSession({ sessionId });
+    try {
+      await drain(sessionC.run([userText("Unfrozen Turn C: token-u3")]));
+    } finally {
+      sessionC.dispose();
+    }
+
+    expect(scriptedProvider.state.requests).toHaveLength(3);
+    const reqC = scriptedProvider.state.requests[2]!;
+    expect(reqC.systemPrompt).not.toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+    expect(reqC.systemPrompt).toContain("post-unfreeze-memory.md");
+    expect(reqC.systemPrompt).toContain("**Save**");
+    const msgsC = JSON.stringify(reqC.messages);
+    expect(msgsC).toContain("token-f1");
+    expect(msgsC).toContain("Frozen Reply A");
+    expect(msgsC).toContain("token-u2");
+    expect(msgsC).toContain("Unfrozen Reply B");
+    expect(msgsC).toContain("token-u3");
   });
 });
