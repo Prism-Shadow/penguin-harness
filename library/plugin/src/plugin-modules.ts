@@ -33,8 +33,6 @@
  * host claimed per call — so the generation that started a request may finish it after `ensure`
  * re-assembled the App.
  */
-import type { DatabaseSync } from "node:sqlite";
-import type { Db } from "@prismshadow/penguin-library-db";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import {
   effectivePluginTable,
@@ -42,7 +40,6 @@ import {
   type PluginTables,
 } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-principal";
-import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
@@ -60,7 +57,13 @@ import type {
 } from "./types.js";
 import type { Log } from "@prismshadow/penguin-library-log";
 import type { Clock } from "@prismshadow/penguin-library-sys";
-import type { PluginChannels, PluginHmr, PluginProcessConfig, ReassemblyChange } from "./ports.js";
+import type {
+  PluginChannels,
+  PluginHmr,
+  PluginMachineId,
+  PluginProcessConfig,
+  ReassemblyChange,
+} from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ModuleActor, PluginModules } from "./mechanisms.js";
 import { pluginHostFrom } from "./host.js";
@@ -108,7 +111,7 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly config!: PluginProcessConfig;
   @Use() private readonly hmr!: PluginHmr;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly db!: Db;
+  @Use() private readonly machineIdSource!: PluginMachineId;
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly ledger!: PluginModuleRequests;
   /** Which Projects each preinstalled module was handled for (PRFC-0030). */
@@ -123,7 +126,7 @@ export class PluginModulesService implements PluginModules {
   private tables!: PluginTableEdits;
 
   setup() {
-    this.machineId = new MachinesRepo(this.db as unknown as DatabaseSync).ownId();
+    this.machineId = this.machineIdSource.ownId();
     this.tables = pluginTableEdits({
       machineId: this.machineId,
       projectConfig: this.projectConfig,

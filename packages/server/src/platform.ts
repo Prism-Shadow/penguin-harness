@@ -1,13 +1,25 @@
+import { AgentApiSchema } from "@prismshadow/penguin-library-agent-api";
 import { DbModule } from "@prismshadow/penguin-library-db";
+import { MachineSchema } from "@prismshadow/penguin-library-machine";
 import {
   DataRootModule,
+  ScopeIds,
+  ScopeIdsRepo,
   ScopeNodes,
   ScopeNodesRepo,
   ScopeSchema,
   ServerIdentity,
   ServerIdentityModule,
 } from "@prismshadow/penguin-library-scope";
-import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
+import { SettingsSchema } from "@prismshadow/penguin-library-setting";
+import {
+  Bind,
+  Component,
+  Module,
+  moduleDefOf,
+  Provide,
+  Use,
+} from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
@@ -36,6 +48,8 @@ import {
   Proxy,
   ResourceGroups,
 } from "./hmr/capabilities.js";
+import { AppInitializersHostModule } from "./runtime/app-initializers.js";
+import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
@@ -78,12 +92,14 @@ import {
   GlobalFetch,
   UpdateCheckService,
   VersionRoutes,
+  VersionUpdateRoutes,
   UpdateCheck,
 } from "./services/update-check-service.js";
-import { UpdateJobService } from "./services/update-job.js";
+import { UpdateJobService, UpdateJob } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { DocsModule } from "./services/docs-sync.js";
 import { Admin, Users, UsersRepo } from "@prismshadow/penguin-library-principal";
+import { HarnessHistoryIface } from "@prismshadow/penguin-library-trace/harness-history";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
@@ -117,8 +133,13 @@ import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
-import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
+import {
+  AuthServiceProvider,
+  InitialProjectProvisioner,
+  PasswordFactorProvider,
+} from "./auth/service.js";
 import { AdminService } from "./services/admin-service.js";
+import { AuthorizerService } from "@prismshadow/penguin-library-auth/authorizer";
 import {
   Scheduler,
   ScheduleSessionCreator,
@@ -139,7 +160,7 @@ import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import { SandboxSettings } from "./sandbox/settings-store.js";
 import { SandboxSettingsStatus } from "./sandbox/settings-status.js";
 import { SchedulerRoutes } from "./http/routes/schedules.js";
-import { Machines, MachinesModule } from "./machines/service.js";
+import { MachineIdentityModule, MachinesModule } from "./machines/service.js";
 import {
   OrgScheduler,
   OrgService,
@@ -205,11 +226,13 @@ import {
   ProjectEvents,
   ProjectLifecycle,
   Projects,
+  ProjectsSchema,
 } from "@prismshadow/penguin-library-project";
 import {
   ModelOAuth,
   ModelOffPeakSchedules,
   ModelProviderAuthTokens,
+  ModelSchema,
 } from "@prismshadow/penguin-library-model";
 import {
   AgentState,
@@ -218,8 +241,10 @@ import {
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
+  SessionSchema,
 } from "@prismshadow/penguin-library-session";
 import { Workbenches } from "@prismshadow/penguin-library-workbench";
+import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
 import {
@@ -231,11 +256,17 @@ import { ThemeRoutes } from "./http/routes/themes.js";
 import {
   ErrorLog,
   Errors,
+  ObservabilitySchema,
   UsageQueries,
   UsageRecording,
   UsageStore,
 } from "@prismshadow/penguin-library-observability";
-import { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
+import {
+  TraceIndex,
+  TraceIndexStore,
+  Traces,
+  TraceSchema,
+} from "@prismshadow/penguin-library-trace";
 import {
   AgentConfig,
   AgentLifecycle,
@@ -246,14 +277,18 @@ import { FileReveal } from "./mechanisms/workspace.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
   Auth,
+  AuthSchema,
   AuthSessions,
+  Authenticator,
+  Authorizer,
   BackgroundImageStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
-import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
-import { OrgCache } from "@prismshadow/penguin-library-organization";
+import { MessagingBindings, MessagingSchema } from "@prismshadow/penguin-library-messaging";
+import { OrgCache, OrganizationSchema } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
-import { Http, HttpModule } from "./http/app.js";
+import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
+import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
 import { AgentApiModule } from "./amsp/module.js";
 
@@ -261,90 +296,13 @@ import { AgentApiModule } from "./amsp/module.js";
  * The platform's module tree: the root module and its children, in one place.
  *
  * The root provides nothing and requires nothing itself; it exists so the children have a
- * scope to see each other in, and its create() — which runs LAST, after every child — does
- * the App-wide steps that need the whole tree up (the trace
- * adoption sweep, the machine sweeps). Everything else a module used to reach through
- * `AppDeps` it now names in its manifest.
+ * scope to see each other in. Everything else a module used to reach through `AppDeps` it
+ * now names in its manifest. The App-wide startup is not a module at all: every domain and
+ * plugin module contributes its startup callback to `AppInitializersModule.init` or
+ * `AppInitializersModule.ready`, and the boot runs the collected initializers explicitly once
+ * the whole tree is up — after the plugin modules mounted (hmr/platform.ts), with nothing
+ * hanging on a node's position.
  */
-
-/**
- * The App-wide steps that need the whole business tree up, as a component of its own:
- * requiring what it sweeps puts it after those nodes in dependency order, and typed by
- * their classes — nothing reaches into a sibling by name.
- */
-@Component()
-export class Startup {
-  @Use() private readonly scheduler!: Scheduling;
-  @Use() private readonly orgScheduler!: OrgScheduler;
-  @Use() private readonly sessionService!: SessionServiceIface;
-  @Use() private readonly machines!: Machines;
-  @Use() private readonly errors!: Errors;
-  @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly agents!: AgentLifecycle;
-  @Use() private readonly paths!: Paths;
-  @Use() private readonly sessionIndex!: SessionIndex;
-  @Use() private readonly agentApi!: AgentApi;
-  @Use() private readonly dataMigrations!: ProjectDataMigrations;
-
-  async setup() {
-    // Every Project's config through the server's read path once, before anything opens one:
-    // its one-time migrations (core's, and the server's own that need the catalog) write back
-    // there, and a Session the schedulers resume reads its file with core's loader, which runs
-    // only core's. A failure must not block the boot; each file is read again, and written
-    // back, at its next read through the server. Goes with the migrations at 0.3.0.
-    await this.projectConfig.migrateStoredConfigs().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "config_migration_failed" });
-    });
-    // Every thinking level a Project left unset, written out once (thinking-level-migration.ts;
-    // kept until 1.0), after the config migrations above and before anything opens a Session.
-    // A Project that fails is left unfinished for the next start; the others go on.
-    for (const { id } of await listProjectDirs(this.paths.root).catch(() => [])) {
-      await migrateThinkingLevelsOnce({
-        ledger: this.dataMigrations,
-        root: this.paths.root,
-        projectId: id,
-        projectConfig: this.projectConfig,
-        sessions: this.sessionIndex,
-        agentApi: this.agentApi,
-        now: () => new Date().toISOString(),
-      }).catch((err: unknown) => {
-        this.errors.record({ source: "process", err, code: "thinking_level_migration_failed" });
-      });
-    }
-    // Schedule scheduler: startup reconciliation (missed, don't backfill) + periodic scan; and
-    // company mode's scheduler, with the same lifetime and the same startup rule (reconcile
-    // once, no backfill), only active while this App is. Neither first pass is on the boot
-    // path: a pass can fire a missed slot, and a fire can reach the network (a model's
-    // credential refresh) before it is queued — the port is announced and local pages are
-    // served without waiting on it. Each pass still runs, here, as the platform comes up.
-    void this.scheduler.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "scheduler_start_failed" });
-    });
-    void this.orgScheduler.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "org_scheduler_start_failed" });
-    });
-    // Startup adoption sweep: fold Trace-only Sessions into the index. Fire-and-forget —
-    // a broken trace shard must not block the boot.
-    void this.sessionService.adoptUnmanagedTraceSessions().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "trace_adoption_failed" });
-    });
-    // Deleted Agents whose files a stopped process had not finished removing: removed now, in
-    // the background, the way the delete itself removes them.
-    void this.agents.resumeDeletions().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "agent_purge_failed" });
-    });
-    // Machines, in one sweep (machines/service.ts start()): a push here is a push everywhere,
-    // so this App booting hands the same build on to any machine still carrying a different
-    // one, and then re-holds every connection the record says was held — the generation
-    // before closed what it opened on its way out. Without this, every push and every
-    // restart leaves each machine disconnected until someone connects it by hand.
-    // Fire-and-forget for the same reason as the adoption sweep: a host that is slow to
-    // answer must not hold up the App that serves everything else.
-    void this.machines.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "machines_reconnect_failed" });
-    });
-  }
-}
 
 /**
  * The tree, grouped by mechanism. Each group is a @Module whose `exports` are the
@@ -356,10 +314,22 @@ export class Startup {
 @Module({
   children: [
     RuntimeConfig,
+    AuthSchema,
+    SettingsSchema,
+    ProjectsSchema,
+    ModelSchema,
+    ObservabilitySchema,
+    TraceSchema,
+    SessionSchema,
+    AgentApiSchema,
+    MessagingSchema,
+    MachineSchema,
+    OrganizationSchema,
     ScopeSchema,
     DbModule,
     DataRootModule,
     ServerIdentityModule,
+    ScopeIdsRepo,
     ScopeNodesRepo,
     RuntimeChannels,
     RuntimeProxy,
@@ -378,6 +348,7 @@ export class Startup {
     Db,
     Channels,
     ServerIdentity,
+    ScopeIds,
     ScopeNodes,
     Proxy,
     Hmr,
@@ -393,20 +364,30 @@ export class Startup {
 })
 export class RuntimeModule {}
 
-/** User identity, password hashing, auth sessions, live streams, and admin/me/auth/remote routes. */
+/** User identity, password hashing, auth sessions, live streams, and admin/auth/remote routes. */
 @Module({
   children: [
     UsersRepo,
     AuthSessionsRepo,
     ScryptHasher,
     LiveStreamRegistry,
+    AuthorizerService,
+    PasswordFactorProvider,
     AuthServiceProvider,
     AdminService,
     AdminRoutes,
-    MeRoutes,
     AuthRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams],
+  exports: [
+    Users,
+    AuthSessions,
+    Auth,
+    Authenticator,
+    Authorizer,
+    Admin,
+    PasswordHasher,
+    LiveStreams,
+  ],
 })
 export class IdentityModule {}
 
@@ -618,24 +599,102 @@ export class MessagingHubModule {}
 })
 export class CompanyModule {}
 
-/** Top-level HTTP composition module wiring Hono routes, start page, web assets, HMR, plugins, and agent API. */
+/**
+ * The HTTP core: the assembled request surface, and the platform routes that live closest
+ * to it — the hot-update push, the boot-identity handshake, and the version report. It
+ * requires nothing of the business groups: the auth it gates with is the Authenticator
+ * contract, and its error handling's sink and access probe arrive as contributions
+ * (HttpModule.errorSink, HttpModule.accessProbe).
+ */
+@Module({
+  children: [HttpModule, HmrRoutes, HandshakeRoutes, VersionRoutes],
+  exports: [Http],
+})
+export class HttpCoreModule {}
+
+/** Bridges `Errors` to `HttpModule.errorSink` at `PlatformModule` level so `ErrorRecorder` stays HTTP-agnostic and survives `ObservabilityModule` replacement. */
+@Component({
+  contributes: {
+    "HttpModule.errorSink": [{ id: "HttpErrorSinkAdapter.sink" }],
+  },
+})
+export class HttpErrorSinkAdapter {
+  @Use() private readonly errors!: Errors;
+  @Bind("HttpErrorSinkAdapter.sink") sink!: HttpErrorSink;
+  setup(): void {
+    this.sink = { record: (args) => this.errors.record(args) };
+  }
+}
+
+/** Bridges `Access` to `HttpModule.accessProbe` at `PlatformModule` level so `ProjectAccess` stays HTTP-agnostic and survives `ProjectsModule` replacement. */
+@Component({
+  contributes: {
+    "HttpModule.accessProbe": [{ id: "HttpAccessProbeAdapter.probe" }],
+  },
+})
+export class HttpAccessProbeAdapter {
+  @Use() private readonly access!: Access;
+  @Bind("HttpAccessProbeAdapter.probe") probe!: ProjectAccessProbe;
+  setup(): void {
+    this.probe = { canAccess: (userId, projectId) => this.access.canAccess(userId, projectId) };
+  }
+}
+
+/**
+ * The old `ApiModule` name, kept as an export alias for installed runtimes that look up
+ * `tree.api("ApiModule", "Http")` across a hot push. Wrapped in `ApiModuleAliasModule` (no
+ * exports) so `PlatformModule` siblings never see a second `Http` provider during implicit DI.
+ */
+@Module({ name: "ApiModule" })
+export class ApiModuleCompat {
+  @Use(HttpCoreModule) private readonly surface!: Http;
+  @Provide() Http!: Http;
+  setup(): void {
+    this.Http = this.surface;
+  }
+}
+
+@Module({ children: [ApiModuleCompat] })
+export class ApiModuleAliasModule {}
+
+/**
+ * The web shell: the pages and their contributions, the installs and host commands, the
+ * per-user preferences and account data, the languages, and the signed-in person's own
+ * routes. The business groups' routes stand beside it, not inside it.
+ */
+@Module({
+  children: [WebModule, AccountDataModule, CommandRoutes, MeRoutes],
+  exports: [WebShell, UserDraftsStore, BackgroundImageStore],
+})
+export class WebShellModule {}
+
+/**
+ * The desktop bridge: the host's update plumbing and the routes the desktop shell speaks —
+ * its tray, window, privacy settings and update surfaces. Nothing else mounts these.
+ */
 @Module({
   children: [
     GlobalFetch,
     UpdateCheckService,
     UpdateJobService,
-    HarnessHistoryServiceProvider,
-    HttpModule,
-    WebModule,
-    HandshakeRoutes,
-    VersionRoutes,
-    HmrRoutes,
+    VersionUpdateRoutes,
     DesktopRoutes,
-    CommandRoutes,
     DesktopUpdateRoutes,
     DesktopTrayRoutes,
     DesktopPrivacySettingsRoutes,
     DesktopWindowRoutes,
+  ],
+  exports: [UpdateCheck, UpdateJob],
+})
+export class DesktopBridgeModule {}
+
+/**
+ * The plugin market: the marketplace, registry and installed-plugin routes, the CLI's plugin
+ * commands, the system-app modules and the harness history they read. Sits above the
+ * Projects, Agents and Workbenches groups it reads.
+ */
+@Module({
+  children: [
     PluginRoutes,
     PluginRegistryRoutes,
     NpmPluginPackages,
@@ -643,12 +702,35 @@ export class CompanyModule {}
     AdminPluginRoutes,
     PluginCliCommandsProvider,
     PluginMarketRoutes,
-    SemanticIdModule,
-    SuggestIdRoutes,
+    HarnessHistoryServiceProvider,
   ],
-  exports: [Http, WebShell, UpdateCheck],
+  exports: [HarnessHistoryIface],
 })
-export class ApiModule {}
+export class PluginMarketModule {}
+
+/**
+ * Runs the one-time RSI workbench migration once `DbModule` initializes schema and before
+ * post-boot workbenches load.
+ */
+@Component({
+  contributes: {
+    "AppInitializersModule.init": [{ id: "workbenches.rsi-migration" }],
+  },
+})
+export class RsiWorkbenchMigrationInitializer {
+  @Use() private readonly paths!: Paths;
+  @Use() private readonly dataMigrations!: ProjectDataMigrations;
+  @Bind("workbenches.rsi-migration") migrate!: AppInitializerFn;
+
+  setup(): void {
+    this.migrate = () =>
+      migrateToRsiWorkbench({
+        ledger: this.dataMigrations,
+        root: this.paths.root,
+        log: (line) => console.log(line),
+      });
+  }
+}
 
 /**
  * Workbenches; the Agent State history behind their versions (`AgentStateHistoryModule`) sits
@@ -657,7 +739,12 @@ export class ApiModule {}
  * routes read it too.
  */
 @Module({
-  children: [WorkbenchPlatformTableProvider, WorkbenchService, WorkbenchRoutes],
+  children: [
+    RsiWorkbenchMigrationInitializer,
+    WorkbenchPlatformTableProvider,
+    WorkbenchService,
+    WorkbenchRoutes,
+  ],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}
@@ -700,7 +787,7 @@ export class PluginModulesModule {}
 @Module({
   children: [
     RuntimeModule,
-    AccountDataModule,
+    AppInitializersHostModule,
     PluginConfigModule,
     PluginSourceSettingsModule,
     PluginIndexModule,
@@ -714,15 +801,24 @@ export class PluginModulesModule {}
     WorkspaceModule,
     MessagingHubModule,
     CompanyModule,
-    ApiModule,
+    HttpCoreModule,
+    HttpErrorSinkAdapter,
+    HttpAccessProbeAdapter,
+    ApiModuleAliasModule,
+    WebShellModule,
+    DesktopBridgeModule,
+    PluginMarketModule,
+    SemanticIdModule,
+    SuggestIdRoutes,
     PluginLibraryModule,
+    MachineIdentityModule,
+    MachinesModule,
     PluginModulesModule,
     DocsModule,
     SandboxModule,
     SandboxSettingsModule,
     AgentStateHistorySettingsModule,
     TerminalModule,
-    MachinesModule,
     TerminalRelay,
     SessionForwardRoutes,
     HistoryRoutes,
@@ -731,15 +827,16 @@ export class PluginModulesModule {}
     ModelToolsModule,
     ThemesModule,
     AgentApiModule,
-    Startup,
   ],
 })
 export class PlatformModule {}
 
 /**
  * The platform tree as the booter takes it: the runtime nodes pre-built over the claimed
- * capabilities, the claim's replacements standing in for the nodes a test names, and
- * plugin modules appended under the root.
+ * capabilities, the claim's replacements standing in for the nodes a test names, and the
+ * plugin modules appended under the root. `AppInitializersHostModule` encapsulates
+ * `AppInitializersModule` with `exports: []`, so every module and plugin can contribute to its
+ * `init`/`ready` slots while only the boot host invokes `run()` (hmr/platform.ts).
  */
 export function platformDef(
   caps: HmrCapabilities,
@@ -789,7 +886,7 @@ export function platformDef(
   return moduleDefOf(PlatformModule, {
     manifests: table.modules as ManifestTable,
     instances,
-    extra: plugins,
+    extra: [...plugins],
     replace,
   });
 }

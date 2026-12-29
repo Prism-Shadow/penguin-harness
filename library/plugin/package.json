@@ -303,6 +303,10 @@
     "./system-app-relist": {
       "types": "./dist/system-app-relist.d.ts",
       "import": "./dist/system-app-relist.js"
+    },
+    "./builtins": {
+      "types": "./dist/builtins.d.ts",
+      "import": "./dist/builtins.js"
     }
   },
   "scripts": {
@@ -314,10 +318,8 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
-    "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-log": "workspace:*",
-    "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",

@@ -155,6 +155,7 @@ import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime
 import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
 import type { TitleNotifier } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import {
+  Bind,
   Component,
   Interface,
   Module,
@@ -213,6 +214,7 @@ import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import type { AppInitializerFn } from "./app-initializers.js";
 
 /**
  * 409 for when there's nothing to compact: give the specific reason rather than a
@@ -4788,6 +4790,9 @@ export abstract class SessionEnv {
       "running?": "string[]",
     },
   },
+  contributes: {
+    "AppInitializersModule.ready": [{ id: "sessions.adopt-traces" }],
+  },
 })
 export class SessionsModule {
   @Use() private readonly config!: Config;
@@ -4821,6 +4826,7 @@ export class SessionsModule {
   @Provide() sessionService!: SessionServiceIface;
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
+  @Bind("sessions.adopt-traces") adoptTraces!: AppInitializerFn;
   setup() {
     const { config, settings, authState } = this;
     const log = (line: string) => this.log.info(line);
@@ -5024,6 +5030,14 @@ export class SessionsModule {
       sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
       workInProgress: () => manager.workInProgress(),
+    };
+    // Startup adoption sweep: fold Trace-only Sessions into the index, contributed to
+    // `AppInitializersModule.ready` (the boot runs it once the whole tree is up). Fire-and-forget
+    // — a broken trace shard must not block the boot.
+    this.adoptTraces = () => {
+      void sessionService.adoptUnmanagedTraceSessions().catch((err: unknown) => {
+        errors.record({ source: "process", err, code: "trace_adoption_failed" });
+      });
     };
   }
 

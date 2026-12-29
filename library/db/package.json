@@ -23,22 +23,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./database": {
-      "types": "./dist/database.d.ts",
-      "import": "./dist/database.js"
-    },
-    "./schema": {
-      "types": "./dist/schema.d.ts",
-      "import": "./dist/schema.js"
-    },
-    "./migrations": {
-      "types": "./dist/migrations/index.d.ts",
-      "import": "./dist/migrations/index.js"
-    },
-    "./migrations/runner": {
-      "types": "./dist/migrations/runner.d.ts",
-      "import": "./dist/migrations/runner.js"
     }
   },
   "scripts": {
