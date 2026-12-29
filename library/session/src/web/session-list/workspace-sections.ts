@@ -1,10 +1,7 @@
 /**
- * The workspace list's sections. On one machine the list is one flat run of folders under one
- * heading, in the list's own order (pinned first, then the manual or recency order, the temporary
- * folders last). Only when the folders live on more than one machine is it cut, one section per
- * machine (this server first, then the others by name, so pinning or a new chat never reorders
- * the headings), since the machine is what tells two `app` folders apart. Within a section the
- * list's order holds.
+ * The workspace list's sections: one flat run of folders in the list's own order, cut per machine
+ * only when they live on more than one (this server first, then by name, so the headings never
+ * change places).
  */
 
 /** What a section reads off a workspace group. */

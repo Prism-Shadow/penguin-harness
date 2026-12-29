@@ -1,15 +1,8 @@
 /**
  * What stands over the dock's panels while the conversation's machine is out of reach: the chat
- * page decides it (the same reading its input box's cover takes, machine-cover.tsx) and provides
- * it around the dock area; each dock surface lays it over its panel bodies (the kit's `CoveredPane`),
- * and keeps its tab strip and its own controls usable. A conversation on this server, or on a machine
- * that is connected, provides none, and the dock is exactly as it was.
- *
- * The panel bodies stay mounted under it. The one thing a body may want to know is that it is
- * covered (`useDockCovered`): a body that would otherwise react to the outage itself — start a
- * terminal it cannot reach, drop a screen whose bytes stopped coming — holds still until the
- * cover goes. The context reaches every body, the ones the dock area portals into its surfaces
- * included: a portal keeps the context of where it is created.
+ * page provides it, each dock lays it over its bodies (the kit's `CoveredPane`) and keeps its tabs
+ * and buttons usable. The bodies stay mounted; one that would react to the outage itself (a
+ * terminal) asks `useDockCovered` and holds still.
  */
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 
@@ -21,10 +14,8 @@ function hasCover(cover: ReactNode): boolean {
 const DockCover = createContext<ReactNode>(null);
 
 /**
- * The conversations whose dock stands under the cover now, for the module-scope code that acts
- * for a conversation with no React context to read (starting a shell from a command): the outage
- * the cover explains is not said again in a toast. Counted, as a conversation can be on more
- * than one page at once.
+ * The conversations whose dock is covered now, for code outside React that would say the outage a
+ * second time in a toast. Counted: one can be on more than one page.
  */
 const coveredSessions = new Map<string, number>();
 
@@ -33,10 +24,7 @@ export function dockCoveredFor(sessionId: string): boolean {
   return (coveredSessions.get(sessionId) ?? 0) > 0;
 }
 
-/**
- * Provides the cover the dock's surfaces lay over their panel bodies — null for none — for the
- * conversation `sessionId` (null: a draft).
- */
+/** Provides the cover (null for none) for the conversation `sessionId` (null: a draft). */
 export function DockCoverProvider({
   cover,
   sessionId,

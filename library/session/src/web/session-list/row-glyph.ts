@@ -1,19 +1,9 @@
 /**
- * The one mark a conversation's row carries at its end, when it has something to say. A row
- * says one thing at a time, the most pressing first:
- *
- *   1. approvals waiting on the person (the one colour on the row, attention);
- *   2. running, then compacting (live work, in the text ink);
- *   3. a run that ended and was not looked at yet, whether it did well or not: the list does not
- *      know, so the mark is a message and no check;
- *   4. the standing facts, last: scheduled to run on its own, background work still running,
- *      relayed to a messaging channel, pinned, and the program that opened it.
- *
- * The first two last for a moment after they are over (lasting-mark.ts), so that an answer followed
- * by the next question is one wait.
- *
- * A row with none of these draws no mark. What the mark leaves unsaid is still one click away:
- * the conversation itself, and its menu.
+ * The one mark a conversation's row carries at its end, the most pressing first: approvals waiting;
+ * running or compacting; an unread reply (whether the run did well is not known here); then the
+ * standing facts: scheduled, background work, a messaging channel, pinned, the program that opened
+ * it. The first two last a moment longer (lasting-mark.ts), so an answer followed by the next
+ * question is one wait.
  */
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { URGENCY } from "@prismshadow/penguin-web/internal";

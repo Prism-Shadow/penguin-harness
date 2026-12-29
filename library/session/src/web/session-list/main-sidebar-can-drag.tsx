@@ -48,8 +48,8 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
   /** The opened lists whose rest a server did not answer for: their reveal row says so and asks again. */
   const [unreadLists, setUnreadLists] = useState<ReadonlySet<string>>(new Set());
   /**
-   * The conversation last opened from outside the list. It keeps its row past its list's first
-   * page while others are opened by a click, so no row moves under the pointer.
+   * The conversation last opened from outside the list: it keeps its row past the first page, so no
+   * row moves under the pointer.
    */
   const [broughtIn, setBroughtIn] = useState(activeSessionId);
   /** Whether a row past its list's first page is shown all the same: the open conversation's is. */

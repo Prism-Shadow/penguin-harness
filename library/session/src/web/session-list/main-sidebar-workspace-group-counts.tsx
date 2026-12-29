@@ -74,12 +74,9 @@ export function useMainSidebarWorkspaceGroupCounts(
   );
 
   /**
-   * The Agents that get a group: every Agent but an organization's employee with no
-   * development conversation of its own in this list (agent-employment.ts). Its desk and
-   * ticket sessions are company mode's and never counted here, so its group would only ever
-   * be empty; it comes back the moment a development conversation with it exists. The
-   * server's active total is raised by the loaded rows, which include a conversation created
-   * since the counts were taken. The system Agent, which never holds a conversation, gets none.
+   * The Agents that get a group: every Agent but the system's, and but an organization's employee
+   * with no development conversation here (agent-employment.ts), whose group would only ever be
+   * empty.
    */
   const groupAgents = useMemo(
     () =>

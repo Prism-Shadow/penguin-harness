@@ -6,7 +6,7 @@
 /** How long the pointer rests on a row before its conversation is asked for. */
 export const REST_MS = 80;
 /** A visit follows its press within this; the answer to a press that led nowhere is dropped. */
-export const PRESSED_MS = 3_000;
+const PRESSED_MS = 3_000;
 /** While the pointer goes on resting, how often an answer that is too old by now is looked for. */
 export const LOOK_MS = 1_000;
 

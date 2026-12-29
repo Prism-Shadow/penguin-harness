@@ -8,12 +8,10 @@ export type Places = ReadonlyMap<string, string>;
 export const NOTHING_SETTLED: Places = new Map();
 
 /**
- * Where the conversations stand in the list: by last use, but nobody moves for having started.
- * People find a conversation by its place, so one that runs keeps its own until the run is over;
- * then it rises, its reply being the news. While the reader has a hand on the list (`held`)
- * nobody moves at all.
- *
- * Returns what it was given while nothing changes.
+ * Where the conversations stand in the list: by last use, but one that runs keeps its place until
+ * the run is over, as people find a conversation by its place; its reply is what lifts it. While
+ * the reader has a hand on the list (`held`) nobody moves. Returns what it was given while nothing
+ * changes.
  */
 export function settleRows(rows: readonly Row[], before: Places, held: boolean): Places {
   const places = new Map<string, string>();

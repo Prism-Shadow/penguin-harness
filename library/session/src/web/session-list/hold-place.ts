@@ -1,23 +1,12 @@
 /**
- * Keeps what the reader looks at in its place while the list changes. The row they clicked stays
- * under the pointer as its folder closes or gives its rows back, so that a second click undoes the
- * first. Otherwise the conversations on screen stay: a folder that closes or moves above them, or
- * one that gains a conversation, is made up for by scrolling. Where any of them is still in its
- * place, nothing is made up for: a conversation that rises from the middle of the view only passes
- * the ones above it.
- *
- * Nothing is made up for while a row or a folder is in the hand: the others have made room for it by
- * then, so a drop changes nothing that is seen, and a list of folders folds and scrolls by itself.
- *
- * The browser's own scroll anchoring is off for the list: the two would correct each other. It
- * does not know what was clicked, passes over pinned heads, and cannot follow a row inside a box
- * that a scroll-driven transform moves, as every row is over the macOS material (`HeadCut`,
- * sticky-heads.tsx).
- *
- * The cut has to hold without script because scrolling runs without it. A change to the list
- * cannot: it is made by script, so this one is never late.
+ * Keeps what the reader looks at in its place while the list changes: the row they clicked stays
+ * under the pointer, so that a second click undoes the first; otherwise the conversations on screen
+ * stay, made up for by scrolling. Nothing is made up for while something is in the hand: the others
+ * have made room for it by then. The browser's own scroll anchoring is off: it does not know what
+ * was clicked, passes over pinned heads, and cannot follow a row inside a box that a scroll-driven
+ * transform moves (`HeadCut`, sticky-heads.tsx).
  */
-import { reducedMotion, tokenEase, tokenMs } from "../lib/motion-token";
+import { prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";
 
 const GROUPS = "[data-session-group]";
 const PANEL = ':scope > [data-slot="collapsible-content"]';
@@ -46,14 +35,14 @@ function within(box: HTMLElement, group: Element | null): number {
 }
 
 /** The way most of what is on screen went: the least that any of it moved. */
-export function leastMove(moves: readonly number[]): number {
+function leastMove(moves: readonly number[]): number {
   return moves.reduce((least, by) => (Math.abs(by) < Math.abs(least) ? by : least), moves[0] ?? 0);
 }
 
 export interface HeldPlace {
   /**
-   * Makes up for a change to the list now, before anything measures where the rows went. A row that
-   * fades as it leaves has given up its place and is still in the list: `rowsChange` tells of it.
+   * Makes up for a change to the list now, before anything measures where the rows went.
+   * `rowsChange` tells of a row that has given up its place and is still in the list, fading.
    */
   settle: (rowsChange: boolean) => void;
   /** The same for heights too: before the list is scrolled elsewhere, while its old place is known. */
@@ -72,8 +61,8 @@ export function holdPlace(
   let top = scroller.scrollTop;
   let places: Places = new Map();
   /**
-   * Each group's rows and how far down it they stand, for as long as its rows are the same and as
-   * tall: a folder closes over many frames, and a few hundred rows are too many to measure in each.
+   * Each group's rows and how far down it they stand, until its rows or height change: a few
+   * hundred rows are too many to measure in every frame of a fold.
    */
   const inside = new WeakMap<Element, { height: number; rows: [HTMLElement, number][] }>();
   /** What the last scrolling was short of: it takes whole pixels of the screen. */
@@ -88,14 +77,14 @@ export function holdPlace(
   const onScreen = (row: HTMLElement) =>
     row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - ahead();
   const animate = (frames: PropertyIndexedKeyframes): Animation | undefined => {
-    const duration = tokenMs("--duration-spring-spatial-default");
-    if (duration === 0 || reducedMotion() || typeof list.animate !== "function") return undefined;
-    return list.animate(frames, { duration, easing: tokenEase("--ease-spring-effects-default") });
+    const { duration } = timingOf(list, "spatial-default");
+    if (!duration || prefersReducedMotion(list) || !list.animate) return undefined;
+    return list.animate(frames, { ...timingOf(list, "effects-default"), duration });
   };
 
   /**
    * Keeps the list as long as the view needs, or its end would pull a clicked row down as the rows
-   * under it go. The room goes as the reader scrolls away from it, or once their hand is gone.
+   * under it go. The room goes as the reader scrolls away, or once their hand is gone.
    */
   const keepRoom = () => {
     const around = scroller.scrollHeight - list.offsetHeight;
@@ -109,8 +98,8 @@ export function holdPlace(
   let leaving: Animation | undefined;
   let later: ReturnType<typeof setTimeout> | undefined;
   /**
-   * Left as it is, the room looks like a list with nothing in it. It closes over some frames, and
-   * the browser keeps the end of the list at the end of the view: all of it comes down in one go.
+   * Closes that room over some frames: the browser keeps the list's end at the end of the view, so
+   * all of it comes down in one go.
    */
   const letGo = (isGone: () => boolean) => {
     if (list.style.minHeight === "" || !isGone()) return;
@@ -155,8 +144,8 @@ export function holdPlace(
   /** Whether rows came or went at once since the sizes last changed, and not over frames. */
   let atOnce = false;
   /**
-   * "Show less" can leave too few rows above it for it to stay where it was clicked. Then the list
-   * starts from there and goes up in one glide.
+   * "Show less" can leave too few rows above it to stay where it was clicked: the list goes up from
+   * there in one glide.
    */
   const glideUp = () => {
     if (clicked === null || !answering() || !clicked.row.isConnected) return;

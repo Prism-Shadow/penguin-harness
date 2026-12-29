@@ -51,9 +51,8 @@ export function useDockArea(): { readonly value: number | null } | null {
 }
 
 /**
- * What `of` makes of the area's width, as a value that re-renders its component when the result
- * changes. The width itself changes on every move of a drag (the sidebar's edge, the window's), so
- * a component asks for what it draws, not for the width.
+ * What `of` makes of the area's width, as a value that draws its component again when the result
+ * changes: the width itself changes on every move of a drag.
  */
 export function useDockAreaWidth<T extends string | number | boolean | null>(
   of: (width: number | null) => T,
@@ -123,9 +122,8 @@ export function NativePanelSlot({ id }: { id: string }) {
 }
 
 /**
- * Which tabs have their body in a container that moves with them from dock to dock: every panel
- * this page draws itself, a Session's tools in their own tabs included. An app that runs in its
- * own frame has none, as the shell lays that frame over the dock and it is never moved.
+ * Which tabs have their body in a container that moves with them from dock to dock: all but an app
+ * that runs in its own frame, which the shell lays over the dock.
  */
 function useMovesWithTab(): (id: string) => boolean {
   const pages = usePageWorkspace()?.layout.pages;
@@ -138,8 +136,8 @@ function useMovesWithTab(): (id: string) => boolean {
 }
 
 /**
- * The same, for a dock: never, where no {@link DockPanelArea} holds the containers. A body the area
- * holds has its container, also on a page being left, whose tools may have lost their page already.
+ * The same, for a dock: never, where no {@link DockPanelArea} holds the containers. One that is
+ * held keeps its container on a page being left, whose tools may have lost their page already.
  */
 export function useNativePanelSlots(): (id: string) => boolean {
   const pool = useContext(Containers);
@@ -148,9 +146,8 @@ export function useNativePanelSlots(): (id: string) => boolean {
 }
 
 /**
- * The row the conversation and its right dock stand in. It alone hears of the width a drag of the
- * dock's edge ends with: what stands in it, a whole file tree among it, has nothing to draw for
- * that and is laid out by CSS.
+ * The row the conversation and its right dock stand in. It alone is drawn again for the width a
+ * drag of the dock's edge ends with.
  */
 function DockRow({
   row,
@@ -220,10 +217,8 @@ export function DockPanelArea({
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
   const last = useRef(new Map<string, PanelBodyProps>());
   const movesWithTab = useMovesWithTab();
-  // A page that is not on screen keeps its bodies where they were: on the page being left they stay
-  // drawn until it is gone, and the actual editor is there again when it is come back to, even
-  // after visiting another page. None of them is active: it neither asks for, starts nor writes
-  // anything while another conversation is on screen.
+  // A page that is not on screen keeps its bodies where they were, none of them active: the editor
+  // is there again when it is come back to.
   const owns = mounts !== null && owner?.live !== false;
   const placements = new Map<string, PanelBodyProps>();
   if (owns) {
@@ -284,9 +279,8 @@ export function DockPanelArea({
               {children}
             </div>
             {right}
-            {/* The switches stand first, so the Tab key goes from them to the bar beside them. What
-                the window leaves out of its drag regions counts only after those: their place, once
-                more, at the end. */}
+            {/* The switches stand first for the Tab key. What the window leaves out of its drag
+                regions counts only after those: their place, once more, at the end. */}
             {switches && <div data-no-drag="" aria-hidden className="panel-switches-place" />}
             {[...placements.values()].map((props) => {
               const node = pool.nodes.get(props.id);

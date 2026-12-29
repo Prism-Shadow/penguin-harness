@@ -17,10 +17,9 @@ export interface ListRows {
 export const NONE_GONE: ReadonlySet<string> = new Set();
 
 /**
- * The list as it was when the reader put a hand on it, each conversation as it is now: a mark or a
- * title changes in place, while one that came since is not there, and one that was archived or
- * deleted since is, among the `gone`. One the reader took off the list here (`mine`) is not: it
- * leaves alone, and the counts with it.
+ * The list as it was when the reader put a hand on it, each conversation as it is now. One that
+ * came since is not there, one archived or deleted since is, among the `gone`; one the reader took
+ * off here (`mine`) leaves alone.
  */
 export function heldRows(
   held: ListRows,
@@ -73,8 +72,8 @@ function countedWithout(held: ListRows, taken: readonly LaidOutSession[]) {
 }
 
 /**
- * Whether the reader brought a conversation to the list since: one of theirs (`mine`: archived,
- * deleted or brought back here) is on it again, or the open one is new to it.
+ * Whether the reader brought a conversation to the list since: one of `mine` is on it again, or the
+ * open one is new to it.
  */
 export function broughtHere(
   held: Pick<ListRows, "sessions">,

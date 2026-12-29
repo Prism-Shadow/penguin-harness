@@ -1,55 +1,24 @@
 /**
- * Mount state of one dock position, giving open/close its animation without giving one to
- * changes that must be instant.
- *
- * The node OUTLIVES the collapse. What a dock holds is the user's place in the work — the
- * file open in the preview, an editor draft, a running shell — and hiding a dock is a
- * gesture about the surface, not about that work, so a collapsed dock stays mounted at zero
- * size on the store's closedDockView and comes back exactly as it was. It unmounts only
- * when there is nothing left to keep (no tabs at all).
- *
- * The store's dockViews() only lists OPEN docks, so a collapse transition needs a view for
- * the frames it plays over: the hook keeps the LAST OPEN view mounted (open=false, sliding
- * to zero) for the transition's duration, which is also what carries an empty dock (its start
- * page) through its exit. Changes the store marks instant (scope switches, cross-dock moves —
- * see instantVersion) skip the animation in both directions.
- *
- * The store holds the docks of the conversation on screen; every conversation still mounted reads
- * it. One that is not on screen, or not yet, keeps the docks it last had (`live` false): the page
- * being left stands whole until it is gone, and the one come back to has its docks in its first
- * frame. A dock that was open when the conversation came on screen did not open there, so nothing
- * plays for it; only an open or close while it is on screen is a gesture.
- *
- * The animate/linger decision is frozen AT RENDER TIME of the open/close flip (a ref
- * adjusted during render — deterministic for a given store state, so a re-render replays
- * it identically): an effect would decide only after the flip already painted, which for
- * a close means the transition would start a frame late.
+ * The mounting of one dock position. A closed dock stays mounted at size 0 (closedDockView), as
+ * what it holds is the user's place in the work; the last open view also stays while it slides out.
+ * Changes the store marks instant (instantVersion) skip the motion. The store holds the docks of
+ * the conversation on screen; another one still mounted keeps those it last had (`live` false).
+ * Whether a flip moves is decided at render time: an effect would start a close one frame late.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { readToken } from "../lib/motion-token";
+import { prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";
 import { type DockView, dockVersion, instantVersion, subscribeDock } from "./dock-state";
 
-/**
- * The one duration of the dock choreography: the kit dock's expand and collapse transitions
- * (`.pk-dock` runs width and height on the spatial.default spring) and the exit linger here, read
- * off the same token so the two cannot drift. 0 for a reader who asked for less motion: the kit's
- * reduced-motion rule lands the size at once, so there is nothing to linger for.
- */
+/** How long a dock takes to open or close, as the kit's own does; 0 for less motion. */
 export function dockTransitionMs(): number {
-  if (typeof window === "undefined") return 0;
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return 0;
-  const value = readToken("--duration-spring-spatial-default");
-  const number = parseFloat(value);
-  if (!Number.isFinite(number)) return 0;
-  return value.endsWith("ms") ? number : number * 1000;
+  if (typeof document === "undefined" || prefersReducedMotion(document.documentElement)) return 0;
+  return Number(timingOf(document.documentElement, "spatial-default").duration) || 0;
 }
 
 /**
- * Hears of a change made before it listened. A page kept hidden (`<Activity>`) doesn't listen, and
- * on its return the docks are pointed at its conversation in a layout effect, before it listens
- * again. React looks for a missed change only when a component mounts, not when it is shown again.
- * Telling the listener works only with a snapshot that never comes back to an earlier value, as
- * `dockVersion`: React compares it with the one from before the page was hidden.
+ * Hears of a change made before it listened: a page kept hidden (`<Activity>`) doesn't listen, its
+ * docks are pointed at its conversation before it does again, and React looks for a missed change
+ * only as a component mounts.
  */
 const followDock = (listener: () => void) => {
   const stop = subscribeDock(listener);

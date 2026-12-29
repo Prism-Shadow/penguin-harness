@@ -156,7 +156,7 @@ it("offers to close a tab while the panel has one, though neither focus nor pres
   expect(offered()).toBe(false);
   await run(() => dock.openNativePanel("workspace"));
   await vi.waitFor(() => expect(offered()).toBe(true));
-  await run(() => dock.closePanel("workspace"));
+  await run(() => dock.removeTab("workspace"));
   await vi.waitFor(() => expect(offered()).toBe(false));
   await unmountAll();
 });

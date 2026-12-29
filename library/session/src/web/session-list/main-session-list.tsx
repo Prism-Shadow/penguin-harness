@@ -35,9 +35,8 @@ function useElapsed(on: boolean, ms: number): boolean {
 }
 
 /**
- * The line under a search's matches: that the servers are still being asked, that one of them gave
- * no answer (so a match may be missing), or that nothing — drafts included — matched. "Nothing
- * matched" waits until every server has answered.
+ * The line under a search's matches: still asking, one server gave no answer, or nothing matched,
+ * which waits until every server has answered.
  */
 function SearchStatus({ scope, hasMatches }: { scope: MainSidebarState; hasMatches: boolean }) {
   const { searchAsking, searchMissing, retrySearch, machineNameOf } = scope;
@@ -76,11 +75,8 @@ function SearchStatus({ scope, hasMatches }: { scope: MainSidebarState; hasMatch
 }
 
 /**
- * The session list under quiet headings. The first heading carries the list's controls
- * (main-list-header.tsx) and the parked drafts sit right under it. On one machine the folders are
- * one flat run under that heading; on several, each machine gets a section and a heading with
- * its name (main-group-by-workspace.tsx). The Agent and time groupings are one section named for
- * the grouping.
+ * The session list under quiet headings: the first carries the list's controls, with the parked
+ * drafts under it; on several machines each has a section of its own (main-group-by-workspace.tsx).
  */
 export function renderMainSessionList(scope: MainSidebarState) {
   const { groupMode, searching, hasSearchMatches, listFailure } = scope;
@@ -113,11 +109,9 @@ export function renderMainSessionList(scope: MainSidebarState) {
     <div data-session-list="" className="@container/session-list" {...scope.reorder.props}>
       <StickyHeads heldRef={scope.heldRef} />
       <AskAhead />
-      {/* Each section is its own box, so its heading sticks only while its folders are on screen
-          and the next heading pushes it out rather than piling over it (a heading's fill is
-          see-through over the window material, so two pinned at once would show through each
-          other). The space between sections is the box's padding, not the heading's margin, so
-          a heading at rest sits where its box starts. */}
+      {/* Each section is its own box, so the next heading pushes this one out: over the window
+          material two pinned at once would show through each other. The space between sections is the
+          box's padding, so a heading at rest sits where its box starts. */}
       <div>
         {renderMainListHeader(scope, first?.label || S.chat.sessionListByMode[groupMode])}
         {/* Parked draft conversations (unsent new chats, newest first): above every grouping —

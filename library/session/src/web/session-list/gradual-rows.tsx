@@ -1,24 +1,15 @@
 /**
- * What keeps a sidebar of many long lists light.
- *
- * A long list opens in one click without holding a frame: its rows take their places at once, a few
- * of them drawn, and the others are drawn a few per frame from the top. A row that waits keeps a
- * line of its own height, so nothing moves as it is drawn, and it is drawn without the fade a new
- * row has: its place was already there.
- *
- * Folding it back is the same the other way: more than a few rows leave at once, without a fade.
- *
- * And a list out of view costs a frame nothing: the browser skips its rows (`content-visibility`)
- * and keeps the height they would have, which is known, every row being one line. Its rows change
- * without motion, or a list that changed out of view would still be moving when a jump brings it
- * into view. The group's own row stays outside: it sticks, and sticky-heads.tsx measures it on
- * every scroll.
+ * What keeps a sidebar of many long lists light. A long list opens at once, a few rows drawn and
+ * the others a few per frame, each in a place of its own height until then; folding back, more than
+ * a few rows leave without a fade. The browser skips a list out of view (`content-visibility`) and
+ * keeps its known height; its rows change without motion, or it would still be moving when a jump
+ * brings it into view. The group's own row stays outside: it sticks.
  */
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MotionList, SidebarMenuItem } from "@prismshadow/penguin-kit";
 
 import { drawQueue } from "../draw-later";
-import { GlidingRows } from "./list-motion";
+import { GlidingRows } from "./glide";
 
 /** How many rows one change draws at once: more than an ordinary insert or a list's first page. */
 const AT_ONCE = 12;
@@ -33,11 +24,8 @@ const NO_ORDER: readonly string[] = [];
 const Allowance = createContext<{ left: number } | null>(null);
 
 /**
- * One list's rows, `order` being their keys: skipped while out of view, drawn over some frames for
- * the rows that ask `useDrawn`. A row fades in where it lands, fades out as it leaves, and glides
- * when the order changes (a conversation that just ran rises to the top): `GlidingRows` moves the
- * rows on a pure reorder, the `MotionList` on an insert or a removal. `instant` does all of it
- * without motion.
+ * One list's rows, `order` being their keys. `MotionList` fades them in and out, `GlidingRows`
+ * moves them; `instant` does both without motion.
  */
 export function GradualRows({
   order,
@@ -74,9 +62,8 @@ export function GradualRows({
     <div
       ref={box}
       data-session-rows
-      // The rows and the half unit between two of them. Not an intrinsic size:
-      // Chromium does not lay a skipped box out again when only that changes, so a list that grew
-      // out of view would push the ones below it on the way back into view.
+      // The rows and the half unit between two of them. Not an intrinsic size: Chromium does not
+      // lay a skipped box out again when only that changes.
       style={{
         minBlockSize: `calc(var(--sidebar-row) * ${order.length} + var(--spacing) * ${(order.length - 1) / 2})`,
       }}
@@ -97,8 +84,8 @@ export function GradualRows({
 }
 
 /**
- * Whether this row is drawn yet, and whether it had to wait: a row that waited takes a place the
- * list already shows, so it does not fade in.
+ * Whether this row is drawn yet, and whether it had to wait: then its place was there already, and
+ * it does not fade in.
  */
 export function useDrawn(): { drawn: boolean; waited: boolean } {
   const allowance = useContext(Allowance);
