@@ -6846,8 +6846,14 @@ export const zh = {
     forkSessionConfirmBody: "将把这段对话（截至这条回复）复制为一个新对话，原对话保持不变。",
     forkSessionConfirmAction: "分叉",
     forkSessionFailed: "无法定位这条回复，请刷新后重试。",
+    /** Fork from the list, on a conversation with no finished reply to fork at. */
+    forkSessionNothing: "这个对话还没有完成的回复，无法分叉。",
     /** Why Fork is grey on a conversation that has not run: stands where the entry's key would. */
     forkNoReply: "还没有回复",
+    /** The toast once a conversation left the list for the archive; its button brings it back. */
+    sessionArchived: "已归档",
+    sessionArchivedRunning: "已归档，仍在运行",
+    sessionArchivedWaiting: "已归档，还在等你确认",
     copyMessage: "复制消息",
     deleteSession: "删除对话",
     renameSession: "重命名对话",
