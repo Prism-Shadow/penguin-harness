@@ -600,18 +600,28 @@ function patchProviderTable(
  * The `[providers]` table a key is written into. A key belongs to the endpoint it was issued for
  * (groupKeyReaches), so a built-in group the file has never heard of, with neither rows nor a
  * table, starts from the catalog's connection: alone, the key would reach none of the rows that
- * are added next. Any other group is as the file has it.
+ * are added next. One without an address whose rows each store theirs, all on the gateway's host,
+ * takes the gateway's: no row moves, and the key reaches them. Any other group is as the file has
+ * it.
  */
 function providersToKey(raw: RawTable, provider: string): RawTable {
   const providers = asTable(raw.providers);
-  if (
-    providers[provider] !== undefined ||
-    asArray(raw.models).some((model) => model.provider === provider)
-  ) {
+  const catalog = catalogGroupConnection(provider);
+  if (catalog === undefined) return providers;
+  const group = providers[provider];
+  const rows = asArray(raw.models).filter((model) => model.provider === provider);
+  if (rows.length === 0) {
+    return group === undefined ? { ...providers, [provider]: { ...catalog } } : providers;
+  }
+  const address = catalog.base_url;
+  const onGateway = (row: RawTable) => {
+    const own = optStr(row.base_url)?.trim();
+    return Boolean(own) && groupKeyReaches(own, address);
+  };
+  if (address === undefined || optStr(asTable(group).base_url)?.trim() || !rows.every(onGateway)) {
     return providers;
   }
-  const catalog = catalogGroupConnection(provider);
-  return catalog === undefined ? providers : { ...providers, [provider]: { ...catalog } };
+  return { ...providers, [provider]: { ...asTable(group), base_url: address } };
 }
 
 /** Whether two parsed TOML values hold the same data, key order ignored. */

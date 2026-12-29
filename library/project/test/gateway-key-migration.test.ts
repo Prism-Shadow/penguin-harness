@@ -3,6 +3,8 @@
  *
  * - Given a table with the key alone and rows that each store the catalog's address, the table takes
  *   the catalog's connection and the rows follow it; a row on another protocol keeps that.
+ * - Given all the catalog's models of any built-in gateway, some of them on another path of its
+ *   host, each has the key afterwards and runs where it ran, on the protocol it had.
  * - Given no rows yet, the table takes the connection too, for the models added next.
  * - Given a row on another host, or without an address of its own, nothing moves.
  * - Given a group without a key, one with an address, or a vendor's, nothing moves.
@@ -23,7 +25,15 @@ import type {
 } from "@prismshadow/penguin-library-setting";
 import { ProjectConfigService } from "../src/project-config-service.js";
 import { makeTempRoot } from "./helpers.js";
-import { catalogGroupConnection } from "@prismshadow/penguin-library-model/model-catalog/seed";
+import {
+  effectiveConnection,
+  providerConnectionShape,
+} from "@prismshadow/penguin-core/model-connection";
+import { MODEL_PROVIDERS } from "@prismshadow/penguin-library-model/model-catalog";
+import {
+  catalogGroupConnection,
+  catalogModelEntries,
+} from "@prismshadow/penguin-library-model/model-catalog/seed";
 import { migrateGatewayKeys } from "../src/gateway-key-migration.js";
 
 const GATEWAY = catalogGroupConnection("openrouter")!;
@@ -48,6 +58,46 @@ describe("a gateway's key stored without its address", () => {
     expect(migrateGatewayKeys(table)).toBe(0);
   });
 
+  const gateways = MODEL_PROVIDERS.map((p) => p.id).filter(
+    (id) => catalogGroupConnection(id)?.base_url !== undefined,
+  );
+  /** What each of a group's models is asked with. */
+  const connections = (table: { providers: object; models: { provider: string }[] }, id: string) =>
+    table.models.map((stored) => {
+      const model = stored as { model_id: string; base_url?: string; client_type?: string };
+      const group = (table.providers as Record<string, object>)[id];
+      const { baseUrl, clientType, apiKey } = effectiveConnection(
+        { baseUrl: model.base_url, clientType: model.client_type },
+        providerConnectionShape(group),
+      );
+      return { id: model.model_id, baseUrl, clientType, apiKey };
+    });
+
+  it.each(gateways)("brings the key to every model that the catalog has of %s", (id) => {
+    const models = catalogModelEntries({}).filter((m) => m.provider === id);
+    const table = { providers: { [id]: { ...KEY } }, models };
+    const before = connections(table, id);
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.every((model) => model.apiKey === undefined)).toBe(true);
+    expect(migrateGatewayKeys(table)).toBe(1);
+    expect(connections(table, id)).toEqual(
+      before.map((model) => ({ ...model, apiKey: KEY.api_key })),
+    );
+    expect(migrateGatewayKeys(table)).toBe(0);
+  });
+
+  it("leaves the address on a model that is on another path of the gateway's host", () => {
+    const kept = (id: string) => {
+      const models = catalogModelEntries({}).filter((m) => m.provider === id);
+      migrateGatewayKeys({ providers: { [id]: { ...KEY } }, models });
+      return models.filter((m) => m.base_url !== undefined).length;
+    };
+    expect(gateways).toEqual(expect.arrayContaining(["tokendance", "opencode-go"]));
+    expect(kept("tokendance")).toBeGreaterThan(0);
+    expect(kept("opencode-go")).toBeGreaterThan(0);
+    expect(kept("openrouter")).toBe(0);
+  });
+
   it("takes it before any model is there", () => {
     const table = { providers: { openrouter: { ...KEY } }, models: [] };
     migrateGatewayKeys(table);
@@ -69,6 +119,11 @@ describe("a gateway's key stored without its address", () => {
       "models on different addresses",
       { openrouter: { ...KEY } },
       [row("a", GATEWAY), row("b", { ...GATEWAY, base_url: "https://proxy.example/v1" })],
+    ],
+    [
+      "models of which one is on another port",
+      { openrouter: { ...KEY } },
+      [row("a", GATEWAY), row("b", { base_url: "https://openrouter.ai:8443/api/v1" })],
     ],
     ["a group without a key", { openrouter: { client_type: "openai-chat" } }, [row("a", GATEWAY)]],
     [
