@@ -38,22 +38,19 @@ import {
   ArchiveIcon,
   CircleHelpIcon,
   DownloadIcon,
-  InfoIcon,
-  KeyboardIcon,
   LogOutIcon,
-  NewspaperIcon,
   SettingsIcon,
 } from "kubai-icons-react/line";
 
 import { S } from "../../lib/strings";
 import { holdsUnsaved } from "../../lib/frame-unsaved";
 import { requestSettings } from "../../lib/settings-request";
-import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
 import { useAuth } from "../../state/auth";
 import { useArchivedWaiting } from "../../state/sessions";
 import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AccountAvatar } from "./account-avatar";
 import { useSidebarFolded } from "./fold-row";
+import { HelpEntries } from "./help-entries";
 import { ControlIcon } from "./nav-icon";
 import { useShortcutLabel } from "../../lib/shortcuts/use-keymap";
 import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
@@ -107,7 +104,6 @@ export function UserMenu({
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const downloadsListed = useDownloadsListed();
   const settingsKeys = useShortcutLabel("settings.open");
-  const { currentVersion } = useUpdateFlow();
   const waiting = useArchivedWaiting();
   const signOut = !isDesktopShellWindow({ sessionVia });
   // The last download leaves while the menu is open: it closes, and stays closed when one comes.
@@ -179,22 +175,7 @@ export function UserMenu({
                   <ControlIcon icon={CircleHelpIcon} />
                   {S.nav.help}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => requestSettings({ section: "shortcuts" })}>
-                  <ControlIcon icon={KeyboardIcon} />
-                  {S.nav.shortcuts}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => openAppInfo("notes")}>
-                  <ControlIcon icon={NewspaperIcon} />
-                  {S.nav.releaseNotes}
-                </DropdownMenuItem>
-                {/* About: the version, the update flow and the credits (Settings › General). */}
-                <DropdownMenuItem onClick={() => openAppInfo()}>
-                  <ControlIcon icon={InfoIcon} />
-                  <span className="min-w-0 flex-1">{S.appInfo.menuEntry}</span>
-                  {currentVersion !== null && (
-                    <DropdownMenuShortcut>{`v${currentVersion}`}</DropdownMenuShortcut>
-                  )}
-                </DropdownMenuItem>
+                <HelpEntries />
               </DropdownMenuGroup>
             </>
           )}
