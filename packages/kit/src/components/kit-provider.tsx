@@ -21,6 +21,9 @@ const en = {
   submit: "Submit",
   clear: "Clear",
   remove: "Remove",
+  // Between items read aloud; `nameSeparator` between names on screen.
+  listSeparator: ", ",
+  usageBarSummary: "{label}: {parts}",
   // actions & forms build-out
   search: "Search",
   clearSearch: "Clear search",
@@ -30,6 +33,7 @@ const en = {
   decrement: "Decrease",
   done: "Done",
   cancel: "Cancel",
+  time: "Time",
   message: "Message",
   resizeSidebar: "Resize sidebar",
   // InfoPopover, without and with a subject.
@@ -72,6 +76,8 @@ const zh: KitStrings = {
   submit: "提交",
   clear: "清除",
   remove: "移除",
+  listSeparator: "，",
+  usageBarSummary: "{label}：{parts}",
   // actions & forms build-out
   search: "搜索",
   clearSearch: "清除搜索",
@@ -81,6 +87,7 @@ const zh: KitStrings = {
   decrement: "减少",
   done: "完成",
   cancel: "取消",
+  time: "时间",
   message: "消息",
   resizeSidebar: "调整侧边栏宽度",
   moreInfo: "说明",
