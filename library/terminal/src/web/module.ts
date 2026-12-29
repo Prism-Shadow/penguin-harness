@@ -5,7 +5,7 @@
  * (main-dock-panel.tsx): its body lists the conversation's shells as tabs.
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
-import { TerminalPage } from "./terminal-page";
+import { TerminalPageBox } from "./terminal-kit-box";
 import { TerminalDockRuntime } from "./terminal-view-pool";
 import { mainPanelDefinition as mainPanelTerminal } from "./main-dock-panel";
 
@@ -37,7 +37,7 @@ import { mainPanelDefinition as mainPanelTerminal } from "./main-dock-panel";
   },
 })
 export class TerminalModule {
-  @Bind("terminal.page") page = TerminalPage;
+  @Bind("terminal.page") page = TerminalPageBox;
   @Bind("terminal.runtime") runtime = TerminalDockRuntime;
   @Bind("terminal.panel") panel = { mainDefinitions: [mainPanelTerminal] };
 }
