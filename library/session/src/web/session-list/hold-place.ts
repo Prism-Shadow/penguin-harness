@@ -35,7 +35,7 @@ function within(box: HTMLElement, group: Element | null): number {
 }
 
 /** The way most of what is on screen went: the least that any of it moved. */
-export function leastMove(moves: readonly number[]): number {
+function leastMove(moves: readonly number[]): number {
   return moves.reduce((least, by) => (Math.abs(by) < Math.abs(least) ? by : least), moves[0] ?? 0);
 }
 

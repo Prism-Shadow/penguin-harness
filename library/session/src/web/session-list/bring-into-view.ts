@@ -9,7 +9,7 @@ const LONGEST_MS = 1000;
  * How far a list has to scroll to show `row` between `top` and `bottom`: the least, 0 when it is
  * there. A row scrolled down to the top keeps `gap` from it.
  */
-export function leastScroll(
+function leastScroll(
   row: { top: number; bottom: number },
   view: { top: number; bottom: number; gap: number },
 ): number {
