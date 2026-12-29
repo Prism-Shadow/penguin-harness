@@ -79,9 +79,11 @@ describe("openAppWindow", () => {
   function deps(origin: string | null) {
     const calls: string[] = [];
     const painted: (() => void)[] = [];
+    const failed: ((reason: string) => void)[] = [];
     return {
       calls,
       painted,
+      failed,
       log: vi.fn(),
       deps: {
         origin,
@@ -95,6 +97,10 @@ describe("openAppWindow", () => {
         },
         place: () => {
           calls.push("place");
+        },
+        failedPage: "data:text/html,failed",
+        whenFailed: (_window: { id: number }, then: (reason: string) => void) => {
+          failed.push(then);
         },
         whenPainted: (_window: { id: number }, then: () => void) => {
           painted.push(then);
@@ -123,11 +129,18 @@ describe("openAppWindow", () => {
     expect(calls.at(-1)).toBe("load http://127.0.0.1:4100/chat/session-1");
   });
 
-  it("shows a window whose page did not load, and says why", async () => {
-    const { calls, log, deps: d } = deps("http://127.0.0.1:4100");
-    openAppWindow({ ...d, load: () => Promise.reject(new Error("ERR_CONNECTION_REFUSED")), log });
+  it("says that the page did not load, each time it does not, and shows the window", async () => {
+    const { calls, failed, log, deps: d } = deps("http://127.0.0.1:4100");
+    openAppWindow({ ...d, log });
+    failed[0]?.("ERR_CONNECTION_REFUSED");
     await vi.waitFor(() => expect(calls).toContain("show"));
+    expect(calls.slice(-2)).toEqual(["load data:text/html,failed", "show"]);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("ERR_CONNECTION_REFUSED"));
+
+    // Retry on that page failed too.
+    failed[0]?.("ERR_CONNECTION_REFUSED");
+    expect(calls.at(-1)).toBe("load data:text/html,failed");
+    expect(calls.filter((call) => call === "show")).toHaveLength(1);
   });
 
   it("shows a window whose page never answers, and shows it once", () => {

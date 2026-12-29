@@ -119,7 +119,7 @@ import { drainFailureText, drainInstall } from "./update-drain.js";
 import { embeddedCliEntry } from "./launcher.js";
 import { endAtQuit, mayEndHard, watchUnwritten } from "./last-step.js";
 import { webDistEntry, webDistFor } from "./web-dist.js";
-import { resolveTrayIcon, resolveWindowIcon, WINDOW_ICON_RELPATH } from "./app-icon.js";
+import { PAGE_ICON_RELPATH, resolveTrayIcon, resolveWindowIcon } from "./app-icon.js";
 import { appWindowOptions, openAppWindow, parseOpenWindowRequest } from "./app-window.js";
 import { createBuiltinBrowserShell } from "./builtin-browser.js";
 import {
@@ -159,6 +159,7 @@ import {
 import type { EmbeddedServer } from "./server-process.js";
 import { serverWork } from "./server-work.js";
 import { ServerStartFailure } from "./start-failure.js";
+import { htmlUrl, windowFailedHtml } from "./start-window-page.js";
 import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
@@ -1109,6 +1110,13 @@ function newAppWindow(page = "/"): void {
           .map((other) => other.getNormalBounds());
         child.setBounds(besideWindow(from.getNormalBounds(), workArea, there, open));
       },
+      whenFailed: (child, then) =>
+        child.webContents.on("did-fail-load", (_event, code, reason, _url, isMainFrame) => {
+          if (isMainFrame && code !== LOAD_ABORTED) then(reason);
+        }),
+      failedPage: htmlUrl(
+        windowFailedHtml({ locale: trayLocale, retryUrl: `${appOrigin}${page}` }),
+      ),
       whenPainted: (child, then) => child.once("ready-to-show", then),
       show: showNewWindow,
       load: (child, url) => child.loadURL(url),
@@ -1404,7 +1412,7 @@ function startWindowFor(): StartWindow {
     appName: app.name,
     locale: trayLocale,
     iconPath: resolveWindowIcon(app.getAppPath(), process.platform),
-    pageIconPath: path.join(app.getAppPath(), ...WINDOW_ICON_RELPATH),
+    pageIconPath: path.join(app.getAppPath(), ...PAGE_ICON_RELPATH),
     logFile: desktopLogFile(),
     openLog: () => {
       const file = desktopLogFile();

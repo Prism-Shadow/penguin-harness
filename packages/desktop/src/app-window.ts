@@ -74,6 +74,10 @@ export interface AppWindowDeps<W> {
   /** Puts it where it opens, a step on from the last one opened. */
   place(window: W): void;
   load(window: W, url: string): Promise<void>;
+  /** Calls back each time the window's page fails to load, with the network's reason. */
+  whenFailed(window: W, then: (reason: string) => void): void;
+  /** What the window shows then: a page that says so and loads the App again on Retry. */
+  failedPage: string;
   /** Calls back at the page's first paint. */
   whenPainted(window: W, then: () => void): void;
   /** Puts the window on screen, unless it is there or gone. */
@@ -107,9 +111,14 @@ export function openAppWindow<W>(deps: AppWindowDeps<W>, page = "/"): W | null {
   };
   const patience = setTimeout(show, SHOW_ANYWAY_MS);
   deps.whenPainted(window, show);
-  deps.load(window, `${deps.origin}${page}`).catch((err: unknown) => {
-    deps.log(`[shell] the new window did not load: ${String(err)}`);
-    show();
+  deps.whenFailed(window, (reason) => {
+    deps.log(`[shell] the new window did not load: ${reason}`);
+    void deps
+      .load(window, deps.failedPage)
+      .catch(() => {})
+      .then(show);
   });
+  // A failure has been told above by the time this rejects.
+  deps.load(window, `${deps.origin}${page}`).catch(() => {});
   return window;
 }
