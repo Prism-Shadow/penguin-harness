@@ -385,12 +385,13 @@ export function createSessionsStore() {
       const sizeOf = (key: string) =>
         wholeStreams(projectId).has(key) ? REST_PAGE_SIZE : SIDEBAR_PAGE_SIZE;
 
-      /** Every stream that is on screen, first pages again; one Agent's is enough for a probe. */
-      const ask = (source: Source) => {
+      const machines = machineIds.filter((id) => !rested.has(id) || probed.has(id));
+      const groups = [...get().pageState.keys()].map(streamOf);
+      /** Every stream on screen as the reload begins; one Agent's is enough for a probe. */
+      const wantedOf = (source: Source) => {
         const own = source === null ? [] : (agentIdsByMachine[source] ?? []);
         const ids = [...new Set([...agentIds, ...own])];
-        const groups = [...get().pageState.keys()].map(streamOf);
-        const wanted = (source !== null && probed.has(source) ? ids.slice(0, 1) : ids).flatMap(
+        return (source !== null && probed.has(source) ? ids.slice(0, 1) : ids).flatMap(
           (agentId) => [
             { agentId, scope: "", size: sizeOf(pageKey(agentId, "", source)) },
             ...groups
@@ -402,8 +403,9 @@ export function createSessionsStore() {
               })),
           ],
         );
-        return askFirstPages(projectId, source, wanted);
       };
+      const wanted = new Map([null, ...machines].map((source) => [source, wantedOf(source)]));
+      const ask = (source: Source) => askFirstPages(projectId, source, wanted.get(source)!);
 
       const show = (answers: readonly PageAnswer[], pending: ReadonlySet<string>) => {
         const unanswered = answers.flatMap((a) =>
@@ -456,9 +458,7 @@ export function createSessionsStore() {
         });
       };
 
-      // This server's answer is on screen before a machine is asked: one that holds its connection
-      // and says nothing takes until its calls time out, and must hold up nothing.
-      const machines = machineIds.filter((id) => !rested.has(id) || probed.has(id));
+      // This server's answer is on screen first: a machine that says nothing may hold up nothing.
       reloading += 1;
       try {
         const here = await ask(null);
