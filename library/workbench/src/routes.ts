@@ -43,6 +43,7 @@
  *   GET    /                       every shown workbench of the Project's Agents on this server
  *                                  (manifests and load status only: nothing is compiled), and the
  *                                  viewer's own arrangement of them
+ *          ?opening                the viewer has the page before them: the compiler gets ready
  *   GET    /hidden                 workbenches explicitly hidden from this grid
  *   PUT    /layout {layout}        replace the viewer's arrangement; null restores the server's
  *                                  order (see app-center-layout.ts)
@@ -787,8 +788,12 @@ export function appCenterRoutes(deps: AppCenterRouteDeps) {
     const { userId } = c.var.user;
     deps.access.requireProjectAccess(userId, projectId);
     const unavailable: AppCenterUnavailable = { agents: [], apps: [] };
+    const shortcuts = await deps.workbenches.appCenter(projectId, hidden, unavailable);
+    if (c.req.query("opening") !== undefined) {
+      deps.workbenches.expectOpening(projectId, shortcuts);
+    }
     return c.json({
-      shortcuts: await deps.workbenches.appCenter(projectId, hidden, unavailable),
+      shortcuts,
       unavailable,
       layout: readAppCenterLayout(deps.prefs, userId, projectId),
     } satisfies AppCenterResponse);

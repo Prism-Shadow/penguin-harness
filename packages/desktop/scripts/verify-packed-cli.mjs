@@ -189,6 +189,8 @@ for (const app of dirs) {
     // it the app builds no plugin package, and nothing else fails.
     "dist/penguin-kit.js",
     "dist/server.js",
+    // The thread the server compiles workbenches on: without it every compile holds the server up.
+    "dist/workbench-compile-worker.mjs",
     "dist/app-plugins/package.json",
     ...Object.keys(appPlugins.dependencies).flatMap((name) =>
       ["package.json", "ifaces.json", "dist/index.js"].map(

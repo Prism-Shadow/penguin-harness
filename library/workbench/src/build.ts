@@ -6,8 +6,9 @@
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import type { IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
-import { compileWorkbench } from "./compile.js";
-import { compileWorkbenchUi, discardPages, hasTsxPages } from "./compile-ui.js";
+import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
+import { codeOptions, compileWorkbench } from "./compile.js";
+import { compileWorkbenchUi, pageOptions, discardPages, hasTsxPages } from "./compile-ui.js";
 import {
   checkWorkbenchIfaces,
   harnessIdentity,
@@ -53,13 +54,34 @@ export interface BuildOutput {
 }
 
 /**
+ * Parses the declarations every workbench is checked against, which is most of a first build, so
+ * that the next one finds them kept. It checks no workbench and writes nothing.
+ */
+export function parseDeclarations(ts: TypeScript, nodeTypes: string | null): void {
+  for (const options of [codeOptions(ts, nodeTypes), pageOptions(ts)]) {
+    const host = ts.createCompilerHost(options);
+    keepDeclarationFiles(ts, host, options);
+    // A program without files of its own would take none of the libraries either.
+    const empty = "/empty.ts";
+    const { getSourceFile, fileExists } = host;
+    host.fileExists = (file) => file === empty || fileExists.call(host, file);
+    host.getSourceFile = (file, version, ...rest) =>
+      file === empty
+        ? ts.createSourceFile(file, "export {};", version)
+        : getSourceFile.call(host, file, version, ...rest);
+    // Checking the empty file binds the declarations, which stays with them.
+    ts.getPreEmitDiagnostics(ts.createProgram([empty], options, host));
+  }
+}
+
+/**
  * Checks and emits one workbench; throws the load's error. A new one takes its types from `base`,
  * whatever else its manifests ask for.
  */
 export function buildWorkbench(
   ts: TypeScript,
   base: IfaceTable & { hash?: string },
-  keys: readonly string[],
+  keys: readonly [host: string, main: string],
   job: BuildJob,
 ): BuildOutput {
   const { folder, source, ask } = job;
@@ -77,13 +99,12 @@ export function buildWorkbench(
   try {
     const written = readHarnessTable(folder.dir);
     if (typeof written === "string") throw new Error(written);
-    const [host, main] = keys as [string, string];
     const fit = checkWorkbenchIfaces(
       ts,
       folder.dir,
       ask.platform,
       written,
-      normalizeLegacyHarnessTable(written, host, main),
+      normalizeLegacyHarnessTable(written, ...keys),
       ask.extraKeys.length === 0 ? keys : [],
       ask.questions,
     );

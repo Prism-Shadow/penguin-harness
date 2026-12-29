@@ -22,10 +22,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
+import { isSafeRelPath, UI_DIR } from "./source-host.js";
 import { readPluginIcon } from "@prismshadow/penguin-core";
 
 export const STATE_FILE = "state.json";
-export const UI_DIR = "ui";
 /**
  * An empty file that switches workbenches off: in a workbench's folder, that one; beside the
  * folders, all of the Agent's. A dot entry, so it is no part of the source, a version or an
@@ -101,11 +101,8 @@ export interface WorkbenchFolder {
 }
 
 export { workbenchesDir } from "@prismshadow/penguin-core";
-
-export function isSafeRelPath(rel: string): boolean {
-  if (rel === "" || rel.startsWith("/") || rel.includes("\\")) return false;
-  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
-}
+// Defined where the compile thread can take them without the rest of this module.
+export { isSafeRelPath, UI_DIR } from "./source-host.js";
 
 /** A name the folder's source can hold: not the server's (dot entries, staged writes), not installed packages. */
 function isSourceName(name: string): boolean {

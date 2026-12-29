@@ -493,6 +493,7 @@ export class WorkbenchService implements Workbenches {
     this.resources = ctx.resources;
     ctx.effect(() => {
       this.disposed = true;
+      this.builds.close();
       for (const t of this.pending.values()) clearTimeout(t);
       for (const w of this.watchers.values()) w.close();
       const live = [...this.loaded.values()];
@@ -1012,6 +1013,18 @@ export class WorkbenchService implements Workbenches {
       }
     }
     return out;
+  }
+
+  /** What the first of these to be opened would wait for, started while the viewer looks at them. */
+  expectOpening(projectId: string, apps: readonly AppCenterShortcut[]): void {
+    // This server has loaded one already, so what it takes is built or known not to build.
+    if (apps.some((app) => this.loaded.has(key(projectId, app.agentId, app.workbenchId)))) return;
+    void this.builds.warm(
+      apps.map((app) => ({
+        agentDir: agentDir(this.paths.root, projectId, app.agentId),
+        id: app.workbenchId,
+      })),
+    );
   }
 
   async appCenterIcon(
@@ -1668,7 +1681,8 @@ export class WorkbenchService implements Workbenches {
     } catch (err) {
       const retired = token.retired;
       const error = messageOf(err);
-      if (!retired) this.log.error(`${k}@${folder.revision}: ${error}`);
+      // A compile that the end of the server cut short is no fault of the workbench.
+      if (!retired && !this.disposed) this.log.error(`${k}@${folder.revision}: ${error}`);
       // A tree booted before the throw serves nobody: nothing holds it, so it is let go here
       // rather than left behind. The previous instance keeps answering — it was never
       // disposed, because that only happens once the new one is in place.

@@ -98,6 +98,7 @@ import type {
   WorkbenchVersion,
 } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
+import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -840,6 +841,43 @@ describe("the App Center", { timeout: 30_000 }, () => {
       expect(await ids()).not.toContain(`${AGENT}/${id}`);
     },
   );
+
+  it("has the compiler ready for a viewer who may open an app next, and for nobody else", async () => {
+    const asked = vi.spyOn(WorkbenchService.prototype, "expectOpening");
+    try {
+      const list = `/api/projects/${PROJECT}/app-center`;
+      const opened = await owner.get(`${list}?opening`);
+      const { shortcuts } = (await opened.json()) as AppCenterResponse;
+      expect(asked.mock.calls).toEqual([[PROJECT, shortcuts]]);
+      expect(await shortcutsOf(owner)).toEqual(shortcuts);
+      await owner.get(`${list}/hidden`);
+      expect((await stranger.get(`${list}?opening`)).status).toBe(404);
+      expect(asked).toHaveBeenCalledTimes(1);
+
+      const service = asked.mock.contexts[0] as unknown as Pick<
+        WorkbenchService,
+        "expectOpening"
+      > & {
+        builds: { warm(apps: { agentDir: string; id: string }[]): Promise<void> };
+      };
+      const warm = vi.spyOn(service.builds, "warm");
+      const apps = shortcuts.filter((app) => app.agentId === RECEIPTS);
+      // One nothing here ever loads, so a second try of this case finds it as the first did.
+      const fresh = { ...apps[0]!, workbenchId: "never-loaded" };
+      service.expectOpening(PROJECT, [fresh]);
+      const folder = path.dirname(agentStateDir(t.root, PROJECT, RECEIPTS));
+      expect(warm.mock.calls).toEqual([
+        [[expect.objectContaining({ agentDir: folder, id: "never-loaded" })]],
+      ]);
+      // Loaded once in this server, if only to fail: what opening one takes is known.
+      await owner.get(`/api/projects/${PROJECT}/agents/${RECEIPTS}/workbenches`);
+      service.expectOpening(PROJECT, [fresh, ...apps]);
+      expect(warm).toHaveBeenCalledTimes(1);
+      warm.mockRestore();
+    } finally {
+      asked.mockRestore();
+    }
+  });
 
   it("refuses the list to a user outside the Project", async () => {
     expect((await stranger.get(`/api/projects/${PROJECT}/app-center`)).status).toBe(404);
