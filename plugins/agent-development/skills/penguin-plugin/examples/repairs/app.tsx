@@ -165,7 +165,8 @@ function App() {
   const [show, setShow] = useState<"all" | Stage>("all");
   const [query, setQuery] = useState("");
   const [checked, setChecked] = useState<string[]>(["胶干透了", "Glue holds"]);
-  const now = all.find((r) => r.stage === "bench" && r.days <= 0);
+  // The first on the bench has the tag; when it is done, the next one takes it.
+  const now = all.find((r) => r.stage === "bench");
   const step = (r: Repair) =>
     setAll((was) =>
       r.stage === "ready"
@@ -192,7 +193,9 @@ function App() {
               <span className="size-5 self-center rounded-full bg-background max-md:hidden" />
               <div>
                 <p className="font-medium">
-                  {t.today} · {now.due.split(" ")[1]}
+                  {now.days > 0
+                    ? `${now.due} · ${t.left(now.days)}`
+                    : `${t.today} · ${now.due.split(" ")[1]}`}
                 </p>
                 <h1 className="text-4xl md:mt-1">{now.what}</h1>
                 <p className="mt-1 text-lg tabular-nums">
@@ -221,7 +224,14 @@ function App() {
                 ))}
               </div>
               <div className="flex gap-2 md:mt-2">
-                <Button size="lg" className="flex-1" onClick={() => step(now)}>
+                <Button
+                  size="lg"
+                  className="flex-1"
+                  onClick={() => {
+                    step(now);
+                    setChecked([]);
+                  }}
+                >
                   <CheckIcon />
                   {t.next.bench}
                 </Button>

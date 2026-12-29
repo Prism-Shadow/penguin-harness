@@ -1,5 +1,5 @@
 // What the electricity meter says: the month against the last one, day by day, what draws it, and the day's reading to enter.
-import { useState } from "react";
+import { memo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowDownRightIcon, ArrowUpRightIcon } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, XAxis, YAxis } from "recharts";
@@ -78,18 +78,84 @@ const DRAWS: { name: Record<KitLocale, string>; used: number; was: number; color
   { name: { en: "Everything else", zh: "其他" }, used: 31, was: 38, color: "violet" },
 ];
 
-function App() {
+const YESTERDAY = 48210;
+const long = (d: Date, locale: string) =>
+  d.toLocaleDateString(locale, { month: "short", day: "numeric", weekday: "short" });
+
+/** The chart alone: it isn't drawn again with every digit of the reading. */
+const DayByDay = memo(function DayByDay() {
   const locale = useKitLocale();
   const t = TEXT[locale];
   const [span, setSpan] = useState<"14" | "28">("28");
-  const [now, setNow] = useState<number | null>(48216.5);
   const shown = DAYS.slice(-Number(span));
   const mean = shown.reduce((sum, d) => sum + d.used, 0) / shown.length;
   const top = Math.max(...shown.map((d) => d.used));
   const day = (d: Date) => d.toLocaleDateString(locale, { month: "numeric", day: "numeric" });
-  const long = (d: Date) =>
-    d.toLocaleDateString(locale, { month: "short", day: "numeric", weekday: "short" });
-  let total = 48210;
+
+  return (
+    <div className="border-t p-5">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="font-medium">{t.by}</h2>
+        <Segmented
+          size="sm"
+          value={span}
+          onValueChange={(v) => setSpan(v as typeof span)}
+          aria-label={t.by}
+        >
+          <SegmentedItem value="14">{t.days[14]}</SegmentedItem>
+          <SegmentedItem value="28">{t.days[28]}</SegmentedItem>
+        </Segmented>
+      </div>
+      <ChartContainer
+        config={{ used: { label: t.unit, color: "#e8a33d" } }}
+        className="h-52 w-full"
+      >
+        <BarChart data={shown} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
+          <CartesianGrid vertical={false} />
+          <XAxis
+            dataKey="day"
+            tickFormatter={day}
+            tickLine={false}
+            axisLine={false}
+            minTickGap={28}
+          />
+          <YAxis width={28} tickLine={false} axisLine={false} tickCount={4} />
+          <ChartTooltip
+            content={
+              <ChartTooltipContent labelFormatter={(_, p) => long(p[0]!.payload.day, locale)} />
+            }
+          />
+          <Bar dataKey="used" radius={4} isAnimationActive={false}>
+            {shown.map((d) => (
+              <Cell key={+d.day} fill={d.used === top ? "#d9632b" : "#f0bd6a"} />
+            ))}
+          </Bar>
+          <ReferenceLine y={mean} stroke="var(--foreground)" strokeDasharray="3 4" />
+        </BarChart>
+      </ChartContainer>
+      <p className="mt-2 flex flex-wrap gap-x-5 text-sm text-muted-foreground">
+        <span>
+          - - {t.mean} {mean.toFixed(1)} {t.unit}
+        </span>
+        <span>
+          <span className="font-medium text-[#b84a18] dark:text-[#f08a58]">
+            {t.most} {top}
+          </span>{" "}
+          · {t.sat}
+        </span>
+      </p>
+    </div>
+  );
+});
+
+function App() {
+  const locale = useKitLocale();
+  const t = TEXT[locale];
+  const [now, setNow] = useState<number | null>(48216.5);
+  const [saved, setSaved] = useState(48216.5);
+  // The month's figures hold the day's use as far as it is saved.
+  const more = saved - 48216.5;
+  let total = YESTERDAY;
   const last = [...DAYS]
     .reverse()
     .slice(1, 6)
@@ -101,7 +167,7 @@ function App() {
 
   return (
     <>
-      <AppTitleRow title={t.name} status={long(DAYS.at(-1)!.day)} />
+      <AppTitleRow title={t.name} status={long(DAYS.at(-1)!.day, locale)} />
       <PageFrame>
         <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
           <Card flush className="gap-0">
@@ -109,7 +175,7 @@ function App() {
               <div>
                 <p className="text-sm text-muted-foreground">{t.month}</p>
                 <p className="text-4xl font-semibold tabular-nums">
-                  199
+                  {Math.round(199 + more)}
                   <span className="ms-1.5 text-lg font-normal text-muted-foreground">{t.unit}</span>
                 </p>
                 <p className="mt-1 flex items-center gap-1 text-sm font-medium text-[#0f7a55] dark:text-[#5bd0a3]">
@@ -120,7 +186,7 @@ function App() {
               <dl className="flex gap-8 text-end tabular-nums">
                 <div>
                   <dt className="text-sm text-muted-foreground">{t.cost}</dt>
-                  <dd className="text-lg font-medium">¥111.40</dd>
+                  <dd className="text-lg font-medium">¥{(111.4 + more * 0.56).toFixed(2)}</dd>
                 </div>
                 <div>
                   <dt className="text-sm text-muted-foreground">{t.left}</dt>
@@ -128,58 +194,7 @@ function App() {
                 </div>
               </dl>
             </div>
-            <div className="border-t p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="font-medium">{t.by}</h2>
-                <Segmented
-                  size="sm"
-                  value={span}
-                  onValueChange={(v) => setSpan(v as typeof span)}
-                  aria-label={t.by}
-                >
-                  <SegmentedItem value="14">{t.days[14]}</SegmentedItem>
-                  <SegmentedItem value="28">{t.days[28]}</SegmentedItem>
-                </Segmented>
-              </div>
-              <ChartContainer
-                config={{ used: { label: t.unit, color: "#e8a33d" } }}
-                className="h-52 w-full"
-              >
-                <BarChart data={shown} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
-                  <CartesianGrid vertical={false} />
-                  <XAxis
-                    dataKey="day"
-                    tickFormatter={day}
-                    tickLine={false}
-                    axisLine={false}
-                    minTickGap={28}
-                  />
-                  <YAxis width={28} tickLine={false} axisLine={false} tickCount={4} />
-                  <ChartTooltip
-                    content={
-                      <ChartTooltipContent labelFormatter={(_, p) => long(p[0]!.payload.day)} />
-                    }
-                  />
-                  <Bar dataKey="used" radius={4} isAnimationActive={false}>
-                    {shown.map((d) => (
-                      <Cell key={+d.day} fill={d.used === top ? "#d9632b" : "#f0bd6a"} />
-                    ))}
-                  </Bar>
-                  <ReferenceLine y={mean} stroke="var(--foreground)" strokeDasharray="3 4" />
-                </BarChart>
-              </ChartContainer>
-              <p className="mt-2 flex flex-wrap gap-x-5 text-sm text-muted-foreground">
-                <span>
-                  - - {t.mean} {mean.toFixed(1)} {t.unit}
-                </span>
-                <span>
-                  <span className="font-medium text-[#b84a18] dark:text-[#f08a58]">
-                    {t.most} {top}
-                  </span>{" "}
-                  · {t.sat}
-                </span>
-              </p>
-            </div>
+            <DayByDay />
             <div className="border-t p-5">
               <h2 className="mb-3 font-medium">{t.what}</h2>
               <ul className="flex flex-col gap-3">
@@ -223,15 +238,15 @@ function App() {
                 <NumberInput
                   value={now}
                   onValueChange={setNow}
-                  min={48210}
+                  min={YESTERDAY}
                   step={0.1}
                   aria-label={t.read}
                 />
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm text-muted-foreground">
-                    {now ? t.used(Math.round((now - 48210) * 10) / 10) : ""}
+                    {now ? t.used(Math.round((now - YESTERDAY) * 10) / 10) : ""}
                   </span>
-                  <Button>{t.save}</Button>
+                  <Button onClick={() => now && setSaved(now)}>{t.save}</Button>
                 </div>
               </CardContent>
             </Card>
@@ -243,7 +258,7 @@ function App() {
                     key={+d.day}
                     className="flex items-baseline justify-between px-4 py-2.5 tabular-nums"
                   >
-                    <span>{long(d.day)}</span>
+                    <span>{long(d.day, locale)}</span>
                     <span>
                       <span className="me-3 text-sm text-muted-foreground">+{d.used}</span>
                       {d.at.toFixed(1)}
