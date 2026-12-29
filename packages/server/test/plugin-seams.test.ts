@@ -319,7 +319,7 @@ describe("a contributed WebSocket endpoint", () => {
   let port: number;
   beforeAll(async () => {
     port = await listen({
-      current: async () => t.boot.tree.api<UpgradeSurface>("ApiModule", "Http"),
+      current: async () => t.boot.tree.api<UpgradeSurface>("HttpCoreModule", "Http"),
       reserved: isRuntimeUpgradePath,
       fallback: (request, socket) => {
         fellBack.push(new URL(request.url ?? "/", "http://localhost").pathname);
