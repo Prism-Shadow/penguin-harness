@@ -81,7 +81,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - Warning（橙色，色相 52）和品牌金（色相 82）不得以相同尺寸并排出现。
 
 ## 字体排印
-<!-- en: "Typography" sha256:5a792f499014 -->
+<!-- en: "Typography" sha256:8f307f1108c3 -->
 
 | 角色 | 字体 | 字号 / 行高 | 字重 |
 |---|---|---|---|
@@ -99,6 +99,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 
 - 「紧凑 UI」这一行是目标，还不是现状：菜单项、select 和 combobox 的选项、表格单元格目前按 14 / 20 渲染（`sm` 控件已经是 13px）。紧凑行改成 13px，还是把表格改成 14px，尚未决定（d1 评审的 D9，等负责人裁定）；裁定之前，14 / 20 的紧凑行不算缺陷。
 - 界面文字里的命令、路径或规则（工具标题、提示、状态行）用代码字体：Run `npm test`，而不是 Run npm test。工具行里只有目标（路径、命令或查询）用代码字体；工具名是一个词，保持界面字体。
+- 站点的首页可以有一次超出展示字号，只用于唯一的那句标题：最大 72px，分成两短行（2026-12-29）。应用里从不这样做。
 - 字体为 Geist 与 Geist Mono，即 ui.shadcn.com 使用的组合，这样套件读起来就像它所替代的 shadcn/ui。页面标题靠字重、字号和字距区分，与 shadcn/ui 一致：semibold，20px 及以上用 `tracking-tight`（48px 的展示标题行用 `tracking-tighter`）。组件标题（卡片、对话框、Sheet、空状态、警示框）用 medium（500），而不是 semibold，与 shadcn/ui 一致。正文从不调整字距。
 - 中文回退到平台 UI 字体（PingFang SC、HarmonyOS Sans、MiSans、Microsoft YaHei UI）。中文与拉丁字母、数字之间手动输入一个半角空格（见术语表）；`text-autospace` 只补运行时传入、没带空格的文字。在中文页面上，省略号、破折号和弯引号也取自该字体（一个在 `:lang(zh)` 下排在字体栈最前面的 `unicode-range` 别名）：Geist 会把「……」画成六个小小的拉丁句点。在 `:lang(zh)` 下，`--tracking-tight`/`--tracking-tighter` 的值为 0，因此带字距的标题类永远不会挤压中文；中文页面里标记了 `lang="en"` 的元素会重新用上拉丁字体栈和拉丁字距。
 - 字体只在一处设置：`--font-sans-latin` 存放拉丁字体栈（CJK 字体排在其后），`--font-sans` 在英文页面上就是这个栈，在中文页面上是 `"PK CJK Punctuation", var(--font-sans-latin)`，`--font-mono` 是代码字体。应用要更换字体就覆盖 `--font-sans-latin`，它会同时作用于两种语言；只覆盖 `--font-sans` 影响不到中文页面（`:root:lang(zh)` 的优先级高于 `:root`）。
