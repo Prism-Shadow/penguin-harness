@@ -216,6 +216,7 @@ import type {
   SessionsArchiveRequest,
   SessionsArchiveResponse,
   SessionsBatchRequest,
+  SentMessageResponse,
   SessionsBatchResponse,
   SessionTracesResponse,
   SkillArchiveInstallRequest,
@@ -1520,7 +1521,11 @@ export type MessagesPageQuery =
  * scroll-up backfill — see stream-controller): the response then carries
  * `MessagesResponse.page`. Omitted = the legacy full read (the resync fallback path).
  */
-export const getMessages = (sessionId: string, page?: MessagesPageQuery) => {
+export const getMessages = (
+  sessionId: string,
+  page?: MessagesPageQuery,
+  machineId?: string | null,
+) => {
   const qs =
     page === undefined
       ? ""
@@ -1529,6 +1534,7 @@ export const getMessages = (sessionId: string, page?: MessagesPageQuery) => {
         : `?before=${encodeURIComponent(page.cursor)}&limit=${page.limit}`;
   return apiFetchWithMeta<MessagesResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/messages${qs}`,
+    machineId === undefined ? {} : { server: machineId },
   ).then(({ data, serverNowMs }) => ({ ...data, serverNowMs }));
 };
 
@@ -1539,6 +1545,13 @@ export const postTask = (sessionId: string, body: TaskCreateRequest) =>
     method: "POST",
     body,
   });
+
+/** Whether a message whose answer never came was taken, by the key it was sent under (TaskCreateRequest.messageKey). */
+export const getSentMessage = (sessionId: string, messageKey: string, machineId?: string | null) =>
+  apiFetch<SentMessageResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/sent/${encodeURIComponent(messageKey)}`,
+    machineId === undefined ? {} : { server: machineId },
+  );
 
 export const getGoal = (sessionId: string) =>
   apiFetch<GoalResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/goal`);

@@ -74,6 +74,7 @@ import type {
   ProxyProbeTargetsResponse,
   RestartResponse,
   RetryNowResponse,
+  SentMessageResponse,
   ServerSettingsResponse,
   SessionBatchResult,
   SessionCategory,
@@ -1687,6 +1688,11 @@ router
           }
         : {}),
     };
+  })
+  // The demo answers every message at once, so none is ever asked after: it has kept no keys.
+  .get("/api/sessions/:sessionId/sent/:messageKey", ({ store, params }): SentMessageResponse => {
+    if (!store.session(params.sessionId!)) notFound("Session");
+    return { keptMs: 0 };
   })
   .post("/api/sessions/:sessionId/tasks", ({ store, params, body }): unknown => {
     const sessionId = params.sessionId!;
