@@ -534,7 +534,11 @@ const DrawnItem = memo(
       case "assistant_text":
         // With no footer: the turn's stats line has its time, and copies all of the turn's text.
         return (
-          <ReplyMarkdown text={item.text} streaming={item.streaming}>
+          <ReplyMarkdown
+            text={item.text}
+            streaming={item.streaming}
+            persistKey={`reveal-${item.id}`}
+          >
             {/* A subagent's conversation has no turn's stats line, which has this card in the main one. */}
             {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.files && (
               <MessageFilesCard

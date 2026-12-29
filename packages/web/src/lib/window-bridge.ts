@@ -23,6 +23,10 @@ export interface WindowBridge {
   close(): void;
   /** The app's light/dark choice, which the window's own appearance takes. */
   setAppearance?(mode: "light" | "dark" | "system"): void;
+  /** Whether a screen reader or the like is reading the app. */
+  hasAssistiveTechnology?(): boolean;
+  /** Calls `listener` each time one starts or stops. */
+  onAssistiveTechnologyChange?(listener: (inUse: boolean) => void): () => void;
 }
 
 /** The bridge, when the page runs in the desktop shell's main window; null anywhere else. */
@@ -41,6 +45,15 @@ export function useWindowMaximized(bridge: WindowBridge): boolean {
     [bridge],
   );
   return useSyncExternalStore(subscribe, () => bridge.isMaximized());
+}
+
+/** Whether assistive technology is known to read the app: never in a browser, which does not say. */
+export function useAssistiveTechnology(): boolean {
+  return useSyncExternalStore(
+    (onChange) => windowBridge()?.onAssistiveTechnologyChange?.(onChange) ?? (() => undefined),
+    () => windowBridge()?.hasAssistiveTechnology?.() === true,
+    () => false,
+  );
 }
 
 /** The part of the Navigation API the band reads. */

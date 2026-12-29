@@ -10,6 +10,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -40,7 +41,7 @@ import type { A2uiActions, ChatItem, ComposerReference } from "@prismshadow/peng
 
 import type { HistoryTransfer } from "./use-session-stream";
 import { MessageItem } from "./message-item";
-import { TranscriptPaintedContext } from "./reply-markdown";
+import { TranscriptFollowingContext, TranscriptPaintedContext } from "./reply-markdown";
 import { ReplyTableRule } from "./reply-table-box";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
@@ -51,7 +52,7 @@ import { AnswerRoom, WaitingRow, awaitedAnswer } from "./waiting-row";
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
-import { createStreamFollow, followToBottom, stickToBottom } from "./stream-follow";
+import { createStreamFollow, followToBottom, metricsOf, stickToBottom } from "./stream-follow";
 import { useOwnSend } from "./own-send";
 import type { StreamFollow } from "./stream-follow";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
@@ -333,6 +334,17 @@ export function MessageStream({
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
   const follow = (followRef.current ??= createStreamFollow());
+  /** What a reply that is drawn in part asks of the transcript around it. */
+  const following = useMemo(
+    () => ({
+      isFollowing: () => follow.snaps && !returningRef.current,
+      isHeld: () => follow.held,
+      placed: () => {
+        if (scrollRef.current) follow.placed(metricsOf(scrollRef.current));
+      },
+    }),
+    [follow],
+  );
   // Back-to-bottom button visibility (React state — the follow object mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
@@ -726,9 +738,11 @@ export function MessageStream({
                 <FindRevealContext.Provider value={revealedForFind}>
                   <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                     <TranscriptPaintedContext.Provider value={painted}>
-                      <ReplyTableRule>
-                        <MessageItems items={items} ctx={ctx} />
-                      </ReplyTableRule>
+                      <TranscriptFollowingContext.Provider value={following}>
+                        <ReplyTableRule>
+                          <MessageItems items={items} ctx={ctx} />
+                        </ReplyTableRule>
+                      </TranscriptFollowingContext.Provider>
                     </TranscriptPaintedContext.Provider>
                     <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
                     {awaited !== null && (
