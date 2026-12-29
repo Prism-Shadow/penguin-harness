@@ -148,6 +148,17 @@ export const zh = {
     search: "搜索",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
     resizeSidebar: "调整侧栏宽度",
+    /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
+    docs: "使用文档",
+    help: "帮助",
+    roleMember: "成员",
+    shortcuts: "键盘快捷键",
+    releaseNotes: "更新日志",
+    archivedChats: "已归档对话",
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
+    account: "账户",
+    /** The same button where it opens no menu, as in the desktop app: where a press leads. */
+    accountSettings: "账户设置",
     /** The desktop window's title band: back and forward through the pages visited. */
     back: "后退",
     forward: "前进",

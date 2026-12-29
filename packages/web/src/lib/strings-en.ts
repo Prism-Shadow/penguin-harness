@@ -130,6 +130,16 @@ export const en: Strings = {
     /** The column's Search row: opens the search palette. */
     search: "Search",
     resizeSidebar: "Resize sidebar",
+    /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
+    docs: "Documentation",
+    help: "Help",
+    roleMember: "Member",
+    shortcuts: "Keyboard shortcuts",
+    releaseNotes: "Release notes",
+    archivedChats: "Archived chats",
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
+    account: "Account",
+    accountSettings: "Account settings",
     back: "Back",
     forward: "Forward",
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */

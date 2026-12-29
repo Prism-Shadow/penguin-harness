@@ -5,7 +5,7 @@
  * sidebar on the kit brings both, and this file goes.
  */
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { SidebarProvider } from "@prismshadow/penguin-kit";
+import { SidebarProvider, cn } from "@prismshadow/penguin-kit";
 
 export function SidebarListBeside({ children }: { children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
@@ -21,6 +21,29 @@ export function SidebarListBeside({ children }: { children: ReactNode }) {
       keyboardShortcut={false}
       // `--sidebar-row`: a row's height, which the kit's own box to scroll in would name.
       className="style-penguin block min-h-0 min-w-0 flex-1 bg-transparent text-sidebar-foreground [--sidebar-row:--spacing(6.5)] pointer-coarse:[--sidebar-row:--spacing(10)]"
+    >
+      {children}
+    </SidebarProvider>
+  );
+}
+
+/** Any other part of the sidebar on the kit, in a slot of penguin-ui's column. */
+export function SidebarPartBeside({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <SidebarProvider
+      open
+      keyboardShortcut={false}
+      className={cn(
+        "style-penguin block min-h-0 min-w-0 flex-1 bg-transparent text-sidebar-foreground",
+        "[--sidebar-row:--spacing(6.5)] pointer-coarse:[--sidebar-row:--spacing(10)]",
+        className,
+      )}
     >
       {children}
     </SidebarProvider>

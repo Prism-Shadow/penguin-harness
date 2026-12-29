@@ -1,20 +1,13 @@
 import { Fragment } from "react";
-import { marksFor } from "../../lib/sidebar-modes";
-import {
-  NavRow,
-  SidebarAccountButton,
-  SidebarNavEntry,
-  UpdateDot,
-  UserAvatar,
-} from "@prismshadow/penguin-ui";
+import { NavRow, SidebarNavEntry, UpdateDot } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 
 import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { glyphOf } from "../../lib/nav-icons";
 import { pageTitle } from "../index";
-import { UserMenu } from "./user-menu";
-import { SidebarUpdate } from "./update-button";
+import { SidebarPartBeside } from "../../kit-beside/sidebar-list";
+import { SidebarAccountFooter } from "./account-footer";
 import { isCurrentPath, renderRouterLink } from "./router-link";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
@@ -163,41 +156,13 @@ export function createMainSidebarNavigation(
   };
 
   /**
-   * The account row at the column's foot: the trigger for the account menu both this sidebar and
-   * the collapsed rail open (user-menu.tsx), and at its right the update button, shown only while
-   * the software update has something to do or something moving. The button is the update's one
-   * prompt: the avatar carries no dot for it.
+   * The column's foot (account-footer.tsx): the account's row. A note a plugin contributed for
+   * the account is named on it (hint and accessible name).
    */
   const accountRow = (
-    <UserMenu
-      menuClass="bottom-full left-0 right-0 mb-1 origin-bottom"
-      trigger={({ open, toggle }) => (
-        <SidebarAccountButton
-          expanded={open}
-          onClick={toggle}
-          // A note contributed for the account (a plugin's) names itself on the trigger: hover
-          // tooltip + accessible name.
-          {...((notes.get("account") ?? null) !== null
-            ? {
-                hint: notes.get("account") ?? undefined,
-                label: `${user?.displayName ?? user?.userId ?? ""} · ${notes.get("account") ?? null}`,
-              }
-            : {})}
-          avatar={<UserAvatar {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})} />}
-          name={user?.displayName ?? user?.userId}
-          trailing={
-            <>
-              {marksFor(slotBadges, "account").map(({ id, Mark }) => (
-                <Mark key={id} />
-              ))}
-            </>
-          }
-          {...(user?.isAdmin ? { role: S.auth.admin } : {})}
-          // Its own control beside the trigger; an open account menu closes as the dialog opens.
-          aside={<SidebarUpdate beforeOpen={() => open && toggle()} />}
-        />
-      )}
-    />
+    <SidebarPartBeside className="-m-2">
+      <SidebarAccountFooter note={notes.get("account") ?? null} badges={slotBadges} />
+    </SidebarPartBeside>
   );
   return {
     ...scope,

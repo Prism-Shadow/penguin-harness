@@ -28,7 +28,7 @@ import { useConversationId } from "../../lib/session-app-dock";
 import { useCompany } from "../../lib/company-context";
 
 import { parseOrgKey } from "../../lib/company-nav";
-import { UserMenu } from "./user-menu";
+import { UserMenu } from "./rail-menu";
 import { RailUpdate } from "./update-button";
 import { isCurrentPath, renderRouterLink } from "./router-link";
 import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";

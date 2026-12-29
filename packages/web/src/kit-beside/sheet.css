@@ -120,6 +120,7 @@
 @source "../lib/{workbench-actions,deletion-leftovers}.tsx";
 @source "../web-app/{page-strip,project-config-notice,host-command-notice}.tsx";
 @source "../web-app/palette";
+@source "../web-app/sidebar";
 @source "../web-app/server-away-notice.tsx";
 @source "../web-app/window-chrome.tsx";
 @source "../lib/report";

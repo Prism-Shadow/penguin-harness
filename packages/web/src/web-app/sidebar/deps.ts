@@ -20,6 +20,12 @@ export interface SidebarDeps {
   drafts: ChatDrafts;
 }
 
+/** What the button to the archived chats says while `waiting` of them wait for the person. */
+export const archivedLabel = (waiting: number): string =>
+  waiting === 0
+    ? S.nav.archivedChats
+    : `${S.nav.archivedChats}: ${S.chat.start.waitingCount(waiting)}`;
+
 export const sidebarDeps = createDeps<SidebarDeps>();
 
 /** The column's state for the layout around it (a hook over the deps' hooks). */

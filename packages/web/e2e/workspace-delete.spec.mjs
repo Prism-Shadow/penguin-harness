@@ -115,10 +115,8 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
   await expect(sidebar.getByText("Beta 01")).toBeVisible();
 
   // Settings › 已归档对话 lists the eleven under their Workspace.
-  await sidebar.getByRole("button", { name: new RegExp(U), expanded: false }).click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\//);
-  await page.goto(`${BASE}/settings/storage/archived`);
+  await sidebar.getByRole("button", { name: "已归档对话", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/[a-z]+\/archived/);
   const settings = page.locator("[data-settings-page]");
   const archivedGroup = settings.locator("section").filter({ hasText: "wsdel-alpha" });
   await expect(archivedGroup.getByText("11 条对话")).toBeVisible();
