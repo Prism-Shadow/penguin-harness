@@ -7,8 +7,9 @@
 // Covers: pairing through the options page (token in the subprotocol, never in a URL); the
 // pages and the toolbar title in Chrome's language (Chinese here) until the user picks another,
 // which turns both over at once, and the manifest's messages from _locales; the pages following
-// the device's dark setting until the user picks a theme; the switches' focus ring, drawn for the
-// keyboard and never left by a click; the hello handshake and pings; open-tab into the "Penguin" group; a scan-like Runtime.evaluate;
+// the device's dark setting until the user picks a theme; the theme switch's focus ring, for the
+// keyboard alone; the hello handshake and pings; open-tab into the "Penguin" group; a scan-like
+// Runtime.evaluate;
 // a trusted click and typing through Input.*; a relayed CDP event; a screenshot; a page the tab
 // opens joining the group; refusals (a cookie method, a tab the server does not drive); all of it
 // with no site access, which installing does not grant; a cookie import, whose first Allow on the
@@ -137,7 +138,7 @@ try {
   await options.fill("#code", stub.mintCode());
   await options.click("#connect");
   const row = await options
-    .waitForSelector('li[data-status="connected"]', { timeout: 15_000 })
+    .waitForSelector('[data-origin][data-status="connected"]', { timeout: 15_000 })
     .catch(() => null);
   check("the pair page shows the server connected", row !== null);
   if (process.env.E2E_SCREENSHOT && process.env.DISPLAY) {
@@ -176,7 +177,11 @@ try {
     return inChromes(title) && { title };
   });
   check("so does the toolbar title", chromesTitle !== undefined, chromesTitle?.title);
-  await options.selectOption("#language", "en");
+  const pickLanguage = async (name) => {
+    await options.click("#language");
+    await options.getByRole("option", { name }).click();
+  };
+  await pickLanguage("English");
   const english = await eventually(async () => {
     const intro = (await options.textContent("#intro")) ?? "";
     const title = await toolbarTitle();
@@ -188,7 +193,7 @@ try {
       (await worker.evaluate(() => chrome.storage.local.get("uiLanguage"))).uiLanguage === "en",
     english?.title,
   );
-  await options.selectOption("#language", "system");
+  await pickLanguage("System");
   const again = await eventually(async () => {
     const intro = (await options.textContent("#intro")) ?? "";
     return inChromes(intro) && inChromes(await toolbarTitle());
@@ -196,47 +201,51 @@ try {
   check("picking System returns both to Chrome's language", again === true);
 
   // --- the pages' theme ------------------------------------------------------------------------
-  const DARK = "rgb(20, 20, 20)";
-  const LIGHT = "rgb(255, 255, 255)";
-  const background = () => options.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  const becomes = (colour) => eventually(async () => (await background()) === colour);
+  const DARK = true;
+  const LIGHT = false;
+  // A dark page's ground is darker than its ink.
+  const dark = () =>
+    options.evaluate(() => {
+      const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const light = (colour) => {
+        probe.fillStyle = colour;
+        probe.fillRect(0, 0, 1, 1);
+        return probe.getImageData(0, 0, 1, 1).data[1];
+      };
+      const { backgroundColor, color } = getComputedStyle(document.body);
+      return light(backgroundColor) < light(color);
+    });
+  const becomes = (wanted) => eventually(async () => (await dark()) === wanted);
+  const pickTheme = (nth) => options.getByRole("radio").nth(nth).click();
   await options.emulateMedia({ colorScheme: "dark" });
   check("with no theme picked the options page turns dark with the device", await becomes(DARK));
-  await options.click("#theme");
+  await pickTheme(0);
   check(
     "picking Light holds it light on a dark device",
     (await becomes(LIGHT)) === true &&
       (await worker.evaluate(() => chrome.storage.local.get("uiTheme"))).uiTheme === "light",
   );
-  await options.click("#theme");
+  await pickTheme(1);
   await options.emulateMedia({ colorScheme: "light" });
   check("picking Dark holds it dark on a light device", await becomes(DARK));
-  await options.click("#theme");
+  await pickTheme(2);
   check("picking System follows the device again", await becomes(LIGHT));
 
-  // --- focus rings: a click leaves none, the keyboard draws one ---------------------------------
-  const ring = (selector) =>
-    options.evaluate((s) => getComputedStyle(document.querySelector(s)).outlineStyle, selector);
-  await options.click("#language");
-  await options.keyboard.press("Escape");
-  const clicked = { language: await ring(".pref") };
-  // Three steps go round to System again.
-  for (let i = 0; i < 3; i++) await options.click("#theme");
-  clicked.theme = await ring("#theme");
+  // --- the focus ring: a click leaves none, the keyboard draws one -------------------------------
+  const ring = () =>
+    options.evaluate(() => {
+      const { outlineStyle, boxShadow } = getComputedStyle(document.activeElement);
+      return outlineStyle !== "none" || /[1-9]\d*px inset/.test(boxShadow);
+    });
+  const clicked = await ring();
+  await options.keyboard.press("ArrowLeft");
+  const keyed = await ring();
   check(
-    "a click on the language or theme switch leaves no focus ring",
-    clicked.language === "none" && clicked.theme === "none",
-    JSON.stringify(clicked),
+    "the theme switch shows its focus ring to the keyboard alone",
+    !clicked && keyed,
+    JSON.stringify({ clicked, keyed }),
   );
-  await options.keyboard.press("Shift+Tab");
-  const keyed = { language: await ring(".pref") };
-  await options.keyboard.press("Tab");
-  keyed.theme = await ring("#theme");
-  check(
-    "focus by keyboard draws the ring on both",
-    keyed.language === "solid" && keyed.theme === "solid",
-    JSON.stringify(keyed),
-  );
+  await options.keyboard.press("ArrowRight");
 
   const pairRequest = stub.state.pairRequests[0];
   check(

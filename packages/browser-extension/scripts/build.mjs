@@ -73,17 +73,17 @@ const htmlFiles = ["pair.html", "popup.html", "consent.html"].map((name) => ({
 // The html files too: they carry the class that every rule of the kit starts from.
 const scripts = [...files, ...htmlFiles].map((file) => file.text).join("\n");
 const words = new Set(scripts.match(/[^\s"'`<>\\]+/g));
-writeFileSync(
-  path.join(dist, "pages", "pages.css"),
-  cutSheet(await compileAppSheet(words), {
-    lives: livesInScripts(words, scripts, {
-      lang: ["en", "zh-CN"],
-      "data-theme": ["modern"],
-      "data-theme-base": ["modern"],
-    }),
-    dark: "class",
+const sheet = cutSheet(await compileAppSheet(words), {
+  lives: livesInScripts(words, scripts, {
+    lang: ["en", "zh-CN"],
+    "data-theme": ["modern"],
+    "data-theme-base": ["modern"],
   }),
-);
+  dark: "class",
+});
+// Every page has a button. Without the kit's rules the pages still build, and open as bare text.
+if (!/\.pk-button\b/.test(sheet)) throw new Error("pages.css holds no rule for the kit's button");
+writeFileSync(path.join(dist, "pages", "pages.css"), sheet);
 
 const manifest = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8"));
 const numeric = /^\d+(\.\d+){0,3}/.exec(version)?.[0];
@@ -93,7 +93,6 @@ if (numeric !== version) manifest.version_name = version;
 writeFileSync(path.join(dist, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
 for (const { name, text } of htmlFiles) writeFileSync(path.join(dist, "pages", name), text);
-cpSync(path.join(root, "pages", "older.css"), path.join(dist, "pages", "older.css"));
 cpSync(path.join(root, "_locales"), path.join(dist, "_locales"), { recursive: true });
 
 cpSync(path.join(root, "icons", "penguin-logo.svg"), path.join(dist, "icons", "penguin-logo.svg"));

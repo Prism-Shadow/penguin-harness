@@ -28,9 +28,10 @@ let fake: FakeChrome;
 const en = stringsFor("en");
 const zh = stringsFor("zh");
 
-/** The user picks a language from the page's list. */
+/** The user picks a language from the settings page's list. */
 async function pick(page: FakePage, option: string): Promise<void> {
-  await page.choose(page.lang === "zh-CN" ? zh.languageLabel : en.languageLabel, option);
+  await page.press(page.lang === "zh-CN" ? zh.languageLabel : en.languageLabel);
+  await page.press(option);
 }
 
 beforeEach(() => {

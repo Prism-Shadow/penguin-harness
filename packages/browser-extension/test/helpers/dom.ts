@@ -27,8 +27,6 @@ export interface FakePage {
   press(name: string): Promise<void>;
   /** Types into the field with this label. */
   type(label: string, text: string): void;
-  /** Picks an entry of the list with this name. */
-  choose(list: string, option: string): Promise<void>;
   /** The device turns dark or light. */
   setSystemDark(dark: boolean): Promise<void>;
 }
@@ -90,7 +88,7 @@ export async function openPage(
     Object.defineProperty(window.navigator, key, { value });
   window.eval(scripts.get(name)!);
   // The first draw waits for the person's choices and for what the page shows.
-  const drawn = () => document.getElementById("root")?.childElementCount !== 0;
+  const drawn = () => document.getElementById("root")!.childElementCount > 0;
   for (let i = 0; i < 200 && !drawn(); i++) await settled();
   await settled();
 
@@ -121,16 +119,10 @@ export async function openPage(
       return document.documentElement.lang;
     },
     get dark() {
-      const { classList, dataset } = document.documentElement;
-      if (document.getElementById("root") !== null) return classList.contains("dark");
-      // The older pages' stylesheet follows the device until a theme is picked.
-      return dataset.theme === undefined ? system.matches : dataset.theme === "dark";
+      return document.documentElement.classList.contains("dark");
     },
     text() {
-      const body = document.body.cloneNode(true) as HTMLElement;
-      // The language list names each language in that language.
-      for (const list of body.querySelectorAll("select")) list.remove();
-      const said = [body.textContent ?? ""];
+      const said = [document.body.textContent ?? ""];
       for (const element of document.querySelectorAll("[placeholder], [aria-label]"))
         said.push(
           element.getAttribute("placeholder") ?? "",
@@ -153,19 +145,10 @@ export async function openPage(
       await settled();
     },
     type(label, text) {
-      const field = [...document.querySelectorAll("label")].find(
-        (each) => each.textContent?.trim() === label,
-      )?.control as HTMLInputElement | null | undefined;
-      if (!field) throw new Error(`${name} has no field labelled “${label}”`);
+      const of = [...document.querySelectorAll("label")].find((l) => l.textContent === label);
+      const field = document.getElementById(of?.htmlFor ?? "") as HTMLInputElement | null;
+      if (field === null) throw new Error(`${name} has no field labelled “${label}”`);
       field.value = text;
-    },
-    async choose(list, option) {
-      const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${list}"]`);
-      const entry = [...(select?.options ?? [])].find((each) => each.text === option);
-      if (entry === undefined) throw new Error(`${name} has no “${option}” in “${list}”`);
-      select!.value = entry.value;
-      select!.dispatchEvent(new window.Event("change"));
-      await settled();
     },
     async setSystemDark(next) {
       system.matches = next;

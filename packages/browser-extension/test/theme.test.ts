@@ -2,8 +2,8 @@
  * The pages' light and dark theme.
  *
  * - Given no theme picked, every page follows the device's light or dark setting, live.
- * - Given the settings page, each click on the theme switch steps Light, Dark, System; the theme is
- *   stored and drawn at once, and holds whatever the device does; System follows the device again.
+ * - Given the settings page, a theme picked there is stored and drawn at once, and holds whatever
+ *   the device does; System follows the device again.
  * - Given the popup open, a theme picked in another page reaches it at once, and leaves its
  *   language as it was.
  * - Given a theme picked earlier, a page opened afterwards opens in it.
@@ -38,16 +38,14 @@ describe("the pages' theme", () => {
   it("a pick on the settings page is stored, drawn at once, and holds against the device", async () => {
     const page = await openPage("pair", { dark: true });
 
-    const step = (from: string) => page.press(copy.choice(copy.themeLabel, from));
-
-    await step(copy.themeSystem);
+    await page.press(copy.themeLight);
     expect([page.dark, fake.local.data.uiTheme]).toEqual([false, "light"]);
 
-    await step(copy.themeLight);
+    await page.press(copy.themeDark);
     await page.setSystemDark(false);
     expect([page.dark, fake.local.data.uiTheme]).toEqual([true, "dark"]);
 
-    await step(copy.themeDark);
+    await page.press(copy.themeSystem);
     expect([page.dark, fake.local.data.uiTheme]).toEqual([false, "system"]);
   });
 
