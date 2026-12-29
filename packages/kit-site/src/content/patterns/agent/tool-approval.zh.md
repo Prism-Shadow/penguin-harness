@@ -89,6 +89,5 @@ Agent 要运行命令、改文件或抓取网页时，先问一句，除非已�
 - Claude Code，[Permissions](https://code.claude.com/docs/en/permissions)：先拒绝、再询问、后允许，第一条匹配的为准；`Bash(pnpm test *)` 这样的规则写法；规则保存在哪里。
 - Claude Code，[Permission modes](https://code.claude.com/docs/en/permission-modes)：改变哪些调用需要询问的模式。
 - Visual Studio Code，[Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools)：批准一次、本会话、本工作区或始终，以及重置批准。
-- Cursor，[Agent modes](https://docs.cursor.com/agent/modes)：运行模式和允许列表。该地址现在会跳转到 Cursor 的新文档。
 - AG-UI，[Events](https://docs.ag-ui.com/concepts/events)：工具调用事件，以及 `RUN_FINISHED` 的中断结果。
 - Shape of AI，[AI UX patterns](https://www.shapeof.ai/)：Agent 界面模式的合集。只链接和引用：其内容采用 CC BY-NC-SA 许可。
