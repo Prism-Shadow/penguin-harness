@@ -1,4 +1,10 @@
-import { ICONS } from "@prismshadow/penguin-ui";
+import {
+  BookOpenIcon,
+  CircleQuestionMarkIcon,
+  CodeIcon,
+  SearchIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { START_PAGE_SITE_URLS, type StartPageSiteId } from "../start-sites";
 
 /**
@@ -6,13 +12,13 @@ import { START_PAGE_SITE_URLS, type StartPageSiteId } from "../start-sites";
  * site is for — a search engine's lens, a code host's brackets, a Q&A site's question mark, an
  * encyclopedia's open book — never a letter of its name, which the tile already shows under it.
  */
-const GLYPHS: Record<StartPageSiteId, string> = {
-  google: ICONS.search,
-  bing: ICONS.search,
-  baidu: ICONS.search,
-  github: ICONS.angleBrackets,
-  stackoverflow: ICONS.helpCircle,
-  wikipedia: ICONS.bookOpen,
+const GLYPHS: Record<StartPageSiteId, LucideIcon> = {
+  google: SearchIcon,
+  bing: SearchIcon,
+  baidu: SearchIcon,
+  github: CodeIcon,
+  stackoverflow: CircleQuestionMarkIcon,
+  wikipedia: BookOpenIcon,
 };
 
 /** The start page's common sites, in the order the page shows them, each with its fallback glyph. */
