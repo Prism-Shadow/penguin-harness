@@ -43,6 +43,13 @@ const en = {
   closeItem: "Close {label}",
   // Between items read aloud; `nameSeparator` between names on screen.
   listSeparator: ", ",
+  nameSeparator: ", ",
+  modalityText: "Text",
+  modalityImage: "Images",
+  modalityVideo: "Video",
+  modalityAudio: "Audio",
+  modalityFile: "Files",
+  modalityEmbedding: "Embedding",
   usageBarSummary: "{label}: {parts}",
   // actions & forms build-out
   search: "Search",
@@ -166,6 +173,13 @@ const zh: KitStrings = {
   removeItem: "移除「{label}」",
   closeItem: "关闭「{label}」",
   listSeparator: "，",
+  nameSeparator: "、",
+  modalityText: "文字",
+  modalityImage: "图片",
+  modalityVideo: "视频",
+  modalityAudio: "音频",
+  modalityFile: "文件",
+  modalityEmbedding: "嵌入",
   usageBarSummary: "{label}：{parts}",
   // actions & forms build-out
   search: "搜索",
