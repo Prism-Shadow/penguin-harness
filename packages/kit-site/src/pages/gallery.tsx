@@ -167,7 +167,7 @@ export function GalleryIndex() {
             <ul className="grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
               {g.surfaces.map((s) => (
                 <li key={s.id}>
-                  <SurfaceCard surface={s} mode={mode} />
+                  <SurfaceCard surface={s} mode={mode} first={surfaceSequence.indexOf(s) < FIRST_CARDS} />
                 </li>
               ))}
             </ul>
@@ -178,7 +178,10 @@ export function GalleryIndex() {
   )
 }
 
-function SurfaceCard({ surface, mode }: { surface: Surface; mode: "light" | "dark" }) {
+/** The cards of the first screen, on the widest page. */
+const FIRST_CARDS = 6
+
+function SurfaceCard({ surface, mode, first }: { surface: Surface; mode: "light" | "dark"; first: boolean }) {
   const { lang } = usePrefs()
   const c = surfaceCopy[surface.id]
   return (
@@ -189,7 +192,8 @@ function SurfaceCard({ surface, mode }: { surface: Surface; mode: "light" | "dar
           alt=""
           width={VIEWS.phone.width}
           height={VIEWS.phone.height}
-          loading="lazy"
+          // All of them at once, about 1 MB, those of the first screen before the others: a jump to the end finds its pictures there.
+          fetchPriority={first ? "high" : "low"}
           decoding="async"
           className="block h-auto w-full"
           style={{ translate: `0 ${(-100 * subjects[surface.id]) / VIEWS.phone.height}%` }}
