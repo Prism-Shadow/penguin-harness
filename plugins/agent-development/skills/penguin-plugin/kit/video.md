@@ -40,41 +40,23 @@ Video
 VideoEmbed
 ```
 
-`VideoControls` without children holds every control in that order.
+`VideoControls` without children holds every control in that order. In a narrow video the time and the seek bar take a line above the buttons.
 
 ## A whole example
 
 ```tsx
-import {
-  Video,
-  VideoControls,
-  VideoFullscreenButton,
-  VideoMedia,
-  VideoMuteButton,
-  VideoPlayButton,
-  VideoSeek,
-  VideoSpeed,
-  VideoTime,
-} from "@prismshadow/penguin-kit"
+import { Video, VideoControls, VideoMedia } from "@prismshadow/penguin-kit"
 
 export function VideoDemo() {
   return (
-    <Video className="@container w-full max-w-xl">
+    <Video className="w-full max-w-xl">
       <VideoMedia
         src="/videos/sample.mp4"
         poster="/videos/sample-poster.jpg"
         preload="metadata"
         aria-label="Session replay"
       />
-      {/* In a narrow box the seek bar takes a line of its own, above the buttons. */}
-      <VideoControls className="@max-sm:flex-wrap">
-        <VideoPlayButton />
-        <VideoTime />
-        <VideoSeek className="@max-sm:order-first @max-sm:basis-full" />
-        <VideoMuteButton className="@max-sm:ms-auto" />
-        <VideoSpeed />
-        <VideoFullscreenButton />
-      </VideoControls>
+      <VideoControls />
     </Video>
   )
 }
