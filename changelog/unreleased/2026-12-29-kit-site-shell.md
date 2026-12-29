@@ -1,0 +1,9 @@
+# The kit's site stands in the app's own window
+
+- **Date:** 2026-12-29
+- **Type:** feature
+- **Scope:** `kit-site`
+
+[中文版](2026-12-29-kit-site-shell.zh.md)
+
+Every page of the component kit's site now has the app's sidebar, with all of the site's pages in it, in place of the bar across the top and a second list beside the docs. It folds to a column of icons, and on a phone it opens over the page. The home page is new: three scenes play in it (a test is repaired and pushed after an approval, six chats run at once, and an app that an Agent wrote opens and can be used), then a screen of costs whose chart, filters, limit and table act on each other. Going back returns to the place in the page you came from.
