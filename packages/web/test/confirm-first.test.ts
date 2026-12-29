@@ -5,8 +5,8 @@
  * the package's fake server.
  *
  * - On an Agent's API tab: turning the API off, opening it to keyless callers, and deleting a key.
- * - In Settings: giving one's own Chrome to one's Agents, and turning Chrome connections on for
- *   every user.
+ * - In Settings, today's and the next: giving one's own Chrome to one's Agents, and turning Chrome
+ *   connections on for every user.
  * - In the server's Settings: turning the Agent API, Chrome connections and company mode off for
  *   every user.
  *
@@ -37,7 +37,7 @@ import {
   topDialog,
 } from "./helpers/agent-app";
 import { STORED_SETTINGS, adminSettingsServer } from "./helpers/admin-settings";
-import { button, click, mount, switchNamed, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, menuItem, mount, switchNamed, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 
 const KEY: AgentApiKeyInfo = {
@@ -66,7 +66,7 @@ async function apiTab(): Promise<Writes> {
   await mountAgentApp(h(ApiTab, { projectId: PROJECT_ID, agentId: AGENT_ID, isOwner: true }), {
     at: `/agents/${AGENT_ID}?tab=api`,
   });
-  await waitFor(() => document.querySelector('button[role="switch"]') !== null);
+  await waitFor(() => document.querySelector('[role="switch"]') !== null);
   return () => server.writes();
 }
 
@@ -108,7 +108,11 @@ const ACTIONS: Action[] = [
   {
     name: "deleting one of an Agent's API keys",
     open: apiTab,
-    press: () => click(button(`${en.agent.apiDeleteKey} ${KEY.name}`)),
+    press: async () => {
+      // Delete is in the key's row menu.
+      await click(button(en.agent.actionsFor(KEY.name)));
+      await click(menuItem(en.agent.apiDeleteKey));
+    },
     confirm: en.common.delete,
     write: { method: "DELETE", path: `${AGENT_PATH}/api/keys/${KEY.keyId}` },
   },

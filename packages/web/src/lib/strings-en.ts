@@ -2878,25 +2878,25 @@ export const en: Strings = {
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
-      "External programs can talk to this agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
+      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Storage & backup › Archived chats.",
     apiOwnerOnly: "Only the Project owner can change these settings.",
     apiAdminOff:
       "An admin has turned the Agent API off for this server: every API request is refused, and the settings and keys here are kept.",
     apiRunLimits: "Run settings",
     apiConcurrency: "Maximum concurrent runs",
     apiConcurrencyHint:
-      "The maximum number of running sessions for this Agent. New API runs receive HTTP 429 at the limit. Saving applies immediately without interrupting running sessions.",
+      "The maximum number of running chats for this Agent. New API runs receive HTTP 429 at the limit. Saving applies immediately without interrupting running chats.",
     apiConcurrencyInvalid: "Enter a whole number greater than 0.",
     apiReadDocs: "Read the documentation",
     apiCopyAgentPrompt: "Copy prompt for Agent",
     apiAgentPrompt: (docsUrl: string, baseUrl: string, agentRef: string) =>
       `Read the PenguinHarness Agent API guide at ${docsUrl}, then help me write code to call this Agent.\n\nBase URL: ${baseUrl}\nAgent ID: ${agentRef}\n\nUse the @prismshadow/amsp SDK: stream() for the streamed records and await run() for the complete result. When a key is required, read PENGUIN_AGENT_KEY from the environment; do not hardcode it. Continue existing conversations with sessionId. Follow the guide for approval requests and HTTP 429, respecting Retry-After on 429 responses.`,
-    apiSessionSettings: "New session settings",
+    apiSessionSettings: "New chat settings",
     apiSessionSettingsHint:
-      "Applies to new API sessions. An unset model follows the Project default; an unset thinking level follows the Agent configuration; an unset workspace creates a temporary workspace.",
+      "Applies to new API chats. An unset model follows the Project default; an unset thinking level follows the Agent configuration; an unset workspace creates a temporary workspace.",
     apiApprovalMode: "Approval mode",
     apiApprovalModeHint:
-      "Applies to API conversations created from now on; when a mode asks, the request goes to the caller and can also be answered here.",
+      "Applies to new API chats; when a mode asks, the request goes to the caller and can also be answered here.",
     apiConnection: "Connection",
     apiBaseUrl: "Base URL",
     apiBaseUrlOnMachine: (machine: string): string => `Base URL (on ${machine})`,
@@ -2906,9 +2906,10 @@ export const en: Strings = {
     apiKeysEmpty: "No keys yet.",
     apiNewKey: "New key",
     apiKeyName: "Key name",
-    apiKeyCreated: "Created",
+    apiKeyCreated: (day: string): string => `Created ${day}`,
+    apiKeyUsed: (day: string): string => `Used ${day}`,
     apiKeyLastUsed: "Last used",
-    apiKeyNever: "never",
+    apiKeyNever: "Not used yet",
     apiKeyShownOnce: "This key is shown once; copy it now.",
     apiCopySecret: "Copy key",
     apiKeyDone: "Done",
@@ -2917,25 +2918,25 @@ export const en: Strings = {
       `Delete the key "${name}"? Programs using it are refused at once; this cannot be undone.`,
     apiOpen: "Allow keyless access",
     apiOpenHint:
-      "Anything that can reach this address can talk to the agent; recommended for loopback use only.",
+      "Anything that can reach this address can talk to the Agent; recommended for loopback use only.",
     apiExamples: "Examples",
     apiOpenTitle: "Allow keyless access?",
     apiOpenBody:
-      "Once on, anything that can reach this server's address can talk to this agent without a key, on the Project's models and credentials, with tools run under the API conversations' approval mode. Turn it on only for a server that listens on loopback.",
+      "Once on, anything that can reach this server's address can talk to this Agent without a key, on the Project's models and credentials, with tools run under the API chats' approval mode. Turn it on only for a server that listens on loopback.",
     apiOpenConfirm: "Allow anyway",
     apiOffTitle: "Turn API access off?",
     apiOffBody:
-      "External programs can no longer talk to this agent. The approval mode and the keys are kept and work again once it is back on.",
+      "External programs can no longer talk to this Agent. The approval mode and the keys are kept and work again once it is back on.",
     apiOff: "Turn off",
     apiOn: "API access on",
     apiTry: "Try it",
     apiTryHint:
-      "Runs the route a program calls, your sign-in in place of a key, and shows what it receives; the conversation is archived, listed in Archived chats.",
+      "Runs the route a program calls, your sign-in in place of a key, and shows what it receives; the chat is archived, listed in Archived chats.",
     apiTryExample: "What time is it now?",
     apiTryRun: "Run",
     apiTryStop: "Stop",
-    apiTryFollowUp: "Continue this conversation…",
-    apiTryNewSession: "New conversation",
+    apiTryFollowUp: "Continue this chat…",
+    apiTryNewSession: "New chat",
     apiTryRendered: "Rendered",
     apiTryRaw: "Raw",
     apiTryCopyRaw: "Copy the raw lines",
@@ -2948,6 +2949,8 @@ export const en: Strings = {
     apiTryElapsed: "Elapsed",
     apiTryStreamBroken: "The stream ended before data: [DONE].",
     apiTryUnfinished: "The run did not reach its end: its last task_begin was never closed.",
+    apiTryApproval: "Allow this tool call?",
+    apiTryOutput: "Output",
   },
 
   models: {
@@ -5300,10 +5303,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       } as Record<string, string>,
     },
     approvalModeNames: {
-      "allow-all": "Approve everything",
-      "deny-all": "Deny everything",
-      "read-only": "Approve read-only",
-      "always-ask": "Ask every time",
+      "allow-all": "Allow all",
+      "deny-all": "Deny all",
+      "read-only": "Allow reads",
+      "always-ask": "Always ask",
     } as Record<string, string>,
     approvalModes: {
       "allow-all": "Approve everything (allow-all)",
@@ -5399,6 +5402,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     send: "Send",
     stop: "Stop",
     compact: "Compact context",
+    /** No scope choice on the card, so the button names the scope (glossary: allow). */
     approve: "Allow",
     deny: "Deny",
     approvalPolicyReason: (rule: string) => `Confirmation required by command-policy rule ${rule}`,
@@ -7732,6 +7736,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     vault: "Couldn't load the keys",
     memory: "Couldn't load the memory",
     memoryScope: "Couldn't load this group of memories",
+    agentApi: "Couldn't load the API settings",
   },
   errors: {
     networkError: "Network error, please check your connection",

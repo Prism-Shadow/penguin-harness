@@ -3055,25 +3055,25 @@ export const zh = {
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
     apiEnableHint:
-      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在设置的「已归档对话」中。",
+      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在「设置 › 存储与备份 › 已归档对话」中。",
     apiOwnerOnly: "只有 Project 所有者可以更改这些设置。",
     apiAdminOff:
       "管理员已在服务器设置中关闭 Agent API：所有 API 请求都会被拒绝，这里的设置与密钥保留。",
     apiRunLimits: "运行设置",
     apiConcurrency: "最大并发数",
     apiConcurrencyHint:
-      "本 Agent 同时运行的会话上限。达到上限后，新的 API 运行请求返回 HTTP 429。保存后立即生效，不中断正在运行的会话。",
+      "本 Agent 同时运行的对话上限。达到上限后，新的 API 运行请求返回 HTTP 429。保存后立即生效，不中断正在运行的对话。",
     apiConcurrencyInvalid: "请输入大于 0 的整数。",
     apiReadDocs: "查看使用文档",
     apiCopyAgentPrompt: "复制给 Agent 的提示词",
     apiAgentPrompt: (docsUrl: string, baseUrl: string, agentRef: string) =>
-      `请先阅读 PenguinHarness Agent API 使用文档：${docsUrl}，然后帮我编写调用此 Agent 的代码。\n\nBase URL: ${baseUrl}\nAgent ID: ${agentRef}\n\n使用 @prismshadow/amsp SDK：stream() 逐条读取记录，await run() 获取完整结果。需要密钥时，从 PENGUIN_AGENT_KEY 环境变量读取，不要硬编码。用 sessionId 继续已有会话。按文档处理审批请求和 HTTP 429；收到 429 时遵循 Retry-After。`,
-    apiSessionSettings: "新会话设置",
+      `请先阅读 PenguinHarness Agent API 使用文档：${docsUrl}，然后帮我编写调用此 Agent 的代码。\n\nBase URL: ${baseUrl}\nAgent ID: ${agentRef}\n\n使用 @prismshadow/amsp SDK：stream() 逐条读取记录，await run() 获取完整结果。需要密钥时，从 PENGUIN_AGENT_KEY 环境变量读取，不要硬编码。用 sessionId 继续已有对话。按文档处理审批请求和 HTTP 429；收到 429 时遵循 Retry-After。`,
+    apiSessionSettings: "新对话设置",
     apiSessionSettingsHint:
-      "应用于之后新建的 API 会话。模型留空使用 Project 默认模型，思考等级留空使用 Agent 配置，工作区留空则创建临时工作区。",
+      "对新建的 API 对话生效。模型留空使用 Project 默认模型，思考等级留空使用 Agent 配置，工作区留空则创建临时工作区。",
     apiApprovalMode: "审批模式",
     apiApprovalModeHint:
-      "应用于之后新建的 API 会话；需要确认时，确认请求会发给调用方，也可在 Web App 中回答。",
+      "对新建的 API 对话生效；需要确认时，确认请求会发给调用方，也可在 Web App 中回答。",
     apiConnection: "连接",
     apiBaseUrl: "Base URL",
     /** A machine's Agent: its API is that machine's server, at this address over there. */
@@ -3085,9 +3085,11 @@ export const zh = {
     apiKeysEmpty: "还没有密钥。",
     apiNewKey: "新建密钥",
     apiKeyName: "密钥名称",
-    apiKeyCreated: "创建",
+    /** A day as the lists write it: 今天, 昨天, 12月4日. */
+    apiKeyCreated: (day: string): string => `${day}创建`,
+    apiKeyUsed: (day: string): string => `${day}用过`,
     apiKeyLastUsed: "最近使用",
-    apiKeyNever: "从未",
+    apiKeyNever: "还没用过",
     apiKeyShownOnce: "此密钥只显示一次，请立即复制。",
     apiCopySecret: "复制密钥",
     apiKeyDone: "完成",
@@ -3100,7 +3102,7 @@ export const zh = {
     /** Turning the Agent's API off asks first: every program using it is refused from then on. */
     apiOpenTitle: "允许无密钥访问？",
     apiOpenBody:
-      "开启后，任何能访问此服务器地址的程序都无需密钥即可与该 Agent 对话，用的是本 Project 的模型与凭据，工具按 API 会话的审批模式执行。仅建议在只监听本机的服务器上开启。",
+      "开启后，任何能访问此服务器地址的程序都无需密钥即可与该 Agent 对话，用的是本 Project 的模型与凭据，工具按 API 对话的审批模式执行。仅建议在只监听本机的服务器上开启。",
     apiOpenConfirm: "仍然开启",
     apiOffTitle: "关闭 API 访问？",
     apiOffBody: "外部程序会立即无法与此 Agent 对话。审批模式与密钥保留，重新开启后照常可用。",
@@ -3110,13 +3112,13 @@ export const zh = {
     /** The tab's Try it: one real API run on the owner's sign-in, shown as a program receives it. */
     apiTry: "试一试",
     apiTryHint:
-      "以你的登录身份走程序用的同一条运行路由，收到的就是程序会收到的事件流；开出的会话默认归档，列在「已归档对话」中。",
+      "以你的登录身份走程序用的同一条运行路由，收到的就是程序会收到的事件流；开出的对话默认归档，列在「已归档对话」中。",
     apiTryExample: "现在几点了？",
     apiTryRun: "运行",
     apiTryStop: "停止",
     /** The input's placeholder once a run has named its Session: the next run continues it. */
-    apiTryFollowUp: "继续这个会话…",
-    apiTryNewSession: "新会话",
+    apiTryFollowUp: "继续这个对话…",
+    apiTryNewSession: "新对话",
     /** The output's two views: the stream with fragments merged, and its `data:` lines as received. */
     apiTryRendered: "渲染",
     apiTryRaw: "原始",
@@ -3131,6 +3133,8 @@ export const zh = {
     apiTryElapsed: "用时",
     apiTryStreamBroken: "事件流在 data: [DONE] 之前结束。",
     apiTryUnfinished: "运行没有走到终点：最后一个 task_begin 没有闭合。",
+    apiTryApproval: "允许这次工具调用吗？",
+    apiTryOutput: "输出",
   },
 
   models: {
@@ -5647,6 +5651,7 @@ export const zh = {
     send: "发送",
     stop: "停止",
     compact: "压缩上下文",
+    /** No scope choice on the card, so the button names the scope (glossary: allow). */
     approve: "允许",
     deny: "拒绝",
     /** The approval block's muted line when a command-policy `ask` rule, not the approval mode, sent the call to a person. */
@@ -8064,6 +8069,7 @@ export const zh = {
     vault: "无法加载密钥",
     memory: "无法加载记忆",
     memoryScope: "无法加载这一组记忆",
+    agentApi: "无法加载 API 设置",
   },
   errors: {
     networkError: "网络错误，请检查连接",
