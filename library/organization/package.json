@@ -155,6 +155,7 @@
     "./web/company/handbook-page": "./src/web/company/handbook-page.tsx",
     "./web/company/home-redirect": "./src/web/company/home-redirect.tsx",
     "./web/company/mention-draft": "./src/web/company/mention-draft.ts",
+    "./web/company/older-path-capsule": "./src/web/company/older-path-capsule.tsx",
     "./web/company/org-chart-page": "./src/web/company/org-chart-page.tsx",
     "./web/company/org-chart-tree": "./src/web/company/org-chart-tree.ts",
     "./web/company/org-dialogs": "./src/web/company/org-dialogs.tsx",

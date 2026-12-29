@@ -7,8 +7,8 @@
  * channel draft is their `text` field and nothing else.
  *
  * The write strategy is the session composer's (use-session-draft.ts): typing is debounced, an
- * edit still waiting for its timer is flushed when the channel changes or the view unmounts,
- * an emptied box deletes the key rather than leaving a shell per channel, and a successful
+ * edit still waiting for its timer is flushed when the channel changes, the view unmounts or the
+ * page itself goes, an emptied box deletes the key rather than leaving a shell per channel, and a successful
  * send cancels the pending write first — otherwise it would put the sent text back.
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
@@ -16,6 +16,7 @@ import { useAuth } from "@prismshadow/penguin-web/internal";
 import {
   clearDraft,
   loadDraft,
+  onPageLeave,
   saveDraft,
   type DraftStorage,
 } from "@prismshadow/penguin-library-session/web";
@@ -79,6 +80,15 @@ export function useChannelDraft(
       if (timer.current !== null) persistNow();
     };
   }, [initial, persistNow]);
+
+  // The window closes within the debounce: what was typed last is written now.
+  useEffect(
+    () =>
+      onPageLeave(() => {
+        if (timer.current !== null) persistNow();
+      }),
+    [persistNow],
+  );
 
   const onTextChange = useCallback(
     (text: string) => {

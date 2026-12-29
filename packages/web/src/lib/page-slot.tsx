@@ -113,3 +113,6 @@ function OverlaysPlace({ overlays, shown }: { overlays: PageOverlays; shown: boo
   }, [overlays, shown]);
   return null;
 }
+
+/** What a box on the window's top row takes to drag the window: nothing before the shell has that one row. */
+export const windowDrag = () => ({});
