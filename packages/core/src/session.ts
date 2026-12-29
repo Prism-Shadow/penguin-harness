@@ -1151,10 +1151,10 @@ export class Session {
    * that turn's tool outputs, or alone as the continuation input when the turn produced no
    * tool calls — so the model sees it without the loop being interrupted. `input` is an
    * AmspRecord list, the same shape `run` takes a Prompt in: its user text becomes the
-   * block's body, and its images are folded just as a Prompt's are: written to the scratchpad
-   * and named by `[attached image: …]` path lines inside the block, and on a vision model also
-   * sent behind that message as `penguin-file:` references (see the engine's
-   * steeringMessages). Returns false when no Task is running — the host should
+   * block's body, and its images and audio clips are folded just as a Prompt's are: written to
+   * the scratchpad and named by `[attached image: …]` or `[attached file: …]` path lines inside
+   * the block, and on a model that takes them also sent behind that message as `penguin-file:`
+   * references (see the engine's steeringMessages). Returns false when no Task is running — the host should
    * then submit the message as a normal task instead. Delivery is independent of approval
    * mode; anything still queued when the run exits (abort included) is discarded. A subagent
    * round waiting for its own background work between two Tasks also takes the message, as
@@ -1472,6 +1472,17 @@ export class Session {
     if (this.engine) return this.engine.hasPendingInput();
     const init = this.engineDeps.initialState;
     return (init?.carryOver?.length ?? 0) > 0 || init?.pendingSummary !== undefined;
+  }
+
+  /**
+   * Saves the audio clips of `input` to this Session's scratchpad and returns the input as a run
+   * records it: each clip named by an `[attached file: …]` line and kept by reference. `run` does
+   * the same by itself; a host that shows the input while the run starts calls this first and
+   * hands the result to `run`, which then saves nothing twice. Rejects when the scratchpad cannot
+   * be written to.
+   */
+  saveAudioInput(input: AmspRecord[]): Promise<AmspRecord[]> {
+    return audioToScratchpadPaths(input, this.imagesDir, true);
   }
 
   /**

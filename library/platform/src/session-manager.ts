@@ -85,6 +85,7 @@ import {
   isModelNotConfiguredError,
   isProjectConfigReadError,
   isSessionMeta,
+  isUserAudioRecord,
   loadProjectConfig,
   ModelSwitchRefusedError,
   normalizeSessionSource,
@@ -2476,6 +2477,7 @@ export class SessionManager {
           "The goal plugin's user_prompt hook gave no round-1 context.",
         );
       }
+      const messages = await this.withSavedAudio(entry, args.messages);
       try {
         assertWanted?.();
       } catch (err) {
@@ -2485,7 +2487,7 @@ export class SessionManager {
       // Round 1 is the user's own message(s) followed by the hook's expansion context stamped
       // as harness-injected (the protocol text points back at the user message as the
       // objective). Later rounds are the stop hook's continues, which core stamps the same way.
-      const input = [...args.messages, userText(started.context, "harness")];
+      const input = [...messages, userText(started.context, "harness")];
       // As in startTask. It comes back as the words it was written in, not as a goal.
       const message = {
         id: args.messageId ?? randomUUID(),
@@ -2522,7 +2524,7 @@ export class SessionManager {
         signal: ac.signal,
       });
       // The objective doubles as the title material (same role as a task's input text).
-      entry.running = this.drive(entry, gen, { userExcerpt: objective, echo: input });
+      entry.running = this.drive(entry, gen, { userExcerpt: objective, echo: () => input });
       return { sessionId: entry.sessionId };
     });
   }
@@ -2650,10 +2652,11 @@ export class SessionManager {
     this.publishState(entry, "running");
 
     const approve = this.entryApprove(entry);
-    const gen = entry.session.run(input, {
-      approve,
-      signal: ac.signal,
-    });
+    const opts = { approve, signal: ac.signal };
+    let echo = input;
+    const gen = input.some(isUserAudioRecord)
+      ? this.runWithSavedAudio(entry, input, opts, (saved) => (echo = saved))
+      : entry.session.run(input, opts);
     // This call's input user text is the whole title source: drive persists its first
     // words as the immediate fallback and hands it to the LLM as the generation material
     // (user input only — generation never waits for model output; a switch's context from
@@ -2663,7 +2666,39 @@ export class SessionManager {
       .filter((m) => m.payload.sender !== "harness")
       .map((m) => m.payload.text)
       .join("\n");
-    entry.running = this.drive(entry, gen, { userExcerpt, echo: input });
+    entry.running = this.drive(entry, gen, { userExcerpt, echo: () => echo });
+  }
+
+  /**
+   * The input with its audio clips saved to the scratchpad ahead of the run, so that the echo and
+   * the held input are the message as the Trace will have it — a text that names the saved files,
+   * which is what the Web App draws — and carry no bytes. When they cannot be saved the run gets
+   * the input as it came, and reports the failure itself.
+   */
+  private async withSavedAudio(entry: RuntimeEntry, input: AmspRecord[]): Promise<AmspRecord[]> {
+    if (!input.some(isUserAudioRecord)) return input;
+    try {
+      return (await entry.session.saveAudioInput?.(input)) ?? input;
+    } catch (err) {
+      this.log(`[audio] ${entry.sessionId} not saved ahead of its run: ${String(err)}`);
+      return input;
+    }
+  }
+
+  /** A run whose input carries audio clips (see withSavedAudio); `saved` hears what is echoed. */
+  private async *runWithSavedAudio(
+    entry: RuntimeEntry,
+    input: AmspRecord[],
+    opts: { approve: ApproveFn; signal: AbortSignal },
+    saved: (input: AmspRecord[]) => void,
+  ): AsyncGenerator<AmspRecord> {
+    const recorded = await this.withSavedAudio(entry, input);
+    if (recorded !== input) {
+      const own = new Set(input);
+      entry.pendingInputs = [...entry.pendingInputs.filter((m) => !own.has(m)), ...recorded];
+      saved(recorded);
+    }
+    yield* entry.session.run(recorded, opts);
   }
 
   /**
@@ -4121,7 +4156,7 @@ export class SessionManager {
   private async drive(
     entry: RuntimeEntry,
     gen: AsyncGenerator<AmspRecord>,
-    titleSource?: { userExcerpt: string; echo?: readonly AmspRecord[] },
+    titleSource?: { userExcerpt: string; echo?: () => readonly AmspRecord[] },
   ): Promise<void> {
     // The run's log opens before anything of it is published: the input echo included, which
     // is the run's as much as what the generator yields. Every caller flips the status in the
@@ -4194,7 +4229,7 @@ export class SessionManager {
     // logs the echo in the run's records in the same tick. Read before the run's first step:
     // the generator has not started, so this is the state the run opens on.
     const echo = new InputEcho(
-      titleSource?.echo ?? [],
+      titleSource?.echo ?? (() => []),
       (m) => {
         const published = this.deps.channels.get(entry.sessionId).publish(m);
         this.liveTail.observe(entry.sessionId, m, published);
@@ -4353,7 +4388,7 @@ export class SessionManager {
         `[session] Run failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`,
       );
       this.deps.errors?.record({ source: "session", err, ctx, code: "session_run_failed" });
-      handedBack = await this.returnUnrecorded(entry, titleSource?.echo ?? []);
+      handedBack = await this.returnUnrecorded(entry, titleSource?.echo?.() ?? []);
     } finally {
       // A stream that yielded nothing still echoes its input, ahead of the idle flip.
       echo.flush();
