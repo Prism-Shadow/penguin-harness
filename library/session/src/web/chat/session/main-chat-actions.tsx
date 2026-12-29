@@ -66,7 +66,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onStop,
     onRetry,
     composerRef,
-    discardSessionDraft,
+    keepTyped,
     a2uiActions,
     onApprove,
     onSendToBackground,
@@ -115,10 +115,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     (text: string) => {
       if (!text) return newChat();
       if (user && projectId) prepareNewChatWithText(user.userId, projectId, text);
-      discardSessionDraft();
+      keepTyped("");
       navigate(`/chat/${DRAFT_SESSION_ID}`);
     },
-    [user, projectId, navigate, newChat, discardSessionDraft],
+    [user, projectId, navigate, newChat, keepTyped],
   );
 
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the

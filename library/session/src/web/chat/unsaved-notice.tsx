@@ -4,13 +4,15 @@
  * which the server sees to by itself.
  */
 import type { SessionUnsaved } from "@prismshadow/penguin-server/api";
-import { Notice } from "@prismshadow/penguin-ui";
+import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
 export function UnsavedNotice({ unsaved }: { unsaved: SessionUnsaved }) {
   return (
-    <Notice tone="attention" role="status" className="mb-2">
-      {S.chat.unsaved[unsaved.reason]}
-    </Notice>
+    <Alert variant="warning" role="status" className="mb-2">
+      <TriangleAlertIcon />
+      <AlertDescription>{S.chat.unsaved[unsaved.reason]}</AlertDescription>
+    </Alert>
   );
 }

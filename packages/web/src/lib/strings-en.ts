@@ -6082,8 +6082,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextWindowUnderThresholdAction: "Open Agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
-      reason: (said: boolean): string =>
-        said ? "The provider refused the last request:" : "The provider refused the last request.",
       /** The notice's title: the cause, ahead of the provider's words and the advice. */
       title: "The conversation outgrew the model's context window",
       advice:

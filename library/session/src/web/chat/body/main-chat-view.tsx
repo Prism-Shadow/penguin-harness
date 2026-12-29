@@ -9,7 +9,7 @@ import {
 import { sameModelRef, sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
 
 import { modelTaskStartCount } from "../agent-topology";
-import { ChatInput } from "../older-chat-input";
+import { ChatInput } from "../chat-input";
 import { approvalModeChoices } from "../approval-mode";
 
 import { advanceCostStat } from "../header-stats";
@@ -48,17 +48,21 @@ export function createMainChatView(
     sessionDraft,
     folder,
     onMoveFolder,
-    draftUploads,
     onDraftTextChange,
+    ownUploads,
+    alreadySent,
+    sendWaiting,
+    sendChecking,
+    discardSessionDraft,
     onDraftHandoffChange,
     onDraftPendingModelChange,
-    draftBox,
     onDraftSkillsChange,
     inputHistory,
     turnThinkingLevel,
     goalPlugin,
     switches,
     agentSkills,
+    agentSkillsAnswer,
     agentThinkingLevel,
     compactionLimit,
     onChangeCompactionLimit,
@@ -211,6 +215,7 @@ export function createMainChatView(
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}
       skills={agentSkills}
+      skillsAnswer={agentSkillsAnswer}
       {...(sessionDraft.skills && sessionDraft.skills.length > 0
         ? { initialSkills: sessionDraft.skills }
         : {})}
@@ -219,24 +224,13 @@ export function createMainChatView(
       initialSteeringSkills={sessionDraft.steeringSkills}
       onSkillsChange={onDraftSkillsChange}
       onHandoff={onHandoff}
-      box={draftBox}
       initialText={sessionDraft.text ?? ""}
-      {...(draftUploads ? { draftUploads } : {})}
+      {...(ownUploads ? { draftUploads: ownUploads } : {})}
       onTextChange={onDraftTextChange}
-      {...(folder.trouble !== null
-        ? {
-            banner: (
-              <FolderGoneLine
-                projectId={projectId}
-                session={selected}
-                trouble={folder.trouble}
-                machineId={machineForSession(selected.sessionId)}
-                refusals={folder.refusals}
-                onMove={onMoveFolder}
-              />
-            ),
-          }
-        : {})}
+      alreadySent={alreadySent}
+      sendWaiting={sendWaiting}
+      sendChecking={sendChecking}
+      onAlreadySent={discardSessionDraft}
       history={inputHistory}
       {...(sessionDraft.handoffAgentId
         ? { initialHandoffTargetId: sessionDraft.handoffAgentId }
@@ -259,6 +253,18 @@ export function createMainChatView(
             )
           : null
       }
+    />
+  );
+
+  /** Over the message box while the conversation's folder can't be used. */
+  const folderNotice = selected !== null && folder.trouble !== null && (
+    <FolderGoneLine
+      projectId={projectId}
+      session={selected}
+      trouble={folder.trouble}
+      machineId={machineForSession(selected.sessionId)}
+      refusals={folder.refusals}
+      onMove={onMoveFolder}
     />
   );
 
@@ -285,6 +291,7 @@ export function createMainChatView(
     audio,
     emptyChat,
     input,
+    folderNotice,
     headerActivity,
     backgroundCount,
   };

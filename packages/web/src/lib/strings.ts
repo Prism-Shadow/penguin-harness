@@ -6388,8 +6388,6 @@ export const zh = {
      * correct.
      */
     contextRefusedHandoff: {
-      reason: (said: boolean): string =>
-        said ? "服务商拒绝了上一次请求：" : "服务商拒绝了上一次请求。",
       /** The notice's title: the cause, ahead of the provider's words and the advice. */
       title: "对话超出了模型的上下文窗口",
       advice:

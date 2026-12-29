@@ -52,7 +52,7 @@ import type {
   StreamModel,
 } from "@prismshadow/penguin-web/internal";
 
-import { ChatInput, type ComposerControl } from "./older-chat-input";
+import { ChatInput, type ComposerControl } from "./chat-input";
 
 import {
   extractTopology,

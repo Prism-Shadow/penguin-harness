@@ -4,6 +4,7 @@ import { ListFailedState, S, apiErrorText } from "@prismshadow/penguin-web/inter
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
+import { ComposerFooter } from "./composer-footer";
 import { DraftView } from "./draft-view";
 import { GoalStatusBanner } from "../goal-banner";
 import { RouteOfflineNotice } from "../route-offline-notice";
@@ -89,6 +90,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     chatDock,
     emptyChat,
     input,
+    folderNotice,
   } = scope;
   const showDocks =
     scope.hostsAppPanel ||
@@ -154,7 +156,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 // Keyed by Session: the whole block does a light fade-in when switching sessions.
                 <div
                   key={routed?.sessionId ?? "empty"}
-                  className="anim-fade flex min-h-0 flex-1 flex-col"
+                  data-prompt-input-room=""
+                  className="relative anim-fade flex min-h-0 flex-1 flex-col"
                 >
                   {archivedRow ? (
                     <ArchivedSessionStub
@@ -311,27 +314,28 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               ? measureMergedComposer
                               : measureComposer
                           }
-                          className="shrink-0"
+                          className="style-penguin shrink-0"
                         >
-                          <WallpaperSurface className="shrink-0 border-t border-gray-200 bg-canvas px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 md:pb-3 dark:border-gray-800">
-                            <div className="mx-auto max-w-3xl">
-                              {/* Goal banner docked above the composer: an in-flight goal's progress
+                          {/* The page's foot (ComposerFooter): the goal bar, notices and composer on
+                              the transcript's centred column. */}
+                          <ComposerFooter>
+                            {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
                                 during this page's lifetime. The stop button is the composer's
                                 regular stop (one abort ends the whole goal loop). */}
-                              {/* A conversation on a machine whose server needs a restart: its live
+                            {/* A conversation on a machine whose server needs a restart: its live
                                 updates stay away until then, and this says so instead of the
                                 stream retrying in silence. */}
-                              {!draft && pageMachineId !== null && (
-                                <MachineRestartNotice machineId={pageMachineId} />
-                              )}
-                              {!draft && selected?.unsaved && (
-                                <UnsavedNotice unsaved={selected.unsaved} />
-                              )}
-                              {stream.goal && <GoalStatusBanner goal={stream.goal} />}
-                              {input}
-                            </div>
-                          </WallpaperSurface>
+                            {!draft && pageMachineId !== null && (
+                              <MachineRestartNotice machineId={pageMachineId} />
+                            )}
+                            {!draft && selected?.unsaved && (
+                              <UnsavedNotice unsaved={selected.unsaved} />
+                            )}
+                            {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                            {folderNotice}
+                            {input}
+                          </ComposerFooter>
                         </div>
                       </Activity>
                     </>
@@ -358,13 +362,13 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       onOverview={() => navigate("/org")}
                     />
                   ) : (!sessionsLoading || listFailure !== null) &&
-                    scope.unanswered &&
+                    scope.probeUnanswered &&
                     scope.routeSessionId ? (
                     <HistoryLoadFailed
                       projectId={projectId}
                       sessionId={scope.routeSessionId}
-                      error={apiErrorText(scope.unanswered.cause)}
-                      cause={scope.unanswered.cause}
+                      error={apiErrorText(scope.probeUnanswered.cause)}
+                      cause={scope.probeUnanswered.cause}
                       onRetry={() => {
                         scope.retryRoute();
                         void listFailure?.retry();

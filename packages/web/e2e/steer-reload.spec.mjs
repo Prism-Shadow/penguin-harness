@@ -114,11 +114,11 @@ test("a skill selected in the running slash menu steers this Task once and keeps
   await expect(approval).toBeVisible();
   const note = "Review the saved notes";
   await composer.fill(note + " /");
-  const row = page.getByRole("button").filter({ has: page.getByText(cmd, { exact: true }) });
+  const row = page.getByRole("option").filter({ has: page.getByText(cmd, { exact: true }) });
   await expect(row).toBeVisible();
   for (const command of ["/goal", "/compact", "/model", "/agent", "/plan"]) {
     await expect(
-      page.getByRole("button").filter({ has: page.getByText(command, { exact: true }) }),
+      page.getByRole("option").filter({ has: page.getByText(command, { exact: true }) }),
     ).toHaveCount(0);
   }
   await composer.press("Escape");

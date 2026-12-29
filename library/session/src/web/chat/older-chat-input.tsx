@@ -80,7 +80,6 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -165,7 +164,10 @@ import {
   useKeepCornerClear,
   useLocale,
   useProjectIfAny,
+  setSteerMode,
   useSendShortcut,
+  useSteerMode,
+  type SteerMode,
 } from "@prismshadow/penguin-web/internal";
 import {
   ModelCatalogSelect,
@@ -195,7 +197,6 @@ import { useClipRecording } from "./voice/clip-recording";
 import { isAudioFileName, splitAudioClips } from "./audio-clips";
 import { AudioTile } from "./audio-tile";
 import { useDraftHeight } from "./older-draft-height";
-import { ASK_AGAIN_MS, type ReturnedMessages } from "./older-returned-messages";
 import type { DraftGoal } from "./draft-cache";
 
 import { PermissionSelect } from "./permission-select";
@@ -209,12 +210,7 @@ import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
-import {
-  mergeRecalledDraft,
-  mergeRestoredSkills,
-  nextReturned,
-  notInTray,
-} from "./older-recall-draft";
+import { mergeRecalledDraft, mergeRestoredSkills } from "./recall-draft";
 import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
 import {
@@ -229,13 +225,10 @@ import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
 import { useSending, type ComposerBox, type Sending } from "./on-its-way";
-import { RefusedHandoffNotice } from "./older-refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { ContextGauge } from "./context-gauge";
 
 import { ReferenceChip } from "./reference-chip";
-import { readSteerMode, writeSteerMode } from "./steer-mode";
-import type { SteerMode } from "./steer-mode";
 import { imageQualityOf, useUploadOriginal } from "./upload-original";
 import {
   QueuedList,
@@ -703,8 +696,6 @@ export function ChatInput({
   onSteer,
   steeringDeliveredCount,
   pendingSteering = [],
-  returnedSteering = [],
-  returned,
   onRecallSteering,
   onQueueFollowUp,
   queuedFollowUps = 0,
@@ -817,14 +808,6 @@ export function ChatInput({
    * leaves in the same frame the bubble appears in the transcript.
    */
   pendingSteering?: readonly PendingSteeringInfo[];
-  /**
-   * Steering a finished run never delivered — an interrupt while a tool was running is the
-   * ordinary way to produce one. This component takes each back into the draft as soon as it
-   * sees it, so the typed message lands in the input box instead of disappearing with the run.
-   */
-  returnedSteering?: PendingSteeringInfo[];
-  /** How it does so (use-returned-messages.ts); absent, `returnedSteering` is left alone. */
-  returned?: ReturnedMessages;
   /**
    * Recall an undelivered steering message (#287): resolves to its original content, which
    * this component restores into the draft (text / images / files), or null when the recall
@@ -1357,11 +1340,7 @@ export function ChatInput({
   // next task once this run finishes). Set from the "+" menu's settings row — available in
   // draft state and active sessions alike — and **remembered** across sessions, reloads and
   // browsers (a preference of the account, see steer-mode.ts).
-  const [steerMode, setSteerModeState] = useState<SteerMode>(() => readSteerMode());
-  const setSteerMode = (mode: SteerMode): void => {
-    setSteerModeState(mode);
-    writeSteerMode(mode);
-  };
+  const steerMode = useSteerMode();
   // "Upload original images" (upload-original.ts): how the images picked from now on are sent,
   // a preference of the account switched in the same settings rows.
   const [uploadOriginal, setUploadOriginal] = useUploadOriginal();
@@ -1516,100 +1495,6 @@ export function ChatInput({
       setRecallingId(null);
     }
   };
-
-  /**
-   * A message no run delivered returns to the draft on its own. Interrupting while a tool is
-   * still running is the ordinary way to produce one: core drops its queue as the run exits, so
-   * without this the message — and the text the user had already typed into it — would simply
-   * disappear. A server that stopped hands back everything it had queued the same way.
-   *
-   * The merge into the draft, the attachment restore and the one-at-a-time guard are those of a
-   * queued row's Recall. The message stays on the server until this browser has all of it
-   * (use-returned-messages.ts): a page that goes away meanwhile leaves it to the next one.
-   * Ids are marked BEFORE the request, not after: one that another tab takes first is refused,
-   * and a retry on the next render would spin. One that did not get through is asked for again with
-   * the next list the server sends, or in a minute, and the older ones wait for it (nextReturned).
-   */
-  const asked = useRef({
-    of: returnedSteering,
-    ids: new Set<string>(),
-    awaited: new Set<string>(),
-  });
-  /** Of these, the ones this box has been given, and the ones the server is done with. */
-  const givenIds = useRef(new Set<string>());
-  const doneIds = useRef(new Set<string>());
-  const [minutes, askAgain] = useReducer((n: number) => n + 1, 0);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => void (mounted.current = false);
-  }, []);
-  // Also one that this box was opened with: words put over it would make it another message.
-  const sending = busy || waits;
-  const sendingRef = useRef(sending);
-  sendingRef.current = sending;
-  const askLater = (id: string) =>
-    window.setTimeout(() => {
-      if (!mounted.current || doneIds.current.has(id)) return;
-      asked.current.ids.delete(id);
-      asked.current.awaited.delete(id);
-      askAgain();
-    }, ASK_AGAIN_MS);
-  /** It is not in the box yet, and the older ones go above it. */
-  const awaitIt = (id: string) => {
-    asked.current.awaited.add(id);
-    askLater(id);
-  };
-  const takeReturned = async (
-    id: string,
-    { read, whereIs, putInDraft, letGo }: ReturnedMessages,
-  ) => {
-    if (doneIds.current.has(id)) return;
-    const done = () => {
-      doneIds.current.add(id);
-      asked.current.ids.add(id);
-    };
-    if (!givenIds.current.has(id) && whereIs(id) !== "sent") {
-      const message = await read(id);
-      if (message === null) return done();
-      if (message === "later") return awaitIt(id);
-      if (message === "failed") return void askLater(id);
-      if (!mounted.current) return;
-      if (sendingRef.current) {
-        // A message is on its way out of the box: this one is asked for again when that has ended.
-        asked.current.ids.delete(id);
-        return;
-      }
-      const missing = notInTray(message, tray.getSnapshot());
-      if (whereIs(id) === null) putInDraft(id, applyRecalled({ ...message, ...missing }));
-      // Read before, and the page went before the server heard so. Its words came back with the
-      // draft; what was attached did not.
-      else tray.restore(missing);
-      givenIds.current.add(id);
-    }
-    setRecallingId(null);
-    if (await letGo(id)) done();
-    else askLater(id);
-  };
-  const takeReturnedRef = useRef(takeReturned);
-  takeReturnedRef.current = takeReturned;
-  useEffect(() => {
-    if (!returned || sending || recallingId !== null) return;
-    if (asked.current.of !== returnedSteering)
-      asked.current = {
-        of: returnedSteering,
-        ids: new Set(doneIds.current),
-        awaited: new Set<string>(),
-      };
-    const next = nextReturned(returnedSteering, asked.current.ids, asked.current.awaited);
-    if (!next) return;
-    asked.current.ids.add(next.id);
-    setRecallingId(next.id);
-    void returned
-      .alone(next.id, () => takeReturnedRef.current(next.id, returned))
-      .then((ours) => ours || awaitIt(next.id))
-      .finally(() => setRecallingId((id) => (id === next.id ? null : id)));
-  }, [returnedSteering, returned, sending, recallingId, minutes]);
 
   /** Toggle a skill on/off (shared by dropdown option clicks and the slash skill command); the change callback lets the parent write it into the draft. */
   const toggleSkill = useCallback(
@@ -2750,15 +2635,12 @@ export function ChatInput({
                 }
               : {})}
         >
-          {attention.kind === "refused" ? (
-            <RefusedHandoffNotice message={attention.message} onDetails={onShowRefusal} />
-          ) : (
+          {attention.kind !== "refused" &&
             S.chat.contextWindowUnderThreshold(
               humanizeTokens(attention.window),
               humanizeTokens(attention.threshold),
               humanizeTokens(attention.startsAt),
-            )
-          )}
+            )}
         </Notice>
       )}
 

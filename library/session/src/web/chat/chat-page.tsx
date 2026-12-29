@@ -11,6 +11,7 @@ import {
 import { useChatController } from "./session/use-chat-controller";
 import { createMainChatView } from "./body/main-chat-view";
 import { renderMainChatToolbar } from "./toolbar/main-chat-toolbar";
+import { SessionUiStateProvider } from "./session-ui-state";
 import { VoiceScope } from "./voice/voice-scope";
 import { renderMainChatBody } from "./body/main-chat-body";
 import { renderMainChatDialogs } from "./session/main-chat-dialogs";
@@ -38,7 +39,7 @@ export function ChatPage() {
     const looking =
       controller.routeSessionPending &&
       !controller.routeSessionOffline &&
-      controller.unanswered === null;
+      controller.probeUnanswered === null;
     if (controller.listFailure !== null && !looking)
       return <ListFailedState failure={controller.listFailure} />;
     return (
@@ -69,7 +70,16 @@ export function ChatPage() {
             sessionId={controller.draft ? undefined : controller.selected?.sessionId}
             active={focused}
           >
-            {renderMainChatBody(view, renderMainChatToolbar(view))}
+            <SessionUiStateProvider
+              scopeKey={controller.uiScopeKey}
+              sessionId={
+                controller.draft
+                  ? null
+                  : (controller.selected?.sessionId ?? controller.routeSessionId)
+              }
+            >
+              {renderMainChatBody(view, renderMainChatToolbar(view))}
+            </SessionUiStateProvider>
           </VoiceScope>
         </AppWindow>
       </WindowStack>

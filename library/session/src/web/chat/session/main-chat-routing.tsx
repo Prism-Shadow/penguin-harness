@@ -1,4 +1,12 @@
-import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   PageIdentity,
@@ -9,6 +17,7 @@ import {
   useMachineModels,
   usePageWorkspace,
   usePaneFocus,
+  withPick,
 } from "@prismshadow/penguin-web/internal";
 import { subscribeTerminals, terminalApiSupported } from "@prismshadow/penguin-web/internal-hub";
 import type { MemoryLocateTarget } from "@prismshadow/penguin-web/internal";
@@ -33,7 +42,8 @@ import type { useMainChatInputs } from "./main-chat-inputs";
 
 /** Exact consecutive main ChatPage statements 26..61; called once, in original order. */
 export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) {
-  const { location, params, projectId, agentId, sessions, isSessionDeleted } = scope;
+  const { location, params, projectId, agentId, sessions, isSessionDeleted, permissionPick } =
+    scope;
 
   const paneFocused = usePaneFocus();
   const routeSessionId = params.sessionId ?? null;
@@ -46,6 +56,12 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // The docks on screen are this page's: it has the focus, or a page in its own dock has it, as
   // after a reload with that page in front.
   const ownsDocks = paneFocused || hostsAppPanel;
+  /**
+   * Where this page's memory of a conversation is kept while others are read (session-ui-state.ts).
+   * None for a page beside a tool: it has a text of its own, and its files (main-chat-transcript.tsx).
+   */
+  const uiScopeKey =
+    workspace && !scopedHost?.isolatedDraft ? `${workspace.accountScope}:${workspace.scope}` : null;
   // The docks' arrangement lives in the dock store (features/dock) — tabs, active tab,
   // sizes, all global and persisted. This page re-renders on any dock change and owns only
   // the stream-driven JUMP COMMANDS the panel bodies consume: each is a fresh object per
@@ -190,7 +206,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   /** The probe that failed got no answer about the Session at all, and why. */
   const [probeError, setProbeError] = useState<{ key: string; cause: unknown } | null>(null);
   const missing = probeKey !== null && probeMissingKey === probeKey;
-  const unanswered = probeKey !== null && probeError?.key === probeKey ? probeError : null;
+  const probeUnanswered = probeKey !== null && probeError?.key === probeKey ? probeError : null;
   const heldSession = useRef<SessionInfo | null>(null);
   heldSession.current = heldRouteSession(
     heldSession.current,
@@ -198,7 +214,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     routeSessionId ?? null,
     deleted
       ? !isLeaving(routeSessionId)
-      : probeKey !== null && probeFailedKey === probeKey && unanswered === null,
+      : probeKey !== null && probeFailedKey === probeKey && probeUnanswered === null,
     projectId,
   );
   const routed = draft ? null : heldSession.current;
@@ -243,7 +259,16 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * the stub reads `archivedRow` instead. Unarchiving swaps the row in and the conversation loads
    * in place.
    */
-  const { conversation: selected, archived: archivedRow } = routedView(routed);
+  const { conversation, archived: archivedRow } = routedView(routed);
+  // The conversation is what its page shows: a permission picked a moment ago is saved in the
+  // background, and all that is sent meanwhile goes by the pick.
+  const selected = useMemo(
+    () =>
+      conversation !== null && conversation.sessionId === permissionPick?.sessionId
+        ? withPick(conversation, permissionPick.pick)
+        : conversation,
+    [conversation, permissionPick],
+  );
   /**
    * The Agent this page renders under: the conversation's own, else the current Agent (a draft
    * has no Session, and an archived Session's stub runs nothing of its conversation). The
@@ -311,6 +336,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   useDocumentTitle(routed ? (routed.title ?? S.chat.defaultSessionTitle) : S.nav.chat);
   return {
     ...scope,
+    uiScopeKey,
     paneFocused,
     hostsAppPanel,
     ownsDocks,
@@ -349,7 +375,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     setProbeError,
     deleted,
     missing,
-    unanswered,
+    probeUnanswered,
     wasOpen,
     goneSessionId,
     /** A deletion sent the page to this conversation, not the person: its box waits for them. */

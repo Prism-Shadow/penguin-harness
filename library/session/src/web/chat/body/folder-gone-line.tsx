@@ -6,8 +6,17 @@
  * the server refused for the folder moves the focus to that button.
  */
 import { useEffect, useRef } from "react";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  Button,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import type { SessionInfo, WorkspaceTrouble } from "@prismshadow/penguin-server/api";
-import { Button, ComposerBanner } from "@prismshadow/penguin-ui";
+import { FolderXIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
 
@@ -41,44 +50,51 @@ export function FolderGoneLine({
     return () => cancelAnimationFrame(frame);
   }, [refusals]);
   return (
-    <div ref={line} data-folder-gone="">
-      <ComposerBanner
-        trigger={
-          orgId === undefined && (
-            <WorkspaceSelect
-              projectId={projectId}
-              workspace=""
-              machineId={machineId}
-              agentId={agentId}
-              chooseMachine
-              onChange={(path, on) => onMove(path, on ?? null)}
-              trigger={(open, toggle) => (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  data-folder-gone-move=""
-                  aria-haspopup="dialog"
-                  aria-expanded={open}
-                  onClick={toggle}
-                >
-                  {t.move}
-                </Button>
-              )}
-            />
-          )
-        }
-      >
+    <Alert
+      ref={line}
+      variant="warning"
+      role="status"
+      data-slot="banner"
+      data-folder-gone=""
+      className="mb-2"
+    >
+      <FolderXIcon />
+      <AlertDescription>
         {t.before[trouble]}
-        <span
-          data-tooltip={workspace}
-          data-tooltip-content="code"
-          data-tooltip-extra=""
-          className="font-medium wrap-anywhere"
-        >
-          {workspace.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace}
-        </span>
+        <Tooltip>
+          <TooltipTrigger
+            render={<span tabIndex={0} className="font-medium wrap-anywhere text-foreground" />}
+          >
+            {workspace.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace}
+          </TooltipTrigger>
+          <TooltipContent className="max-w-96 font-mono wrap-anywhere">{workspace}</TooltipContent>
+        </Tooltip>
         {t.after[trouble]}
-      </ComposerBanner>
-    </div>
+      </AlertDescription>
+      {orgId === undefined && (
+        <AlertAction>
+          <WorkspaceSelect
+            projectId={projectId}
+            workspace=""
+            machineId={machineId}
+            agentId={agentId}
+            chooseMachine
+            onChange={(path, on) => onMove(path, on ?? null)}
+            trigger={(open, toggle) => (
+              <Button
+                type="button"
+                size="xs"
+                data-folder-gone-move=""
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                onClick={toggle}
+              >
+                {t.move}
+              </Button>
+            )}
+          />
+        </AlertAction>
+      )}
+    </Alert>
   );
 }

@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   aggregateMemoryChanges,
   machineForSession,
@@ -15,8 +15,18 @@ import { buildOutline } from "../outline-model";
 import { useMemoryListing } from "../use-memory-listing";
 import { deletedChangeKeys } from "../memory-nav";
 import { isPanelOpen, panelDock } from "../../dock";
-import { useReturnedMessages } from "../older-returned-messages";
-import { useSessionDraft } from "../older-session-draft";
+import { useReturnedMessages } from "../use-returned-messages";
+import { useSessionDraft } from "../use-session-draft";
+import type { SendingMark } from "../draft-cache";
+import {
+  arrivedHere,
+  followSend,
+  isUnderWay,
+  landedAt,
+  reachesBack,
+  whereArrived,
+  type Fate,
+} from "../sent-draft";
 import { useMachineHold, useOfflineSessionHistory } from "../offline-session-history";
 import { useSessionStream } from "../use-session-stream";
 import type { useMainChatRouting } from "./main-chat-routing";
@@ -66,17 +76,21 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     hold,
   );
 
-  // Chat input area draft: caches text, both staged switch chips (`/agent` target, `/model`
-  // target) and the selected skills keyed by sessionId; restored after navigating away and back
-  // or a refresh, discarded on successful send.
+  // The message box's draft, by Session: its text, what is staged, its skills.
   const {
     initial: sessionDraft,
-    box: draftBox,
     onTextChange: onDraftTextChange,
     onHandoffTargetChange: onDraftHandoffChange,
     onPendingModelChange: onDraftPendingModelChange,
     onSkillsChange: onDraftSkillsChange,
     discard: discardSessionDraft,
+    markSending: markDraftSending,
+    refuse: refuseDraft,
+    loseAnswer: loseDraftAnswer,
+    keyFor: messageKeyFor,
+    unanswered: lostMessage,
+    isAnother,
+    isOpen: isDraftOpen,
     typed: typedText,
     keep: keepTyped,
     ...takingBack
@@ -84,15 +98,18 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   } = useSessionDraft(
     scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? scope.goneSessionId),
   );
-  /** How the composer takes back what no run delivered. */
-  const returned = useReturnedMessages(selected?.sessionId ?? null, takingBack);
-  // What is attached to that text waits with it. A page whose text is its own has files of its own.
-  const page = useContext(PageIdentity);
-  const ownPage = scope.scopedHost?.isolatedDraft ? page?.id : undefined;
+  // The page of a conversation that has gone stays, wherever a message of it may have arrived.
+  const unanswered = selected ? lostMessage : null;
+
+  // A page beside a tool has a text of its own (`isolatedDraft`), so it has files of its own too.
+  const ownPage = useContext(PageIdentity)?.id;
   const userId = scope.user?.userId;
-  const draftUploads = useMemo(
-    () => (userId && sessionId ? sessionUploads(userId, sessionId, ownPage) : undefined),
-    [userId, sessionId, ownPage],
+  const ownUploads = useMemo(
+    () =>
+      scope.scopedHost?.isolatedDraft && userId && sessionId && ownPage
+        ? sessionUploads(userId, sessionId, ownPage)
+        : undefined,
+    [scope.scopedHost?.isolatedDraft, userId, sessionId, ownPage],
   );
 
   // The rendered transcript: backfilled older windows (frozen items, negative ids) ahead
@@ -130,6 +147,76 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stream.version, routeSessionId],
   );
+  // What became of a message whose answer this page has not heard: as its send ends, when it was
+  // sent here and the conversation was left and opened again since, else as the server has it now.
+  const [found, setFound] = useState<{ mark: SendingMark; fate: Fate } | null>(null);
+  const hereId = selected?.sessionId ?? null;
+  const { pendingSteering, pendingFollowUps, returnedSteering } = stream;
+  /** What the server holds for the run. */
+  const waitingHere = useMemo(
+    () => [...pendingSteering, ...pendingFollowUps, ...returnedSteering],
+    [pendingSteering, pendingFollowUps, returnedSteering],
+  );
+  /** How the composer takes back what no run delivered. */
+  const returned = useReturnedMessages(selected?.sessionId ?? null, takingBack);
+  /** Its words are to be seen here: the server is asked again, whatever it said before. */
+  const seenHere = useMemo(
+    () => unanswered !== null && arrivedHere(unanswered, allItems, waitingHere),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unanswered, stream.version, routeSessionId, waitingHere],
+  );
+  useEffect(() => {
+    if (unanswered === null) return undefined;
+    let current = true;
+    const release = followSend(unanswered);
+    void whereArrived(unanswered, hereId, () => current).then((fate) => {
+      if (current) setFound({ mark: unanswered, fate });
+    });
+    return () => {
+      current = false;
+      release();
+    };
+  }, [unanswered, hereId, seenHere]);
+  const fate = found !== null && found.mark === unanswered ? found.fate : null;
+  const landed = landedAt(fate);
+  // Handed to another Agent or model, it began a conversation of its own, and the person goes on
+  // there (main-chat-composer.tsx). Posted here, it leaves the composer (chat-input.tsx).
+  const handedOn = unanswered?.body === undefined ? landed : null;
+  const alreadySent = useMemo(
+    () =>
+      unanswered?.body !== undefined &&
+      (landed !== null ||
+        // Of the same words sent twice, the server knows which: one of them can be on its way from
+        // the waiting messages to the transcript right now, and be counted in both.
+        ((fate === "unknown" || (fate === null && !unanswered.already)) && seenHere))
+        ? unanswered
+        : null,
+    [unanswered, landed, fate, seenHere],
+  );
+  // Posted here and unknown to the server: it may lie above the loaded part, which is read back to
+  // it. If that fails the text stays in the box.
+  const { older, loadOlder } = stream;
+  const lookingBack =
+    unanswered?.body !== undefined &&
+    fate === "unknown" &&
+    alreadySent === null &&
+    !stream.loading &&
+    older.hasMore &&
+    older.error === null &&
+    !reachesBack(unanswered, allItems);
+  useEffect(() => {
+    if (lookingBack && !older.loading) loadOlder();
+  }, [lookingBack, older.loading, loadOlder, stream.version]);
+  // Until somebody can say, it is not sent again. Other words written over a message that is still
+  // going from here are another one, and wait for nothing.
+  const asking =
+    unanswered !== null &&
+    fate === null &&
+    !(isAnother && unanswered.body !== undefined && isUnderWay(unanswered)) &&
+    (unanswered.to !== undefined || unanswered.body !== undefined || isUnderWay(unanswered));
+  const sendWaiting = asking || lookingBack;
+  /** What Send waits for then: whether the last message arrived, not for that one to go. */
+  const sendChecking = sendWaiting && !isUnderWay(unanswered);
   const outline = useMemo(
     () => buildOutline(allItems),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -211,14 +298,24 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     offlineHistory,
     stream,
     sessionDraft,
-    draftBox,
     onDraftTextChange,
     onDraftHandoffChange,
     onDraftPendingModelChange,
     onDraftSkillsChange,
     discardSessionDraft,
+    markDraftSending,
+    refuseDraft,
+    loseDraftAnswer,
+    messageKeyFor,
+    isDraftOpen,
     returned,
-    draftUploads,
+    ownUploads,
+    unanswered,
+    alreadySent,
+    waitingHere,
+    handedOn,
+    sendWaiting,
+    sendChecking,
     typedText,
     keepTyped,
     allItems,

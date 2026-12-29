@@ -12,8 +12,10 @@
  */
 import type {
   ApprovalMode,
+  SessionInfo,
   SessionSandbox,
   SessionSandboxPreset,
+  ShownPermission,
 } from "@prismshadow/penguin-server/api";
 import { ICONS } from "@prismshadow/penguin-ui";
 import type { Tone } from "./tone";
@@ -129,6 +131,22 @@ export interface PermissionPick {
   approvalMode: ApprovalMode;
   sandbox?: Pick<SessionSandbox, "mode" | "network">;
 }
+
+/** `session` with a pick that is still being saved for it: the level its button shows. */
+export const withPick = (session: SessionInfo, pick: PermissionPick): SessionInfo => ({
+  ...session,
+  approvalMode: pick.approvalMode,
+  sandbox: { ...session.sandbox, ...pick.sandbox },
+});
+
+/** What a message says of the button it was sent beside: its Session is not to run looser. */
+export const shownPermission = ({
+  approvalMode,
+  sandbox: { mode, network },
+}: Pick<SessionInfo, "approvalMode" | "sandbox">): ShownPermission => ({
+  approvalMode,
+  sandbox: { mode, network },
+});
 
 /** A preset's pick: its approval mode and its policy together. */
 export function presetPick(p: SessionSandboxPreset): PermissionPick {

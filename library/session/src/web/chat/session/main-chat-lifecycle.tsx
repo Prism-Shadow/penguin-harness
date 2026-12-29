@@ -23,7 +23,7 @@ import { useLocation } from "react-router";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
-import type { ListRead } from "../older-chat-input";
+import type { ListRead } from "../chat-input";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 import { routeSessionOutcome, sessionForProject } from "../session-project";
 import { RouteProbe } from "../route-probe";
@@ -32,6 +32,7 @@ import { CHAT_DEFAULTS_CHANGED_EVENT, chatDefaultsChangedDetail } from "../chat-
 import { goalPluginGate } from "../goal-plugin-gate";
 import { usePromptModes, useSessionSwitches } from "../prompt-modes";
 import { useAgentSkills } from "../use-agent-skills";
+import { moveSessionUiSnapshot } from "../session-ui-state";
 import { applyUsageFetch } from "../header-stats";
 
 import {
@@ -96,7 +97,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setProbeError,
     deleted,
     missing,
-    unanswered,
+    probeUnanswered,
     wasOpen,
     routed,
     selected,
@@ -219,7 +220,11 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
 
   // Skills installed on the session's Agent, on its machine (candidates for the input area's
   // skill dropdown); a switch clears them, which also clears the input area's selection.
-  const { skills: agentSkills } = useAgentSkills(projectId, selectedAgentId, selectedAgentMachine);
+  const { skills: agentSkills, answer: agentSkillsAnswer } = useAgentSkills(
+    projectId,
+    selectedAgentId,
+    selectedAgentMachine,
+  );
 
   // Two readouts come off the session Agent's config, via the same agent-config endpoint the
   // draft picker uses. The configured thinking level ("" = unset/loading) is what the in-session
@@ -489,7 +494,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     deleted,
     missing,
     wasOpen,
-    unanswered: unanswered !== null,
+    unanswered: probeUnanswered !== null,
   });
   /** Asks again after a lookup that got no answer. */
   const retryRoute = useCallback(() => {
@@ -894,12 +899,13 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       // Same conversation under a new id: its docks follow, or they are stranded under
       // an id nothing routes to again — its shells first, so its tabs stay its own. Only
       // someone still on the old id is taken to the new one; whoever moved on stays put.
+      moveSessionUiSnapshot(scope.uiScopeKey, currentId, respondedId);
       await handOverSession(currentId, respondedId);
       await reownTerminals(currentId, respondedId);
       if (adoptDockScope(currentId, respondedId))
         navigate(`/chat/${respondedId}`, { replace: true });
     },
-    [reloadSessions, navigate],
+    [reloadSessions, navigate, scope.uiScopeKey],
   );
   return {
     ...scope,
@@ -913,6 +919,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     taskCount,
     liveSpawn,
     agentSkills,
+    agentSkillsAnswer,
     modelsRead,
     agentThinkingLevel,
     setAgentThinkingLevel,

@@ -20,13 +20,13 @@ export function GoneConversation({
   /** What was typed in it and not sent. */
   typed: () => string;
   /** Stores that text for a reload, in this browser only: the account has no such conversation. */
-  keep: () => void;
+  keep: (text: string) => void;
   /** Starts a new chat with the text waiting in it; null in company mode, which has none. */
   onNewChat: ((text: string) => void) | null;
   onOverview: () => void;
 }) {
   const [text] = useState(() => (typed().trim() ? typed() : ""));
-  useEffect(keep, [keep]);
+  useEffect(() => keep(text), [keep, text]);
   return (
     // Measured against the pane: the empty state wraps its action tightly and does not shrink it.
     <div className="@container">

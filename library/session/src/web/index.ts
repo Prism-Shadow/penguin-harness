@@ -40,7 +40,6 @@ export {
   DRAFT_SESSION_ID,
   HistoryFileLoading,
   MachineCover,
-  STEER_MODE_KEY,
   clearDraft,
   clearDraftChatDefaults,
   clearDraftModelRef,

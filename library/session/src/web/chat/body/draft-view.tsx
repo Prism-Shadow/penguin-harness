@@ -94,6 +94,7 @@ import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/typ
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 
 import { ChatInput } from "../older-chat-input";
+import type { ComposerControl as PageComposerControl } from "../chat-input";
 import type { ComposerControl, ListRead } from "../older-chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
@@ -207,7 +208,7 @@ export function DraftView({
    * The page's handle on the composer, so what the dock's panels hand the conversation (the
    * Files panel's references) reaches this draft's composer as it reaches a live Session's.
    */
-  composerRef?: RefObject<ComposerControl | null>;
+  composerRef?: RefObject<PageComposerControl | null>;
   /** Whether the docks on screen are this draft's (main-chat-routing.tsx). */
   ownsDocks: boolean;
   /** The Workspace picked here ("" = a temporary one) and its machine, for the Files panel. */
@@ -1001,7 +1002,10 @@ export function DraftView({
         // in that order) — or every resend would pile up another empty Session in the sidebar.
         if (createdId) {
           await handOverSession(createdId, dockScope);
-          void discardUnstartedSession(createdId, { remove, deleteSession: api.deleteSession });
+          void discardUnstartedSession(createdId, createdId, {
+            remove,
+            deleteSession: api.deleteSession,
+          });
         }
         toastApiError(e, modelRef ?? {});
         return false;
@@ -1083,7 +1087,8 @@ export function DraftView({
    * through this handle.
    */
   const ownComposerRef = useRef<ComposerControl | null>(null);
-  const composerRef = pageComposerRef ?? ownComposerRef;
+  // What the page asks of its box, both boxes can do.
+  const composerRef = (pageComposerRef ?? ownComposerRef) as RefObject<ComposerControl | null>;
   const fillComposer = useCallback((prompt: string, skills: readonly string[]) => {
     requestedExample.current = prompt;
     composerRef.current?.fillPrompt(prompt, skills);
