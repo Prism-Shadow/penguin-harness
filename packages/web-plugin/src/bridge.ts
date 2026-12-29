@@ -113,7 +113,7 @@ export interface WebHost {
   /** A failure already made, as text on the page: its words, and the report it offers after them. */
   failureWords(failure: Failure): ReactNode;
   toastApiError(err: unknown, ctx?: FailureContext): void;
-  /** Opens the Settings dialog, on `section` when the viewer may open it. */
+  /** Opens Settings, on `section` when the viewer may open it. */
   requestSettings(request?: { section?: string }): void;
   /** Navigates the Web App's router to `to`. */
   navigate(to: string): void;

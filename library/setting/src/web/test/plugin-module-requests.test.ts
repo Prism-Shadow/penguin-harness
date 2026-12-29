@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The list on the Settings dialog's module requests page, the administrator's
+ * The list on the module requests page, the administrator's
  * (features/settings/plugin-module-requests.tsx), against the HTTP fake: what the ledger lists,
  * and a decision answered with the new list.
  *
