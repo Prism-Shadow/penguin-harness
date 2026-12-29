@@ -1,11 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { hasNativeRO } from "../lib/env"
+import { onSize } from "../lib/observe-size"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
 import { ChevronDownIcon } from "lucide-react"
-import { panelFadeThrough, useLeavePlace, useSwapAnimation } from "../lib/presence"
+import { panelFadeThrough, useLeavePlace, useSwapAnimation, prefersReducedMotion } from "../lib/presence"
 import { useIndicator } from "../lib/indicator"
 import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -89,7 +89,7 @@ const REVEAL_MARGIN = 32
 function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
   React.useEffect(() => {
     const list = ref.current
-    if (!list || typeof MutationObserver === "undefined") return
+    if (!list) return
     /** Where this left the list: nowhere yet at first and after a choice; null once it was moved. */
     let placed: number | null | undefined
     /** Where a glide is taking it. */
@@ -118,7 +118,7 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
       // It is on its way there.
       if (goal !== null && Math.abs(left - goal) < 1) return
       if (Math.abs(left - list.scrollLeft) >= 1) {
-        const smooth = glide && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        const smooth = glide && !prefersReducedMotion(list)
         list.scrollTo({ left, behavior: smooth ? "smooth" : "instant" })
         goal = null
         if (smooth) {
@@ -140,36 +140,28 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
     }
     list.addEventListener("scrollend", settle)
     let raf = 0
-    const nativeRO = hasNativeRO()
-    const scheduleReveal = (glide: boolean) => {
-      if (!nativeRO) {
-        reveal(glide)
-        return
-      }
-      if (raf) cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => {
-        raf = 0
-        if (list.isConnected) reveal(glide)
-      })
-    }
-    // A native observer calls back once at the start and then on each resize, in the frame that
-    // laid the list out.
-    const sized = nativeRO
-      ? new ResizeObserver((entries) => {
-          noteMove()
-          // The next frame's reveal measures by itself.
-          if (raf) return
-          // A tab's new width moves no list that someone has moved, and cuts no glide short.
-          if (placed !== null || entries.some((entry) => entry.target === list)) reveal(goal !== null)
-        })
-      : null
+    // It calls once at the start and then on each resize, in the frame that laid the list out.
+    const sized =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver((entries) => {
+            noteMove()
+            // The next frame's reveal measures by itself.
+            if (raf) return
+            // A tab's new width moves no list that someone has moved, and cuts no glide short.
+            if (placed !== null || entries.some((entry) => entry.target === list)) reveal(goal !== null)
+          })
     if (sized) for (const el of [list, ...list.children]) sized.observe(el)
     else reveal(false)
     const observer = new MutationObserver(() => {
       chosen = true
       placed = undefined
       goal = null
-      scheduleReveal(true)
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        if (list.isConnected) reveal(true)
+      })
     })
     observer.observe(list, { attributes: true, attributeFilter: ["aria-selected"], subtree: true })
     // A tab that arrives later moves the others or gives the list more room to scroll: its first
@@ -178,9 +170,9 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
       for (const { addedNodes } of records)
         for (const node of addedNodes) if (node instanceof Element) sized?.observe(node)
     })
-    if (sized) added.observe(list, { childList: true })
+    added.observe(list, { childList: true })
     return () => {
-      if (raf) cancelAnimationFrame(raf)
+      cancelAnimationFrame(raf)
       list.removeEventListener("scrollend", settle)
       sized?.disconnect()
       observer.disconnect()
@@ -227,17 +219,16 @@ function TabsMenu({
     const list = listRef.current
     const row = list?.parentElement
     if (!list || !row) return
-    if (!hasNativeRO()) sync()
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(sync)
+    let stop = () => {}
     const watch = () => {
-      for (const el of [row, ...list.children]) observer.observe(el)
+      stop()
+      stop = onSize([row, ...list.children], sync)
     }
     watch()
     const added = new MutationObserver(watch)
     added.observe(list, { childList: true })
     return () => {
-      observer.disconnect()
+      stop()
       added.disconnect()
     }
   }, [listRef, sync])

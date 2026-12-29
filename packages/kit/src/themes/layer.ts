@@ -1,9 +1,7 @@
 /**
- * The layer scale for code that sets a z-index itself: an inline style
- * (`style={{ zIndex: layer("dock") }}`) or a style written from a frame loop. The numbers and the
- * order live in layers.css alone, whose header says what each layer is for and which of them
- * order things inside a window rather than over the whole app; a class names a layer through its
- * `z-<layer>` utility instead.
+ * The layer scale for code that sets a z-index itself (`style={{ zIndex: layer("dock") }}`). The
+ * numbers live in layers.css alone, whose header says what each layer is for; a class names one through
+ * its `z-<layer>` utility.
  */
 export type Layer =
   | "behind"

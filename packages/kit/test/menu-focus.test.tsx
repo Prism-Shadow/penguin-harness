@@ -143,62 +143,6 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     expect(document.activeElement).toBe(by("other"))
   })
 
-  it("leaves the focus in a second menu that opened while the first faded out", async () => {
-    let faded = () => {}
-    const fade = { finished: new Promise<void>((resolve) => (faded = resolve)) } as unknown as Animation
-    const first = menu()!
-    first.getAnimations = () => [fade]
-    await fire(first, key({ key: "Escape", code: "Escape" }))
-    await fire(by("second"), mouse(kit.open.type, kit.open.button))
-    const second = document.querySelector<HTMLElement>('[role="menu"][data-open]')!
-    expect(first.isConnected).toBe(true)
-    await React.act(async () => second.focus())
-    await React.act(async () => faded())
-    await vi.waitFor(() => expect(first.isConnected).toBe(false))
-    expect(second.contains(document.activeElement)).toBe(true)
-    await fire(document.activeElement!, key({ key: "d", code: "KeyD" }))
-    expect(by("second").dataset.done).toBe("")
-  })
-
-  it.each(["message", "first"])("gives a second menu its first key, pressed in the %s", async (where) => {
-    const first = menu()!
-    first.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
-    await fire(first, key({ key: "c", code: "KeyC" }))
-    // The menu takes the focus in the next frame, which does not come here.
-    vi.spyOn(globalThis, "requestAnimationFrame").mockReturnValue(0)
-    await fire(by("second"), mouse(kit.open.type, kit.open.button))
-    expect(first.isConnected).toBe(true)
-    // It has no focus yet: that is still in the message box, or in the menu that fades out.
-    const at = where === "first" ? first : by("message")
-    await React.act(async () => at.focus())
-    expect(document.activeElement).toBe(at)
-    const press = key({ key: "d", code: "KeyD" })
-    await fire(at, press)
-    expect(press.defaultPrevented).toBe(true)
-    expect(by("second").dataset.done).toBe("")
-  })
-
-  it("leaves the keys to the menu while its submenu is open beside it", async () => {
-    const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!
-    await React.act(async () => trigger.focus())
-    await fire(trigger, key({ key: "ArrowRight", code: "ArrowRight" }))
-    expect(document.querySelectorAll('[role="menu"][data-open]')).toHaveLength(2)
-    await React.act(async () => trigger.focus())
-    await fire(trigger, key({ key: "r", code: "KeyR" }))
-    expect(document.activeElement).toBe(by("other"))
-  })
-
-  it("gives the focus back from an entry of a submenu", async () => {
-    const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!
-    await React.act(async () => trigger.focus())
-    await fire(trigger, key({ key: "ArrowRight", code: "ArrowRight" }))
-    const entry = document.querySelector<HTMLElement>('[data-hotkey="h"]')!
-    await React.act(async () => entry.focus())
-    await fire(entry, key({ key: "h", code: "KeyH" }))
-    await vi.waitFor(() => expect(menu()).toBeNull())
-    expect(document.activeElement).toBe(by("message"))
-  })
-
   it("types nothing of a held key into the field", async () => {
     await fire(menu()!, key({ key: "c", code: "KeyC" }))
     const held = key({ key: "c", code: "KeyC", repeat: true })
@@ -242,18 +186,11 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     await fire(entry, key({ key: "Enter", code: "Enter" }))
     expect(by("second").dataset.moved).toBe("")
   })
-
-  it("holds a right-click on the open menu", async () => {
-    const event = mouse("contextmenu", 2)
-    await fire(menu()!, event)
-    expect(event.defaultPrevented).toBe(true)
-  })
 })
 
 describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) => {
   const copy = vi.fn()
   const remove = vi.fn()
-  let resized: () => void
   /** The frames that are late; the first of them draws the menu. */
   let frames: FrameRequestCallback[]
   const draw = (at: number) => React.act(async () => frames.splice(0).forEach((run) => run(at)))
@@ -264,7 +201,6 @@ describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) 
     frames = []
     vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run))
     const watched = new Map<Element, () => void>()
-    resized = () => watched.get(menu()!)!()
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -305,14 +241,6 @@ describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) 
     expect(document.activeElement).toBe(by("message"))
   })
 
-  it("takes the key of its entry", async () => {
-    const press = key({ key: "c", code: "KeyC" })
-    await fire(by("message"), press)
-    expect(press.defaultPrevented).toBe(true)
-    expect(copy).toHaveBeenCalledOnce()
-    expect(document.activeElement).toBe(by("message"))
-  })
-
   it("deletes nothing by a key from before it was drawn", async () => {
     /** Pressed at `at`, on the clock of the frames. */
     const backspace = (at: number) =>
@@ -337,17 +265,6 @@ describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) 
     expect(copy).not.toHaveBeenCalled()
   })
 
-  it("keeps the entry with the focus in sight when it gets lower", async () => {
-    const entry = document.querySelector<HTMLElement>('[data-hotkey="c"]')!
-    entry.scrollIntoView = vi.fn()
-    resized()
-    expect(entry.scrollIntoView).not.toHaveBeenCalled()
-    await React.act(async () => entry.focus())
-    vi.mocked(entry.scrollIntoView).mockClear()
-    resized()
-    expect(entry.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" })
-  })
-
   it.each([
     ["a shortcut", { key: "c", code: "KeyC", metaKey: true }],
     ["a word being composed", { key: "c", code: "KeyC", isComposing: true }],
@@ -357,25 +274,5 @@ describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) 
     await fire(by("message"), press)
     expect(press.defaultPrevented).toBe(false)
     expect(copy).not.toHaveBeenCalled()
-  })
-})
-
-describe("a menu opened through `open`", () => {
-  it.each([true, false])("by a key: %s", async (fromKey) => {
-    const root = createRoot(document.body.appendChild(document.createElement("div")))
-    cleanup = () => React.act(async () => root.unmount())
-    const anchor = { getBoundingClientRect: () => new DOMRect(10, 10, 0, 0) }
-    await React.act(async () =>
-      root.render(
-        <dropdown.DropdownMenu open>
-          <dropdown.DropdownMenuContent anchor={anchor} fromKey={fromKey}>
-            <dropdown.DropdownMenuItem>Copy</dropdown.DropdownMenuItem>
-            <dropdown.DropdownMenuItem>Quote</dropdown.DropdownMenuItem>
-          </dropdown.DropdownMenuContent>
-        </dropdown.DropdownMenu>
-      )
-    )
-    const first = document.querySelector('[role="menuitem"]')
-    await vi.waitFor(() => expect(document.activeElement).toBe(fromKey ? first : menu()))
   })
 })

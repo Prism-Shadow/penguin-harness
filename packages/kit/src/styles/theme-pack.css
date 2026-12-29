@@ -1,21 +1,12 @@
-/* Optional bridge (P3.5): maps kit semantic tokens onto the active UI theme pack's `--ui-*`
-   tokens. Imported by the web app after kit styles under `layer(components)` so standalone kit
-   consumers keep stock tokens, and scoped to `:root[data-theme]` so packs only take effect when
-   loaded alongside `@prismshadow/penguin-ui`.
-
-   A pack restyles surfaces, text, the hairlines, radius, shadows, fonts, the timing of overlays
-   and disclosures and (through the host's --spacing) density. It does not restyle the roles DESIGN.md fixes (§Theme packs), so this file
-   must never map them: the focus ring (--ring, --sidebar-ring: glacier, the one colour that has
-   to be found, and never the pack's accent, which is also the primary fill), the modal scrim
-   (--overlay: Fluent's Smoke, black at 30%), the chart ramp (--chart-1..5: one glacier
-   hue), the colours for kinds (--kind-1..7) and the status hues' meaning. The kit's own values in tokens.css hold under every pack. */
+/* Maps the kit's tokens onto the active theme pack's `--ui-*` tokens, under `:root[data-theme]`
+   alone. A pack restyles surfaces, text, hairlines, radius, shadows, fonts, timing and density.
+   It never maps what DESIGN.md §Theme packs fixes: the focus ring, the modal scrim, the chart
+   ramp, the colours for kinds and the status hues' meaning. */
 :root[data-theme] {
-  /* Surfaces and text. The planes (DESIGN.md §Elevation): the pack's shell field is the window
-     chrome (title bar and sidebar), its main column the sheet, its inset the recessed plane
-     (code wells), its surface the cards and its overlay every floating surface.
-     A pack keeps the order field < inset < main <= surface <= overlay in dark, field < main in
-     light. --surface reads the inset, not --ui-surface-muted, which also feeds muted, secondary
-     and hover fills and in a dark pack sits above the canvas. */
+  /* Surfaces and text: the pack's shell field is the window chrome, its main column the sheet,
+     its inset the recessed plane, its surface the cards and its overlay every floating surface,
+     in that order of lightness in dark. --surface reads the inset, not --ui-surface-muted, which
+     in a dark pack sits above the canvas. */
   --chrome: var(--ui-shell-field);
   --background: var(--ui-shell-main-bg);
   --foreground: var(--ui-fg);
@@ -51,13 +42,10 @@
       calc(h * var(--accent-is-color) + 260 * (1 - var(--accent-is-color)))
   );
 
-  /* Status. The kit draws status as text, an icon or an edge far more often than as a fill
-     (FieldError, an invalid border, a status word), so destructive, success and info take the
-     pack's text-grade tone (`-fg`, readable on the canvas and the card in both modes), not its
-     fill-grade `-emphasis`, which in a dark pack is a deep colour made to sit under white text
-     (modern dark: #c23a1c, 2.9:1 on the card). Where the kit does fill with one, the label is the
-     canvas colour: a tone that reads on the canvas is read on by it. Warning keeps the pack's
-     bright attention tone and its own label, as the kit's warning is a mid tone in both modes. */
+  /* Status. The kit draws it mostly as text, an icon or an edge, so destructive, success and
+     info take the pack's text-grade tone (`-fg`), not its fill-grade `-emphasis`, too dark for
+     that in a dark pack. A fill of one has a label in the canvas colour. Warning keeps the
+     pack's bright tone and its own label. */
   --destructive: var(--ui-tone-danger-fg);
   --destructive-foreground: var(--ui-canvas);
   --success: var(--ui-tone-success-fg);
@@ -109,10 +97,8 @@
   --radius-3xl: calc(var(--ui-radius-md) * 2.2);
   --radius-4xl: calc(var(--ui-radius-md) * 2.6);
 
-  /* Elevation. The Fluent ramp (tokens.css) is built from two colours, so a pack recolours it with
-     --ui-shadow-ambient and --ui-shadow-key; the Lighter pair (shadow-sheet) is each at half. The
-     pack's four semantic shadows are whole-shadow overrides of steps 4, 16, 28 and 64: Frost
-     spells them as the ramp itself, doodle as its offset drops, geek as none. */
+  /* Elevation: a pack recolours the ramp with --ui-shadow-ambient and --ui-shadow-key. Its four
+     semantic shadows are whole-shadow overrides of steps 4, 16, 28 and 64. */
   --shadow-ambient: var(--ui-shadow-ambient);
   --shadow-key: var(--ui-shadow-key);
   --shadow-ambient-soft: color-mix(in srgb, var(--ui-shadow-ambient) 50%, transparent);
@@ -122,11 +108,8 @@
   --pk-shadow-28: var(--ui-shadow-drawer, var(--ui-shadow-modal));
   --pk-shadow-64: var(--ui-shadow-modal);
 
-  /* Motion (DESIGN.md §Theme packs): the pack times the kit's overlays and disclosures with its
-     own presence and layout timing, so Console steps, Doodle springs in over 320ms and Primer is
-     short. Each pair covers both lanes (opacity and scale, height and fade) of the motion-*
-     utilities (tokens.css, base.css); reduced motion still fades on the kit's effects.fast. A
-     name the pack leaves unset falls back to the kit's spring. */
+  /* Motion: the pack times the kit's overlays and disclosures. Reduced motion still fades on the
+     kit's effects.fast. A name the pack leaves unset falls back to the kit's spring. */
   --motion-enter-duration: var(--ui-dur-enter);
   --motion-enter-ease: var(--ui-ease-enter);
   --motion-exit-duration: var(--ui-dur-exit);
@@ -149,20 +132,15 @@
   --accent-is-color: 1;
 }
 
-/* Over a desktop window's own material (`data-vibrancy`, AppShell) secondary text sits on a colour
-   the desktop decides, so the pack gives it an ink of its own there. The sidebar's rules are its
-   own ink, thinned: an opaque grey can match the column.
-
-   The person may set how much shows through: `--sidebar-clarity` on the root, from -1 (nothing: the
-   column a window without the material has) over 0 (the pack's own tint) to 1. The clear end takes
-   the tint away: a grey one by `--clear-grey`, and the more colour it has the less, down to
-   `--clear-tint`, so that a colour is still told. It moves the sidebar's quiet ink `--clear-ink` of
-   the way to the main one (on the current row `--clear-row`), so it keeps 4.5:1 over any desktop
-   (packages/theme-pack/test/contrast.test.ts). A value on the root restyles the whole page, so one that
-   changes is put on the shell as `--sidebar-held`, and on the sidebar, for its ink, as
-   `--sidebar-clarity`. A long sidebar takes its ink in parts, a few rows a frame: `data-ink-part`
-   with a value of its own, until the sidebar has it. For the same reason neither name below is
-   inherited. */
+/* Over a desktop window's own material secondary text sits on a colour the desktop decides, so
+   the pack gives it an ink of its own there, and the sidebar's rules are its own ink, thinned.
+   `--sidebar-clarity` on the root says how much shows through, from -1 (nothing) over 0 (the
+   pack's own tint) to 1. The clear end takes the tint away: a grey one by `--clear-grey`, a
+   coloured one less, down to `--clear-tint`. It moves the quiet ink `--clear-ink` of the way to
+   the main one (on the current row `--clear-row`), for 4.5:1 over any desktop
+   (packages/theme-pack/test/contrast.test.ts). A value on the root restyles the whole page, so
+   one that changes is put on the shell as `--sidebar-held`, and on the sidebar for its ink, a
+   few rows a frame (`data-ink-part`). For the same reason neither name below is inherited. */
 @property --sidebar-held {
   syntax: "*";
   inherits: false;
@@ -238,12 +216,10 @@
   --tile: oklch(from var(--card) calc(l + 0.17) c h);
 }
 
-/* Over the user's own picture (`data-wallpaper` on the AppShell) what lies straight on it lets some
-   of it through: a trace in the sidebar, almost a fifth in a message, a notice, an approval. The
-   picture can be any colour, so the fills are that dense, and secondary text that much closer to the
-   ink, for text to hold 4.5:1 over black and over white alike (packages/theme-pack/test/contrast.test.ts). An accent cannot
-   promise that, so a link there is ink with a line under it. The same names as over the window's
-   material above, which is never on together with a picture. */
+/* Over the user's own picture what lies straight on it lets a little of it through. The fills
+   are that dense, and secondary text that much closer to the ink, for 4.5:1 over black and over
+   white (packages/theme-pack/test/contrast.test.ts). An accent cannot promise that, so a link
+   there is ink with a line under it. */
 @media not (prefers-reduced-transparency: reduce) {
   :root[data-theme] [data-wallpaper] {
     --sidebar-over-picture: color-mix(in srgb, var(--ui-shell-field) 88%, transparent);

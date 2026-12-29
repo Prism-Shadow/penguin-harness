@@ -39,15 +39,10 @@ export function readPress(row: HTMLElement | null, body: HTMLElement | null): Pr
 }
 
 // Keeps the line of a row in its place while a press on it closes the row. Pinned at the top of a
-// MessageScroller, the line's own place lies above the view: as the row closes the line would go
-// back there, out of sight. So the view goes to that place in the same frame, and the body starts
-// as far above the line as the view has moved. Nothing on the page moves, the body folds from what
-// can be seen of it, and what the pinned head covered stays covered.
-//
-// Opened again before it has closed, the row runs its opening with the body as it is, so the line
-// stays where it is. As the opening ends, the row gets its whole body back and the view goes back
-// with it, in one frame.
-//
+// MessageScroller, the line's own place lies above the view: the view goes there in the same frame, and
+// the body starts as far above the line as the view has moved, so nothing on the page moves. Opened
+// again before it has closed, the row gets its whole body back at the end, and the view goes back with
+// it.
 // Call it below the collapsible's panel: its effect has to run before the panel measures.
 export function useHeldLine({ open, body: bodyRef, press }: HeldLine) {
   const above = React.useRef(0)

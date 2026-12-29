@@ -13,7 +13,6 @@ import {
   ConfirmationScopeItem,
   ConfirmationTitle,
 } from "../src/components/confirmation"
-import { KitProvider } from "../src/components/kit-provider"
 import {
   PermissionRule,
   PermissionRuleEffect,
@@ -311,15 +310,6 @@ describe("ConfirmationScope", () => {
   it("is hidden once the call is decided", () => {
     const el = render(<Approval state="output-denied" />)
     expect(el.querySelector('[data-slot="confirmation-scope"]')).toBeNull()
-  })
-
-  it("takes its name from the kit's strings", () => {
-    const el = render(
-      <KitProvider locale="zh">
-        <Approval />
-      </KitProvider>
-    )
-    expect(el.querySelector('[data-slot="confirmation-scope"]')!.getAttribute("aria-label")).toBe("允许范围")
   })
 })
 

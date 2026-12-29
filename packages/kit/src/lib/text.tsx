@@ -1,5 +1,4 @@
 import * as React from "react"
-import { hasNativeRO } from "./env"
 
 // The plain text of `children` when it is only strings and numbers, for a `title`; otherwise undefined.
 export function textOf(children: React.ReactNode): string | undefined {
@@ -31,10 +30,9 @@ function TruncatedText({
   )
 }
 
-// Wraps each run of text children in a truncating span that, while the run is cut, carries it as
-// its `title`, so a label that ends in an ellipsis still exposes its full text (api-spec 7.2).
-// Elements pass through. Pass `titled: false` when the part already has a caller's `title`: the
-// inner span's would hide it; `lines: true` when `className` cuts after some lines, not after one.
+// Wraps each run of text children in a span that ends in an ellipsis and, while it is cut, carries the
+// run as its `title`. Pass `titled: false` when the part has a caller's `title`, which the inner one
+// would hide; `lines: true` when `className` cuts after some lines.
 export function truncateText(
   children: React.ReactNode,
   className = "min-w-0 truncate",
@@ -64,34 +62,33 @@ export function truncateText(
   return out
 }
 
-// How far the one line in `el` runs past its room, in px; 0 when it fits. A browser draws the
-// ellipsis for any fraction of a pixel, while `scrollWidth` and `clientWidth` are whole ones: a
-// text 1.3px too long reads there as 1px over, or as none. So a difference that small is measured
-// on the text itself.
+export function rangeOf(contents: Node) {
+  const range = document.createRange()
+  range.selectNodeContents(contents)
+  return range
+}
+
+// The width of what is in `el`, in parts of a pixel and whatever box cuts it; 0 without a layout.
+export const contentWidth = (el: Node) => rangeOf(el).getBoundingClientRect?.().width ?? 0
+
+// How far the one line in `el` runs past its room, in px; 0 when it fits. A browser draws the ellipsis
+// for any fraction of a pixel, while `scrollWidth` and `clientWidth` are whole ones.
 export function overflowPx(el: HTMLElement): number {
   const whole = el.scrollWidth - el.clientWidth
   if (whole > 1) return whole
-  if (whole < 0 || !el.firstChild || typeof document.createRange !== "function") return 0
-  const range = document.createRange()
-  if (typeof range.getBoundingClientRect !== "function") return 0
-  range.selectNodeContents(el)
+  if (whole < 0 || !el.firstChild) return 0
   const style = getComputedStyle(el)
   const edges = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]
   const room = el.getBoundingClientRect().width - edges.reduce((sum, edge) => sum + (parseFloat(edge) || 0), 0)
-  const over = range.getBoundingClientRect().width - room
+  const over = contentWidth(el) - room
   // Layout counts in 64ths of a pixel, so less than two of them is the same width.
   return over > 1 / 32 ? over : 0
 }
 
-// A ref for an element whose text may end in an ellipsis: while it (or, with `deep`, a descendant
-// span) overflows, the element carries the cut text as its `title` (api-spec 7.2). Re-checks on
-// resize and on text changes.
-//
-// A caller's own `title` always wins: pass it as `title` and the hook leaves the attribute alone.
-// With `enabled: false` (for example while a tooltip already carries the label) it sets nothing; a
-// function that stays the same between renders is asked at each check.
-// It only ever removes a title it set itself. With `lines`, a line clamp that cuts the text
-// counts as overflow too.
+// A ref for an element that carries its text as `title` while it (or, with `deep`, a span in it) is
+// cut; with `lines`, also by a line clamp. Checked as the pointer or the focus comes. A caller's own
+// `title` wins: pass it and the hook leaves the attribute alone. An `enabled` that is a function is
+// asked at each check.
 type OverflowEnabled = boolean | (() => boolean)
 type OverflowEntry = { deep: boolean; lines: boolean; enabled: OverflowEnabled; owned: string | null }
 const overflowTargets = new WeakMap<HTMLElement, OverflowEntry>()
@@ -137,30 +134,18 @@ function checkOverflow(el: HTMLElement, entry: OverflowEntry) {
 const overflowPending = new Set<HTMLElement>()
 let overflowRaf = 0
 
-function flushOverflowTarget(target: HTMLElement | null) {
-  let node = target
-  while (node) {
-    const entry = overflowTargets.get(node)
-    if (entry) checkOverflow(node, entry)
-    node = node.parentElement
-  }
-}
-
 function onOverflowCheck(event: Event) {
-  const target = event.target instanceof HTMLElement ? event.target : null
-  if (!target) return
-  if (!hasNativeRO()) {
-    flushOverflowTarget(target)
-    return
-  }
-  overflowPending.add(target)
-  if (overflowRaf) return
-  overflowRaf = requestAnimationFrame(() => {
+  if (!(event.target instanceof HTMLElement)) return
+  overflowPending.add(event.target)
+  overflowRaf ||= requestAnimationFrame(() => {
     overflowRaf = 0
-    const batch = Array.from(overflowPending)
+    const batch = [...overflowPending]
     overflowPending.clear()
-    for (const next of batch) {
-      if (next.isConnected) flushOverflowTarget(next)
+    for (const target of batch) {
+      for (let node: HTMLElement | null = target; node?.isConnected; node = node.parentElement) {
+        const entry = overflowTargets.get(node)
+        if (entry) checkOverflow(node, entry)
+      }
     }
   })
 }
@@ -200,12 +185,14 @@ export function useComposedRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
   return React.useCallback(composeRefs(...refs), refs)
 }
 
-// Combines refs into one callback ref.
+// Combines refs into one callback ref; what a function of them returns is called at the end.
 function composeRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
+  const set = (ref: React.Ref<T> | undefined, node: T | null) => {
+    if (typeof ref === "function") return ref(node)
+    if (ref) (ref as React.RefObject<T | null>).current = node
+  }
   return (node: T | null) => {
-    for (const ref of refs) {
-      if (typeof ref === "function") ref(node)
-      else if (ref) (ref as React.RefObject<T | null>).current = node
-    }
+    const ends = refs.map((ref) => set(ref, node))
+    return () => refs.forEach((ref, i) => (typeof ends[i] === "function" ? ends[i]() : set(ref, null)))
   }
 }

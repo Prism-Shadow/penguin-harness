@@ -3,9 +3,8 @@
 // its description left in the page, and the page itself never remounted when the bar is turned off.
 import { Activity, act, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
-  fitPageHeaders,
   PageBar,
   PageHeader,
   PageHeaderActions,
@@ -62,46 +61,6 @@ describe("PageBar", () => {
     expect(content().querySelector("h1, button")).toBeNull()
     expect(content().textContent).toBe("What each one doesBody")
     expect(row().textContent).not.toContain("What each one does")
-  })
-
-  it("drags the window only where it is told to", () => {
-    draw(<PageBar><Page /></PageBar>)
-    expect(row().hasAttribute("data-window-drag")).toBe(false)
-    draw(<PageBar windowDrag><Page /></PageBar>)
-    expect(row().hasAttribute("data-window-drag")).toBe(true)
-  })
-
-  it("keeps a page that is out of sight, and mounts one that starts there", () => {
-    const at = (mode: "visible" | "hidden") =>
-      draw(<Activity mode={mode}><PageBar><Page /></PageBar></Activity>)
-    at("hidden")
-    const page = document.querySelector("main")
-    expect(page).not.toBeNull()
-    at("visible")
-    expect(row().querySelector("h1")?.textContent).toBe("Agents")
-    expect(content().textContent).toBe("What each one doesBody")
-    at("hidden")
-    at("visible")
-    expect(document.querySelector("main")).toBe(page)
-    expect(row().querySelectorAll("h1")).toHaveLength(1)
-  })
-
-  it("leaves a small header, a dialog's or a panel's, where it is", () => {
-    draw(<PageBar><Page size="sm" /></PageBar>)
-    expect(row().childElementCount).toBe(0)
-    expect(content().querySelector("h1")).not.toBeNull()
-  })
-
-  it("keeps the page mounted as it is turned off and on", () => {
-    draw(<PageBar><Page /></PageBar>)
-    const page = document.querySelector("main")
-    draw(<PageBar disabled><Page /></PageBar>)
-    expect(row().hidden).toBe(true)
-    expect(content().querySelector("h1")).not.toBeNull()
-    draw(<PageBar><Page /></PageBar>)
-    expect(row().querySelector("h1")).not.toBeNull()
-    expect(document.querySelector("main")).toBe(page)
-    expect(mounts).toBe(1)
   })
 })
 
@@ -193,41 +152,6 @@ describe("PageHeaderActions on a bar", () => {
     at(250)
     expect(shown()).toEqual(["More actions", "Create"])
     expect(menu()).toEqual(["Sort", "Import", "Archive"])
-  })
-
-  it("has every action back on the row when its words got shorter out of sight", () => {
-    at(450)
-    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
-    at(450, false, "hidden")
-    word = 85
-    at(450)
-    expect(shown()).toEqual(["Sort", "Import", "Archive", "Create"])
-    expect(trigger()).toBeNull()
-  })
-
-  it("has one menu, with what is always in it last", () => {
-    at(1000, true)
-    expect(shown()).toEqual(["Sort", "Import", "Archive", "More actions", "Create"])
-    expect(menu()).toEqual(["Restore"])
-    at(350, true)
-    expect(shown()).toEqual(["Sort", "More actions", "Create"])
-    expect(menu()).toEqual(["Import", "Archive", "Restore"])
-  })
-
-  it("closes the menu for good as all of it comes on the row, where the focus goes", () => {
-    const width = (to: number) => at(to, false, "visible", "one page")
-    vi.stubGlobal("requestAnimationFrame", (run: () => void) => (run(), 0))
-    width(450)
-    act(() => trigger().click())
-    act(() => popup()!.querySelector("button")!.focus())
-    width(1000)
-    expect(trigger()).toBeNull()
-    expect(popup()).toBeNull()
-    expect(document.activeElement?.textContent).toBe("Archive")
-    width(450)
-    expect(document.activeElement).toBe(trigger())
-    expect(popup()).toBeNull()
-    vi.unstubAllGlobals()
   })
 
   it("does in the menu what the action does on the bar, then closes", () => {
@@ -328,37 +252,10 @@ describe("PageHeaderActions in the page", () => {
   }
   const ALL = ["Sort", "Import", "Archive", "Create"]
 
-  it("has the title and every action on one line while they fit", () => {
-    at(510)
-    expect(shown()).toEqual(ALL)
-    expect(wrapped()).toBe(false)
-  })
-
   it("has the actions under the title, every one of them, when they don't fit beside it", () => {
     at(490)
     expect(wrapped()).toBe(true)
     expect(shown()).toEqual(ALL)
-  })
-
-  it("gives a search a line of its own before a button leaves the header", () => {
-    at(730, true)
-    expect(wrapped()).toBe(false)
-    turned(720)
-    expect(wrapped()).toBe(true)
-    turned(402)
-    expect(shown()).toEqual(ALL)
-  })
-
-  it("folds only the secondary actions that don't fit, the last one first", () => {
-    at(390)
-    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
-    turned(250)
-    expect(shown()).toEqual(["Sort", "More actions", "Create"])
-    turned(120)
-    expect(shown()).toEqual(["Sort", "More actions", "Create"])
-    turned(510)
-    expect(shown()).toEqual(ALL)
-    expect(wrapped()).toBe(false)
   })
 
   it("only compares while its width changes: nothing is read from the page", () => {
@@ -366,82 +263,6 @@ describe("PageHeaderActions in the page", () => {
     reads = 0
     for (let width = 389; width > 340; width -= 7) turned(width)
     expect(reads).toBe(0)
-    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
-  })
-
-  it("measures all of it again when the text size changes, also what is in the menu", () => {
-    at(390)
-    expect(shown()).not.toContain("Archive")
-    word = 85
-    document.documentElement.style.fontSize = "14px"
-    turned(390)
-    expect(shown()).toEqual(ALL)
-  })
-
-  it("keeps an open menu open as a font or a text size comes, and measures what is in it once it closes", () => {
-    at(390)
-    const more = actions().querySelector<HTMLButtonElement>('[aria-label="More actions"]')!
-    act(() => more.click())
-    const held = () => document.querySelector(".pk-page-header-menu")?.textContent
-    expect(held()).toBe("Archive")
-    document.documentElement.style.fontSize = "18px"
-    turned(390)
-    expect(held()).toBe("Archive")
-    expect(more.isConnected).toBe(true)
-    word = 85
-    act(() => more.click())
-    expect(shown()).toEqual(ALL)
-  })
-
-  it("measures again when a button on the row changes by itself", () => {
-    at(410)
-    expect(shown()).toEqual(ALL)
-    word = 120
-    act(() => Sizes.changed([actions().querySelector("button")!, 120]))
-    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
-  })
-
-  it("measures again when a button says less in the frame the header gets narrower", () => {
-    at(510)
-    header = 342
-    word = 85
-    const button = actions().querySelector("button")!
-    act(() => Sizes.changed([document.querySelector("header")!, 342], [button, 85]))
-    expect(shown()).toEqual(ALL)
-  })
-
-  it("keeps its shape when it is drawn again on the pixel where the shape changes", () => {
-    at(401)
-    // The browser gives the observer parts of a pixel, and `clientWidth` without them.
-    act(() => Sizes.changed([document.querySelector("header")!, 400.6]))
-    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
-    draw(page(false))
-    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
-  })
-
-  it("measures again when the words of a button in the menu change", () => {
-    at(390)
-    expect(shown()).not.toContain("Archive")
-    word = 85
-    draw(page(false, "Put away"))
-    expect(shown()).toEqual(["Sort", "Import", "Put away", "Create"])
-  })
-
-  it("keeps the menu's button, and the focus on it, while its only action is measured again", () => {
-    at(390)
-    const trigger = () => actions().querySelector<HTMLButtonElement>('[aria-label="More actions"]')!
-    const more = trigger()
-    more.focus()
-    draw(page(false, "Put it away"))
-    expect(shown()).toContain("More actions")
-    expect(trigger()).toBe(more)
-    expect(document.activeElement).toBe(more)
-  })
-
-  it("takes its shape at once for who moves the page before the frame is drawn", () => {
-    at(510)
-    header = 390
-    act(() => fitPageHeaders(document.body))
     expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
   })
 })

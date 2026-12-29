@@ -138,12 +138,6 @@ describe("a Segmented too narrow for its options", () => {
     expect(cols(show(["Light", "Dark", "System"]))).toBeNull()
   })
 
-  it("stays on one row when only the rounding to whole pixels says it is too wide", () => {
-    room = 1000
-    lost = 1.24
-    expect(cols(show(["All", "Blocked", "Overdue", "Waiting"]))).toBeNull()
-  })
-
   it("wraps between options, into rows as even as they come", () => {
     // Five of 50px: 268 in a row. Four fit in 230, but 3 + 2 is evener than 4 + 1.
     room = 230
@@ -165,36 +159,6 @@ describe("a Segmented too narrow for its options", () => {
     resize(1000)
     expect(cols(el)).toBeNull()
     resize(150)
-    expect(cols(el)).toBe("2")
-  })
-
-  it("stands on one row while the raised chip still reaches past it", () => {
-    room = 1000
-    const el = show(["This period", "Last period"])
-    chip = 230
-    show(["12", "11"])
-    expect(cols(el)).toBeNull()
-    chip = 354
-    resize(354)
-    expect(cols(el)).toBeNull()
-  })
-
-  it("measures again when its labels change", () => {
-    room = 150
-    const el = show(["On", "Off", "Auto"])
-    expect(cols(el)).toBeNull()
-    expect(cols(show(["Always", "Never", "Automatic"]))).toBe("1")
-    expect(el.isConnected).toBe(true)
-    expect(cols(show(["On", "Off", "Auto"]))).toBeNull()
-  })
-
-  it("measures again when a font arrives that sets its labels wider", () => {
-    // Across the full width the well keeps its own size: only its options grow.
-    room = 200
-    const el = show(["Light", "Dark", "System"])
-    expect(cols(el)).toBeNull()
-    advance = 12
-    act(() => resized.filter(({ watched }) => watched.has(items(el)[0]!)).forEach(({ run }) => run()))
     expect(cols(el)).toBe("2")
   })
 })

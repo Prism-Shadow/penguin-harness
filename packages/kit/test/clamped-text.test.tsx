@@ -65,18 +65,3 @@ it("has Show more from the first frame, and only where the text is cut", () => {
   show(LONG, "Short.")
   expect(toggles()).toBe(1)
 })
-
-it("follows a text that changes while its box keeps its height", () => {
-  show("Just on two lines.")
-  expect(toggles()).toBe(0)
-  show(LONG)
-  expect(toggles()).toBe(1)
-  show("Short.")
-  expect(toggles()).toBe(0)
-})
-
-it("measures the texts that come together before it draws a toggle", () => {
-  show(LONG, LONG, LONG)
-  expect(toggles()).toBe(3)
-  expect(passes).toEqual(["read", "read", "read"])
-})

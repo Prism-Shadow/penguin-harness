@@ -3,6 +3,7 @@
 import * as React from "react"
 import { hasChildElement } from "../lib/dom-flag"
 import { useDrawnScrollbars } from "../lib/drawn-scrollbars"
+import { part } from "../lib/part"
 import { SidebarContext } from "../lib/sidebar-context"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -55,15 +56,7 @@ function AppShell({
 }
 
 /** The row of columns under the title bar: `Sidebar`, `SidebarInset`, a `Dock`. */
-function AppShellBody({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="app-shell-body"
-      className={cn("pk-app-shell-body relative flex min-h-0 w-full flex-1", className)}
-      {...props}
-    />
-  )
-}
+const AppShellBody = part("div", "pk-app-shell-body", "relative flex min-h-0 w-full flex-1")
 
 /**
  * What lies under the columns of a `variant="panes"` shell, for the eye alone. The first in
@@ -91,18 +84,7 @@ function AppShellSurface({ className, whole = false, ...props }: React.Component
  * sticks while the column scrolls. With `className="md:hidden"` it is the phone's top bar, the way
  * to the sidebar (a sheet at that width) when the desktop has a title bar instead.
  */
-function AppShellHeader({ className, ...props }: React.ComponentProps<"header">) {
-  return (
-    <header
-      data-slot="app-shell-header"
-      className={cn(
-        "pk-app-shell-header sticky top-0 z-10 flex shrink-0 items-center",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AppShellHeader = part("header", "pk-app-shell-header", "sticky top-0 z-10 flex shrink-0 items-center")
 
 /**
  * The shell's first stop for the keyboard: a link that is hidden until it takes focus, then shows

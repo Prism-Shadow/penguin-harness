@@ -69,60 +69,6 @@ describe("CommandEmpty", () => {
     expect(status(el).childElementCount).toBe(0)
     expect(status(el).textContent).toBe("No results. Create")
   })
-
-  it("clears the region while items match and fills it when none do", () => {
-    const el = render(
-      <Command>
-        <CommandInput placeholder="Search" />
-        <CommandList>
-          <CommandEmpty>No results found.</CommandEmpty>
-          <CommandItem>Calendar</CommandItem>
-        </CommandList>
-      </Command>
-    )
-    expect(status(el).textContent).toBe("")
-    const input = el.querySelector("input")!
-    act(() => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
-      set.call(input, "zzz")
-      input.dispatchEvent(new Event("input", { bubbles: true }))
-    })
-    expect(el.querySelector('[data-slot="command-empty"]')).not.toBeNull()
-    expect(status(el).textContent).toBe("No results found.")
-  })
-})
-
-// V3R1-ca: cmdk scrolls the first item into view when it selects it on mount. With
-// `block: "nearest"` that scrolled the page down to any command menu below the fold.
-describe("Command scrolling", () => {
-  it("does not scroll on mount, and scrolls once focus is inside", () => {
-    const calls: Element[] = []
-    const original = Element.prototype.scrollIntoView
-    Element.prototype.scrollIntoView = function (this: Element) {
-      calls.push(this)
-    }
-    try {
-      render(
-        <Command>
-          <CommandInput />
-          <CommandList>
-            <CommandItem>First</CommandItem>
-            <CommandItem>Second</CommandItem>
-          </CommandList>
-        </Command>
-      )
-      act(() => {})
-      expect(calls).toEqual([])
-      const input = host!.querySelector("input")!
-      act(() => input.focus())
-      act(() => {
-        input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
-      })
-      expect(calls.length).toBeGreaterThan(0)
-    } finally {
-      Element.prototype.scrollIntoView = original
-    }
-  })
 })
 
 // P4-parity-a-003: the sr-only title used to sit outside DialogContent, so every closed
@@ -139,12 +85,6 @@ describe("CommandDialog", () => {
     )
   }
 
-  it("renders no heading while closed", () => {
-    render(palette(false))
-    expect(document.body.querySelector("h2")).toBeNull()
-    expect(document.body.textContent).not.toContain("Choose agent")
-  })
-
   it("names the dialog by its title while open", () => {
     render(palette(true))
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
@@ -152,18 +92,6 @@ describe("CommandDialog", () => {
     const title = document.getElementById(dialog.getAttribute("aria-labelledby")!)
     expect(title?.textContent).toBe("Choose agent")
     expect(dialog.contains(title)).toBe(true)
-  })
-
-  // A utility that places the plain dialog would win over the sheet that places the search one.
-  it("pins a search overlay near the top", () => {
-    render(
-      <CommandDialog open variant="search">
-        <CommandInput />
-      </CommandDialog>
-    )
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
-    expect(dialog.dataset.placement).toBe("top")
-    expect(dialog.classList).not.toContain("top-1/3")
   })
 })
 

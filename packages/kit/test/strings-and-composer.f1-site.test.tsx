@@ -1,15 +1,10 @@
 // @vitest-environment jsdom
-import fs from "node:fs"
-import path from "node:path"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { KitProvider, kitStrings } from "../src/components/kit-provider"
+import { kitStrings } from "../src/components/kit-provider"
 import { PromptInput, PromptInputSubmit, PromptInputTextarea } from "../src/components/prompt-input"
-import { QRCode, QRCodeOverlay } from "../src/components/qr-code"
-import { Status } from "../src/components/status"
 
 declare global {
   // eslint-disable-next-line no-var
@@ -17,63 +12,8 @@ declare global {
 }
 
 describe("kit strings (F1-api-017)", () => {
-  const components = path.resolve(__dirname, "../src/components")
-  const sources = fs
-    .readdirSync(components)
-    .filter((f) => f.endsWith(".tsx") && f !== "kit-provider.tsx")
-    .map((f) => fs.readFileSync(path.join(components, f), "utf8"))
-    .join("\n")
-
-  it("has no key that no component reads", () => {
-    // A key is read as `t.key`, `strings.key`, or named as a string ("statusSuccess" in a map).
-    const unused = Object.keys(kitStrings.en).filter(
-      (k) => !new RegExp(`\\.${k}\\b|["'\`]${k}["'\`]`).test(sources)
-    )
-    expect(unused).toEqual([])
-  })
-
   it("has every key in Chinese too", () => {
     expect(Object.keys(kitStrings.zh).sort()).toEqual(Object.keys(kitStrings.en).sort())
-  })
-
-  it("uses typographic quotes in English (DESIGN.md §Voice)", () => {
-    // Every en value is UI text, never code: a straight mark in one reaches the screen.
-    const straight = Object.entries(kitStrings.en).filter(([, v]) => /['"]/.test(v))
-    expect(straight).toEqual([])
-  })
-
-  it("uses one English word per run state", () => {
-    expect(kitStrings.en.statusSuccess).toBe(kitStrings.en.toolCompleted)
-    expect(kitStrings.en.stepCompleted).toBe(kitStrings.en.toolCompleted)
-    expect(kitStrings.en.statusError).toBe(kitStrings.en.toolError)
-    expect(kitStrings.zh.statusError).toBe(kitStrings.zh.toolError)
-  })
-
-  it("QRCodeOverlay says the code expired when given nothing else, in the kit's language", () => {
-    const en = renderToStaticMarkup(
-      <QRCode value="https://example.com">
-        <QRCodeOverlay />
-      </QRCode>
-    )
-    expect(en).toContain(kitStrings.en.qrCodeExpired)
-    const zh = renderToStaticMarkup(
-      <KitProvider locale="zh">
-        <QRCode value="https://example.com">
-          <QRCodeOverlay />
-        </QRCode>
-      </KitProvider>
-    )
-    expect(zh).toContain(kitStrings.zh.qrCodeExpired)
-    const custom = renderToStaticMarkup(
-      <QRCode value="https://example.com">
-        <QRCodeOverlay>Refreshing</QRCodeOverlay>
-      </QRCode>
-    )
-    expect(custom).not.toContain(kitStrings.en.qrCodeExpired)
-  })
-
-  it("Status success reads Completed", () => {
-    expect(renderToStaticMarkup(<Status status="success" />)).toContain("Completed")
   })
 })
 

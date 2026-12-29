@@ -45,9 +45,8 @@ function standOf(at: Element | null | undefined): Stand | null {
   return { path, popup, pressed }
 }
 
-// Whether the person has the mouse in hand: from a press of it, wherever, until a key works a control.
-// A letter works none: it comes from someone who types on, whatever has the focus. In a menu no key
-// says anything: the press that opened it counts.
+// From a press of the mouse, wherever, until a key works a control. A letter works none: it comes from
+// someone who types on. In a menu no key counts.
 function mouseInHand() {
   return mouse
 }
@@ -169,9 +168,8 @@ function focusOn(el: HTMLElement, place: boolean) {
 
 const KEY_EVENTS = ["keydown", "keypress", "keyup"] as const
 
-// The key that closed a window, a menu or a field may still be held, and its press is still on the
-// way: until it is let go it runs nothing where the focus goes. The button there would open the same
-// menu again, the message box would send.
+// The key that closed a window may still be held: until it is let go it runs nothing where the focus
+// goes. The button there would open the same menu again, the message box would send.
 function dropHeldKey() {
   const heard = (event: KeyboardEvent) => {
     if (event.type === "keypress" || event.repeat) {
@@ -283,24 +281,14 @@ function useFieldReturnFocus() {
   )
 }
 
-// Where a dialog, sheet or drawer leaves the focus: with what had it before, from the moment the
-// window starts to close. Base UI waits until it has faded out, and what a person types until then
-// goes nowhere. It also notes what had the focus once the window is on the page. By then a field
-// with `autoFocus` has it, so it would go back to a field that has left together with the window.
-//
-// What had it may have left as well: a menu's entry, another window's button, a deleted row. Then
-// it goes to what had it before that menu or window, or to the list the row stood in.
-//
-// `initial` is where the window's focus starts. It is there in the step that opens the window; Base UI
-// waits a frame, and a letter typed by then lands in the message box.
-//
-// A window that goes with its page (page-overlays.tsx) gives the focus to nothing: the page that comes
-// has it. Back with its page, it remembers what had the focus before it, and gives it back as it closes.
-// One of no page, such as the question about unsaved words, gives nothing back to a page that was left.
-//
-// `late` is for a window that opens where the kit says: what arrives in it later has the focus then.
-//
-// `render` and `finalFocus` are the popup's.
+// Where a window leaves the focus: with what had it before, or, where that has gone, with what had it
+// before that menu or window, or with the list the deleted row stood in. From the moment the window
+// starts to close: Base UI waits until it has faded out, and what a person types until then goes
+// nowhere.
+// `initial` is where the window's focus starts, in the step that opens it: a frame later, as with Base
+// UI, a letter typed by then lands in the message box. `late`: what arrives in the window later has the
+// focus then. A window that goes with its page (page-overlays.tsx) gives the focus to nothing. `render`
+// and `finalFocus` are the popup's.
 function useReturnFocus(
   popup: React.RefObject<HTMLElement | null>,
   initial?: Dialog.Popup.Props["initialFocus"],
@@ -332,14 +320,10 @@ function useReturnFocus(
   }
 }
 
-// The same for what hangs on a control and holds the focus, but is no window and no menu: a popover, a
-// select's list, a combobox. `goal` says where the focus goes: to an element, to what opened it (`true`),
-// or to nothing. It is asked as the popup starts to close, and again only for one that left the page in
-// one step. A control with a list is what a form goes on from, as a browser's own is; a popover goes back
-// to whoever was writing (`backFromPopover`).
-//
-// What a press has given the focus to keeps it, and so does a window that an entry opened. A row deleted from
-// here takes the control with it: then the list it stood in has the focus, as after a window.
+// The same for a popover, a select's list or a combobox. `goal` says where the focus goes: to an
+// element, to what opened it (`true`), or to nothing. It is asked as the popup starts to close, and
+// again only for one that left the page in one step. What a press has given the focus to keeps it, and
+// so does a window that an entry opened.
 function useCloseFocus(popup: React.RefObject<HTMLElement | null>, goal: FocusRule) {
   const control = React.useRef<Stand | null>(null)
   const isDone = React.useRef(false)
@@ -456,9 +440,8 @@ function goalOf(own: Dialog.Popup.Props["finalFocus"], by: Parameters<FocusRule>
   return (own instanceof Object ? own.current : own) ?? true
 }
 
-// A window whose content arrives after it has opened has the focus itself until then. It hands it to the
-// first control that comes, once, and only while the person has done nothing: a press or a key says that
-// they are reading or on their way. It ends as the window starts to close.
+// A window whose content arrives after it has opened has the focus itself until then. It hands it to
+// the first control that comes, once, and only while the person has done nothing.
 function handOnLate(el: HTMLElement, done: () => void) {
   const look = () => {
     if (document.activeElement !== el) return

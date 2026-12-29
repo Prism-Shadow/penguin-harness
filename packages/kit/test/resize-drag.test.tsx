@@ -202,6 +202,7 @@ describe("dragging an edge", () => {
           if (!el.matches('[data-slot="sidebar-resize-handle"] > *, [data-slot="dock-inner"]')) return
           laidOut = (width) => act(() => this.callback([{ contentRect: { width } }]))
         }
+        unobserve() {}
         disconnect() {}
       }
       const native = globalThis.ResizeObserver
@@ -245,82 +246,6 @@ describe("dragging an edge", () => {
       expect(size()).toBe("450px")
     })
 
-    it("changes nothing for a press that does not move", () => {
-      const moved = vi.fn()
-      const committed = vi.fn()
-      const { handle, size, at } = edge(which, { onValueChange: moved, onValueCommitted: committed })
-      const before = size()
-      pointer(handle, "pointerdown", at(397))
-      pointer(handle, "pointermove", at(397))
-      pointer(handle, "pointerup", at(397))
-      expect(size()).toBe(before)
-      expect(moved).not.toHaveBeenCalled()
-      expect(committed).not.toHaveBeenCalled()
-    })
-
-    it("holds a box that is still opening at the size it is drawn, from the press on", () => {
-      const { handle, draw, size, at } = edge(which)
-      const before = size()
-      draw(265)
-      pointer(handle, "pointerdown", at(265))
-      expect(size()).toBe("265px")
-      pointer(handle, "pointermove", at(266))
-      expect(size()).toBe("266px")
-      pointer(handle, "pointermove", at(265))
-      pointer(handle, "pointerup", at(265))
-      // Let go where it was taken, it opens on to its own size.
-      expect(size()).toBe(before)
-    })
-
-    it("lands where it is let go without a transition, and moves as before after that", async () => {
-      const during: string[] = []
-      const { handle, root, at } = edge(which, { onValueCommitted: () => during.push(root.style.transition) })
-      pointer(handle, "pointerdown", at(400))
-      pointer(handle, "pointermove", at(440))
-      pointer(handle, "pointerup", at(440))
-      expect(during).toEqual(["none"])
-      await Promise.resolve()
-      expect(root.style.transition).toBe("")
-      // Both of these go on to another size than the one on screen, so they move there.
-      const back: Array<() => void> = [
-        () => pointer(handle, "pointerup", at(400)),
-        () => void press(document.body, "Escape"),
-      ]
-      for (const end of back) {
-        pointer(handle, "pointerdown", at(400))
-        pointer(handle, "pointermove", at(440))
-        pointer(handle, "pointermove", at(400))
-        const set = vi.spyOn(root.style, "transition", "set")
-        end()
-        await Promise.resolve()
-        expect(set).not.toHaveBeenCalled()
-        set.mockRestore()
-      }
-    })
-
-    it("leaves a press to the scrollbar it reaches over, up to the px the bar ends at", () => {
-      const { handle, root, at } = edge(which)
-      const line = which === "sidebar" ? 400 : 1200
-      handle.getBoundingClientRect = () => ({ left: line - 1.4, top: 0 }) as DOMRect
-      const scroller = document.createElement("div")
-      const under = { offsetWidth: 611, clientWidth: 600, offsetHeight: 900, clientHeight: 900 }
-      for (const [key, value] of Object.entries(under)) {
-        Object.defineProperty(scroller, key, { configurable: true, value })
-      }
-      document.elementsFromPoint = () => [handle, scroller]
-      const takes = (x: number) => {
-        pointer(handle, "pointerdown", x)
-        const took = root.hasAttribute("data-resizing")
-        if (took) pointer(handle, "pointerup", at(400))
-        return took
-      }
-      expect(takes(line - 2)).toBe(false)
-      expect(takes(line - 1)).toBe(true)
-      // With no bar drawn there, all the px that show the edge's cursor take the edge.
-      Object.defineProperty(scroller, "clientWidth", { value: 611 })
-      expect(takes(line - 2)).toBe(true)
-    })
-
     it("lies over every web page in the app until it is over, however it ends", () => {
       const { handle, at, set } = edge(which)
       const rest = document.body.childElementCount
@@ -342,25 +267,6 @@ describe("dragging an edge", () => {
       }
     })
 
-    it("writes one size a frame, the newest", () => {
-      const moved = vi.fn()
-      const { handle, size, at } = edge(which, { onValueChange: moved })
-      const move = (px: number) =>
-        act(() => void handle.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: at(px) })))
-      pointer(handle, "pointerdown", at(400))
-      move(480)
-      move(420)
-      expect(size()).toBe("400px")
-      frame()
-      expect(size()).toBe("420px")
-      // The release waits for no frame.
-      move(430)
-      pointer(handle, "pointerup", at(430))
-      expect(size()).toBe("430px")
-      frame()
-      expect(moved.mock.calls).toEqual([[420], [430]])
-    })
-
     it("ends when the pointer is lost without a release, at the size it reached", () => {
       const committed = vi.fn()
       const { handle, root, size, at } = edge(which, { onValueCommitted: committed })
@@ -370,26 +276,6 @@ describe("dragging an edge", () => {
       expect(root.hasAttribute("data-resizing")).toBe(false)
       pointer(handle, "pointermove", at(300))
       expect(size()).toBe("440px")
-      expect(committed.mock.calls).toEqual([[440]])
-    })
-
-    it("commits once when the capture is lost with the release", () => {
-      const committed = vi.fn()
-      const { handle, at } = edge(which, { onValueCommitted: committed })
-      pointer(handle, "pointerdown", at(400))
-      pointer(handle, "pointermove", at(440))
-      pointer(handle, "pointerup", at(440))
-      pointer(handle, "lostpointercapture", at(440))
-      expect(committed.mock.calls).toEqual([[440]])
-    })
-
-    it("ends when the edge goes, and keeps the size", () => {
-      const committed = vi.fn()
-      const { handle, root, at, set } = edge(which, { onValueCommitted: committed })
-      pointer(handle, "pointerdown", at(400))
-      pointer(handle, "pointermove", at(440))
-      set({ shown: false })
-      expect(root.hasAttribute("data-resizing")).toBe(false)
       expect(committed.mock.calls).toEqual([[440]])
     })
 

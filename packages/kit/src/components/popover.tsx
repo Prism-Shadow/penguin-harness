@@ -4,64 +4,44 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { hasChildElement } from "../lib/dom-flag"
 import { initialFocusInPopover } from "../lib/focus"
-import { part } from "../lib/part"
+import { mediaHook } from "../lib/media"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { useHeightTween } from "../lib/presence"
+import { part, type Of } from "../lib/part"
 import { backFromPopover, goalOf, useCloseFocus } from "../lib/return-focus"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
-interface PopoverNamingStore {
-  getFallbackId: () => string | undefined
-  setTriggerId: (id: string | undefined) => void
-  setTitled: (titled: boolean) => void
-  subscribe: (fn: () => void) => () => void
+/** A popover without a title or a name of its own is named after its trigger. */
+function popoverNaming() {
+  const state: { triggerId?: string; titled: boolean } = { titled: false }
+  const listeners = new Set<() => void>()
+  return {
+    fallbackId: () => (state.titled ? undefined : state.triggerId),
+    set(next: Partial<typeof state>) {
+      Object.assign(state, next)
+      for (const heard of listeners) heard()
+    },
+    subscribe(heard: () => void) {
+      listeners.add(heard)
+      return () => listeners.delete(heard)
+    },
+  }
 }
-const PopoverNaming = React.createContext<PopoverNamingStore | null>(null)
+const UNNAMED = popoverNaming()
+const PopoverNaming = React.createContext<ReturnType<typeof popoverNaming> | null>(null)
 
 const POPUP_COLLISION_PADDING = 16
 
-const NARROW_QUERY = "(max-width: 39.99rem)"
-let narrowMatchMedia: typeof window.matchMedia | null = null
-let narrowMql: MediaQueryList | null = null
-const narrowListeners = new Set<() => void>()
-function onNarrowChange() {
-  for (const fn of narrowListeners) fn()
-}
-function getNarrowMql(): MediaQueryList | null {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null
-  if (narrowMatchMedia !== window.matchMedia) {
-    narrowMql?.removeEventListener("change", onNarrowChange)
-    narrowMatchMedia = window.matchMedia
-    narrowMql = window.matchMedia(NARROW_QUERY)
-    if (narrowListeners.size > 0) narrowMql.addEventListener("change", onNarrowChange)
-  }
-  return narrowMql
-}
-
-function subscribeNarrow(onChange: () => void) {
-  const mql = getNarrowMql()
-  if (!mql) return () => {}
-  if (narrowListeners.size === 0) mql.addEventListener("change", onNarrowChange)
-  narrowListeners.add(onChange)
-  return () => {
-    narrowListeners.delete(onChange)
-    if (narrowListeners.size === 0) narrowMql?.removeEventListener("change", onNarrowChange)
-  }
-}
-
-function isNarrow() {
-  return getNarrowMql()?.matches ?? false
-}
+const useNarrow = mediaHook("(max-width: 39.99rem)")
 
 const PopupAnchorContext = React.createContext<React.RefObject<HTMLElement | null> | null>(null)
 
 /**
- * Popups opened inside it (a Popover, DropdownMenu, Select or Combobox content) take the footprint
- * of `anchor` on a phone (below `sm`): they open above it, as wide as it, on its inline edges,
- * whichever control opened them. PromptInputFooter provides the composer, so the toolbar's menus
- * and pickers share one footprint on a phone. From `sm` up they stay on their trigger. A popup
- * opened from inside one of those popups (a submenu) is not affected.
+ * Popups opened inside it (a Popover, DropdownMenu, Select or Combobox content) take the footprint of
+ * `anchor` on a phone (below `sm`): they open above it, as wide as it, whichever control opened them.
+ * PromptInputFooter provides the composer. A popup opened from inside one of those (a submenu) is not
+ * affected.
  */
 function PopupAnchorProvider({
   anchor,
@@ -79,9 +59,8 @@ function PopupAnchorReset({ children }: { children?: React.ReactNode }) {
 }
 
 /**
- * The positioner props of a kit popup: the 16px collision padding, or, inside a
- * PopupAnchorProvider on a phone, the provider's element as the anchor with the popup on its inline
- * edges (`data-anchor-footprint` on the popup sets its width to the anchor's).
+ * Where a kit popup stands: at its trigger, or on a phone in a PopupAnchorProvider at the provider's
+ * element, as wide as it (`data-anchor-footprint`).
  */
 type PopupPlacement = Pick<PopoverPrimitive.Positioner.Props, "side" | "align" | "alignOffset">
 
@@ -99,7 +78,7 @@ function usePopupPlacement(
   collisionPadding: PopupCollisionPadding = POPUP_COLLISION_PADDING
 ): PopupPosition {
   const anchor = React.useContext(PopupAnchorContext)
-  const narrow = React.useSyncExternalStore(subscribeNarrow, isNarrow, () => false)
+  const narrow = useNarrow()
   if (!anchor || !narrow) return { placement, collisionPadding, anchor: undefined, footprint: undefined }
   return {
     placement: { side: "top", align: "start", alignOffset: 0 } as PopupPlacement,
@@ -109,42 +88,14 @@ function usePopupPlacement(
   }
 }
 
-const NOOP_SUBSCRIBE = () => () => {}
-const EMPTY_ID = () => undefined
-
 const PopoverRoot = closesWithPage(PopoverPrimitive.Root)
 const PagePortal = portalOfPage(PopoverPrimitive.Portal)
 const PagePopup = closingPopupOfPage(PopoverPrimitive.Popup)
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  const storeRef = React.useRef<PopoverNamingStore | null>(null)
-  if (!storeRef.current) {
-    let triggerId: string | undefined
-    let titled = false
-    const listeners = new Set<() => void>()
-    const notify = () => {
-      for (const fn of listeners) fn()
-    }
-    storeRef.current = {
-      getFallbackId: () => (titled ? undefined : triggerId),
-      setTriggerId: (id) => {
-        if (id === triggerId) return
-        triggerId = id
-        notify()
-      },
-      setTitled: (next) => {
-        if (next === titled) return
-        titled = next
-        notify()
-      },
-      subscribe: (fn) => {
-        listeners.add(fn)
-        return () => listeners.delete(fn)
-      },
-    }
-  }
+  const [naming] = React.useState(popoverNaming)
   return (
-    <PopoverNaming.Provider value={storeRef.current}>
+    <PopoverNaming.Provider value={naming}>
       <PopoverRoot data-slot="popover" {...props} />
     </PopoverNaming.Provider>
   )
@@ -152,15 +103,13 @@ function Popover({ ...props }: PopoverPrimitive.Root.Props) {
 
 function PopoverTrigger({ ref, ...props }: PopoverPrimitive.Trigger.Props) {
   const naming = React.useContext(PopoverNaming)
-  const setTriggerId = naming?.setTriggerId
   const record = React.useCallback(
     (node: HTMLElement | null) => {
-      if (node) setTriggerId?.(node.id || undefined)
+      if (node) naming?.set({ triggerId: node.id || undefined })
     },
-    [setTriggerId]
+    [naming]
   )
-  const composedRef = useComposedRefs(ref, record)
-  return <PopoverPrimitive.Trigger ref={composedRef} data-slot="popover-trigger" {...props} />
+  return <PopoverPrimitive.Trigger ref={useComposedRefs(ref, record)} data-slot="popover-trigger" {...props} />
 }
 
 function PopoverContent({
@@ -193,17 +142,13 @@ function PopoverContent({
   const [sized, setSized] = React.useState<HTMLDivElement | null>(null)
   useHeightTween(animateSize ? sized : null)
   const composedRef = useComposedRefs(ref, popupRef, animateSize ? setSized : undefined)
-  const naming = React.useContext(PopoverNaming)
-  const hasExplicitName =
+  const isNamed =
     props["aria-label"] !== undefined ||
     props["aria-labelledby"] !== undefined ||
     hasChildElement(children, (el) => el.type === PopoverTitle, true)
-  const fallbackId = React.useSyncExternalStore(
-    naming && !hasExplicitName ? naming.subscribe : NOOP_SUBSCRIBE,
-    naming && !hasExplicitName ? naming.getFallbackId : EMPTY_ID,
-    EMPTY_ID
-  )
-  const fallbackName = fallbackId !== undefined ? { "aria-labelledby": fallbackId } : null
+  const naming = React.useContext(PopoverNaming)
+  const { subscribe, fallbackId } = (!isNamed && naming) || UNNAMED
+  const triggerId = React.useSyncExternalStore(subscribe, fallbackId, UNNAMED.fallbackId)
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   // A button that a function names stands in for the popover's own, under the same rule.
   const focus = useCloseFocus(popupRef, (by) => {
@@ -227,15 +172,15 @@ function PopoverContent({
           ref={composedRef}
           data-slot="popover-content"
           data-anchor-footprint={position.footprint}
-          initialFocus={(openType) => initialFocusInPopover(popupRef.current, openType)}
           {...focus}
           className={cn(
             "pk-popover-content z-50 max-w-(--available-width) origin-(--transform-origin) outline-hidden",
             variant === "surface" && "bg-surface",
             className
           )}
-          {...fallbackName}
+          {...(triggerId !== undefined && { "aria-labelledby": triggerId })}
           {...props}
+          initialFocus={props.initialFocus ?? ((openType) => initialFocusInPopover(popupRef.current, openType))}
         >
           <PopupAnchorReset>{children}</PopupAnchorReset>
         </PagePopup>
@@ -257,22 +202,14 @@ const PopupSide = part(
   "bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))] [--accent:var(--sidebar-accent)] [--muted-foreground:var(--sidebar-muted-foreground)] [&_.pk-button-variant-ghost:not([aria-selected=true],[aria-current])]:hover:bg-sidebar-accent/50",
 )
 
-function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="popover-header"
-      className={cn("pk-popover-header", className)}
-      {...props}
-    />
-  )
-}
+const PopoverHeader = part("div", "pk-popover-header")
 
 function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
-  const setTitled = React.useContext(PopoverNaming)?.setTitled
+  const naming = React.useContext(PopoverNaming)
   React.useLayoutEffect(() => {
-    setTitled?.(true)
-    return () => setTitled?.(false)
-  }, [setTitled])
+    naming?.set({ titled: true })
+    return () => naming?.set({ titled: false })
+  }, [naming])
   return (
     <PopoverPrimitive.Title
       data-slot="popover-title"
@@ -282,18 +219,7 @@ function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   )
 }
 
-function PopoverDescription({
-  className,
-  ...props
-}: PopoverPrimitive.Description.Props) {
-  return (
-    <PopoverPrimitive.Description
-      data-slot="popover-description"
-      className={cn("pk-popover-description", className)}
-      {...props}
-    />
-  )
-}
+const PopoverDescription: Of<PopoverPrimitive.Description.Props> = part(PopoverPrimitive.Description, "pk-popover-description")
 
 export {
   POPUP_COLLISION_PADDING,

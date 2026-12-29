@@ -315,38 +315,17 @@ function MermaidDiagram({ html, label }: { html: { __html: string }; label: stri
     const floor = Math.round(width * MIN_SCALE)
     svg.style.minWidth = `${floor}px`
     scroller.style.setProperty("--mermaid-floor", `${floor}px`)
-    // The padding is slack: a drawing whose floor fits the scroller's box but not its padded
-    // content box takes some of the padding (data-tight) instead of scrolling a few pixels.
-    // Counted with the padding it has when it is not tight: while the padding gives way the content
-    // box is wider, and judged by that the two would take turns without end.
+    // A drawing that fits the scroller's box but not its padded content box takes some of the padding
+    // (data-tight). Counted with the padding it has when it is not tight, or the two would take turns
+    // without end.
     delete scroller.dataset.tight
     let padding = 0
-    const applyFit = (boxWidth: number, contentWidth?: number) => {
-      if (boxWidth <= 0) return
-      if (!("tight" in scroller.dataset)) {
-        if (contentWidth !== undefined) padding = boxWidth - contentWidth
-        else {
-          const style = getComputedStyle(scroller)
-          padding = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
-        }
-      }
-      const tight = floor > boxWidth - padding + 0.5 && floor <= boxWidth
-      if (tight) {
-        if (!("tight" in scroller.dataset)) scroller.dataset.tight = ""
-      } else if ("tight" in scroller.dataset) {
-        delete scroller.dataset.tight
-      }
-    }
-    if (typeof ResizeObserver === "undefined") {
-      if (scroller.getClientRects().length === 0) return
-      applyFit(scroller.clientWidth)
-      return
-    }
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries?.[0]
-      const borderW = entry?.borderBoxSize?.[0]?.inlineSize ?? scroller.clientWidth
-      const contentW = entry?.contentBoxSize?.[0]?.inlineSize
-      applyFit(borderW, contentW)
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry!.borderBoxSize[0]!.inlineSize
+      if (box <= 0) return
+      if (!scroller.hasAttribute("data-tight")) padding = box - entry!.contentBoxSize[0]!.inlineSize
+      scroller.toggleAttribute("data-tight", floor > box - padding + 0.5 && floor <= box)
     })
     observer.observe(scroller, { box: "border-box" })
     return () => observer.disconnect()
