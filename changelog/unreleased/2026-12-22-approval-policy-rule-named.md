@@ -11,4 +11,5 @@ A command-policy rule with the action `ask` needs a person in every approval mod
 ## Details
 
 - `penguin run --approve allow-all` stops at such a call as well. Before, it took the next line of its input for the answer.
+- A new `penguin chat` from a pipe stops there too, unless `--approve` named a mode that asks.
 - `penguin session input` says the same.
