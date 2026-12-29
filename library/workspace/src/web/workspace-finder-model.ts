@@ -421,11 +421,11 @@ export type FinderMenuItem =
   | "refresh";
 
 /**
- * The context menu's rows, the way Explorer orders them: what opening the thing does first,
- * then choosing it, then Quick access, then copying its path. A file row only copies (files
- * are listed for context and cannot be picked). The empty space acts on the open folder: New
- * folder first, as Finder's background menu has it, and Refresh last, as Explorer's does. Only
- * the empty space makes a folder — the name row opens over the folder on screen, so a folder
+ * The context menu's entries, in the order they stand within the menu's groups: what opening the
+ * thing does first, then choosing it, then Quick access, then copying its path. A file row only
+ * copies (files are listed for context and cannot be picked). The empty space acts on the open
+ * folder: New folder first, as Finder's background menu has it. Only the empty space makes a
+ * folder — the name row opens over the folder on screen, so a folder
  * row's menu would have to leave for that folder first, which Open already does. A folder that
  * could not be read still lists New folder, for the menu to say why it cannot be used.
  */

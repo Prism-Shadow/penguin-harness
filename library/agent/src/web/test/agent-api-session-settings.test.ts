@@ -110,9 +110,9 @@ describe("API Session settings", () => {
     await click(option("API test model").querySelector("button")!);
     await click(thinking());
     await click(button("high"));
-    await click(button(en.chat.workspace));
-    await waitFor(() => !button(en.chat.finder.choose).disabled);
-    await click(button(en.chat.finder.choose));
+    await click(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`));
+    await waitFor(() => !button(en.files.useAsWorkspace).disabled);
+    await click(button(en.files.useAsWorkspace));
     expect(server.writes("/api").map((r) => r.body)).toEqual([
       { model: { provider: model.provider, modelId: model.modelId } },
       { thinkingLevel: "high" },
@@ -125,12 +125,12 @@ describe("API Session settings", () => {
     );
     expect(button(en.chat.chooseModel).textContent).toContain("API test model");
     expect(thinking().textContent).toContain("high");
-    expect(button(en.chat.workspace).textContent).toContain("work");
+    expect(button(`work, ${en.chat.workspace}`).textContent).toContain("work");
     expect(hasUnsaved()).toBe(false);
     await click(button(en.company.modelClear));
     // The level is never cleared to "unset": it stays the stored one.
     expect(thinking().textContent).toContain("high");
-    await click(button(en.chat.workspace));
+    await click(button(`work, ${en.chat.workspace}`));
     await click(button(en.chat.workspaceClear));
     expect(
       server
@@ -230,7 +230,7 @@ describe("API Session settings", () => {
     const { server } = await open(false);
     expect(button(en.chat.chooseModel).disabled).toBe(true);
     expect(thinking().disabled).toBe(true);
-    expect(button(en.chat.workspace).disabled).toBe(true);
+    expect(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`).disabled).toBe(true);
     expect(field(en.agent.apiConcurrency).disabled).toBe(true);
     expect(button(en.common.save).disabled).toBe(true);
     expect(server.writes("/api")).toEqual([]);
