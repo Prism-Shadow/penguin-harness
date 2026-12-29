@@ -14,6 +14,7 @@ import type { OrgChannelNotice } from "@prismshadow/penguin-server/api";
 import {
   NOTICE_KINDS,
   noticeText,
+  tidyCjkSpacing,
 } from "@prismshadow/penguin-library-organization/web/company/channel-notices";
 import { zh, en } from "@prismshadow/penguin-web/internal";
 
@@ -85,5 +86,17 @@ describe("noticeText", () => {
 
   it("renders nothing for a kind this build does not know", () => {
     expect(zhText(notice("teleported", { agent: "agent:ceo" }))).toBeNull();
+  });
+});
+
+describe("tidyCjkSpacing", () => {
+  it("drops a space between two CJK characters and keeps one beside Latin text", () => {
+    expect(tidyCjkSpacing("通用 以「质量审核」身份加入，汇报给 文档专家。")).toBe(
+      "通用以「质量审核」身份加入，汇报给文档专家。",
+    );
+    expect(tidyCjkSpacing("Docs Expert 以「审核」身份加入，汇报给 admin。")).toBe(
+      "Docs Expert 以「审核」身份加入，汇报给 admin。",
+    );
+    expect(tidyCjkSpacing("General joined the channel.")).toBe("General joined the channel.");
   });
 });

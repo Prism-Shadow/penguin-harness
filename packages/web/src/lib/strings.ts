@@ -7371,14 +7371,9 @@ export const zh = {
       unarchived: "已取消归档",
       archivedNotice: "这个频道已归档，只读。取消归档后才能继续发言。",
       notMemberNotice: "你还不是这个频道的成员。加入后才能发言。",
-      channelLoadFailed: "频道加载失败",
       /** The "?" beside the channel name, in its two kinds. */
-      allHandsInfo:
-        "全员频道随组织一起创建：组织里的每个人都在这里——每位员工、每位 Project 成员，你也在这里看——谁也不能退出，也不能归档；预算告警等系统通知都发在这里。",
-      channelInfo:
-        "受邀频道：员工只能由成员邀请进来，@ 也只在频道成员之间送达；人可以自行加入，并且可以阅读任何频道。",
-      /** Why the all-hands channel's menu has no archive row; what that channel IS stays in the "?" above. */
-      allHandsNoArchive: "全员频道不可归档",
+      allHandsInfo: "组织里的每个人都在这里，不能退出，也不能归档。",
+      channelInfo: "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
       /** The new-channel dialog. */
       createTitle: "新建频道",
       creating: "创建中…",
@@ -7395,8 +7390,7 @@ export const zh = {
       empty: "还没有消息",
       emptyHint:
         "只有 @ 才会打扰员工：@某位员工 送进它的工位会话，@all 送给频道里所有成员；不带 @ 的消息只是留言。",
-      inputLabel: "输入消息",
-      placeholder: (send: string, newline: string) => `${send} 发送，${newline} 换行，@ 提及成员`,
+      placeholder: (channel: string): string => `发消息到 #${channel}`,
       send: "发送",
       you: "你",
       mentionAll: "所有人",
@@ -7413,12 +7407,9 @@ export const zh = {
       /** The chip's tooltip, and the one line about hops the channel header's "?" carries. */
       hopInfo:
         "这条消息由员工的工作轮自动发出，是一条 @ 连锁的第 N 跳：人或日程发起的消息是第 0 跳，员工被 @ 后在工作轮里的回复是第 1 跳（不标），再被 @ 的员工回复是第 2 跳……到达组织设置的连锁上限（缺省 3）后 @ 只记录、不再触发任何人，避免两个员工互相 @ 到天亮。",
-      hopSummary:
-        "被 @ 的员工在回复里再 @ 别人，就是一条 @ 连锁：从第 2 跳起消息会标出「自动接力 · 第 N 跳」，到达组织的连锁上限（缺省 3）后 @ 只记录、不再触发任何人。",
       /** Day separators, paging and the read cursor in the stream. */
       today: "今天",
       yesterday: "昨天",
-      noEarlier: "没有更早的记录",
       unreadDivider: "以下为未读",
       newMessages: (n: number): string => `${n} 条新消息`,
       /** The composer's @ autocomplete. */
@@ -7453,7 +7444,7 @@ export const zh = {
           cost: string,
           budget: string,
         ): string =>
-          `预算提醒：${agent} 已用掉 ${period} 预算的 ${percent}%（${cost} / ${budget} USD）。`,
+          `预算提醒：${agent} 已用掉 ${period} 预算的 ${percent}%（$${cost} / $${budget}）。`,
         budget_paused: (
           agent: string,
           percent: string,
@@ -7461,7 +7452,7 @@ export const zh = {
           cost: string,
           budget: string,
         ): string =>
-          `预算暂停：${agent} 已达到 ${period} 预算的 ${percent}%（${cost} / ${budget} USD）。它与下属的日历已暂停，直到下个月或调高预算；@ 提及和直接对话仍然可用。`,
+          `预算暂停：${agent} 已达到 ${period} 预算的 ${percent}%（$${cost} / $${budget}）。它与下属的日历已暂停，直到下个月或调高预算；@ 提及和直接对话仍然可用。`,
         ticket_blocked: (ticket: string, title: string): string =>
           `工单 ${ticket}（${title}）被阻塞了。`,
         ticket_done: (ticket: string, title: string): string =>
@@ -7522,6 +7513,8 @@ export const zh = {
     orgCalendar: "无法加载日历",
     orgEmployees: "无法加载员工列表",
     orgTicket: "无法加载这个工单",
+    channelMessages: "无法加载这个频道的消息",
+    channel: "无法加载这个频道的信息",
   },
   errors: {
     networkError: "网络错误，请检查连接",

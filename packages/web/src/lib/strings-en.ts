@@ -7105,12 +7105,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unarchived: "Channel unarchived",
       archivedNotice: "This channel is archived and read-only. Unarchive it to post again.",
       notMemberNotice: "You are not in this channel yet. Join it to post.",
-      channelLoadFailed: "Could not load the channel",
-      allHandsInfo:
-        "The all-hands channel is created with the organization: everyone in the organization is here — every employee, every Project member, and you, reading along — nobody can leave it and it cannot be archived. System notices — budget alerts and the like — are posted here.",
+      allHandsInfo: "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
-        "An invitation-only channel: an employee joins only when a member invites it, and an @ delivers within the channel's membership. People may join any channel themselves, and can read every channel.",
-      allHandsNoArchive: "The all-hands channel cannot be archived",
+        "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",
@@ -7125,9 +7122,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "No messages yet",
       emptyHint:
         "Only an @ reaches an employee: @employee delivers to its desk session, @all to every member of the channel; a message without one is just a note.",
-      inputLabel: "Type a message",
-      placeholder: (send: string, newline: string) =>
-        `${send} to send, ${newline} for a new line, @\u00a0to\u00a0mention\u00a0someone`,
+      placeholder: (channel: string): string => `Message #${channel}`,
       send: "Send",
       you: "You",
       mentionAll: "Everyone",
@@ -7143,11 +7138,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hop: (n: number): string => `Relay · hop ${n}`,
       hopInfo:
         "Sent automatically by an employee's work run, N relays down an @-chain: a message from a person or the calendar is hop 0, an employee's reply from the run it triggered is hop 1 (unmarked), the reply of the next employee it @-mentioned is hop 2 … At the organization's chain limit (3 by default) an @ is recorded but triggers nobody, so two employees cannot @ each other all night.",
-      hopSummary:
-        'A mentioned employee may @ somebody else in its reply, which is an @-chain: from hop 2 a message is marked "Relay · hop N", and at the organization\'s chain limit (3 by default) an @ is recorded but triggers nobody.',
       today: "Today",
       yesterday: "Yesterday",
-      noEarlier: "No earlier messages",
       unreadDivider: "Unread",
       newMessages: (n: number): string => `${n} new message${n === 1 ? "" : "s"}`,
       mentionPanel: "Mention",
@@ -7175,7 +7167,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           cost: string,
           budget: string,
         ): string =>
-          `Budget warning: ${agent} has used ${percent}% of its ${period} budget (${cost} / ${budget} USD).`,
+          `Budget warning: ${agent} has used ${percent}% of its ${period} budget ($${cost} / $${budget}).`,
         budget_paused: (
           agent: string,
           percent: string,
@@ -7183,7 +7175,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           cost: string,
           budget: string,
         ): string =>
-          `Budget pause: ${agent} reached ${percent}% of its ${period} budget (${cost} / ${budget} USD). Its calendar and its subordinates' are paused until the next month or a raised budget; mentions and direct conversations still work.`,
+          `Budget pause: ${agent} reached ${percent}% of its ${period} budget ($${cost} / $${budget}). Its calendar and its subordinates' are paused until the next month or a raised budget; mentions and direct conversations still work.`,
         ticket_blocked: (ticket: string, title: string): string =>
           `Ticket ${ticket} (${title}) is blocked.`,
         ticket_done: (ticket: string, title: string): string =>
@@ -7240,6 +7232,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     orgCalendar: "Couldn't load the calendar",
     orgEmployees: "Couldn't load the employees",
     orgTicket: "Couldn't load this ticket",
+    channelMessages: "Couldn't load this channel's messages",
+    channel: "Couldn't load this channel's details",
   },
   errors: {
     networkError: "Network error, please check your connection",
