@@ -869,6 +869,7 @@ export function AppCenterPage() {
           titleOf={titleOf}
           onClose={() => setNewFolderPicked(null)}
           onCreate={(name, apps) => commit(groupApps(grid, apps, { id: newFolderId(grid), name }))}
+          finalFocus={undefined}
         />
       )}
       <BuildErrorDialog

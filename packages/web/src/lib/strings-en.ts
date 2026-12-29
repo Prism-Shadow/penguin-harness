@@ -1635,6 +1635,10 @@ export const en: Strings = {
     renameTitle: "Rename folder",
     folderNameLabel: "Folder name",
     folderNameHint: "Up to 40 characters",
+    /** Under the folder name or the app list, after Create or Save. */
+    folderNameRequired: "Enter a name for the group.",
+    folderNameTooLong: "Shorten the name to 40 characters or fewer.",
+    newFolderAppsRequired: "Pick at least two apps to put in the group.",
     /** The new-folder dialog: a name, and the apps to put in it. */
     newFolderTitle: "New folder",
     newFolderApps: "Apps to put in it",
