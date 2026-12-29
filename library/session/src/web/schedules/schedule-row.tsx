@@ -62,15 +62,14 @@ export function ScheduleRow({
   const elsewhere = group === "here" ? undefined : item.sessionId;
   const chat = useSessionTitle(elsewhere, useProject().currentProject?.projectId ?? null);
   // Where it goes when that isn't the chat on screen; undefined while that chat's name is read.
-  const target =
-    item.sessionId === undefined
-      ? S.schedule.targetNew
-      : chat === undefined
-        ? undefined
-        : chat
-          ? S.schedule.targetFact(chat)
-          : S.schedule.targetOther;
+  const named =
+    chat === undefined ? undefined : chat ? S.schedule.targetFact(chat) : S.schedule.targetOther;
+  const target = item.sessionId === undefined ? S.schedule.targetNew : named;
   const title = taskTitle(item);
+  const lastRun =
+    item.lastFiredAt === undefined
+      ? ""
+      : S.agent.scheduleLastFired(describeInstant(item.lastFiredAt, locale, new Date()));
   const getItems = () => [
     ...(elsewhere === undefined
       ? []
@@ -94,16 +93,7 @@ export function ScheduleRow({
           <Tooltip>
             <TooltipTrigger render={<span className="truncate" />}>{title}</TooltipTrigger>
             <TooltipContent className="max-w-80 whitespace-pre-line">
-              {[
-                item.prompt,
-                item.lastFiredAt === undefined
-                  ? ""
-                  : S.agent.scheduleLastFired(
-                      describeInstant(item.lastFiredAt, locale, new Date()),
-                    ),
-              ]
-                .filter((line) => line !== "")
-                .join("\n")}
+              {[item.prompt, lastRun].filter((line) => line !== "").join("\n")}
             </TooltipContent>
           </Tooltip>
           {item.queued && <Badge variant="secondary">{S.schedule.queued}</Badge>}
