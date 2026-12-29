@@ -75,7 +75,7 @@ import {
   pluginTags,
 } from "@prismshadow/penguin-library-plugin/web/plugin-marks";
 
-import { PluginsHeaderActions } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { PluginsHeaderActions } from "../market-parts";
 import { InstalledOnSection } from "@prismshadow/penguin-library-plugin/web/plugin-installed-on";
 import { setActiveStrings, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";

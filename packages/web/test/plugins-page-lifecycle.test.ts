@@ -120,10 +120,8 @@ vi.mock("../src/api/endpoints", () => ({
   modelScopeAuthEndpoints: vi.fn(),
 }));
 import * as api from "../src/api/endpoints";
-import {
-  INDEX_RECHECK_MS,
-  PluginsPage,
-} from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { INDEX_RECHECK_MS } from "@prismshadow/penguin-library-plugin/web/plugin-reads";
+import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 
 /** The open confirmation's action: the page's confirms are the kit's AlertDialog. */
 const confirmAction = () =>

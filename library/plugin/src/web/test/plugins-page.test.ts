@@ -33,7 +33,7 @@ import {
   type PluginView,
 } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import { pluginStatus } from "@prismshadow/penguin-library-plugin/web/plugin-status";
-import { pluginUpdatePlan } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { pluginUpdatePlan } from "../update-all";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { tabRows } from "@prismshadow/penguin-library-plugin/web/plugin-market";
 
