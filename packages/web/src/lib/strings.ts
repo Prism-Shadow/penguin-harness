@@ -2053,6 +2053,9 @@ export const zh = {
     addMember: "添加成员",
     removeMember: "移除",
     removeMemberTitle: "移除成员",
+    /** A role on a badge, in the reader's language; an id this build does not know reads as itself. */
+    roleName: (role: string): string =>
+      role === "owner" ? "所有者" : role === "member" ? "成员" : role,
     removeMemberConfirm: (user: string): string =>
       `将 ${user} 移出该 Project？对方会立即失去访问权限，之后可以重新添加。`,
     /** New-conversation defaults section (Project settings): prefills each new conversation's agent / working directory / approval mode / thinking level / default model. */

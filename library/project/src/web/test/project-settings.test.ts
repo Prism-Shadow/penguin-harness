@@ -6,6 +6,7 @@
  * - Given a save on its way, nothing closes the dialog or leaves its page, and what is typed on
  *   meanwhile stays, unsaved.
  * - A new Project needs a good id, and its form asks before it is dropped.
+ * - Deleting the Project and removing a member ask first.
  */
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
@@ -113,4 +114,28 @@ it("creates no Project without an id or with a broken one, and asks before Cance
   expect(asked()).toBe(true);
   await click(button(en.common.discard));
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("asks before it deletes the Project or removes a member", async () => {
+  const { server, onClose } = await openGeneral();
+  const deletes = () => server.fetch.requests.filter((r) => r.method === "DELETE");
+  const inQuestion = (name: string) =>
+    [...dialogs().at(-1)!.querySelectorAll("button")].find((b) => b.textContent === name)!;
+
+  await click(button(en.project.settingsTabMembers));
+  await waitFor(() => hasButton(en.project.removeMember));
+  await click(button(en.project.removeMember));
+  expect(shows(en.project.removeMemberConfirm("mia"))).toBe(true);
+  expect(deletes()).toEqual([]);
+  await click(inQuestion(en.project.removeMember));
+  await waitFor(() => deletes().length === 1);
+  expect(deletes()[0]!.path).toBe("/api/projects/p1/members/mia");
+
+  await click(button(en.project.settingsTabGeneral));
+  await click(button(en.common.delete));
+  expect(shows(en.project.deleteConfirm)).toBe(true);
+  expect(deletes()).toHaveLength(1);
+  await click(inQuestion(en.common.delete));
+  await waitFor(() => onClose.mock.calls.length === 1);
+  expect(deletes()[1]!.path).toBe("/api/projects/p1");
 });

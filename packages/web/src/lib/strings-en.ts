@@ -1932,6 +1932,8 @@ export const en: Strings = {
     addMember: "Add member",
     removeMember: "Remove",
     removeMemberTitle: "Remove member",
+    roleName: (role: string): string =>
+      role === "owner" ? "Owner" : role === "member" ? "Member" : role,
     removeMemberConfirm: (user: string): string =>
       `Remove ${user} from this Project? They lose access at once; you can add them back later.`,
     /** New-chat defaults section (Project settings): prefill for every new chat. */

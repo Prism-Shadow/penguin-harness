@@ -54,6 +54,11 @@ export function projectSettingsServer(
     defaultRules: [FACTORY_RULE],
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
   };
+  let projects = [PROJECT, { ...PROJECT, projectId: "p2", name: "Second" }];
+  let members = [
+    { userId: "admin", role: "owner" },
+    { userId: "mia", role: "member" },
+  ];
   let chatDefaults = stored.chatDefaults ?? {};
   const defaultsPuts: unknown[] = [];
   const converged = () => apiError(500, "internal", "refused by the test");
@@ -65,10 +70,18 @@ export function projectSettingsServer(
       await new Promise<void>((resolve) => held!.push(resolve));
     }
     if (req.path === "/api/me") return json(ADMIN_ME);
-    if (req.path === "/api/projects" && req.method === "GET") return json({ projects: [PROJECT] });
+    if (req.path === "/api/projects" && req.method === "GET") return json({ projects });
+    if (req.path === "/api/projects/p1" && req.method === "DELETE") {
+      projects = projects.slice(1);
+      return json({});
+    }
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/members") {
-      return json({ members: [{ userId: "admin", role: "owner" }] });
+      return json({ members });
+    }
+    if (req.path === "/api/projects/p1/members/mia" && req.method === "DELETE") {
+      members = members.slice(0, 1);
+      return json({});
     }
     if (req.path === "/api/projects/p1/chat-defaults") {
       if (req.method === "PUT") {
