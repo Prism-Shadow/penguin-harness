@@ -27,9 +27,8 @@ import {
 import { S, useCloseOutsidePages } from "@prismshadow/penguin-web/internal";
 
 /**
- * Keeps a dialog mounted through its closing motion: `children` gets the last value it was
- * opened with, whether it is open, and `closed` for the dialog's `onOpenChangeComplete`, which
- * unmounts it once the exit has played (DESIGN.md §Motion, presence).
+ * Keeps a dialog mounted through its closing motion: `children` gets the last value it was opened
+ * with, whether it is open, and `closed` for the dialog's `onOpenChangeComplete`.
  */
 export function Linger<T>({
   value,
@@ -146,10 +145,7 @@ export function RenameDialog({
   );
 }
 
-/**
- * A delete confirmation: names what goes, and while the request is out it stays open with
- * both buttons locked. It keeps its last words through its closing motion.
- */
+/** A delete confirmation: open with both buttons locked while the request is out. */
 export function ConfirmDelete({
   open,
   title,

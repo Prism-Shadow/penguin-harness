@@ -1,23 +1,10 @@
 /**
- * The create / edit form of a scheduled task, shared by the Agent settings Schedule tab and the
- * chat dock's scheduled-tasks panel. It asks three things in the order a person thinks of them:
- * what to do, when (`WhenField`, which ends with the next run in words), and where. The file's
- * name is made from the first two (`taskFileName`), so nobody has to think of one. The "new
- * Session each run" mode can also pick a Model — always a complete (provider, modelId) pair, since
- * provider is never inferred; omitting it entirely follows the Project default — and a Workspace.
- * `lockedSessionId` pins the target to one Session: the target is then a line that names the
- * conversation. Mutual exclusivity of sessionId with workspace / model is validated server-side.
- *
- * Mounted fresh on every open (like AiCreateModal), so the form starts from its `editing` item
- * or from a daily task each time. Writes are owner-only server-side; a member's submit shows
- * the rejection under the form. Whether a task is on is its row's own switch: a new one is.
- *
- * A record dialog under the settings commit model: the dialog is one form that Save / Create
- * writes. Create is always pressable (the kit's Forms pattern): pressing it checks the whole form,
- * puts each error under its field with what to do, and moves the caret to the first; after that
- * each field is rechecked as it changes. Save on an edit waits for a change, since an unchanged
- * task has nothing to write. Closing it with unsaved edits (Cancel, Esc, the ×, a press outside)
- * asks first. A rejection from the server lands under the form, and the dialog stays open.
+ * The create / edit form of a scheduled task: what to do, when, and where. Its file's name is made
+ * from the first two (`taskFileName`). A new Session each run can pick a Model, always as a
+ * (provider, modelId) pair, and a Workspace; `lockedSessionId` pins the target to one Session.
+ * Create is always pressable: it checks the form, puts each error under its field and moves the
+ * caret to the first. Save waits for a change. Closing with unsaved edits asks first; a rejection
+ * from the server lands under the form.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto, SessionInfo } from "@prismshadow/penguin-server/api";
@@ -115,13 +102,9 @@ function filterSessions(sessions: SessionInfo[], query: string): SessionInfo[] {
 }
 
 /**
- * Searchable Session picker for the bind-to-Session mode: a kit Combobox whose trigger reads like
- * the other form pickers and whose popup holds the search box. The Agent's full Session list is
- * fetched once, when the picker first opens or as soon as a bound id needs its title — un-paged,
- * mirroring how the form one-shots getModels — so search covers every Session rather than only
- * the sidebar's loaded active page. The stored value is still the plain sessionId; the trigger
- * resolves it to the chat's title with the id's last six characters beside it, as the list rows
- * show them, and names an id that resolves to no chat as gone rather than printing it bare.
+ * Session picker of the bind-to-Session mode. The Agent's full list is fetched once, as the picker
+ * first opens or a bound id needs its title, so the search covers every Session. An id that
+ * resolves to no chat is named as gone.
  */
 function SessionSelect({
   id,
@@ -143,9 +126,7 @@ function SessionSelect({
   /** The machine the Agent lives on: its Sessions are there. */
   const machineId = useAgentLocation();
 
-  // Load on first open, or at once when a bound id needs its title on the trigger; then keep the
-  // snapshot. A failed fetch degrades to an empty list (the trigger then names the id as gone,
-  // with its short form, and the user can pick another or cancel out).
+  // A failed fetch degrades to an empty list: the trigger then names the id as gone.
   const needed = open || value !== "";
   useEffect(() => {
     if (!needed || sessions !== null) return;
@@ -242,9 +223,8 @@ function SessionSelect({
 }
 
 /**
- * A chat id short enough to read beside a title: the whole id up to 16 characters
- * ('s-link-check'), else an ellipsis and its last 8 ('…7d2e41c8'). Never a cut that starts
- * mid-word on a '-' or '_'.
+ * A chat id short enough to read beside a title: whole up to 16 characters, else its last 8, never
+ * starting on a '-' or '_'.
  */
 export function sessionIdTag(sessionId: string): string {
   if (sessionId.length <= 16) return sessionId;
@@ -271,9 +251,8 @@ export function ScheduleFormModal(props: ScheduleFormModalProps) {
 }
 
 /**
- * What Save / Create would send, for the dirty comparison:
- * only the fields the chosen target uses, and the Project default model as "no model" (the body
- * omits a model that is the default, so picking it is no change).
+ * What Save / Create would send, for the dirty comparison: only the chosen target's fields, the
+ * Project default model as "no model".
  */
 function normalizeForm(form: FormState, defaultModel: ModelRefDto | null) {
   return {
@@ -328,9 +307,8 @@ function ScheduleFormDialog({
   // The Project default model reference, kept so ModelCatalogSelect can mark it and so the form can
   // treat "the default is selected" as "follow the default" (omit the model from the body).
   const [defaultModel, setDefaultModel] = useState<ModelRefDto | null>(null);
-  // A form that follows the default shows the default in the picker (ModelCatalogSelect has no
-  // null state) once the model list arrives: the opening values move, and an untouched form
-  // follows them.
+  // The default model is shown once the list arrives: the opening values move, and an untouched
+  // form follows them.
   const opening = initialForm(editing, lockedSessionId);
   const draft = useFormDraft(
     defaultModel !== null && opening.model === null ? { ...opening, model: defaultModel } : opening,
@@ -354,9 +332,8 @@ function ScheduleFormDialog({
   const [submitted, setSubmitted] = useState(false);
   const blocked = promptMissing || sessionMissing || whenWrong || needsModel;
 
-  // The names in use, and whether the Agent's server knows days of the week. This server is as new
-  // as the app it serves; a machine may be older, so until it says so (or when the read fails) the
-  // form offers none.
+  // The names in use, and whether the Agent's server knows days of the week: a machine may be
+  // older, and until it says so the form offers none.
   const [taken, setTaken] = useState<readonly string[]>([]);
   const [daysKnown, setDaysKnown] = useState(machineId === null);
   useEffect(() => {

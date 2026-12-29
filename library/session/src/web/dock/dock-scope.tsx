@@ -12,16 +12,10 @@ import {
   useRunningAppRecords,
 } from "@prismshadow/penguin-web/internal";
 /**
- * Keeps the dock's scope on the conversation on screen (`WebAppModule.layers`, mounted once beside
- * every page). The docks belong to the conversation they were arranged in, so switching Sessions
- * switches the arrangement with it (dock-state.ts). The draft page's route id ("new" / a parked
- * draft id), qualified by its Project, is a scope of its own, handed to the Session the first
- * send creates; pages with no Session scope to a placeholder. A Session's paired tool page takes
- * its tab here; it brings a dock the user put away back only when the user asked for it. The
- * modules listening on `DockModule.scopeListeners` hear of each change first (dock-listeners.ts).
- * A deleted conversation's docks are forgotten, wherever it was deleted.
- * Layout effect, not a plain one: it has to land before the chat page's docks paint, or the
- * outgoing conversation's docks flash on the incoming one.
+ * Keeps the dock's scope on the conversation on screen, mounted once beside every page. A draft's
+ * route id, qualified by its Project, is a scope of its own; a page with no Session has a
+ * placeholder. A Session's paired tool page takes its tab here. In a layout effect, or the last
+ * conversation's docks would flash on the next one.
  */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useLocation, useMatch, useNavigationType } from "react-router";
@@ -110,11 +104,9 @@ export function DockScope() {
   useLayoutEffect(() => {
     if (app && scope && projectId) keepDockPage(app, projectId, shortcut);
   }, [app, scope, windowKey, projectId, shortcut]);
-  // A tab brought back by a reload opens its page once it is in front, not before. With a page in
-  // each panel the address names one: the other joins it, once the address is free. An app needs it
-  // to start from, so the next page waits for the one that is starting. And all wait for their own
-  // conversation: the docks and the address go to the next one first, and the one still on screen
-  // would get them, and keep the page that no address names.
+  // A tab brought back by a reload opens its page once it is in front. The address names one page
+  // at a time and an app starts from it, so the next page waits for the one that is starting, and
+  // all wait for their own conversation.
   const version = useSyncExternalStore(subscribeDock, dockVersion);
   const starting = app?.kind === "window" && shortcut === undefined;
   const whole = !!workspace?.exitFullScreen;

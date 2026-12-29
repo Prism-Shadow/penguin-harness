@@ -1,22 +1,10 @@
 /**
- * The chat dock's scheduled-tasks panel: what will run from here, and when. First the tasks bound
- * to the conversation on screen, then its Agent's others (those that open a new Session each time,
- * or post into another one), each row with when it runs, its switch and its menu. While the
- * conversation has none, everyday suggestions stand in their place. The two ways to add one stand
- * beside the first heading: "Create with AI" composes the request and prefills THIS conversation's
- * composer with it (ScheduleAiModal), "Create manually" opens the shared form pinned to this
- * Session. This panel is the only place a task bound to a conversation is created. A search and the
- * state filter come with a list too long to read at a glance (SEARCH_FROM).
- *
- * The list is the shared store's (schedule-store.ts), so the chat toolbar's alarm-clock mark
- * counts exactly what is listed under this conversation. This panel adds the one
- * refresh trigger the store cannot know about: a slow poll while the tab is actually on screen.
- *
- * Readable by any member; the switch, edit and delete are owner-only, like the settings tab,
- * while the AI path stays open to everyone — asking the agent is a message, not a write.
- *
- * A conversation on a machine runs that machine's Agent, and its tasks are files there: the list
- * is that machine's, and every switch, edit, delete and new task acts on the machine.
+ * The dock's scheduled-tasks panel: the tasks bound to the conversation on screen, then its Agent's
+ * others, or suggestions while there are none. "Create with AI" fills this conversation's composer,
+ * "Create manually" opens the form pinned to this Session. A search and a filter come with a long
+ * list (SEARCH_FROM). The list is the shared store's, so the toolbar's mark counts the same; the
+ * panel adds a slow poll while it is on screen. The switch, edit and delete are the owner's. A
+ * conversation on a machine lists and writes that machine's tasks.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
@@ -102,8 +90,8 @@ import { taskTitle, toggleBody } from "./schedule-upsert";
 const REFRESH_MS = 30_000;
 
 /**
- * The tasks in the order they stand in: the next to run first, settled as the panel comes to the
- * front or a task comes or goes. A row doesn't walk away under the pointer that switches it off.
+ * The tasks, the next to run first, settled as the panel comes to the front or a task comes or
+ * goes: a row doesn't walk away under the pointer that switches it off.
  */
 function useStandingOrder(items: readonly ProjectScheduleItem[], active: boolean) {
   const keyOf = (item: ProjectScheduleItem) => `${item.agentId}/${item.name}`;

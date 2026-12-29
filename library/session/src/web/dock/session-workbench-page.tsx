@@ -170,9 +170,8 @@ function ToolPage({
 }
 
 /**
- * A tool page that cannot be shown: the tool's title, the reason as the kit's empty state, and the
- * one way on — the tool's list of conversations, or the conversations. For a tool that is not there
- * (its plugin is off) the reason is the title, so the window's top row is never empty.
+ * A tool page that cannot be shown: the reason and the one way on, the tool's list of conversations
+ * or the conversations. For a tool whose plugin is off the reason is the title.
  */
 function ToolUnavailable({ title, pick }: { title?: string; pick?: string }) {
   return (
@@ -279,9 +278,8 @@ function BoundSession({
 }
 
 /**
- * Nothing of this tool is open: the way to open one. A shell or a browser page belongs to a
- * conversation, so it starts beside the one the reader was last in, in that conversation's
- * folder; with no conversation yet, the way on is a new one.
+ * Nothing of this tool is open: a shell or a browser page belongs to a conversation, so it starts
+ * beside the one the reader was last in, or else in a new one.
  */
 export function NothingOpen({
   kind,
@@ -360,7 +358,7 @@ function SessionPicker({
   shown.current = { rows, errors };
   /**
    * What was asked for the rows on screen: the same again, on Back or Forward, leaves them there.
-   * Null for rows that were there before this page: they answer what it asks first.
+   * Null for rows that were there before this page.
    */
   const answered = useRef<unknown[] | null>(was === null || was.loading ? [] : null);
   useLayoutEffect(() => {
@@ -401,9 +399,9 @@ function SessionPicker({
     const before = (answered.current ??= asked);
     const again = asked.every((part, i) => part === before[i]);
     const quiet = again ? setTimeout(() => setRereading(true), QUIET_MS) : undefined;
-    // Rows of an earlier answer to the same question stand where a read fails on its way (`missed`:
-    // which ones it leaves open). The person hears of it as an error when they asked for the read,
-    // or when the page says so already; otherwise a word under the list does.
+    // Rows of an earlier answer stand where a read fails on its way (`missed`: which ones it leaves
+    // open). It is an error when the person asked for the read or the page says so already,
+    // otherwise a word under the list.
     let stands = asked.slice(0, 4).every((part, i) => part === before[i]);
     let unasked = again;
     const said = new Set(shown.current.errors);

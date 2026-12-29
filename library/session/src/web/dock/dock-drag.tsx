@@ -1,12 +1,7 @@
 /**
- * Dragging a tab, or a whole dock by its header, to the page's other edge.
- *
- * A panel can stand in two places, at the right and at the bottom, so a drag has one place to go
- * to. From the moment it leaves the strip that place is drawn where and as large as the panel will
- * be, with its name; it lights up while the hand is over it, and only a release there moves
- * anything. The kit draws both the place (DockDropTarget) and what is dragged (useDrag).
- *
- * The place is measured once, as the drag begins: nothing on the page moves until the release.
+ * Dragging a tab, or a whole dock by its header, to the page's other edge: from the moment it
+ * leaves the strip that place is drawn as large as the panel will be, and only a release there
+ * moves anything. The place is measured once, as the drag begins.
  */
 import { COARSE_POINTER_QUERY } from "@prismshadow/penguin-web/internal";
 import { dockWidthFor, panelWidth } from "./use-panel-width";
@@ -17,9 +12,9 @@ import { bottomRatio, type DockPosition } from "./dock-state";
 export type DockLanding = Pick<DOMRect, "left" | "top" | "width" | "height">;
 
 /**
- * The room a dock at `position` will have after the drop, from the page as it is laid out: an open
- * dock there gives its own box, otherwise the kept sizes apply, held within what the docks allow.
- * `emptied`: the drag takes the last tab of the other dock, which closes and leaves its room too.
+ * The room a dock at `position` will have after the drop: an open dock there gives its own box,
+ * otherwise the kept sizes apply. `emptied`: the drag takes the last tab of the other dock, which
+ * closes and leaves its room too.
  */
 export function dockLanding(
   host: HTMLElement,

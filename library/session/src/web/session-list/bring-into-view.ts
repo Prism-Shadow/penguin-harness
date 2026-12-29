@@ -19,15 +19,11 @@ export function leastScroll(
 }
 
 /**
- * Scrolls the sidebar's list the least that shows a row whole, clear of the headings pinned over
- * the list's top and of the fade at its bottom: in one step where its folder stands open, else as
- * far as the folder is open. Only the list itself is scrolled: `scrollIntoView` would also move what
- * holds it, such as the phone's drawer on its way in.
- *
- * `arriving`: the list is new, or folded away as this begins: it is seen in its place from its first
- * frame on the screen, be it this one or a later one. `keep` makes up for what the list has grown by
- * (hold-place.ts). It comes before each scroll: a folder that opens in one frame, as without motion,
- * would else be made up for from the place the list was scrolled to, and pull it past the row.
+ * Scrolls the sidebar's list the least that shows a row whole, between the pinned headings and the
+ * fade at the bottom: at once where its folder stands open, else as far as it is open. Not
+ * `scrollIntoView`, which also moves the phone's drawer. `arriving`: the list is new or folded
+ * away, and is seen in its place from its first frame. `keep` makes up for what the list has grown
+ * by (hold-place.ts), before each scroll: after it, it would pull the list past the row.
  */
 export function bringIntoView(
   find: () => HTMLElement | null,
@@ -78,9 +74,8 @@ export function bringIntoView(
 }
 
 /**
- * How far the row's folder is open, 1 when it stands, null when it closes. By the folder's own
- * height: over the window's material a row's box also has an animation that runs with the scrolling
- * and never ends.
+ * How far the row's folder is open, 1 when it stands, null when it closes. By its own height: over
+ * the window's material a row's box also has an animation that never ends.
  */
 function openShare(row: HTMLElement): number | null {
   const panel = row.closest<HTMLElement>('[data-slot="collapsible-content"]');
@@ -93,9 +88,9 @@ function openShare(row: HTMLElement): number | null {
 }
 
 /**
- * Scrolls the list a `share` of the way to where the row shows, and says how long the way is. A row
- * on its way `down` from above is there only with its gap under the heads: the last frames would
- * leave out what is still missing of it once the row's top is past the edge.
+ * Scrolls the list a `share` of the way to where the row shows, and says how long the way is. On
+ * the way `down` a row is there only with its gap under the heads, or the last frames would stop
+ * short.
  */
 function show(row: HTMLElement, list: HTMLElement, share: number, down: boolean): number {
   const head = row

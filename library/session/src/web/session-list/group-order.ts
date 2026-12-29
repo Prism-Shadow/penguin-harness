@@ -72,15 +72,9 @@ export function saveGroupOrder(
 /**
  * The Workspace folders in their automatic order: by last use, the temporary ones last. A folder
  * takes its place once, by the last use it had when the list first showed it (`settled`, by key),
- * and keeps it: what starts in it later moves nothing under the reader's hand. The list forgets
- * the places when the app starts or the Project changes.
- *
- * A folder that is new comes first: a conversation just made is its last use, and an empty folder
- * just added has none and counts as used `now`. Before anything is settled an empty folder stays
- * behind the others. One that another server names late goes where its last use belongs.
- *
- * `latest` holds the server's stamps, for the folders whose rows are not loaded. Returns the
- * `settled` it was given while no folder is new.
+ * and keeps it until the app starts or the Project changes. A new one comes first: an empty folder
+ * just added counts as used `now`, but not before anything is settled. `latest` holds the server's
+ * stamps for folders whose rows are not loaded. Returns the same `settled` while no folder is new.
  */
 export function settleGroups<T extends { createdAt: string; lastActiveAt: string }>(
   groups: readonly WorkspaceGroup<T>[],

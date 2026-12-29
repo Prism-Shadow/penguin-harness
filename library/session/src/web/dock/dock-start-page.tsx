@@ -1,17 +1,7 @@
 /**
- * The dock's start page: the body of an open dock with no tabs, which a dock shows when it is
- * pulled open empty and when its last tab closes. One launch choice per entry in the caller's
- * order (the "+" menu's). A tall dock lays them as the kit's destination cards (`DestinationGrid`,
- * as the App Center does): the name at the top-left and the tool's full-colour icon at the
- * bottom-left. The bottom band, a short strip, sets them side by side in rows of the kit's ghost
- * `Button`, the same icon small before the name.
- *
- * The icon is the "+" menu's (`ToolIcon`): a tool we ship wears its crafted drawing; one without a
- * drawing (a plugin's panel) its own line glyph in white on a palette tile.
- *
- * The arrow keys, Home and End walk the choices as they are laid out. Swapped into a dock already on
- * screen (its last tab just closed), the page fades in with the rest of the surface (dock-frame's
- * `swapKey`).
+ * The start page: the body of an open dock with no tabs, one launch choice per entry of the "+"
+ * menu. A tall dock lays them as the kit's destination cards, the bottom band as rows of small
+ * buttons. The arrow keys, Home and End walk them as they are laid out.
  */
 import {
   useRef,
@@ -61,16 +51,15 @@ export function DockStartPage({
   /** The list's accessible name. */
   label: string;
   /**
-   * On its way out (a tile was picked and the tabs are coming in): lifted out of the flow at the
-   * place `style` gives, out of reach and out of the accessibility tree while it fades.
+   * On its way out (a tile was picked): lifted out of the flow at the place `style` gives, out of
+   * reach while it fades.
    */
   leaving?: boolean;
   style?: CSSProperties;
   ref?: Ref<HTMLDivElement>;
 }) {
-  // The choices show once their icons have loaded (or after a short cap), so the cards and their
-  // pictures paint together; transparent meanwhile, never hidden, so the first card can take
-  // the focus the closed tab's × had.
+  // The choices show once their icons have loaded, or after a short cap; transparent until then,
+  // never hidden, so the first card can take the focus.
   const list = useRef<HTMLUListElement>(null);
   const settled = useImagesSettled(list, true, 300);
   return (

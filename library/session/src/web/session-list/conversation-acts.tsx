@@ -1,12 +1,8 @@
 /**
- * What a person can do with one conversation, for every surface that lists conversations: the
- * sidebar's rows, the search's results. `run` hands `conversationMenu` its acts, and works on a
- * conversation the sidebar has not loaded or one of another Project; an act that cannot work on
- * the conversation is left out, so its menu has no entry for it.
- *
- * The dialogs (rename, remote control, the question before a deletion) belong to the surface that
- * calls the hook: it renders `dialogs` somewhere that outlives the menu and the list the menu was
- * opened from. They hold their own state, so opening one renders nothing of that surface.
+ * What a person can do with one conversation, wherever conversations are listed: the sidebar's
+ * rows, the search's results. An act that cannot work on the conversation is left out of `run`, and
+ * so of its menu. The surface that calls the hook renders `dialogs`, somewhere that outlives the
+ * menu.
  */
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "react-router";
@@ -71,8 +67,7 @@ export interface ConversationActOptions {
 }
 
 /**
- * Puts a changed row back in the list if the list holds it. One it does not hold (found by a
- * search, or another Project's) is not put in: the list would count it a second time.
+ * Puts a changed row back in the list if the list holds it: another would be counted a second time.
  */
 function keepInStep({ store }: ActPlace, row: SessionInfo): void {
   const list = store?.getState();
@@ -80,14 +75,9 @@ function keepInStep({ store }: ActPlace, row: SessionInfo): void {
 }
 
 /**
- * Archive: persists immediately and moves the row out of the list in place. Archiving the
- * conversation on screen leaves it for a new chat, as the New chat button does — it is filed away,
- * not something to read on; only its URL, opened again later, shows the archived stub. It asks
- * nothing first and stops nothing: one line says where the row went and what still goes on in it,
- * and offers to undo it.
- *
- * `at` is read when the server has answered and when it is undone: a person who has opened
- * something else by then stays there.
+ * Archive: at once, with an undo. The conversation on screen is left for a new chat. `at` is read
+ * when the server has answered and when it is undone: a person who has opened something else by
+ * then stays there.
  */
 export async function archiveConversation(
   at: { readonly current: ActPlace },
@@ -160,12 +150,8 @@ export async function deleteConversation(
   });
   onStart?.();
   releaseSessionCache(target.sessionId);
-  // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
-  // chat page from re-fetching the Session it is still routed at during the frames before
-  // the navigate() below lands; leaveSession() keeps it as it is for those frames. Ordering the
-  // two is deliberately NOT the mechanism: the list lives in a zustand store whose updates are
-  // not subject to React's transition lanes, so scheduling tricks here cannot be relied on to
-  // sequence them, and the server's announcement can come before its answer.
+  // remove() also marks the id as deleted, which keeps the chat page from fetching the Session it
+  // is still at until navigate() below lands; leaveSession() keeps it as it is for those frames.
   const list = place.store?.getState();
   const held = list?.sessions.some((s) => s.sessionId === target.sessionId) ?? false;
   list?.remove(target.sessionId);

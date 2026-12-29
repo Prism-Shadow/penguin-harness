@@ -46,9 +46,8 @@ export function ScheduleRow({
 }: {
   item: ScheduleItem;
   /**
-   * The group it stands in beside a conversation: that conversation's own tasks, or its Agent's
-   * other ones, where only a task that goes to another conversation says where it goes. Without
-   * one (the Agent's own list) every task says it.
+   * The group it stands in beside a conversation: only a task that goes to another conversation
+   * says where it goes. Without one (the Agent's own list) every task says it.
    */
   group?: "here" | "others";
   owner: boolean;

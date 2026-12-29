@@ -1,14 +1,9 @@
 /**
- * What moves when a list's rows change: the rows, the "more" rows under them, and the folders and
- * headings below. Everything near the view is measured before the commit and after it, and slides
- * from its old place to its new one (FLIP) on spatial.default. It runs on the compositor: a send
- * keeps the main thread busy for a few frames, and a glide driven from there would stand still and
- * then jump. The kit's MotionList only fades the rows in and out.
- *
- * A folder glides in two parts, its row and its rows, and its own box stays: hold-place.ts measures
- * by that. The rows of a list that changed glide one by one instead.
- *
- * Under reduced motion nothing travels: in a new order each moved row fades in where it lands.
+ * What moves when a list's rows change: the rows, the "more" rows, the folders and headings below.
+ * What is near the view slides from its old place to its new one (FLIP), on the compositor, as a
+ * send keeps the main thread busy for a few frames. A folder's row and its rows glide, and its box
+ * stays: hold-place.ts measures by that. Under reduced motion a row that changed places fades in
+ * where it lands.
  */
 import { Component, createRef, type ReactNode } from "react";
 import { SidebarMenu, prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";
@@ -120,8 +115,8 @@ function moveAll(): void {
 
 /**
  * Which rows are drawn over others on their way, and what takes away the words of those they pass
- * (make-way.ts). Of two rows that change places the one that goes farther is on top, of two that go
- * as far the one that rises. Where two raised rows meet, the later one is on top.
+ * (make-way.ts). Of two that change places the one that goes farther is on top, else the one that
+ * rises; of two raised ones the later.
  */
 function passing(
   rows: Move[],
@@ -169,8 +164,8 @@ function raise(el: HTMLElement, glide: Animation): void {
 }
 
 /**
- * A session list whose changes glide. Nothing does for a change of a `still` list (out of view), nor
- * for one that is not to `push` what stands under it (many rows at once), nor as a list fills.
+ * A session list whose changes glide: not those of a `still` list (out of view), nor many rows at
+ * once (`push` false), nor a list that fills.
  */
 export class GlidingRows extends Component<{
   order: readonly string[];

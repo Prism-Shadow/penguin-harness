@@ -40,8 +40,7 @@ export function toggleBody(item: ScheduleItem, enabled: boolean): ScheduleUpsert
 
 /**
  * A file name for a new task: the first Latin words of what it does (`check-the-nightly-build`),
- * else its first run (`task-1225-0900`), with a number after it where that name is
- * taken. Only the file and the CLI use it; a list shows `taskTitle`.
+ * else its first run (`task-1225-0900`), numbered where it is taken.
  */
 export function taskFileName(prompt: string, startAt: string, taken: readonly string[]): string {
   const words = prompt.toLowerCase().match(/[a-z][a-z0-9]*/g) ?? [];

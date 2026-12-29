@@ -1,12 +1,7 @@
 /**
- * Rows that wait to be drawn: a few per frame, first come first. A list that opens draws at once
- * what can be seen and hands the rest over here, so no frame pays for all of it. The caller keeps
- * the row's place until its turn.
- *
- * A row about to come into view does not wait: as anything scrolls, and in every frame of a rest,
- * the rows near the window are drawn in that same frame, however many they are, so the reader never
- * sees an empty place. Nothing is guessed from what opens or how the page moves for it: a frame's
- * callbacks read where the rows stand in that frame.
+ * Rows that wait to be drawn: a few per frame, first come first, their places kept by the caller,
+ * so no frame pays for a whole list that opens. A row about to come into view does not wait: each
+ * frame reads where the rows stand and draws those near the window at once.
  */
 import { flushSync } from "react-dom";
 
@@ -25,7 +20,7 @@ export interface DrawQueue {
 
 /**
  * Draws `perFrame` rows a frame, then rests for `pause` ms: any change to a long conversation has a
- * price of its own, whatever its size, so a few larger ones cost less than many small ones.
+ * price of its own, so a few larger ones cost less.
  */
 export function drawQueue(perFrame: number, pause = 0): DrawQueue {
   const waiting = new Map<() => void, (() => Element | null) | undefined>();
@@ -37,8 +32,8 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
   /** What scrolls, and where it stood when its rows were last drawn: null before its first frame. */
   let view: { scroller: EventTarget | null; top: number | null } = { scroller: null, top: null };
   /**
-   * The rest, while its frames are watched: how far the view still goes, where the first row stood.
-   * `along`: the view goes along to the end of what opens, so it comes past every row.
+   * The rest, while its frames are watched. `along`: the view goes along to the end of what opens,
+   * so it comes past every row.
    */
   let resting: {
     until: number;
@@ -55,9 +50,8 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
 
   /**
    * The rows in the window, and after a scroll half a window around it and as far as the view moves
-   * in two frames: a view that is scrolled goes on before the next frame's callbacks. A view that
-   * goes along to the end has no such surprise, each frame reads its way. It comes past every row,
-   * so each frame also draws its share of those ahead, and none has to draw dozens as it speeds up.
+   * in two frames. A view that goes along to the end comes past every row, so each frame also draws
+   * its share of those ahead.
    */
   function drawNear() {
     near = 0;

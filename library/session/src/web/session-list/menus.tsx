@@ -1,9 +1,6 @@
 /**
- * The menus of the things the sidebar lists: a conversation, a folder (a Workspace), an Agent.
- *
- * One definition per kind, as data: it takes the thing and what the caller can do, and returns the
- * entries with their words, keys and state (`RowActionItem`). A right-click on the row, the row's
- * "…" button and any other place that shows the same thing (search) open these same entries.
+ * The menus of the things the sidebar lists, one definition per kind, as data (`RowActionItem`): a
+ * right-click, the row's "…" button and the search open these same entries.
  */
 import type { ComponentProps } from "react";
 import {
@@ -34,9 +31,8 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 /**
- * A conversation's menu. `run` says what each action does here; an action left out is not in the
- * menu. A contributed entry (messaging's remote control) stands where the built-in of its id
- * stands, else with the ones that change the conversation.
+ * A conversation's menu. An act left out of `run` is not in it. A contributed entry stands where
+ * the built-in of its id stands, else with the ones that change the conversation.
  */
 export function conversationMenu(
   session: SessionInfo,
@@ -116,9 +112,8 @@ const deleteEntry = (label: string, onDelete: () => void): RowActionItem => ({
 });
 
 /**
- * A folder's menu. The merged temporary group is no one directory (`target` null), so it offers
- * the new chat and the pin alone. Renaming names it in the sidebar, and deleting takes it off the
- * list and archives its conversations: the files on disk stay, which its words say.
+ * A folder's menu. The merged temporary group is no one directory (`target` null), so it offers the
+ * new chat and the pin alone.
  */
 export function folderMenu({
   pinned,

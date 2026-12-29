@@ -18,9 +18,8 @@ export function useMainSidebarSetGroupMode(scope: ReturnType<typeof useMainSideb
   const setGroupMode = (mode: GroupMode) => {
     storeGroupMode(mode);
     setGroupModeState(mode);
-    // The modes have unrelated group lists: drop the per-list reveal state (a list opened under
-    // an Agent id means nothing to a Workspace group), and swap in this mode's own manual order (the stored sequence is read within partitions,
-    // whose boundaries are exactly what the mode decides — one shared array would scramble).
+    // The modes have unrelated group lists: drop what is revealed, and take this mode's own manual
+    // order.
     setSessionOrder(loadSessionOrder(currentProjectId, mode));
     setGroupOrder(loadGroupOrder(currentProjectId, mode));
     setOpenLists(new Set());

@@ -167,8 +167,7 @@ export function refreshSchedules(
 }
 
 /**
- * The answer to a write is that task's row: it is in the list at once, and the read after the write
- * brings what else has changed.
+ * The answer to a write is that task's row, in the list at once; the read after it brings the rest.
  */
 export function noteSavedSchedule(
   projectId: string,

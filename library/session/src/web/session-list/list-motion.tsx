@@ -1,23 +1,16 @@
 /**
- * Presence for the list's small swaps (DESIGN.md §Motion): the header's label trading places with
- * the search field, a row's state mark coming, going or changing, a "more" row turning into its
- * loading line. Rows themselves insert, leave and reorder through the kit's `MotionList`; these are
- * the pieces inside a row or a header that stays.
- *
- * Both run on the Web Animations API with the kit's spring tokens read from the stylesheet
- * (`--duration-spring-*`, `--ease-spring-*`), so no timing is written here. Under
- * `prefers-reduced-motion` only the fade stays, on effects.fast. The first render never animates.
+ * The small swaps inside a row or a header that stays: the list's label and its search field, a
+ * row's mark, a "more" row and its loading line. The rows themselves come, go and move in
+ * glide.tsx.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { cn, fadeIn, fadeOut, usePresence } from "@prismshadow/penguin-kit";
 
 /**
- * Contents that trade places in one spot (the list's label and its search field, a row's spinner
- * and its unread dot, a folder closing): the old contents stay, stacked in the same grid cell and
- * inert, while they fade out on effects.fast, and the new ones fade in over them on
- * effects.default. Nothing is cut and nothing moves. `swapKey` names what is shown; the first
- * render never animates. `className` is the box's own layout, `layerClassName` each layer's.
+ * Contents that trade places in one spot: the old ones stay in the same grid cell, inert, while
+ * they fade out, and the new ones fade in over them. `swapKey` names what is shown; the first
+ * render never animates.
  */
 export function CrossFade({
   swapKey,

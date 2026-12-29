@@ -1,14 +1,9 @@
 /**
- * The sidebar Apps group lists the current Project’s open app pages in this window, as one more
- * collapsible sidebar group: the label folds it, and after it come the order (a radio group in a
- * `DropdownMenu`) and the way to manage apps; the sidebar's Search finds apps too. Each app is a
- * `SidebarMenuItem` that behaves like a browser tab: its tile and name open its page, its × closes
- * the app (always there), and its menu (the "more" button the hover shows, or a right-click) holds
- * full screen and reload, which mounts the page afresh as a browser tab's Reload does. Leaving an
- * app's window for another page keeps the app running, and its row brings the window back. While
- * an app sounds, or is muted, its row wears a speaker before the × that mutes or unmutes it
- * (lib/app-audio.ts). Ordering is by drag or the group's sort; what manages a workbench itself
- * (version history, download, removal) lives in its Agent's settings, on the Workbenches sub-page.
+ * The sidebar's group of the current Project's open app pages in this window. Each is a row that
+ * behaves like a browser tab: its name opens its page, its × closes the app, its menu holds full
+ * screen and reload, and a speaker mutes it while it sounds. Leaving an app's page keeps it
+ * running. The order is by hand or the group's sort; versions, downloads and removal are in the
+ * Agent's settings.
  */
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -113,10 +108,7 @@ function writeFolded(folded: boolean): void {
 }
 
 /**
- * The Apps group comes and goes with the window's open apps: the first app opening grows it in
- * (fade and height), and the last one closing folds it away the same way, with the rows it last
- * held, before it unmounts, so the sessions below glide up instead of jumping (DESIGN.md §Motion,
- * presence).
+ * The group grows in with the first app and folds away with the last, with the rows it last held.
  */
 export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
   const workspace = usePageWorkspace();
@@ -370,18 +362,15 @@ interface AppRowActs {
 }
 
 /**
- * The warning mark's room: a round hole in the tile under it, so that the two never run into each
- * other. A disc in the row's colour cannot do it: the row lights up under the pointer, and over
- * the macOS material it has no colour of its own.
+ * The warning mark's room: a round hole in the tile under it. A disc in the row's colour can't do
+ * it: that colour changes under the pointer and does not exist over the macOS material.
  */
 const ROOM_FOR_WARNING =
   "mask-[radial-gradient(circle_6px_at_calc(100%+var(--spacing)-5px)_calc(5px-var(--spacing)),transparent_92%,black)]";
 
 /**
- * One open app: its tile (dimmed with a spinner while it builds, with a warning mark when the
- * build failed) and its name; the row drags to another place under the default order. Its × is always
- * there, as a browser tab's is, with the speaker before it while the app sounds or is muted, and
- * "more" on hover.
+ * One open app: its tile (dimmed with a spinner while it builds, with a warning mark when that
+ * failed) and name, the speaker while it sounds or is muted, ×, and "more" on hover.
  */
 function AppMenuRow({
   layoutDependency,

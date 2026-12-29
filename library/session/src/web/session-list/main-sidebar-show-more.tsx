@@ -91,11 +91,9 @@ export function RevealRows({ shown, acts }: { shown: RevealShown; acts: RevealAc
     to?.focus({ preventScroll: true });
   });
   return (
-    // Always there, so "Show less" fading in under the revealed rows (and the reveal row
-    // fading out) animates in a list that stays, and keeps its place on screen (hold-place.ts).
-    // Not positioned: `motion` places a leaving row by the scale of its positioned parent, box by
-    // rounded size. This list is two pixels high once its only row leaves, and the row would slide
-    // down over the next folder as it fades.
+    // Always there, so "Show less" animates in a list that stays. Not positioned: `motion` places a
+    // leaving row by its positioned parent's scale, and this list is two pixels high once its only
+    // row leaves: the row would slide down over the next folder.
     <SidebarMenu
       ref={list}
       compact

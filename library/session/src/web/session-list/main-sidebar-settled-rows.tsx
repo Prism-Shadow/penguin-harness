@@ -8,15 +8,11 @@ import { watchHand, type ListHand } from "./list-hand";
 import { NOTHING_SETTLED, settleRows } from "./settle-rows";
 
 /**
- * Keeps every row where the reader reaches for it. While they have a hand on the list
- * (list-hand.ts) it stays the one that was there: its conversations, their counts and what of them
- * is loaded, all of one moment, so nothing that happens elsewhere adds, removes or moves a row.
- * Only what the reader does themselves changes it: one they archive or delete leaves, and more rows
- * they ask for, a conversation they start or each letter of a search bring the list as it is by
- * then. It catches up when the hand is gone.
- *
- * From here on the scope has that list. `placeOf` is the last use it orders conversations by
- * (settle-rows.ts), `gone` the ones that were archived or deleted meanwhile.
+ * Keeps every row where the reader reaches for it: while they have a hand on the list
+ * (list-hand.ts) it stays the one of that moment, counts and loaded pages included, and catches up
+ * when the hand is gone. What the reader does changes it: a row they archive leaves; more rows, a
+ * new conversation or a search bring the list as it is by then. From here on the scope has that
+ * list, `placeOf` (settle-rows.ts) and `gone`.
  */
 export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSidebarSearchOpen>) {
   const { allSessions, isDeleted, activeSessionId, rootRef, searchQuery } = scope;

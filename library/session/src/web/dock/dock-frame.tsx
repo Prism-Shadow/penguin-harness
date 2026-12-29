@@ -1,20 +1,10 @@
 /**
- * A dock surface's frame on the kit's `Dock`: the box that opens from an edge of the page — the
- * bottom (a full-width band) or the right (a column beside the conversation) — holding the header
- * and the shown tab's body, with the resize handle on its inner edge.
- *
- * The kit's `Dock` gives the closed state (mounted at size 0 and inert, so scroll, editors and
- * terminals survive), the content laid out at the settled size while the box opens and closes,
- * the tabs' semantics and the resize handle. The frame adds what the kit's dock does not have yet
- * (P4 kit gaps): a size the caller controls (the store's ratio or width, 0 while entering) apart
- * from the size the content lays out at, and FULLSCREEN — the surface grown as far as its own
- * edge goes, which is the element the caller names.
- *
- * Fullscreen lifts the box out of the flow while the root keeps its place, in phases the root
- * announces as `data-fullscreen`: ENTERING it goes from its docked rect to the cover's, FULL it
- * follows the cover live (the sidebar folding, the window resizing) with no motion, EXITING it goes
- * back and then rejoins the flow. Layers that lay content over the dock by coordinates follow
- * through `onFullscreenPhase`: the box is still lifted while it exits.
+ * A dock's frame on the kit's `Dock`, which has the closed state, the content laid out at the
+ * settled size, the tabs' semantics and the resize handle. The frame adds a size the caller
+ * controls and FULLSCREEN: the box is lifted out of the flow while the root keeps its place, and
+ * the root announces the steps as `data-fullscreen`. ENTERING it goes from its docked rect to the
+ * cover's, FULL it follows the cover without motion, EXITING it goes back and rejoins the flow.
+ * What is laid over the dock by coordinates follows through `onFullscreenPhase`.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref, RefObject } from "react";
@@ -61,9 +51,8 @@ const hostRect = (host: HTMLElement | null): Rect =>
     : rectOf(host);
 
 /**
- * The content box's docked rect, read off the root, which keeps its place and size through
- * every phase (it is the placeholder once the box lifts). The client box leaves out the open
- * state's border.
+ * The box's docked rect, read off the root, which keeps its place while the box is lifted. The
+ * client box leaves out the open state's border.
  */
 function dockedRect(root: HTMLElement): Rect {
   const box = root.getBoundingClientRect();
@@ -157,9 +146,8 @@ function useFullscreenPhase(
     };
   }, [phase]);
 
-  // Keep the covered part of the host out of keyboard navigation until the surface rejoins the
-  // flow; the navigation and other uncovered hosts stay reachable, and so do the panels' switches,
-  // which stand over the surface.
+  // Keeps what is covered out of the keyboard's way until the surface rejoins the flow, but for the
+  // panels' switches, which stand over it.
   const lifted = phase !== "docked";
   useLayoutEffect(() => {
     if (!lifted) return;
@@ -193,10 +181,8 @@ function useFullscreenPhase(
 
 /**
  * The size a right dock's content is laid out at: the settled one while the dock stands. Where a
- * sidebar opens in its place, the row is narrower before the dock is gone, and as the sidebar
- * leaves, not yet wide again while the dock comes. So the content goes and comes at the size it
- * last stood at, and is not laid out anew under the reader's eyes. A dock the person closes has
- * nothing to wait for: the row it comes back to is as wide as it will be.
+ * sidebar opens in its place or leaves for it, the row is narrower meanwhile, so the content comes
+ * and goes at the size it last stood at and is not laid out anew under the reader's eyes.
  */
 function useSizeKept(keptBack: boolean, open: boolean, size: number): number {
   const kept = useRef({ size, window: window.innerWidth, coming: false });
@@ -224,8 +210,8 @@ export interface DockFrameProps {
   open: boolean;
   /**
    * The open box's size as CSS: the bottom dock's height, the right dock's width. Its percentages
-   * are of the element the dock stands in, so the box follows that element at once; a new text here
-   * is what moves it.
+   * are of the element the dock stands in, so the box follows that at once; a new text here moves
+   * it.
    */
   size: string;
   /** The settled size the content lays out at (px), whatever the box is passing through. */
@@ -258,8 +244,7 @@ export interface DockFrameProps {
   /** Each change of the fullscreen phase, once it is in the DOM; null back in the flow. */
   onFullscreenPhase?: (phase: DockFullscreenPhase | null) => void;
   /**
-   * What the surface is showing as a whole (its start page or its tabs): a change swaps the
-   * header and body together, and the box fades its new contents in.
+   * What the surface shows as a whole (its start page or its tabs): the box fades new contents in.
    */
   swapKey?: unknown;
 }
@@ -304,9 +289,8 @@ export function DockFrame({
     onFullscreenPhase,
   );
   const lifted = phase !== "docked";
-  // What the right dock does, on the row it shares with the conversation: the row's rules read it
-  // there. A `:has()` over the row would go through the whole transcript at every word. React has set
-  // the dock's own state by now and nothing is drawn yet, so the two change in one frame.
+  // What the right dock does, on the row it shares with the conversation, for the row's rules: a
+  // `:has()` there would go through the whole transcript at every word.
   const onRow = position === "right" && open ? (lifted ? phase : "open") : null;
   useLayoutEffect(() => {
     const row = ownRoot.current?.closest<HTMLElement>("[data-dock-row]");
@@ -329,10 +313,8 @@ export function DockFrame({
     return () => window.clearTimeout(timer);
   }, [entranceDone, animate, open]);
 
-  // Lifted: a fixed box at the rect the phase machine gives it (it paints over the page that comes
-  // before it, and the kit's popups still open over it), moved along the kit's spatial spring
-  // while it enters or exits. In the flow:
-  // the box the header and body lay out in.
+  // Lifted, a fixed box at the rect it is given: over the page that comes before it, under the
+  // kit's popups. In the flow, the box the header and body lay out in.
   const boxStyle =
     lifted && box !== null
       ? ({
@@ -373,9 +355,8 @@ export function DockFrame({
       style={rootStyle}
       appear={animate && animateEntrance && !entranceDone}
       className={animate ? undefined : "transition-none"}
-      // The kit's dock opens and closes by its own size; what lays content over a panel by
-      // coordinates (a session app's page) re-measures on the content box's transition end, so
-      // the box hears of the dock's arriving too.
+      // What lays content over a panel by coordinates measures again on this box's transition end,
+      // so the box hears of the dock's arriving too.
       onTransitionEnd={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.propertyName !== "width" && event.propertyName !== "height") return;

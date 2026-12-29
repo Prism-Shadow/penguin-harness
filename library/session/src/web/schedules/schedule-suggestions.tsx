@@ -1,10 +1,6 @@
 /**
- * The canned suggestions of the scheduled-tasks surfaces: four everyday schedules — a daily
- * brief, a weekly review, a follow-up reminder, an update monitor — each with a drawing of the
- * app icon set (`idea/<name>`), a schedule hint and a one-line description, and two phrasings of
- * its prompt: one for the conversation on screen (the dock panel sends into the current Session)
- * and one for an agent as a whole (the settings tab opens a new Session). Picking one opens the AI
- * creation dialog with that prompt filled in, and the same four are the dialog's examples.
+ * Four everyday schedules, each with a drawing and two phrasings of its prompt: for the
+ * conversation on screen, and for an Agent as a whole. Picking one opens the AI dialog with it.
  */
 import { useId, type ReactNode } from "react";
 import {
@@ -90,10 +86,7 @@ export function scheduleExamples(mode: SuggestionMode): AiExample[] {
   }));
 }
 
-/**
- * The suggestions as rows like the Settings': the drawing, the name, and when it runs with what it
- * does under it. A press anywhere on a row opens the AI dialog on its prompt.
- */
+/** The suggestions as rows: a press anywhere on one opens the AI dialog on its prompt. */
 export function ScheduleSuggestions({
   mode,
   onPick,

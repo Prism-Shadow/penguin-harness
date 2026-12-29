@@ -1,8 +1,7 @@
 /**
- * Whose docks a component stands in. The dock store and the published conversation say which
- * conversation is on screen; a conversation being left is still drawn after they have moved on, so
- * what stands in its docks asks here for its own. The chat page provides it (DockPanelArea), and
- * outside a chat page there is no owner: the conversation on screen is the only one there is.
+ * Whose docks a component stands in. The store says which conversation is on screen; one being left
+ * is still drawn after that has moved on, so what stands in its docks asks here for its own.
+ * Outside a chat page there is no owner.
  */
 import { createContext, useContext, useRef } from "react";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
@@ -30,8 +29,8 @@ export function useHeld<T>(value: T, hold: boolean): T {
 }
 
 /**
- * `value`, read off the store of the docks on screen, for as long as those are this page's; from
- * then on what it was last, so a conversation being left does not take on the next one's.
+ * `value`, read off the store for as long as its docks are this page's; from then on what it was
+ * last.
  */
 export function useOwnDocks<T>(value: T): T {
   return useHeld(value, useContext(Owner)?.live === false);

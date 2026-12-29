@@ -1,21 +1,9 @@
 /**
- * A conversation's row in the sidebar's list: a plain indented line, the kit's `SidebarMenuItem`
- * whose `SidebarMenuButton` carries the title and, at its end, at most one mark (row-glyph.ts:
- * approvals waiting, running, compacting, an unread reply, then the standing facts). The current
- * row is the kit's soft fill. The same menu opens from the row's "more" button, at the pointer on
- * a right-click, from the keyboard with Shift+F10, and on touch with a long press (the kit's
- * `ContextMenu`).
- *
- * The mark stays on screen on hover, so its tooltip can say what it means. The "more" button,
- * shown on hover, keyboard focus or an open menu, stands in a box before the mark, which a marked
- * row keeps empty for it; on a row with no mark it takes the empty end box. Either way nothing in
- * the row moves when it shows. On a phone, where the button always shows and keeps its own gutter,
- * the mark stands just before it, and a row with no mark keeps no box for one.
- *
- * The title starts one icon in, under its folder's name, and is heavier while the row has an unread
- * reply. A cut title ends in an ellipsis and says itself whole on hover (the kit's
- * `SidebarMenuButton` sets its title while the label is cut). The Agent is not drawn: the row's
- * accessible name says it after the title.
+ * A conversation's row in the sidebar's list: its title, heavier with an unread reply, and at its
+ * end at most one mark (row-glyph.ts). One menu opens from the "more" button, a right-click,
+ * Shift+F10 and a long press. The mark stays on hover, for its tooltip: "more" stands in a box
+ * before it that the row keeps empty, or takes the end box of a row with no mark, so nothing moves
+ * as it shows. The Agent is in the row's accessible name only.
  */
 import { memo, useCallback, useContext, useState } from "react";
 import { AlarmClockIcon, MessageSquareDotIcon, PinIcon, SendIcon } from "kubai-icons-react/line";
@@ -91,12 +79,9 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
 
 /**
  * The row's end box: the mark, named by its tooltip and its `aria-label` (`role="img"`, so the
- * button's cut-title hint never reads it as the title), or nothing. One mark turning into another
- * (running, then an unread reply) cross-fades in place. It stays on screen while the row is
- * hovered, so its tooltip can say what it means: the "more" button stands in the box before it
- * (MARKED_ACTION). A row with no mark keeps the box empty for the "more" button, except on a phone
- * and under a finger, where the button keeps its own gutter and an empty box would only cost the
- * title room.
+ * button's cut-title hint never reads it as the title), one cross-fading into another. Without a
+ * mark it stays empty for the "more" button, but not on a phone, where the button keeps its own
+ * gutter.
  */
 function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
   const label = glyph === null ? "" : glyphLabel(glyph);
@@ -134,10 +119,8 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
 }
 
 /**
- * Where the "more" button stands on a row with a mark: in the box before the mark (the row's end
- * padding, the mark's box and the gap: 1 + 5 + 2 units), which the row keeps empty for it from
- * `md` up, so the title never moves when the button shows. On a phone it keeps the kit's place,
- * after the mark, in the row's gutter.
+ * Where the "more" button stands on a row with a mark, from `md` up: in the box before it (the
+ * row's end padding, the mark's box and the gap: 1 + 5 + 2 units).
  */
 const MARKED_ACTION = "md:right-8 pointer-coarse:right-0";
 
@@ -165,8 +148,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   /** Row is pinned (bubbled to its group's top; the pin is its mark when it has nothing else to say). */
   pinned: boolean;
   /**
-   * The conversation was archived or deleted elsewhere, and the row only keeps its place until the
-   * reader's hand is off the list (held-list.ts): dimmed, and nothing in it can be pressed.
+   * Archived or deleted elsewhere; the row keeps its place, dimmed and dead, until the reader's
+   * hand is off the list (held-list.ts).
    */
   gone?: boolean;
   /** Agent display name, where the group does not name it (workspace and time modes): the row's accessible name says it after the title. */
@@ -243,9 +226,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
                 onClick={() => onOpen(s)}
                 size="compact"
                 aria-label={name}
-                // From `md` up the "more" button takes a box inside the row (the empty end box, or
-                // the one before the mark), so the row keeps no gutter for it; on a phone it always
-                // shows, so the row keeps a gutter for it and the mark stands just before it.
+                // From `md` up the "more" button takes a box inside the row; on a phone it always
+                // shows, in a gutter.
                 className={cn("max-md:pe-7 md:pe-1 pointer-coarse:pe-10", ROW_MENU_MARK)}
               />
             }

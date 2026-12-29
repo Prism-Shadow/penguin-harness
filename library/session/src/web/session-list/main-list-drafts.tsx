@@ -11,11 +11,7 @@ export function renderMainListDrafts(scope: MainSidebarState) {
   return <DraftsGroup scope={scope} />;
 }
 
-/**
- * The parked drafts' group. It shows while there is a draft and fades out when the last one is
- * sent or discarded, still holding that draft's row as it goes; its rows come and go through a
- * MotionList.
- */
+/** The parked drafts' group: fades out with the last draft, still holding its row. */
 function DraftsGroup({ scope }: { scope: MainSidebarState }) {
   const {
     activeSessionId,

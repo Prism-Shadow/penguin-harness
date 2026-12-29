@@ -1,41 +1,12 @@
 /**
- * One dock surface (dock-state.ts owns the arrangement): a tab strip across the top and
- * the active tab's body below — or, while the open dock has no tabs, its start page: what the
- * dock can open, as launch tiles. The chat page renders one per open dock — right and/or
- * bottom — or a single merged bottom surface below the desktop breakpoint.
- *
- * The drawing is the kit's `Dock` parts (dock-frame.tsx adds the fullscreen lift and the
- * controlled size the kit's dock lacks; dock-start-page.tsx draws the start page); this container
- * binds them to the dock store and the panel registry.
- *
- * Panel tabs' bodies are the registry's (panel-registry.ts: the page registers one definition
- * per panel, body included, and this surface never names a panel itself), each wrapped in the
- * provider that tells it about its own tab (panel-context.tsx). A tab whose id has no definition
- * registered — a plugin's panel before the plugin loads — shows a placeholder saying so and keeps
- * its × until the definition arrives. The terminal is one of these panels: its body lists the
- * conversation's shells as tabs of its own (terminal-panel.tsx), as the browser's lists its pages.
- * Every tab's body stays mounted while its tab is in the strip — switching tabs hides and
- * shows, and so does hiding the whole dock (which renders at zero size rather than
- * unmounting), so a panel keeps its scroll, its drill-down and its unsaved text.
- *
- * The header carries the strip, a "+" menu (what the start page offers, in its order), a
- * move-to-other-edge button, a fullscreen toggle, and the dock's × (hide — tabs and everything
- * their bodies hold stay; each tab's own always-visible × is what removes, and the last one
- * leaves the dock on its start page at the size it had). A terminal has no way
- * out of its conversation's dock: no window of its own, no background form — it is a tab of the
- * terminal panel, and fullscreen is how it gets large. Tabs drag sideways to reorder;
- * dragging a tab out of the strip brings up the edge overlay (dock-drag.tsx) and dropping on
- * the other edge moves that tab there. Dragging the header itself moves the whole dock the same
- * way. The boundary with the chat content resizes the dock — the right dock through the shared
- * side-panel width, the bottom dock through its height ratio.
- *
- * The right surface can expand across the Session. A bottom surface expands below its
- * conversation toolbar. Only the explicit header button toggles fullscreen. Resizing changes
- * the dimensions of a docked surface and preserves its tabs, bodies and fullscreen state.
- *
- * While the conversation's machine is out of reach, the chat page's cover (dock-cover.tsx)
- * stands over the tab bodies: every body stays mounted under it, and the header — the strip, the
- * "+", the move, fullscreen and hide buttons — stays usable.
+ * One dock (dock-state.ts owns the arrangement): a strip of tabs over the active tab's body, or the
+ * start page while it has none. Every tab's body stays mounted while its tab is in the strip, a
+ * hidden dock's too, so a panel keeps its scroll and its unsaved text. The bodies are the
+ * registry's (panel-registry.ts); a tab whose panel is unknown, as before its plugin loads, has a
+ * placeholder. The header has the strip, the "+" menu, the move to the other edge, full screen and
+ * the dock's ×, which hides it and keeps everything. Tabs drag along the strip or, as the whole
+ * header, to the other edge (dock-drag.tsx). While the conversation's machine is out of reach a
+ * cover stands over the bodies (dock-cover.tsx).
  */
 import {
   useCallback,
@@ -184,9 +155,8 @@ import {
 } from "./use-panel-width";
 
 /**
- * Closes a tab once its close guards agree (the Files panel's editor asks about unsaved text),
- * in the conversation it was closed in: an answer given after the user moved to another
- * conversation must not close that conversation's tab of the same kind.
+ * Closes a tab once its close guards agree, in the conversation it was closed in: an answer given
+ * after moving on must not close the next one's tab of the same kind.
  */
 function closeWhenAllowed(key: string): void {
   const asked = currentDockScope();
@@ -213,11 +183,8 @@ function closeTabOf(workspace: Workspace | null, key: string): void {
 }
 
 /**
- * A panel tab's body: the registry's component for its id, inside the provider that tells the
- * body about its own tab. An id with no definition registered (a plugin's tab stored before the
- * plugin loads, or after it was removed) shows a placeholder that says so and keeps the tab
- * closable from the strip; the body appears the moment the definition is registered, since the
- * dock re-renders on registration.
+ * A panel tab's body: the registry's component for its id, inside the provider that tells it about
+ * its own tab, or the placeholder.
  */
 function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelBodyProps) {
   const workspace = usePageWorkspace();
@@ -317,10 +284,7 @@ export function DockPanel({
 
   // ---------------------------------------------------------------------------- selection
 
-  // A panel tab closes directly unless its body registered a close guard (the Files panel's
-  // editor holding unsaved text), which asks first: the tab's × is the one gesture here that
-  // really unmounts a body. Closing the terminal panel's tab leaves its shells running — its
-  // own strip's × is what ends one.
+  // Closing the terminal panel's tab leaves its shells running: its own strip's × ends one.
   const workspace = usePageWorkspace();
   const shown = useOwnDocks(
     new Map(tabs.map((tab) => [tabKey(tab), pageShown(workspace, tabKey(tab))])),
@@ -470,9 +434,8 @@ export function DockPanel({
     return () => observer.disconnect();
   }, [horizontal]);
 
-  // While the edge is dragged the kit's handle draws the dock itself, within the bounds it is given
-  // (DockEdge), and nothing here renders. The store takes the size once, when the gesture ends:
-  // the bottom dock as its share of the column, the right one as the shared side-panel width.
+  // The kit's handle draws the dock itself while its edge is dragged (DockEdge). The store takes
+  // the size once, at the end.
   const resizeEnd = (size: number): void => {
     if (!horizontal) {
       setPanelWidth(size);
@@ -494,23 +457,17 @@ export function DockPanel({
 
   // ------------------------------------------------------------------------------ fullscreen
 
-  // The header's button toggles in place (corners out ↔ corners in): a flip made there keeps the
-  // focus where it is, and a quick second click lands on the same button rather than on whatever
-  // slid into its slot. The header button toggles the fullscreen surface.
+  // The header's button stays in its place as it flips, so a quick second click lands on it again.
   const toggleFullscreen = () => setDockFullscreen(fullscreen ? null : position);
-  // A layer that lays content over a panel's slot by coordinates caches, per slot, which
-  // ancestors clip it and whether it sits in a lifted surface. The frame's phase — not the store's
-  // flag — is what changes both: the box is lifted, and clipping, through its enter and exit
-  // animations, and back in the flow only once the exit has ended. Each step is announced once it
-  // is in the DOM (`DockModule.layoutListeners`), and the listener re-measures on its next frame.
+  // A layer that lays content over a panel by coordinates keeps which ancestors clip it. The
+  // frame's phase, not the store's flag, changes that; each step is announced once it is in the
+  // DOM.
   const onFullscreenPhase = () => announceDockLayout();
 
   // ------------------------------------------------------------------------------ add menu
 
-  // What this dock opens, in the one order its "+" menu lists and its start page draws: on the
-  // right (and the narrow merged surface, which has no edge of its own to insist on) the
-  // conversation's shortcuts, which the launcher's fan offers too; at the bottom the panels the
-  // registry offers, opened in this dock.
+  // What this dock opens, in the order of its "+" menu and its start page: the conversation's
+  // shortcuts on the right and in the merged dock, at the bottom the registry's panels.
   const actions: SessionShortcut[] =
     position === "right" || merged
       ? shortcuts
@@ -561,9 +518,7 @@ export function DockPanel({
 
   // ------------------------------------------------------------------------------- render
 
-  // Entrance expansion runs via CSS `@starting-style` on `DockFrame` (starting from 0 on initial
-  // mount when `animateEntrance` is true), avoiding a synchronous `getBoundingClientRect()`
-  // forced layout and a double React render on dock open.
+  // It opens by CSS `@starting-style`, without a layout forced or a second render.
 
   // Suppress motion for an instant scope change or cross-dock move, including the first
   // host measurement when the destination mounts. Restore motion after the new size paints.
@@ -573,14 +528,10 @@ export function DockPanel({
     lastOpen.current = open;
     if (!animateEntrance) setSnap(true);
   }
-  // A ceiling that comes down past the bottom dock because the composer grew a line is room the
-  // composer needs now: the dock gives it up in the same commit rather than through the layout
-  // motion, under which the composer would sit beneath the dock's edge until the motion ended. A
-  // dock growing back, or resized on purpose, still moves. A window that changes its height leaves
-  // the box's text as it is: the dock follows by layout, and an opening under way goes on. Where the
-  // window changes the composer too (its limit, or how its words wrap), the dock follows that at
-  // once as well. A toolbar that takes a line or gives it back (the find bar's) changes the text and
-  // not the height, so the dock, and the composer over it, stand still.
+  // Where the composer grew a line, the dock gives up that room at once: moving, its edge would
+  // stand over the composer meanwhile. So it does where a window changes the composer. A dock
+  // growing back, or resized on purpose, still moves; a find bar changes the text here and not the
+  // height.
   const toolbar = column.host === 0 ? null : column.host - column.area;
   const [lastBottom, setLastBottom] = useState({
     toolbar,
@@ -613,9 +564,7 @@ export function DockPanel({
     };
   }, [snap]);
 
-  // The strip's items: panel tabs by their panel's name and icon (DockTabIcon; the id and the
-  // default app icon while no definition is registered). A docked app's tab wears its speaker
-  // while the app sounds or is muted, as its sidebar row does (lib/app-audio.ts).
+  // The strip's items. A docked app's tab wears its speaker while it sounds or is muted.
   const stripTabs = tabs.map((tab) => {
     const page = pageOf(tab.panel);
     const panel = (page && sessionWorkbenchKindAt(page.path)) ?? tab.panel;
@@ -643,10 +592,8 @@ export function DockPanel({
         }),
     };
   });
-  // A tab that joins the strip fades in where it lands, and so does its body when it mounts
-  // shown into a pane already on screen (the kit's cross-fade covers only a switch between
-  // mounted panels; the first tab's body comes with the pane, which fades in whole — below). Its
-  // neighbours make room at once. Nothing fades in a dock that is away.
+  // A tab that joins the strip fades in where it lands, and so does its body in a pane already on
+  // screen: the kit cross-fades only between mounted panels. Nothing fades in a dock that is away.
   const shownKeys = useRef<ReadonlySet<string> | null>(null);
   useLayoutEffect(() => {
     const keys = new Set(stripTabs.map((tab) => tab.key));
@@ -689,11 +636,8 @@ export function DockPanel({
         : {}),
     });
 
-  // An open dock with no tabs shows its start page: the "+" menu's choices as destination cards,
-  // in its order (the terminal only with a Session to own its shells, the built-in browser only
-  // where it can be shown: the desktop app's own window). Each wears its tool's full-colour icon,
-  // as the App Center draws it (dock-start-page.tsx). A card whose panel names a command says
-  // that command's keys in its hint.
+  // The start page's choices: the "+" menu's, as cards. One whose panel has a command names its
+  // keys.
   const startChoices: DockStartChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,
@@ -702,13 +646,9 @@ export function DockPanel({
     onLaunch: action.choose,
   }));
 
-  // The start page that takes the place of the last tab, in a dock already on screen, is content
-  // swapped into a settled surface: it fades in (the frame's `swapKey`), and it takes the focus
-  // the closed tab's × had, never focus that is somewhere else (the composer).
-  //
-  // The other way, a pick on the start page fades through: the page and its header label stay
-  // where they were, lifted out of the flow and out of reach, and are gone within a few frames
-  // while the tabs and the pane fade in there from the same frame.
+  // The start page that takes the last tab's place fades in, and takes the focus the closed tab's ×
+  // had, never one that is elsewhere. A pick on it fades it out over the tabs that fade in from the
+  // same frame, lifted out of the flow and out of reach.
   const startRef = useRef<HTMLDivElement | null>(null);
   const startLabelRef = useRef<HTMLSpanElement | null>(null);
   const [hadTabs, setHadTabs] = useState(tabs.length > 0);
@@ -806,9 +746,8 @@ export function DockPanel({
                 data-dock-panel={key}
                 className="flex h-full min-h-0 flex-col overflow-hidden"
               >
-                {/* A hidden dock's shown tab is no more on screen than a covered one: the
-                  bodies gate their polling and their reload-on-return on this, and a
-                  collapsed dock should cost nothing while it is away. */}
+                {/* A hidden dock's tab is no more on screen than a covered one: the bodies gate
+                    their polling on this. */}
                 {hasSlot(native) ? (
                   <NativePanelSlot id={native} />
                 ) : kept.get(key) && !seen.has(key) ? null : (
@@ -950,9 +889,8 @@ export function DockPanel({
           {strip}
           <DockActions ref={actionsRef}>
             {addMenu}
-            {/* Not on an empty dock's start page: with no tab there is nothing to show full
-                screen. While fullscreen it stays where it was, as the one way back — on the start
-                page its last tab left too. */}
+            {/* Not on an empty dock's start page, unless it is fullscreen already: this is the one
+                way back. */}
             {(tabs.length > 0 || fullscreen) && (
               <ListIconButton
                 label={fullscreen ? S.dock.exitFullscreen : S.dock.fullscreen}
@@ -1004,10 +942,7 @@ export function DockPanel({
   );
 }
 
-/**
- * The dock's edge to drag, within what the dock may take: its own component, as a right dock's
- * bound follows the area's width while the sidebar is dragged.
- */
+/** The dock's edge to drag; its own component, as a right dock's bound follows the area's width. */
 function DockEdge({
   bottom,
   ...props
@@ -1030,9 +965,8 @@ function DockEdge({
 }
 
 /**
- * A docked app's speaker, just before the tab's ×, as a browser tab wears it: a speaker while the
- * app sounds, a crossed one while it is muted. A click mutes or unmutes and selects nothing. For
- * the pointer only: the sidebar's row offers the same toggle as a button.
+ * A docked app's speaker, just before the tab's ×. A click mutes or unmutes and selects nothing.
+ * For the pointer only: the sidebar's row offers the same toggle as a button.
  */
 function TabSpeaker({
   state,

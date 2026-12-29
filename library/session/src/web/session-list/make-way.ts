@@ -1,7 +1,6 @@
 /**
  * What a row gliding over others does to them: their words fade out before the first letters meet
- * and back in once they are past. The rows' fills are washes, and over the desktop window's
- * material or a picture there is no colour to cover the words with.
+ * and back in once they are past. The rows' fills are washes, which cover no words.
  */
 const SAMPLES = 64;
 
@@ -57,7 +56,7 @@ export function wayMade(
 }
 
 /**
- * Lets the words of `li` make way for the rows that pass it. It reads the page now and returns what
+ * Lets the words of `li` make way for the rows that pass it: reads the page now, returns what
  * starts the fades.
  */
 export function makeWay(

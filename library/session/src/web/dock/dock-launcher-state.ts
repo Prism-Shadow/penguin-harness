@@ -1,9 +1,7 @@
 /**
- * The decisions behind the chat page's floating dock launcher (dock-launcher.tsx), free of the DOM:
- * whether it shows at all, and how far down the chat body the ball rests.
- *
- * Where it rests is this screen's layout and stays in this browser; whether it shows at all is a
- * Settings preference, so it follows the account (lib/account-sync).
+ * The decisions behind the floating dock launcher (dock-launcher.tsx): whether it shows, a
+ * preference that follows the account, and how far down the ball rests, which stays in this
+ * browser.
  */
 import {
   LAUNCHER_HIDDEN_KEY,
@@ -34,12 +32,8 @@ export interface LauncherVisibility {
 }
 
 /**
- * The launcher stands in for whichever dock surface is away, so it shows exactly while
- * that surface's room is free. Wide: the right dock is the one it opens into, so only that
- * dock's state counts. Narrow: the two docks render as ONE merged bottom surface, and the
- * launcher would sit on top of it, so it shows only while neither dock is open. Either way
- * the put-it-away preference wins over the layout. A dock that is kept back has its own button to
- * bring it back, and the launcher beside that would be a second one.
+ * The launcher stands in for the dock that is away: the right one, or below the breakpoint the
+ * merged one. A dock that is kept back has its own button to bring it back.
  */
 export function shouldShowLauncher({
   rightDockVisible,
@@ -56,10 +50,7 @@ function clampRatio(ratio: number): number {
   return Math.min(1, Math.max(0, ratio));
 }
 
-/**
- * A stored ratio, made safe to use: a finite number is clamped into [0, 1]; anything else
- * (absent, malformed, hand-edited) is null, and the caller falls back to the default.
- */
+/** A stored ratio clamped into [0, 1]; null for anything else, and the caller takes the default. */
 export function parseLauncherRatio(raw: string | null | undefined): number | null {
   if (raw === null || raw === undefined || raw.trim() === "") return null;
   const value = Number(raw);
@@ -97,21 +88,12 @@ export function writeLauncherRatio(
   }
 }
 
-// ------------------------------------------------------------- put away, and brought back
-//
-// A tiny store rather than a plain read, because two places far apart render from it: the
-// launcher's own mount on the chat page, and the Appearance switch that turns it back on.
-// Either can write it, and both have to follow the other. The version counter is the
-// useSyncExternalStore snapshot; callers then read the value with readLauncherHidden().
+// Whether it was put away: the chat page and the Appearance switch both show it and either can
+// write it.
 
 let hiddenVersion = 0;
 const hiddenListeners = new Set<() => void>();
-/**
- * The live value, read from storage once and kept in memory afterwards: the launcher is
- * rendered from the chat page, which re-renders on every streamed token, and that is no
- * place for a synchronous storage read. Like the dock layout store, this means a change
- * made in another tab is not seen until a reload.
- */
+/** Read from storage once: the chat page draws the launcher at every streamed word. */
 let hiddenCache: boolean | null = null;
 
 export function subscribeLauncherHidden(listener: () => void): () => void {
@@ -132,8 +114,8 @@ function hiddenIn(storage: LauncherStorage | null): boolean {
 }
 
 /**
- * Whether the user put the launcher away. Only the stored "1" hides it; anything else —
- * absent, stale, hand-edited — shows it. An explicit storage bypasses the cache.
+ * Whether the user put the launcher away. Only the stored "1" hides it. An explicit storage
+ * bypasses the cache.
  */
 export function readLauncherHidden(storage?: LauncherStorage | null): boolean {
   if (storage !== undefined) return hiddenIn(storage);
@@ -147,8 +129,8 @@ function notifyHidden(): void {
 }
 
 /**
- * Puts the launcher away or brings it back, and tells everything rendering from it. Without an
- * explicit storage this is a user's choice: cached and carried to the account.
+ * Puts the launcher away or brings it back. Without an explicit storage this is a user's choice:
+ * cached and carried to the account.
  */
 export function writeLauncherHidden(hidden: boolean, storage?: LauncherStorage | null): void {
   const value = hidden ? LAUNCHER_HIDDEN_ON : LAUNCHER_HIDDEN_OFF;
