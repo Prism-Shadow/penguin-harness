@@ -10,6 +10,7 @@ import {
   DockTab,
   DockTabAction,
   DockTabList,
+  PromptInputCover,
 } from "../src"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -49,4 +50,22 @@ it("a tab's action is pressed without selecting its tab, and stands before the c
   expect(action.title).toBe("Mute")
   expect(action.nextElementSibling?.getAttribute("data-slot")).toBe("dock-tab-close")
   expect(action.closest("[role=tab]")).toBeNull()
+})
+
+it("a cover over the composer keeps what was typed and goes when there is none", () => {
+  const box = (cover: ReactNode) => (
+    <PromptInputCover data-slot="composer" cover={cover}>
+      <textarea defaultValue="a draft" />
+    </PromptInputCover>
+  )
+  draw(box(null))
+  const text = get("textarea") as HTMLTextAreaElement
+  draw(box(<p>Offline</p>))
+  expect(get("[data-slot=composer]").dataset.covered).toBe("")
+  expect(text.closest("[inert]")).not.toBeNull()
+  expect(get("[data-slot=cover]").textContent).toBe("Offline")
+  draw(box(null))
+  expect(get("textarea")).toBe(text)
+  expect(text.value).toBe("a draft")
+  expect(text.closest("[inert]")).toBeNull()
 })
