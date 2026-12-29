@@ -1,15 +1,20 @@
 /**
- * "Create with AI" for the conversation on screen: AiCreatePanel with the schedule examples
- * and the in-Session instruction tail, prefilled into THIS conversation's composer rather than
- * a new one's — the built-in Scheduled Tasks guidance binds a task created from inside a
- * conversation to that conversation by default, so the agent that already holds the context is
- * the one asked. Like every other "Create with AI" surface, the dialog composes the prompt and
- * stops there (the panel's own fold is where it is copied from): pressing Send is the user's
- * move, on text they have read. Mounted fresh on every open, like AiCreateModal.
+ * "Create with AI" for the conversation on screen: the prompt goes into its own message box, since
+ * its Agent knows what this is about, and a task made there is bound to it. Sending is up to the
+ * person.
  */
 import { useState } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { Button, GlyphIcon, ICONS, Modal } from "@prismshadow/penguin-ui";
+import { WandSparklesIcon } from "lucide-react";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@prismshadow/penguin-kit";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { AiCreatePanel, composeAiPrompt } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { scheduleExamples } from "./schedule-suggestions";
@@ -41,41 +46,20 @@ function ScheduleAiDialog({
 }: ScheduleAiModalProps) {
   const [value, setValue] = useState(initialValue ?? "");
   const tail = S.schedule.aiCreateInSessionTail;
-  const filled = value.trim() !== "";
   const agent = agents.find((a) => a.agentId === agentId) ?? null;
 
-  const go = () => {
-    onPrefill(composeAiPrompt(value, tail));
-    onClose();
-  };
-
   return (
-    <Modal
+    <Dialog
       open={open}
-      title={S.schedule.aiCreateTitle}
-      onClose={onClose}
-      widthClass="sm:max-w-xl"
-      footer={
-        <>
-          <Button size="sm" onClick={onClose}>
-            {S.common.cancel}
-          </Button>
-          {/*
-            One exit, and its label says where the prompt goes rather than what happens to it.
-            Copying lives on the prompt fold's own CopyButton (AiCreatePanel), which flips its
-            glyph in place; a second copy control here would answer with a toast instead.
-          */}
-          <Button size="sm" variant="primary" disabled={!filled} onClick={go}>
-            <GlyphIcon d={ICONS.wand} />
-            {S.schedule.editInSession}
-          </Button>
-        </>
-      }
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
-      <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
-        {S.schedule.aiCreateInSessionDesc}
-      </p>
-      <div className="style-penguin contents">
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{S.schedule.aiCreateTitle}</DialogTitle>
+          <DialogDescription>{S.schedule.aiCreateInSessionDesc}</DialogDescription>
+        </DialogHeader>
         <AiCreatePanel
           value={value}
           onChange={setValue}
@@ -85,7 +69,22 @@ function ScheduleAiDialog({
           agentId={agentId}
           byLine={agent !== null ? S.schedule.byAgentInSession(agentDisplayName(agent)) : null}
         />
-      </div>
-    </Modal>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {S.common.cancel}
+          </Button>
+          <Button
+            disabled={value.trim() === ""}
+            onClick={() => {
+              onPrefill(composeAiPrompt(value, tail));
+              onClose();
+            }}
+          >
+            <WandSparklesIcon data-icon="inline-start" />
+            {S.schedule.editInSession}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

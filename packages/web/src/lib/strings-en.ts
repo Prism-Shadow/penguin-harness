@@ -2589,6 +2589,8 @@ export const en: Strings = {
     tabSchedules: "Schedules",
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `Run ${name} on schedule`,
+    scheduleRowActions: (name: string): string => `More actions for ${name}`,
+    scheduleLastFired: (when: string): string => `Last run: ${when}`,
     tabApi: "API",
     stateDir: "State path",
     agentsMd: "AGENTS.md",
@@ -3857,6 +3859,12 @@ export const en: Strings = {
     enable: "Enable",
     disable: "Disable",
     addTitle: "New scheduled task",
+    create: {
+      ai: "Let AI create it",
+      aiHint: "Say in a sentence what to do and when",
+      own: "Fill in the form",
+      ownHint: "Write what to do, then choose a time",
+    },
     editTitle: "Edit scheduled task",
     /** Under an empty required field, after Create or Save: what to put there. */
     promptRequired: "Write what the Agent does on each run.",
@@ -3893,14 +3901,28 @@ export const en: Strings = {
     targetThisSession: "Posts to this chat",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
-    panelSubtitle:
-      "Ask the agent to run tasks, send reminders or monitor for updates on a schedule",
     panelSearchPlaceholder: "Search scheduled tasks",
     filterAll: "All",
     filterActive: "Active",
     filterPaused: "Paused",
-    panelEmpty: "No scheduled tasks in this conversation yet",
+    /** The panel's group headings: this chat's tasks, or, while it has none, suggestions under it. */
+    panelHere: "This chat",
+    panelHereNone: "Schedule something in this chat",
+    /** The same Agent's other tasks: those that open a new chat each time, or post into another one. */
+    panelOthers: (agent: string): string => `Other tasks of ${agent}`,
+    /** A task that posts into another chat whose title can't be read. */
+    targetOther: "Posts to another chat",
+    openChat: "Open the chat",
     panelNoMatch: "No matching scheduled tasks",
+    /** The panel's "n of total" line while a search or a filter narrows the list. */
+    panelMatchCount: (n: number, total: number): string => `${n} of ${total} scheduled tasks`,
+    /** The no-match line after a search, naming what was searched. */
+    panelNoMatchFor: (query: string): string => `No scheduled tasks match "${query}"`,
+    /** The no-match state's ways out: clear the search, or show every state again. */
+    clearSearch: "Clear search",
+    showAll: "Show all",
+    /** The delete confirmation's line on what is lost. */
+    deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this conversation",
     /** Accessible name of a row's overflow menu (edit / delete). */
@@ -3957,13 +3979,13 @@ export const en: Strings = {
     /** The "Create with AI" surfaces: the dock panel prefills this conversation's composer, the settings tab a new conversation's. */
     aiCreateTitle: "Create a scheduled task with AI",
     aiCreateInSessionDesc:
-      "Describe what to schedule; the agent creates it in this conversation and confirms the time it set.",
+      "Describe what to schedule; the Agent creates it in this chat and confirms the time it set.",
     aiCreateDesc:
       "Describe what to schedule; the agent creates it for this agent in a new conversation and confirms the time it set.",
     /** The in-Session dialog's lead line (replaces the kit's "in a new conversation" wording). */
-    byAgentInSession: (name: string): string => `Done by "${name}" in this conversation`,
+    byAgentInSession: (name: string): string => `Done by "${name}" in this chat`,
     /** The in-Session dialog's one exit (the kit's aiCreate.editInChat opens a NEW conversation; this one fills the composer already on screen). */
-    editInSession: "Edit in this conversation",
+    editInSession: "Edit in this chat",
     /** Instruction tail appended to the in-Session dialog's draft (composeAiPrompt); the model binds the task to this Session. */
     aiCreateInSessionTail:
       "Create the request above as a scheduled task bound to this Session: write a TOML file under agent_state/schedule/ with `session_id` set to this Session's id (see the Environment section), a semantic file name and `start_at`; add `period` when it repeats and `end_at` when the request has a natural end. Then confirm the schedule you set in one line.",
@@ -3982,7 +4004,7 @@ export const en: Strings = {
     suggestions: {
       dailyBrief: {
         name: "Daily brief",
-        hint: "Weekdays at 08:00",
+        hint: "Every weekday at 8:00 AM",
         description: "Yesterday's progress and today's to-dos, summarized",
         prompt:
           "Every weekday at 8:00 AM, give me a brief: yesterday's progress in this conversation and today's to-dos",
@@ -3991,7 +4013,7 @@ export const en: Strings = {
       },
       weeklyReview: {
         name: "Weekly review",
-        hint: "Fridays at 16:00",
+        hint: "Every Friday at 4:00 PM",
         description: "Turn the week's work into a status update",
         prompt: "Every Friday at 16:00, turn this week's work into a status update",
         agentPrompt: "Every Friday at 16:00, turn this week's work into a status update",

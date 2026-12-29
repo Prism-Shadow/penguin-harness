@@ -2749,6 +2749,8 @@ export const zh = {
     tabSchedules: "定时任务",
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `按计划运行 ${name}`,
+    scheduleRowActions: (name: string): string => `${name} 的更多操作`,
+    scheduleLastFired: (when: string): string => `上次运行 ${when}`,
     tabApi: "API",
     stateDir: "State 路径",
     agentsMd: "AGENTS.md",
@@ -4114,6 +4116,12 @@ export const zh = {
     enable: "启用",
     disable: "停用",
     addTitle: "新建定时任务",
+    create: {
+      ai: "让 AI 创建",
+      aiHint: "用一句话说要做什么、什么时候做",
+      own: "自己填写",
+      ownHint: "写下要做的事，再选时间",
+    },
     editTitle: "编辑定时任务",
     /** Under an empty required field, after Create or Save: what to put there. */
     promptRequired: "请写下每次要 Agent 做什么。",
@@ -4150,13 +4158,28 @@ export const zh = {
     targetThisSession: "发到这段对话",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "定时任务",
-    panelSubtitle: "让智能体按计划替你执行任务、发送提醒或监控更新",
     panelSearchPlaceholder: "搜索定时任务",
     filterAll: "全部",
     filterActive: "生效中",
     filterPaused: "已暂停",
-    panelEmpty: "这段对话还没有定时任务",
+    /** 面板的分组标题：这段对话的任务；一个都没有时，标题下面是建议。 */
+    panelHere: "这段对话",
+    panelHereNone: "为这段对话安排",
+    /** 同一个 Agent 的其他任务：每次新建对话的，或发往别的对话的。 */
+    panelOthers: (agent: string): string => cjk`${agent} 的其他定时任务`,
+    /** 发往别的对话、但那段对话已读不到标题时。 */
+    targetOther: "发往另一段对话",
+    openChat: "打开对话",
     panelNoMatch: "没有匹配的定时任务",
+    /** 筛选或搜索时的“n / 总数”行。 */
+    panelMatchCount: (n: number, total: number): string => `${total} 个定时任务中的 ${n} 个`,
+    /** 搜索无结果时，说出搜的是什么。 */
+    panelNoMatchFor: (query: string): string => `没有与「${query}」匹配的定时任务`,
+    /** 无结果时的出路：清除搜索，或回到全部。 */
+    clearSearch: "清除搜索",
+    showAll: "显示全部",
+    /** 删除确认里说明会失去什么。 */
+    deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
     /** Accessible name of a row's overflow menu (edit / delete). */
@@ -4212,7 +4235,7 @@ export const zh = {
     },
     /** The "Create with AI" surfaces: the dock panel prefills this conversation's composer, the settings tab a new conversation's. */
     aiCreateTitle: "用 AI 创建定时任务",
-    aiCreateInSessionDesc: "描述要安排的事，智能体会在这段对话里创建它，并确认设定的时间。",
+    aiCreateInSessionDesc: "描述要安排的事，Agent 会在这段对话里创建它，并确认设定的时间。",
     aiCreateDesc: "描述要安排的事，智能体会在新对话里为该 Agent 创建它，并确认设定的时间。",
     /** The in-Session dialog's lead line (replaces the kit's "in a new conversation" wording). */
     byAgentInSession: (name: string): string => `将由「${name}」在本对话中完成`,
@@ -4236,7 +4259,7 @@ export const zh = {
     suggestions: {
       dailyBrief: {
         name: "每日简报",
-        hint: "每个工作日 08:00",
+        hint: "每个工作日 8:00",
         description: "汇总昨天的进展与今天的待办",
         prompt: "每个工作日早上 8 点给我一份简报：昨天这段对话里的进展与今天的待办",
         agentPrompt: "每个工作日早上 8 点生成一份简报：昨天的进展与今天的待办",

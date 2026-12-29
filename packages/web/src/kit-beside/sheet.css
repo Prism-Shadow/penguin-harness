@@ -90,4 +90,4 @@
 @source "../../../../library/session/src/web/chat/{audio-tile,context-gauge,context-threshold,drop-zone,permission-select,queued-steering,reference-chip}.tsx";
 @source "../../../../library/session/src/web/chat/context-parts.ts";
 @source "../../../../library/session/src/web/chat/voice";
-@source "../../../../library/session/src/web/schedules/schedule-form-modal.tsx";
+@source "../../../../library/session/src/web/schedules";
