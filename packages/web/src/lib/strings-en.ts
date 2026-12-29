@@ -2170,6 +2170,7 @@ export const en: Strings = {
     actions: "Actions",
     created: "Created",
     cost: "Cost",
+    costIn: (currency: string) => `Cost (${currency})`,
     time: "Time",
   },
 
@@ -5923,6 +5924,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statTotalTokens: "Total Tokens",
     statCacheHit: (pct: string) => `cache hit rate ${pct}`,
     statElapsed: "Elapsed",
+    /** The reply footer's "…": the readings a narrow footer has no room for. */
+    statsMore: "More usage",
     statApiTime: "Model API time",
     statToolTime: "Tool wall time",
     usagePartCacheRead: "Cached input",

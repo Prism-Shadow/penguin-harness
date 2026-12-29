@@ -2320,6 +2320,8 @@ export const zh = {
     actions: "操作",
     created: "创建时间",
     cost: "成本",
+    /** A cost figure's label, with the currency it is in. */
+    costIn: (currency: string) => `成本（${currency}）`,
     time: "时间",
   },
 
@@ -6190,6 +6192,8 @@ export const zh = {
     statTotalTokens: "总 Token",
     statCacheHit: (pct: string) => `缓存命中率 ${pct}`,
     statElapsed: "用时",
+    /** The reply footer's "…": the readings a narrow footer has no room for. */
+    statsMore: "更多用量",
     /**
      * The elapsed time's two measured components, as rows behind the "?" beside an elapsed
      * total. They may overlap (a background tool runs while the model decodes) and may leave a
@@ -6201,9 +6205,9 @@ export const zh = {
     usagePartCacheRead: "缓存输入",
     usagePartCacheWrite: "未缓存输入",
     usagePartOutput: "输出",
-    statInput: "输入 tokens",
+    statInput: "输入 Token",
     statCached: "已缓存",
-    statOutput: "输出 tokens",
+    statOutput: "输出 Token",
     statTps: "输出 TPS",
     /** Copied-stats-line parenthesis wrappers around the cached amount (fullwidth for zh typography). */
     statParenOpen: "（",

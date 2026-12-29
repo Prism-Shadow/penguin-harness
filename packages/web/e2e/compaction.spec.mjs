@@ -28,7 +28,7 @@ const CONTEXT_WINDOW = 240;
 /** Compaction threshold: above the first request's reported usage, below the second's (which carries the tool result). */
 const COMPACT_AT = 180;
 
-test("compaction mid-turn: the reply's stats line is still reachable by hovering the reply", async ({
+test("compaction mid-turn: the reply's stats line stays with the reply, before the compaction's row", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, U, P);
@@ -85,17 +85,15 @@ test("compaction mid-turn: the reply's stats line is still reachable by hovering
   // round's tally. (It used to be the other way around: the banner sat between the reply and the
   // stats line, making the stats line read like "compaction's stats," and this round's elapsed
   // time would fold in the entire compaction request — compaction is itself a full LLM request.)
-  const copyBtn = page.getByRole("button", { name: "复制回复" }).first();
-  const statsLine = copyBtn.locator("xpath=..");
+  const statsLine = page.locator('[data-slot="message-footer"]').filter({
+    has: page.getByRole("button", { name: "复制回复" }),
+  });
   const yOf = async (l) => (await l.boundingBox()).y;
   expect(await yOf(statsLine)).toBeGreaterThan(await yOf(reply));
   expect(await yOf(banner)).toBeGreaterThan(await yOf(statsLine));
 
-  // Transparent by default but space-reserved; hovering **the reply itself** reveals it
-  // (it used to be orphaned -> never revealable).
+  // It is the reply's own line, there without a hover (it used to be orphaned -> never shown).
   await page.mouse.move(0, 0);
-  await expect(statsLine).toHaveCSS("opacity", "0");
-  await reply.hover();
   await expect(statsLine).toHaveCSS("opacity", "1");
   await expect(statsLine.locator("text=/\\d{1,2}:\\d{2}/")).toBeVisible();
 
@@ -244,9 +242,14 @@ test("manual /compact between turns: reloading must not fold the compaction into
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
-  // The whole stats line is transparent by default, but innerText still reads fine (no need to hover).
   const statsText = async () =>
-    (await page.getByRole("button", { name: "复制回复" }).first().locator("xpath=..").innerText())
+    (
+      await page
+        .locator('[data-slot="message-footer"]')
+        .filter({ has: page.getByRole("button", { name: "复制回复" }) })
+        .first()
+        .innerText()
+    )
       .replace(/\n/g, " ")
       .trim();
   // In the currency of the interface language, unless the account names one.
