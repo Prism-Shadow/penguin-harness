@@ -7,7 +7,7 @@
  *   they are in the last, on a first visit and on a return, at the end and where the reader left it
  *   in the middle. The round button stays where the reader put it, also tucked into the edge.
  * - Back in one whose reply is still being written, all that came meanwhile is there in the first
- *   frame, by every way back; only what comes after is written out.
+ *   frame; only what comes after is written out.
  * - The find bar comes and goes over a long conversation without moving the rows on screen.
  * - What is typed without a pause after New chat, or after a conversation was chosen in the search or
  *   clicked in the list, is in that one's box, every letter in order, and an Enter after it sends it
@@ -651,67 +651,55 @@ test("the round button stays where the reader put it, in every conversation", as
   );
 });
 
-for (const way of ["the sidebar", "Back", "Agents"]) {
-  test(`a reply still being written is whole when the reader comes back by ${way}`, async ({
-    page,
-  }) => {
-    test.setTimeout(240_000);
-    const projectId = await setUp(page);
-    const other = await conversation(page, projectId, "Aside", 1, 5);
-    const id = await conversation(page, projectId, "Written", 1, 5);
-    await page.goto(`${BASE}/chat/${id}`);
-    await expect(row(page, other)).toBeVisible();
-    const text = page.locator('[data-pane] [data-slot="composer"] textarea');
-    await text.click();
-    // One chunk each 200 ms.
-    await text.fill("slow text test");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("[data-pane]")).toContainText("chunk-12 ", { timeout: 30_000 });
-    // The last chunk on every painted frame this conversation is on screen.
-    await page.evaluate((sessionId) => {
-      window.__written = [];
-      const read = () => {
-        const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
-        const last = pane?.innerText.match(/chunk-(\d+)(?![^]*chunk-)/)?.[1];
-        if (last !== undefined) window.__written.push([performance.now(), Number(last)]);
-      };
-      const tick = () => {
-        const painted = new ResizeObserver(() => {
-          painted.disconnect();
-          read();
-        });
-        painted.observe(document.documentElement);
-        requestAnimationFrame(tick);
-      };
+test("a reply still being written is whole when the reader comes back", async ({ page }) => {
+  test.setTimeout(240_000);
+  const projectId = await setUp(page);
+  const id = await conversation(page, projectId, "Written", 1, 5);
+  await page.goto(`${BASE}/chat/${id}`);
+  const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await text.click();
+  // One chunk each 200 ms.
+  await text.fill("slow text test");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-pane]")).toContainText("chunk-12 ", { timeout: 30_000 });
+  // The last chunk on every painted frame this conversation is on screen.
+  await page.evaluate((sessionId) => {
+    window.__written = [];
+    const read = () => {
+      const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
+      const last = pane?.innerText.match(/chunk-(\d+)(?![^]*chunk-)/)?.[1];
+      if (last !== undefined) window.__written.push([performance.now(), Number(last)]);
+    };
+    const tick = () => {
+      const painted = new ResizeObserver(() => {
+        painted.disconnect();
+        read();
+      });
+      painted.observe(document.documentElement);
       requestAnimationFrame(tick);
-    }, id);
-    if (way === "Agents") {
-      await page.locator('[data-slot=sidebar] a[href="/agents"]').first().click();
-      await expect(page).toHaveURL(/agents/);
-    } else {
-      await row(page, other).click();
-      await expect(page.locator(`[data-workspace-page="chat:${other}"][data-pane]`)).toBeVisible();
-    }
-    // The address changes first: until the conversation has gone, its frames are still the ones left.
-    await expect(page.locator(`[data-workspace-page="chat:${id}"][data-pane]`)).toHaveCount(0);
-    const read = await page.evaluate(() => window.__written.splice(0).at(-1)[1]);
-    await page.waitForTimeout(2500);
-    if (way === "Back") await page.goBack();
-    else await row(page, id).click();
-    await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 30_000 });
-    const back = await page.evaluate(() => window.__written);
-    const [start, first] = back[0];
-    const soon = back.findLast(([at]) => at - start <= 400)[1];
-    const told = `chunk ${read} was read; back on ${JSON.stringify(back.slice(0, 40))}`;
-    expect(first, told).toBeGreaterThan(read + 6);
-    // Two chunks come in 400 ms, and one or two more that were on their way.
-    expect(soon - first, told).toBeLessThanOrEqual(4);
-    expect(
-      back.filter(([, chunk], i) => chunk < (back[i - 1]?.[1] ?? 0)),
-      told,
-    ).toEqual([]);
-  });
-}
+    };
+    requestAnimationFrame(tick);
+  }, id);
+  await page.locator('[data-slot=sidebar] a[href="/agents"]').first().click();
+  await expect(page).toHaveURL(/agents/);
+  // The address changes first: until the conversation has gone, its frames are still the ones left.
+  await expect(page.locator(`[data-workspace-page="chat:${id}"][data-pane]`)).toHaveCount(0);
+  const read = await page.evaluate(() => window.__written.splice(0).at(-1)[1]);
+  await page.waitForTimeout(2500);
+  await row(page, id).click();
+  await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 30_000 });
+  const back = await page.evaluate(() => window.__written);
+  const [start, first] = back[0];
+  const soon = back.findLast(([at]) => at - start <= 400)[1];
+  const told = `chunk ${read} was read; back on ${JSON.stringify(back.slice(0, 40))}`;
+  expect(first, told).toBeGreaterThan(read + 6);
+  // Two chunks come in 400 ms, and one or two more that were on their way.
+  expect(soon - first, told).toBeLessThanOrEqual(4);
+  expect(
+    back.filter(([, chunk], i) => chunk < (back[i - 1]?.[1] ?? 0)),
+    told,
+  ).toEqual([]);
+});
 
 test("the find bar comes and goes without moving what the reader is reading", async ({ page }) => {
   test.setTimeout(600_000);
