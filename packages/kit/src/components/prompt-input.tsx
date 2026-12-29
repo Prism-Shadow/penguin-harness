@@ -14,7 +14,7 @@ import {
   SquareIcon,
   XIcon,
 } from "lucide-react"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { usePresence } from "../lib/presence"
 import { useDetailsFit, usePromptInputLayout } from "../lib/prompt-input-layout"
@@ -506,19 +506,12 @@ function PromptInputExpand({
 }
 
 /** The band above the text: staged files, chips. It takes no room while it has nothing in it. */
-function PromptInputHeader({
-  className,
-  ...props
-}: Omit<React.ComponentProps<typeof InputGroupAddon>, "align">) {
-  return (
-    <InputGroupAddon
-      align="block-start"
-      data-slot="prompt-input-header"
-      className={cn("pk-prompt-input-header min-w-0 flex-wrap empty:hidden", className)}
-      {...props}
-    />
-  )
-}
+const PromptInputHeader: Of<Omit<React.ComponentProps<typeof InputGroupAddon>, "align">> = part(
+  InputGroupAddon,
+  "pk-prompt-input-header",
+  "min-w-0 flex-wrap empty:hidden",
+  { align: "block-start" }
+)
 
 /** The wrapper for the text. A raised box clips by it while it grows. */
 function PromptInputBody({ className, children, ...props }: React.ComponentProps<"div">) {

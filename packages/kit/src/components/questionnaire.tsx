@@ -11,14 +11,9 @@ import { useKitStrings } from "./kit-provider"
 
 import { buttonVariants, type Button } from "./button"
 
-/*
- * The primitive shows and hides its items, error and buttons with `hidden`. These keep a part
- * that is being hidden on screen while it fades out on effects.fast, and fade a part that is shown
- * in on effects.default (DESIGN.md §Motion, presence). `through`: another part takes the place, so
- * the exit is the much shorter effects.through and the two never show together. `height`: the
- * part also opens and closes on its height, so what follows it glides. Under reduced motion only
- * the fades stay, on effects.fast. The first render never animates.
- */
+/* The primitive shows and hides its parts with `hidden`. These keep a part that is being hidden on
+   screen while it fades out, and fade in one that is shown. `through`: another part takes the place, so
+   the exit is much shorter. `height`: the part also opens and closes on its height. */
 type FadeOpts = { height?: boolean; through?: boolean; onLeft?: () => void }
 
 // Animates `shown` turning true (in) or false (out, then `onLeft`); `null` is "not known yet".

@@ -4,7 +4,7 @@ import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon
 import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"
 import { useAncestorFlag } from "../lib/dom-flag"
-import { slotted, type Of } from "../lib/part"
+import { slotted, part, type Of } from "../lib/part"
 import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -193,20 +193,11 @@ function ToastViewport({
   )
 }
 
-function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
-  return (
-    <ToastPrimitive.Root
-      data-slot="toast"
-      className={cn(
-        "pk-toast group/toast @container/toast pointer-events-auto absolute right-0 z-[calc(1000-var(--toast-index))] w-full border border-transparent bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-8 will-change-transform outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring",
-        "bottom-0 origin-bottom group-data-[position^=top]/toast-viewport:top-0 group-data-[position^=top]/toast-viewport:bottom-auto group-data-[position^=top]/toast-viewport:origin-top",
-        "after:absolute after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-[''] after:top-full group-data-[position^=top]/toast-viewport:after:top-auto group-data-[position^=top]/toast-viewport:after:bottom-full",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const Toast: Of<ToastPrimitive.Root.Props> = part(
+  ToastPrimitive.Root,
+  "pk-toast",
+  "group/toast @container/toast pointer-events-auto absolute right-0 z-[calc(1000-var(--toast-index))] w-full border border-transparent bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-8 will-change-transform outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring bottom-0 origin-bottom group-data-[position^=top]/toast-viewport:top-0 group-data-[position^=top]/toast-viewport:bottom-auto group-data-[position^=top]/toast-viewport:origin-top after:absolute after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-[''] after:top-full group-data-[position^=top]/toast-viewport:after:top-auto group-data-[position^=top]/toast-viewport:after:bottom-full"
+)
 
 function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
   return (

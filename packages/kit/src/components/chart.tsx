@@ -732,12 +732,8 @@ function getPayloadConfigFromPayload(
   return config[getPayloadConfigKey(config, payload, key)]
 }
 
-// Props for a Recharts series that draws settled on mount and tweens a later change of what it
-// shows (DESIGN.md §Motion: a series toggle, new figures). Pass the value that changes (the active
-// series' key, a range) and spread the result on the series: `<Bar {...useChartTween(key)} />`.
-// Until `key` first changes the series does not animate, so the chart never draws itself in on
-// load; from then on a change tweens from the old marks over `--duration-enter`. Under reduced
-// motion it never animates.
+// Props for a Recharts series that draws settled on mount and tweens a later change of what it shows.
+// Pass the value that changes and spread the result on the series: `<Bar {...useChartTween(key)} />`.
 /** Spread on a series: settled on mount, it tweens each later change of `key`. */
 function useChartTween(key: unknown): {
   isAnimationActive: boolean

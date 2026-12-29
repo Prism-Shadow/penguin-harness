@@ -18,7 +18,6 @@ import { part } from "../lib/part"
  * "Show 4 more" row.
  */
 const Changes = part("div", "pk-changes", "flex w-full min-w-0 flex-col overflow-hidden")
-
 const ChangesHeader = part("div", "pk-changes-header", "flex min-w-0 items-center")
 
 /** What the rows are, counted ("3 files changed"). */
@@ -108,16 +107,7 @@ function ChangesItem({ className, render, ...props }: useRender.ComponentProps<"
   )
 }
 
-function ChangesItemIcon({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="changes-item-icon"
-      aria-hidden="true"
-      className={cn("pk-changes-item-icon flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const ChangesItemIcon = part("span", "pk-changes-item-icon", "flex shrink-0 items-center", { "aria-hidden": "true" })
 
 /**
  * A path in the code face, the directory faded and the file name in ink, cut by the kit's one path
@@ -163,16 +153,7 @@ function ChangesStat({
 }
 
 /** What a press on the row does ("Preview"), in words at its end. */
-function ChangesItemHint({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="changes-item-hint"
-      aria-hidden="true"
-      className={cn("pk-changes-item-hint shrink-0", className)}
-      {...props}
-    />
-  )
-}
+const ChangesItemHint = part("span", "pk-changes-item-hint", "shrink-0", { "aria-hidden": "true" })
 
 export {
   Changes,

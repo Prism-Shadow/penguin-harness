@@ -2,7 +2,7 @@
 
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible"
 import { ChevronRightIcon } from "lucide-react"
-import { slotted, type Of } from "../lib/part"
+import { slotted, part, type Of } from "../lib/part"
 import { showOpened } from "../lib/show-opened"
 import { cn } from "../lib/utils"
 import { buttonVariants } from "./button"
@@ -44,14 +44,11 @@ function FoldTrigger({
 }
 
 /** What the fold opens. Unmounted while folded; `keepMounted` keeps it in the DOM, hidden. */
-function FoldContent({ className, ...props }: CollapsiblePrimitive.Panel.Props) {
-  return (
-    <CollapsiblePrimitive.Panel
-      data-slot="fold-content"
-      className={cn("pk-collapsible-content", className)}
-      {...props}
-    />
-  )
-}
+const FoldContent: Of<CollapsiblePrimitive.Panel.Props> = part(
+  CollapsiblePrimitive.Panel,
+  "pk-collapsible-content",
+  "",
+  { "data-slot": "fold-content" }
+)
 
 export { Fold, FoldTrigger, FoldContent }

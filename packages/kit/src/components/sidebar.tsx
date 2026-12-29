@@ -8,6 +8,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { sizeWatch } from "../lib/observe-size"
+import { part, type Of } from "../lib/part"
 import { useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { SidebarContext, type SidebarContextProps } from "../lib/sidebar-context"
@@ -485,55 +486,15 @@ function SidebarInset({
   })
 }
 
-function SidebarInput({
-  className,
-  ...props
-}: React.ComponentProps<typeof Input>) {
-  return (
-    <Input
-      data-slot="sidebar-input"
-      data-sidebar="input"
-      className={cn("pk-sidebar-input", className)}
-      {...props}
-    />
-  )
-}
-
-function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-header"
-      data-sidebar="header"
-      className={cn("pk-sidebar-header flex flex-col", className)}
-      {...props}
-    />
-  )
-}
-
-function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-footer"
-      data-sidebar="footer"
-      className={cn("pk-sidebar-footer flex flex-col", className)}
-      {...props}
-    />
-  )
-}
-
-function SidebarSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof Separator>) {
-  return (
-    <Separator
-      data-slot="sidebar-separator"
-      data-sidebar="separator"
-      className={cn("pk-sidebar-separator bg-sidebar-border data-horizontal:w-auto", className)}
-      {...props}
-    />
-  )
-}
+const SidebarInput: Of<React.ComponentProps<typeof Input>> = part(Input, "pk-sidebar-input", "", { "data-sidebar": "input" })
+const SidebarHeader = part("div", "pk-sidebar-header", "flex flex-col", { "data-sidebar": "header" })
+const SidebarFooter = part("div", "pk-sidebar-footer", "flex flex-col", { "data-sidebar": "footer" })
+const SidebarSeparator: Of<React.ComponentProps<typeof Separator>> = part(
+  Separator,
+  "pk-sidebar-separator",
+  "bg-sidebar-border data-horizontal:w-auto",
+  { "data-sidebar": "separator" }
+)
 
 function SidebarContent({
   className,
@@ -637,19 +598,7 @@ function SidebarGroupAction(
   })
 }
 
-function SidebarGroupContent({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-group-content"
-      data-sidebar="group-content"
-      className={cn("pk-sidebar-group-content w-full", className)}
-      {...props}
-    />
-  )
-}
+const SidebarGroupContent = part("div", "pk-sidebar-group-content", "w-full", { "data-sidebar": "group-content" })
 
 /**
  * `indicator`: the current item's fill is one pill that slides between rows, as Segmented's chip
@@ -677,16 +626,7 @@ function SidebarIndicatorMenu({ className, ref, children, ...props }: React.Comp
   )
 }
 
-function SidebarMenuList({ className, ...props }: React.ComponentProps<"ul">) {
-  return (
-    <ul
-      data-slot="sidebar-menu"
-      data-sidebar="menu"
-      className={cn("pk-sidebar-menu flex w-full min-w-0 flex-col", className)}
-      {...props}
-    />
-  )
-}
+const SidebarMenuList = part("ul", "pk-sidebar-menu", "flex w-full min-w-0 flex-col", { "data-sidebar": "menu" })
 
 function SidebarMenuItem(allProps: React.ComponentProps<"li">) {
   const { className, children, ...props } = allProps
@@ -858,10 +798,8 @@ function SidebarMenuButton(
       </span>
     )
   }
-  // The label span truncates (shadcn's [&>span:last-child]:truncate); while cut, the button
-  // carries the full label as a title. Collapsed to icons its tooltip carries the label, and a
-  // native title would only show a second one: asked as the pointer arrives, so that collapsing
-  // the sidebar renders no row.
+  // While the label is cut, the button carries it as a title. Collapsed to icons its tooltip does:
+  // asked as the pointer arrives, so that collapsing renders no row.
   const collapsed = React.useContext(SidebarCollapsedRef)
   const titled = React.useCallback(() => !collapsed.current, [collapsed])
   const titleRef = useOverflowTitle<HTMLButtonElement>({
@@ -1024,16 +962,7 @@ function SidebarMenuSkeleton({
   )
 }
 
-function SidebarMenuSub({ className, ...props }: React.ComponentProps<"ul">) {
-  return (
-    <ul
-      data-slot="sidebar-menu-sub"
-      data-sidebar="menu-sub"
-      className={cn("pk-sidebar-menu-sub min-w-0 flex-col", className)}
-      {...props}
-    />
-  )
-}
+const SidebarMenuSub = part("ul", "pk-sidebar-menu-sub", "min-w-0 flex-col", { "data-sidebar": "menu-sub" })
 
 function SidebarMenuSubItem({
   className,

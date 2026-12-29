@@ -162,19 +162,12 @@ const ContextMenuSub: Of<ContextMenuPrimitive.SubmenuRoot.Props> = slotted(Conte
 
 const ContextMenuSubTrigger = menuSubTrigger("pk-context-menu-sub-trigger")
 
-function ContextMenuSubContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof ContextMenuContent>) {
-  return (
-    <ContextMenuContent
-      data-slot="context-menu-sub-content"
-      className={cn("pk-context-menu-sub-content", className)}
-      side="right"
-      {...props}
-    />
-  )
-}
+const ContextMenuSubContent: Of<React.ComponentProps<typeof ContextMenuContent>> = part(
+  ContextMenuContent,
+  "pk-context-menu-sub-content",
+  "",
+  { side: "right" }
+)
 
 const MARK = { className: "pk-context-menu-item-indicator pointer-events-none" }
 const ContextMenuCheckboxItem = menuCheckboxItem("pk-context-menu-checkbox-item", "data-disabled:opacity-50", MARK)

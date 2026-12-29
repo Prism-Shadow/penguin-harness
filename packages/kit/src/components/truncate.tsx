@@ -4,23 +4,9 @@ import * as React from "react"
 import { cutOf, endKeepCount, keepCut, middleCut, splitName, splitTail } from "../lib/truncate-cut"
 import { cn } from "../lib/utils"
 
-/*
- * One line of text that never wraps and is cut with an ellipsis when it does not fit. `position`
- * says where the cut goes:
- *
- * - `"end"` (the default) for names and prose, where the start says the most.
- * - `"middle"` for paths, URLs, branch names and IDs, where the end tells two items apart. A path
- *   shows whole, or as `…/` and its whole file name, or (only when that does not fit) as its file
- *   name cut inside the stem with the extension kept (`windows-progr….nsh`). An ID keeps its last
- *   characters and cuts the head.
- *
- * While the text is cut, it carries its full text as a `title`. The DOM always holds the full
- * text, so a screen reader reads all of it and a selection copies all of it. Pass a plain string
- * as `children`. It publishes `data-cut` (its state) and `data-keep`: the px width of its least
- * form, the least a row should leave it before giving way elsewhere (a path: its file name cut
- * inside the stem, keeping the stem's first 4 characters and the extension; an ID: `…` and its
- * tail; an end cut: its first two words or 10 characters, whichever is shorter, and `…`).
- */
+/* One line of text, cut with an ellipsis when it does not fit. `"middle"` is for paths, URLs, branch
+   names and IDs, whose end tells two apart. The DOM always holds the full text. It publishes `data-cut`
+   (its state) and `data-keep`, the px width of the least form a row should leave it. */
 function Truncate({
   children,
   position = "end",

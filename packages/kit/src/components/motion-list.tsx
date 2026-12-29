@@ -6,15 +6,9 @@ import { AnimatePresence, LayoutGroup, LazyMotion, m, useReducedMotion, type Tra
 import { spring } from "../lib/spring"
 import { cn } from "../lib/utils"
 
-/*
- * The kit's one use of `motion` (DESIGN.md §Motion, "CSS or motion"): rows that leave, insert and
- * reorder. Loaded through LazyMotion with `strict`, so only `m.*` components render.
- *
- * Feature set: `domLayout` (animations, exit and `layout`); nothing here drags, so not `domMax`.
- * It is imported on demand (lib/motion-features), so a bundler puts it in its own chunk: the page
- * pays about 6 KB gzip for `m` up front and loads the rest (about 45 KB gzip with motion 15) after
- * the first render, which never animates anyway (`initial={false}`).
- */
+/* The kit's one use of `motion`: rows that leave, insert and reorder. LazyMotion with `strict`, and
+   `domLayout` imported on demand: the page pays about 6 KB gzip up front, and loads some 45 KB after
+   the first render, which never animates. */
 
 const token = (el: Element, name: string) => getComputedStyle(el).getPropertyValue(name).trim()
 const toMs = (v: string) => (v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000) || 0
@@ -71,14 +65,9 @@ const still: ListTransitions = { layout: none, enter: none, exit: none }
 /** The enclosing MotionList's transitions (`still` while filtering, say). */
 const TransitionsContext = React.createContext<ListTransitions | null>(null)
 
-/*
- * A move runs on spatial.default's token (duration and curve) whatever its distance, so a row a
- * few pixels off settles in the token's time instead of a flicker, and a far move does not drag
- * on. A leaving row fades on effects.fast's curve but is removed only once its neighbours have
- * closed the gap (spatial.default), so no collapse around it is cut short. Under
- * `prefers-reduced-motion` a row enters, leaves and gives up its place at once: a fade would leave
- * it drawn over the row that has already taken its place.
- */
+/* A move runs on spatial.default whatever its distance. A leaving row fades fast but is removed only
+   once its neighbours have closed the gap. Under reduced motion a row gives up its place at once: a
+   fade would leave it drawn over the row that has taken it. */
 function useListTransitions(animate: boolean): ListTransitions {
   const reduce = useReducedMotion()
   return React.useMemo(() => {
@@ -179,10 +168,9 @@ function MotionItem({ render, className, children, fadeIn = true, layoutDependen
   // A row outside any MotionList times itself.
   const fallback = useListTransitions(listed == null)
   const t = listed ?? fallback
-  // In a still list the row is told that nothing changed: `motion` would measure it twice, only to
-  // put it in its new place in no time. `told` is what it was told last. The next change that is
-  // shown is measured from there, also one that brings back the rows `motion` last heard of: it is
-  // told of an object of its own then.
+  // In a still list the row is told that nothing changed: `motion` would measure it twice for nothing.
+  // `told` is what it was told last; a change that brings back the rows `motion` last heard of needs an
+  // object of its own.
   const told = React.useRef({ of: layoutDependency, as: layoutDependency, missed: false })
   let as = layoutDependency
   if (t === still) as = told.current.as ?? "still"

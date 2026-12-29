@@ -3,28 +3,15 @@
 import * as React from "react"
 import { laneTiming, prefersReducedMotion, timingOf } from "./presence"
 
-/*
- * The message box's layouts, decided by what is in it (DESIGN.md §Motion). `data-inline` on the
- * form: the text shares one line with the controls. Without it the text has the box's whole width
- * and the controls a row under it. `data-expanded`: the box fills the room it stands in.
- *
- * A change of layout happens once, in the frame that asks for it, and the way there is drawn with
- * transforms and opacity alone: the box stands on its bottom edge, so the "+", the microphone and
- * send stay put, and its top edge, the text, the expand button and what stands over the box glide
- * from where they were drawn to where they now are. While the box grows, what is new in it stands in
- * its final place and shows as the top edge passes it: nothing is ever drawn outside the box. The
- * clip that does this is a wrapper that travels with the edge, and what is in it travels back.
- * The page over the box (a transcript at its end, a greeting in the middle) goes with the box, in
- * the same frames: a box that grows lies over the foot of the page first, which leaves the page as it
- * is laid out, and the page takes its new room once both have arrived. A reader who scrolled up keeps
- * their place. Turning back midway starts from the drawn frame. The text element is never moved in the tree, so
- * the caret, the selection, undo and a composition (an IME) go through every change. A line typed
- * into a box that is already tall appears at once: the text never waits for a motion.
- *
- * Typing measures the text on a canvas, not in the page, so a key that changes nothing about the
- * layout lays nothing out here. Sizes are read after layout, in a ResizeObserver, whose first report
- * comes before the box is first painted: a page that opens is laid out once, not once for the box.
- */
+/* The message box's layouts. `data-inline` on the form: the text shares one line with the controls;
+   without it the controls have a row under it. `data-expanded`: the box fills the room it stands in.
+   A change of layout happens once, and the way there is drawn with transforms and opacity alone: the
+   box stands on its bottom edge, so the controls stay put, and its top edge and the text glide. The
+   page over the box goes with it, in the same frames; a reader who scrolled up keeps their place.
+   Turning back midway starts from the drawn frame. The text element is never moved in the tree, so the
+   caret, the selection, undo and a composition go through every change.
+   Typing measures the text on a canvas, so a key that changes nothing about the layout lays nothing
+   out. Sizes are read in a ResizeObserver, whose first report comes before the box is first painted. */
 
 /** Text that shrinks goes back to the one line once it is this much narrower than it (px). */
 const SLACK = 24
@@ -550,14 +537,11 @@ export function usePromptInputLayout(
   return layout.update
 }
 
-/*
- * The row under the box gives way in steps as it narrows, by what its own words need, not by set
- * widths. Parts marked `data-leave` go in the order of their numbers, one step each, and stay for a
- * screen reader; `data-come` marks what shows from its step on, in a part's place. An item marked
- * `data-shorten` may be cut with an ellipsis from its step on, down to `SHORTEST_REM`. After the
- * last word the marks move closer together (`data-tight` on the row). What each step needs is
- * measured when the words change; a narrowing row (a panel's edge dragged) only compares.
- */
+/* The row under the box gives way in steps as it narrows, by what its own words need. Parts marked
+   `data-leave` go in the order of their numbers and stay for a screen reader; `data-come` marks what
+   shows from its step on; `data-shorten` may be cut from its step on, down to `SHORTEST_REM`. After the
+   last word the marks move closer together (`data-tight`). What each step needs is measured when the
+   words change; a narrowing row only compares. */
 /** What a shortened item keeps: its mark and some eight letters. Fewer say nothing. */
 const SHORTEST_REM = 6.25
 

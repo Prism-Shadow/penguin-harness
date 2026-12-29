@@ -2,6 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { part } from "../lib/part"
 import { ShimmerText } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -40,16 +41,7 @@ function Marker({
   })
 }
 
-function MarkerIcon({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="marker-icon"
-      aria-hidden="true"
-      className={cn("pk-marker-icon shrink-0", className)}
-      {...props}
-    />
-  )
-}
+const MarkerIcon = part("span", "pk-marker-icon", "shrink-0", { "aria-hidden": "true" })
 
 function MarkerContent({ className, children, ...props }: React.ComponentProps<"span">) {
   return (

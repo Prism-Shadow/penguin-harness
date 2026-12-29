@@ -173,22 +173,7 @@ function AvatarGroup({ className, children, ...props }: React.ComponentProps<"di
   )
 }
 
-function AvatarGroupCount({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="avatar-group-count"
-      className={cn(
-        "pk-avatar-group-count relative flex shrink-0 items-center justify-center ring-2 ring-background",
-        "",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AvatarGroupCount = part("div", "pk-avatar-group-count", "relative flex shrink-0 items-center justify-center ring-2 ring-background ")
 
 export {
   AgentAvatar,

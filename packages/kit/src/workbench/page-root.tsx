@@ -1,15 +1,11 @@
 /**
- * `react-dom/client` as a Workbench page gets it when it draws with the kit: the page's import map
- * names this module for it (scripts/build-workbench.mjs). What an app sets up once around the kit,
- * its language, its tooltips' shared delay, the toasts, the question about unsaved edits and the
- * class its sheet starts from, stands here, so a page is `createRoot(element).render(<App />)` and
- * nothing else.
- *
- * The language is the page's own (`<html lang>`), which may change while the page is open, else the
- * app's around the frame.
- *
- * The app around the frame is told while a form has edits that aren't saved, so that it can ask
- * before it ends the page: a frame can't (packages/web/src/lib/frame-unsaved.ts).
+ * `react-dom/client` as a Workbench page gets it (scripts/build-workbench.mjs). What an app sets up
+ * once around the kit, its language, its tooltips' shared delay, the toasts, the question about unsaved
+ * edits and the class its sheet starts from, stands here, so a page is `createRoot(element).render(<App
+ * />)` and nothing else.
+ * The language is the page's own (`<html lang>`), else the app's around the frame. The app around the
+ * frame is told while a form has edits that aren't saved: a frame can't ask before it ends
+ * (packages/web/src/lib/frame-unsaved.ts).
  */
 import { useSyncExternalStore, type ReactNode } from "react"
 import {

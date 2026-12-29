@@ -315,10 +315,9 @@ function MermaidDiagram({ html, label }: { html: { __html: string }; label: stri
     const floor = Math.round(width * MIN_SCALE)
     svg.style.minWidth = `${floor}px`
     scroller.style.setProperty("--mermaid-floor", `${floor}px`)
-    // The padding is slack: a drawing whose floor fits the scroller's box but not its padded
-    // content box takes some of the padding (data-tight) instead of scrolling a few pixels.
-    // Counted with the padding it has when it is not tight: while the padding gives way the content
-    // box is wider, and judged by that the two would take turns without end.
+    // A drawing that fits the scroller's box but not its padded content box takes some of the padding
+    // (data-tight). Counted with the padding it has when it is not tight, or the two would take turns
+    // without end.
     delete scroller.dataset.tight
     let padding = 0
     if (typeof ResizeObserver === "undefined") return

@@ -17,16 +17,9 @@ import {
   InputGroupText,
 } from "./input-group"
 
-/* ------------------------------------------------------------------------------------------------
- * useFind: find in an element's rendered text.
- *
- * The unit of a search is a block (the nearest p, li, td, pre, heading…), whose text nodes are
- * joined, so a query matches across inline markup (`say **hello** now`) but never across
- * paragraphs. Hits are painted with the CSS Custom Highlight API (`::highlight(pk-find)`), so
- * nothing in the DOM changes and a component re-rendering under an open search (a reply still
- * streaming, a code block colouring itself) is never fought. Where the API is missing the search
- * still counts and scrolls; it just does not paint.
- * --------------------------------------------------------------------------------------------- */
+/* useFind: find in an element's rendered text. The unit is a block (the nearest p, li, td, pre,
+   heading…), so a query matches across inline markup but never across paragraphs. Hits are painted with
+   the CSS Custom Highlight API: nothing in the DOM changes under a reply that still streams. */
 
 const SKIP = "script, style, noscript, svg, textarea, input, select, .katex-mathml, [data-find-skip]"
 const BLOCK =

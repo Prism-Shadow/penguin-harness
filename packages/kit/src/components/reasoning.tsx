@@ -133,10 +133,8 @@ function ReasoningTrigger({
   const { isStreaming, duration, startedAt } = useReasoning()
   const elapsed = useElapsed(startedAt, isStreaming)
   const title = isStreaming ? t.thinking : t.thought
-  // A live clock counts whole seconds from 0s (never "0ms" before its first tick), then the total.
-  // Between the two (the render the thinking ends in, before the total is measured) the clock's
-  // last reading stays, so the figure is one element that changes, not one that leaves and comes
-  // back; it fades in when it first appears and out if it goes.
+  // A live clock counts whole seconds, then the total stands there. Between the two the clock's last
+  // reading stays, so the figure is one element that changes, not one that leaves and comes back.
   const time =
     elapsed !== undefined && (isStreaming || duration === undefined)
       ? elapsed < 1000 && isStreaming

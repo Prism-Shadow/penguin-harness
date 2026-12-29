@@ -97,10 +97,9 @@ function ClampedTextContent({
     delete el.dataset.measuring
     el.style.setProperty("height", height, priority)
   }, [expanded, setOverflowing])
-  // A new text is measured before it is painted, so the toggle comes with it: the observer's answer
-  // is drawn a frame later, and the row it adds pushes down what stands below. Not on Show more /
-  // less, which changes no answer: measured then, an open text shrinks for a moment, and a scroller
-  // resting at its end loses its place.
+  // A new text is measured before it is painted, so the toggle comes with it. Not on Show more / less:
+  // measured then, an open text shrinks for a moment, and a scroller resting at its end loses its
+  // place.
   const latest = React.useRef(measure)
   latest.current = measure
   React.useLayoutEffect(() => latest.current(), [children])

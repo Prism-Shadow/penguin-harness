@@ -169,30 +169,12 @@ function FieldLabel(
   )
 }
 
-function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="field-label"
-      className={cn("pk-field-title flex w-fit items-center", className)}
-      {...props}
-    />
-  )
-}
-
-function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return (
-    <p
-      data-slot="field-description"
-      className={cn(
-        "pk-field-description leading-normal font-normal group-data-[has-horizontal]/field:text-balance",
-        "last:mt-0 nth-last-2:-mt-1",
-        "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const FieldTitle = part("div", "pk-field-title", "flex w-fit items-center", { "data-slot": "field-label" })
+const FieldDescription = part(
+  "p",
+  "pk-field-description",
+  "leading-normal font-normal group-data-[has-horizontal]/field:text-balance last:mt-0 nth-last-2:-mt-1 [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary"
+)
 
 function FieldSeparator({
   children,

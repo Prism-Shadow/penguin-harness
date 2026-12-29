@@ -67,12 +67,10 @@ const sizes = sizeWatch((changed) => {
   })
 }, true)
 
-// Trailing actions beside a title (AlertAction, CardAction) may take at most half their container.
-// When their one-row width is more than that, the container gets `data-stacked` and its recipe moves
-// them to a row of their own under the text, instead of wrapping one action alone onto a second line.
-// With `title` (a selector for the title, a child of the container), they also stack when the title
-// would not sit on one line beside them. No width compared depends on the current state, so the answer
-// can't swing. A close button by itself (AlertAction's `data-close="alone"`) never stacks.
+// Trailing actions beside a title may take at most half their container: wider, or (with `title`, a
+// selector) where the title would not sit on one line beside them, the container gets `data-stacked`.
+// No width compared depends on the current state, so the answer can't swing. A close button by itself
+// never stacks.
 export function useStackWhenWide(ref: React.RefObject<HTMLElement | null>, { title }: { title?: string } = {}) {
   React.useLayoutEffect(() => {
     const actions = ref.current

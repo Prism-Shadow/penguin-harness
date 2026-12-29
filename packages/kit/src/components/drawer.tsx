@@ -69,22 +69,12 @@ const DrawerOverlay: Of<DrawerPrimitive.Backdrop.Props> = part(
   "fixed inset-0 z-50 min-h-dvh opacity-[max(var(--drawer-overlay-min-opacity,0),calc(1-var(--drawer-swipe-progress)))] transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) select-none data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast) data-snap-points:[--drawer-overlay-min-opacity:0.5] data-starting-style:opacity-0 data-swiping:duration-0 supports-[-webkit-touch-callout:none]:absolute"
 )
 
-function DrawerSwipeHandle({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="drawer-swipe-handle"
-      aria-hidden="true"
-      className={cn(
-        "pk-drawer-swipe-handle relative z-10 flex shrink-0 cursor-grab transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-[swipe-direction=left]/drawer-popup:order-last group-data-[swipe-direction=up]/drawer-popup:order-last active:cursor-grabbing",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const DrawerSwipeHandle = part(
+  "div",
+  "pk-drawer-swipe-handle",
+  "relative z-10 flex shrink-0 cursor-grab transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-[swipe-direction=left]/drawer-popup:order-last group-data-[swipe-direction=up]/drawer-popup:order-last active:cursor-grabbing",
+  { "aria-hidden": "true" }
+)
 
 function DrawerContent({
   className,
@@ -150,18 +140,12 @@ function DrawerContent({
   )
 }
 
-function DrawerHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="drawer-header"
-      className={cn(
-        "pk-drawer-header-base flex shrink-0 flex-col group-data-[swipe-axis=y]/drawer-popup:text-center",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const DrawerHeader = part(
+  "div",
+  "pk-drawer-header-base",
+  "flex shrink-0 flex-col group-data-[swipe-axis=y]/drawer-popup:text-center",
+  { "data-slot": "drawer-header" }
+)
 
 /**
  * The part of a drawer between its header and its footer: 16px from each, and the one part that
@@ -181,19 +165,7 @@ function DrawerBody({ className, ref, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="drawer-footer"
-      className={cn(
-        "pk-drawer-footer-base mt-auto flex shrink-0 flex-col",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
+const DrawerFooter = part("div", "pk-drawer-footer-base", "mt-auto flex shrink-0 flex-col", { "data-slot": "drawer-footer" })
 const DrawerTitle: Of<DrawerPrimitive.Title.Props> = part(DrawerPrimitive.Title, "pk-drawer-title", "pk-font-heading")
 const DrawerDescription: Of<DrawerPrimitive.Description.Props> = part(DrawerPrimitive.Description, "pk-drawer-description", "text-balance")
 
