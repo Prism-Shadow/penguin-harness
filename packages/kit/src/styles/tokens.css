@@ -1,26 +1,12 @@
-/*
- * PenguinHarness design tokens (see packages/kit/DESIGN.md: "shadcn/ui craft, our brand").
- *
- * Neutrals are achromatic (chroma 0). The planes follow Microsoft Fluent 2 (DESIGN.md §Elevation):
- * light is a white sheet on grey chrome (0.97 / 1.0), lifted by shadow; dark lightens each plane
- * up (chrome 0.145, recessed 0.191, sheet 0.239, cards and overlays 0.281) and doubles the shadow
- * opacity. The brand color (emperor gold) belongs to the logo and, at most, one primary
- * call to action per view; it is never a rule, stripe, marker or outline. Primary is flat ink.
- *
- * Names follow shadcn/ui exactly, so every shadcn-trained agent reaches for the right one.
- * Extensions are added after them: brand, status colors, control-edge and code.
- */
+/* PenguinHarness design tokens (packages/kit/DESIGN.md). Neutrals have no chroma. Light is a
+   white sheet on grey chrome, lifted by shadow; dark lightens each plane up and doubles the
+   shadow. The brand's gold belongs to the logo and at most one call to action per view. Names
+   follow shadcn/ui; extensions come after them: brand, status colors, control-edge and code. */
 
 @custom-variant dark (&:is(.dark *));
 
-/*
- * Radius and elevation are emitted on :root whether or not a utility uses them (`static`), so
- * hand-written CSS and inline styles can read var(--radius-lg) or var(--shadow-16); Tailwind
- * otherwise drops theme variables that no class references. `inline` keeps the utilities
- * reading --radius where they are used. The radius scale is shadcn/ui's (with --radius 0.625rem:
- * sm 6, md 8, lg 10, xl 14, 2xl 18, 4xl 26). Elevation is Microsoft Fluent 2's (DESIGN.md
- * §Elevation), see the shadow block below.
- */
+/* `static`: on :root whether or not a utility uses them, so hand-written CSS can read
+   var(--radius-lg) or var(--shadow-16). `inline`: utilities read --radius where they are used. */
 @theme inline static {
   --radius-xs: calc(var(--radius) * 0.4);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -32,28 +18,15 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/*
- * Elevation: Fluent 2's shadow ramp (@fluentui/tokens createShadowTokens). Each step is a key
- * shadow (sharp, directional: y offset half the blur) over an ambient one (a soft halo on all four
- * sides, 2px on the low ramp, 8px on the high). The name is the key blur. Only the two colours
- * change by mode: --shadow-ambient and --shadow-key below, doubled in dark. Tailwind inlines a
- * shadow's value into its utility, so the colours stay var() references and resolve on the
- * element (a nested .dark subtree gets dark shadows).
- *
- *   shadow-2   a control's thumb or pill (segmented, tabs, switch)
- *   shadow-4   a small control that floats over content; never a card
- *   shadow-8   tooltip, toast
- *   shadow-16  menu, popover, select and combobox list, hover card, a dragged item
- *   shadow-28  docked sheet or drawer (light)
- *   shadow-64  dialog, alert dialog, command palette, sheet or drawer in dark
- *   shadow-lift   what comes a little nearer under the pointer: one wide, faint shadow (a board card)
- *   shadow-sheet  the main pane: shadow-2's geometry on Fluent's Lighter colours (-soft)
- *
- * Steps 4, 16, 28 and 64 read an optional whole-shadow override (--pk-shadow-N) first, so a theme
- * pack with its own shadow character (doodle's offset drops) can replace them; theme-pack.css sets
- * those from the pack's --ui-shadow-raised/-overlay/-drawer/-modal. Tailwind's own names alias
- * the ramp so existing recipes land on Fluent levels; new code names the step.
- */
+/* Elevation: Fluent 2's shadow ramp. Each step is a key shadow (y offset half the blur) over an
+   ambient one, named after the key blur. Only the two colours change by mode; they stay var()
+   references, so a nested .dark subtree gets dark shadows. shadow-2 a control's thumb or pill; 4
+   a small control that floats over content, never a card; 8 tooltip, toast; 16 menu, popover,
+   list, hover card, a dragged item; 28 docked sheet or drawer (light); 64 dialog, command
+   palette, sheet in dark; lift what comes a little nearer under the pointer; sheet the main
+   pane. Steps 4, 16, 28 and 64 read an override (--pk-shadow-N) first, which theme-pack.css sets
+   for a pack with shadows of its own. Tailwind's own names alias the ramp; new code names the
+   step. */
 @theme static {
   --shadow-2: 0 0 2px var(--shadow-ambient), 0 1px 2px var(--shadow-key);
   --shadow-4: var(--pk-shadow-4, 0 0 2px var(--shadow-ambient), 0 2px 4px var(--shadow-key));
@@ -209,16 +182,9 @@
   --default-transition-duration: var(--duration-state);
 }
 
-/*
- * Motion (DESIGN.md §Motion). What answers a tap runs on one curve, --ease-out, in four durations:
- *   state  150ms  hover, checked, selected, colour and ring changes
- *   press  100ms  the 0.98 press scale of a pointer press
- *   enter  200ms  a panel opening on its measured height; an element entering once by keyframe
- *   exit   150ms  the same leaving: dismissing is a system response, so it is quicker
- * What travels a distance, and every overlay, runs on a spring (the generated block below, and
- * the motion-* overlay utilities after it). A drawer dismissed by a swipe leaves on its own curve,
- * and the loops have a fixed time each.
- */
+/* Motion (DESIGN.md §Motion). What answers a tap runs on --ease-out: state 150ms, press 100ms,
+   enter 200ms, exit 150ms. What travels a distance, and every overlay, runs on a spring (the
+   generated block below and the motion-* utilities). */
 /* Registered, so script reads its calc() as one resolved time. */
 @property --duration-spring-effects-through {
   syntax: "<time>";
@@ -234,10 +200,9 @@
   /* How far a surface that leaves in place shrinks as it fades (a popup, a toast closed behind the
      front one): a hint of going, smaller than the entrance's --motion-from-scale (0.96). */
   --motion-exit-scale: 0.99;
-  /* effects.through: the exit of a fade-through, where one text takes another's place. Both fades
-     start on the same frame, so the exit is effects.fast in a third of its time: it is under a
-     fifth of its strength before the entrance (effects.default) passes a fifth, and no frame shows
-     both. Under reduced motion the entrance is effects.fast, so the exit takes a quarter. */
+  /* The exit of a fade-through, where one text takes another's place: effects.fast in a third of
+     its time, so no frame shows both. Under reduced motion the entrance is effects.fast, so the
+     exit takes a quarter. */
   --duration-spring-effects-through: calc(var(--duration-spring-effects-fast) / 3);
   --ease-spring-effects-through: var(--ease-spring-effects-fast);
   @media (prefers-reduced-motion: reduce) {
@@ -301,19 +266,13 @@
 /* motion:springs:end */
 }
 
-/*
- * Keyframe timing on the tap curve for tw-animate's enter/exit keyframes and Tailwind's
- * `transition-<props>` utilities, which both read --tw-duration and --tw-ease: the exit is quicker
- * than the enter. The kit's overlays no longer use it (they take the motion-* utilities below);
- * it stays for an element that enters once with a keyframe. It sets no transition-duration of its
- * own, which would make the initial `transition-property: all` animate every property.
- */
+/* Timing for an element that enters once with one of tw-animate's keyframes, and for Tailwind's
+   `transition-<props>`. It sets no transition-duration of its own: with the initial
+   `transition-property: all` every property would animate. */
 @theme inline {
-  /* What turns or breathes for as long as something runs (Spinner, Skeleton, a live dot, the
-     streaming caret, a blinking one) draws the whole page again in each of its frames: the page costs what the
-     frames cost, whatever their size. So each moves in steps too small to be seen instead of at
-     the screen's own rate: a turn 60 times a second (a mark's rim moves by less than a pixel), a
-     breath 32 times. */
+  /* What turns or breathes for as long as something runs has the page drawn again in each of its
+     frames, whatever its size. So it moves in steps too small to be seen instead of at the
+     screen's rate: a turn 60 times a second, a breath 32 times. */
   --animate-spin: spin 1s steps(60) infinite;
   --animate-pulse: pk-breathe 2s steps(8) infinite;
   --animate-caret-blink: caret-blink 1.25s steps(6) infinite;
@@ -324,12 +283,10 @@
   --animate-out: exit var(--tw-animation-duration, var(--tw-duration, var(--duration-spring-effects-fast))) var(--tw-ease, var(--ease-spring-effects-fast)) var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
 }
 
-/* A part a narrow container hides (a label, a value or a caret beside an icon) fades out before it
-   leaves the row and fades in when it comes back (DESIGN.md §Motion). Hide it with `hidden` and
-   `opacity-0` under the same container query. In a page that is itself arriving
-   (`data-arriving`, its first frames) it stands there at once: with no transition, not with
-   `:not([data-arriving] *)` on the starting style, which makes the browser style every element of
-   the page again when the mark goes. */
+/* A part a narrow container hides fades out before it leaves the row and fades in when it comes
+   back. Hide it with `hidden` and `opacity-0` under the same container query. In a page that is
+   itself arriving (`data-arriving`) it stands there at once: with no transition, not with a
+   `:not()` on the starting style, which has every element of the page styled again. */
 @utility motion-fit {
   transition-property: opacity, display;
   transition-behavior: allow-discrete;
@@ -351,25 +308,14 @@
   }
 }
 
-/*
- * motion:overlays:begin
- * How overlays enter and leave (DESIGN.md §Motion, "Overlays"). Each is a CSS transition between
- * the popup's resting style and its starting/ending style (Base UI's data-starting-style and
- * data-ending-style, React Aria's data-entering and data-exiting), never a keyframe: a transition
- * reverses from where it is when the person closes mid-open or reopens mid-close, and it starts
- * after the frame that mounts the popup, so a slow mount does not eat the first half of the
- * entrance. Spatial properties (scale, translate) run on a spatial spring, opacity on an effects
- * spring; the exit takes the fast spring of each, so leaving is quicker than arriving. Base UI's
- * data-instant (a menu opened from the keyboard, closed with Escape, or switched to from a
- * neighbour in a menubar; a tooltip whose neighbour was already open) skips the transition.
- * Under reduced motion nothing scales or slides: the overlay only fades, on effects.fast.
- *
- * A host theme pack retimes them (theme-pack.css; DESIGN.md §Theme packs) through three pairs it
- * may set: --motion-enter-duration/-ease (an overlay arriving), --motion-exit-duration/-ease (an
- * overlay leaving, a disclosure closing) and --motion-layout-duration/-ease (a disclosure opening,
- * base.css). Each covers both lanes. The stock theme sets none of them, so every lane falls back
- * to its own spring below, unchanged.
- */
+/* motion:overlays:begin How overlays enter and leave (DESIGN.md §Motion): transitions between
+   the resting style and Base UI's data-starting-style and data-ending-style (React Aria's
+   data-entering and data-exiting), never keyframes: a transition reverses from where it is.
+   Scale and translate run on a spatial spring, opacity on an effects spring, the exit on the
+   fast one of each. data-instant skips the transition. Under reduced motion the overlay only
+   fades. A host theme pack retimes them through three pairs, each for both lanes:
+   --motion-enter-duration/-ease, --motion-exit-duration/-ease and --motion-layout-duration/-ease
+   (a disclosure opening, base.css). The stock theme sets none. */
 
 /* Anchored popups: popover, menus and submenus, select and combobox lists, hover card, tooltip.
    They grow from the trigger (--transform-origin, set by Base UI's positioner). */
@@ -473,14 +419,9 @@
 }
 /* motion:overlays:end */
 
-/*
- * CJK punctuation. Geist has its own glyphs for the ellipsis, the em dash and the curly quotes, so
- * in Chinese "……" would be drawn as six small Latin dots on the baseline and "——" as a short
- * Latin dash. In Chinese text these code points come from the platform CJK face instead: this
- * alias holds only them (unicode-range) and leads the font stack under :lang(zh). English text
- * keeps Geist's glyphs. The CJK ranges (U+3000-303F, U+FF00-FFEF) are listed so the alias is used
- * for them too, though Geist has none of them anyway.
- */
+/* CJK punctuation. Geist would draw "……" as six small Latin dots on the baseline and "——" as a
+   short dash: in Chinese text these code points come from the platform's CJK face. English text
+   keeps Geist's glyphs. */
 @font-face {
   font-family: "PK CJK Punctuation";
   font-weight: 100 500;
@@ -510,10 +451,9 @@
 }
 }
 
-/* An element marked lang="en" inside a Chinese page inherits the computed CJK-led stack above, so
-   its em dashes and curly quotes would draw as full-width CJK glyphs. English parts take the Latin
-   stack back. In the base layer, not unlayered: an unlayered rule beats every layered one whatever
-   its specificity, so a font-mono on the same element (a code block's file name) would lose to it. */
+/* An element marked lang="en" inside a Chinese page takes the Latin stack back, or its em dashes
+   and curly quotes would draw as full-width glyphs. In the base layer: unlayered it would beat a
+   font-mono on the same element. */
 @layer base {
   :where(:root:lang(zh) [lang]:lang(en)) {
     font-family: var(--font-sans-latin);
@@ -629,23 +569,19 @@
   --info: oklch(0.53 0.14 248);
   --info-foreground: oklch(0.985 0.005 248);
 
-  /* Series colours: one cool ramp on the glacier hue (248, the focus ring's), as ui.shadcn.com
-     draws its charts in one blue. Neighbouring series alternate strong and pale (chart-1 vs
-     chart-2: ΔL 0.25, 2.6:1), so two stacked areas never blur into one; chart-1 is the strong
-     step, 4.8:1 on white, so a single series is readable as a line. The ramp says how much;
-     which kind is the palette below. */
+  /* Series colours: one cool ramp on the glacier hue. Neighbours alternate strong and pale, so
+     two stacked areas never blur into one; chart-1 is readable as a line on white. The ramp says
+     how much; which kind is the palette below. */
   --chart-1: oklch(0.55 0.15 248);
   --chart-2: oklch(0.8 0.08 248);
   --chart-3: oklch(0.68 0.12 248);
   --chart-4: oklch(0.45 0.12 248);
   --chart-5: oklch(0.9 0.04 248);
 
-  /* Which kind: seven hues in a fixed order (blue, orange, teal, violet, olive, pink, green),
-     given to a kind once and kept. Checked with the dataviz validator on the panels of all four
-     theme packs: 3:1 at least, any two of the first six ΔE 8 apart for the red- and green-blind
-     and 16 for everyone else, so they may stand next to each other in any order; the seventh
-     only beside blue, violet and pink. No red, which is destructive; grey is for the rest and for free room.
-     A theme pack cannot change it. */
+  /* Which kind: seven hues in a fixed order, given to a kind once and kept. Checked on the
+     panels of all four theme packs: 3:1 at least, and any two of the first six told apart by the
+     colour-blind too; the seventh only beside blue, violet and pink. No red, which is
+     destructive; grey is for the rest. A theme pack cannot change it. */
   --kind-1: oklch(0.62 0.19 261);
   --kind-2: oklch(0.66 0.176 41);
   --kind-3: oklch(0.59 0.102 189);
@@ -653,9 +589,8 @@
   --kind-5: oklch(0.505 0.104 101);
   --kind-6: oklch(0.66 0.21 340);
   --kind-7: oklch(0.6 0.17 141);
-  /* A part in one of them (`color`): how much of the hue its pale ground takes, and the lightness and
-     the share of the chroma of the words and of the marks on it. One recipe for all seven: words keep
-     4.5:1 and marks 3:1 on a page, a card, a tile, a popup, a muted fill and the sidebar of every
+  /* A part in one of them (`color`): how much of the hue its pale ground takes, and the
+     lightness and chroma of its words and marks. Words keep 4.5:1 and marks 3:1 in every
      built-in theme (packages/theme-pack/test/contrast.test.ts). */
   --tint-share: 14%;
   --tint-word: 0.42;
@@ -834,24 +769,13 @@
   }
 }
 
-/* Reduced motion: every animation and transition jumps to its end state, once. A transition takes
-   0s, which creates none at all: at 0.01ms every style change (an inherited font-weight or
-   scrollbar colour passing through a revealed subtree included) became a transition object with
-   its own run and end events, hundreds of them on one conversation switch. Code that waits for a
-   transition's end falls back to getAnimations() or a timer. An animation keeps 0.01ms, so its
-   end event still fires. A looping
-   animation compressed to 0.01ms would repaint at a random phase every frame (a jittering
-   spinner, a flickering skeleton), so loops run a single iteration and stop. A spinner is
-   the one loop that carries meaning ("still working"), so it swaps rotation for a slow
-   opacity breath, which signals activity without movement.
-   What fades keeps its fade, on effects.fast: the overlays (the motion-* utilities' own
-   reduced branches) and tw-animate's enter/exit keyframes, which lose their slide, zoom, spin
-   and blur here and keep the opacity. A panel opening on its height opens at once.
-   This block is deliberately unlayered. Among `!important` declarations an earlier cascade
-   layer beats a later one and every layer beats unlayered CSS, so the jump below yields to the
-   reduced branch any utility declares with `!important`, while it still beats every ordinary
-   transition and animation, layered or not. Inside `@layer base` it won over those branches and
-   every overlay vanished at once. */
+/* Reduced motion: every animation and transition jumps to its end state. A transition takes 0s,
+   which creates none: at 0.01ms every style change became hundreds of objects with events. An
+   animation keeps 0.01ms, so its end event still fires, and loops run once. A spinner says
+   "still working", so it breathes instead of turning. What fades keeps its fade: the overlays,
+   and tw-animate's keyframes without their slide, zoom, spin and blur. Unlayered on purpose:
+   among `!important` declarations every layer beats unlayered CSS, so the jump yields to the
+   reduced branch a utility declares, and still beats every ordinary transition. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
