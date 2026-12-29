@@ -6661,47 +6661,25 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     overview: {
       title: "Overview",
-      info: "The organization on one page: employees, the board, today's calendar and this period's budget, plus what needs your decision. A corner button on each block opens its page.",
       employees: "Employees",
-      onDesk: "On desk",
-      running: "Running",
-      paused: "Budget paused",
-      board: "Board",
-      blocked: "Blocked",
       today: "Today's calendar",
-      todayEmpty: "Nothing scheduled today",
-      spend: "This period's spend",
       reviewTickets: "Tickets in review",
-      alerts: "Alerts",
-      alertsEmpty: "No budget alerts this period",
       /** A fresh organization: point the user at the CEO. */
       firstStep:
         "The organization is brand new: open the CEO's desk session to confirm the mission, hire employees and set up the calendar.",
-      /** The hero: who made it, how big it is, which period the spend counts. */
-      createdBy: (user: string): string => `Created by ${user}`,
-      employeesCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
-      period: (period: string): string => `Period ${period}`,
+      employeesCount: (n: number, running = 0): string =>
+        `${n} ${n === 1 ? "employee" : "employees"}${running === 0 ? "" : `, ${running} running`}`,
+      ticketsCount: (n: number): string =>
+        n === 0 ? "No open tickets" : `${n} open ${n === 1 ? "ticket" : "tickets"}`,
       openCeoDesk: "Open the CEO's desk",
-      refreshFailed: "The refresh failed; this is the last data read",
-      /** The hero's mission, clamped to one line until the toggle opens it. */
-      mission: "Mission",
-      expand: "Expand",
-      collapse: "Collapse",
-      /** The KPI strip. */
-      openTickets: "Open tickets",
-      boardTotal: (n: number): string => `${n} in total`,
-      todayCount: (n: number): string => `${n} event${n === 1 ? "" : "s"}`,
+      todayCount: (n: number): string =>
+        n === 0 ? "Nothing scheduled today" : `${n} scheduled today`,
+      spent: (cost: string, budget?: string): string =>
+        budget === undefined
+          ? `${cost} spent this period`
+          : `${cost} of ${budget} spent this period`,
+      finished: "Finished this period",
       upcoming: "Upcoming",
-      failed: "Not on time",
-      budgetLeft: (amount: string): string => `${amount} left`,
-      overBudget: (amount: string): string => `${amount} over`,
-      /** The corner button of a KPI cell and of the hero's spend block: where it jumps to. */
-      openChart: "Open the org chart",
-      openBoard: "Open the ticket board",
-      openCalendar: "Open the calendar",
-      openFinance: "Open finance",
-      /** The counts under the board bar: each opens the board filtered to the column it counts. */
-      openColumn: (column: string): string => `Open the "${column}" tickets`,
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "First steps",
       firstStepsInfo:
@@ -6710,25 +6688,21 @@ Example: Optimize the current app's interface so complete beginners with no tech
       stepCeoBody:
         "Open the CEO's desk session, confirm the mission and let it propose the structure and the first tickets.",
       stepHireTitle: "Hire employees",
-      stepHireBody:
-        "On the org chart, hire subordinates for the CEO: an existing Agent or a new one, with a title and a budget.",
+      stepHireBody: "On the org chart, give a new employee a name, or pick an existing Agent.",
       stepScheduleTitle: "Schedule the work",
       stepScheduleBody:
         "On the calendar, give employees their rounds: when one is due, its prompt goes to the employee's desk session.",
-      stepDone: "Done",
       goToChart: "Open the org chart",
       goToCalendar: "Open the calendar",
-      /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
-      inbox: "Inbox",
-      inboxInfo:
-        "The three things the organization has to tell you, newest first: messages naming you (or everyone) in the all-hands channel, blocked tickets, and the tickets closed as done this period. For anything else, read the channel and the board themselves.",
-      inboxEmpty: "Nothing in the inbox.",
-      /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "All", mention: "@me", blocked: "Blocked", done: "Done" },
+      /** What names the reader and what is stuck, newest first. */
+      inbox: "Needs you",
+      inboxInfo: "Mentions of you or everyone, and blocked tickets.",
+      inboxEmpty: "Nothing needs you right now",
       /** The chip that leads a row, naming what the row is. */
       inboxCategories: { mention: "@me", blocked: "Blocked", done: "Done" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `${n} more — open the calendar`,
+      opens: (page: string): string => `Open ${page}`,
     },
     calendarOutcomes: {
       fired: "Fired",
@@ -7108,6 +7082,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The trend section. */
       trendInfo:
         "The daily cost of every session in the organization, by the organization's timezone; only days with spend are drawn.",
+      listOf: (names: readonly string[]): string => new Intl.ListFormat("en").format(names),
+      warnedAlert: (who: string, n: number): string =>
+        `${who} ${n === 1 ? "is" : "are"} close to their budget`,
+      pausedAlert: (who: string, n: number): string =>
+        `${who} ${n === 1 ? "has" : "have"} used up their budget; automatic runs are paused`,
       trendEmpty: "No spend recorded this period yet",
       /** The alert list. */
       alertsInfo:
