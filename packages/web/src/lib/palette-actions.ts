@@ -8,6 +8,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
 
+export type { PaletteAction };
+
 /** One entry per registration, so the same list registered twice unregisters independently. */
 let registrations: Array<{ actions: readonly PaletteAction[] }> = [];
 let snapshot: readonly PaletteAction[] = [];
