@@ -2031,6 +2031,10 @@ export const zh = {
     pluginUpdates: (n: number) => `${n} 个插件有更新`,
     presetUpdates: (n: number) => `${n} 个新预置模型可同步`,
     unexpectedErrors: (n: number) => `${n} 条未预期错误`,
+    /** A count with its word, on an entry with room for one: every one of them an update… */
+    countUpdates: (n: number) => `${n} 个更新`,
+    /** …or some of them only waiting to be looked at (errors, requests). */
+    countWaiting: (n: number) => `${n} 项待处理`,
     /** Several trails' sentences under one dot (the App Center's entry, a folder), or a tile's name with its trail's. */
     joined: (parts: readonly string[]) => parts.join("；"),
     /** Combined anchor whose trails are not all updates — an unexpected error is not one. */
