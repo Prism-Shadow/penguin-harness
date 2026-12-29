@@ -111,6 +111,19 @@ const BY_FORM: Case[] = [
   ["the key 9fceb02d0ae598e95dc970b74767f192 is bad", "9fceb02d"],
 ];
 
+/** Letter for letter: not one character of the value is left, and none of its surroundings is gone. */
+const WHOLE: [string, string][] = [
+  ["key sk-proj-Qx7Zp2Lm9Vt4Rk8W refused", "key [redacted] refused"],
+  [`${"glpat"}-${RANDOM} denied`, "[redacted] denied"],
+  [
+    "spawn failed: OPENAI_API_KEY=abc123def node x",
+    "spawn failed: OPENAI_API_KEY=[redacted] node x",
+  ],
+  ['{"api_key":"abc123def","n":1}', '{"api_key":"[redacted]","n":1}'],
+  ["Authorization: Bearer abc123def456", "Authorization: [redacted]"],
+  ["https://jane:hunter22@x.test/", "https://[redacted]@x.test/"],
+];
+
 const URLS: Case[] = [
   ["https://jane:hunter22@x.test/", "hunter22"],
   ["redis://:hunter22@cache:6379", "hunter22"],
@@ -220,6 +233,10 @@ describe.each([
   it.each(cases)("is gone, %#", (text, gone, options) => {
     expect(maskPrivate(text, options)).not.toContain(gone);
   });
+});
+
+it.each(WHOLE)("cuts the whole value and no more, %#", (text, shared) => {
+  expect(maskPrivate(text)).toBe(shared);
 });
 
 describe("what makes an error readable", () => {

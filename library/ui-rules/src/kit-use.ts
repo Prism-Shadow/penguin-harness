@@ -5,7 +5,7 @@
  */
 import type { ClassToken } from "./read/classes.js";
 import { attribute, HOLE, type Element } from "./read/markup.js";
-import { leftOut, readable, readSource, type Source } from "./read/source.js";
+import { isLibrary, readable, readSource, worn, type Source } from "./read/source.js";
 import { rawControl } from "./rules/controls.js";
 import { allowances, isReason } from "./scan.js";
 import type { ScanContext, ScanFile, Surface } from "./types.js";
@@ -206,15 +206,6 @@ function imported(
   return { names, all };
 }
 
-const groupsOf = (source: Source) => {
-  const by = new Map<Element, ClassToken[]>();
-  for (const { element, classes, handed } of source.classes) {
-    if (element === null || handed !== undefined) continue;
-    by.set(element, [...(by.get(element) ?? []), ...classes]);
-  }
-  return by;
-};
-
 /** Written with `!`, so that it wins over the part's own class. */
 const isForced = (c: ClassToken): boolean =>
   /^(!|.*!$)/.test(c.token.slice(c.token.lastIndexOf(":") + 1));
@@ -336,7 +327,7 @@ export function kitUse(
   surface: Surface = "product",
 ): KitUse {
   const sources = files
-    .filter((file) => readable(file.path) && leftOut(file) === null)
+    .filter((file) => readable(file.path) && !isLibrary(file))
     .map((file) => readSource(file));
   const context: ScanContext = { surface, sources, declared: new Set() };
   const hands: Hand[] = [];
@@ -579,11 +570,4 @@ export function kitUse(
       ),
     ),
   };
-}
-
-const cached = new WeakMap<Source, Map<Element, ClassToken[]>>();
-function worn(source: Source): Map<Element, ClassToken[]> {
-  let by = cached.get(source);
-  if (by === undefined) cached.set(source, (by = groupsOf(source)));
-  return by;
 }

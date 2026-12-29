@@ -6,7 +6,7 @@
  * What changes the height is answered in one place, `resized`: a ResizeObserver runs after the layout
  * and before the frame is painted, so the reader never sees the text elsewhere.
  */
-import { READER_JUMP } from "@prismshadow/penguin-web/internal";
+import { HOLD_PLACE, READER_JUMP } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, HistoryTransfer } from "@prismshadow/penguin-web/internal";
 import { createFlag } from "./flag-store";
 import {
@@ -652,7 +652,12 @@ export class TranscriptScroll {
       }
       this.syncJump();
     }
-    const observer = new ResizeObserver((entries) => this.resized(el, entries));
+    const observer = new ResizeObserver((entries) => {
+      // While the sidebar folds the text is drawn on its way, and where the reader's line is drawn says
+      // nothing. The fold tells when it stands (`HOLD_PLACE`).
+      const isOnItsWay = !this.follow.snaps && el.closest("[data-page-folding]") !== null;
+      if (!isOnItsWay) this.resized(el, entries);
+    });
     observer.observe(el);
     observer.observe(el.firstElementChild!);
     signal.addEventListener("abort", () => observer.disconnect());
@@ -759,6 +764,7 @@ export class TranscriptScroll {
       if (SCROLL_KEYS.has(key)) this.dropRestore(false);
     });
     el.addEventListener("penguin:outline-jump", () => this.dropRestore(false), { signal });
+    el.addEventListener(HOLD_PLACE, () => this.resized(el, []), { signal });
     return { signal, abort: () => controller.abort() };
   }
 

@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { hearToasts } from "./helpers/toasts";
 import { currentDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
-import { LISTING_CHANGE_DELAY_MS } from "../src/state/sessions";
+import { LISTING_CHANGE_DELAY_MS } from "../src/state/sessions-store";
 import { S } from "../src/lib/strings";
 import {
   draftKey,

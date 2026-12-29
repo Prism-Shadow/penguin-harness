@@ -2,7 +2,7 @@
  * The workspace domain's mechanism: what a node may require, declared apart from what
  * implements it. The workspace-files-service module's WorkspaceFilesService implements it.
  */
-import { Interface } from "@prismshadow/penguin-core/kernel";
+import { Interface } from "@prismshadow/penguin-core/plugin";
 import type { WorkspaceFilesResponse, WorkspaceSearchResponse, WorkspaceTrouble } from "./types.js";
 
 export interface WorkspaceFileContent {

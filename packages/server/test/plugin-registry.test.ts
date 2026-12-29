@@ -49,7 +49,8 @@ import { libraryContributions } from "@prismshadow/penguin-core";
 import type { LibraryContributions, LibraryPlugin } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginIndexResponse } from "../src/api/types.js";
-import type { PluginBase } from "@prismshadow/penguin-library-plugin/loader";
+import { installActiveBuiltins } from "@prismshadow/penguin-library-plugin/builtins";
+import { rootPluginBase, type PluginBase } from "@prismshadow/penguin-library-plugin/loader";
 import {
   INDEX_RETRY_MS,
   builtinPluginRegistry,
@@ -1741,6 +1742,25 @@ describe("the build's own server modules in the listing", () => {
     const icon = await routes.request(row!.icon!.url.replace(/^\/api\/plugins\/registry/, ""));
     expect(icon.status).toBe(200);
     expect(await icon.text()).toBe(ICON);
+  });
+
+  it("lists a shipped module as before while it is active, and offers no update for it", async () => {
+    const listed = "@penguinharness/agent-state-gix";
+    const alone = "@penguinharness/backup";
+    const root = await mkdtemp(path.join(tmpdir(), "penguin-active-modules-"));
+    try {
+      for (const name of [listed, alone]) await ship(name, contentTable(name, { card: {} }));
+      bases = [rootPluginBase(root), ...bases];
+      const newer = { ...VALID_ENTRY, name: listed, version: "9.0.0" };
+      const { registry } = stubRegistry("builtin", [newer]);
+      const { body } = await listing([registry]);
+      expect(body.plugins.map((entry) => entry.name)).toEqual([listed, alone]);
+
+      await installActiveBuiltins(root, [listed, alone], bases);
+      expect((await listing([registry])).body).toEqual(body);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("names a shipped package with a Skill by its own card where the library does not list it", async () => {

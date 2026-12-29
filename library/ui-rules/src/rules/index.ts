@@ -1,7 +1,7 @@
 /** Every rule, worst first. */
 import type { Rule, Surface } from "../types.js";
 import { clickableBox } from "./clicks.js";
-import { colorPair, fixedColor, warningIcon, warningWords } from "./color.js";
+import { fixedColor } from "./color.js";
 import {
   browserDialog,
   focusHidden,
@@ -14,8 +14,10 @@ import { rawError } from "./errors.js";
 import { drawnIcon, emojiIcon, letterIcon } from "./icons.js";
 import { fixedWidth, pageBackground, rawLayer, windowWidth } from "./layout.js";
 import { fixedDuration, reducedMotion, transitionAll } from "./motion.js";
+import { colorPair } from "./pair.js";
 import { hasAround } from "./search.js";
 import { fixedFont, pixelText, smallText } from "./type.js";
+import { warningIcon, warningWords } from "./warning.js";
 
 export const RULES: readonly Rule[] = [
   colorPair,
@@ -54,5 +56,4 @@ export const ruleOf = (id: string): Rule | undefined => BY_ID.get(id);
 export const rulesFor = (surface: Surface): readonly Rule[] =>
   RULES.filter((rule) => rule.surfaces.includes(surface));
 
-export { WB_VARIABLES } from "./color.js";
 export { COMPONENTS, WIDGETS } from "./controls.js";

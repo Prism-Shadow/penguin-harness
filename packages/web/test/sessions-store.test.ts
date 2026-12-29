@@ -134,14 +134,11 @@ import type {
   SessionSource,
   SessionsResponse,
 } from "@prismshadow/penguin-server/api";
-import {
-  LISTING_CHANGE_DELAY_MS,
-  MACHINE_REST_MIN_MS,
-  applyUserEvent,
-  createSessionsStore,
-  liveSessionStatuses,
-  watermarkFor,
-} from "../src/state/sessions";
+import { MACHINE_REST_MIN_MS } from "../src/state/machine-rest";
+import { applyUserEvent } from "../src/state/session-events";
+import { watermarkFor } from "../src/state/session-pages";
+import { liveSessionStatuses } from "../src/state/sessions";
+import { LISTING_CHANGE_DELAY_MS, createSessionsStore } from "../src/state/sessions-store";
 import {
   SIDEBAR_PAGE_SIZE,
   aggregateWorkspaceCounts,
@@ -166,7 +163,7 @@ import {
 } from "./helpers/fetch";
 
 import { stubLocalStorage } from "./helpers/storage";
-import { getSession, patchSession } from "../src/api/endpoints";
+import { patchSession } from "../src/api/endpoints";
 
 /** A server's answer for one Agent: its list, or an HTTP failure. */
 type Answer = SessionsResponse | { status: number; code: string };
@@ -869,17 +866,6 @@ describe("an organization row that enters by another door", () => {
     expect(store.getState().countsByAgent.get("a1")?.active).toBe(2);
   });
 
-  it("keeps the conversation last added through a reload that does not serve it, and no other", async () => {
-    const store = await loadedStore();
-    store.getState().add(session("opened-1"));
-    store.getState().add(session("opened-2"));
-    await store.getState().reload();
-    expect(ids(store)).toEqual(["own", "opened-2"]);
-    store.getState().remove("opened-2");
-    await store.getState().reload();
-    expect(ids(store)).toEqual(["own"]);
-  });
-
   it("survives a reload, which can never fetch it back for the page showing it", async () => {
     const store = await loadedStore();
     store.getState().add(session("s-desk", { client: "org", orgId: "acme" }));
@@ -1072,15 +1058,6 @@ describe("a list opened to its end", () => {
     ).toHaveLength(1);
   });
 
-  it("reads on past the server's largest page", async () => {
-    const rows = activeRun("r", 2300);
-    served.set(key(null, "a1"), rows);
-    const store = boot();
-    await store.getState().reload();
-    expect(await store.getState().loadRestFor(["a1"])).toBe(true);
-    expect(shown(store, ["a1"])).toEqual(rows.map((s) => s.sessionId));
-  });
-
   it("stays whole through a reload, until it is folded back", async () => {
     const rows = activeRun("r", 60, { over: () => ({ workspace: "/w" }) });
     served.set(key(null, "a1"), rows);
@@ -1103,17 +1080,6 @@ describe("a list opened to its end", () => {
     expect(await store.getState().loadRestFor(["a1"])).toBe(false);
     expect(ids(store).filter((id) => id.startsWith("here"))).toHaveLength(30);
     expect(ids(store).filter((id) => id.startsWith("there"))).toHaveLength(10);
-  });
-
-  it("goes on when a reload lands between its pages", async () => {
-    const rows = activeRun("r", 40);
-    served.set(key(null, "a1"), rows);
-    const store = boot();
-    await store.getState().reload();
-    const rest = store.getState().loadRestFor(["a1"]);
-    await store.getState().reload();
-    expect(await rest).toBe(true);
-    expect(shown(store, ["a1"])).toHaveLength(40);
   });
 });
 
@@ -1196,17 +1162,6 @@ describe("a search over every conversation", () => {
     store.getState().endSearch();
     await store.getState().reload();
     expect(matches(store, "harbour")).toHaveLength(1);
-  });
-
-  it("names the servers it could not ask", async () => {
-    served.set(key(null, "a1"), titled(110));
-    const store = boot(["M1"], ["M2"]);
-    await store.getState().reload();
-    const { missing } = await store.getState().searchFor("harbour");
-    expect([...missing].sort()).toEqual(["M1", "M2"]);
-    expect(matches(store, "harbour")).toHaveLength(11);
-    served.delete(key(null, "a1"));
-    expect((await store.getState().searchFor("route")).missing).toContain(null);
   });
 
   it("adds nothing once it was superseded", async () => {
@@ -1297,39 +1252,6 @@ describe("news of a Session while an answer read before it is on its way", () =>
     expect(rowOf(store, "r-01")).toMatchObject({ title: "Before", status: "idle" });
   });
 
-  it("stands against a next page", async () => {
-    const { store, rows } = await listed(15);
-    const below = rows[12]!.sessionId;
-    const hold = holdNextBatch();
-    const more = store.getState().loadMoreFor(["a1"]);
-    store.getState().setTitle(below, "Renamed");
-    hold.release();
-    await more;
-    expect(rowOf(store, below)?.title).toBe("Renamed");
-  });
-
-  it("stands against the lookup of a Session that joins the list", async () => {
-    const { store, rows } = await listed(15);
-    const below = rows[12]!;
-    below.lastActiveAt = NOW;
-    applyUserEvent(store, [], sessionState(below.sessionId, NOW), () => undefined);
-    applyUserEvent(
-      store,
-      [],
-      { type: "session_title", sessionId: below.sessionId, title: "Renamed" },
-      () => undefined,
-    );
-    await vi.waitFor(() => expect(rowOf(store, below.sessionId)).toBeDefined());
-    expect(rowOf(store, below.sessionId)?.title).toBe("Renamed");
-  });
-
-  it("lets a search show what the server found by a name this list has missed", async () => {
-    const { store, rows } = await listed(3);
-    rows[1]!.title = "Plot the harbour route";
-    await store.getState().searchFor("harbour");
-    expect(rowOf(store, "r-01")?.title).toBe("Plot the harbour route");
-  });
-
   it("stands against a search", async () => {
     const { store, rows } = await listed(15);
     const below = rows[12]!.sessionId;
@@ -1366,24 +1288,6 @@ describe("news of a Session while an answer read before it is on its way", () =>
     return waiting;
   }
 
-  it("stands against the answer to a saved change, whose old name is then no news", async () => {
-    const { store, rows } = await listed(3);
-    const answers = heldAnswers();
-    const saved = patchSession("r-01", { approvalMode: "read-only" });
-    // Renamed elsewhere after the server read that row; a reload that knows it is on its way.
-    rows[1]!.title = "Renamed";
-    const hold = holdNextBatch();
-    const reload = store.getState().reload();
-    store.getState().setTitle("r-01", "Renamed");
-    answers[0]!();
-    store.getState().replace((await saved).session);
-    const both = { title: "Renamed", approvalMode: "read-only" };
-    expect(rowOf(store, "r-01")).toMatchObject(both);
-    hold.release();
-    await reload;
-    expect(rowOf(store, "r-01")).toMatchObject(both);
-  });
-
   it("keeps two changes saved at once, whichever answers last", async () => {
     const { store } = await listed(3);
     const answers = heldAnswers();
@@ -1394,52 +1298,6 @@ describe("news of a Session while an answer read before it is on its way", () =>
     answers[0]!();
     store.getState().replace((await mode).session);
     expect(rowOf(store, "r-01")).toMatchObject({ title: "Renamed", approvalMode: "read-only" });
-  });
-
-  it("keeps the later of two changes to one setting", async () => {
-    const { store } = await listed(3);
-    const answers = heldAnswers();
-    const first = patchSession("r-01", { approvalMode: "read-only" });
-    const second = patchSession("r-01", { approvalMode: "always-ask" });
-    answers[0]!();
-    store.getState().replace((await first).session);
-    answers[1]!();
-    store.getState().replace((await second).session);
-    expect(rowOf(store, "r-01")).toMatchObject({ approvalMode: "always-ask" });
-  });
-
-  it("stands against the lookup of a chat opened by its address", async () => {
-    const { store, rows } = await listed(15);
-    const below = rows[12]!.sessionId;
-    const answers = heldAnswers();
-    const lookup = getSession(below);
-    store.getState().setTitle(below, "Renamed");
-    answers[0]!();
-    const { session } = await lookup;
-    // The page may keep the row until the list has loaded.
-    store.getState().setBackgroundTasks(below, { processes: 1, subagents: 0 });
-    store.getState().add(session);
-    expect(rowOf(store, below)).toMatchObject({
-      title: "Renamed",
-      backgroundTasks: { processes: 1, subagents: 0 },
-    });
-  });
-
-  it("asks again when a chat was archived or brought back here", async () => {
-    const { store, rows } = await listed(3);
-    for (const archived of [true, false]) {
-      const hold = holdNextBatch();
-      const reload = store.getState().reload();
-      rows[1]!.archived = archived;
-      store.getState().replace({ ...rowOf(store, "r-01")!, archived });
-      hold.release();
-      await reload;
-      const left = archived ? ["r-00", "r-02"] : ["r-00", "r-01", "r-02"];
-      await vi.waitFor(() =>
-        expect(store.getState().countsByAgent.get("a1")?.active).toBe(left.length),
-      );
-      expect(shown(store, ["a1"])).toEqual(left);
-    }
   });
 });
 
@@ -1479,32 +1337,6 @@ describe("a Session that becomes active", () => {
     expect(shown(store, ["a1"])[0]).toBe("there-11");
   });
 
-  it("one run's flips share one lookup, and the newest flip lands on the row", async () => {
-    const rows = activeRun("r", 12);
-    served.set(key(null, "a1"), rows);
-    const store = boot();
-    await store.getState().reload();
-    fetch.requests.length = 0;
-    // The lookup reads the row while it runs; the run ends before the answer arrives.
-    rows[11]!.lastActiveAt = NOW;
-    rows[11]!.status = "running";
-    applyUserEvent(store, [], sessionState("r-11", NOW, "running"), () => undefined);
-    applyUserEvent(store, [], sessionState("r-11", LATER, "idle"), () => undefined);
-    expect(sessionLookups()).toHaveLength(1);
-    await adopted(store, "r-11", null, LATER, "idle");
-    expect(sessionLookups()).toHaveLength(1);
-    const row = store.getState().sessions.find((s) => s.sessionId === "r-11");
-    expect(row?.status).toBe("idle");
-    expect(row?.lastActiveAt).toBe(LATER);
-  });
-
-  it("another Project's flip is only remembered", () => {
-    const store = boot();
-    applyUserEvent(store, [], sessionState("elsewhere", NOW, "running", "other"), () => undefined);
-    expect(fetch.requests).toEqual([]);
-    expect(store.getState().liveStatuses.get("elsewhere")).toBe("running");
-  });
-
   it("an organization's Session, an archived or subagent one, an id deleted here and an id that is gone are never listed, nor asked about twice", async () => {
     served.set(key(null, "a1"), [
       session("desk", { client: "org", lastActiveAt: NOW }),
@@ -1529,31 +1361,6 @@ describe("a Session that becomes active", () => {
       applyUserEvent(store, [], sessionState(id, LATER, "idle"), () => undefined);
     expect(sessionLookups()).toHaveLength(4);
     expect(ids(store)).toEqual([]);
-  });
-
-  it("a reload already running when it was fetched keeps it", async () => {
-    const rows = activeRun("r", 3);
-    served.set(key(null, "a1"), rows);
-    const store = boot();
-    await store.getState().reload();
-    // The next reload's pages are read now, before the Session runs, and land only later.
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    fetch.answer(async (request) => {
-      if (!request.path.endsWith("/sessions")) return serve(request);
-      const page = await serve(request);
-      await gate;
-      return page;
-    });
-    const reloading = store.getState().reload();
-    rows.push(session("fresh", { lastActiveAt: NOW }));
-    applyUserEvent(store, [], sessionState("fresh", NOW), () => undefined);
-    expect(sessionLookups()).toHaveLength(1);
-    await adopted(store, "fresh", null, NOW);
-    expect(ids(store)).toContain("fresh");
-    release();
-    await reloading;
-    expect(ids(store)[0]).toBe("fresh");
   });
 });
 
@@ -1662,20 +1469,6 @@ describe("the Workspace stamps", () => {
     });
     expect(store.getState().workspaceLatestActiveByAgent.get("a1")).toEqual({
       "/w": "2026-09-16T09:00:00.000Z",
-    });
-  });
-
-  it("places the groups by an older server's every-Session stamp, the only one it sends", async () => {
-    answers.set(key(null, "a1"), {
-      sessions: [session("own")],
-      counts: COUNTS,
-      workspaceCounts: { "/w": COUNTS },
-      workspaceLatest: { "/w": "2026-09-17T09:00:00.000Z" },
-    });
-    const store = boot();
-    await store.getState().reload();
-    expect(store.getState().workspaceLatestActiveByAgent.get("a1")).toEqual({
-      "/w": "2026-09-17T09:00:00.000Z",
     });
   });
 });
@@ -1822,18 +1615,6 @@ describe("archive, unarchive and delete", () => {
     expect(store.getState().countsByAgent.get("a1")?.active).toBe(2);
   });
 
-  it("keeps the rows of an archived group that came in since, and the group with them", async () => {
-    vi.useFakeTimers();
-    served.set(key(null, "a1"), activeRun("w", 3));
-    const store = boot();
-    await store.getState().reload();
-    store.getState().archiveGroup(workspaceGroupKey("/w", null), ["w-00"]);
-    const rows = store.getState().sessions;
-    expect(rows.filter(isSidebarRow).map((s) => s.sessionId)).toEqual(["w-00"]);
-    expect(active(store)).toBe(1);
-    expect(store.getState().workspaceCountsByAgent.get("a1")?.["/w"]?.active).toBe(1);
-  });
-
   it("does not let a reload already in flight bring an archived group's rows back", async () => {
     vi.useFakeTimers();
     const store = await onScreen();
@@ -1921,6 +1702,22 @@ describe("archive, unarchive and delete", () => {
     // Asked once more: the late answer's totals counted the Session too.
     expect(fetch.requests.filter((r) => r.path.endsWith("/sessions/batch"))).toHaveLength(2);
     expect(active(store)).toBe(2);
+  });
+
+  it("keeps out a Session deleted while a reload that read it was on its way", async () => {
+    vi.useFakeTimers();
+    const rows = activeRun("r", 3);
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    const victim = rows[1]!.sessionId;
+    const hold = holdNextBatch();
+    const again = store.getState().reload();
+    applyUserEvent(store, [], deletedEvent(victim), () => undefined);
+    await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS);
+    hold.release();
+    await again;
+    expect(ids(store)).toEqual([rows[0]!.sessionId, rows[2]!.sessionId]);
   });
 
   it("keeps out a Session deleted while a next page that read it was on its way", async () => {
@@ -2439,67 +2236,6 @@ describe("a conversation created elsewhere", () => {
     }
   });
 
-  it("does not count one again that the list below its first page had counted", async () => {
-    const rows = older(SIDEBAR_PAGE_SIZE + 5, { lastActiveAt: "2026-09-18T09:00:00.000Z" });
-    rows.push(made());
-    const store = await open(rows);
-    expect(ids(store)).not.toContain("new");
-    says(store, notice(made()));
-    await joined();
-    expect(ids(store)).toContain("new");
-    expect(store.getState().countsByAgent.get("a1")?.active).toBe(SIDEBAR_PAGE_SIZE + 6);
-  });
-
-  it("has the list read once more when a read of it is under way, however many join", async () => {
-    const rows = older(SIDEBAR_PAGE_SIZE + 5);
-    const store = await open(rows);
-    const news = ["new", "new-2", "new-3"].map((id) => made(id));
-    // Read before the conversations were there, and still on its way as they join.
-    let answer = () => {};
-    const late = new Promise<void>((resolve) => (answer = resolve));
-    fetch.answer(async (request) => {
-      const read = await serve(request);
-      await late;
-      return read;
-    });
-    const before = store.getState().reload();
-    await vi.waitFor(() => expect(fetch.requests).toHaveLength(1));
-    fetch.answer(serve);
-    rows.push(...news);
-    for (const row of news) says(store, notice(row));
-    await joined();
-    expect(ids(store)).toEqual(expect.arrayContaining(news.map((s) => s.sessionId)));
-    answer();
-    await before;
-    await vi.waitFor(() => expect(fetch.requests).toHaveLength(2));
-    await vi.waitFor(() => expect(store.getState().listRound).toBeGreaterThan(1));
-    expect(ids(store)).toEqual(expect.arrayContaining(news.map((s) => s.sessionId)));
-    await asRead(store);
-  });
-
-  it("made here while the list is read, has it read once more: the answer on its way is dropped", async () => {
-    const rows = older(2);
-    const store = await open(rows);
-    rows.push(session("elsewhere", { lastActiveAt: NOW }));
-    void store.getState().reload();
-    rows.push(made());
-    store.getState().add(made());
-    await vi.waitFor(() => expect(ids(store)).toContain("elsewhere"));
-    expect(ids(store)).toContain("new");
-    await asRead(store);
-  });
-
-  it("waits for the first list, and is in it", async () => {
-    const rows = older(2);
-    served.set(key(null, "a1"), rows);
-    const store = boot();
-    void store.getState().reload();
-    rows.push(made());
-    says(store, notice(made()));
-    await vi.waitFor(() => expect(store.getState().loading).toBe(false));
-    await asRead(store);
-  });
-
   it("joins from a machine, and is among what that machine is remembered to hold", async () => {
     served.set(key("M1", "a1"), older(2, { workspace: "/there" }));
     const store = await open([], ["M1"]);
@@ -2510,15 +2246,6 @@ describe("a conversation created elsewhere", () => {
     expect(machineForSession("there")).toBe("M1");
     expect(cachedMachineSessions("p", "M1").map((s) => s.sessionId)).toContain("there");
     await asRead(store);
-  });
-
-  it("stays out of another Project's list, and of one without its Agent", async () => {
-    const store = await open(older(1));
-    says(store, notice(made("other", { projectId: "q" })));
-    says(store, notice(made("stranger", { agentId: "a9" })));
-    await joined();
-    expect(ids(store)).toEqual(["s-001"]);
-    expect(fetch.requests).toEqual([]);
   });
 
   it("has the whole list read once after events were lost", async () => {

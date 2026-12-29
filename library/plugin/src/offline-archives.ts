@@ -115,6 +115,7 @@ const marketNames = (): Set<string> =>
  */
 function workspaceArchives(repo: string, bases: readonly PluginBase[]): OfflineArchive[] {
   const listed = marketNames();
+  const shipping = bases.filter((base) => base.builtin);
   const out: OfflineArchive[] = [];
   const pluginsDir = path.join(repo, "plugins");
   let dirs: string[];
@@ -134,8 +135,7 @@ function workspaceArchives(repo: string, bases: readonly PluginBase[]): OfflineA
     if (typeof pkg.name !== "string" || typeof pkg.version !== "string") continue;
     if (!listed.has(pkg.name)) continue;
     // Shipped with the build: installing it is a list edit, never an archive.
-    const shipped = resolvePluginPackage(pkg.name, bases);
-    if (shipped !== null && shipped.base.builtin) continue;
+    if (resolvePluginPackage(pkg.name, shipping) !== null) continue;
     if (!existsSync(path.join(dir, "ifaces.json"))) continue;
     const name = pkg.name;
     const version = pkg.version;

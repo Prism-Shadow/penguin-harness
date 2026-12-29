@@ -301,6 +301,10 @@
     "./system-app-relist": {
       "types": "./dist/system-app-relist.d.ts",
       "import": "./dist/system-app-relist.js"
+    },
+    "./builtins": {
+      "types": "./dist/builtins.d.ts",
+      "import": "./dist/builtins.js"
     }
   },
   "scripts": {
@@ -327,6 +331,7 @@
     "minimatch": "^11.0.12",
     "parse5": "^8.0.1",
     "safe-regex": "^2.1.1",
+    "smol-toml": "^1.9.1",
     "tar": "^8.1.6",
     "which": "^5.0.0"
   },

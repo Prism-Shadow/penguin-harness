@@ -3,7 +3,7 @@ import type { Declaration, Source } from "../read/source.js";
 import type { Hit, Rule, ScanContext, Surface } from "../types.js";
 import { lengthsIn, rem, type Length } from "./values.js";
 
-const APP: readonly Surface[] = ["product", "app-tsx", "app-plain"];
+const APP: readonly Surface[] = ["product", "app-tsx"];
 
 interface Size {
   readonly declaration: Declaration;
@@ -114,11 +114,10 @@ export const pixelText: Rule = {
   instead: {
     product: "the type scale: `text-xs` (12px), `text-sm` (14px), `text-base` (16px)",
     "app-tsx": "`font-size: 0.8125rem` for 13px (px ÷ 16)",
-    "app-plain": "`font-size: 0.8125rem` for 13px (px ÷ 16)",
   },
-  bad: { surface: "app-plain", path: "ui/style.css", text: ".hint {\n  font-size: 13px;\n}\n" },
+  bad: { surface: "app-tsx", path: "ui/style.css", text: ".hint {\n  font-size: 13px;\n}\n" },
   good: {
-    surface: "app-plain",
+    surface: "app-tsx",
     path: "ui/style.css",
     text: ".hint {\n  font-size: 0.8125rem;\n  padding: 13px;\n}\n",
   },
@@ -169,7 +168,6 @@ export const smallText: Rule = {
   instead: {
     product: "`text-xs` (12px); quieten it with `text-muted-foreground`, not with size",
     "app-tsx": "`font-size: 0.75rem`; quieten it with `color: var(--ui-fg-muted)`",
-    "app-plain": "`font-size: 0.75rem`; quieten it with `color: var(--wb-muted)`",
     standalone: "`font-size: 0.75rem` or larger; quieten text with its colour",
   },
   bad: {
@@ -217,18 +215,16 @@ export const fixedFont: Rule = {
   instead: {
     product: "`font-sans` or `font-mono`, or no font at all",
     "app-tsx": "`font-family: var(--ui-font-ui)`, or `var(--ui-font-mono)` for code",
-    "app-plain":
-      "`font-family: var(--wb-font)`, or `var(--wb-mono)` for code; the page already has the first",
   },
   bad: {
-    surface: "app-plain",
+    surface: "app-tsx",
     path: "ui/style.css",
     text: 'body {\n  font: 1rem/1.5 "DM Sans", sans-serif;\n}\n',
   },
   good: {
-    surface: "app-plain",
+    surface: "app-tsx",
     path: "ui/style.css",
-    text: "code {\n  font-family: var(--wb-mono);\n}\n",
+    text: "code {\n  font-family: var(--ui-font-mono);\n}\n",
   },
   *find(source, { surface }) {
     for (const d of source.declarations) {
@@ -255,11 +251,9 @@ export const fixedFont: Rule = {
         at: d.valueAt + from,
         found: GENERIC.test(first) ? first : `"${first}"`,
         write:
-          surface === "app-plain"
-            ? `var(--wb-${code ? "mono" : "font"})`
-            : surface === "app-tsx"
-              ? `var(--ui-font-${code ? "mono" : "ui"})`
-              : `var(--font-${code ? "mono" : "sans"})`,
+          surface === "app-tsx"
+            ? `var(--ui-font-${code ? "mono" : "ui"})`
+            : `var(--font-${code ? "mono" : "sans"})`,
       };
     }
     for (const { classes } of source.classes)

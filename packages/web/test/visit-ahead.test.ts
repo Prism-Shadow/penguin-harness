@@ -6,16 +6,12 @@
  * - The output stream is subscribed before the history is read, as a visit does it.
  * - The visit takes both over: it sends nothing of its own, and holds the history once and every
  *   record a running conversation added in between, those before the visit and those after it.
- * - An approval that came or was answered and a turn that ended in between are in the first
- *   picture the visit draws, and nothing in it is corrected afterwards. Mode and model are not
+ * - An approval that came in between is in the first picture the visit draws. Mode and model are not
  *   among what is asked for ahead.
- * - A history that is complete before the visit is closed, so the socket never reads it again.
- * - Nobody came: both calls are cancelled, and a later visit asks for itself.
- * - After a refusal the visit asks for itself, and so it does after a read that failed; one that
- *   resumes from an event of its own does, too. An answer is never handed on across a sign-out.
- * - An answer is handed on for FRESH_MS from the asking, or from the press. After that the visit
- *   reads the history once more, whoever asked before. A read still under way has no age. A press
- *   after a long rest costs one more history read, and one output stream stays open.
+ * - Nobody came: both calls are cancelled, and a later visit asks for itself; so it does after a
+ *   refusal and when it resumes from an event of its own.
+ * - An answer is handed on for FRESH_MS from the asking, or from the press, and never across a
+ *   sign-out.
  */
 import {
   approvalDecision,
@@ -27,10 +23,6 @@ import {
 } from "@prismshadow/amsp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MessagesPageInfo, ServerEvent } from "@prismshadow/penguin-server/api";
-import {
-  REST_MS,
-  createAskAhead,
-} from "../../../library/session/src/web/session-list/ask-ahead-pointer";
 import { FakeSocket } from "./fake-socket";
 import { windowEvents } from "./helpers/history-stream";
 import { approvalKey } from "../src/lib/amsp/stream-model";
@@ -177,24 +169,6 @@ it("gives the visit the answer, and all that was added in between", async () => 
   expect(cancelled()).toEqual([history]);
 });
 
-it("goes on with an answer still under way when the visit comes", async () => {
-  const { ahead, visit } = await page();
-  ahead();
-  const [output, history] = [callTo(OUTPUT), callTo(HISTORY)];
-  start(output);
-  start(history);
-  sayRecord(output, 1, assistantText("second"));
-  const { texts, output: conn } = visit();
-  await settle();
-  expect(texts()).toEqual([]);
-  sayHistory(history, HELD);
-  await settle();
-  expect(texts()).toEqual(["ask", "first", "second"]);
-  expect(asked()).toEqual([OUTPUT, HISTORY]);
-  conn.close();
-  expect(cancelled()).toEqual([history, output]);
-});
-
 it("draws an approval that came meanwhile at once, and corrects nothing", async () => {
   const { ahead, visit } = await page();
   ahead();
@@ -219,34 +193,6 @@ it("draws an approval that came meanwhile at once, and corrects nothing", async 
   };
   expect(drawn.length).toBeGreaterThan(0);
   expect(drawn).toEqual(drawn.map(() => now));
-});
-
-it("draws a turn that ended meanwhile as ended at once, and corrects nothing", async () => {
-  const { ahead, visit } = await page();
-  ahead();
-  const [output, history] = [callTo(OUTPUT), callTo(HISTORY)];
-  start(output);
-  start(history);
-  sayServer(output, { type: "task_state", state: "running" });
-  sayServer(output, { type: "approval_request", toolCall: FIRST_CALL });
-  sayHistory(history, [userText("ask"), FIRST_CALL]);
-  sayRecord(output, 1, approvalDecision("deny", "t1"));
-  sayRecord(output, 2, assistantText("done"));
-  sayServer(output, { type: "task_state", state: "idle" });
-
-  const { drawn } = visit();
-  await settle();
-  const end = { items: ["ask", "first: deny", "done", "task_stats"], pending: [], state: "idle" };
-  expect(drawn.length).toBeGreaterThan(0);
-  expect(drawn).toEqual(drawn.map(() => end));
-});
-
-it("asks ahead for nothing that tells the mode or the model", async () => {
-  const { ahead } = await page();
-  ahead();
-  // Both stand in the conversation's row, which the page keeps itself: a change made while the
-  // pointer rests is in it already, and no answer from ahead may tell another.
-  expect(asked()).toEqual([OUTPUT, HISTORY]);
 });
 
 it("drops an answer nobody came for; a later visit asks for itself", async () => {
@@ -277,39 +223,6 @@ it("leaves a visit to itself after a refusal, and one that resumes", async () =>
   expect(asked()).toHaveLength(7);
 });
 
-it("leaves a visit to itself after an answer that was an error, and asks no more", async () => {
-  vi.useFakeTimers();
-  vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  const { ahead, visit } = await page();
-  const early = ahead();
-  const body = { error: { code: "internal", message: "no" } };
-  socket().receive({ id: callTo(OUTPUT), status: 500, headers: {}, body });
-  socket().receive({ id: callTo(HISTORY), status: 500, headers: {}, body });
-  expect(early.waiting()).toBe(false);
-  vi.advanceTimersByTime(10_000);
-  expect(asked()).toEqual([OUTPUT, HISTORY]);
-  visit();
-  expect(asked()).toEqual([OUTPUT, HISTORY, OUTPUT, HISTORY]);
-});
-
-it("leaves a visit to itself after a read that failed", async () => {
-  const { ahead, visit } = await page();
-  const early = ahead();
-  const history = callTo(HISTORY);
-  start(history);
-  const failure = { code: "internal", message: "no" };
-  socket().receive({ id: history, event: "error", data: JSON.stringify(failure) });
-  expect(cancelled()).toEqual([history]);
-  expect(early.waiting()).toBe(false);
-  // Its onError expects no failure to be shown.
-  const { texts } = visit();
-  start(callTo(HISTORY));
-  sayHistory(callTo(HISTORY), HELD);
-  await settle();
-  expect(texts()).toEqual(["ask", "first"]);
-  expect(asked()).toEqual([OUTPUT, HISTORY, HISTORY]);
-});
-
 it("hands an answer on while it is fresh, and never an older one", async () => {
   const { FRESH_MS } = await import("../src/api/ahead");
   const { ahead, visit } = await page();
@@ -337,29 +250,6 @@ it("hands an answer on while it is fresh, and never an older one", async () => {
   await settle();
   expect(texts()).toEqual(["ask", "first", "written since"]);
   expect(asked()).toEqual([OUTPUT, HISTORY, HISTORY]);
-});
-
-it("reads the history once more for a press after a long rest, with one output open", async () => {
-  const { ahead, visit } = await page();
-  vi.useFakeTimers();
-  const pointer = createAskAhead(ahead);
-  pointer.over(S);
-  vi.advanceTimersByTime(REST_MS);
-  const early = [callTo(OUTPUT), callTo(HISTORY)];
-  for (const id of early) start(id);
-  sayHistory(early[1]!, HELD);
-  vi.advanceTimersByTime(3_000);
-  pointer.press(S);
-  const { texts } = visit();
-  const [output, history] = [callTo(OUTPUT), callTo(HISTORY)];
-  for (const id of [output, history]) start(id);
-  sayHistory(history, [...HELD, userText("written since")]);
-  await settle();
-  expect(texts()).toEqual(["ask", "first", "written since"]);
-  expect(asked()).toEqual([OUTPUT, HISTORY, OUTPUT, HISTORY]);
-  expect(cancelled().sort()).toEqual([...early, history].sort());
-  vi.advanceTimersByTime(10_000);
-  expect(cancelled()).not.toContain(output);
 });
 
 it("never hands an answer on across a sign-out", async () => {

@@ -185,6 +185,10 @@ export function compare(
       if (Math.abs(x) >= STILL || Math.abs(y) >= STILL) moves.push({ el, x, y });
     }
   };
+  // A text field takes the room its row leaves it: in a box that has its old width it goes with that
+  // box, and a width of its own would hold back the buttons after it.
+  const follows = (el: HTMLElement) =>
+    el.matches("input") && [...resized].some((box) => box.contains(el));
   const visit = (el: HTMLElement, x: number, y: number, live: boolean): Ends | null => {
     const was = before.get(el);
     if (was === undefined || !el.isConnected) return null;
@@ -223,6 +227,7 @@ export function compare(
         live &&
         !el.matches(DRAWN) &&
         !tables.has(el) &&
+        !follows(el) &&
         // A dock beside a conversation is cut by a path and has no ground of its own.
         (clips ||
           painted(style) ||

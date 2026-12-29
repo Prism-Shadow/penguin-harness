@@ -4,7 +4,7 @@ import { scan } from "../src/scan.js";
 import type { Surface } from "../src/types.js";
 
 // The rules read code with its strings blanked: a page kept in a string is one long gap to them.
-it.each<Surface>(["product", "app-tsx", "app-plain", "standalone"])(
+it.each<Surface>(["product", "app-tsx", "standalone"])(
   "a string of 40,000 letters costs no more than its length: %s",
   (surface) => {
     const long = "word ".repeat(8000);

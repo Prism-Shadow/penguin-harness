@@ -258,10 +258,10 @@ describe("plugin loading", () => {
     expect(result.failed.get("@nope/definitely-not-installed")).toBeTruthy();
   });
 
-  it("a plugin that only earlier builds shipped is no failure, and loads where it is installed", async () => {
+  it("a plugin that only earlier builds shipped is not asked for, unless it is installed", async () => {
     const former = "@penguinharness/agent-state-git";
     await writeConfig({ plugins: [former] });
-    expect(await loadPlugins(root)).toEqual({ loaded: [], failed: new Map() });
+    expect(await readPluginClosure(root)).toEqual([]);
 
     const prefix = path.join(root, "plugins");
     await writeClassPackage(path.join(prefix, "node_modules", ...former.split("/")), {
@@ -269,6 +269,7 @@ describe("plugin loading", () => {
       module: "Kept",
     });
     await writeFile(path.join(prefix, "package.json"), '{"private":true}');
+    expect(await readPluginClosure(root)).toEqual([former]);
     expect((await loadPlugins(root)).loaded.map((p) => p.specifier)).toEqual([former]);
   });
 
