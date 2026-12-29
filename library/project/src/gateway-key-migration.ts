@@ -7,16 +7,21 @@
  * the page said connected and every model said "No key". Such a table takes the catalog's
  * connection, as it would have started today, and the rows follow it.
  *
- * Only a group whose every row is on the gateway's own address: with one row elsewhere, or without
- * an address, the group is left alone. The protocol goes to the table when every row stores one,
- * and leaves the rows that hold the catalog's. Once per Project, recorded in the server's
+ * Only a group whose every row is on the gateway's host: with one row elsewhere, or without an
+ * address, the group is left alone. A row on another path of the host, as some of the catalog's
+ * are, keeps its address. The protocol goes to the table when every row stores one, and leaves the
+ * rows that hold the catalog's. Once per Project, recorded in the server's
  * `project_data_migrations` ledger, so a base URL cleared later stays cleared. Run by
  * ProjectConfigService.migrateStoredConfigs as the App starts.
  *
  * BACKWARD COMPATIBILITY. Kept until 1.0. Whoever prepares 1.0 removes this file, its call in
  * ProjectConfigService.migrateStoredConfigs and test/gateway-key-migration.test.ts.
  */
-import { sameClientType, sameEndpoint } from "@prismshadow/penguin-core/model-connection";
+import {
+  groupKeyReaches,
+  sameClientType,
+  sameEndpoint,
+} from "@prismshadow/penguin-core/model-connection";
 import { catalogGroupConnection } from "@prismshadow/penguin-library-model/model-catalog/seed";
 import { systemClock } from "@prismshadow/penguin-library-sys";
 import type { ImageInputMigrationDeps } from "./image-input-migration.js";
@@ -42,10 +47,10 @@ export function migrateGatewayKeys(table: RawTable): number {
     if (catalog?.base_url === undefined) continue;
     const rows = models.filter((row): row is RawTable => isTable(row) && row.provider === id);
     const address = catalog.base_url;
-    if (!rows.every((row) => present(row.base_url) && sameEndpoint(row.base_url, address)))
+    if (!rows.every((row) => present(row.base_url) && groupKeyReaches(row.base_url, address)))
       continue;
     group.base_url = address;
-    for (const row of rows) delete row.base_url;
+    for (const row of rows) if (sameEndpoint(row.base_url as string, address)) delete row.base_url;
     const type = catalog.client_type;
     if (
       type !== undefined &&

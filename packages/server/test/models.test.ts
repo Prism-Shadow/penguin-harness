@@ -2695,7 +2695,7 @@ describe("preset sync: add new models / restore defaults", () => {
     }
   });
 
-  it.each(["tokendance", "penguin-go", "openrouter"])(
+  it.each(["tokendance", "penguin-go", "openrouter", "opencode-go"])(
     "a key written for %s in a Project without its models or table reaches the models added next",
     async (provider) => {
       const calls = stubFetch(() => {
@@ -2738,6 +2738,36 @@ describe("preset sync: add new models / restore defaults", () => {
       }
       expect(calls.calls).toHaveLength(0);
       vi.unstubAllGlobals();
+    },
+  );
+
+  it.each(["tokendance", "opencode-go"])(
+    "a key written for %s reaches models that each store their address, some on another path of its host",
+    async (provider) => {
+      const store = t.deps.projectConfigService;
+      const rows = presetModelEntries({}).filter((m) => m.provider === provider);
+      const writers = {
+        route: () => api.put(`${url()}/providers/${provider}`, { apiKey: "sk-made-up-0011" }),
+        signIn: async () => {
+          await store.setGroupApiKey(projectId, provider, "sk-made-up-0011");
+          return api.get(url());
+        },
+      };
+      for (const [name, write] of Object.entries(writers)) {
+        const raw = await store.readRaw(projectId);
+        const { [provider]: _gone, ...providers } = raw.providers as Record<string, unknown>;
+        const others = (raw.models as Record<string, unknown>[]).filter(
+          (m) => m.provider !== provider,
+        );
+        await store.writeRaw(projectId, { ...raw, providers, models: [...others, ...rows] });
+        expect((await write()).status, name).toBe(200);
+        const body = (await (await api.get(url())).json()) as ModelsResponse;
+        for (const row of rows) {
+          const shown = pick(body, provider, row.model_id);
+          expect(shown.effective.apiKeySource, `${name}: ${row.model_id}`).toBe("provider");
+          expect(shown.credential?.baseUrl, `${name}: ${row.model_id}`).toBe(row.base_url);
+        }
+      }
     },
   );
 
