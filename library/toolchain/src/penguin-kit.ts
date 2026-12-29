@@ -1,3 +1,4 @@
+import { registerSizeCommand } from "./size.js";
 import { Command, CommanderError } from "commander";
 import { registerDocsCommand } from "./gen-docs/index.js";
 import { registerBuildCommand, type GenIfacesHost } from "./gen-ifaces/index.js";
@@ -37,6 +38,7 @@ export function createPenguinKitProgram(
     });
 
   registerBuildCommand(program, host);
+  registerSizeCommand(program, io);
   registerDocsCommand(program, io);
   return program;
 }

@@ -32,7 +32,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { bootModules, Component, parseManifest, Use } from "@prismshadow/penguin-core/kernel";
+import {
+  bootModules,
+  Component,
+  ifaceKey,
+  parseManifest,
+  Use,
+} from "@prismshadow/penguin-core/kernel";
 import type {
   ClassCtx,
   IfaceDecl,
@@ -1572,11 +1578,13 @@ export class WorkbenchService implements Workbenches {
     try {
       const manifests = await readManifests(folder);
       const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
+      const extraKeys = extraManifestIfaceKeys(manifests);
+      const platform = this.platformTable.table(extraKeys);
       build = await this.builds.build(
         agentDir(this.paths.root, projectId, agentId),
         folder,
         source,
-        ifaceQuestions(manifests),
+        { questions: ifaceQuestions(manifests), extraKeys, platform },
         fresh,
         () => {
           if (token.retired) throw new WorkbenchNotFound("no such workbench");
@@ -1596,12 +1604,12 @@ export class WorkbenchService implements Workbenches {
       const host = await this.host(projectId, agentId, folder, own, () => treeDisposed, pageId);
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
       const modules = await bootModules(root, {
-        ifaces: this.platformTable.table(),
+        ifaces: platform,
         resources: this.resources!,
         published: {
           ifaces: {
-            [HOST_MODULE]: { host: hostDecl(this.platformTable.table()) },
-            [WEB_MODULE]: { web: webSlotsDecl(this.platformTable.table()) },
+            [HOST_MODULE]: { host: hostDecl(platform) },
+            [WEB_MODULE]: { web: webSlotsDecl(platform) },
           },
           values: { [HOST_MODULE]: { host }, [WEB_MODULE]: { web: {} } },
         },
@@ -2171,6 +2179,21 @@ function webSlotsDecl(platformTable: IfaceTable): IfaceDecl {
     slots[name] = slot;
   }
   return { name: "WorkbenchWebSlots", methods: {}, slots };
+}
+
+function extraManifestIfaceKeys(manifests: readonly Manifest[]): string[] {
+  const out = new Set<string>();
+  for (const m of manifests) {
+    for (const need of Object.values(m.requires)) {
+      const key = ifaceKey(m.name, need.iface);
+      if (key !== HOST_IFACE && key !== MAIN_IFACE) out.add(key);
+    }
+    for (const ref of Object.values(m.provides)) {
+      const key = ifaceKey(m.name, ref);
+      if (key !== HOST_IFACE && key !== MAIN_IFACE) out.add(key);
+    }
+  }
+  return [...out];
 }
 
 /** The published `WorkbenchHost` declaration, straight from the platform's interface table. */

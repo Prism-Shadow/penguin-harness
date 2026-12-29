@@ -76,8 +76,7 @@ export class StorageModule {
   @Bind("StorageModule.routes") routes!: Hono<AppEnv>;
 
   setup(ctx: ClassCtx) {
-    // Ends this generation's measurements when it is disposed. It belongs to the setup, not to the
-    // object: the host sets the same object up again when a plugin is added or removed.
+    // This instance is reused across generations; each setup owns its cancellation.
     const stopping = new AbortController();
     ctx.effect(() => stopping.abort());
     const layout = this.layout;

@@ -5,6 +5,11 @@
  *
  * - Given output made with one compiler version, when a start has another, then it is made again;
  *   the version that made it last loads it as it is.
+ * - Given a platform whose interfaces changed where the check reads them, or types the Workbench
+ *   was written against that changed, then the output is made again; a change elsewhere in the
+ *   platform's table leaves it.
+ * - Given a manifest that asks for an interface beyond the base table, then that one's declaration
+ *   counts too, and the types a new Workbench is given stay those of the base table.
  * - Given two data roots, then neither knows the other's output.
  * - Given an edit after the folder was read, then the output is of the bytes that were read, and
  *   the edited folder is compiled under its own revision.
@@ -17,7 +22,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
+import type { IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
+import type { IfaceAsk } from "../src/build.js";
 import { WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
+import { createWorkbenchPlatformTable } from "../src/harness-types.js";
 import { readFolderSource } from "../src/store.js";
 
 const HOST = "penguin#WorkbenchHost";
@@ -25,14 +33,21 @@ const MAIN = "penguin#WorkbenchMain";
 const any = { data: "unknown" } as const;
 const TABLE = {
   ifaces: {
-    [HOST]: { name: "WorkbenchHost", methods: { log: { params: [any], returns: { void: true } } } },
+    [HOST]: {
+      name: "WorkbenchHost",
+      methods: { log: { params: [any], returns: { void: true } } },
+      slots: {},
+    },
     [MAIN]: {
       name: "WorkbenchMain",
       methods: { handle: { params: [any], returns: { promise: any } } },
+      slots: {},
     },
   },
   types: {},
 } as unknown as IfaceTable;
+
+const NOTHING: IfaceAsk = { questions: [], extraKeys: [], platform: TABLE };
 
 const index = (text: string) => `/// <reference no-default-lib="true" />
 /// <reference lib="es2022" />
@@ -83,7 +98,7 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     await fs.rm(readme, { force: true });
     const read = (await readFolderSource(at.dir, "desk"))!;
     await before?.();
-    const build = await builds.build(at.root, read.folder, read.source, [], false);
+    const build = await builds.build(at.root, read.folder, read.source, NOTHING, false);
     const { said } = (await build.load()) as { said: string };
     await build.commit();
     const compiled = await fs.access(readme).then(
@@ -100,6 +115,85 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     expect(await start(at, "5.9")).toMatchObject({ compiled: true });
     expect(await start(at, "5.9")).toMatchObject({ compiled: false });
     expect(await start(at, "5.8")).toMatchObject({ compiled: true });
+  });
+
+  /** A server whose table is `raw`, asked for the base interfaces and `extraKeys`. */
+  async function startOn(at: { root: string; dir: string }, raw: IfaceTable, extra: string[] = []) {
+    const table = createWorkbenchPlatformTable(raw, [HOST, MAIN]);
+    const ask = (key: string, direction: IfaceQuestion["direction"]): IfaceQuestion => ({
+      module: "Workbench",
+      direction,
+      alias: key,
+      key,
+    });
+    const builds = new WorkbenchBuilds({ ...hostOf(at.root), platform: () => table.table() });
+    const readme = path.join(at.dir, ".harness", "README.md");
+    await fs.rm(readme, { force: true });
+    const read = (await readFolderSource(at.dir, "desk"))!;
+    const build = await builds.build(
+      at.root,
+      read.folder,
+      read.source,
+      {
+        questions: [ask(HOST, "requires"), ask(MAIN, "provides")],
+        extraKeys: extra,
+        platform: table.table(extra),
+      },
+      false,
+    );
+    await build.load();
+    await build.commit();
+    return fs.access(readme).then(
+      () => "compiled",
+      () => "kept",
+    );
+  }
+
+  it("is made again when an interface or the types it was checked against changed", async () => {
+    const at = await agent("interfaces");
+    const raw = structuredClone(TABLE);
+    expect(await startOn(at, raw)).toBe("compiled");
+    expect(await startOn(at, raw)).toBe("kept");
+    // Nothing the Workbench can reach.
+    raw.ifaces["penguin#Else"] = { name: "Else", methods: {}, slots: {} };
+    expect(await startOn(at, raw)).toBe("kept");
+    // In place, as the same object: one method more on the host fits, but has to be checked.
+    raw.ifaces[HOST]!.methods.more = { params: [], returns: { void: true } };
+    expect(await startOn(at, raw)).toBe("compiled");
+    expect(await startOn(at, raw)).toBe("kept");
+
+    const written = path.join(at.dir, ".harness", "ifaces.json");
+    await fs.writeFile(written, `${await fs.readFile(written, "utf8")}\n`);
+    expect(await startOn(at, raw)).toBe("compiled");
+    expect(await startOn(at, raw)).toBe("kept");
+
+    // The host has lost what the Workbench was written against: said, not loaded from before.
+    delete raw.ifaces[HOST]!.methods.log;
+    await expect(startOn(at, raw)).rejects.toThrow("WorkbenchHost");
+  });
+
+  it("goes by an interface its manifests ask for beyond the base table", async () => {
+    const at = await agent("extra");
+    const raw = structuredClone(TABLE);
+    const extra = "penguin#Else";
+    raw.ifaces[extra] = { name: "Else", methods: {}, slots: {} };
+    expect(await startOn(at, raw, [extra])).toBe("compiled");
+    expect(await startOn(at, raw, [extra])).toBe("kept");
+    raw.ifaces[extra].methods.more = { params: [], returns: { void: true } };
+    expect(await startOn(at, raw, [extra])).toBe("compiled");
+    expect(await startOn(at, raw, [])).toBe("compiled");
+
+    const harness = path.join(at.dir, ".harness");
+    const written = JSON.parse(await fs.readFile(path.join(harness, "ifaces.json"), "utf8")) as {
+      ifaces: object;
+    };
+    expect(Object.keys(written.ifaces).sort()).toEqual([HOST, MAIN]);
+    const meta = JSON.parse(await fs.readFile(path.join(harness, "harness.json"), "utf8")) as {
+      ifaces: string;
+    };
+    expect(meta.ifaces).toBe(
+      (createWorkbenchPlatformTable(raw, [HOST, MAIN]).table() as { hash?: string }).hash,
+    );
   });
 
   it("belongs to its data root", async () => {
@@ -126,7 +220,9 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     const read = (await readFolderSource(at.dir, "desk"))!;
     await fs.writeFile(path.join(at.dir, "index.ts"), index("second"));
     const builds = new WorkbenchBuilds(hostOf(at.root));
-    await expect(builds.build(at.root, read.folder, [], [], false)).rejects.toThrow("no index.ts");
+    await expect(builds.build(at.root, read.folder, [], NOTHING, false)).rejects.toThrow(
+      "no index.ts",
+    );
 
     // Creating a link takes a privilege on Windows.
     if (process.platform === "win32") return;
@@ -145,7 +241,7 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     await new Promise((done) => setTimeout(done, 200));
     await fs.writeFile(codeFile, "v2");
     const read = (await readFolderSource(at.dir, "desk"))!;
-    const made = await old.build(at.root, read.folder, read.source, [], false);
+    const made = await old.build(at.root, read.folder, read.source, NOTHING, false);
     await made.load();
     await made.commit();
 

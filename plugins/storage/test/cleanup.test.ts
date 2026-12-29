@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWorkspaceHeld } from "../src/server/cleanup.js";
+import { isWorkspaceHeld } from "../src/server/cleanup-items.js";
 
 describe("isWorkspaceHeld", () => {
   it("matches Windows paths case-insensitively while preserving segment boundaries", () => {

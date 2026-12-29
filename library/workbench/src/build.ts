@@ -4,22 +4,36 @@
  * platform. It touches the workbench's folder and nothing else of the server.
  */
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import { checkIfaces, type IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
+import type { IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
 import { compileWorkbench } from "./compile.js";
 import { compileWorkbenchUi, discardPages, hasTsxPages } from "./compile-ui.js";
-import { harnessIdentity, installHarnessTypes, readHarnessTable } from "./harness-types.js";
+import {
+  checkWorkbenchIfaces,
+  harnessIdentity,
+  installHarnessTypes,
+  readHarnessTable,
+} from "./harness-types.js";
 import type { Source } from "./source-host.js";
 import type { WorkbenchFolder } from "./store.js";
 import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
 import { requireUiRuntime, type WebFiles } from "./ui-runtime.js";
 
+/** What a workbench's manifests ask of the platform, and the table that answers them. */
+export interface IfaceAsk {
+  /** The interfaces its manifests name. */
+  questions: IfaceQuestion[];
+  /** Those among them that are not in the platform's base table. */
+  extraKeys: readonly string[];
+  /** The base table, with the declarations of `extraKeys` that the platform has. */
+  platform: IfaceTable & { hash?: string };
+}
+
 export interface BuildJob {
   folder: WorkbenchFolder;
   /** The bytes the folder's revision was taken from. */
   source: Source;
-  /** The interfaces its manifests name. */
-  questions: IfaceQuestion[];
+  ask: IfaceAsk;
   /** The `@types` folder its server code is checked with. */
   nodeTypes: string | null;
   /** Where the page runtime is; read only for a folder with TSX pages. */
@@ -38,17 +52,20 @@ export interface BuildOutput {
   harness: string | null;
 }
 
-/** Checks and emits one workbench; throws the load's error. */
+/**
+ * Checks and emits one workbench; throws the load's error. A new one takes its types from `base`,
+ * whatever else its manifests ask for.
+ */
 export function buildWorkbench(
   ts: TypeScript,
-  platform: IfaceTable & { hash?: string },
+  base: IfaceTable & { hash?: string },
   keys: readonly string[],
   job: BuildJob,
 ): BuildOutput {
-  const { folder, source } = job;
+  const { folder, source, ask } = job;
   // A new workbench takes its types from THIS harness; one that has them keeps them, and they
   // are its side of the comparison below.
-  installHarnessTypes(folder.dir, platform, keys, job.now);
+  installHarnessTypes(folder.dir, base, keys, job.now);
   // Before they are read: a change from here on makes the output's key differ, never pass.
   const harness = harnessIdentity(folder.dir);
   const code = compileWorkbench(ts, folder, source, job.nodeTypes);
@@ -61,11 +78,14 @@ export function buildWorkbench(
     const written = readHarnessTable(folder.dir);
     if (typeof written === "string") throw new Error(written);
     const [host, main] = keys as [string, string];
-    const fit = checkIfaces(
+    const fit = checkWorkbenchIfaces(
       ts,
-      platform,
+      folder.dir,
+      ask.platform,
+      written,
       normalizeLegacyHarnessTable(written, host, main),
-      job.questions,
+      ask.extraKeys.length === 0 ? keys : [],
+      ask.questions,
     );
     // An interface the workbench names but holds no types for cannot be compared, and for a
     // workbench that is a problem, not a pass.

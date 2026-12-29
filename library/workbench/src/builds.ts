@@ -8,11 +8,12 @@
  *   <agentDir>/workbench-builds/<id>.json   { key, pages, files: { <path>: <sha256> } }
  *
  * The key covers everything the output depends on: the source's revision, this server's code, the
- * compiler and Node's declarations, the platform's interface table, the types the workbench was
- * written against and the page runtime its pages were checked with. With the same key and files
- * that still have their hashes, the checks that passed would pass again and the output would be
- * the same, so neither is repeated. Anything else is compiled as if nothing were there: another
- * version of the server, a file cut short or edited, a record that does not read.
+ * compiler and Node's declarations, the part of the platform's interface table that the check
+ * reads and the interfaces it is asked for, the types the workbench was written against and the
+ * page runtime its pages were checked with. With the same key and files that still have their
+ * hashes, the checks that passed would pass again and the output would be the same, so neither is
+ * repeated. Anything else is compiled as if nothing were there: another version of the server, a
+ * file cut short or edited, a record that does not read.
  *
  * The record is not beside the output because a sandboxed Agent can be given its workbenches to
  * write, and never this folder: output changed by hand, with a record of its own beside it,
@@ -29,14 +30,13 @@ import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import type { IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
 import {
   compilerIdentity,
   loadTypeScript,
   nodeTypesIdentity,
   nodeTypesRoot,
 } from "@prismshadow/penguin-library-http/typescript";
-import { buildWorkbench, type BuildJob, type BuildOutput } from "./build.js";
+import { buildWorkbench, type BuildJob, type BuildOutput, type IfaceAsk } from "./build.js";
 import { BUILD_DIR } from "./compile.js";
 import { commitPages, discardPages, hasTsxPages } from "./compile-ui.js";
 import { harnessIdentity } from "./harness-types.js";
@@ -77,6 +77,7 @@ export interface Build {
 export interface BuildsHost {
   /** The pushed build's assets, where its compiler lies. */
   assets(): string | null;
+  /** The table a new workbench is given its types from. */
   platform(): IfaceTable & { hash?: string };
   /** The interfaces a new workbench is given types for. */
   keys: readonly string[];
@@ -110,13 +111,6 @@ function codeIdentity(file: string): Promise<string | null> {
   return code;
 }
 
-const tables = new WeakMap<object, string>();
-function tableIdentity(table: IfaceTable): string {
-  let id = tables.get(table);
-  if (id === undefined) tables.set(table, (id = digest(JSON.stringify(table))));
-  return id;
-}
-
 export class WorkbenchBuilds {
   private readonly code: Promise<string | null>;
 
@@ -133,7 +127,7 @@ export class WorkbenchBuilds {
     agentDir: string,
     folder: WorkbenchFolder,
     source: readonly SourceFile[],
-    questions: IfaceQuestion[],
+    ask: IfaceAsk,
     fresh: boolean,
     check: () => void = () => undefined,
   ): Promise<Build> {
@@ -144,9 +138,10 @@ export class WorkbenchBuilds {
       await this.code,
       this.host.compiler?.() ?? compilerIdentity(this.host.assets()).id,
       nodeTypesIdentity(nodeTypes),
-      tableIdentity(this.host.platform()),
+      // Read anew each time, as the check itself does: a table changed in place is another one.
+      digest(JSON.stringify(ask.platform)),
       folder.revision,
-      JSON.stringify(questions),
+      JSON.stringify([ask.questions, ask.extraKeys]),
       hasTsxPages(folder.files) ? await uiRuntimeIdentity(web) : "",
     ];
     const keyFor = (harness: string | null): string | null =>
@@ -160,7 +155,7 @@ export class WorkbenchBuilds {
       {
         folder,
         source: new Map(source.map((file) => [file.rel, file.body])),
-        questions,
+        ask,
         nodeTypes,
         web,
         now: this.host.now(),

@@ -23,16 +23,202 @@
  * is moved onto the harness that runs it now. A dot-directory: no part of the revision or
  * the recorded versions, nothing the watcher reacts to, nothing `npm install` prunes.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import { renderDts } from "@prismshadow/penguin-library-http/iface-check";
+import type { IfaceDecl, IfaceTable, Json, TypeTable } from "@prismshadow/penguin-core/kernel";
+import {
+  checkIfaces,
+  IfaceRenderError,
+  renderDts,
+  type IfaceCheckResult,
+  type IfaceQuestion,
+} from "@prismshadow/penguin-library-http/iface-check";
+import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
+import type { WorkbenchPlatformTable } from "./ports.js";
 import { digest } from "./source-host.js";
 import { IDLE_RELEASE_MS } from "./subscribe.js";
 
 export const HARNESS_DIR = ".harness";
 const TYPES_FILE = "plugin.d.ts";
 const TABLE_FILE = "ifaces.json";
+const META_FILE = "harness.json";
+const MAX_VERIFIED_CACHE = 256;
+const SLOT_CODE_ROOT = "\0slot";
+
+export type HashedIfaceTable = IfaceTable & { readonly hash: string };
+
+/**
+ * SHA-256 digests of `(ts.version, sliceHash, renderedDts, questions)` tuples verified by
+ * `checkIfaces` in this process. Populated only after TypeScript accepts the rendered pair.
+ */
+const verifiedIfaceChecks = new Set<string>();
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const sortKeys = <T>(record: Readonly<Record<string, T>>): Record<string, T> =>
+  Object.fromEntries(
+    Object.keys(record)
+      .sort()
+      .map((key) => [key, record[key]!]),
+  );
+
+/** Collects single-key `{ "$ref": "<key>" }` types (matching kernel `inlineRefs`). */
+function collectSlotTypes(
+  value: Json,
+  allTypes: TypeTable,
+  outTypes: TypeTable,
+  seen: Set<string>,
+): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectSlotTypes(item, allTypes, outTypes, seen);
+    return;
+  }
+  if (!isRecord(value)) return;
+  const keys = Object.keys(value);
+  if (keys.length === 1 && keys[0] === "$ref" && typeof value.$ref === "string") {
+    const ref = value.$ref;
+    if (!seen.has(ref)) {
+      seen.add(ref);
+      if (!Object.hasOwn(allTypes, ref)) {
+        throw new IfaceRenderError(`type '${ref}' is referenced by a slot but not in the table`);
+      }
+      const def = allTypes[ref]!;
+      outTypes[ref] = def;
+      collectSlotTypes(def, allTypes, outTypes, seen);
+    }
+    return;
+  }
+  for (const child of Object.values(value)) {
+    collectSlotTypes(child as Json, allTypes, outTypes, seen);
+  }
+}
+
+/**
+ * Extracts the closed `iface` and `$ref` slice reachable from `ifaces` and `slots` by reusing
+ * `renderDts` (plus slot `$ref` and `slot.code` dependencies on every retained full interface),
+ * tagged with a slice-scoped SHA-256 `hash` so unrelated platform edits do not invalidate
+ * workbench `.harness/` caches.
+ */
+function sliceWorkbenchTable(
+  raw: IfaceTable,
+  ifaces: readonly string[],
+  slots: Readonly<Record<string, readonly string[]>> = {},
+): HashedIfaceTable {
+  const { slice } = renderDts(raw, ifaces);
+  const outIfaces: Record<string, IfaceDecl> = { ...slice.ifaces };
+  const outTypes: TypeTable = { ...slice.types };
+  const seenSlotTypes = new Set<string>();
+
+  const collectCode = (code: IfaceDecl["methods"][string]["params"][number]): void => {
+    let root = SLOT_CODE_ROOT;
+    while (Object.hasOwn(raw.ifaces, root)) root += "\0";
+    const codeSlice = renderDts(
+      {
+        ifaces: {
+          ...raw.ifaces,
+          [root]: {
+            name: "SlotCode",
+            methods: { code: { params: [code], returns: { void: true } } },
+            slots: {},
+          },
+        },
+        types: raw.types,
+      },
+      [root],
+    ).slice;
+    delete codeSlice.ifaces[root];
+    Object.assign(outIfaces, codeSlice.ifaces);
+    Object.assign(outTypes, codeSlice.types);
+  };
+
+  const collectSlot = (slot: IfaceDecl["slots"][string]) => {
+    collectSlotTypes(slot.data, raw.types, outTypes, seenSlotTypes);
+    if (slot.code !== undefined) collectCode(slot.code);
+  };
+
+  const slotOnly: Array<[string, IfaceDecl]> = [];
+  for (const [hostKey, slotNames] of Object.entries(slots)) {
+    const decl = Object.hasOwn(raw.ifaces, hostKey) ? raw.ifaces[hostKey] : undefined;
+    if (!decl || !isRecord(decl.slots)) {
+      throw new Error(`${hostKey} is not in ifaces.json (regenerate it)`);
+    }
+    const picked: IfaceDecl["slots"] = {};
+    for (const name of slotNames) {
+      const slot = Object.hasOwn(decl.slots, name) ? decl.slots[name] : undefined;
+      if (!slot) {
+        throw new Error(`${hostKey} declares no slot '${name}' (regenerate ifaces.json)`);
+      }
+      collectSlot(slot);
+      picked[name] = slot;
+    }
+    slotOnly.push([hostKey, { name: decl.name, methods: {}, slots: picked }]);
+  }
+
+  const scannedFull = new Set<string>();
+  for (
+    let pending = Object.keys(outIfaces);
+    pending.length > 0;
+    pending = Object.keys(outIfaces).filter((key) => !scannedFull.has(key))
+  ) {
+    for (const key of pending) {
+      scannedFull.add(key);
+      const decl = outIfaces[key]!;
+      if (!isRecord(decl.slots)) continue;
+      for (const slot of Object.values(decl.slots)) {
+        collectSlot(slot);
+      }
+    }
+  }
+
+  for (const [hostKey, projected] of slotOnly) {
+    if (!Object.hasOwn(outIfaces, hostKey)) outIfaces[hostKey] = projected;
+  }
+
+  const body = { ifaces: sortKeys(outIfaces), types: sortKeys(outTypes) };
+  const hash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
+  return { hash, ...body };
+}
+
+/**
+ * Lazily slices `raw` to `roots` and `slots`, expanding on demand for `extraIfaces` and falling
+ * back to the unhashed full table when `renderDts` hits an unrenderable expression.
+ */
+export function createWorkbenchPlatformTable(
+  raw: IfaceTable,
+  roots: readonly string[],
+  slots: Readonly<Record<string, readonly string[]>> = {},
+): WorkbenchPlatformTable {
+  if (!isRecord(raw) || !isRecord(raw.ifaces) || !isRecord(raw.types)) {
+    throw new Error("Server ifaces.json is missing required ifaces or types tables");
+  }
+  const rootSet = new Set(roots);
+  const fallback = (): IfaceTable => ({ ifaces: raw.ifaces, types: raw.types });
+  const slice = (ifaces: readonly string[]): HashedIfaceTable | null => {
+    try {
+      return sliceWorkbenchTable(raw, ifaces, slots);
+    } catch (err) {
+      if (err instanceof IfaceRenderError) return null;
+      throw err;
+    }
+  };
+  let cached: HashedIfaceTable | null = null;
+  return {
+    table(extraIfaces?: readonly string[]): IfaceTable {
+      const base = (cached ??= slice(roots));
+      if (base === null) return fallback();
+      if (!extraIfaces || extraIfaces.every((key) => rootSet.has(key))) return base;
+      const present = [
+        ...new Set(
+          extraIfaces.filter((key) => !rootSet.has(key) && Object.hasOwn(raw.ifaces, key)),
+        ),
+      ];
+      if (present.length === 0) return base;
+      return slice([...roots, ...present]) ?? fallback();
+    },
+  };
+}
 
 /**
  * The default export's shape, in terms of the two rendered interfaces. The root module's
@@ -253,7 +439,7 @@ export function installHarnessTypes(
   fs.writeFileSync(path.join(staging, TYPES_FILE), `${text}\n${PACKAGE_TYPES}`);
   fs.writeFileSync(path.join(staging, TABLE_FILE), `${JSON.stringify(slice, null, 1)}\n`);
   fs.writeFileSync(
-    path.join(staging, "harness.json"),
+    path.join(staging, META_FILE),
     `${JSON.stringify({ ifaces: platform.hash ?? null, installedAt: now.toISOString() }, null, 1)}\n`,
   );
   fs.renameSync(staging, target);
@@ -271,12 +457,97 @@ export function harnessIdentity(dir: string): string | null {
   }
 }
 
+function readHarnessHash(dir: string): string | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(dir, HARNESS_DIR, META_FILE), "utf8")) as {
+      ifaces?: unknown;
+    };
+    return typeof parsed.ifaces === "string" ? parsed.ifaces : null;
+  } catch {
+    return null;
+  }
+}
+
+function verifiedCacheKey(
+  tsVersion: string,
+  dir: string,
+  platform: IfaceTable & { hash?: string },
+  written: IfaceTable,
+  normalizedWritten: IfaceTable,
+  allowedKeys: readonly string[],
+  questions: readonly IfaceQuestion[],
+): string | null {
+  if (
+    written !== normalizedWritten ||
+    questions.length === 0 ||
+    typeof platform.hash !== "string" ||
+    !isRecord(written.ifaces) ||
+    !isRecord(written.types) ||
+    readHarnessHash(dir) !== platform.hash
+  ) {
+    return null;
+  }
+  const allowed = new Set(allowedKeys);
+  if (!questions.every((q) => allowed.has(q.key))) return null;
+  const keys = [...new Set(questions.map((q) => q.key))];
+  try {
+    const ours = renderDts(platform, keys);
+    const theirs = renderDts(written, keys);
+    if (
+      ours.text !== theirs.text ||
+      !keys.every((k) => ours.names.get(k) === theirs.names.get(k))
+    ) {
+      return null;
+    }
+    const signature = questions.map((q) => [q.direction, q.key]);
+    return createHash("sha256")
+      .update(JSON.stringify([tsVersion, platform.hash, ours.text, signature]))
+      .digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs `checkIfaces`, short-circuiting `ts.createProgram` once the exact rendered declaration
+ * pair and question signature have been verified clean by `ts` in this process.
+ */
+export function checkWorkbenchIfaces(
+  ts: TypeScript,
+  dir: string,
+  platform: IfaceTable & { hash?: string },
+  written: IfaceTable,
+  normalizedWritten: IfaceTable,
+  allowedKeys: readonly string[],
+  questions: readonly IfaceQuestion[],
+): IfaceCheckResult {
+  const key = verifiedCacheKey(
+    ts.version,
+    dir,
+    platform,
+    written,
+    normalizedWritten,
+    allowedKeys,
+    questions,
+  );
+  if (key !== null && verifiedIfaceChecks.has(key)) {
+    return { problems: [], uncompared: [] };
+  }
+  const fit = checkIfaces(ts, platform, normalizedWritten, questions);
+  if (key !== null && fit.problems.length === 0 && fit.uncompared.length === 0) {
+    if (verifiedIfaceChecks.size >= MAX_VERIFIED_CACHE) verifiedIfaceChecks.clear();
+    verifiedIfaceChecks.add(key);
+  }
+  return fit;
+}
+
 /** The table the workbench was written against, or why it cannot be read. */
 export function readHarnessTable(dir: string): IfaceTable | string {
   const file = path.join(dir, HARNESS_DIR, TABLE_FILE);
   try {
     const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<IfaceTable>;
-    if (typeof parsed.ifaces !== "object" || parsed.ifaces === null) throw new Error("no ifaces");
+    if (!isRecord(parsed.ifaces)) throw new Error("no ifaces");
+    if (parsed.types !== undefined && !isRecord(parsed.types)) throw new Error("bad types");
     return { ifaces: parsed.ifaces, types: parsed.types ?? {} };
   } catch (err) {
     return `${HARNESS_DIR}/${TABLE_FILE} cannot be read (${err instanceof Error ? err.message : String(err)}) — delete ${HARNESS_DIR}/ to take this harness's types afresh`;
