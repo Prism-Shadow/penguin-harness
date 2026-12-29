@@ -34,6 +34,7 @@ import type {
   BackgroundImageRequest,
   BackgroundImageResponse,
   DraftsPatchRequest,
+  DraftsPatchResponse,
   DraftsResponse,
   ApprovalDecisionRequest,
   AuthLoginRequest,
@@ -333,7 +334,7 @@ export const getDrafts = () => apiFetch<DraftsResponse>("/api/me/drafts");
 
 /** Writes drafts by key; `null` removes one. */
 export const patchDrafts = (body: DraftsPatchRequest) =>
-  apiFetch<void>("/api/me/drafts", { method: "PATCH", body });
+  apiFetch<DraftsPatchResponse | undefined>("/api/me/drafts", { method: "PATCH", body });
 
 /** The account's background image; its id also rides on the prefs, so a browser asks only when it changed. */
 export const getBackgroundImage = () =>

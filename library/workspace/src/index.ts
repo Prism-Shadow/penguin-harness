@@ -36,9 +36,11 @@ export { archiveWorkspaceGroup } from "./workspace-archive.js";
 export type { WorkspaceArchiveDeps } from "./workspace-archive.js";
 export {
   DRAFT_KINDS,
+  DRAFT_OVER_MAX_MARKS,
   DRAFT_SESSION_ID,
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
+  draftMark,
 } from "./drafts.js";
 export type { DraftKind, DraftShortcut } from "./drafts.js";
 export {

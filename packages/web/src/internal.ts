@@ -214,8 +214,10 @@ export {
   draftUploads,
   forgetDraftUploads,
   adoptDraftUploads,
+  forgetSessionUploads,
   hasDraftUploads,
   parkDraftUploads,
+  sessionUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export { AttachmentTray } from "./lib/attachment-tray";

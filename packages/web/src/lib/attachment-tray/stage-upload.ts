@@ -3,9 +3,10 @@
  * HTTP — never the API socket, whose frames are JSON and whose one connection every other call of
  * the page shares. XMLHttpRequest rather than fetch, for the upload progress the tile draws.
  *
- * One upload runs at a time. On a slow link two at once only halve each one's share, so the
- * first image is ready later and every tile sits half done; one at a time, each finishes as soon
- * as the link allows and the rest wait their turn in order.
+ * One upload of a message runs at a time. On a slow link two at once only halve each one's share,
+ * so the first image is ready later and every tile sits half done; one at a time, each finishes as
+ * soon as the link allows and the rest wait their turn in order. Another message does not wait for
+ * them: a large file left uploading in one conversation must not hold up the one on screen.
  *
  * A connection that stops moving without failing (a phone that changed networks under a request
  * still open) is given up after UPLOAD_STALL_MS without progress, as a lost connection, which the
@@ -34,7 +35,14 @@ export class StageError extends Error {
   }
 }
 
-const limiter = new Limiter(1);
+/** All messages of the window together: some of the browser's six connections stay free. */
+const limiter = new Limiter(4);
+
+/** The uploads of one message, one at a time. */
+export function uploadQueue(): typeof stageUpload {
+  const own = new Limiter(1);
+  return (...upload) => own.run(() => stageUpload(...upload));
+}
 
 /** An upload whose bytes have not moved, nor its answer come, for this long is a lost connection. */
 export const UPLOAD_STALL_MS = 30_000;

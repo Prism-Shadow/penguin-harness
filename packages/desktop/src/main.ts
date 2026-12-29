@@ -161,6 +161,7 @@ import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
 import { resolveTrayLocale, TRAY_NAV_PATHS } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
+import { storeWhenWindowsClose } from "./closing-window.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
 import {
   besideWindow,
@@ -1543,6 +1544,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   );
 
   app.on("second-instance", () => showMainWindow());
+
+  storeWhenWindowsClose(app);
 
   // Every renderer and child process that dies says so in the log: the app window's page (which
   // the window then reloads), a browser tab's, DevTools', the GPU process, the embedded server.

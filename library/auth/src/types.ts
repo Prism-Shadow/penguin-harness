@@ -44,6 +44,17 @@ export interface DraftsResponse {
  */
 export interface DraftsPatchRequest {
   drafts: Record<string, unknown>;
+  /**
+   * By key, the marks (draftMark) of the words a draft may be written over. While the account holds
+   * other words under that key, from another device, they stay and this draft is not written.
+   */
+  over?: Record<string, string[]>;
+}
+
+/** PATCH /api/me/drafts's answer. */
+export interface DraftsPatchResponse {
+  /** The keys that kept the words the account holds (see {@link DraftsPatchRequest.over}). */
+  kept: string[];
 }
 
 /** GET /api/me/background-image. */

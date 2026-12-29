@@ -5599,6 +5599,8 @@ export const zh = {
     /** `/agent` handoff: command description, picker title, search box, no-match hint, and the staged target's description and remove button. */
     switchAgent: "交给其他 Agent，发送时开启新会话",
     switchAgentTitle: "选择 Agent",
+    /** In the row of /agent or /model, in place of what it does, when its list could not be read. */
+    commandListFailed: "列表读取失败，选择这一项重试",
     agentSearchPlaceholder: "搜索 Agent：id / 名称",
     agentsNoMatch: "没有匹配的 Agent",
     handoffTargetTitle: (agent: string) => `发送后交接给 ${agent}`,
@@ -5970,6 +5972,8 @@ export const zh = {
     newChatAgentWaiting: "正在读取 Agent 列表，读到后自动发送。",
     /** Composer's top band once they could not be read; with a Retry button. */
     newChatDefaultsFailed: "无法读取 Project 的新对话默认值，读到之前不会发送消息。",
+    /** The same two bands for the lists of Agents and models, which a first message needs as well. */
+    newChatListsFailed: "无法读取 Agent 或模型，读到之前不会发送消息。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
     /** Toast: the page was left while such a message waited, so it was not sent. */
@@ -5983,6 +5987,7 @@ export const zh = {
     attachmentHeic:
       "此浏览器无法读取 HEIC 照片。请把相机格式设为 JPEG（兼容性优先），或将照片以 JPEG 分享后再添加。",
     attachmentUploadFailed: "上传失败，点击重试",
+    attachmentLost: "文件已不在，请重新添加",
     attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
     retryUpload: "重试上传",
     goalMode: "目标模式",

@@ -71,17 +71,19 @@ export const STAT_PATHS_PER_REQUEST = 100;
 
 /**
  * Asks until there is an answer: again 1 s after a failure, then 2 s, at most 30 s apart. Null once
- * `ended` says that nobody waits for it any more.
+ * `ended` says that nobody waits for it any more. `failed` hears of every failure meanwhile.
  */
 export async function readUntilAnswered<T>(
   read: () => Promise<T>,
   ended: () => boolean,
+  failed: () => void,
 ): Promise<T | null> {
   for (let wait = 1_000; !ended(); wait = Math.min(wait * 2, 30_000)) {
     try {
       const answer = await read();
       return ended() ? null : answer;
     } catch {
+      if (!ended()) failed();
       await new Promise((resolve) => window.setTimeout(resolve, wait));
     }
   }

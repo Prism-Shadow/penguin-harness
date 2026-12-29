@@ -9,7 +9,8 @@
  * theme and language, and every composer mounts with the account's draft. Signing out sends what
  * is still pending first, then stops carrying edits.
  */
-import { clearDraftUploads } from "../lib/draft-uploads";
+import { clearDraftUploads, discardDraftUploads } from "../lib/draft-uploads";
+import { sweepKeptFiles } from "../lib/attachment-tray/kept-files";
 import { clearDownloads } from "../lib/downloads";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
@@ -128,6 +129,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return () => setUnauthorizedHandler(null);
   }, []);
+  // The files of unsent messages, within their limits on age and size.
+  useEffect(sweepKeptFiles, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -213,7 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_FLUSH_MS)),
     ]);
     stopAccountSync();
-    clearDraftUploads();
+    discardDraftUploads();
     // The download list names files: nothing of it stays for the next person in this browser.
     clearDownloads();
     try {

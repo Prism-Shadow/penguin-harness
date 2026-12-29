@@ -22,6 +22,7 @@ import { handoffFailure } from "../request-notice";
 import { MachineCover } from "../machine-cover";
 import { offlineCover } from "../offline-session-history";
 import { FolderGoneLine } from "./folder-gone-line";
+import { ownSend } from "../own-send";
 
 export function createMainChatView(
   scope: ReturnType<typeof useChatController> & {
@@ -37,6 +38,8 @@ export function createMainChatView(
     costHoldRef,
     modeSaving,
     models,
+    modelsRead,
+    agentsRead,
     usageBuckets,
     selected,
     pageAgentId,
@@ -45,6 +48,7 @@ export function createMainChatView(
     sessionDraft,
     folder,
     onMoveFolder,
+    draftUploads,
     onDraftTextChange,
     onDraftHandoffChange,
     onDraftPendingModelChange,
@@ -68,6 +72,7 @@ export function createMainChatView(
     onInterruptFollowUp,
     onInterruptSteering,
     composerRef,
+    streamScrollRef,
     onRecallSteering,
     returned,
     onRecallFollowUp,
@@ -145,8 +150,9 @@ export function createMainChatView(
     <ChatInput
       controlRef={composerRef}
       status={stream.taskState}
-      onSend={onSend}
-      onSteer={onSteer}
+      // Each send takes a reader who scrolled up to their message (own-send.ts).
+      onSend={ownSend(streamScrollRef, onSend)}
+      onSteer={ownSend(streamScrollRef, onSteer)}
       // Steering not delivered yet: the queued tray above the input, fed by the stream
       // controller so a row leaves in the same update that adds its delivered bubble.
       pendingSteering={stream.pendingSteering}
@@ -154,8 +160,8 @@ export function createMainChatView(
       returnedSteering={stream.returnedSteering}
       returned={returned}
       onRecallSteering={onRecallSteering}
-      onQueueFollowUp={onQueueFollowUp}
-      onInterruptSend={onInterruptSend}
+      onQueueFollowUp={ownSend(streamScrollRef, onQueueFollowUp)}
+      onInterruptSend={ownSend(streamScrollRef, onInterruptSend)}
       onInterruptFollowUp={onInterruptFollowUp}
       queuedFollowUps={stream.queuedFollowUps}
       pendingFollowUps={stream.pendingFollowUps}
@@ -164,6 +170,7 @@ export function createMainChatView(
       onCompact={onCompact}
       modelRef={activeModelRef}
       {...(models !== null ? { models: models.models } : {})}
+      modelsRead={modelsRead}
       {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
       onSwitchModel={onSwitchModel}
       onPickSessionModel={onPickSessionModel}
@@ -200,6 +207,7 @@ export function createMainChatView(
       modeSaving={modeSaving}
       autoFocus
       agents={agents}
+      agentsRead={agentsRead}
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}
       skills={agentSkills}
@@ -213,6 +221,7 @@ export function createMainChatView(
       onHandoff={onHandoff}
       box={draftBox}
       initialText={sessionDraft.text ?? ""}
+      {...(draftUploads ? { draftUploads } : {})}
       onTextChange={onDraftTextChange}
       {...(folder.trouble !== null
         ? {

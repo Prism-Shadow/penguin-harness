@@ -5330,6 +5330,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     slashHint: "Type / for commands",
     switchAgent: "Hand off to another agent — opens a new session on send",
     switchAgentTitle: "Choose agent",
+    commandListFailed: "Couldn't load the list. Choose to retry",
     agentSearchPlaceholder: "Search agents: id / name",
     agentsNoMatch: "No matching agents",
     handoffTargetTitle: (agent: string) => `Sending hands this conversation to ${agent}`,
@@ -5646,6 +5647,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     newChatAgentWaiting: "Reading the list of Agents. The message goes out right after.",
     newChatDefaultsFailed:
       "The Project's new chat defaults could not be read. No message is sent until they are.",
+    newChatListsFailed:
+      "The Agents or models could not be read. No message is sent until they are.",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
     /** Toast: the page was left while such a message waited, so it was not sent. */
@@ -5659,6 +5662,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     attachmentHeic:
       "This browser can't read HEIC photos. Set the camera to save JPEG (Most Compatible), or share the photo as a JPEG.",
     attachmentUploadFailed: "Upload failed; click to retry",
+    attachmentLost: "Gone; attach it again",
     attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
     retryUpload: "Retry upload",
     goalMode: "Goal mode",

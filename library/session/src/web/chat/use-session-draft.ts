@@ -8,10 +8,11 @@
  * session's model.
  *
  * Write strategy matches the draft page: text is debounced and merge-written (an unflushed
- * edit gets one extra flush before switching sessions/unmounting); the switch chips and the
- * skill selection write immediately; **clearing content deletes the key** (leaving an empty
- * shell per session would bloat localStorage); discard on a successful send cancels the
- * pending timer first, otherwise it would write the just-cleared draft back.
+ * edit gets one extra flush before switching sessions/unmounting, and when the page may be gone
+ * in a moment: `onPageLeave`); the switch chips and the skill selection write immediately;
+ * **clearing content deletes the key** (leaving an empty shell per session would bloat
+ * localStorage); discard on a successful send cancels the pending timer first, otherwise it
+ * would write the just-cleared draft back.
  *
  * A message the server hands back is written with the text at once and named (`takeBack`) until the
  * server has let go of it: one that is offered again after a reload is not put in a second time. Once
@@ -27,6 +28,7 @@ import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { useAuth } from "@prismshadow/penguin-web/internal";
 import { clearDraft, loadDraft, saveDraft, sessionDraftKey, type DraftCache } from "./draft-cache";
 import { sentWords, type ComposerBox } from "./on-its-way";
+import { onPageLeave } from "./on-page-leave";
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -129,6 +131,15 @@ export function useSessionDraft(sessionId: string | null): {
       }
     };
   }, [key, initial, persistNow]);
+
+  // The window closes within the debounce: what was typed last is written now.
+  useEffect(
+    () =>
+      onPageLeave(() => {
+        if (timer.current !== null) persistNow();
+      }),
+    [persistNow],
+  );
 
   const onTextChange = useCallback(
     (text: string) => {
