@@ -109,13 +109,14 @@ describe("local API token", () => {
     expect(body.sessionVia).toBe("token");
   });
 
-  it("a wrong Bearer is 401 — even alongside a valid cookie (no silent fallback)", async () => {
+  it("a wrong or empty Bearer is 401 even alongside a valid cookie", async () => {
     expect((await bearer("not-the-token")).status).toBe(401);
     const { cookie } = await loginAdmin(t.app);
-    const res = await t.app.request("/api/me", {
-      headers: { authorization: "Bearer not-the-token", cookie },
-    });
-    expect(res.status).toBe(401);
+    for (const authorization of ["Bearer not-the-token", "Bearer"]) {
+      const res = await t.app.request("/api/me", { headers: { authorization, cookie } });
+      expect(res.status).toBe(401);
+      expect(res.headers.get("set-cookie")).toBeNull();
+    }
     // Without the header the same cookie works (the cookie path is untouched).
     const cookieOnly = await t.app.request("/api/me", { headers: { cookie } });
     expect(cookieOnly.status).toBe(200);

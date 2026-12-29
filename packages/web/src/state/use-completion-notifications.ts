@@ -1,12 +1,11 @@
 /**
- * Task-completion notifications, renderer-side only (standard Web Notification API — no
- * preload, no private IPC: the desktop window stays a plain browser environment).
+ * Task-completion notifications: which conversations have finished, and whether to say so.
  *
- * Watches the tracked Session list for active→idle transitions (lib/completion-notify)
- * and, when the window is hidden or unfocused, shows a system notification with the
- * Session's title; clicking focuses the window and opens that Session. Only the sidebar's own
- * conversations notify (observedSessions): an archived Session — one a program opened and
- * nobody kept, or one the user filed away — a subagent and an organization's Session never do.
+ * Watches the tracked Session list for active→idle transitions (lib/completion-notify) and
+ * announces each (lib/completion-notice) with the Session's title; the notification's click opens
+ * that Session. Only the sidebar's own conversations notify (observedSessions): an archived
+ * Session — one a program opened and nobody kept, or one the user filed away — a subagent and an
+ * organization's Session never do.
  *
  * Two gates, both from lib/notification-pref: the user turned the preference on, and the
  * platform grants permission at this moment. The permission is checked every time rather
@@ -17,8 +16,8 @@
  */
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
-import { PENGUIN_LOGO_URL } from "../lib/brand-logo";
 import { S } from "../lib/strings";
+import { announceFinished, onNoticeOpened } from "../lib/completion-notice";
 import { createCompletionTracker, observedSessions } from "../lib/completion-notify";
 import {
   notificationPermission,
@@ -35,11 +34,15 @@ export function useCompletionNotifications(): void {
   const navigate = useNavigate();
 
   const trackerRef = useRef(createCompletionTracker());
-  // Click handlers fire long after the effect ran: read the latest helpers via refs.
-  const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
-  const setCurrentAgentIdRef = useRef(setCurrentAgentId);
-  setCurrentAgentIdRef.current = setCurrentAgentId;
+  // A click comes long after the effect ran, so it goes through a ref to the latest.
+  const openRef = useRef<(sessionId: string) => void>(() => undefined);
+  openRef.current = (sessionId) => {
+    // Mirrors the sidebar's openSession: the current agent follows the Session.
+    const agentId = sessions.find((s) => s.sessionId === sessionId)?.agentId;
+    if (agentId !== undefined) setCurrentAgentId(agentId);
+    navigate(`/chat/${sessionId}`);
+  };
+  useEffect(() => onNoticeOpened((sessionId) => openRef.current(sessionId)), []);
 
   // The settings switch writes the preference; this follows it without a reload.
   useSyncExternalStore(subscribeNotificationsEnabled, notificationsEnabledVersion);
@@ -52,30 +55,14 @@ export function useCompletionNotifications(): void {
     const completed = trackerRef.current.observe(observedSessions(sessions));
     if (!enabled) return;
     if (completed.length === 0) return;
-    if (!document.hidden && document.hasFocus()) return;
     if (notificationPermission() !== "granted") return;
     for (const sessionId of completed) {
-      const session = sessions.find((s) => s.sessionId === sessionId);
-      const title = session?.title ?? S.chat.defaultSessionTitle;
-      const agentId = session?.agentId ?? null;
-      try {
-        const notification = new Notification(S.notify.taskCompleteTitle, {
-          body: S.notify.taskCompleteBody(title),
-          // One notification per Session: a newer completion replaces the stale one.
-          tag: `penguin-task-${sessionId}`,
-          icon: PENGUIN_LOGO_URL,
-        });
-        notification.onclick = () => {
-          notification.close();
-          window.focus();
-          // Mirrors the sidebar's openSession: the current agent follows the Session.
-          if (agentId !== null) setCurrentAgentIdRef.current(agentId);
-          navigateRef.current(`/chat/${sessionId}`);
-        };
-      } catch {
-        // Notification construction is best-effort; a platform refusing it must not
-        // break the app.
-      }
+      const title =
+        sessions.find((s) => s.sessionId === sessionId)?.title ?? S.chat.defaultSessionTitle;
+      announceFinished(
+        { sessionId, title: S.notify.taskCompleteTitle, body: S.notify.taskCompleteBody(title) },
+        () => openRef.current(sessionId),
+      );
     }
   }, [enabled, sessions]);
 }

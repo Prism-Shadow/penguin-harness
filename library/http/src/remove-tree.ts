@@ -18,15 +18,9 @@
 import fs from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
+import type { SkippedCode, SkippedPath } from "./types.js";
 
-/** The refusals a removal collects instead of throwing. */
-export type SkippedCode = "EACCES" | "EPERM" | "EBUSY";
-
-/** An entry a removal could not remove: its absolute path, and why, as the OS coded it. */
-export interface SkippedPath {
-  path: string;
-  code: SkippedCode;
-}
+export type { SkippedCode, SkippedPath };
 
 const SKIPPABLE: ReadonlySet<string> = new Set<SkippedCode>(["EACCES", "EPERM", "EBUSY"]);
 

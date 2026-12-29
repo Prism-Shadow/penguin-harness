@@ -193,7 +193,7 @@ describe("session-manager", () => {
         },
       },
       ...(errors ? { errors } : {}),
-      ...(now ? { now } : {}),
+      ...(now ? { clock: { now } } : {}),
       log: () => {},
     });
 
