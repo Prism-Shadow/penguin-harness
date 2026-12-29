@@ -10,6 +10,7 @@
  * selected differs. What the terminal SCREEN uses is a separate concern — the sixteen ANSI
  * colours live in terminal-view.tsx.
  */
+import type { CSSProperties } from "react";
 import { useTheme } from "@prismshadow/penguin-web/internal";
 
 export interface TerminalChrome {
@@ -83,6 +84,40 @@ const LIGHT: TerminalChrome = {
   keyCap: "border-gray-300 bg-gray-50 text-gray-700 active:bg-gray-200",
   keyCapArmed: "border-amber-600 bg-amber-100 text-amber-700",
 };
+
+/** The kit's light values (its tokens.css `:root`) for the tokens the chrome reads. */
+// ui-allow fixed-color: the light values themselves, for a light terminal inside a dark app
+const LIGHT_TOKENS = {
+  colorScheme: "light",
+  "--background": "oklch(1 0 0)",
+  "--foreground": "oklch(0.145 0 0)",
+  "--card": "oklch(1 0 0)",
+  "--card-foreground": "oklch(0.145 0 0)",
+  "--primary": "oklch(0.205 0 0)",
+  "--primary-foreground": "oklch(0.985 0 0)",
+  "--secondary": "oklch(0.97 0 0)",
+  "--secondary-foreground": "oklch(0.205 0 0)",
+  "--muted": "oklch(0.97 0 0)",
+  "--muted-foreground": "oklch(0.54 0 0)",
+  "--accent": "oklch(0 0 0 / 0.04)",
+  "--accent-foreground": "oklch(0.205 0 0)",
+  "--border": "oklch(0.922 0 0)",
+  "--input": "oklch(0.922 0 0)",
+  "--input-fill": "oklch(0.922 0 0)",
+  "--ring": "oklch(0.6 0.14 248)",
+  "--destructive": "oklch(0.53 0.205 25)",
+  "--success": "oklch(0.52 0.12 162)",
+  "--warning": "oklch(0.66 0.16 52)",
+} as CSSProperties;
+
+/** The chrome of a terminal that paints `terminalDark`, in an app that paints `dark`. */
+export function terminalChrome(
+  dark: boolean,
+  terminalDark: boolean,
+): { root: { className: string; style: CSSProperties | undefined } } {
+  if (terminalDark) return { root: { className: dark ? "" : "dark", style: undefined } };
+  return { root: { className: "", style: dark ? LIGHT_TOKENS : undefined } };
+}
 
 export function useTerminalChrome(): TerminalChrome {
   return useTheme().terminalDark ? DARK : LIGHT;

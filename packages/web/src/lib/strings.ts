@@ -1218,7 +1218,7 @@ export const zh = {
     },
     background: {
       title: "背景图片",
-      info: "图片会保存在你的账号里，换一个浏览器或在桌面应用登录也能看到。支持 PNG、JPEG、WebP 图片，不超过 20 MB。透明度越高，图片越淡。",
+      info: "保存在你的账户里，换一个浏览器或在桌面应用登录也能看到。",
       /** What a picture may be: read while choosing, so it stays under the label. */
       formats: "PNG、JPEG 或 WebP，不超过 20 MB。",
       choose: "选择图片",
@@ -1353,7 +1353,7 @@ export const zh = {
         foundation: "白领的取值只为它兜底，不用白领的钩子配方。",
       },
       newerApi: "需要更新的版本",
-      newerApiHint: "这个主题包是为更新版本的应用写的，升级之后才能选用。",
+      newerApiHint: "这个主题包是为较新版本的应用写的，更新应用之后才能选用。",
       export: "导出",
       exportLabel: (name: string) => `导出主题包「${name}」`,
       remove: "移除",
@@ -1369,11 +1369,11 @@ export const zh = {
       replaced: (name: string) => `已替换「${name}」。`,
       replaceTitle: (name: string) => `替换已安装的「${name}」？`,
       replaceBody: (name: string) =>
-        `替换已安装的「${name}」？服务器上已有同 id 的这个主题包，替换后，选用它的账号都会换上这次导入的版本。`,
+        `替换已安装的「${name}」？服务端上已有同 id 的这个主题包，替换后，选用它的账户都会换上这次导入的版本。`,
       replace: "替换",
       removeTitle: (name: string) => `移除主题包「${name}」？`,
       removeBody: (name: string) =>
-        `移除主题包「${name}」？选用它的账号会改用白领；之后再导入同一 id 的主题包，它们会自动换回。`,
+        `移除主题包「${name}」？选用它的账户会改用白领；之后再导入同一 id 的主题包，它们会自动换回。`,
       removed: (name: string) => `已移除「${name}」。`,
     },
     colorMode: "明暗",
@@ -1382,8 +1382,8 @@ export const zh = {
     themeDark: "深色",
     followSystem: "跟随系统",
     terminalTheme: "终端主题",
-    terminalThemeInfo: "终端面板的配色，默认跟随应用主题。",
-    followAppTheme: "跟随主题",
+    terminalThemeInfo: "与应用的明暗分开设置。",
+    followAppTheme: "随应用",
     langZh: "中文",
     langEn: "English",
     fontSize: "字号",
@@ -1391,8 +1391,8 @@ export const zh = {
     textSizeNames: { xs: "特小", s: "小", m: "中", l: "大", xl: "特大" },
     fonts: "字体",
     fontsInfo: "英文与中文各自的字体，默认随主题；代码与等宽文字始终使用主题的等宽字体。",
-    fontLatin: "英文",
-    fontCjk: "中文",
+    fontLatin: "英文字体",
+    fontCjk: "中文字体",
     fontMono: "代码字体",
     fontMonoInfo: "等宽时，终端也用它。",
     /** A font of the reader's own: the last picture of each font row, and the dialog it opens. */
@@ -1449,8 +1449,7 @@ export const zh = {
     fontFollowTheme: "随主题",
     fontSystem: "系统字体",
     accent: "强调色",
-    accentInfo:
-      "界面强调色。每个主题有自己的一组强调色，换主题后不在新主题里的颜色会暂时按「随主题」显示。",
+    accentInfo: "用在按钮、开关、菜单高亮和文字选区。",
     launcher: "快捷方式悬浮球",
     launcherInfo: "对话右缘的圆形按钮，提供各面板和终端的快捷入口。",
     toolAliases: "工具短名",
@@ -1475,7 +1474,7 @@ export const zh = {
     /** Desktop shell only: the system-tray icon. Absent in a browser. */
     trayIcon: "托盘图标",
     trayIconInfo:
-      "桌面应用运行期间在系统托盘（Windows 通知区、macOS 菜单栏、Linux 托盘）常驻一个图标，点击即可回到窗口，右键可开新会话或退出。默认开启；关掉后图标立即消失，无需重启，此时关闭窗口不再收进托盘：macOS 应用留在 Dock，Windows 与 Linux 关窗即退出。",
+      "关闭后，关窗不再收进托盘：macOS 上应用留在 Dock，Windows 和 Linux 上关窗即退出。",
     currencyInfo: "跟随语言时，中文界面显示人民币，英文界面显示美元。金额始终以美元存储。",
     currencyFollowLanguageShort: "跟随语言",
     currencyFollowLanguage: "跟随语言",

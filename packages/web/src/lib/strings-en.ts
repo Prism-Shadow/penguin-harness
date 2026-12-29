@@ -1086,7 +1086,7 @@ export const en: Strings = {
     },
     background: {
       title: "Background",
-      info: "Saved to your account, so you also see it when you sign in on another browser or in the desktop app. PNG, JPEG or WebP images up to 20 MB. The higher the transparency, the fainter the image.",
+      info: "Saved to your account, so you also see it on another browser and in the desktop app.",
       formats: "PNG, JPEG or WebP, up to 20 MB.",
       choose: "Choose image",
       replace: "Replace image",
@@ -1245,8 +1245,8 @@ export const en: Strings = {
     themeDark: "Dark",
     followSystem: "System",
     terminalTheme: "Terminal theme",
-    terminalThemeInfo: "Colors of the terminal panel; follows the app theme by default.",
-    followAppTheme: "App",
+    terminalThemeInfo: "Set apart from the app's light or dark.",
+    followAppTheme: "Same as app",
     langZh: "中文",
     langEn: "English",
     fontSize: "Font size",
@@ -1255,8 +1255,8 @@ export const en: Strings = {
     fonts: "Fonts",
     fontsInfo:
       "The face for Latin text and the face for CJK text, each following the theme by default. Code and other monospaced text always keep the theme's monospaced face.",
-    fontLatin: "Latin",
-    fontCjk: "CJK",
+    fontLatin: "Latin font",
+    fontCjk: "Chinese font",
     fontMono: "Code font",
     fontMonoInfo: "If it is monospaced, the terminal uses it too.",
     ownFont: {
@@ -1321,8 +1321,7 @@ export const en: Strings = {
     fontFollowTheme: "Theme's own",
     fontSystem: "System font",
     accent: "Accent",
-    accentInfo:
-      "Interface accent color. Each theme offers its own set; after a theme change, a color the new theme does not offer shows as the theme's own until you return.",
+    accentInfo: "Used on buttons, switches, menu highlights and selected text.",
     launcher: "Shortcuts launcher",
     launcherInfo:
       "The round button on the conversation’s right edge with shortcuts to the panels and the terminal.",
@@ -1347,7 +1346,7 @@ export const en: Strings = {
       "Shows a system notification when a Task finishes while the window is hidden or unfocused; clicking it opens that Session. Turning this on asks the system for permission on the spot and shows a confirmation notification — the system asks once, never again after a refusal, and the only way back is its own notification settings.",
     trayIcon: "Tray icon",
     trayIconInfo:
-      "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
+      "Turned off, closing the window no longer hides the app: it stays in the Dock on macOS and quits on Windows and Linux.",
     currencyInfo:
       "Follow language shows USD in English and CNY in Chinese. Amounts are stored in USD.",
     currencyFollowLanguageShort: "Auto",
