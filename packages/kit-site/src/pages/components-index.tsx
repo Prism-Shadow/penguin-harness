@@ -17,8 +17,8 @@ export function ComponentsIndex() {
       <h1 className="font-heading text-3xl font-semibold tracking-tight">{t.nav.components}</h1>
       <p className="text-muted-foreground mt-2 text-base">
         {lang === "zh"
-          ? `共 ${components.length} 个组件，API 与 shadcn/ui 的 Base UI 版本一致。`
-          : `${components.length} components, with the API of shadcn/ui on Base UI.`}
+          ? `共 ${components.length} 个组件。shadcn/ui 也有的，API 与它的 Base UI 版本相同。`
+          : `${components.length} components. Where shadcn/ui has one too, the API is the same as its Base UI version.`}
       </p>
       {groups.map((g) => (
         <section key={g.id} aria-labelledby={`group-${g.id}`} className="mt-10">
@@ -36,7 +36,7 @@ export function ComponentsIndex() {
                   {c.description ? (
                     <span
                       lang={lang === "zh" && !c.descriptionZh ? "en" : undefined}
-                      className="text-muted-foreground line-clamp-2 text-sm text-pretty"
+                      className="text-muted-foreground text-sm text-pretty"
                     >
                       {lang === "zh" ? (c.descriptionZh ?? c.description) : c.description}
                     </span>

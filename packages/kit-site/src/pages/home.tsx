@@ -11,7 +11,7 @@ import { components } from "../site/registry"
 const copy = {
   en: {
     title: ["The interface kit", "for agent tools"],
-    lead: `PenguinHarness draws its own app with it: chats, tool calls, approvals, diffs, settings. ${components.length} React components with the shadcn/ui API, in English and Chinese.`,
+    lead: `PenguinHarness draws its own app with it: chats, tool calls, approvals, diffs, settings. ${components.length} React components in English and Chinese, with the same API wherever shadcn/ui has the component too.`,
     start: "Get started",
     browse: "Browse components",
     tell: "Tell your coding agent",
@@ -25,7 +25,7 @@ const copy = {
   },
   zh: {
     title: ["Agent 工具的", "界面组件库"],
-    lead: `PenguinHarness 用它画自己的应用：对话、工具调用、审批、Diff、设置。${components.length} 个 React 组件，API 与 shadcn/ui 一致，中英文都支持。`,
+    lead: `PenguinHarness 用它画自己的应用：对话、工具调用、审批、Diff、设置。${components.length} 个 React 组件，中英文都支持；shadcn/ui 也有的组件，API 与它相同。`,
     start: "开始使用",
     browse: "浏览组件",
     tell: "对你的编程 Agent 说",
