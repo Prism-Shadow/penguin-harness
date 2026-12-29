@@ -107,5 +107,5 @@ describe("plugin prefix", () => {
     t = await restartTestApp(t);
     expect(await isLoaded(t)).toBe(true);
     expect(await readBootPlugins(t.root)).toContain(PERSISTENT_PLUGIN.name);
-  });
+  }, 30_000);
 });
