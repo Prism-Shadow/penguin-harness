@@ -58,4 +58,6 @@
 @source "../../../../library/setting/src/web/settings-kit.tsx";
 @source "../../../../library/setting/src/web/paged-dialog.tsx";
 @source "../features/semantic-id";
+@source "../components/ui/{row-menu,thing-menu}.tsx";
 @source "../../../../library/sandbox/src/web";
+@source "../../../../library/auth/src/web";

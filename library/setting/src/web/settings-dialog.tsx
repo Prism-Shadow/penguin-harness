@@ -316,7 +316,11 @@ export function SettingsDialog({
             onCloseDialog={() => guardLeave(onClose, SETTINGS_SCOPE)}
           />
         )}
-        {current === "users" && <AdminUsersSection />}
+        {current === "users" && (
+          <div className="style-penguin">
+            <AdminUsersSection />
+          </div>
+        )}
         {ContributedBody !== undefined && (
           <ContributedBody openPage={(key) => goTo(key as SettingsSectionKey)} />
         )}

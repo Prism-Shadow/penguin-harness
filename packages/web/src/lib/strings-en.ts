@@ -634,6 +634,12 @@ export const en: Strings = {
     loadFailed: "Failed to load traces",
   },
 
+  settingsPage: {
+    hints: {
+      createUser: "You set their initial password; they can change it once signed in.",
+    },
+  },
+
   settings: {
     language: "Language",
     languageInfo: "Interface language; can follow the browser.",
@@ -1903,12 +1909,17 @@ export const en: Strings = {
   },
 
   admin: {
+    /** The phone-width row menu holding Reset password and Delete. */
+    rowActions: (userId: string): string => `Actions for ${userId}`,
     users: "Users",
     roleAdmin: "Admin",
     roleUser: "User",
     createUser: "Add user",
     initialPassword: "Initial password",
-    initialPasswordFlag: "initial password",
+    /** Under an empty field of Add user or Reset password, after the footer verb. */
+    usernameRequired: "Enter a username, such as alice.",
+    passwordRequired: "Set a password.",
+    initialPasswordFlag: "Initial password",
     defaultProjectNote: (id: string): string => `A default Project will be created: ${id}`,
     resetPassword: "Reset password",
     resetPasswordTitle: (u: string): string => `Reset password for ${u}`,

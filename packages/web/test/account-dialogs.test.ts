@@ -10,8 +10,8 @@
  *   "discard" closes it. An untouched dialog closes at once.
  * - A refused password is named under its field and offers no report; a save the server could
  *   not complete is named there too, with 「[报告问题]」 after it, which opens its report.
- * - Add user waits for an id that keeps the naming rule and a password; a broken id is named
- *   under its box as it is typed.
+ * - Add user's Create is always pressable: pressed empty it names the username and the password
+ *   and sends nothing; a broken id is named under its box on Create.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -24,6 +24,7 @@ import { AdminUsersSection } from "@prismshadow/penguin-library-auth/web/admin-u
 import { AuthProvider } from "../src/state/auth";
 import { ADMIN_ME, adminSettingsServer } from "./helpers/admin-settings";
 import { apiError, json, stubFetch } from "./helpers/fetch";
+import "./helpers/kit-beside";
 import {
   button,
   click,
@@ -35,6 +36,11 @@ import {
   unmountAll,
   waitFor,
 } from "./helpers/dom";
+
+/** The server behind the open form: its requests say whether anything was sent. */
+let server: ReturnType<typeof adminSettingsServer>;
+/** The writes the page has sent so far. */
+const writes = () => server.fetch.requests.filter((r) => r.method !== "GET");
 
 async function openChangePassword() {
   adminSettingsServer();
@@ -120,6 +126,44 @@ describe("changing one's password", () => {
   });
 });
 
+describe("the users list", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  it("gives every account a row with its role and a menu of what can be done to it", async () => {
+    stubFetch((request) => {
+      if (request.path === "/api/me") return json(ADMIN_ME);
+      if (request.path === "/api/admin/users") {
+        return json({
+          users: [
+            { userId: "admin", isAdmin: true, createdAt: "2026-08-17T06:06:00Z" },
+            { userId: "alice", isAdmin: false, createdAt: "2026-11-15T06:06:00Z" },
+          ],
+        });
+      }
+      return apiError(404, "not_found");
+    });
+    await mount(h(AuthProvider, null, h(AdminUsersSection), h(UnsavedPrompt)));
+    await waitFor(() => hasButton(en.admin.rowActions("alice")));
+    expect(hasButton(en.admin.rowActions("admin"))).toBe(true);
+    expect(document.body.textContent).toContain(en.admin.roleAdmin);
+    expect(document.body.textContent).toContain(en.admin.roleUser);
+    expect(hasButton(en.admin.createUser)).toBe(true);
+  });
+});
+
+/** The open dialog's button named `name` (the page's own add row has a "Create" too). */
+function dialogButton(name: string): HTMLButtonElement {
+  const found = [...dialogs()[0]!.querySelectorAll("button")].find(
+    (b) => b.textContent?.trim() === name,
+  );
+  if (found === undefined) throw new Error(`no dialog button named ${JSON.stringify(name)}`);
+  return found;
+}
+
 describe("adding a user", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -127,17 +171,31 @@ describe("adding a user", () => {
     await unmountAll();
   });
 
-  it("waits for an id that keeps the naming rule and a password, naming a broken id", async () => {
-    adminSettingsServer();
+  it("checks on Create: an empty form names the username and password, and nothing is sent", async () => {
+    server = adminSettingsServer();
     await mount(h(AuthProvider, null, h(AdminUsersSection), h(UnsavedPrompt)));
     await waitFor(() => document.body.textContent?.includes("Add user") === true);
     await click(button("Add user"));
     expect(dialogs()).toHaveLength(1);
+    expect(dialogButton("Create").disabled).toBe(false);
+    await click(dialogButton("Create"));
+    expect(dialogs()[0]!.textContent).toContain(en.admin.usernameRequired);
+    expect(dialogs()[0]!.textContent).toContain(en.admin.passwordRequired);
+    expect(writes()).toEqual([]);
+    expect(dialogs()).toHaveLength(1);
+  });
+
+  it("names a broken id on Create, not as it is typed", async () => {
+    adminSettingsServer();
+    await mount(h(AuthProvider, null, h(AdminUsersSection), h(UnsavedPrompt)));
+    await waitFor(() => document.body.textContent?.includes("Add user") === true);
+    await click(button("Add user"));
     await type(field("Username"), "Bad Name");
     await type(field("Initial password"), "s3cret-Pass");
-    expect(button("Create").disabled).toBe(true);
+    expect(field("Username").getAttribute("aria-invalid")).toBeNull();
+    await click(dialogButton("Create"));
     expect(field("Username").getAttribute("aria-invalid")).toBe("true");
     await type(field("Username"), "alice");
-    expect(button("Create").disabled).toBe(false);
+    expect(field("Username").getAttribute("aria-invalid")).toBeNull();
   });
 });

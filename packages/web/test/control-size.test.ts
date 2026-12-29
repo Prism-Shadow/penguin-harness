@@ -210,7 +210,6 @@ const DIALOG_BODY_MODULES = new Set([
   "library/setting/src/web/theme-packs-section.tsx",
   "library/setting/src/web/trace-import-row.tsx",
   "library/setting/src/web/uploads-section.tsx",
-  "library/auth/src/web/admin-users-page.tsx",
 ]);
 
 /**
