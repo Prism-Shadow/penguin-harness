@@ -7,9 +7,11 @@
  *   meanwhile stays, unsaved.
  * - A new Project needs a good id, and its form asks before it is dropped.
  * - Deleting the Project and removing a member ask first.
+ * - Save on Defaults keeps every field that wasn't touched.
  */
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
+import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import {
   button,
@@ -138,4 +140,45 @@ it("asks before it deletes the Project or removes a member", async () => {
   await click(inQuestion(en.common.delete));
   await waitFor(() => onClose.mock.calls.length === 1);
   expect(deletes()[1]!.path).toBe("/api/projects/p1");
+});
+
+it("writes a new default model, and nothing beside it", async () => {
+  const model = (modelId: string): ModelInfo => ({
+    provider: "custom",
+    modelId,
+    credential: { apiKeyMasked: "***" },
+    isDefault: false,
+    effective: { apiKeySource: "model", baseUrlSource: "none", clientTypeSource: "none" },
+    thinking: { derived: [], levels: [], appliesAs: {} },
+  });
+  const server = projectSettingsServer();
+  server.models.push(model("first"), model("second"));
+  await openProjectSettings("defaults");
+  await waitFor(() => shows("first"));
+  await click([...document.querySelectorAll("button")].find((b) => b.textContent === "first")!);
+  const second = [...document.querySelectorAll('[role="option"] button')].find((o) =>
+    o.textContent!.includes("second"),
+  );
+  await click(second!);
+  await save();
+  const puts = () => server.fetch.requests.filter((r) => r.method === "PUT");
+  await waitFor(() => puts().length > 0);
+  expect(puts().map(({ path, body }) => [path, body])).toEqual([
+    ["/api/projects/p1/models/default", { provider: "custom", modelId: "second" }],
+  ]);
+});
+
+it("keeps every stored default that wasn't touched", async () => {
+  const kept = { agentId: "helper", workspace: "/work/lab", thinkingLevel: "medium" } as const;
+  const chatDefaults = {
+    ...kept,
+    approvalMode: "always-ask",
+    approvalModeUnread: 'approval_mode = "alway-ask"',
+  } as const;
+  const server = projectSettingsServer(undefined, { chatDefaults });
+  await openProjectSettings("defaults");
+  await waitFor(() => hasButton(en.common.save) && !button(en.common.save).disabled);
+  await save();
+  await waitFor(() => server.defaultsPuts().length === 1);
+  expect(server.defaultsPuts()[0]).toEqual({ ...kept, approvalMode: "always-ask" });
 });

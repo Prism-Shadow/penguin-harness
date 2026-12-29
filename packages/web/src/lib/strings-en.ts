@@ -1936,8 +1936,6 @@ export const en: Strings = {
       role === "owner" ? "Owner" : role === "member" ? "Member" : role,
     removeMemberConfirm: (user: string): string =>
       `Remove ${user} from this Project? They lose access at once; you can add them back later.`,
-    /** New-chat defaults section (Project settings): prefill for every new chat. */
-    chatDefaultsTitle: "New chat defaults",
     chatDefaultsHint:
       "Prefilled defaults for every new chat: agent, working directory, approval mode, thinking level and default model.",
     chatDefaultsAgent: "Agent",

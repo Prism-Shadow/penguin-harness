@@ -10,6 +10,7 @@ import type {
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
+  ModelInfo,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./admin-settings";
@@ -31,6 +32,8 @@ export const FACTORY_RULE: CommandPolicyRuleDto = {
 
 export interface ProjectSettingsServer {
   fetch: FakeFetch;
+  /** The Project's models, the first one the default; none until a test adds some. */
+  models: ModelInfo[];
   /** The policy the server holds now. */
   policy(): CommandPolicyDto;
   /** The bodies of every policy PUT, oldest first. */
@@ -60,6 +63,7 @@ export function projectSettingsServer(
     { userId: "mia", role: "member" },
   ];
   let chatDefaults = stored.chatDefaults ?? {};
+  const models: ModelInfo[] = [];
   const defaultsPuts: unknown[] = [];
   const converged = () => apiError(500, "internal", "refused by the test");
   let refusal: (() => Response) | null = null;
@@ -90,7 +94,8 @@ export function projectSettingsServer(
       }
       return json(chatDefaults);
     }
-    if (req.path === "/api/projects/p1/models") return json({ providers: {}, models: [] });
+    if (req.path === "/api/projects/p1/models")
+      return json({ providers: {}, models, defaultModel: models[0] });
     if (req.path === "/api/projects/p1/command-policy" && req.method === "GET") {
       return json(policy);
     }
@@ -110,6 +115,7 @@ export function projectSettingsServer(
   });
   return {
     fetch,
+    models,
     policy: () => policy,
     policyPuts: () => puts,
     defaultsPuts: () => defaultsPuts,
