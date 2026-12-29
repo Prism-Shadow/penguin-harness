@@ -10,13 +10,20 @@ import {
 } from "lucide-react";
 import {
   PromptInputButton,
+  PromptInputExpand,
   PromptInputFooter,
   PromptInputSubmit,
   PromptInputTools,
   Spinner,
   cn,
+  useKitStrings,
 } from "@prismshadow/penguin-kit";
-import { S, sendShortcutChord, useSendShortcut } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  sendShortcutChord,
+  useSendShortcut,
+  type Chord,
+} from "@prismshadow/penguin-web/internal";
 
 import { GoalIcon } from "../goal-use";
 import { FadeSwap } from "../presence";
@@ -215,5 +222,20 @@ export const ComposerToolbar = memo(function ComposerToolbar({
         </ToolbarTip>
       </div>
     </PromptInputFooter>
+  );
+});
+
+const ESCAPE: Chord = { code: "Escape", mod: false, ctrl: false, alt: false, shift: false };
+
+/** Gives the text the whole conversation's room, and folds it back. */
+export const ExpandButton = memo(function ExpandButton({ expanded }: { expanded: boolean }) {
+  const { collapseInput, expandInput } = useKitStrings();
+  return (
+    <ToolbarTip
+      label={expanded ? collapseInput : expandInput}
+      {...(expanded ? { keys: ESCAPE } : {})}
+    >
+      <PromptInputExpand />
+    </ToolbarTip>
   );
 });

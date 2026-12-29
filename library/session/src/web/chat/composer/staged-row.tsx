@@ -1,5 +1,5 @@
 /** What goes with the message, at the top of the box: pictures, sounds and files, then the chips. */
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { AnchorIcon, FileTextIcon } from "lucide-react";
 import type { AgentSummary, ModelInfo } from "@prismshadow/penguin-server/api";
 import type { IconRef, SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
@@ -62,7 +62,7 @@ function Picture({ image: { thumbUrl, fullUrl } }: { image: TrayImage }) {
   );
 }
 
-export function StagedRow({
+export const StagedRow = memo(function StagedRow({
   tray,
   staged: { images, audio, files },
   goalPicker,
@@ -237,4 +237,4 @@ export function StagedRow({
       )}
     </PromptInputHeader>
   );
-}
+});

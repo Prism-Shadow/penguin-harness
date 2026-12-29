@@ -23,14 +23,13 @@ import {
   type KeyboardEvent,
 } from "react";
 import { flushSync } from "react-dom";
+import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   PromptInput,
   PromptInputBody,
   PromptInputCover,
-  PromptInputExpand,
   PromptInputHeader,
   PromptInputTextarea,
-  useKitStrings,
 } from "@prismshadow/penguin-kit";
 import {
   COARSE_POINTER_QUERY,
@@ -44,10 +43,9 @@ import {
   usePageSession,
   useSendShortcut,
   useSteerMode,
-  type Chord,
   type ComposerReference,
 } from "@prismshadow/penguin-web/internal";
-import { ModelPickerModal, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
+import { sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
 import { stagedSendRoute } from "./agent-handoff";
 import { isAudioFileName } from "./audio-clips";
@@ -57,11 +55,11 @@ import { AgentMenuList, SlashList } from "./composer/command-lists";
 import { DetailsRow, type DetailsActions } from "./composer/details-row";
 import { useGoalBudget } from "./composer/goal-budget";
 import { ComposerNotices, useAttention, type NoticeActions } from "./composer/notices";
-import { SkillPicker, ToolbarTip } from "./composer/plus-menu";
+import { BoxPickers } from "./composer/pickers";
 import type { ChatInputProps, HandedOver } from "./composer/props";
 import { hintsFor, sendLabel } from "./composer/send-words";
 import { StagedRow } from "./composer/staged-row";
-import { ComposerToolbar } from "./composer/toolbar";
+import { ComposerToolbar, ExpandButton } from "./composer/toolbar";
 import {
   useBoxMemory,
   useBoxTray,
@@ -96,7 +94,6 @@ import { useImagesRead } from "../images-read";
 
 export type { ComposerControl, HandedOver, ListRead } from "./composer/props";
 
-const ESCAPE: Chord = { code: "Escape", mod: false, ctrl: false, alt: false, shift: false };
 const NONE: readonly never[] = [];
 
 /** Where the caret stands once new words are in the box. */
@@ -132,7 +129,6 @@ export function ChatInput(props: ChatInputProps) {
   const compacting = status === "compacting";
   const isDraft = props.onChangeModel !== undefined;
   const avatarSrc = useAgentAvatarSrc();
-  const kitStrings = useKitStrings();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -597,24 +593,19 @@ export function ChatInput(props: ChatInputProps) {
         ? "steer"
         : null;
   const agent = agents.find((a) => a.agentId === props.currentAgentId);
+  const pickerActions = useStable({
+    openModels: setModelsOpen,
+    pickModel: (model: ModelRefDto) => {
+      setModelsOpen(false);
+      focusBody();
+      if (pick.pickModel(model)) goal.leave();
+    },
+    openSkills: setSkillsOpen,
+    toggleSkill: (name: string) => picked.toggle(name, running),
+  });
   return (
     <div ref={rootRef} className="relative">
       {intake.dropZone}
-      {models && (
-        <ModelPickerModal
-          open={modelsOpen}
-          onClose={() => setModelsOpen(false)}
-          title={S.chat.switchModelTitle}
-          models={models}
-          value={modelRef}
-          {...(props.defaultModel !== undefined ? { defaultModel: props.defaultModel } : {})}
-          onPick={(model) => {
-            setModelsOpen(false);
-            focusBody();
-            if (pick.pickModel(model)) goal.leave();
-          }}
-        />
-      )}
       <ComposerNotices
         attention={attention}
         goalGate={goal.on ? goalGate.status : null}
@@ -721,14 +712,7 @@ export function ChatInput(props: ChatInputProps) {
                 />
               </PromptInputBody>
               {/* A list over the text takes the corner's room, and closes before the box does. */}
-              {!slashOpen && !agentsOpen && (
-                <ToolbarTip
-                  label={expanded ? kitStrings.collapseInput : kitStrings.expandInput}
-                  {...(expanded ? { keys: ESCAPE } : {})}
-                >
-                  <PromptInputExpand />
-                </ToolbarTip>
-              )}
+              {!slashOpen && !agentsOpen && <ExpandButton expanded={expanded} />}
               <ComposerToolbar
                 isSubagent={isSubagent}
                 strip={clipRecording.strip ?? dictation.strip}
@@ -779,20 +763,19 @@ export function ChatInput(props: ChatInputProps) {
           actions={detailsActions}
         />
       </div>
-      <SkillPicker
-        open={skillsOpen}
-        onOpenChange={(open, { event }) => {
-          // A press on the subagent's own button closes the list by itself, not once more here.
-          const to = event instanceof FocusEvent ? event.relatedTarget : event.target;
-          if (!open && isSubagent && plusRef.current?.contains(to as Node | null)) return;
-          setSkillsOpen(open);
-        }}
-        anchor={plusRef}
-        returnFocus={textareaRef}
+      <BoxPickers
+        modelsOpen={modelsOpen}
+        models={models}
+        modelRef={modelRef}
+        defaultModel={props.defaultModel}
+        skillsOpen={skillsOpen}
         skills={skills}
-        selected={selectedSkills}
-        onToggle={(name) => picked.toggle(name, running)}
+        selectedSkills={selectedSkills}
+        isSubagent={isSubagent}
         direction={direction}
+        plusRef={plusRef}
+        textareaRef={textareaRef}
+        actions={pickerActions}
       />
       {fillDialog}
     </div>
