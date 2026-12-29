@@ -82,7 +82,8 @@ describe("penguinSharedRuntime", () => {
         `${HOST_TYPES_DIR}/node_modules/@prismshadow/penguin-web-plugin/dist/index.d.ts`,
     );
     expect(String(webPluginIdx?.source)).toContain('./bridge.js"');
-  });
+    // Two compiler runs where the build made JavaScript alone, as in CI: some 10 s on a slow runner.
+  }, 30_000);
 
   it("when dist/ exists, index.html carries a W3C importmap whose chunks preserve host exports", () => {
     const distDir = path.join(webDir, "dist");

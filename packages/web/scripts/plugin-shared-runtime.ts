@@ -156,10 +156,20 @@ export function addJsExtensionToDeclarations(): ts.TransformerFactory<ts.Bundle 
   };
 }
 
-/** The declarations of `files` and what they import below `srcDir`, emitted in memory, by path under it. */
-function emitDeclarations(srcDir: string, files: string[]): Map<string, string> {
+type ParsedFiles = Map<string, ts.SourceFile | undefined>;
+
+/**
+ * The declarations of `files` and what they import below `srcDir`, emitted in memory, by path under
+ * it. Programs given the same `parsed` read each file once: the language's own libraries are most
+ * of what such a small program reads.
+ */
+function emitDeclarations(
+  srcDir: string,
+  files: string[],
+  parsed: ParsedFiles,
+): Map<string, string> {
   const outDir = path.join(path.dirname(srcDir), "dist");
-  const program = ts.createProgram(files, {
+  const options: ts.CompilerOptions = {
     declaration: true,
     emitDeclarationOnly: true,
     target: ts.ScriptTarget.ES2022,
@@ -169,7 +179,14 @@ function emitDeclarations(srcDir: string, files: string[]): Map<string, string> 
     strict: true,
     rootDir: srcDir,
     outDir,
-  });
+  };
+  const host = ts.createCompilerHost(options, true);
+  const read = host.getSourceFile;
+  host.getSourceFile = (fileName, ...rest) => {
+    if (!parsed.has(fileName)) parsed.set(fileName, read(fileName, ...rest));
+    return parsed.get(fileName);
+  };
+  const program = ts.createProgram(files, options, host);
   const emitted = new Map<string, string>();
   program.emit(
     undefined,
@@ -189,11 +206,14 @@ function emitDeclarations(srcDir: string, files: string[]): Map<string, string> 
  * a JavaScript-only build, the same types emitted from its sources, one file per module. Such a
  * build may leave an earlier build's declarations, which are not taken for this one's.
  */
-function coreKernelDeclarations(corePkgDir: string): Map<string, string | Uint8Array> {
+function coreKernelDeclarations(
+  corePkgDir: string,
+  parsed: ParsedFiles,
+): Map<string, string | Uint8Array> {
   const coreDist = path.join(corePkgDir, "dist");
   if (JS_ONLY || !fs.existsSync(path.join(coreDist, "kernel", "index.d.ts"))) {
     const srcDir = path.join(corePkgDir, "src");
-    const emitted = emitDeclarations(srcDir, [path.join(srcDir, "kernel", "index.ts")]);
+    const emitted = emitDeclarations(srcDir, [path.join(srcDir, "kernel", "index.ts")], parsed);
     if (!emitted.has("kernel/index.d.ts")) {
       throw new Error(
         "penguinSharedRuntime: failed to emit declarations for @prismshadow/penguin-core/kernel",
@@ -215,6 +235,7 @@ function coreKernelDeclarations(corePkgDir: string): Map<string, string | Uint8A
 /** Collects standard `node_modules/` `.d.ts` declarations for `@prismshadow/penguin-core/kernel` and `@prismshadow/penguin-web-plugin`. */
 export function buildHostTypeAssets(): { fileName: string; source: string | Uint8Array }[] {
   const assets: { fileName: string; source: string | Uint8Array }[] = [];
+  const parsed: ParsedFiles = new Map();
 
   // 1. @prismshadow/penguin-core/kernel declarations
   const corePkgDir = path.join(repoRoot, "packages", "core");
@@ -239,7 +260,7 @@ export function buildHostTypeAssets(): { fileName: string; source: string | Uint
       2,
     )}\n`,
   });
-  for (const [rel, source] of coreKernelDeclarations(corePkgDir)) {
+  for (const [rel, source] of coreKernelDeclarations(corePkgDir, parsed)) {
     assets.push({
       fileName: `${HOST_TYPES_DIR}/node_modules/@prismshadow/penguin-core/dist/${rel}`,
       source,
@@ -257,7 +278,7 @@ export function buildHostTypeAssets(): { fileName: string; source: string | Uint
     .filter((e) => e.isFile() && e.name.endsWith(".ts") && !e.name.endsWith(".test.ts"))
     .map((e) => path.join(srcDir, e.name))
     .sort();
-  const emittedWebPlugin = emitDeclarations(srcDir, srcFiles);
+  const emittedWebPlugin = emitDeclarations(srcDir, srcFiles, parsed);
   if (!emittedWebPlugin.has("index.d.ts")) {
     throw new Error(
       "penguinSharedRuntime: failed to emit declarations for @prismshadow/penguin-web-plugin",
