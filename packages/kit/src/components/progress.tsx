@@ -3,7 +3,7 @@
 import type * as React from "react"
 import { Progress as ProgressPrimitive } from "@base-ui/react/progress"
 import type { Colored } from "../lib/kind-color"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 
 /**
@@ -36,7 +36,7 @@ function Progress({
   )
 }
 
-const ProgressTrack = part<ProgressPrimitive.Track.Props>(ProgressPrimitive.Track, "pk-progress-track", "relative flex w-full items-center overflow-x-hidden")
+const ProgressTrack: Of<ProgressPrimitive.Track.Props> = part(ProgressPrimitive.Track, "pk-progress-track", "relative flex w-full items-center overflow-x-hidden")
 
 /**
  * Base UI sizes the indicator with an inline `width: <percent>%`. Animating width lays the page
@@ -80,8 +80,8 @@ function ProgressIndicator({
   )
 }
 
-const ProgressLabel = part<ProgressPrimitive.Label.Props>(ProgressPrimitive.Label, "pk-progress-label")
-const ProgressValue = part<ProgressPrimitive.Value.Props>(ProgressPrimitive.Value, "pk-progress-value")
+const ProgressLabel: Of<ProgressPrimitive.Label.Props> = part(ProgressPrimitive.Label, "pk-progress-label")
+const ProgressValue: Of<ProgressPrimitive.Value.Props> = part(ProgressPrimitive.Value, "pk-progress-value")
 
 export {
   Progress,

@@ -6,7 +6,7 @@ import { Combobox as ComboboxPrimitive } from "@base-ui/react"
 import { useFollowed } from "../lib/controlled"
 import { incrementFlag } from "../lib/dom-flag"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
-import { part, slotted } from "../lib/part"
+import { part, slotted, type Of } from "../lib/part"
 import { goalOf, useCloseFocus } from "../lib/return-focus"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -30,7 +30,7 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
 const PagePortal = portalOfPage(ComboboxPrimitive.Portal)
 const PagePopup = closingPopupOfPage(ComboboxPrimitive.Popup)
 
-const ComboboxValue = slotted<ComboboxPrimitive.Value.Props>(ComboboxPrimitive.Value, "combobox-value")
+const ComboboxValue: Of<ComboboxPrimitive.Value.Props> = slotted(ComboboxPrimitive.Value, "combobox-value")
 
 function ComboboxTrigger({
   className,
@@ -183,7 +183,7 @@ function ComboboxContent({
   )
 }
 
-const ComboboxList = part<ComboboxPrimitive.List.Props>(ComboboxPrimitive.List, "pk-combobox-list", "overflow-y-auto overscroll-contain")
+const ComboboxList: Of<ComboboxPrimitive.List.Props> = part(ComboboxPrimitive.List, "pk-combobox-list", "overflow-y-auto overscroll-contain")
 
 function ComboboxItem({
   className,
@@ -209,12 +209,12 @@ function ComboboxItem({
   )
 }
 
-const ComboboxGroup = part<ComboboxPrimitive.Group.Props>(ComboboxPrimitive.Group, "pk-combobox-group")
-const ComboboxLabel = part<ComboboxPrimitive.GroupLabel.Props>(ComboboxPrimitive.GroupLabel, "pk-combobox-label")
-const ComboboxCollection = slotted<ComboboxPrimitive.Collection.Props>(ComboboxPrimitive.Collection, "combobox-collection")
-const ComboboxEmpty = part<ComboboxPrimitive.Empty.Props>(ComboboxPrimitive.Empty, "pk-combobox-empty")
-const ComboboxSeparator = part<ComboboxPrimitive.Separator.Props>(ComboboxPrimitive.Separator, "pk-combobox-separator")
-const ComboboxChips = part<React.ComponentPropsWithRef<typeof ComboboxPrimitive.Chips> & ComboboxPrimitive.Chips.Props>(ComboboxPrimitive.Chips, "pk-combobox-chips")
+const ComboboxGroup: Of<ComboboxPrimitive.Group.Props> = part(ComboboxPrimitive.Group, "pk-combobox-group")
+const ComboboxLabel: Of<ComboboxPrimitive.GroupLabel.Props> = part(ComboboxPrimitive.GroupLabel, "pk-combobox-label")
+const ComboboxCollection: Of<ComboboxPrimitive.Collection.Props> = slotted(ComboboxPrimitive.Collection, "combobox-collection")
+const ComboboxEmpty: Of<ComboboxPrimitive.Empty.Props> = part(ComboboxPrimitive.Empty, "pk-combobox-empty")
+const ComboboxSeparator: Of<ComboboxPrimitive.Separator.Props> = part(ComboboxPrimitive.Separator, "pk-combobox-separator")
+const ComboboxChips: Of<React.ComponentPropsWithRef<typeof ComboboxPrimitive.Chips> & ComboboxPrimitive.Chips.Props> = part(ComboboxPrimitive.Chips, "pk-combobox-chips")
 
 function ComboboxChip({
   className,
@@ -250,7 +250,7 @@ function ComboboxChip({
   )
 }
 
-const ComboboxChipsInput = part<ComboboxPrimitive.Input.Props>(ComboboxPrimitive.Input, "pk-combobox-chip-input", "min-w-16 flex-1 outline-none")
+const ComboboxChipsInput: Of<ComboboxPrimitive.Input.Props> = part(ComboboxPrimitive.Input, "pk-combobox-chip-input", "min-w-16 flex-1 outline-none")
 
 function useComboboxAnchor() {
   return React.useRef<HTMLDivElement | null>(null)

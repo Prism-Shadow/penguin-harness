@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
-import { part, slotted } from "../lib/part"
+import { part, slotted, type Of } from "../lib/part"
 import { useReturnFocus } from "../lib/return-focus"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -60,10 +60,10 @@ function Drawer({
   )
 }
 
-const DrawerTrigger = slotted<DrawerPrimitive.Trigger.Props>(DrawerPrimitive.Trigger, "drawer-trigger")
-const DrawerPortal = slotted<DrawerPrimitive.Portal.Props>(PagePortal, "drawer-portal")
-const DrawerClose = slotted<DrawerPrimitive.Close.Props>(DrawerPrimitive.Close, "drawer-close")
-const DrawerOverlay = part<DrawerPrimitive.Backdrop.Props>(
+const DrawerTrigger: Of<DrawerPrimitive.Trigger.Props> = slotted(DrawerPrimitive.Trigger, "drawer-trigger")
+const DrawerPortal: Of<DrawerPrimitive.Portal.Props> = slotted(PagePortal, "drawer-portal")
+const DrawerClose: Of<DrawerPrimitive.Close.Props> = slotted(DrawerPrimitive.Close, "drawer-close")
+const DrawerOverlay: Of<DrawerPrimitive.Backdrop.Props> = part(
   DrawerPrimitive.Backdrop,
   "pk-drawer-overlay",
   "fixed inset-0 z-50 min-h-dvh opacity-[max(var(--drawer-overlay-min-opacity,0),calc(1-var(--drawer-swipe-progress)))] transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) select-none data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast) data-snap-points:[--drawer-overlay-min-opacity:0.5] data-starting-style:opacity-0 data-swiping:duration-0 supports-[-webkit-touch-callout:none]:absolute"
@@ -194,8 +194,8 @@ function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-const DrawerTitle = part<DrawerPrimitive.Title.Props>(DrawerPrimitive.Title, "pk-drawer-title", "pk-font-heading")
-const DrawerDescription = part<DrawerPrimitive.Description.Props>(DrawerPrimitive.Description, "pk-drawer-description", "text-balance")
+const DrawerTitle: Of<DrawerPrimitive.Title.Props> = part(DrawerPrimitive.Title, "pk-drawer-title", "pk-font-heading")
+const DrawerDescription: Of<DrawerPrimitive.Description.Props> = part(DrawerPrimitive.Description, "pk-drawer-description", "text-balance")
 
 export {
   Drawer,

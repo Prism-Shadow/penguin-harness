@@ -56,7 +56,7 @@ export function menuSubTrigger(recipe: string, extra?: string) {
   )
 }
 
-/** `mark`: the props of the box its tick stands in. */
+// `mark`: the props of the box its tick stands in.
 function ticked<P extends { className?: unknown; children?: React.ReactNode; onClick?: unknown }>(
   Item: React.ElementType,
   Indicator: React.ElementType,

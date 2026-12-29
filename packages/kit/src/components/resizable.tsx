@@ -1,13 +1,13 @@
 "use client"
 
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import * as ResizablePrimitive from "react-resizable-panels"
 
 type PanelSizing = "share" | "whole" | "none" | "own"
 
-const ResizablePanelGroup = part<ResizablePrimitive.GroupProps>(
+const ResizablePanelGroup: Of<ResizablePrimitive.GroupProps> = part(
   ResizablePrimitive.Group,
   "pk-resizable-panel-group",
   "flex h-full w-full aria-[orientation=vertical]:flex-col"

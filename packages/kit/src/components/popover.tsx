@@ -7,7 +7,7 @@ import { initialFocusInPopover } from "../lib/focus"
 import { mediaHook } from "../lib/media"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { useHeightTween } from "../lib/presence"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { backFromPopover, goalOf, useCloseFocus } from "../lib/return-focus"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -219,7 +219,7 @@ function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   )
 }
 
-const PopoverDescription = part<PopoverPrimitive.Description.Props>(PopoverPrimitive.Description, "pk-popover-description")
+const PopoverDescription: Of<PopoverPrimitive.Description.Props> = part(PopoverPrimitive.Description, "pk-popover-description")
 
 export {
   POPUP_COLLISION_PADDING,

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
-import { part, slotted } from "../lib/part"
+import { part, slotted, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 import { holdFocus, useMenuFocus } from "../lib/menu-focus"
 import { runMenuHotkey } from "../lib/menu-hotkey"
@@ -23,8 +23,8 @@ let byKey = false
 const MenuRoot = closesWithPage(ContextMenuPrimitive.Root)
 const PagePortal = portalOfPage(ContextMenuPrimitive.Portal)
 
-const ContextMenu = slotted<ContextMenuPrimitive.Root.Props>(MenuRoot, "context-menu")
-const ContextMenuPortal = slotted<ContextMenuPrimitive.Portal.Props>(PagePortal, "context-menu-portal")
+const ContextMenu: Of<ContextMenuPrimitive.Root.Props> = slotted(MenuRoot, "context-menu")
+const ContextMenuPortal: Of<ContextMenuPrimitive.Portal.Props> = slotted(PagePortal, "context-menu-portal")
 
 /**
  * The area that opens the menu on right-click, long-press, Shift+F10 or the ContextMenu key (Base UI
@@ -140,7 +140,7 @@ function ContextMenuContent({
   )
 }
 
-const ContextMenuGroup = slotted<ContextMenuPrimitive.Group.Props>(ContextMenuPrimitive.Group, "context-menu-group")
+const ContextMenuGroup: Of<ContextMenuPrimitive.Group.Props> = slotted(ContextMenuPrimitive.Group, "context-menu-group")
 
 const ContextMenuLabel = menuLabel("pk-context-menu-label")
 
@@ -158,7 +158,7 @@ function ContextMenuItem({ onMouseUp, ...props }: React.ComponentProps<typeof En
   )
 }
 
-const ContextMenuSub = slotted<ContextMenuPrimitive.SubmenuRoot.Props>(ContextMenuPrimitive.SubmenuRoot, "context-menu-sub")
+const ContextMenuSub: Of<ContextMenuPrimitive.SubmenuRoot.Props> = slotted(ContextMenuPrimitive.SubmenuRoot, "context-menu-sub")
 
 const ContextMenuSubTrigger = menuSubTrigger("pk-context-menu-sub-trigger")
 
@@ -179,11 +179,11 @@ function ContextMenuSubContent({
 const MARK = { className: "pk-context-menu-item-indicator pointer-events-none" }
 const ContextMenuCheckboxItem = menuCheckboxItem("pk-context-menu-checkbox-item", "data-disabled:opacity-50", MARK)
 
-const ContextMenuRadioGroup = slotted<ContextMenuPrimitive.RadioGroup.Props>(ContextMenuPrimitive.RadioGroup, "context-menu-radio-group")
+const ContextMenuRadioGroup: Of<ContextMenuPrimitive.RadioGroup.Props> = slotted(ContextMenuPrimitive.RadioGroup, "context-menu-radio-group")
 
 const ContextMenuRadioItem = menuRadioItem("pk-context-menu-radio-item", "data-disabled:opacity-50", MARK)
 
-const ContextMenuSeparator = part<ContextMenuPrimitive.Separator.Props>(ContextMenuPrimitive.Separator, "pk-context-menu-separator")
+const ContextMenuSeparator: Of<ContextMenuPrimitive.Separator.Props> = part(ContextMenuPrimitive.Separator, "pk-context-menu-separator")
 const ContextMenuShortcut = part("span", "pk-context-menu-shortcut")
 
 export {

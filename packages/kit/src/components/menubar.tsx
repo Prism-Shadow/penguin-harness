@@ -3,7 +3,7 @@
 import type * as React from "react"
 import { Menubar as MenubarPrimitive } from "@base-ui/react/menubar"
 import { menuCheckboxItem, menuRadioItem } from "../lib/menu-parts"
-import { part, slotted } from "../lib/part"
+import { part, slotted, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 
 import {
@@ -22,11 +22,11 @@ import {
   DropdownMenuTrigger,
 } from "./dropdown-menu"
 
-const Menubar = part<MenubarPrimitive.Props>(MenubarPrimitive, "pk-menubar", "flex items-center")
-const MenubarMenu = slotted<React.ComponentProps<typeof DropdownMenu>>(DropdownMenu, "menubar-menu")
-const MenubarGroup = slotted<React.ComponentProps<typeof DropdownMenuGroup>>(DropdownMenuGroup, "menubar-group")
-const MenubarPortal = slotted<React.ComponentProps<typeof DropdownMenuPortal>>(DropdownMenuPortal, "menubar-portal")
-const MenubarTrigger = part<React.ComponentProps<typeof DropdownMenuTrigger>>(
+const Menubar: Of<MenubarPrimitive.Props> = part(MenubarPrimitive, "pk-menubar", "flex items-center")
+const MenubarMenu: Of<React.ComponentProps<typeof DropdownMenu>> = slotted(DropdownMenu, "menubar-menu")
+const MenubarGroup: Of<React.ComponentProps<typeof DropdownMenuGroup>> = slotted(DropdownMenuGroup, "menubar-group")
+const MenubarPortal: Of<React.ComponentProps<typeof DropdownMenuPortal>> = slotted(DropdownMenuPortal, "menubar-portal")
+const MenubarTrigger: Of<React.ComponentProps<typeof DropdownMenuTrigger>> = part(
   DropdownMenuTrigger,
   "pk-menubar-trigger",
   "flex items-center outline-hidden select-none"
@@ -54,27 +54,27 @@ function MenubarContent({
   )
 }
 
-const MenubarItem = part<React.ComponentProps<typeof DropdownMenuItem>>(DropdownMenuItem, "pk-menubar-item", "group/menubar-item")
+const MenubarItem: Of<React.ComponentProps<typeof DropdownMenuItem>> = part(DropdownMenuItem, "pk-menubar-item", "group/menubar-item")
 
 const MenubarCheckboxItem = menuCheckboxItem("pk-menubar-checkbox-item", "data-disabled:opacity-50", {
   className: "pk-menubar-checkbox-item-indicator pointer-events-none absolute flex items-center justify-center",
 })
 
-const MenubarRadioGroup = slotted<React.ComponentProps<typeof DropdownMenuRadioGroup>>(DropdownMenuRadioGroup, "menubar-radio-group")
+const MenubarRadioGroup: Of<React.ComponentProps<typeof DropdownMenuRadioGroup>> = slotted(DropdownMenuRadioGroup, "menubar-radio-group")
 
 const MenubarRadioItem = menuRadioItem("pk-menubar-radio-item", "", {
   className: "pk-menubar-radio-item-indicator pointer-events-none absolute flex items-center justify-center",
 })
 
-const MenubarLabel = part<React.ComponentProps<typeof DropdownMenuLabel>>(DropdownMenuLabel, "pk-menubar-label")
+const MenubarLabel: Of<React.ComponentProps<typeof DropdownMenuLabel>> = part(DropdownMenuLabel, "pk-menubar-label")
 
-const MenubarSeparator = part<React.ComponentProps<typeof DropdownMenuSeparator>>(DropdownMenuSeparator, "pk-menubar-separator", "-mx-1 my-1 h-px")
-const MenubarShortcut = part<React.ComponentProps<typeof DropdownMenuShortcut>>(DropdownMenuShortcut, "pk-menubar-shortcut", "ml-auto")
-const MenubarSub = slotted<React.ComponentProps<typeof DropdownMenuSub>>(DropdownMenuSub, "menubar-sub")
+const MenubarSeparator: Of<React.ComponentProps<typeof DropdownMenuSeparator>> = part(DropdownMenuSeparator, "pk-menubar-separator", "-mx-1 my-1 h-px")
+const MenubarShortcut: Of<React.ComponentProps<typeof DropdownMenuShortcut>> = part(DropdownMenuShortcut, "pk-menubar-shortcut", "ml-auto")
+const MenubarSub: Of<React.ComponentProps<typeof DropdownMenuSub>> = slotted(DropdownMenuSub, "menubar-sub")
 
-const MenubarSubTrigger = part<React.ComponentProps<typeof DropdownMenuSubTrigger>>(DropdownMenuSubTrigger, "pk-menubar-sub-trigger")
+const MenubarSubTrigger: Of<React.ComponentProps<typeof DropdownMenuSubTrigger>> = part(DropdownMenuSubTrigger, "pk-menubar-sub-trigger")
 
-const MenubarSubContent = part<React.ComponentProps<typeof DropdownMenuSubContent>>(DropdownMenuSubContent, "pk-menubar-sub-content", "pk-menu-target")
+const MenubarSubContent: Of<React.ComponentProps<typeof DropdownMenuSubContent>> = part(DropdownMenuSubContent, "pk-menubar-sub-content", "pk-menu-target")
 
 export {
   Menubar,

@@ -5,7 +5,7 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { useFollowed } from "../lib/controlled"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { goalOf, useCloseFocus } from "../lib/return-focus"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -18,7 +18,7 @@ function Select<Value, Multiple extends boolean | undefined = false>(props: Sele
 const PagePortal = portalOfPage(SelectPrimitive.Portal)
 const PagePopup = closingPopupOfPage(SelectPrimitive.Popup)
 
-const SelectGroup = part<SelectPrimitive.Group.Props>(SelectPrimitive.Group, "pk-select-group")
+const SelectGroup: Of<SelectPrimitive.Group.Props> = part(SelectPrimitive.Group, "pk-select-group")
 
 function SelectValue({ className, ref, ...props }: SelectPrimitive.Value.Props) {
   // The value is one line ending in an ellipsis; while it is cut, it carries its full text as a
@@ -136,7 +136,7 @@ function SelectContent({
   )
 }
 
-const SelectLabel = part<SelectPrimitive.GroupLabel.Props>(SelectPrimitive.GroupLabel, "pk-select-label")
+const SelectLabel: Of<SelectPrimitive.GroupLabel.Props> = part(SelectPrimitive.GroupLabel, "pk-select-label")
 
 function SelectItem({
   className,
@@ -164,7 +164,7 @@ function SelectItem({
   )
 }
 
-const SelectSeparator = part<SelectPrimitive.Separator.Props>(SelectPrimitive.Separator, "pk-select-separator", "pointer-events-none")
+const SelectSeparator: Of<SelectPrimitive.Separator.Props> = part(SelectPrimitive.Separator, "pk-select-separator", "pointer-events-none")
 
 function SelectScrollUpButton({
   className,

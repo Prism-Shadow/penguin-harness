@@ -11,7 +11,7 @@ import {
   ShieldQuestionIcon,
 } from "lucide-react"
 import { useSwapAnimation } from "../lib/presence"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -304,7 +304,7 @@ function ToolDescription(props: React.ComponentProps<typeof TraceDescription>) {
   return <TraceDescription data-slot="tool-description" {...props} />
 }
 
-const ToolContent = part<React.ComponentProps<typeof TraceCollapsibleContent>>(TraceCollapsibleContent, "pk-tool-content", "flex flex-col")
+const ToolContent: Of<React.ComponentProps<typeof TraceCollapsibleContent>> = part(TraceCollapsibleContent, "pk-tool-content", "flex flex-col")
 
 function stringify(value: unknown) {
   if (typeof value === "string") return value

@@ -6,7 +6,7 @@ import { UserRoundIcon, UsersRoundIcon } from "lucide-react"
 import { AgentMascot } from "../lib/agent-mascot"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import type { Colored } from "../lib/kind-color"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -36,7 +36,7 @@ function Avatar({
   )
 }
 
-const AvatarImage = part<AvatarPrimitive.Image.Props>(AvatarPrimitive.Image, "pk-avatar-image", "aspect-square size-full object-cover")
+const AvatarImage: Of<AvatarPrimitive.Image.Props> = part(AvatarPrimitive.Image, "pk-avatar-image", "aspect-square size-full object-cover")
 
 /**
  * What an avatar shows without a picture. With no children it draws the default for its `kind`:

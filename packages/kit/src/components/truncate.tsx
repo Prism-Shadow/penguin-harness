@@ -4,7 +4,7 @@ import * as React from "react"
 import { cutOf, endKeepCount, keepCut, middleCut, splitName, splitTail } from "../lib/truncate-cut"
 import { cn } from "../lib/utils"
 
-/**
+/*
  * One line of text that never wraps and is cut with an ellipsis when it does not fit. `position`
  * says where the cut goes:
  *

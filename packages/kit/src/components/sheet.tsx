@@ -5,7 +5,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
 import { popupOfPage, portalOfPage } from "../lib/page-overlays"
-import { part, slotted } from "../lib/part"
+import { part, slotted, type Of } from "../lib/part"
 import { useReturnFocus } from "../lib/return-focus"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -16,12 +16,12 @@ import { CornerClose, windowRoot } from "../lib/window-parts"
 const SheetPopup = popupOfPage(SheetPrimitive.Popup)
 const PagePortal = portalOfPage(SheetPrimitive.Portal)
 
-const Sheet = windowRoot<SheetPrimitive.Root.Props>(SheetPrimitive.Root, "sheet")
+const Sheet: Of<SheetPrimitive.Root.Props> = windowRoot(SheetPrimitive.Root, "sheet")
 
-const SheetTrigger = slotted<SheetPrimitive.Trigger.Props>(SheetPrimitive.Trigger, "sheet-trigger")
-const SheetClose = slotted<SheetPrimitive.Close.Props>(SheetPrimitive.Close, "sheet-close")
-const SheetPortal = slotted<SheetPrimitive.Portal.Props>(PagePortal, "sheet-portal")
-const SheetOverlay = part<SheetPrimitive.Backdrop.Props>(SheetPrimitive.Backdrop, "pk-sheet-overlay", "fixed inset-0 z-50")
+const SheetTrigger: Of<SheetPrimitive.Trigger.Props> = slotted(SheetPrimitive.Trigger, "sheet-trigger")
+const SheetClose: Of<SheetPrimitive.Close.Props> = slotted(SheetPrimitive.Close, "sheet-close")
+const SheetPortal: Of<SheetPrimitive.Portal.Props> = slotted(PagePortal, "sheet-portal")
+const SheetOverlay: Of<SheetPrimitive.Backdrop.Props> = part(SheetPrimitive.Backdrop, "pk-sheet-overlay", "fixed inset-0 z-50")
 
 function SheetContent(
   allProps: SheetPrimitive.Popup.Props & {
@@ -92,8 +92,8 @@ function SheetBody(allProps: React.ComponentProps<"div">) {
  * at their own width.
  */
 const SheetFooter = part("div", "pk-sheet-footer", "mt-auto flex")
-const SheetTitle = part<SheetPrimitive.Title.Props>(SheetPrimitive.Title, "pk-sheet-title", "pk-font-heading")
-const SheetDescription = part<SheetPrimitive.Description.Props>(SheetPrimitive.Description, "pk-sheet-description")
+const SheetTitle: Of<SheetPrimitive.Title.Props> = part(SheetPrimitive.Title, "pk-sheet-title", "pk-font-heading")
+const SheetDescription: Of<SheetPrimitive.Description.Props> = part(SheetPrimitive.Description, "pk-sheet-description")
 
 export {
   Sheet,

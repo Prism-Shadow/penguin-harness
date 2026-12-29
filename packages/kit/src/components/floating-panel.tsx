@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Dialog as FloatingPanelPrimitive } from "@base-ui/react/dialog"
 import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
-import { part, slotted } from "../lib/part"
+import { part, slotted, type Of } from "../lib/part"
 import { holdPointer } from "../lib/resize-handle"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -36,8 +36,8 @@ function FloatingPanel({
   )
 }
 
-const FloatingPanelTrigger = slotted<FloatingPanelPrimitive.Trigger.Props>(FloatingPanelPrimitive.Trigger, "floating-panel-trigger")
-const FloatingPanelClose = slotted<FloatingPanelPrimitive.Close.Props>(FloatingPanelPrimitive.Close, "floating-panel-close")
+const FloatingPanelTrigger: Of<FloatingPanelPrimitive.Trigger.Props> = slotted(FloatingPanelPrimitive.Trigger, "floating-panel-trigger")
+const FloatingPanelClose: Of<FloatingPanelPrimitive.Close.Props> = slotted(FloatingPanelPrimitive.Close, "floating-panel-close")
 
 type FloatingPanelPlacement = "bottom-right" | "bottom-left" | "top-right" | "top-left"
 
@@ -174,8 +174,8 @@ function FloatingPanelResizeGrip({
 }
 
 const FloatingPanelHeader = part("div", "pk-floating-panel-header", "flex shrink-0 flex-col")
-const FloatingPanelTitle = part<FloatingPanelPrimitive.Title.Props>(FloatingPanelPrimitive.Title, "pk-floating-panel-title", "pk-font-heading")
-const FloatingPanelDescription = part<FloatingPanelPrimitive.Description.Props>(FloatingPanelPrimitive.Description, "pk-floating-panel-description")
+const FloatingPanelTitle: Of<FloatingPanelPrimitive.Title.Props> = part(FloatingPanelPrimitive.Title, "pk-floating-panel-title", "pk-font-heading")
+const FloatingPanelDescription: Of<FloatingPanelPrimitive.Description.Props> = part(FloatingPanelPrimitive.Description, "pk-floating-panel-description")
 
 /** The panel's content: takes the height between the header and the footer and scrolls. */
 function FloatingPanelBody({ className, ref, ...props }: React.ComponentProps<"div">) {

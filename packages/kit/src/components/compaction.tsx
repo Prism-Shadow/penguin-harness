@@ -4,7 +4,7 @@ import * as React from "react"
 import { FoldVerticalIcon } from "lucide-react"
 import { fill } from "../lib/duration"
 import { formatTokenCount } from "../lib/format"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -141,7 +141,7 @@ function CompactionTrigger({
 }
 
 /** The expanded body: one `CompactionGroup` per fate, in the order pinned, kept, summarized, dropped. */
-const CompactionContent = part<React.ComponentProps<typeof TraceCollapsibleContent>>(TraceCollapsibleContent, "pk-compaction-content", "flex flex-col")
+const CompactionContent: Of<React.ComponentProps<typeof TraceCollapsibleContent>> = part(TraceCollapsibleContent, "pk-compaction-content", "flex flex-col")
 
 type CompactionKind = "pinned" | "kept" | "summarized" | "dropped"
 

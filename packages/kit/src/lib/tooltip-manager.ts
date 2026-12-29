@@ -1,6 +1,6 @@
 import type * as React from "react"
 
-/** How long a pointer rests before the first tooltip, and how long the next ones open at once. */
+// How long a pointer rests before the first tooltip, and how long the next ones open at once.
 export const DELAY = 500
 export const TIMEOUT = 400
 
@@ -15,7 +15,7 @@ interface Shown {
 export interface TooltipRecord {
   disabled: boolean
   disableHoverablePopup: boolean
-  /** Null while there is nothing on the page. */
+  // Null while there is nothing on the page.
   shown: Shown | null
   subscribe: (heard: () => void) => () => void
   show: (shown: Shown | null) => void
@@ -53,7 +53,7 @@ function isInTriangle(p: Point, corners: Point[]) {
   return !(sides.some((side) => side < 0) && sides.some((side) => side > 0))
 }
 
-/** The edge of the popup that faces its trigger, for a pointer that left the trigger on that side. */
+// The edge of the popup that faces its trigger, for a pointer that left the trigger on that side.
 function edgeToward([x, y]: Point, from: DOMRect, to: DOMRect): Point[] | undefined {
   const [left, top, right, bottom] = [to.left - 4, to.top - 4, to.right + 4, to.bottom + 4]
   const [w, h] = [from.width * 0.65, from.height * 0.65]
@@ -65,7 +65,7 @@ function edgeToward([x, y]: Point, from: DOMRect, to: DOMRect): Point[] | undefi
 
 export type TooltipManager = ReturnType<typeof tooltipManager>
 
-/** Opens the tooltips of a group, one at a time. */
+// Opens the tooltips of a group, one at a time.
 export function tooltipManager(config: () => { delay: number; closeDelay: number; timeout: number }) {
   let active: { record: TooltipRecord; anchor: HTMLElement; popup: HTMLElement | null; closeDelay?: number; open: boolean } | null = null
   let waiting: { record: TooltipRecord; timer: ReturnType<typeof setTimeout> } | null = null
@@ -109,7 +109,7 @@ export function tooltipManager(config: () => { delay: number; closeDelay: number
     record.show({ open: true, instant, anchor })
   }
 
-  /** The pointer is on its way to the popup: it stays while that goes on, and while the pointer rests on it. */
+  // The pointer is on its way to the popup: it stays while that goes on, and while the pointer rests on it.
   const travel = (event: React.PointerEvent, closeDelay?: number) => {
     const { anchor, popup, record } = active!
     if (record.disableHoverablePopup || !popup) return false
@@ -170,7 +170,7 @@ export function tooltipManager(config: () => { delay: number; closeDelay: number
       if (waiting?.record === record) stopWaiting()
       if (active?.record === record) close(true)
     },
-    /** It has faded out. */
+    // It has faded out.
     gone(record: TooltipRecord) {
       if (!record.shown || record.shown.open) return
       if (active?.record === record) active = null
@@ -186,5 +186,5 @@ export function tooltipManager(config: () => { delay: number; closeDelay: number
   }
 }
 
-/** For a list outside any TooltipProvider. */
+// For a list outside any TooltipProvider.
 export const OUTSIDE = tooltipManager(() => ({ delay: DELAY, closeDelay: 0, timeout: TIMEOUT }))

@@ -7,7 +7,7 @@ import { hasChildElement, incrementFlag, useAncestorFlag, useModalStack } from "
 import { initialFocusOutsideFooter } from "../lib/focus"
 import { onContentSize } from "../lib/observe-size"
 import { popupOfPage, portalOfPage } from "../lib/page-overlays"
-import { part, slotted } from "../lib/part"
+import { part, slotted, type Of } from "../lib/part"
 import { useReturnFocus } from "../lib/return-focus"
 import { syncScrollFade } from "../lib/scroll"
 import { useStackRow } from "../lib/stack-row"
@@ -21,12 +21,12 @@ import { Button } from "./button"
 const DialogPopup = popupOfPage(DialogPrimitive.Popup)
 const PagePortal = portalOfPage(DialogPrimitive.Portal)
 
-const Dialog = windowRoot<DialogPrimitive.Root.Props>(DialogPrimitive.Root, "dialog")
+const Dialog: Of<DialogPrimitive.Root.Props> = windowRoot(DialogPrimitive.Root, "dialog")
 
-const DialogTrigger = slotted<DialogPrimitive.Trigger.Props>(DialogPrimitive.Trigger, "dialog-trigger")
-const DialogPortal = slotted<DialogPrimitive.Portal.Props>(PagePortal, "dialog-portal")
-const DialogClose = slotted<DialogPrimitive.Close.Props>(DialogPrimitive.Close, "dialog-close")
-const DialogOverlay = part<DialogPrimitive.Backdrop.Props>(DialogPrimitive.Backdrop, "pk-dialog-overlay", "fixed inset-0 isolate z-50")
+const DialogTrigger: Of<DialogPrimitive.Trigger.Props> = slotted(DialogPrimitive.Trigger, "dialog-trigger")
+const DialogPortal: Of<DialogPrimitive.Portal.Props> = slotted(PagePortal, "dialog-portal")
+const DialogClose: Of<DialogPrimitive.Close.Props> = slotted(DialogPrimitive.Close, "dialog-close")
+const DialogOverlay: Of<DialogPrimitive.Backdrop.Props> = part(DialogPrimitive.Backdrop, "pk-dialog-overlay", "fixed inset-0 isolate z-50")
 
 function DialogContent(
   allProps: DialogPrimitive.Popup.Props & {
@@ -161,8 +161,8 @@ function DialogFooter(
   )
 }
 
-const DialogTitle = part<DialogPrimitive.Title.Props>(DialogPrimitive.Title, "pk-dialog-title", "pk-font-heading")
-const DialogDescription = part<DialogPrimitive.Description.Props>(DialogPrimitive.Description, "pk-dialog-description")
+const DialogTitle: Of<DialogPrimitive.Title.Props> = part(DialogPrimitive.Title, "pk-dialog-title", "pk-font-heading")
+const DialogDescription: Of<DialogPrimitive.Description.Props> = part(DialogPrimitive.Description, "pk-dialog-description")
 
 export {
   Dialog,

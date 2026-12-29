@@ -4,7 +4,7 @@ import * as React from "react"
 import { BrainIcon } from "lucide-react"
 import { fill, formatDuration, useElapsed } from "../lib/duration"
 import { usePresence } from "../lib/presence"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 
 import { useKitLocale, useKitStrings } from "./kit-provider"
@@ -174,6 +174,6 @@ function ReasoningTrigger({
 }
 
 /** The thinking text, kept as written (line breaks included). */
-const ReasoningContent = part<React.ComponentProps<typeof TraceCollapsibleContent>>(TraceCollapsibleContent, "pk-reasoning-content", "whitespace-pre-wrap")
+const ReasoningContent: Of<React.ComponentProps<typeof TraceCollapsibleContent>> = part(TraceCollapsibleContent, "pk-reasoning-content", "whitespace-pre-wrap")
 
 export { Reasoning, ReasoningTrigger, ReasoningContent, useReasoning }

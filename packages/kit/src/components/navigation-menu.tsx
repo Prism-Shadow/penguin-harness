@@ -2,7 +2,7 @@ import { ChevronDownIcon } from "lucide-react"
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import { cva } from "class-variance-authority"
 import { portalOfPage } from "../lib/page-overlays"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
@@ -30,13 +30,13 @@ function NavigationMenu({
   )
 }
 
-const NavigationMenuList = part<React.ComponentPropsWithRef<typeof NavigationMenuPrimitive.List>>(
+const NavigationMenuList: Of<React.ComponentPropsWithRef<typeof NavigationMenuPrimitive.List>> = part(
   NavigationMenuPrimitive.List,
   "pk-navigation-menu-list",
   "group flex flex-1 list-none items-center justify-center"
 )
 
-const NavigationMenuItem = part<React.ComponentPropsWithRef<typeof NavigationMenuPrimitive.Item>>(
+const NavigationMenuItem: Of<React.ComponentPropsWithRef<typeof NavigationMenuPrimitive.Item>> = part(
   NavigationMenuPrimitive.Item,
   "pk-navigation-menu-item",
   "relative"
@@ -63,7 +63,7 @@ function NavigationMenuTrigger({
   )
 }
 
-const NavigationMenuContent = part<NavigationMenuPrimitive.Content.Props>(
+const NavigationMenuContent: Of<NavigationMenuPrimitive.Content.Props> = part(
   NavigationMenuPrimitive.Content,
   "pk-navigation-menu-content",
   "h-full w-auto **:data-[slot=navigation-menu-link]:focus:outline-none"
@@ -100,7 +100,7 @@ function NavigationMenuPositioner({
   )
 }
 
-const NavigationMenuLink = part<NavigationMenuPrimitive.Link.Props>(NavigationMenuPrimitive.Link, "pk-navigation-menu-link")
+const NavigationMenuLink: Of<NavigationMenuPrimitive.Link.Props> = part(NavigationMenuPrimitive.Link, "pk-navigation-menu-link")
 
 function NavigationMenuIndicator({
   className,

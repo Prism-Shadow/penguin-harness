@@ -1,10 +1,8 @@
 import { sizeWatch } from "./observe-size"
 import { contentWidth, overflowPx } from "./text"
 
-/**
- * A text as [start, end] for a middle cut: the end is the last path segment or `tail` characters;
- * by default the segment, or the last 6 characters where there is no separator.
- */
+// A text as [start, end] for a middle cut: the end is the last path segment or `tail` characters;
+// by default the segment, or the last 6 characters where there is no separator.
 export function splitTail(text: string, tail: number | "segment" | undefined) {
   if (typeof tail === "number") {
     const at = Math.max(0, text.length - Math.max(0, tail))
@@ -17,10 +15,8 @@ export function splitTail(text: string, tail: number | "segment" | undefined) {
   return [text.slice(0, at), text.slice(at)] as const
 }
 
-/**
- * A path's last segment in three parts: the separator, the stem, and the extension or trailing
- * separator. A dotfile and a name with a long extension are all stem.
- */
+// A path's last segment in three parts: the separator, the stem, and the extension or trailing
+// separator. A dotfile and a name with a long extension are all stem.
 export function splitName(segment: string) {
   const sep = /^[/\\]/.test(segment) ? segment.charAt(0) : ""
   const name = segment.slice(sep.length)
@@ -32,12 +28,10 @@ export function splitName(segment: string) {
 
 type CutMode = "none" | "head" | "collapsed" | "tail" | "stem"
 
-/**
- * Which form a middle cut takes in `room` px, from the parts' natural widths. A path is whole
- * (`none`), or an ellipsis and its file name (`collapsed`), never a part of its folders, so a list of
- * paths reads the same way; without room for that its name is cut inside its stem (`stem`). Anything
- * else loses its head's end first (`head`), then the head (`collapsed`), then the tail's start (`tail`).
- */
+// Which form a middle cut takes in `room` px, from the parts' natural widths. A path is whole
+// (`none`), or an ellipsis and its file name (`collapsed`), never a part of its folders, so a list of
+// paths reads the same way; without room for that its name is cut inside its stem (`stem`). Anything
+// else loses its head's end first (`head`), then the head (`collapsed`), then the tail's start (`tail`).
 export function middleCut(
   room: number,
   {
@@ -55,17 +49,15 @@ export function middleCut(
   return "tail"
 }
 
-/**
- * How many characters the first two words of a text take: the least an end cut keeps, capped at
- * 10ch by `Truncate`.
- */
+// How many characters the first two words of a text take: the least an end cut keeps, capped at
+// 10ch by `Truncate`.
 export function endKeepCount(text: string) {
   return /^\s*\S+(?:\s+\S+)?/.exec(text)?.[0].length ?? text.length
 }
 
 const inkWidths = new Map<string, number>()
 
-/** The width of `text` in an element's font, measured once on a canvas. */
+// The width of `text` in an element's font, measured once on a canvas.
 function inkWidth(el: HTMLElement, text: string) {
   const { font } = getComputedStyle(el)
   const key = `${text}${font}`
@@ -78,7 +70,7 @@ function inkWidth(el: HTMLElement, text: string) {
   return width
 }
 
-/** How wide a text is drawn between two characters, in parts of a pixel; undefined without a layout. */
+// How wide a text is drawn between two characters, in parts of a pixel; undefined without a layout.
 function drawnWidth(node: Node | null | undefined, from = 0, to = Infinity) {
   if (!(node instanceof Text)) return undefined
   const range = document.createRange()
@@ -87,13 +79,11 @@ function drawnWidth(node: Node | null | undefined, from = 0, to = Infinity) {
   return range.getBoundingClientRect?.().width
 }
 
-/** An element's natural width. `scrollWidth` rounds, which would cut a path that just fits. */
+// An element's natural width. `scrollWidth` rounds, which would cut a path that just fits.
 const naturalWidth = (el: HTMLElement) => contentWidth(el) || el.scrollWidth
 
-/**
- * A cut text ends at a whole character, so up to one character of space is left at its ellipsis.
- * This is the width that leaves none, or undefined where none is left. `atStart`: it is cut there.
- */
+// A cut text ends at a whole character, so up to one character of space is left at its ellipsis.
+// This is the width that leaves none, or undefined where none is left. `atStart`: it is cut there.
 function snugWidth(box: HTMLElement, text: Node | null | undefined, atStart = false) {
   const dots = inkWidth(box, "…")
   if (!(text instanceof Text) || dots === undefined) return undefined
@@ -116,7 +106,7 @@ function narrow(el: HTMLElement, width: number | undefined) {
   if (width !== undefined) el.style.maxWidth = `${width}px`
 }
 
-/** Off the line; a screen reader still reads it. */
+// Off the line; a screen reader still reads it.
 const SR_ONLY = { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" }
 
 const inside = (el: HTMLElement, selector: string) => el.querySelector<HTMLElement>(selector)
@@ -128,19 +118,17 @@ const nameOf = (tail: HTMLElement) => ({
   end: inside(tail, "[data-truncate-name-part=end]"),
 })
 
-/**
- * While the head is off the line, an invisible spacer keeps claiming its width (it gives way before
- * anything else): the text widens with its row and is measured again.
- */
+// While the head is off the line, an invisible spacer keeps claiming its width (it gives way before
+// anything else): the text widens with its row and is measured again.
 function holdRoom(el: HTMLElement, width: number) {
   if (width > 0)
     Object.assign(spacerOf(el)?.style ?? {}, { display: "block", width: `${Math.ceil(width)}px`, minWidth: "0", flexShrink: "1000" })
 }
 
-/** The characters of a file name's stem a cut keeps at least, before its ellipsis. */
+// The characters of a file name's stem a cut keeps at least, before its ellipsis.
 const STEM_KEEP = 4
 
-/** The least a path shows: `sess….ts`, or `…/name` where the name is too short to be cut. */
+// The least a path shows: `sess….ts`, or `…/name` where the name is too short to be cut.
 function pathKeep(tail: HTMLElement, dots: number, tailWidth: number) {
   const { stem, end } = nameOf(tail)
   const whole = dots + tailWidth
@@ -149,7 +137,7 @@ function pathKeep(tail: HTMLElement, dots: number, tailWidth: number) {
   return start ? Math.min(whole, start + dots + (end ? naturalWidth(end) : 0)) : whole
 }
 
-/** A path cut inside its file name: the stem gives way with its own ellipsis, the extension stays. */
+// A path cut inside its file name: the stem gives way with its own ellipsis, the extension stays.
 function cutStem(tail: HTMLElement) {
   const { name, sep, stem, end } = nameOf(tail)
   if (!name || !stem) return
@@ -166,16 +154,14 @@ function cutStem(tail: HTMLElement) {
 }
 
 export type Cut = {
-  /** Takes the last pass's state off. */
+  // Takes the last pass's state off.
   reset: () => void
-  /** Reads what the cut needs and writes nothing; the result writes it. */
+  // Reads what the cut needs and writes nothing; the result writes it.
   measure: () => () => void
 }
 
-/**
- * How a Truncate is cut. It measures at the widths the row gives, with no state of an earlier pass
- * applied, so a pass never undoes itself. `onCut` hears the form it takes.
- */
+// How a Truncate is cut. It measures at the widths the row gives, with no state of an earlier pass
+// applied, so a pass never undoes itself. `onCut` hears the form it takes.
 export function cutOf(
   el: HTMLElement,
   { text, isEnd, isPath }: { text: string; isEnd: boolean; isPath: boolean },
@@ -250,14 +236,14 @@ export function cutOf(
 
 const cuts = new Map<HTMLElement, Cut>()
 
-/** The texts that are watched. A hidden one (a closed row) keeps its last state. */
+// The texts that are watched. A hidden one (a closed row) keeps its last state.
 export const textSizes = sizeWatch((els) => {
   const all = els.filter((el) => el.getClientRects().length > 0).map((el) => cuts.get(el))
   for (const cut of all) cut?.reset()
   for (const write of all.map((cut) => cut?.measure())) write?.()
 }, true)
 
-/** Keeps the text in `el` cut to the room it has. Returns the way to stop. */
+// Keeps the text in `el` cut to the room it has. Returns the way to stop.
 export function keepCut(el: HTMLElement, cut: Cut) {
   cuts.set(el, cut)
   const stop = textSizes.watch(el)

@@ -4,7 +4,7 @@ import * as React from "react"
 import { NumberField as NumberFieldPrimitive } from "@base-ui/react/number-field"
 import { MinusIcon, PlusIcon } from "lucide-react"
 import { useFollowed } from "../lib/controlled"
-import { part } from "../lib/part"
+import { part, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -62,7 +62,7 @@ function NumberInput({
   )
 }
 
-const NumberInputGroup = part<NumberFieldPrimitive.Group.Props>(NumberFieldPrimitive.Group, "pk-number-input-group", "flex w-full min-w-0 items-stretch")
+const NumberInputGroup: Of<NumberFieldPrimitive.Group.Props> = part(NumberFieldPrimitive.Group, "pk-number-input-group", "flex w-full min-w-0 items-stretch")
 
 function NumberInputInput({ className, onKeyDown, ...props }: NumberFieldPrimitive.Input.Props) {
   const { setId } = React.useContext(NumberInputIdContext)
@@ -148,7 +148,7 @@ function NumberInputIncrement({
 const NumberInputUnit = part("span", "pk-number-input-unit", "flex shrink-0 items-center select-none")
 
 /** A label that changes the value when dragged sideways (Base UI's ScrubArea). */
-const NumberInputScrubArea = part<NumberFieldPrimitive.ScrubArea.Props>(
+const NumberInputScrubArea: Of<NumberFieldPrimitive.ScrubArea.Props> = part(
   NumberFieldPrimitive.ScrubArea,
   "pk-number-input-scrub-area",
   "w-fit cursor-ew-resize select-none"

@@ -2,7 +2,7 @@
 
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible"
 import { ChevronRightIcon } from "lucide-react"
-import { slotted } from "../lib/part"
+import { slotted, type Of } from "../lib/part"
 import { showOpened } from "../lib/show-opened"
 import { cn } from "../lib/utils"
 import { buttonVariants } from "./button"
@@ -12,7 +12,7 @@ import { buttonVariants } from "./button"
  * it opens. It is a Collapsible with a ghost-button trigger, for secondary content with no title of
  * its own to hang a "?" on.
  */
-const Fold = slotted<CollapsiblePrimitive.Root.Props>(CollapsiblePrimitive.Root, "fold")
+const Fold: Of<CollapsiblePrimitive.Root.Props> = slotted(CollapsiblePrimitive.Root, "fold")
 
 /**
  * The toggle: a chevron and its label, aligned with the text above it. Pressed at the lower edge of a

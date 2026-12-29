@@ -2,7 +2,7 @@
 
 import type * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
-import { part, slotted } from "../lib/part"
+import { part, slotted, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 import { holdFocus, useMenuFocus } from "../lib/menu-focus"
 import { runMenuHotkey } from "../lib/menu-hotkey"
@@ -13,8 +13,8 @@ import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./
 const MenuRoot = closesWithPage(MenuPrimitive.Root)
 const PagePortal = portalOfPage(MenuPrimitive.Portal)
 
-const DropdownMenu = slotted<MenuPrimitive.Root.Props>(MenuRoot, "dropdown-menu")
-const DropdownMenuPortal = slotted<MenuPrimitive.Portal.Props>(PagePortal, "dropdown-menu-portal")
+const DropdownMenu: Of<MenuPrimitive.Root.Props> = slotted(MenuRoot, "dropdown-menu")
+const DropdownMenuPortal: Of<MenuPrimitive.Portal.Props> = slotted(PagePortal, "dropdown-menu-portal")
 
 function DropdownMenuTrigger({ onMouseDown, ...props }: MenuPrimitive.Trigger.Props) {
   return (
@@ -82,13 +82,13 @@ function DropdownMenuContent({
   )
 }
 
-const DropdownMenuGroup = slotted<MenuPrimitive.Group.Props>(MenuPrimitive.Group, "dropdown-menu-group")
+const DropdownMenuGroup: Of<MenuPrimitive.Group.Props> = slotted(MenuPrimitive.Group, "dropdown-menu-group")
 
 const DropdownMenuLabel = menuLabel("pk-dropdown-menu-label")
 
 const DropdownMenuItem = menuItem("pk-dropdown-menu-item", "group/dropdown-menu-item", "pk-dropdown-menu-shortcut")
 
-const DropdownMenuSub = slotted<MenuPrimitive.SubmenuRoot.Props>(MenuPrimitive.SubmenuRoot, "dropdown-menu-sub")
+const DropdownMenuSub: Of<MenuPrimitive.SubmenuRoot.Props> = slotted(MenuPrimitive.SubmenuRoot, "dropdown-menu-sub")
 
 const DropdownMenuSubTrigger = menuSubTrigger(
   "pk-dropdown-menu-sub-trigger",
@@ -124,14 +124,14 @@ const DropdownMenuCheckboxItem = menuCheckboxItem("pk-dropdown-menu-checkbox-ite
   "data-slot": "dropdown-menu-checkbox-item-indicator",
 })
 
-const DropdownMenuRadioGroup = slotted<MenuPrimitive.RadioGroup.Props>(MenuPrimitive.RadioGroup, "dropdown-menu-radio-group")
+const DropdownMenuRadioGroup: Of<MenuPrimitive.RadioGroup.Props> = slotted(MenuPrimitive.RadioGroup, "dropdown-menu-radio-group")
 
 const DropdownMenuRadioItem = menuRadioItem("pk-dropdown-menu-radio-item", "data-disabled:opacity-50", {
   className: "pk-dropdown-menu-item-indicator pointer-events-none",
   "data-slot": "dropdown-menu-radio-item-indicator",
 })
 
-const DropdownMenuSeparator = part<MenuPrimitive.Separator.Props>(MenuPrimitive.Separator, "pk-dropdown-menu-separator")
+const DropdownMenuSeparator: Of<MenuPrimitive.Separator.Props> = part(MenuPrimitive.Separator, "pk-dropdown-menu-separator")
 const DropdownMenuShortcut = part("span", "pk-dropdown-menu-shortcut")
 
 export {
