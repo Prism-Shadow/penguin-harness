@@ -14,7 +14,9 @@
       "style": "./src/styles/index.css",
       "default": "./src/styles/index.css"
     },
-    "./theme-pack.css": "./src/styles/theme-pack.css"
+    "./theme-pack.css": "./src/styles/theme-pack.css",
+    "./themes": "./src/themes/entry.ts",
+    "./boot": "./src/themes/boot.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

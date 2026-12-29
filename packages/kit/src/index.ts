@@ -2,6 +2,7 @@
 export { cn } from "./lib/utils"
 export type { Part } from "./lib/part"
 export { useIsMobile } from "./hooks/use-mobile"
+export { useColorMode, type ColorMode } from "./hooks/use-theme"
 export { useHighlightedCode } from "./hooks/use-highlighted-code"
 export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highlighter"
 export { spring, type SpringPreset } from "./lib/spring"
