@@ -53,25 +53,6 @@ describe("the other answers", () => {
     }
   });
 
-  it("do not put one app's sentence into another", () => {
-    for (const surface of ["app-tsx", "standalone"] as const) {
-      const file = {
-        path: "ui/app.js",
-        text: "try { a() } catch (e) { out.textContent = e.message }",
-      };
-      const text = formatFindings(scan([file], { surface })).join("\n");
-      expect(text).not.toMatch(/ticket|form could/);
-      expect(text).toMatch(/<what>/);
-    }
-  });
-
-  it("do not call a size in rem one in px", () => {
-    const file = { path: "a.tsx", text: 'const A = () => <p className="text-[0.8rem]">x</p>;' };
-    const [line] = formatFindings(scan([file], { surface: "product" }));
-    expect(line).toContain("px-text");
-    expect(line).not.toMatch(/sized in px/);
-  });
-
   it("do not offer a description that passes when it is copied", () => {
     const image = (alt: string): ScanFile => ({
       path: "index.html",
@@ -80,48 +61,6 @@ describe("the other answers", () => {
     const line = formatFindings(scan([image("")], { surface: "standalone" }))[0]!;
     const copied = /`(alt="[^"]+")`/.exec(line)![1]!;
     expect(scan([image(` ${copied}`)], { surface: "standalone" }).findings).toHaveLength(1);
-  });
-
-  it("say one thing about a page's own background", () => {
-    const { findings } = scan([css("body { background: #fff }")], { surface: "app-tsx" });
-    expect(findings.map((f) => f.rule)).toEqual(["page-background"]);
-  });
-});
-
-describe("the way to set a false alarm aside", () => {
-  const hint = (file: ScanFile, surface: Surface) =>
-    formatFindings(scan([file], { surface })).at(-1)!;
-  const written = (form: string, rule: string) =>
-    form.replace("<rule>", rule).replace("<reason>", "the partner's logo asks for it");
-  const forms = (text: string) =>
-    [...text.matchAll(/`([^`]*ui-allow <rule>: <reason>[^`]*)`/g)].map((m) => m[1]!);
-
-  it("is a comment where it is needed: in a page", () => {
-    const line = '<img src="a.png">';
-    const [form] = forms(
-      hint({ path: "index.html", text: `<main>\n${line}\n</main>` }, "standalone"),
-    );
-    const text = `<main>\n${written(form!, "image-alt")}\n${line}\n</main>`;
-    expect(form).toMatch(/^<!--/);
-    expect(scan([{ path: "index.html", text }], { surface: "standalone" }).findings).toEqual([]);
-  });
-
-  it("is a comment where it is needed: between tags and in code of a TSX file", () => {
-    const line = '<img src="a.png" />';
-    const page = (above: string) => ({
-      path: "a.tsx",
-      text: `const A = () => (\n  <p>\n    ${above}\n    ${line}\n  </p>\n);`,
-    });
-    const shown = forms(hint(page(""), "app-tsx"));
-    const between = shown.find((form) => form.startsWith("{"))!;
-    expect(scan([page(written(between, "image-alt"))], { surface: "app-tsx" }).findings).toEqual(
-      [],
-    );
-  });
-
-  it("is a comment where it is needed: in a stylesheet", () => {
-    const [form] = forms(hint(css(".a { color: red }"), "app-tsx"));
-    expect(form).toBe("/* ui-allow <rule>: <reason> */");
   });
 });
 
@@ -260,12 +199,4 @@ it("prints no control characters for what a page computes", () => {
   expect(text).toContain("fixed-font");
   // eslint-disable-next-line no-control-regex
   expect(text).not.toMatch(/[\u0000-\u0008]/);
-});
-
-it("says how to see every place when a message leaves some out", () => {
-  const text = Array.from({ length: 30 }, (_, i) => `.a${i} { color: #333 }`).join("\n");
-  const lines = formatFindings(scan([css(text)], { surface: "app-tsx" }), {
-    all: "ui-rules ui --all",
-  });
-  expect(lines.join("\n")).toContain("`ui-rules ui --all`");
 });

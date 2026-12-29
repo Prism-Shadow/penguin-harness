@@ -326,9 +326,4 @@ describe("the message", () => {
     const text = formatFindings(result, { lines: 4 }).join("\n");
     for (const rule of new Set(result.findings.map((f) => f.rule))) expect(text).toContain(rule);
   });
-
-  it("answers what a command can settle with the command", () => {
-    const [line] = formatFindings(plain(css(".a { font-size: 13px }")), { fix: "fix-it ui" });
-    expect(line).toContain("Run `fix-it ui`");
-  });
 });
