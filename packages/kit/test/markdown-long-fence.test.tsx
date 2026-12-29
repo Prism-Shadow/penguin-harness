@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import * as React from "react"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
