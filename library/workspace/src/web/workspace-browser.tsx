@@ -236,13 +236,6 @@ import {
   readFilesViewSnapshot,
   writeFilesViewSnapshot,
 } from "./files/files-view-state";
-import {
-  discardPrefetchToken,
-  registerMountedFilesScope,
-  takePrefetchedDir,
-  takePrefetchedTextPreview,
-  unregisterMountedFilesScope,
-} from "./files/files-prefetch";
 import { useDrawnInSteps } from "./files/draw-in-steps";
 import { afterSeenFor } from "./page-waits";
 import {
@@ -307,6 +300,10 @@ function rowsInView(past: number, rows: readonly TreeRow[]): { from: number; to:
   const from = Math.min(first, Math.max(0, rows.length - shown));
   return { from: from - ROWS_AROUND, to: from + shown + ROWS_AROUND };
 }
+
+/** Files the browser fetches itself by their address: nothing of them is read into the page. */
+const servedByUrl = (kind: ReturnType<typeof previewKindFor>, isolatedHtml: boolean): boolean =>
+  ["image", "pdf", "video", "audio"].includes(kind) || (kind === "html" && isolatedHtml);
 
 /** Whether a folder read again says what it said: then nothing is drawn anew. */
 const sameEntries = (
@@ -620,55 +617,29 @@ export function WorkspaceBrowser({
   const pageWorkspace = usePageWorkspace();
   const viewScopeKey =
     inDock && pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
-  const initialViewSnapshot = useRef(readFilesViewSnapshot(viewScopeKey, scopeKey));
+  /** Where this panel was when it was last on screen. */
+  const [saved] = useState(() => readFilesViewSnapshot(viewScopeKey, scopeKey));
   const keptKey =
     viewScopeKey === null ? null : keptPanelKey(user?.userId ?? "", viewScopeKey, scopeKey);
   // What this panel had read when it was last on screen: it starts whole, and reads anew behind it.
   const [restored] = useState(() => readKeptPanel(keptKey));
-  const pendingRestoreViewRef = useRef<{
-    scopeKey: string;
-    selectedPath: string | null;
-    /** Where that file was being read; `path` stays once `selectedPath` has been asked for. */
-    place: { path: string; at: ReadingPlace } | null;
-    treeScrollTop: number;
-  } | null>(
-    initialViewSnapshot.current
-      ? {
-          scopeKey,
-          selectedPath: initialViewSnapshot.current.selectedPath,
-          place:
-            initialViewSnapshot.current.selectedPath !== null &&
-            initialViewSnapshot.current.previewPlace !== null
-              ? {
-                  path: initialViewSnapshot.current.selectedPath,
-                  at: initialViewSnapshot.current.previewPlace,
-                }
-              : null,
-          treeScrollTop: initialViewSnapshot.current.treeScrollTop,
-        }
-      : null,
-  );
+  /** What of `saved` is still to be put back; null once another scope is shown. */
+  const returning = useRef(saved && { ...saved });
   // Track whether this browser mounted while the Workspace tab was open in the dock, so closing
   // the tab (×) clears its persisted view state while a session switch preserves it.
   const wasOpenInDockRef = useRef(inDock && isPanelOpen("workspace"));
   useEffect(() => {
     if (inDock && isPanelOpen("workspace")) wasOpenInDockRef.current = true;
   }, [inDock, scopeKey]);
-  // Track mounted scope so file-chip click prefetch skips already-listed ancestor directories.
-  useEffect(() => {
-    registerMountedFilesScope(scopeKey);
-    return () => unregisterMountedFilesScope(scopeKey);
-  }, [scopeKey]);
-  const lastTreeScrollTopRef = useRef(initialViewSnapshot.current?.treeScrollTop ?? 0);
 
   // ------------------------------------------------------------------------------- tree
   const [listings, setListings] = useState<Listings>(() => {
-    const open = new Set(["", ...(initialViewSnapshot.current?.expanded ?? [])]);
+    const open = new Set(["", ...(saved?.expanded ?? [])]);
     return new Map([...(restored?.listings ?? [])].filter(([dir]) => open.has(dir)));
   });
   /** Open directories (the root is always open and never listed here). */
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
-    const base = new Set(initialViewSnapshot.current?.expanded ?? []);
+    const base = new Set(saved?.expanded ?? []);
     return openRequest?.path ? expandTo(base, openRequest.path) : base;
   });
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(() => new Set());
@@ -677,41 +648,12 @@ export function WorkspaceBrowser({
   const [rereadFailed, setRereadFailed] = useState(false);
   /** The directory the breadcrumbs name and uploads land in: the selected file's, or the last folder clicked. */
   const [currentDir, setCurrentDir] = useState(() =>
-    openRequest?.path
-      ? parentDir(openRequest.path)
-      : (initialViewSnapshot.current?.currentDir ?? ""),
+    openRequest?.path ? parentDir(openRequest.path) : (saved?.currentDir ?? ""),
   );
   /** The file chosen in the tree; the preview follows it once loaded. */
   const [selectedPath, setSelectedPath] = useState<string | null>(
-    () => openRequest?.path ?? initialViewSnapshot.current?.selectedPath ?? null,
+    () => openRequest?.path ?? saved?.selectedPath ?? null,
   );
-  // Let the initial dock-open frame finish painting before committing already-prefetched
-  // tree listings and heavy Markdown/code previews so dock mount and preview render land in
-  // separate < 50 ms frames instead of merging into a single jank frame.
-  const mountPaintedRef = useRef(false);
-  const mountPaintWaitersRef = useRef<(() => void)[]>([]);
-  useEffect(() => {
-    if (mountPaintedRef.current) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const raf = requestAnimationFrame(() => {
-      timer = setTimeout(() => {
-        timer = null;
-        mountPaintedRef.current = true;
-        const waiters = mountPaintWaitersRef.current.splice(0);
-        for (const resolve of waiters) resolve();
-      }, 0);
-    });
-    return () => {
-      cancelAnimationFrame(raf);
-      if (timer !== null) clearTimeout(timer);
-    };
-  }, []);
-  const waitForMountPaint = useCallback((): Promise<void> => {
-    if (mountPaintedRef.current) return Promise.resolve();
-    return new Promise((resolve) => {
-      mountPaintWaitersRef.current.push(resolve);
-    });
-  }, []);
   const [scrollTo, setScrollTo] = useState<{ path: string; focus?: string } | null>(null);
   /**
    * The search box's text. Kept with the panel, for the way back to it, but never stored: a search
@@ -740,7 +682,7 @@ export function WorkspaceBrowser({
   });
   /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via DocumentReader) / source toggle. */
   const [richView, setRichView] = useState<"rendered" | "source">(
-    () => initialViewSnapshot.current?.richView ?? "rendered",
+    () => saved?.richView ?? "rendered",
   );
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
@@ -830,11 +772,9 @@ export function WorkspaceBrowser({
   const editorHost = useRef<HTMLDivElement | null>(null);
   /** Where the source view takes up once it is back on screen after the editor. */
   const bodyScrollOnReturn = useRef<CodePlace | null>(null);
-  /** The directory the menu's own picker uploads into (the toolbar's picker always means the current one). */
-  const menuUploadDir = useRef("");
-  const menuUploadRef = useRef<HTMLInputElement | null>(null);
-  /** The toolbar's picker, which always uploads into the current directory. */
-  const toolbarUploadRef = useRef<HTMLInputElement | null>(null);
+  /** The file picker, and the directory it was opened for. */
+  const uploadRef = useRef<HTMLInputElement | null>(null);
+  const uploadDir = useRef("");
   const renameFieldId = useId();
   const createFieldId = useId();
 
@@ -863,8 +803,6 @@ export function WorkspaceBrowser({
   /** Deduplicates concurrent identical directory loads (e.g. mount effect + openRequest locate on ""). */
   const inFlightDirsRef = useRef(new Map<string, Promise<boolean>>());
 
-  const openRequestRef = useRef(openRequest);
-  openRequestRef.current = openRequest;
   // Scope changed in place (another Session, or the draft's folder re-picked): start fresh at
   // the root with no preview, matching the base (never restoring an older snapshot on re-pick).
   // Reset during render (React's documented "adjust state when a prop changes"
@@ -875,8 +813,7 @@ export function WorkspaceBrowser({
   // survives in unsavedDrafts and comes back when the file is opened again.
   const [renderedScopeKey, setRenderedScopeKey] = useState(scopeKey);
   if (renderedScopeKey !== scopeKey) {
-    pendingRestoreViewRef.current = null;
-    lastTreeScrollTopRef.current = 0;
+    returning.current = null;
     setRenderedScopeKey(scopeKey);
     setListings(new Map());
     setExpanded(new Set());
@@ -951,7 +888,6 @@ export function WorkspaceBrowser({
       dir: string,
       opts?: {
         dedupe?: boolean;
-        prefetchToken?: object | null;
         /**
          * Nobody asked for it: a listing on screen stands meanwhile, and also when the read fails
          * on its way. A folder that is gone just closes.
@@ -974,9 +910,7 @@ export function WorkspaceBrowser({
       let run!: Promise<boolean>;
       run = (async (): Promise<boolean> => {
         try {
-          const prefetched = dedupe ? takePrefetchedDir(key, dir, opts?.prefetchToken) : null;
-          const res = await (prefetched ?? files.list(dir));
-          if (prefetched !== null && !mountPaintedRef.current) await waitForMountPaint();
+          const res = await files.list(dir);
           if (!current()) return false;
           reachRef.current.answered();
           startTransition(() => {
@@ -1027,14 +961,14 @@ export function WorkspaceBrowser({
       if (dedupe) inFlightDirsRef.current.set(inFlightKey, run);
       return run;
     },
-    [scopeKey, files, waitForMountPaint],
+    [scopeKey, files],
   );
 
   /** The list on screen is being read again, and the answer takes its time. */
   const [rereading, setRereading] = useState(false);
   /** Reads the root and the open folders though nobody asked: what stands there stays meanwhile. */
   const reread = useCallback(
-    (opts?: { dedupe: boolean; prefetchToken: object | null | undefined }) => {
+    (opts?: { dedupe: boolean }) => {
       const slow = listingsRef.current.has("")
         ? afterSeenFor(QUIET_MS, () => setRereading(true))
         : undefined;
@@ -1049,7 +983,7 @@ export function WorkspaceBrowser({
     },
     [loadDir],
   );
-  useEffect(() => reread({ dedupe: true, prefetchToken: openRequestRef.current }), [reread]);
+  useEffect(() => reread({ dedupe: true }), [reread]);
 
   /** Re-reads everything on screen: the root and every open directory that has a listing. */
   const refreshAll = useCallback(() => {
@@ -1076,14 +1010,12 @@ export function WorkspaceBrowser({
       opts?: {
         refresh?: boolean;
         preserveRichView?: boolean;
-        prefetchToken?: object | null;
         /** Kept from an earlier visit, so it may be gone: asked first, where nothing is read here. */
         kept?: boolean;
       },
     ) => {
       const refresh = opts?.refresh === true;
       const preserveRichView = refresh || opts?.preserveRichView === true;
-      const prefetchToken = opts?.prefetchToken ?? null;
       const key = scopeKey;
       const name = baseName(filePath);
       const kind = previewKindFor(name);
@@ -1104,32 +1036,24 @@ export function WorkspaceBrowser({
       }
       // Served from the machine by URL, with nothing read here first: out of reach, there is
       // nothing to draw yet.
-      const byUrl =
-        kind === "image" ||
-        kind === "pdf" ||
-        kind === "video" ||
-        kind === "audio" ||
-        (kind === "html" && previewIsolatedRef.current);
-      if (byUrl && reachRef.current.reading !== null) {
-        discardPrefetchToken(prefetchToken);
-        return;
-      }
+      const byUrl = servedByUrl(kind, previewIsolatedRef.current);
+      if (byUrl && reachRef.current.reading !== null) return;
       // Video and audio stream into the browser's player from the content URL, a PDF and isolated
       // HTML are frames onto theirs: nothing is read here, so a long recording is never pulled
       // into the page, and a transient fetch failure can't downgrade a page the frame would serve
       // fine. The source text of HTML is fetched lazily on the first Source toggle (see the effect
       // below).
       if (byUrl) {
-        discardPrefetchToken(prefetchToken);
         // The browser draws a file that is gone as a broken one, so the server is asked: beside
         // the file, or before it when it was kept and may be gone for long.
-        if (opts?.kept !== true) present({ path: filePath, name, kind, nonce });
+        const shown = { path: filePath, name, kind: kind as Preview["kind"], nonce };
+        if (opts?.kept !== true) present(shown);
         const state = await fileState(files.fileUrl(filePath, true));
         if (state === "gone") {
           if (!refresh) present({ path: filePath, name, kind: "gone", nonce });
           return;
         }
-        if (opts?.kept === true) present({ path: filePath, name, kind, nonce });
+        if (opts?.kept === true) present(shown);
         // A late answer about an earlier file does not take the place of the newer one's.
         if (state !== null && nonce > (servedVersion.current?.nonce ?? 0))
           servedVersion.current = { nonce, version: state.version };
@@ -1140,11 +1064,7 @@ export function WorkspaceBrowser({
         // defense); this fetches the raw content back for text/Markdown previews and for
         // the srcDoc fallback rendered view of non-isolated HTML. A name that says nothing
         // about the type is sniffed: text opens as text, anything else stays a download.
-        const url = files.fileUrl(filePath);
-        const sniff = kind === "unknown";
-        const prefetched = !refresh ? takePrefetchedTextPreview(url, sniff, prefetchToken) : null;
-        const result = await (prefetched ?? fetchTextPreview(url, sniff));
-        if (prefetched !== null && !mountPaintedRef.current) await waitForMountPaint();
+        const result = await fetchTextPreview(files.fileUrl(filePath), kind === "unknown");
         reachRef.current.answered();
         if (result === null) {
           if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
@@ -1199,7 +1119,7 @@ export function WorkspaceBrowser({
         present({ path: filePath, name, kind: gone ? "gone" : "unsupported", nonce });
       }
     },
-    [scopeKey, files, waitForMountPaint],
+    [scopeKey, files],
   );
 
   // Lazy source fetch for isolated HTML previews: previewPath mounted the iframe without
@@ -1297,13 +1217,10 @@ export function WorkspaceBrowser({
    * a clean editor simply closes.
    */
   const navigateGuarded = useCallback(
-    async (nextPath: string | null, action: () => void, onCancel?: () => void) => {
+    async (nextPath: string | null, action: () => void) => {
       const current = editorRef.current;
       if (needsDiscardConfirm(current, nextPath)) {
-        if (!(await promptDiscard())) {
-          onCancel?.();
-          return;
-        }
+        if (!(await promptDiscard())) return;
         discardEditor();
       } else if (current !== null && current.path !== nextPath) {
         setEditor(null);
@@ -1403,7 +1320,7 @@ export function WorkspaceBrowser({
       unsavedDrafts.set(draftKey(scopeKey, next), text);
     }
     refreshAll();
-    void locate(selectedNext ?? to, null, to);
+    void locate(selectedNext ?? to, to);
   };
 
   const applyRename = async (): Promise<void> => {
@@ -1454,7 +1371,7 @@ export function WorkspaceBrowser({
    * listing predates it — then scrolls the row into view.
    */
   const locate = useCallback(
-    async (path: string, prefetchToken?: object | null, focus?: string) => {
+    async (path: string, focus?: string) => {
       setExpanded((s) => {
         const next = expandTo(s, path);
         return next.size === s.size ? s : next;
@@ -1463,7 +1380,7 @@ export function WorkspaceBrowser({
       await Promise.all(
         ancestorDirs(path).map((d) =>
           d === dir || !listingsRef.current.has(d)
-            ? loadDir(d, { dedupe: true, prefetchToken })
+            ? loadDir(d, { dedupe: true })
             : Promise.resolve(true),
         ),
       );
@@ -1474,19 +1391,14 @@ export function WorkspaceBrowser({
 
   /** Selects a file in the tree and previews it; `locate` additionally loads the way down to it (an external open request). */
   const openFile = useCallback(
-    (path: string, opts?: { locate?: boolean; prefetchToken?: object | null }) => {
-      const token = opts?.prefetchToken ?? null;
-      void navigateGuarded(
-        path,
-        () => {
-          setSelectedPath(path);
-          setCurrentDir(parentDir(path));
-          if (opts?.locate) void locate(path, token);
-          else setExpanded((s) => expandTo(s, path));
-          void previewPath(path, { prefetchToken: token });
-        },
-        () => discardPrefetchToken(token),
-      );
+    (path: string, opts?: { locate?: boolean }) => {
+      void navigateGuarded(path, () => {
+        setSelectedPath(path);
+        setCurrentDir(parentDir(path));
+        if (opts?.locate) void locate(path);
+        else setExpanded((s) => expandTo(s, path));
+        void previewPath(path);
+      });
     },
     [navigateGuarded, locate, previewPath],
   );
@@ -1582,12 +1494,7 @@ export function WorkspaceBrowser({
       return nonce;
     };
     const kind = previewKindFor(name);
-    const byUrl =
-      kind === "image" ||
-      kind === "pdf" ||
-      kind === "video" ||
-      kind === "audio" ||
-      (kind === "html" && previewIsolatedRef.current);
+    const byUrl = servedByUrl(kind, previewIsolatedRef.current);
     if (byUrl && reachRef.current.reading !== null) return;
     // The version is asked for first: a file that did not change is not read.
     const state = await fileState(files.fileUrl(path, true));
@@ -1610,7 +1517,7 @@ export function WorkspaceBrowser({
         shown.content === undefined
           ? null
           : await fetchTextPreview(files.fileUrl(path), false).catch(() => null);
-      if (still()) servedVersion.current = { nonce: show({ kind, ...source }), version };
+      if (still()) servedVersion.current = { nonce: show({ kind: kind as Preview["kind"], ...source }), version };
       return;
     }
     if (version === shown.version) return;
@@ -1668,46 +1575,25 @@ export function WorkspaceBrowser({
   // reset just cleared. The parent creates a fresh object per click, so re-clicking the
   // same file still re-triggers.
   const handledOpenRequest = useRef<{ path: string } | null>(null);
-  // Restore persisted Files panel selection when remounting an evicted session.
   useEffect(() => {
-    const pending = pendingRestoreViewRef.current;
-    if (!pending || pending.scopeKey !== scopeKey || pending.selectedPath === null) return;
-    const savedPath = pending.selectedPath;
-    if (openRequest && openRequest.path !== savedPath) {
-      pending.selectedPath = null;
-      return;
-    }
-    if (openRequest && openRequest.path === savedPath) {
+    // The file a panel come back to had open, unless another is asked for.
+    const back = returning.current?.selectedPath ?? null;
+    if (returning.current !== null) returning.current.selectedPath = null;
+    if (openRequest && handledOpenRequest.current !== openRequest) {
       handledOpenRequest.current = openRequest;
+      if (openRequest.path !== back) return openFile(openRequest.path, { locate: true });
     }
-    pending.selectedPath = null;
-    if (previewRef.current?.path !== savedPath) {
-      void previewPath(savedPath, {
-        preserveRichView: true,
-        prefetchToken: openRequest,
-        kept: true,
-      });
-    } else if (openRequest && openRequest.path === savedPath) {
-      discardPrefetchToken(openRequest);
-    }
-  }, [scopeKey, openRequest, previewPath]);
+    if (back !== null && previewRef.current?.path !== back)
+      void previewPath(back, { preserveRichView: true, kept: true });
+  }, [openRequest, openFile, previewPath]);
 
+  // Where the panel is, for the next one of this scope (files-view-state.ts).
   useEffect(() => {
-    if (!openRequest || handledOpenRequest.current === openRequest) return;
-    handledOpenRequest.current = openRequest;
-    openFile(openRequest.path, { locate: true, prefetchToken: openRequest });
-  }, [openRequest, openFile]);
-
-  // Persist Files panel view state for lossless session unmount (only when mounted in a dock
-  // inside PageWorkspace).
-  useEffect(() => {
-    if (viewScopeKey === null) return;
     writeFilesViewSnapshot(viewScopeKey, scopeKey, {
       expanded: [...expanded],
       currentDir,
       selectedPath,
       richView,
-      treeScrollTop: lastTreeScrollTopRef.current,
     });
   }, [viewScopeKey, scopeKey, expanded, currentDir, selectedPath, richView]);
 
@@ -1739,9 +1625,7 @@ export function WorkspaceBrowser({
     keepPanel(keptKey, { listings, text, outline, query, hits: searchResult });
   }, [keptKey, listings, preview, outline, query, searchResult]);
 
-  // Capture the tree's scroll offset passively so even an <Activity> hide before unmount
-  // preserves the last visible one. When unmounting because the user closed the
-  // Workspace tab (×) in this session's dock scope, clear the snapshot so re-adding starts fresh.
+  // The tree's place is noted as it scrolls. A tab that was closed starts fresh when it is added again.
   const scopeSessionId = scope.kind === "session" ? scope.sessionId : null;
   useEffect(() => {
     if (viewScopeKey === null) return;
@@ -1751,7 +1635,6 @@ export function WorkspaceBrowser({
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
       if (!target.hasAttribute("data-tree-scroll")) return;
-      lastTreeScrollTopRef.current = target.scrollTop;
       const row = target.querySelector("[data-tree-path]")?.getBoundingClientRect().height;
       // A list with no rows, as a search has until its answer, stands at its top.
       keepPast(keptKey, row ? target.scrollTop / row : 0);
@@ -1760,33 +1643,23 @@ export function WorkspaceBrowser({
     host.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => {
       host.removeEventListener("scroll", onScroll, true);
-      // In-place scope change (e.g. re-picking a draft's folder): drop the old folder's snapshot
-      // rather than writing back to it so re-picking it later starts fresh, matching the base.
-      if (scopeKeyRef.current !== scopeKey) {
-        deleteFilesViewSnapshot(viewScopeKey, scopeKey);
-        forgetPanel(keptKey);
-        return;
-      }
+      // Another folder in the same panel starts fresh too.
+      const elsewhere = scopeKeyRef.current !== scopeKey;
       const dockScopeMatches = scopeSessionId === null || currentDockScope() === scopeSessionId;
-      if (wasOpenInDockRef.current && dockScopeMatches && !isPanelOpen("workspace")) {
-        deleteFilesViewSnapshot(viewScopeKey, scopeKey);
-        forgetPanel(keptKey);
-        return;
-      }
-      writeFilesViewSnapshot(viewScopeKey, scopeKey, {
-        treeScrollTop: lastTreeScrollTopRef.current,
-      });
+      const closed = wasOpenInDockRef.current && dockScopeMatches && !isPanelOpen("workspace");
+      if (!elsewhere && !closed) return;
+      deleteFilesViewSnapshot(viewScopeKey, scopeKey);
+      forgetPanel(keptKey);
     };
   }, [viewScopeKey, scopeKey, scopeSessionId, keptKey]);
 
   // Restore saved tree scroll position once the root listing arrives, before it is painted.
   const hasRootListing = listings.has("");
   useLayoutEffect(() => {
-    const pending = pendingRestoreViewRef.current;
-    if (!pending || pending.scopeKey !== scopeKey || !hasRootListing) return;
-    const top = pending.treeScrollTop;
-    if (top <= 0) return;
-    pending.treeScrollTop = 0;
+    const back = returning.current;
+    if (back === null || !hasRootListing || back.treeScrollTop <= 0) return;
+    const top = back.treeScrollTop;
+    back.treeScrollTop = 0;
     const treeScroller = rootRef.current?.querySelector<HTMLElement>("[data-tree-scroll]");
     if (treeScroller) treeScroller.scrollTop = top;
   }, [scopeKey, hasRootListing]);
@@ -1802,11 +1675,10 @@ export function WorkspaceBrowser({
     kept.current?.release();
     kept.current = null;
     if (box === null || preview === null) return;
-    const pending = pendingRestoreViewRef.current;
-    const saved = pending !== null && pending.scopeKey === scopeKey ? pending.place : null;
-    if (pending !== null) pending.place = null;
+    const at = returning.current?.previewPlace ?? null;
+    if (returning.current !== null) returning.current.previewPlace = null;
     kept.current = keepReadingPlace(box, {
-      at: saved?.path === preview.path ? saved.at : null,
+      at: saved?.selectedPath === preview.path ? at : null,
       onRest: (previewPlace) => writeFilesViewSnapshot(viewScopeKey, scopeKey, { previewPlace }),
     });
   };
@@ -2201,14 +2073,7 @@ export function WorkspaceBrowser({
   const onPick = (e: ChangeEvent<HTMLInputElement>): void => {
     const picked = e.target.files ? [...e.target.files] : [];
     e.target.value = "";
-    if (picked.length > 0) void stageUpload(picked, currentDirRef.current);
-  };
-
-  /** The menu's own picker: same staging, but into the folder that was right-clicked. */
-  const onMenuPick = (e: ChangeEvent<HTMLInputElement>): void => {
-    const picked = e.target.files ? [...e.target.files] : [];
-    e.target.value = "";
-    if (picked.length > 0) void stageUpload(picked, menuUploadDir.current);
+    if (picked.length > 0) void stageUpload(picked, uploadDir.current);
   };
 
   // --------------------------------------------------------------------------------- new
@@ -2298,8 +2163,8 @@ export function WorkspaceBrowser({
   };
 
   const uploadInto = (dir: string): void => {
-    menuUploadDir.current = dir;
-    menuUploadRef.current?.click();
+    uploadDir.current = dir;
+    uploadRef.current?.click();
   };
 
   /** Dismisses the row menu. Every action closes it first, so nothing runs under a panel still on screen. */
@@ -2498,7 +2363,7 @@ export function WorkspaceBrowser({
       {
         onNewFile: () => beginCreate("file", currentDirRef.current),
         onNewFolder: () => beginCreate("dir", currentDirRef.current),
-        onUpload: () => toolbarUploadRef.current?.click(),
+        onUpload: () => uploadInto(currentDirRef.current),
         uploading: uploading !== null ? `${uploading.done}/${uploading.total}` : undefined,
         onRefresh,
       },
@@ -3168,27 +3033,16 @@ export function WorkspaceBrowser({
           />
         </FilesPanes>
 
-        {/* The pickers: the toolbar's (the current directory) and the menu's (the folder it was
-          opened on). Neither sits in the tab order: each is opened by a named button or a menu
-          row, and an unnamed control must not be a stop of its own. FileUpload's root would also
-          claim the drops this panel aims at its folder rows. */}
+        {/* The picker, opened by a named button or a menu row, so not a tab stop of its own.
+          FileUpload's root would also claim the drops this panel aims at its folder rows. */}
         <input
-          ref={toolbarUploadRef}
+          ref={uploadRef}
           type="file"
           multiple
           tabIndex={-1}
           aria-hidden
           className="hidden"
           onChange={onPick}
-        />
-        <input
-          ref={menuUploadRef}
-          type="file"
-          multiple
-          tabIndex={-1}
-          aria-hidden
-          className="hidden"
-          onChange={onMenuPick}
         />
 
         {/* Upload-overwrite confirmation: same-name files in the target directory get replaced. */}

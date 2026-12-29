@@ -14,7 +14,6 @@ import {
   type OpenPage,
 } from "@prismshadow/penguin-web/internal";
 import {
-  MAX_MOUNTED_SESSIONS,
   selectMountedPages,
   staysOpen,
 } from "@prismshadow/penguin-library-workspace/web/page-workspace/session-mount-cap";
@@ -72,30 +71,13 @@ describe("selectMountedPages", () => {
       recent: ["chat:s5", "chat:s2", "chat:s4", "chat:s3", "chat:s1"],
     };
 
-    expect(MAX_MOUNTED_SESSIONS).toBe(1);
     // At rest: only active session s5 + non-session pages stay mounted.
     const mountedAtRest = selectMountedPages(pages, layout, "chat:s5");
     expect(mountedAtRest.map((p) => p.id)).toEqual(["settings", "app:wb1", "chat:s5"]);
 
     // While s2's exit fade is running: s2 stays mounted alongside s5 in original order.
-    const mountedMidFade = selectMountedPages(
-      pages,
-      layout,
-      "chat:s5",
-      MAX_MOUNTED_SESSIONS,
-      "chat:s2",
-    );
+    const mountedMidFade = selectMountedPages(pages, layout, "chat:s5", ["chat:s2"]);
     expect(mountedMidFade.map((p) => p.id)).toEqual(["settings", "chat:s2", "app:wb1", "chat:s5"]);
-  });
-
-  it("supports larger caps and returns all pages untouched when session count is at or below the cap", () => {
-    const pages: OpenPage[] = [sessionPage("s1"), sessionPage("s2"), appPage("wb1")];
-    const layout = { visible: ["chat:s2"], focus: "chat:s2", recent: ["chat:s2", "chat:s1"] };
-    expect(selectMountedPages(pages, layout, "chat:s2", 2).map((p) => p.id)).toEqual([
-      "chat:s1",
-      "chat:s2",
-      "app:wb1",
-    ]);
   });
 
   it("never drops a currently visible or focused session even if layout.recent is empty", () => {
@@ -113,10 +95,7 @@ describe("selectMountedPages", () => {
       recent: ["chat:s3", "chat:s2", "chat:s1"],
     };
     // Passing an array/set of lingering ids keeps both s1 and s2 mounted until each fade ends.
-    const mounted = selectMountedPages(pages, layout, "chat:s3", MAX_MOUNTED_SESSIONS, [
-      "chat:s1",
-      "chat:s2",
-    ]);
+    const mounted = selectMountedPages(pages, layout, "chat:s3", ["chat:s1", "chat:s2"]);
     expect(mounted.map((p) => p.id)).toEqual(["chat:s1", "chat:s2", "chat:s3"]);
   });
 });

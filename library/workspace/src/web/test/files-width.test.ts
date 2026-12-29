@@ -1,16 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Unit tests for file-preview click prefetch (`files-prefetch.ts`) and dock initial width
- * estimation (`estimateDockFilesWidth` + `useElementWidth`).
+ * The Files panel's width, from the dock's sizes and as it is dragged; its listings read again.
  */
 import { Profiler, act, createElement as h, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  clearFilesPrefetchForTest,
-  prefetchWorkspaceFile,
-  takePrefetchedDir,
-  takePrefetchedTextPreview,
-} from "@prismshadow/penguin-library-workspace/web/files/files-prefetch";
 import { useElementWidth } from "@prismshadow/penguin-library-workspace/web/files/frame";
 import {
   dockBodyWidthFor,
@@ -39,7 +32,6 @@ let storage: Storage;
 beforeEach(() => {
   storage = memoryStorage();
   stubLocalStorage(storage);
-  clearFilesPrefetchForTest();
   resetPanelWidth();
 });
 
@@ -48,152 +40,7 @@ afterEach(async () => {
   await unmountAll();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  clearFilesPrefetchForTest();
   resetPanelWidth();
-});
-
-describe("files-prefetch", () => {
-  it("starts dir listings and text preview once and hands each promise to a single consumer", async () => {
-    const requests: string[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        requests.push(url);
-        if (url.includes("/files/content")) {
-          return new Response("hello world", {
-            status: 200,
-            headers: { "content-type": "text/plain", etag: '"v1"' },
-          });
-        }
-        return new Response(
-          JSON.stringify({ entries: [{ name: "a.ts", kind: "file", size: 11 }] }),
-          {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          },
-        );
-      }),
-    );
-
-    const scope = { kind: "session" as const, sessionId: "s-pre" };
-    const scopeKey = filesScopeKey(scope);
-    const api = filesApi(scope);
-
-    prefetchWorkspaceFile(scope, "src/nested/a.ts");
-
-    // Root + "src" + "src/nested" + file content fetched once each.
-    const rootP = takePrefetchedDir(scopeKey, "");
-    const srcP = takePrefetchedDir(scopeKey, "src");
-    const nestedP = takePrefetchedDir(scopeKey, "src/nested");
-    const textP = takePrefetchedTextPreview(api.fileUrl("src/nested/a.ts"), false);
-
-    expect(rootP).not.toBeNull();
-    expect(srcP).not.toBeNull();
-    expect(nestedP).not.toBeNull();
-    expect(textP).not.toBeNull();
-    // Single-use: a second take returns null.
-    expect(takePrefetchedDir(scopeKey, "")).toBeNull();
-    expect(takePrefetchedTextPreview(api.fileUrl("src/nested/a.ts"), false)).toBeNull();
-
-    const [rootRes, textRes] = await Promise.all([rootP!, textP!]);
-    expect(rootRes.entries).toHaveLength(1);
-    expect(textRes?.content).toBe("hello world");
-    expect(requests.length).toBe(4);
-  });
-
-  it("R4: an unused prefetched preview is never reused by a later click — a later click refetches", async () => {
-    let contentVersion = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes("/files/content")) {
-          contentVersion += 1;
-          return new Response(`version-${contentVersion}`, {
-            status: 200,
-            headers: { "content-type": "text/plain", etag: `"v${contentVersion}"` },
-          });
-        }
-        return new Response(
-          JSON.stringify({ entries: [{ name: "a.ts", kind: "file", size: 10 }] }),
-          {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          },
-        );
-      }),
-    );
-
-    const scope = { kind: "session" as const, sessionId: "s-r4" };
-    const api = filesApi(scope);
-    const url = api.fileUrl("a.ts");
-
-    // Click #1 prefetches for a.ts, but suppose it goes unused (e.g. cancelled or skipped).
-    const click1 = { path: "a.ts" };
-    prefetchWorkspaceFile(scope, "a.ts", click1);
-    expect(contentVersion).toBe(1);
-
-    // Case A: a later tree click (no click1 token) MUST NOT reuse click1's unused preview!
-    expect(takePrefetchedTextPreview(url, false, null)).toBeNull();
-
-    // Case B: a later chip click #2 within 5 s MUST refetch a fresh preview instead of reusing click1's!
-    const click2 = { path: "a.ts" };
-    prefetchWorkspaceFile(scope, "a.ts", click2);
-    expect(contentVersion).toBe(2);
-    const p2 = takePrefetchedTextPreview(url, false, click2);
-    expect(p2).not.toBeNull();
-    expect((await p2!)?.content).toBe("version-2");
-  });
-
-  it("R4: WorkspaceBrowser refetches a file when clicked in the tree after an unused chip prefetch", async () => {
-    vi.stubGlobal("matchMedia", () => ({
-      matches: false,
-      addEventListener() {},
-      removeEventListener() {},
-    }));
-    const SESSION = "s-r4-browser";
-    let fetchCount = 0;
-    stubFetch(async ({ method, path, query }) => {
-      if (path === "/api/me") return json(ADMIN_ME);
-      if (path === "/api/me/prefs") return json({ prefs: {} });
-      if (path === `/api/sessions/${SESSION}/files` && method === "GET") {
-        const dir = query.get("path") ?? "";
-        return json({
-          path: dir,
-          entries:
-            dir === ""
-              ? [{ name: "note.txt", kind: "file", sizeBytes: 12, mtime: "2026-12-20T00:00:00Z" }]
-              : [],
-        });
-      }
-      if (path === `/api/sessions/${SESSION}/files/content` && method === "GET") {
-        fetchCount += 1;
-        return new Response(`live-content-v${fetchCount}`, {
-          headers: { "content-type": "text/plain", etag: `"v${fetchCount}"` },
-        });
-      }
-      return apiError(404, "not_found");
-    });
-
-    const scope = { kind: "session" as const, sessionId: SESSION };
-    await mount(
-      h(AuthProvider, null, h(SignedIn, null, h(WorkspaceBrowser, { scope, active: true }))),
-    );
-    await waitFor(() => document.querySelector('[data-tree-path="note.txt"]') !== null);
-
-    // An unused chip prefetch runs for click1 (never delivered to WorkspaceBrowser).
-    prefetchWorkspaceFile(scope, "note.txt", { path: "note.txt" });
-    expect(fetchCount).toBe(1);
-
-    // Later user clicks note.txt in the tree: MUST refetch v2 instead of showing stale v1!
-    const row = document.querySelector<HTMLElement>('[data-tree-path="note.txt"]')!;
-    await act(async () => {
-      row.click();
-    });
-    await waitFor(() => document.body.textContent?.includes("live-content-v2") === true);
-    expect(fetchCount).toBe(2);
-  });
 });
 
 describe("S8: dockBodyWidthFor & useElementWidth", () => {
@@ -525,54 +372,6 @@ describe("S6: loadDir refresh never reuses stale in-flight listing", () => {
     });
     expect(document.querySelector('[data-tree-path="fresh.txt"]')).not.toBeNull();
     expect(document.querySelector('[data-tree-path="stale.txt"]')).toBeNull();
-  });
-});
-
-describe("N2: prefetchWorkspaceFile avoids extra ancestor list requests when WorkspaceBrowser is mounted", () => {
-  it("prefetches only parentDir and file preview while WorkspaceBrowser is already mounted for the scope", async () => {
-    vi.stubGlobal("matchMedia", () => ({
-      matches: false,
-      addEventListener() {},
-      removeEventListener() {},
-    }));
-    const SESSION = "s-n2-mounted";
-    const listedDirs: string[] = [];
-    stubFetch(async ({ method, path, query }) => {
-      if (path === "/api/me") return json(ADMIN_ME);
-      if (path === "/api/me/prefs") return json({ prefs: {} });
-      if (path === `/api/sessions/${SESSION}/files` && method === "GET") {
-        const dir = query.get("path") ?? "";
-        listedDirs.push(dir);
-        return json({ path: dir, entries: [] });
-      }
-      if (path === `/api/sessions/${SESSION}/files/content` && method === "GET") {
-        return new Response("hello", {
-          headers: { "content-type": "text/plain", etag: '"1"' },
-        });
-      }
-      return apiError(404, "not_found");
-    });
-
-    await mount(
-      h(
-        AuthProvider,
-        null,
-        h(
-          SignedIn,
-          null,
-          h(WorkspaceBrowser, {
-            scope: { kind: "session", sessionId: SESSION },
-            active: true,
-          }),
-        ),
-      ),
-    );
-    await waitFor(() => listedDirs.length === 1);
-    listedDirs.length = 0;
-
-    // WorkspaceBrowser is already mounted: clicking a deep file chip must NOT prefetch "" or "src".
-    prefetchWorkspaceFile({ kind: "session", sessionId: SESSION }, "src/nested/a.ts");
-    expect(listedDirs).toEqual(["src/nested"]);
   });
 });
 

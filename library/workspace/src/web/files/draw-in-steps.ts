@@ -1,12 +1,7 @@
 /**
- * Draws a panel that has all it shows from its first render in three commits, while a conversation
- * arrives behind the one that still stands (page-workspace/page-switch.ts):
- *
- * - With the page: the panel's frame, its head, and the rows of its list that are in view.
- * - Once the page has been seen: the open file, then the rows out of view.
- *
- * A click is answered by the page, and neither a long file nor a long list must hold it up.
- * Anywhere else the panel is there whole before the next paint.
+ * Draws a panel that has all it shows from its first render in steps, while a conversation arrives
+ * (page-workspace/page-switch.ts), so that a long file or list does not hold up the click: first
+ * its frame and the rows in view, and once the page has been seen the file, then all rows.
  */
 import { startTransition, useLayoutEffect, useState, type RefObject } from "react";
 import { pageWaits, subscribePageWaits } from "../page-waits";
@@ -14,10 +9,7 @@ import { pageWaits, subscribePageWaits } from "../page-waits";
 const FILE = 1;
 const WHOLE = 2;
 
-/**
- * Whether the file, and all rows of the list, of a panel in `root` are to be drawn. `on`: the panel
- * has what it shows from its first render.
- */
+/** Whether the file, and all rows, of a panel in `root` are to be drawn. `on`: it has them already. */
 export function useDrawnInSteps(root: RefObject<HTMLElement | null>, on: boolean) {
   const [drawn, setDrawn] = useState(on ? 0 : WHOLE);
   useLayoutEffect(() => {
