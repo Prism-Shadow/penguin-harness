@@ -16,7 +16,15 @@
 # Needs xvfb-run, xwd (for the pictures), xdotool (the stub run accepts Chrome's permission
 # prompt with it) and Playwright's Chromium (pnpm exec playwright install chromium). Node >= 24:
 # the stub server imports src/wire.ts through type stripping.
+#
+# E2E_HEADLESS=1 runs either without a window: no Xvfb, no pictures, and the stub run leaves out the
+# cookie import, whose first Allow brings Chrome's own prompt.
 set -euo pipefail
+
+under_xvfb() {
+  if [ "${E2E_HEADLESS:-0}" = "1" ]; then exec "$@"; fi
+  exec xvfb-run -a -s "-screen 0 1280x860x24" "$@"
+}
 
 MODE=real
 if [ "${1:-}" = "--stub" ]; then
@@ -53,7 +61,7 @@ if [ "$MODE" = "stub" ]; then
     E2E_SCREENSHOT="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
     export E2E_SCREENSHOT
   fi
-  exec xvfb-run -a -s "-screen 0 1280x860x24" node e2e/run-stub.mjs
+  under_xvfb node e2e/run-stub.mjs
 fi
 
 if [ -n "$OUT" ]; then
@@ -61,4 +69,4 @@ if [ -n "$OUT" ]; then
   E2E_SHOTS="$(cd "$OUT" && pwd)"
   export E2E_SHOTS
 fi
-exec xvfb-run -a -s "-screen 0 1280x860x24" node e2e/run.mjs
+under_xvfb node e2e/run.mjs
